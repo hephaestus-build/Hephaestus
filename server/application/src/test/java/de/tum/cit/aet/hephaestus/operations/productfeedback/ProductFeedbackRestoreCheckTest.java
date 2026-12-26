@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,6 +46,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatcher;
 import org.springframework.context.ApplicationEventPublisher;
@@ -160,30 +162,25 @@ class ProductFeedbackRestoreCheckTest {
         verify(issues, never()).create(any(), anyString(), anyString(), any());
     }
 
-    @Test
-    void shouldLookAgainForTheFiledIssueWhenGitHubRefusesTheLook() {
-        when(issues.findByMarker(PUBLIC, reportId.toString(), SINCE))
-                .thenThrow(new ProductFeedbackIssues.Refused("no"));
-
-        assertThat(file(true)).isEqualTo(LOOKS_AGAIN);
-    }
-
-    @Test
-    void shouldTakeTheMovedIssueWhenALaterAttemptHasNoMark() {
+    /** An earlier attempt, or an earlier request of the reporter, moved the issue and did not learn of it. */
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2})
+    void shouldTakeTheMovedIssueInsteadOfMovingIt(int attempt) {
         when(issues.findByMarker(PRIVATE, reportId.toString(), SINCE)).thenReturn(Optional.of(MOVED_ISSUE));
 
-        assertThat(transferAdapter().execute(attempt(ActionKind.TRANSFER_ISSUE, transferPayload(), false)))
-                .isInstanceOf(ActionResult.Done.class);
+        assertThat(transferAdapter().execute(attempt(ActionKind.TRANSFER_ISSUE, transferPayload(), attempt, false)))
+                .isEqualTo(new ActionResult.Done(moveRef(MOVED_ISSUE)));
         verify(updates, never()).transfer(any(), any());
     }
 
-    @Test
-    void shouldLookAgainForTheMovedIssueWhenGitHubRefusesTheLook() {
-        when(issues.findByMarker(PRIVATE, reportId.toString(), SINCE))
-                .thenThrow(new ProductFeedbackIssues.Refused("no"));
+    /** After an unclear move, GitHub refuses the next one also because the issue already left. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldLookAgainForTheMovedIssueWhenGitHubRefusesAMoveAfterAnUnclearOne(boolean writeStarted) {
+        when(updates.transfer(any(), any())).thenThrow(new ProductFeedbackIssues.Refused("no"));
 
-        assertThat(transferAdapter().execute(attempt(ActionKind.TRANSFER_ISSUE, transferPayload(), true)))
-                .isEqualTo(LOOKS_AGAIN);
+        assertThat(transferAdapter().execute(attempt(ActionKind.TRANSFER_ISSUE, transferPayload(), writeStarted)))
+                .isEqualTo(writeStarted ? LOOKS_AGAIN : new ActionResult.Failed(ActionStopReason.REJECTED));
     }
 
     @ParameterizedTest
@@ -257,9 +254,7 @@ class ProductFeedbackRestoreCheckTest {
     void shouldFindTheMovedIssueWhenTheTargetHoldsItsMarker() {
         when(issues.findByMarker(PRIVATE, reportId.toString(), SINCE)).thenReturn(Optional.of(ISSUE));
 
-        assertThat(transferCheck())
-                .isEqualTo(new CheckResult.Found(mapper.writeValueAsString(
-                        new TransferIssueAdapter.Ref(ISSUE.number(), ISSUE.nodeId(), ISSUE.url(), PRIVATE))));
+        assertThat(transferCheck()).isEqualTo(new CheckResult.Found(moveRef(ISSUE)));
     }
 
     @Test
@@ -272,8 +267,7 @@ class ProductFeedbackRestoreCheckTest {
         when(issues.findByMarker(PRIVATE, promotionMarker(MOVED_ISSUE), SINCE)).thenReturn(Optional.of(MOVED_AGAIN));
 
         assertThat(transferAdapter().check(transferAction(payload)))
-                .isEqualTo(new CheckResult.Found(mapper.writeValueAsString(new TransferIssueAdapter.Ref(
-                        MOVED_AGAIN.number(), MOVED_AGAIN.nodeId(), MOVED_AGAIN.url(), PRIVATE))));
+                .isEqualTo(new CheckResult.Found(moveRef(MOVED_AGAIN)));
     }
 
     @Test
@@ -286,40 +280,39 @@ class ProductFeedbackRestoreCheckTest {
     }
 
     @Test
-    void shouldNotMoveASecondPublicationAgainWhenALookFindsOnlyTheFirstPublicationsMovedCopy() {
+    void shouldMoveASecondPublicationWhenALookFindsOnlyTheFirstPublicationsMovedCopy() {
         var filing = publishedTwice();
         staleIssuesInThePrivateRepository(filing);
         var payload = movePayload(filing);
+        when(updates.transfer(any(), eq(PRIVATE))).thenReturn(MOVED_AGAIN);
 
-        // The first attempt's answer was unclear, so this one only reads back.
+        // The first attempt's answer was unclear, and one issue cannot become two by a move.
         assertThat(transferAdapter().execute(attempt(ActionKind.TRANSFER_ISSUE, payload, true)))
-                .isEqualTo(LOOKS_AGAIN);
-        verify(updates, never()).transfer(any(), any());
+                .isEqualTo(new ActionResult.Done(moveRef(MOVED_AGAIN)));
+        verify(updates).transfer(argThat(issue -> issue.nodeId().equals(ISSUE.nodeId())), eq(PRIVATE));
     }
 
     @Test
-    void shouldNeitherMoveAgainNorTakeAnEarlierPublicationWhenAMoveAskedBeforeThisReleaseRetries() {
+    void shouldNotTakeAnEarlierPublicationWhenAMoveAskedBeforeThisReleaseRetries() {
         // An earlier publication that the reporter made private carries the earlier marker too.
         when(issues.findByMarker(PRIVATE, earlierMarker(), SINCE)).thenReturn(Optional.of(MOVED_ISSUE));
         var payload = new TransferIssueAdapter.Payload(
                 reportId, 5, earlierMarker(), SINCE, PRIVATE, ISSUE.number(), ISSUE.nodeId(), ISSUE.url(), SINCE);
+        when(updates.transfer(any(), eq(PRIVATE))).thenReturn(MOVED_AGAIN);
 
         assertThat(transferAdapter().execute(attempt(ActionKind.TRANSFER_ISSUE, payload, true)))
-                .isEqualTo(LOOKS_AGAIN);
-        verify(updates, never()).transfer(any(), any());
+                .isEqualTo(new ActionResult.Done(moveRef(MOVED_AGAIN)));
         assertThat(transferAdapter().check(transferAction(payload))).isEqualTo(UNCONFIRMED);
         verify(issues, never()).findByMarker(any(), anyString(), any());
     }
 
+    /** The attempt after the lift sends the move, which cannot make a second issue. */
     @Test
     void shouldProveTheMoveAbsentWhenTheTargetHoldsNoMarker() {
         assertThat(transferCheck()).isEqualTo(new CheckResult.Absent());
-    }
-
-    @Test
-    void shouldNotClaimTheMoveAbsentWhenAnAttemptMayHaveMovedTheIssue() {
         assertThat(transferAdapter().check(mayHaveWritten(transferAction(transferPayload()))))
-                .isEqualTo(UNCONFIRMED);
+                .as("an attempt before the restore may have moved it")
+                .isEqualTo(new CheckResult.Absent());
     }
 
     @Test
@@ -602,6 +595,21 @@ class ProductFeedbackRestoreCheckTest {
         verify(issues, never()).create(any(), anyString(), anyString(), any());
     }
 
+    @Test
+    void shouldPlanAgainWhenAnAdminChangesThePublicDestinationDuringItsRead() {
+        var filing = publishable();
+        when(issues.repository(PUBLIC.fullName())).thenAnswer(read -> {
+            destination.setPublicRepository("org/other");
+            return Optional.of(PUBLIC);
+        });
+
+        assertThat(publish()).isInstanceOf(ActionResult.Retry.class);
+        verify(issues, never()).create(any(), anyString(), anyString(), any());
+        verify(updates, never()).comment(any(), anyLong(), anyString());
+        assertThat(filing.promotionRecipient()).isNull();
+        assertThat(filing.getPublishRequestedBy()).isEqualTo("maintainer");
+    }
+
     @ParameterizedTest
     @MethodSource("answersWithoutThePrivateRepository")
     void shouldNotCreateThePublicIssueWhenThePrivateRepositoryIsUnreachable(Optional<Repository> answer) {
@@ -686,6 +694,17 @@ class ProductFeedbackRestoreCheckTest {
         assertThat(filing.getPromotionRepositoryId())
                 .as("the comment's mark is no sign of a public issue")
                 .isNull();
+    }
+
+    @Test
+    void shouldKeepTheRecipientOfARefusalWhenTheAttemptLostItsLease() {
+        var filing = publishable();
+        frozen(filing);
+        filing.setAllowPublic(false);
+
+        assertThat(publish(1, false, proof -> false)).isEqualTo(new ActionResult.Abandoned());
+        assertThat(filing.getPromotionRepositoryId()).isEqualTo(PUBLIC.id());
+        verify(updates, never()).comment(any(), anyLong(), anyString());
     }
 
     @Test
@@ -1351,10 +1370,13 @@ class ProductFeedbackRestoreCheckTest {
                 Clock.systemUTC());
     }
 
-    /**
-     * The move that the reporter's <b>Make private</b> asks for, as {@link MyReportsService#makePrivate} builds it. Its
-     * {@code since} is the test's, so the reads match the stubs.
-     */
+    /** What a done move of the issue records. */
+    private String moveRef(ProductFeedbackIssues.Issue moved) {
+        return mapper.writeValueAsString(
+                new TransferIssueAdapter.Ref(moved.number(), moved.nodeId(), moved.url(), PRIVATE));
+    }
+
+    /** The move that the reporter's <b>Make private</b> asks for, as {@link MyReportsService#makePrivate} builds it. */
     private TransferIssueAdapter.Payload movePayload(ProductFeedbackFiling filing) {
         var transfers = mock(IssueTransfers.class);
         var service = myReports(filing, transfers);
@@ -1362,17 +1384,7 @@ class ProductFeedbackRestoreCheckTest {
         assertThatThrownBy(() -> service.makePrivate(1L, reportId)).isInstanceOf(ResponseStatusException.class);
         var payload = ArgumentCaptor.forClass(TransferIssueAdapter.Payload.class);
         verify(transfers).move(payload.capture());
-        var move = payload.getValue();
-        return new TransferIssueAdapter.Payload(
-                move.feedbackId(),
-                move.accountId(),
-                move.marker(),
-                move.requestedAt(),
-                move.to(),
-                move.number(),
-                move.nodeId(),
-                move.url(),
-                SINCE);
+        return payload.getValue();
     }
 
     /**
@@ -1434,6 +1446,10 @@ class ProductFeedbackRestoreCheckTest {
     }
 
     private ActionAttempt attempt(ActionKind kind, Object payload, boolean writeStarted) {
+        return attempt(kind, payload, 2, writeStarted);
+    }
+
+    private ActionAttempt attempt(ActionKind kind, Object payload, int attempt, boolean writeStarted) {
         return new ActionAttempt(
                 UUID.randomUUID(),
                 null,
@@ -1441,7 +1457,7 @@ class ProductFeedbackRestoreCheckTest {
                 "key",
                 "key",
                 mapper.valueToTree(payload),
-                2,
+                attempt,
                 1,
                 writeStarted,
                 false,
@@ -1527,7 +1543,12 @@ class ProductFeedbackRestoreCheckTest {
         return publish(attempt, false);
     }
 
+    /** The store's fence commits what the proof changed when the write starts. */
     private ActionResult publish(int attempt, boolean writeStarted) {
+        return publish(attempt, writeStarted, BooleanSupplier::getAsBoolean);
+    }
+
+    private ActionResult publish(int attempt, boolean writeStarted, ActionAttempt.Fence fence) {
         String key = "publish_report:" + reportId + ":" + COMMAND.toEpochMilli();
         return follow().publish(
                         new ActionAttempt(
@@ -1542,7 +1563,7 @@ class ProductFeedbackRestoreCheckTest {
                                 writeStarted,
                                 false,
                                 null,
-                                proof -> true,
+                                fence,
                                 null),
                         reportId);
     }

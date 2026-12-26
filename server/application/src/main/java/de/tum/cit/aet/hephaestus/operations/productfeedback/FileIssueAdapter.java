@@ -151,8 +151,6 @@ class FileIssueAdapter implements ActionAdapter {
             fenced = true;
             return done(issues.create(repository, issue.title(), issue.body(), type));
         } catch (ProductFeedbackIssues.Refused refused) {
-            // With a mark, only the look can be refused, and that says nothing about the earlier write.
-            if (attempt.writeStarted()) return new ActionResult.Reread(ActionExecutor.backoff(attempt.attempt()));
             return new ActionResult.Failed(ActionStopReason.REJECTED);
         } catch (ProductFeedbackIssues.Held held) {
             return new ActionResult.NotWritten(HELD_WAIT);

@@ -48,6 +48,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Random;
@@ -85,6 +86,8 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
             new ProductFeedbackIssues.Repository(51, "R_public", "acme/feedback-public", 7, false);
     private static final ProductFeedbackIssues.Repository PRIVATE_REPOSITORY =
             new ProductFeedbackIssues.Repository(52, "R_private", "acme/feedback-private", 7, true);
+    private static final ProductFeedbackIssues.Issue PUBLISHED =
+            new ProductFeedbackIssues.Issue(301, "I_301", "https://github.com/acme/feedback-public/issues/301");
 
     @Autowired
     private DestinationService destinationService;
@@ -1336,9 +1339,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         ActionTestSupport.drain(executor, jdbc);
 
         verify(issues, times(1)).create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any());
-        assertThat(jdbc.queryForMap(
-                        "SELECT state, stop_reason, attempts FROM agent_action WHERE lane_key = ? AND kind = 'PUBLISH_REPORT'",
-                        "file_issue:" + id))
+        assertThat(publishAction(id))
                 .containsEntry("state", "FAILED")
                 .containsEntry("stop_reason", "REJECTED")
                 .containsEntry("attempts", 1);
@@ -1423,6 +1424,135 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                         eq(first));
     }
 
+    /** The reporter's choice ends the command, also when they allow public again before its next attempt. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldEndAPublishWhenTheReporterMakesTheIssuePrivateBeforeItsCommentAndClose(boolean allowedAgain) {
+        UUID id = publishable();
+        String lane = "file_issue:" + id;
+        long reporter = reporterOf(id);
+        when(issues.findByMarker(
+                        eq(PUBLIC_REPOSITORY),
+                        eq(IssueRenderer.promotionMarker(id, "I_92").toString()),
+                        any()))
+                .thenReturn(Optional.of(PUBLISHED));
+        when(updates.transfer(any(), eq(PRIVATE_REPOSITORY)))
+                .thenReturn(new ProductFeedbackIssues.Issue(
+                        88, "I_88", "https://github.com/acme/feedback-private/issues/88"));
+        publishCommented(id);
+        // The attempt records the public issue that it finds and stops before the comment.
+        var stopped = changesBeforeItsWrite(publishAdapter, () -> {
+            throw new IllegalStateException("the database is away");
+        });
+        assertThat(ActionTestSupport.runLane(executor, jdbc, lane, stopped).orElseThrow())
+                .isInstanceOf(ActionResult.Retry.class);
+        assertThat(filings.findById(id).orElseThrow().getRoute()).isEqualTo(FilingRoute.PUBLIC);
+
+        reports.makePrivate(reporter, id);
+        if (allowedAgain) reports.allowPublic(reporter, id, true);
+        ActionTestSupport.drain(executor, jdbc);
+
+        verify(issues, never()).create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any());
+        verify(updates, never()).comment(any(), anyLong(), anyString());
+        verify(updates, never()).close(any(), anyLong(), anyString());
+        var kept = filings.findById(id).orElseThrow();
+        assertThat(kept.getRoute()).isEqualTo(FilingRoute.PRIVATE);
+        assertThat(kept.getIssueNumber()).isEqualTo(88L);
+        assertThat(kept.getPublishRequestedBy()).isNull();
+        assertThat(publishAction(id)).containsEntry("state", "CANCELLED").containsEntry("stop_reason", "WITHDRAWN");
+    }
+
+    @Test
+    void shouldReleaseThePublishThatCannotConfirmTheCloseOfThePrivateIssue() {
+        UUID id = publishable();
+        when(issues.create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any()))
+                .thenReturn(PUBLISHED);
+        doThrow(new ProductFeedbackIssues.Unknown("close timed out", null))
+                .when(updates)
+                .close(any(), anyLong(), anyString());
+        publishCommented(id);
+        jdbc.update(
+                "UPDATE agent_action SET attempts = max_attempts - 1 WHERE lane_key = ? AND state = 'ADMITTED'",
+                "file_issue:" + id);
+
+        ActionTestSupport.drain(executor, jdbc);
+
+        assertThat(publishAction(id)).containsEntry("state", "UNCERTAIN");
+        var published = filings.findById(id).orElseThrow();
+        assertThat(published.getRoute()).isEqualTo(FilingRoute.PUBLIC);
+        assertThat(published.getIssueNumber()).isEqualTo(301L);
+        assertThat(published.getPublishRequestedBy()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldKeepBothIssuesWithinReachWhenTheAccountIsErasedDuringAPublish(boolean recorded) {
+        UUID id = publishable();
+        long reporter = reporterOf(id);
+        if (recorded) {
+            when(issues.create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any()))
+                    .thenReturn(PUBLISHED);
+            doAnswer(comment -> {
+                        competingWriter(() -> feedbackErasure.eraseAccount(reporter));
+                        return null;
+                    })
+                    .when(updates)
+                    .comment(any(), eq(92L), anyString());
+        } else {
+            when(issues.create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any()))
+                    .thenAnswer(create -> {
+                        competingWriter(() -> feedbackErasure.eraseAccount(reporter));
+                        return PUBLISHED;
+                    });
+        }
+        publishCommented(id);
+
+        assertThat(ActionTestSupport.runLane(executor, jdbc, "file_issue:" + id, publishAdapter)
+                        .orElseThrow())
+                .isInstanceOf(ActionResult.Done.class);
+
+        assertThat(filings.findById(id)).isEmpty();
+        assertThat(jdbc.queryForList(
+                        "SELECT issue_number FROM product_feedback_cleanup WHERE marker = ?", Long.class, id))
+                .containsExactly(92L);
+        // Erased before its number was recorded, the public issue is found by the marker of its publication.
+        assertThat(jdbc.queryForList(
+                        "SELECT issue_number FROM product_feedback_cleanup WHERE marker = ? AND repository_id = ?",
+                        Long.class,
+                        IssueRenderer.promotionMarker(id, "I_92"),
+                        PUBLIC_REPOSITORY.id()))
+                .containsExactly(recorded ? 301L : null);
+    }
+
+    @Test
+    void shouldOpenNoRequestWhenAMaintainerCommentsPublishOnAPublicIssue() {
+        UUID id = publishable();
+        when(issues.create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any()))
+                .thenReturn(PUBLISHED);
+        publishCommented(id);
+        ActionTestSupport.drain(executor, jdbc);
+        assertThat(filings.findById(id).orElseThrow().getRoute()).isEqualTo(FilingRoute.PUBLIC);
+
+        followComment(id, "I_301", 1_001L);
+
+        var published = filings.findById(id).orElseThrow();
+        assertThat(published.getLastCommentId()).as("the comment was read").isEqualTo(1_001L);
+        assertThat(published.getPublishRequestedBy()).isNull();
+        assertThat(publishAction(id)).as("the first command is the only one").containsEntry("state", "DONE");
+    }
+
+    /** The report's only {@code /publish} action. */
+    private Map<String, @Nullable Object> publishAction(UUID id) {
+        return jdbc.queryForMap(
+                "SELECT state, stop_reason, attempts FROM agent_action WHERE lane_key = ? AND kind = 'PUBLISH_REPORT'",
+                "file_issue:" + id);
+    }
+
+    private long reporterOf(UUID id) {
+        return Objects.requireNonNull(
+                jdbc.queryForObject("SELECT account_id FROM product_feedback WHERE id = ?", Long.class, id));
+    }
+
     /** A private issue whose reporter allows public, with a current consent and a draft. */
     private UUID publishable() {
         UUID id = filedPrivately();
@@ -1480,8 +1610,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     @Test
     void shouldShowTheWholeReportAndItsFiledCopyOnlyToItsReporterAndAdmins() {
         UUID id = filedPrivately();
-        long reporter = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT account_id FROM product_feedback WHERE id = ?", Long.class, id));
+        long reporter = reporterOf(id);
         String original = "The list jumps while loading. ".repeat(12).strip();
         jdbc.update("UPDATE product_feedback SET message = ? WHERE id = ?", original, id);
 
@@ -1544,10 +1673,15 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
 
     /** A maintainer comments {@code /publish} on the private issue, and the follow-up reads it. */
     private void publishCommented(UUID id, long commentId) {
+        followComment(id, "I_92", commentId);
+        assertThat(filings.findById(id).orElseThrow().getPublishRequestedBy()).isEqualTo("maintainer");
+    }
+
+    private void followComment(UUID id, String issueNode, long commentId) {
         jdbc.update("UPDATE product_feedback_filing SET followed_at = NULL WHERE feedback_id = ?", id);
         when(updates.states(anyList()))
                 .thenReturn(List.of(new ProductFeedbackIssues.IssueState(
-                        "I_92",
+                        issueNode,
                         true,
                         null,
                         List.of(new ProductFeedbackIssues.Comment(
@@ -1555,7 +1689,6 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                         null)));
         ScheduledLocks.free(jdbc, FollowService.class, "followDue");
         follow.followDue();
-        assertThat(filings.findById(id).orElseThrow().getPublishRequestedBy()).isEqualTo("maintainer");
     }
 
     @Test

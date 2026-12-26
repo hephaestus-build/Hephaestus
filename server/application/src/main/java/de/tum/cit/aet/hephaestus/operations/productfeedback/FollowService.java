@@ -187,7 +187,8 @@ class FollowService {
      * <p>Every attempt first looks for an earlier publication by its promotion marker, from the filing's first attempt
      * on: a restore can lose the frozen recipient and the command, but not the issue on GitHub. A public issue found so
      * is recorded, and none is created. When an earlier attempt may have created the issue and the read does not find
-     * it, nothing is written: the next attempt looks again, and after the last one the command waits for an admin.
+     * it, nothing is written: the next attempt looks again, and the last one releases the command for a new {@code
+     * /publish}, which looks there first.
      *
      * <p>The marker derives from the private issue that the promotion publishes ({@link
      * ProductFeedbackFiling#promotionMarker}), so an issue found in the private destination is one that the filing does
@@ -289,11 +290,12 @@ class FollowService {
                 refusal = "Only someone with write access to both repositories can publish this report.";
             }
             if (refusal != null || publicRepository == null) {
-                // The read found no publication, so the mark of this comment must not read as one of a create.
-                if (plan.frozen())
-                    transactions.executeWithoutResult(status ->
-                            filings.lock(feedbackId).ifPresent(ProductFeedbackFiling::forgetPromotionRecipient));
-                if (!attempt.fence().beginWrite()) return new Ended(new ActionResult.Abandoned());
+                // The read found no publication, so the mark of this comment must not read as one of a create. Both
+                // commit together: an attempt that lost its lease forgets nothing.
+                if (!attempt.fence().beginWrite(() -> {
+                    filings.lock(feedbackId).ifPresent(ProductFeedbackFiling::forgetPromotionRecipient);
+                    return true;
+                })) return new Ended(new ActionResult.Abandoned());
                 fenced = true;
                 comment(attempt, plan.issue(), Objects.requireNonNull(refusal));
                 meters.promotion("refused");

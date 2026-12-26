@@ -33,8 +33,8 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * Moves a reporter's public issue to the private repository ({@link ActionKind#TRANSFER_ISSUE}). The reporter's request
- * carries it out at once ({@link IssueTransfers}); after an unclear answer, the executor finishes it. Its end moves the
- * filing, whichever of the two ends it.
+ * carries it out at once ({@link IssueTransfers}); after an unclear answer, the executor tries again. A done move takes
+ * the filing with it, whichever of the two ends it.
  */
 @Component
 @ConditionalOnServerRole
@@ -132,14 +132,10 @@ class TransferIssueAdapter implements ActionAdapter {
         Payload payload = mapper.treeToValue(attempt.payload(), Payload.class);
         boolean fenced = false;
         try {
-            // An earlier attempt may have moved it: the issue keeps its marker in the private repository.
-            // An action from before 1.0 can have lost its mark, so a later attempt also looks. Only the mark decides
-            // that nothing is moved.
-            if (attempt.writeStarted() || attempt.lookFirst() || attempt.attempt() > 1) {
-                var moved = findMoved(payload);
-                if (moved.isPresent()) return done(moved.get(), payload.to());
-                if (attempt.writeStarted()) return new ActionResult.Reread(ActionExecutor.backoff(attempt.attempt()));
-            }
+            // An earlier attempt or an earlier request may have moved it: the issue keeps its marker in the private
+            // repository. A move of one issue cannot make a second one, so it is sent again when the read finds none.
+            var moved = findMoved(payload);
+            if (moved.isPresent()) return done(moved.get(), payload.to());
             if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
             fenced = true;
             return done(
@@ -148,7 +144,7 @@ class TransferIssueAdapter implements ActionAdapter {
                             payload.to()),
                     payload.to());
         } catch (ProductFeedbackIssues.Refused refused) {
-            // With a mark, only the look can be refused, and that says nothing about the earlier write.
+            // After an unclear move, GitHub also refuses because the issue already left: the next attempt looks again.
             if (attempt.writeStarted()) return new ActionResult.Reread(ActionExecutor.backoff(attempt.attempt()));
             return new ActionResult.Failed(ActionStopReason.REJECTED);
         } catch (ProductFeedbackIssues.Held held) {
@@ -173,8 +169,9 @@ class TransferIssueAdapter implements ActionAdapter {
     }
 
     /**
-     * Reads back a move that a restore left live: the issue keeps its marker in the private repository. A move asked
-     * before this release is not read back, so nothing proves it either way.
+     * Reads back a move that a restore left live: the issue keeps its marker in the private repository. When the read
+     * finds none, the attempt after the lift sends the move, also after a possible write. A move asked before this
+     * release is not read back, so nothing proves it either way.
      */
     @Override
     public CheckResult check(ActionCheck check) {
@@ -183,7 +180,7 @@ class TransferIssueAdapter implements ActionAdapter {
             return new CheckResult.Unprovable(ActionStopReason.WRITE_UNCONFIRMED.name());
         return findMoved(payload)
                 .<CheckResult>map(moved -> new CheckResult.Found(ref(moved, payload.to())))
-                .orElseGet(() -> FileIssueAdapter.nothingFound(check));
+                .orElseGet(CheckResult.Absent::new);
     }
 
     /**
@@ -207,7 +204,10 @@ class TransferIssueAdapter implements ActionAdapter {
         filings.lock(reportOf(action.idempotencyKey()));
     }
 
-    /** A done move takes the filing to the private repository, in the transaction that ended the action. */
+    /**
+     * A done move takes the filing to the private repository, in the transaction that ended the action. An open {@code
+     * /publish} ends with it: it was given for the issue that this one replaced.
+     */
     @Override
     public void ended(ActionEnded ended) {
         String ref = ended.readbackRef();
@@ -235,6 +235,7 @@ class TransferIssueAdapter implements ActionAdapter {
             filing.setIssueNumber(moved.number());
             filing.setIssueNodeId(moved.nodeId());
             filing.setIssueUrl(moved.url());
+            filing.endPublishRequest();
             filing.setUpdatedAt(now);
             feedback.findById(id)
                     .ifPresent(report -> events.publishEvent(new ProductFeedbackUpdatedEvent(

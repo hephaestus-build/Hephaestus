@@ -1096,6 +1096,15 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         assertPendingThenSentOnce(id, marked);
     }
 
+    @Test
+    void shouldTellACheckThatAnUnknownRowMayHaveWrittenWhenItHasNoMark() {
+        UUID id = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "found");
+        jdbc.update("UPDATE agent_action SET seen = 'UNKNOWN' WHERE id = ?", id);
+        raise(List.of(id));
+
+        assertThat(claimCheck(id).mayHaveWritten()).isTrue();
+    }
+
     /** A write that may exist keeps its mark through the check, so the attempt after the lift reads first. */
     private void assertPendingThenSentOnce(UUID id, boolean marked) {
         String waiting = marked ? "EXECUTING" : "ADMITTED";
@@ -1113,7 +1122,9 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         assertThat(ends).noneMatch(ended -> ended.id().equals(id));
         assertThat(executed).doesNotContain(id);
         script.put("absent", new CheckResult.Absent());
-        restoreChecks().run(claimCheck(id));
+        var check = claimCheck(id);
+        assertThat(check.mayHaveWritten()).isEqualTo(marked);
+        restoreChecks().run(check);
 
         assertThat(row(id))
                 .containsEntry("state", waiting)
