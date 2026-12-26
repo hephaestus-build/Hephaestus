@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verify;
@@ -13,6 +14,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -44,12 +46,19 @@ class ConnectionDataSweeperTest extends BaseUnitTest {
 
     @Test
     void shouldReportAnIncompletePassWhenAnOwnerHasRowsLeft() {
-        when(connections.findDueErasures(NOW)).thenReturn(List.of(due(1)));
+        when(connections.findDueErasures(NOW)).thenReturn(List.of(due(1), due(2)));
         when(erasures.eraseDue(1, 1)).thenReturn(ConnectionErasures.Outcome.MORE);
+        when(erasures.eraseDue(2, 2)).thenReturn(ConnectionErasures.Outcome.DONE);
+        var reports = new ArrayList<String>();
 
-        sweeper().sweepNow();
+        new ConnectionDataSweeper(
+                        connections,
+                        erasures,
+                        (erased, complete) -> reports.add("erased=" + erased + " complete=" + complete),
+                        Clock.fixed(NOW, ZoneOffset.UTC))
+                .sweepNow();
 
-        verify(runs).ended(0, false);
+        assertThat(reports).containsExactly("erased=1 complete=false");
     }
 
     /** The connection has ended already, so the request of the admin does not fail with its erasure. */
