@@ -748,6 +748,18 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
             @Param("since") Instant since,
             @Param("until") Instant until);
 
+    /** Whether other feedback on the same work records this comment, as its own or as the one that its edit changes. */
+    @Query(value = """
+        SELECT EXISTS(SELECT 1 FROM feedback_copy c JOIN feedback other ON other.id=c.feedback_id AND other.workspace_id=c.workspace_id
+          JOIN feedback own ON own.id=:feedbackId AND own.workspace_id=:workspaceId
+          WHERE c.workspace_id=:workspaceId AND c.feedback_id<>own.id AND other.item_id=own.item_id
+            AND :externalRef IN (c.external_ref, c.edited_ref))
+        """, nativeQuery = true)
+    boolean otherFeedbackRecords(
+            @Param("workspaceId") long workspaceId,
+            @Param("feedbackId") UUID feedbackId,
+            @Param("externalRef") String externalRef);
+
     /** One row of {@link #findUnsettledConversationClaims}. */
     interface UnsettledClaim {
         UUID getFeedbackId();

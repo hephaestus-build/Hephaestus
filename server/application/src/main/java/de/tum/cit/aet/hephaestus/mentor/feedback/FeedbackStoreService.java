@@ -59,6 +59,7 @@ public class FeedbackStoreService implements FeedbackStore {
     private final FeedbackDeliveryPolicy policy;
     private final FeedbackPreparationStore prepared;
     private final AuditLog audit;
+    private final FoundCopies found;
 
     @Override
     @Transactional(readOnly = true)
@@ -219,6 +220,11 @@ public class FeedbackStoreService implements FeedbackStore {
 
     public void replaceUnsent(Feedback row) {
         policy.replaceUnsent(row);
+    }
+
+    /** {@link FoundCopies#recordAdopted}. */
+    public boolean recordAdopted(Feedback row) {
+        return found.recordAdopted(row);
     }
 
     private static ResponseStatusException conflict(String detail) {

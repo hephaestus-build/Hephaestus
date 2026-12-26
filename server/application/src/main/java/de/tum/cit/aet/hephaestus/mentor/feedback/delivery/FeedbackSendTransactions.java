@@ -544,9 +544,13 @@ public class FeedbackSendTransactions {
             ErasedFeedbackWrites.release(actions, workspaceId, List.of(feedbackId));
             return;
         }
-        var children = copies.lockByFeedbackId(workspaceId, feedbackId);
         actions.unresolvedWithKeyPrefix(workspaceId, FeedbackSendQueue.ownerPrefix(feedbackId))
-                .ifPresent(id -> PriorWrites.resolve(actions, workspaceId, id, children));
+                .ifPresent(id -> PriorWrites.resolve(
+                        actions, workspaceId, id, copies.lockByFeedbackId(workspaceId, feedbackId)));
+        // After the resolution, which needs the marker of the ended write: the record replaces it. What follows decides
+        // from the state that the recorded comments gave the feedback.
+        if (store.recordAdopted(row.get())) row = feedback.lockByIdAndWorkspaceId(feedbackId, workspaceId);
+        var children = copies.lockByFeedbackId(workspaceId, feedbackId);
         if (reason == ActionStopReason.SUPERSEDED) {
             if (row.get().getState() == FeedbackState.READY || row.get().getDeliveredAt() != null) {
                 store.replaceUnsent(row.get());
