@@ -61,7 +61,7 @@ class ReviewFeedbackRead {
             if (fact.getPersonal() != personal) continue;
             var state = fact.getTextState();
             if (state != null) {
-                if (fact.getPosted() || state == FeedbackState.DELIVERED || personal && state == FeedbackState.READY)
+                if (fact.getPosted() || state == FeedbackState.DELIVERED || (personal && state == FeedbackState.READY))
                     return Outcome.FEEDBACK;
                 hasText = true;
                 pending |= state == FeedbackState.UNCONFIRMED;
