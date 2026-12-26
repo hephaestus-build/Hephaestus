@@ -355,9 +355,10 @@ function WorkspaceSettingsPage() {
 	const addressQuery = useQuery(addressOptions);
 	useQueryReadRefusal(addressOptions.queryKey, addressQuery.isError, addressQuery.error);
 	const [addressOutcome, setAddressOutcome] = useState<PublicAddressChangeOutcome>();
-	function addressChanged(address: PublicAddress, status: "confirmed" | "held") {
-		// The answer of the write is the saved state with its new revision.
-		queryClient.setQueryData(adminGetPublicAddressQueryKey(), address);
+	async function addressChanged(address: PublicAddress, status: "confirmed" | "held") {
+		// A read started before the decision can still return the previous revision.
+		await queryClient.cancelQueries({ queryKey: addressOptions.queryKey });
+		queryClient.setQueryData(addressOptions.queryKey, address);
 		setAddressOutcome({ status });
 	}
 	function addressFailed(action: PublicAddressChange["action"], error: unknown) {
@@ -387,12 +388,12 @@ function WorkspaceSettingsPage() {
 	}
 	const confirmAddressMutation = useMutation({
 		...adminConfirmPublicAddressMutation(),
-		onSuccess: (data) => addressChanged(data, "confirmed"),
+		onSuccess: async (data) => addressChanged(data, "confirmed"),
 		onError: (error) => addressFailed("move", error),
 	});
 	const holdChangesMutation = useMutation({
 		...adminHoldProviderChangesMutation(),
-		onSuccess: (data) => addressChanged(data, "held"),
+		onSuccess: async (data) => addressChanged(data, "held"),
 		onError: (error) => addressFailed("hold", error),
 	});
 	const retryAddress = readRetry(addressQuery);

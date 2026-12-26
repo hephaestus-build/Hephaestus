@@ -6,6 +6,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import {
 	adminGetInstanceSettingsQueryKey,
+	adminGetPublicAddressQueryKey,
 	getPublicActivityPolicyQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type {
@@ -886,12 +887,26 @@ describe("public address of this server", () => {
 		await dismissConfirmAccess();
 		expect(screen.queryByText("Changes are allowed")).toBeNull();
 
-		confirms.answer = () => {
+		// A background read of the hold returns after the confirmation has saved revision 10.
+		const queryKey = adminGetPublicAddressQueryKey();
+		const readsBeforeRefresh = reads.requests.length;
+		const heldRead = deferred<Response>();
+		reads.answer = async () => heldRead.promise;
+		const refresh = queryClient.refetchQueries({ queryKey });
+		try {
+			await waitFor(() => expect(reads.requests).toHaveLength(readsBeforeRefresh + 1));
 			reads.answer = ok(allowed);
-			return HttpResponse.json(allowed);
-		};
-		await confirmMove();
-		await screen.findByText("Changes are allowed");
+			confirms.answer = ok(allowed);
+			await confirmMove();
+			await screen.findByText("Changes are allowed");
+		} finally {
+			await act(async () => {
+				heldRead.resolve(HttpResponse.json({ ...moved, state: "HELD", etag: '"9"' }));
+				await refresh;
+			});
+		}
+		expect(queryClient.getQueryData(queryKey)).toMatchObject({ state: "ALLOWED", etag: '"10"' });
+		screen.getByText("Changes are allowed");
 		const body = { address: "https://hephaestus.example.org" };
 		expect(confirms.requests.map((request) => [request.ifMatch, request.body])).toStrictEqual([
 			['"7"', body],
