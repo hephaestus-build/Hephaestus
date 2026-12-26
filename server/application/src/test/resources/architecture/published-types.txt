@@ -18,7 +18,6 @@ de.tum.cit.aet.hephaestus.mentor.conversation.TeamThread is an entity
 de.tum.cit.aet.hephaestus.operations.release.ReleaseActivation is an entity
 de.tum.cit.aet.hephaestus.operations.release.ReleaseStart is an entity
 de.tum.cit.aet.hephaestus.practices.practice.Practice is an entity
-de.tum.cit.aet.hephaestus.practices.practice.PracticeGroup is an entity
 de.tum.cit.aet.hephaestus.practices.version.PracticeVersion is an entity
 de.tum.cit.aet.hephaestus.reviews.model.Problem is an entity
 de.tum.cit.aet.hephaestus.reviews.model.Result is an entity
@@ -81,7 +80,6 @@ de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository is a r
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRepository is a repository
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository is a repository
 de.tum.cit.aet.hephaestus.mentor.conversation.TeamMessageExportRepository is a repository
-de.tum.cit.aet.hephaestus.practices.practice.PracticeGroupRepository is a repository
 de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository is a repository
 de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository is a repository
 de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository is a repository
@@ -124,8 +122,6 @@ de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository$QueuedT
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository$RunAttempt is a projection
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository$RunningAttempt is a projection
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository$TurnStatus is a projection
-de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository$Proposal is a projection
-de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository$ScanKind is a projection
 de.tum.cit.aet.hephaestus.work.scm.domain.common.RepositoryItemCountProjection is a projection
 de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository$ChildRollup is a projection
 de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository$Holding is a projection
@@ -149,7 +145,6 @@ de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository$PersonalSpaceRow is a p
 de.tum.cit.aet.hephaestus.accounts.authority.AuthorizationStamp is a stored JSON type
 de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure is a stored JSON type
 de.tum.cit.aet.hephaestus.mentor.spi.FeedbackChecks is a stored JSON type
-de.tum.cit.aet.hephaestus.practices.practice.GroupDefinition is a stored JSON type
 de.tum.cit.aet.hephaestus.reviews.job.ReviewJobInput is a stored JSON type
 de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod is a stored JSON type
 de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns is a stored JSON type
@@ -165,14 +160,6 @@ de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnContextController is a co
 de.tum.cit.aet.hephaestus.mentor.gateway.CompositionController is a controller
 de.tum.cit.aet.hephaestus.mentor.proxy.ResultAdmissionController is a controller
 de.tum.cit.aet.hephaestus.operations.release.ReleaseAdminController is a controller
-de.tum.cit.aet.hephaestus.practices.practice.PracticeCatalogController is a controller
-de.tum.cit.aet.hephaestus.practices.practice.PracticeDraftController is a controller
-de.tum.cit.aet.hephaestus.practices.practice.PracticeFeedbackModeController is a controller
-de.tum.cit.aet.hephaestus.practices.practice.PracticeFileController is a controller
-de.tum.cit.aet.hephaestus.practices.practice.PracticeGroupController is a controller
-de.tum.cit.aet.hephaestus.practices.practice.PracticeGroupPlacementController is a controller
-de.tum.cit.aet.hephaestus.practices.practice.PracticeGuidanceController is a controller
-de.tum.cit.aet.hephaestus.practices.catalog.PracticeReleaseController is a controller
 de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxController is a controller
 de.tum.cit.aet.hephaestus.work.contributors.ContributorController is a controller
 de.tum.cit.aet.hephaestus.work.submission.TeamProjectWorkEndController is a controller
@@ -262,23 +249,9 @@ de.tum.cit.aet.hephaestus.operations.release.ReleaseCheckService is a Spring bea
 de.tum.cit.aet.hephaestus.operations.release.ReleaseHistory is a Spring bean
 de.tum.cit.aet.hephaestus.operations.release.ReleaseProperties is a Spring bean
 de.tum.cit.aet.hephaestus.operations.release.RunningRelease is a Spring bean
-de.tum.cit.aet.hephaestus.practices.practice.CatalogOriginPresenter is a Spring bean
-de.tum.cit.aet.hephaestus.practices.practice.ConversationPracticeQueryService is a Spring bean
-de.tum.cit.aet.hephaestus.practices.catalog.PracticeCatalogInstallationManager is a Spring bean
-de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionOptionsService is a Spring bean
-de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionValidator is a Spring bean
-de.tum.cit.aet.hephaestus.practices.practice.PracticeDraftService is a Spring bean
 de.tum.cit.aet.hephaestus.practices.practice.PracticeDrafts is a Spring bean
-de.tum.cit.aet.hephaestus.practices.practice.PracticeFileService is a Spring bean
-de.tum.cit.aet.hephaestus.practices.version.PracticeFiles is a Spring bean
-de.tum.cit.aet.hephaestus.practices.practice.PracticeGroupService is a Spring bean
 de.tum.cit.aet.hephaestus.practices.version.PracticeItemOptions is a Spring bean
-de.tum.cit.aet.hephaestus.practices.catalog.PracticeReleaseService is a Spring bean
 de.tum.cit.aet.hephaestus.practices.version.PracticeReviewDigest is a Spring bean
-de.tum.cit.aet.hephaestus.practices.practice.PracticeService is a Spring bean
-de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService is a Spring bean
-de.tum.cit.aet.hephaestus.practices.catalog.PracticesControllerAdvice is a Spring bean
-de.tum.cit.aet.hephaestus.practices.version.SourceContractPins is a Spring bean
 de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts is a Spring bean
 de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles is a Spring bean
 de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody is a Spring bean
@@ -431,7 +404,6 @@ de.tum.cit.aet.hephaestus.mentor.relationship.MentoringTrace is a class
 de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds is a class
 de.tum.cit.aet.hephaestus.mentor.spi.PracticePageCards is a class
 de.tum.cit.aet.hephaestus.practices.version.CanonicalDigest is a class
-de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionMerge is a class
 de.tum.cit.aet.hephaestus.practices.version.PracticeGuidanceRules is a class
 de.tum.cit.aet.hephaestus.practices.version.EvidenceSources is a class
 de.tum.cit.aet.hephaestus.reviews.events.ReviewCommand is a class
