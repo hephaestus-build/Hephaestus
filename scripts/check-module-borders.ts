@@ -14,6 +14,14 @@ import { BASELINE_DIRECTORY, storeEntry } from "./verticals/store.ts";
 const BORDERS = `${BASELINE_DIRECTORY}/borders`;
 const MAP = `${BASELINE_DIRECTORY}/target-modules.tsv`;
 
+/** How far each state closes a module: nothing, the reads of its tables, or also its classes. It only goes up. */
+const CLOSED_BY = new Map([
+	["open", 0],
+	["tables-closed", 1],
+	["closed", 2],
+]);
+const closure = (state = "open") => CLOSED_BY.get(state) ?? 0;
+
 /** The value of each name in the map: the state of a module, or the module of a package. */
 function map(source: string) {
 	return new Map(
@@ -60,8 +68,8 @@ export function borderProblems(now: Side, base: Side): string[] {
 	const modules = map(now.map);
 	const before = map(base.map);
 	const problems = [...before]
-		.filter(([name, state]) => state === "closed" && modules.get(name) !== "closed")
-		.map(([name]) => `${name} is closed and cannot open again.`);
+		.filter(([name, state]) => closure(modules.get(name)) < closure(state))
+		.map(([name, state]) => `${name} is ${state} and cannot open again.`);
 	// A new or changed line can give code to another module. Uses that were inside one module then cross a border, and
 	// each of them has the module that received the code on one side. A deleted line counts as nothing received, because
 	// the class is mostly gone.
@@ -81,11 +89,13 @@ export function borderProblems(now: Side, base: Side): string[] {
 				continue;
 			}
 			const permitted = previous.get(uses) ?? 0;
-			// A closed module refuses its classes and reads of its tables. A write and a key are refused before it closes.
+			// The change that closes the classes or the tables of a module lists their uses. A write and a key are
+			// refused while a module is open, so no change may add one.
+			const needed = kind === undefined ? 2 : 1;
 			const closes =
 				(kind === undefined || kind.endsWith("reads)")) &&
-				modules.get(other) === "closed" &&
-				before.get(other) !== "closed";
+				closure(modules.get(other)) >= needed &&
+				closure(before.get(other)) < needed;
 			if (count > permitted && !closes) {
 				problems.push(
 					`${file}: the uses of ${uses} grew from ${String(permitted)} to ${String(count)}. Do not add a line. Use a contract of a lower module, or declare an interface that the higher module implements.`,

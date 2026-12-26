@@ -196,7 +196,7 @@ After a rename, change the name in the line. Remove a line that has no use. `vp 
 The same lists hold the uses of the tables of other modules.
 `ModuleBordersArchTest` reads the SQL in the source. `ForeignKeyDirectionDatabaseTest` reads the functions, the triggers and the foreign keys of the migrated schema.
 
-The test counts the classes that use a table, and the tables whose triggers use it, not their statements. A new class that writes a table of another module is refused in both directions. A new class that reads one follows the rules for a class. A new foreign key to a table of a higher module is refused.
+The test counts the classes that use a table, and the tables whose triggers use it, not their statements. A new class that writes a table of another module is refused in both directions. A new class that reads one is refused if the owner is higher, or if the owner is `closed` or `tables-closed`. A new foreign key to a table of a higher module is refused.
 
 If the owner of the table is lower, call its contract. If it is higher, declare an interface as above. Instead of a foreign key, store the plain ID. The comment of `TableUses` names the SQL that the test does not see.
 
@@ -204,6 +204,8 @@ If a changed line of the map gives code to a module, the gate does not compare t
 To give code back to the module of the package around it, write that module in the line. If you only delete the line, the gate refuses the uses that appear.
 
 When the list of a module is empty, set the module to `closed` in the map. In the same change, add the uses of it that remain outside its contract to the lists of the other modules. Each of these uses goes when its contract replaces it. Then other modules can only add uses of its `contract` package and its annotations. A closed module cannot open again.
+
+A module can close its tables before its classes. Set it to `tables-closed`, and add the reads of its tables that remain to the lists in the same change. Then the test refuses each new read of its tables, also in a function or a trigger. A use of its classes and a foreign key follow the order of the modules as before.
 
 A contract is an interface, a record or an enum of the package `contract` directly in the package of a module. It carries only plain values: IDs, text, numbers, times, lists, and records and enums of the same package.
 A contract has one form and no version. Change it together with its callers, in the same pull request.
@@ -249,7 +251,7 @@ These tests apply the module rules:
 | --- | --- |
 | A module declares no dependency against the layers. | `ModulithVerificationTest` |
 | No new published type other than interfaces, records, enums, annotations and exceptions. | `PublishedTypesArchTest` |
-| No new class uses a higher module, writes a table of another module, or reads a table of a higher or closed one. No new class of the platform uses a table of a module, and no new class of a module writes a table of the platform. | `ModuleBordersArchTest` |
+| No new class uses a higher module, writes a table of another module, or reads a table of a higher one or of one that is `closed` or `tables-closed`. No new class of the platform uses a table of a module, and no new class of a module writes a table of the platform. | `ModuleBordersArchTest` |
 | A contract carries only plain values, a rule uses no framework, database, file or clock, and `contracts.json` lists each contract. | `PlainCodeArchTest` |
 | The Mentor's own code adds no SQL outside `@Query` annotations: no plain JDBC, `JdbcClient`, `JdbcOperations` or `EntityManager.createNativeQuery`. | `DeclaredSqlArchTest` |
 | No class uses an entity of another module, so no JPA association crosses a module. | `RepositoryOwnershipArchTest` |

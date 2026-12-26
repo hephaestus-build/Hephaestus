@@ -49,6 +49,21 @@ void test("only the change that closes a module lists the uses of it", () => {
 	assert.match(problems(list, map, closed).join(","), /Practices is closed and cannot open again/u);
 });
 
+void test("a module can close its tables first, and its classes later", () => {
+	const tables = map.replace("Practices\topen", "Practices\ttables-closed");
+	const closed = map.replace("Practices\topen", "Practices\tclosed");
+	const reads = `${list}Practices practice reads x2\nPractices practice database-reads x1`;
+	const grown = `${reads}\nPractices Practice x1`;
+	assert.deepEqual(problems(reads, tables), []);
+	assert.equal(problems(grown, tables).length, 1);
+	assert.match(problems(grown, tables).join(","), /Practices grew from 0 to 1/u);
+	assert.equal(problems(reads, tables, tables).length, 2);
+	assert.deepEqual(problems(`${list}Practices Practice x1`, closed, tables), []);
+	assert.equal(problems(reads, closed, tables).length, 2);
+	assert.match(problems(list, map, tables).join(","), /tables-closed and cannot open again/u);
+	assert.match(problems(list, tables, closed).join(","), /is closed and cannot open again/u);
+});
+
 void test("a line that gives code to another module shows the uses that were inside one", () => {
 	const uses = `${list}Mentor Moved x3`;
 	assert.deepEqual(problems(uses, `${map}reviews.told\tMentor\n`), []);

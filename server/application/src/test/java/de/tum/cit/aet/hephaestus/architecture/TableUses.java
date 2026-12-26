@@ -86,9 +86,12 @@ final class TableUses {
             "\\b(delete(?: from)?|insert(?: into)?|merge into|truncate(?: table)?|lock table|update(?: versioned)?|from|join|using) ",
             Pattern.CASE_INSENSITIVE);
     private static final Set<String> READING = Set.of("from", "join", "using", "lock table");
-    /** One table of a list, schema-qualified and quoted or not, with its alias and the comma before the next. */
+    /**
+     * One table of a list, schema-qualified and quoted or not, with its alias and the comma before the next. Another word
+     * before the point is an alias: JPQL joins a field of an entity that way, and a field can have the name of a table.
+     */
     private static final Pattern LISTED_TABLE = Pattern.compile(
-            "\\s*(?:only\\s+)?(?:\"?[a-z_][a-z0-9_]*\"?\\s*\\.\\s*)?\"?([a-z_][a-z0-9_]*)\"?"
+            "\\s*(?:only\\s+)?(?:\"?(?:public|lifecycle_private)\"?\\s*\\.\\s*)?\"?([a-z_][a-z0-9_]*)\"?"
                     + "(?:\\s+(?:as\\s+)?(?!on\\b|where\\b|set\\b|using\\b)[a-z_][a-z0-9_]*)?(\\s*,)?",
             Pattern.CASE_INSENSITIVE);
     /** Row locks, conflict clauses and trigger events name the word but update no table that follows. */
@@ -264,7 +267,7 @@ final class TableUses {
 
     /**
      * The uses that must go, for each module by line. A write to a table of another module always does, a read and a
-     * foreign key do against the order, and a read of a closed module does too. A place is a class, or the table of a
+     * foreign key do against the order, and a read does too when the tables of the owner are closed. A place is a class, or the table of a
      * trigger or a key.
      */
     static Map<String, Map<String, Set<Use>>> refused(
@@ -278,7 +281,7 @@ final class TableUses {
                         .orElse("");
                 if (module.isEmpty() || owner.isEmpty() || module.equals(owner)) continue;
                 boolean write = writes(kind);
-                boolean closed = !kind.equals(KEY) && modules.closed().contains(owner);
+                boolean closed = !kind.equals(KEY) && modules.tablesClosed().contains(owner);
                 if (!write && !closed && modules.isBelow(owner, module)) continue;
                 refused.computeIfAbsent(module, key -> new TreeMap<>())
                         .computeIfAbsent(owner + " " + use.used() + " " + kind, key -> new TreeSet<>())
