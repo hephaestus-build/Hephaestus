@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -57,6 +58,9 @@ class LlmUsageAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
+
+    @Autowired
+    private WorkspaceLifecycleService workspaceLifecycle;
 
     @Autowired
     private FxRateRepository fxRateRepository;
@@ -133,6 +137,25 @@ class LlmUsageAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(idleRow.instancePaused()).isFalse();
         assertThat(idleRow.events()).isZero();
         assertThat(spenderRow.events()).isEqualTo(1L);
+    }
+
+    @Test
+    void shouldKeepThisMonthsSpendOfAPurgedWorkspace() {
+        Workspace workspace = setupWorkspace("adm-purged");
+        BudgetFixtures.choose(jdbc, workspace.getId(), "INSTANCE", new BigDecimal("20.00"));
+        BudgetFixtures.choose(jdbc, workspace.getId(), "WORKSPACE", new BigDecimal("20.00"));
+        seedEvent(workspace, "3.00");
+        seedEvent(workspace, null, UsageFundingSource.INSTANCE, UsagePricingState.UNPRICED);
+        seedEvent(workspace, "4.00", UsageFundingSource.WORKSPACE, UsagePricingState.PRICED);
+
+        workspaceLifecycle.purgeWorkspace(workspace.getWorkspaceSlug());
+
+        var row = rollupFor(workspace);
+        assertThat(row.instanceMonthlyBudgetUsd()).isNull();
+        assertThat(row.instanceTotalCostUsd()).isEqualByComparingTo("3.00");
+        assertThat(row.ownProviderTotalCostUsd()).isEqualByComparingTo("4.00");
+        assertThat(row.instanceBudgetVerdict()).isEqualTo(LlmBudgetVerdict.UNVERIFIABLE);
+        assertThat(row.events()).isEqualTo(3L);
     }
 
     @Test

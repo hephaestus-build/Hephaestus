@@ -660,44 +660,39 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     String REPORT_MONTH = "(CAST(:from AS timestamptz) AT TIME ZONE 'UTC')::date";
     String LIVE_MONTH = REPORT_MONTH + " = date_trunc('month', statement_timestamp() AT TIME ZONE 'UTC')::date";
 
-    /** Historical reports count retained rows. Current totals also include spend that predates the retention cutoff. */
+    /**
+     * Historical reports count retained rows. Current totals also include spend that predates the retention cutoff.
+     * A purged workspace has calls but no budget, so its calls give the current totals too.
+     */
     @Query(
             value = "SELECT w.id AS workspaceId, w.slug AS workspaceSlug, w.display_name AS"
                     + " displayName, shared.monthly_usd AS monthlyBudgetUsd,"
                     + " own.monthly_usd AS byoMonthlyBudgetUsd,"
                     + " shared.origin AS instanceUnlimitedOrigin,"
                     + " own.origin AS ownProviderUnlimitedOrigin,"
-                    + " CASE WHEN " + LIVE_MONTH + " THEN CASE WHEN shared.month_start = " + REPORT_MONTH
-                    + " THEN shared.confirmed_usd ELSE 0 END"
-                    + " ELSE COALESCE(SUM(" + CONFIRMED
+                    + " CASE WHEN " + LIVE_MONTH + " AND shared.month_start = " + REPORT_MONTH
+                    + " THEN shared.confirmed_usd ELSE COALESCE(SUM(" + CONFIRMED
                     + ") FILTER (WHERE e.funding_source = 'INSTANCE'), 0) END AS pricedTotalCostUsd,"
-                    + " CASE WHEN " + LIVE_MONTH + " THEN CASE WHEN own.month_start = " + REPORT_MONTH
-                    + " THEN own.confirmed_usd ELSE 0 END"
-                    + " ELSE COALESCE(SUM(" + CONFIRMED
+                    + " CASE WHEN " + LIVE_MONTH + " AND own.month_start = " + REPORT_MONTH
+                    + " THEN own.confirmed_usd ELSE COALESCE(SUM(" + CONFIRMED
                     + ") FILTER (WHERE e.funding_source = 'WORKSPACE'), 0) END AS byoTotalCostUsd,"
-                    + " CASE WHEN " + LIVE_MONTH + " THEN CASE WHEN own.month_start = " + REPORT_MONTH
-                    + " THEN own.unknown_calls ELSE 0 END"
-                    + " ELSE COUNT(e.id) FILTER (WHERE " + UNKNOWN
+                    + " CASE WHEN " + LIVE_MONTH + " AND own.month_start = " + REPORT_MONTH
+                    + " THEN own.unknown_calls ELSE COUNT(e.id) FILTER (WHERE " + UNKNOWN
                     + " AND e.funding_source = 'WORKSPACE') END > 0 AS hasUnpricedByoUsage,"
-                    + " CASE WHEN " + LIVE_MONTH + " THEN CASE WHEN shared.month_start = " + REPORT_MONTH
-                    + " THEN shared.unknown_calls ELSE 0 END"
-                    + " ELSE COUNT(e.id) FILTER (WHERE " + UNKNOWN
+                    + " CASE WHEN " + LIVE_MONTH + " AND shared.month_start = " + REPORT_MONTH
+                    + " THEN shared.unknown_calls ELSE COUNT(e.id) FILTER (WHERE " + UNKNOWN
                     + " AND e.funding_source = 'INSTANCE') END > 0 AS hasUnpricedInstanceUsage,"
-                    + " CASE WHEN " + LIVE_MONTH + " THEN CASE WHEN shared.month_start = " + REPORT_MONTH
-                    + " THEN shared.unmeasured_calls ELSE 0 END"
-                    + " ELSE COUNT(e.id) FILTER (WHERE " + BOUNDED
+                    + " CASE WHEN " + LIVE_MONTH + " AND shared.month_start = " + REPORT_MONTH
+                    + " THEN shared.unmeasured_calls ELSE COUNT(e.id) FILTER (WHERE " + BOUNDED
                     + " AND e.funding_source = 'INSTANCE') END AS instanceUnmeasuredCalls,"
-                    + " CASE WHEN " + LIVE_MONTH + " THEN CASE WHEN shared.month_start = " + REPORT_MONTH
-                    + " THEN shared.upper_bound_usd ELSE 0 END"
-                    + " ELSE COALESCE(SUM(e.cost_bound_usd) FILTER (WHERE " + BOUNDED
+                    + " CASE WHEN " + LIVE_MONTH + " AND shared.month_start = " + REPORT_MONTH
+                    + " THEN shared.upper_bound_usd ELSE COALESCE(SUM(e.cost_bound_usd) FILTER (WHERE " + BOUNDED
                     + " AND e.funding_source = 'INSTANCE'), 0) END AS instanceUpperBoundUsd,"
-                    + " CASE WHEN " + LIVE_MONTH + " THEN CASE WHEN own.month_start = " + REPORT_MONTH
-                    + " THEN own.unmeasured_calls ELSE 0 END"
-                    + " ELSE COUNT(e.id) FILTER (WHERE " + BOUNDED
+                    + " CASE WHEN " + LIVE_MONTH + " AND own.month_start = " + REPORT_MONTH
+                    + " THEN own.unmeasured_calls ELSE COUNT(e.id) FILTER (WHERE " + BOUNDED
                     + " AND e.funding_source = 'WORKSPACE') END AS ownProviderUnmeasuredCalls,"
-                    + " CASE WHEN " + LIVE_MONTH + " THEN CASE WHEN own.month_start = " + REPORT_MONTH
-                    + " THEN own.upper_bound_usd ELSE 0 END"
-                    + " ELSE COALESCE(SUM(e.cost_bound_usd) FILTER (WHERE " + BOUNDED
+                    + " CASE WHEN " + LIVE_MONTH + " AND own.month_start = " + REPORT_MONTH
+                    + " THEN own.upper_bound_usd ELSE COALESCE(SUM(e.cost_bound_usd) FILTER (WHERE " + BOUNDED
                     + " AND e.funding_source = 'WORKSPACE'), 0) END AS ownProviderUpperBoundUsd,"
                     + " COALESCE(BOOL_OR(e.funding_source = 'WORKSPACE'), false)"
                     + " OR COALESCE((" + LIVE_MONTH + " AND own.month_start = " + REPORT_MONTH
