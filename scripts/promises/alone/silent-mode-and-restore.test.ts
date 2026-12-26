@@ -66,7 +66,7 @@ void test("Silent Mode stops everything", async () => {
 		assert.deepEqual(await slackMessages(slack.channel), []);
 		assert.deepEqual(await emails(address), []);
 	} finally {
-		await silentMode(admin, false);
+		await Promise.all([silentMode(admin, false), release(begun.project)]);
 	}
 
 	// The comment that the developer asked to remove goes now. Nothing else of before comes later.
@@ -143,7 +143,6 @@ void test("after a restore, no comment is there twice and nothing leaves before 
 		assert.equal(await stateOf(ready), "DELIVERED");
 		assert.deepEqual(await comments(ready.project), [comment]);
 	} finally {
-		await release(ready.project);
-		await neverRestored();
+		await Promise.all([neverRestored(), release(ready.project)]);
 	}
 });

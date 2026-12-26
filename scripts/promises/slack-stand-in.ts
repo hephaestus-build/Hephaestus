@@ -10,8 +10,8 @@ const ok = (answered: Record<string, unknown>) => ({
 });
 
 /**
- * Slack, with as many Slack workspaces as a test names: the code of an install is the ID of its Slack workspace, and so is
- * the token that Slack gives for it.
+ * Slack, with as many Slack workspaces as a test names: the code of an install is the ID of its Slack workspace, and
+ * the token that Slack gives for it ends with that ID.
  */
 export class SlackStandIn {
 	readonly #messages: { channel: string; message: Record<string, unknown> }[] = [];

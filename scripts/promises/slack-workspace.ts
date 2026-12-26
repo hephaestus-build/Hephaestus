@@ -18,7 +18,7 @@ const slackId = (kind: "T" | "U" | "D" | "Ev") =>
 
 /**
  * Connects a new Slack workspace, and returns a person in it who has no account at Hephaestus: their conversation with
- * the app, and how they write in it. Hephaestus answers each message with the request to sign in.
+ * the app, and how they write in it. When nothing holds the instance, Hephaestus answers a message with the request to sign in.
  */
 export async function connectSlack(owner: Person, place: string) {
 	const secret = process.env.SLACK_SIGNING_SECRET;

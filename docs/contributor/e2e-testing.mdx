@@ -157,7 +157,8 @@ The drill uses two stand-ins in the pod network, and it runs the product's own p
 ## Promises
 
 `scripts/promises/` proves from outside what Hephaestus promises to the people who use it.
-Except for `state.ts`, it knows only the API and one stand-in for GitLab, Slack, the model provider and the mail server.
+Except for `state.ts`, it reaches the server only from outside: through the API, the webhooks, and one stand-in for GitLab, Slack, the model provider and the mail server.
+The test in `restarts/` also starts and stops the server.
 Thus, a test stays valid when a module of the server is written again.
 
 | File         | What it holds                                                                                                                                  |
@@ -241,7 +242,7 @@ The test does not cover Silent Mode, which is one setting for the instance and w
 
 `Silent Mode stops everything` turns Silent Mode on while a comment is on its way to GitLab.
 The developer then asks Hephaestus to remove an earlier comment, somebody writes to Hephaestus in Slack, and an admin sends a test email.
-Nothing arrives at the stand-in, and the earlier comment stays. After the end of Silent Mode, the earlier comment goes. A new message in Slack gets its answer, and a new email arrives.
+No comment, email or Slack message arrives at the stand-in, and the earlier comment stays. After the end of Silent Mode, the earlier comment goes. A new message in Slack gets its answer, and a new email arrives.
 
 `After a restore, no comment is there twice` puts the rows of a workspace back to the moment before its comment went out.
 An instance admin then holds all sends, and the server asks GitLab for the comment.

@@ -287,10 +287,9 @@ jobs:
           timeout --kill-after=30s 10m node scripts/ci-browser.ts vp run test:extension:e2e
           # The promises to the people who use Hephaestus, on the same server: docs/contributor/e2e-testing.mdx § Promises.
           export PGHOST=127.0.0.1 PGUSER=root PGDATABASE=hephaestus PGPASSWORD="$POSTGRES_PASSWORD"
-          promises() { timeout --kill-after=10s 2m node --test --test-global-setup=scripts/promises/setup.ts "$@"; }
-          promises 'scripts/promises/*.test.ts'
+          timeout --kill-after=10s 2m node --test --test-global-setup=scripts/promises/setup.ts 'scripts/promises/*.test.ts'
           # These turn a switch of the whole instance, so they run after all others.
-          promises --test-concurrency=1 'scripts/promises/alone/*.test.ts'
+          timeout --kill-after=10s 2m node --test --test-global-setup=scripts/promises/setup.ts --test-concurrency=1 'scripts/promises/alone/*.test.ts'
       # A green browser suite can still hide server startup failures. Preserve the raw log too.
       - name: Upload diagnostics
         if: always()

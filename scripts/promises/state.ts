@@ -1,5 +1,5 @@
 /**
- * THE PART THAT A REWRITE OF THE SERVER REPLACES. Everything else in this tree knows HTTP only.
+ * THE PART THAT A REWRITE OF THE SERVER REPLACES. Everything else in this tree reaches the server only from outside.
  *
  * It writes the states that no request can prepare: a team workspace with members and synchronized work, and the output
  * of a finished practice review, which a sandbox and a model make. It also searches the database for a text, because a
@@ -189,7 +189,7 @@ export async function teamWorkspace(
 }
 
 /**
- * The messages that the workspace has sent or still has to send, by their kind. `tried` says that a try has ended. A
+ * The messages of one kind that the workspace has, in every state. `tried` says that a try has ended. A
  * message that waits after its write began stays EXECUTING, and only its next time tells it from a running try.
  */
 export async function sendsOf(
@@ -215,8 +215,8 @@ export async function waitIsOver(workspace: Pick<TeamWorkspace, "id">): Promise<
 }
 
 /**
- * Backs up the rows of the workspace. The returned function puts them back, as a restore of the database does: the
- * server then knows nothing of what came after the backup.
+ * Backs up the rows of the workspace. The returned function puts them back, as a restore of the database does. Tables
+ * without a workspace keep their rows.
  */
 export async function backUp(workspace: Pick<TeamWorkspace, "id">): Promise<() => Promise<void>> {
 	const tables = await query(
@@ -266,7 +266,7 @@ export async function backUp(workspace: Pick<TeamWorkspace, "id">): Promise<() =
  * because the check of one would ask for a merge request that is gone.
  */
 export async function restoredLongAgo(): Promise<void> {
-	await query("DELETE FROM agent_action WHERE state IN ('PROPOSED', 'ADMITTED', 'EXECUTING')");
+	await query("DELETE FROM agent_action WHERE state IN ('ADMITTED', 'EXECUTING')");
 	await query(
 		`INSERT INTO restore_barrier (id, held_since, lifted_at, lift_counts)
 		VALUES (1, '2026-01-01T00:00:00Z', '2026-01-01T00:01:00Z', '{}'::jsonb)`,
