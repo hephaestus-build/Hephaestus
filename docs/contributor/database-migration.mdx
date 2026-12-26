@@ -88,7 +88,7 @@ If a global table has a `workspace_id`, also record why in `GLOBAL_NAMING_A_WORK
 SQL tenancy enforcement does not check a global table, so its `workspace_id` gives no isolation.
 
 The provider mirror tables in `WorkspaceScopedTables.MIRROR_TABLES` have no `workspace_id`, because more than one workspace shares each row.
-A read of a mirror table binds the workspace through the monitored scope ([ADR 0077](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0077-provider-mirrors-are-shared-and-the-monitored-scope-isolates-them.md)).
+A read of a mirror table binds the workspace through the monitored scope ([ADR 0084](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0084-every-statement-on-workspace-data-binds-its-workspace.md)).
 Add a mirror table only for a new provider object that more than one workspace can monitor.
 
 Tables that mix instance and workspace rows have a nullable workspace column and remain under SQL tenancy enforcement.
@@ -377,7 +377,7 @@ These rules also apply before 1.0.0:
 
 These rolling rules apply to every upgrade from 1.0.0 or a later release. [Before 1.0.0](#before-100), none of them applies.
 A release with a `#### 🔴 Stop every role` fragment is the exception, for example one that adds a [person-data store](#a-new-person-data-store).
-The 1.0 cutover also stopped every role ([ADR 0070](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0070-1-0-is-a-cutover-release.md#decision), [ADR 0096](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0096-1-0-is-one-stopped-cutover-from-1-0-0-rc-1-and-keeps-nothing-for-0-x.md#decision)).
+The 1.0 cutover also stopped every role ([ADR 0070](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0070-1-0-is-a-cutover-release.md#decision), [ADR 0096](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0096-1-0-is-one-stopped-cutover-from-1-0-0-rc-1-and-keeps-nothing-for-0-x.md#decision)).
 
 A change that the previous release cannot run beside takes two releases.
 Release *N* stops reads and writes, and migrates data if necessary.

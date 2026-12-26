@@ -4,7 +4,7 @@
 **Date:** 2026-11-24
 **Authors:** Felix T.J. Dietrich
 
-**Amended by:** [ADR 0164](0164-staff-see-no-private-content-and-support-starts-with-the-person.md), superseded by [ADR 0197](0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md)
+**Amended by:** [ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md), superseded by [ADR 0197](0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md)
 
 **Builds on:** [ADR 0084](0084-every-statement-on-workspace-data-binds-its-workspace.md) (workspace tenancy in SQL), [ADR 0126](0126-a-person-has-one-relationship-and-a-personal-space.md) (the relationship and the personal space)
 

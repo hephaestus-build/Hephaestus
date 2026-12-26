@@ -4,12 +4,12 @@
 **Date:** 2026-11-10
 **Authors:** Felix T.J. Dietrich
 
-**Supersedes:** [ADR 0050](0050-one-practice-standard-one-outcome.md), [ADR 0056](0056-one-practice-model-for-items-and-scans.md), [ADR 0065](0065-standing-counts-the-newest-observation-of-each-item.md)
+**Supersedes:** [ADR 0050](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0050-one-practice-standard-one-outcome.md), [ADR 0056](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0056-one-practice-model-for-items-and-scans.md), [ADR 0065](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0065-standing-counts-the-newest-observation-of-each-item.md)
 
 **Amended by:** [ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md) (standing skips observations sealed in feedback mode Off), [ADR 0167](0167-a-project-has-one-reviews-workflow.md) (one Reviews workflow).
 The [amendment of 2026-12-07 to ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md#amendment-of-2026-12-07-a-new-practice-version-and-standing) keeps standing within one standard.
 
-**Builds on:** [ADR 0055](0055-practice-scripts-use-one-result-contract.md), [ADR 0064](0064-one-evidence-contract-for-every-producer.md), [ADR 0070](0070-1-0-is-a-cutover-release.md)
+**Builds on:** [ADR 0055](0055-practice-scripts-use-one-result-contract.md), [ADR 0064](0064-one-evidence-contract-for-every-producer.md), [ADR 0070](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0070-1-0-is-a-cutover-release.md)
 
 **Relates to:** [ADR 0051](0051-practices-across-the-workspace-counts-developers.md), [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md), ADR 0086
 
@@ -79,7 +79,7 @@ The [product vocabulary](../contributor/practice-feedback-language.mdx), the [re
 
 - **The outcome names are the shipped names.** ADR 0050 wrote `NOT_APPLICABLE` and `UNDETERMINED`. The [product vocabulary](../contributor/practice-feedback-language.mdx#observations) retires both. The meaning is the same.
 - **The definition fields are the shipped fields.** `signals`, `evidenceRequirements`, `reviewWhen`, `subject` and `precondition` became `reviewOn`, `reads`, `about` and `appliesWhen`. The rule of ADR 0050 stays: scheduling is outside the judgment digest.
-- **Currentness follows source fingerprints, not the item version** ([ADR 0069 § Freshness by source fingerprints](0069-practices-run-when-ready-and-stay-current-by-their-sources.md#freshness-by-source-fingerprints)). A description edit no longer ends a diff observation, and a comment no longer leaves a stale one current.
+- **Currentness follows source fingerprints, not the item version** ([ADR 0069 § Freshness by source fingerprints](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md#freshness-by-source-fingerprints)). A description edit no longer ends a diff observation, and a comment no longer leaves a stale one current.
 - **Dependency-based scan reuse is dropped.** ADR 0056 described it as a future contract. Nothing calls it. The update of ADR 0062 keeps the full input digest out of the 1.0 release. Decision 14 keeps reuse at equal inputs.
 - **Standing has the rule of ADR 0065 under new names.** `liveRunOf` is now `PracticeStandingService.liveRunsAt` and `Claim.liveRunAt`. Hephaestus reads only current proof, as the update of ADR 0065 corrected.
 
@@ -112,13 +112,13 @@ The missing-fact case of decision 4, the Slack and Outline capabilities of decis
 
 ## Already priced and declined
 
-- [ADR 0050](0050-one-practice-standard-one-outcome.md#considered-options): the presence and desirability matrix, Met and Not met only, and a nullable conformance with a separate status.
-- [ADR 0050](0050-one-practice-standard-one-outcome.md#decision): criteria split into model-authored rubrics, and old positive labels read as full conformance.
-- [ADR 0056](0056-one-practice-model-for-items-and-scans.md#considered-options): provider-specific records, a parallel scan model, and a generic graph for future domains.
-- [ADR 0065](0065-standing-counts-the-newest-observation-of-each-item.md#considered-options): a chain that a work change ends, and every practice on every push.
-- [ADR 0069 § Freshness](0069-practices-run-when-ready-and-stay-current-by-their-sources.md#freshness): version equality, a map from version parts, one verdict per version, and shared-brief fingerprints.
+- [ADR 0050](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0050-one-practice-standard-one-outcome.md#considered-options): the presence and desirability matrix, Met and Not met only, and a nullable conformance with a separate status.
+- [ADR 0050](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0050-one-practice-standard-one-outcome.md#decision): criteria split into model-authored rubrics, and old positive labels read as full conformance.
+- [ADR 0056](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0056-one-practice-model-for-items-and-scans.md#considered-options): provider-specific records, a parallel scan model, and a generic graph for future domains.
+- [ADR 0065](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0065-standing-counts-the-newest-observation-of-each-item.md#considered-options): a chain that a work change ends, and every practice on every push.
+- [ADR 0069 § Freshness](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md#freshness): version equality, a map from version parts, one verdict per version, and shared-brief fingerprints.
 - [ADR 0022](0022-observation-presence-assessment-and-schema-cleanup.md#2-the-reaction-anchors-on-feedback-only): an open verb or event log for reactions.
-- [ADR 0021](0021-observations-feedback-synthesis-seam.md#rejected-alternatives) and [ADR 0029](0029-measurement-intervention-seam-and-channel-levels.md#alternatives-considered): advice stored on an observation, and every observation rendered as feedback.
+- [ADR 0021](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0021-observations-feedback-synthesis-seam.md#rejected-alternatives) and [ADR 0029](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0029-measurement-intervention-seam-and-channel-levels.md#alternatives-considered): advice stored on an observation, and every observation rendered as feedback.
 
 ## Update — 2026-11-16: standing skips observations sealed in feedback mode Off
 

@@ -3,11 +3,11 @@
 **Status:** Superseded by [ADR 0093](0093-members-see-activity-a-workspace-can-publish-its-public-work-and-private-practice-feedback-has-one-reader.md)
 **Date:** 2026-10-09
 **Authors:** Felix T.J. Dietrich
-**Amends:** [ADR 0045](0045-activity-counts-work-and-never-ranks-people.md). Its *Update — 2026-10-09* lists the parts.
+**Amends:** [ADR 0045](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0045-activity-counts-work-and-never-ranks-people.md). Its *Update — 2026-10-09* lists the parts.
 
 ## Context
 
-[ADR 0045](0045-activity-counts-work-and-never-ranks-people.md) removed the leaderboard in [#2260](https://github.com/hephaestus-build/Hephaestus/pull/2260).
+[ADR 0045](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0045-activity-counts-work-and-never-ranks-people.md) removed the leaderboard in [#2260](https://github.com/hephaestus-build/Hephaestus/pull/2260).
 It also ruled out every order of people by a count, and every public read.
 Its revisit trigger names "members asking to sort by it".
 That trigger fired.

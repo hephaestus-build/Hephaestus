@@ -182,7 +182,7 @@ Not enforced. The implementing issues add the checks below, and review of each i
 
 **Status of this amendment:** It applies the accepted ADR 0164 and ADR 0125 decision 1 to datasets. It changes no decision of this record.
 
-A private disagreement is owner-only, its existence included ([ADR 0164](0164-staff-see-no-private-content-and-support-starts-with-the-person.md#amendment-of-2026-12-05-a-private-disagreement-stays-private), amendment of 2026-12-05).
+A private disagreement is owner-only, its existence included ([ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md#amendment-of-2026-12-05-a-private-disagreement-stays-private), amendment of 2026-12-05).
 The research consent names "your responses to that feedback", but not disagreements.
 One person can be both admin and researcher, so a dataset must keep the same promise as a staff read.
 

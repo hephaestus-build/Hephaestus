@@ -5,13 +5,13 @@
 **Date:** 2026-11-10
 **Authors:** Felix T.J. Dietrich
 
-**Supersedes:** [ADR 0020](0020-context-fabric-everything-is-an-integration.md), [ADR 0039](0039-git-and-postgresql-own-evidence.md)
+**Supersedes:** [ADR 0020](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0020-context-fabric-everything-is-an-integration.md), [ADR 0039](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0039-git-and-postgresql-own-evidence.md)
 
-**Amends:** [ADR 0041](0041-compose-1x-kubernetes-2.md): § Evidence admission and deletion. This ADR is now the home of that rule.
+**Amends:** [ADR 0041](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0041-compose-1x-kubernetes-2.md): § Evidence admission and deletion. This ADR is now the home of that rule.
 
-**Builds on:** [ADR 0064](0064-one-evidence-contract-for-every-producer.md), [ADR 0079](0079-one-agent-system.md), [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md), [ADR 0015](0015-unified-integration-framework.md), [ADR 0070](0070-1-0-is-a-cutover-release.md)
+**Builds on:** [ADR 0064](0064-one-evidence-contract-for-every-producer.md), [ADR 0079](0079-one-agent-system.md), [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md), [ADR 0015](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0015-unified-integration-framework.md), [ADR 0070](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0070-1-0-is-a-cutover-release.md)
 
-**Relates to:** [ADR 0063](0063-each-practice-is-staged-when-it-ends.md), [ADR 0056](0056-one-practice-model-for-items-and-scans.md)
+**Relates to:** [ADR 0063](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0063-each-practice-is-staged-when-it-ends.md), [ADR 0056](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0056-one-practice-model-for-items-and-scans.md)
 
 ## Context
 
@@ -56,7 +56,7 @@ A rule that main does not satisfy yet says "1.0 target" and names its pull reque
    Enforced by: `CitationVerificationTest#retainedProofDoesNotDependOnARuntimeJobOrAttempt`, `PracticeReviewModuleBoundaryTest#shouldKeepProductProofIndependentOfRetainedJobs`.
 8. **No replay.** Delivery checks the stored verdict, the digest of the stored quote and the source-use decision for delivery. It never reads the captured bytes again, and the current upstream never stands in for them.
    Enforced by: `CitationVerificationTest#refusesMissingOrChangedQuoteProof`. Code review catches a delivery that reads a folder or the provider.
-9. **Copies are short-lived.** The attempt folder goes when admission commits. The folder of an attempt that no longer runs goes at the next reconcile pass. A restart removes the folders of unknown and finished attempts. The composition inputs ([ADR 0063](0063-each-practice-is-staged-when-it-ends.md)) stay at most 24 hours. So does the debug transcript ([ADR 0041](0041-compose-1x-kubernetes-2.md#update--2026-10-09-debug-transcripts)). Neither stays past the expiry of its occasion's evidence. [Data retention](../admin/data-retention.mdx) owns every period.
+9. **Copies are short-lived.** The attempt folder goes when admission commits. The folder of an attempt that no longer runs goes at the next reconcile pass. A restart removes the folders of unknown and finished attempts. The composition inputs ([ADR 0063](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0063-each-practice-is-staged-when-it-ends.md)) stay at most 24 hours. So does the debug transcript ([ADR 0041](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0041-compose-1x-kubernetes-2.md#update--2026-10-09-debug-transcripts)). Neither stays past the expiry of its occasion's evidence. [Data retention](../admin/data-retention.mdx) owns every period.
    Enforced by: `JobEvidenceFilesTest#shouldDeleteAdmittedFinalEvidenceImmediatelyWithoutDeletingAReplacementHandle`, `#shouldCleanUnknownAndFinishedFoldersImmediatelyAfterRestartButKeepRunningJobs`, `#shouldRemoveRawTranscriptAtTheOriginalOccasionDeadline`, `JobEvidenceSweepIntegrationTest#shouldRemoveEveryFolderThatNoRunningAttemptReadsInAReconcilePass`, `ResultAdmissionServiceTest#shouldBoundRetainedWriterInputsByTheirOriginalOccasionDeadline`.
 10. **No evidence store.** There is no object store, no content-addressed store, no keep-ref and no shared evidence volume. The Git mirror and the attempt folder on a server are caches. PostgreSQL is the record.
     Not enforced. Code review catches a new store.
@@ -102,22 +102,22 @@ Decisions 1 and 10 rely on code review.
 
 ## Already priced and declined
 
-- [ADR 0020](0020-context-fabric-everything-is-an-integration.md#considered-options): the full Connector SPI with a content-addressed store and a node graph, built at once.
-- [ADR 0020](0020-context-fabric-everything-is-an-integration.md#considered-options): ad hoc context sources with no catalog.
-- [ADR 0020](0020-context-fabric-everything-is-an-integration.md#decision-register): five PROV-O kinds, `entity_node` and `entity_edge` with split confidence, a capability registry, and `workspace_binding`.
-- [ADR 0020](0020-context-fabric-everything-is-an-integration.md#decision-register): an audience tag with a `consistencyToken`. The `source:purpose` decision replaced it.
-- [ADR 0020](0020-context-fabric-everything-is-an-integration.md#decision-register): row-level security as part of the fabric. [ADR 0004](0004-sql-layer-tenancy-via-statement-inspector.md) owns tenancy.
-- [ADR 0020](0020-context-fabric-everything-is-an-integration.md#governance-and-minimization-supersedes-8s-audience-tag): a per-deployment override of source-use decisions.
-- [ADR 0039](0039-git-and-postgresql-own-evidence.md#considered-options): a repaired filesystem content-addressed store.
-- [ADR 0039](0039-git-and-postgresql-own-evidence.md#considered-options): every byte in PostgreSQL, including repository history.
-- [ADR 0039](0039-git-and-postgresql-own-evidence.md#considered-options): S3-compatible storage.
-- [ADR 0039](0039-git-and-postgresql-own-evidence.md#materialization-and-limits): a partial clone (`--filter=blob:none`) on the evidence path.
-- [ADR 0041](0041-compose-1x-kubernetes-2.md#rejected-alternatives): evidence copies in PostgreSQL, object storage, a Git server, and context as Git repositories.
+- [ADR 0020](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0020-context-fabric-everything-is-an-integration.md#considered-options): the full Connector SPI with a content-addressed store and a node graph, built at once.
+- [ADR 0020](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0020-context-fabric-everything-is-an-integration.md#considered-options): ad hoc context sources with no catalog.
+- [ADR 0020](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0020-context-fabric-everything-is-an-integration.md#decision-register): five PROV-O kinds, `entity_node` and `entity_edge` with split confidence, a capability registry, and `workspace_binding`.
+- [ADR 0020](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0020-context-fabric-everything-is-an-integration.md#decision-register): an audience tag with a `consistencyToken`. The `source:purpose` decision replaced it.
+- [ADR 0020](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0020-context-fabric-everything-is-an-integration.md#decision-register): row-level security as part of the fabric. [ADR 0004](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0004-sql-layer-tenancy-via-statement-inspector.md) owns tenancy.
+- [ADR 0020](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0020-context-fabric-everything-is-an-integration.md#governance-and-minimization-supersedes-8s-audience-tag): a per-deployment override of source-use decisions.
+- [ADR 0039](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0039-git-and-postgresql-own-evidence.md#considered-options): a repaired filesystem content-addressed store.
+- [ADR 0039](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0039-git-and-postgresql-own-evidence.md#considered-options): every byte in PostgreSQL, including repository history.
+- [ADR 0039](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0039-git-and-postgresql-own-evidence.md#considered-options): S3-compatible storage.
+- [ADR 0039](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0039-git-and-postgresql-own-evidence.md#materialization-and-limits): a partial clone (`--filter=blob:none`) on the evidence path.
+- [ADR 0041](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0041-compose-1x-kubernetes-2.md#rejected-alternatives): evidence copies in PostgreSQL, object storage, a Git server, and context as Git repositories.
 
 ## Update — 2026-11-22: corrected references
 
 Decision 9 named a one-hour grace for an unadmitted folder.
-[ADR 0041](0041-compose-1x-kubernetes-2.md#update--2026-11-14-ended-attempts-leave-at-the-next-sweep) removed that grace, so the decision now names the next reconcile pass.
+[ADR 0041](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0041-compose-1x-kubernetes-2.md#update--2026-11-14-ended-attempts-leave-at-the-next-sweep) removed that grace, so the decision now names the next reconcile pass.
 Two test references in decisions 9 and 12 named tests that were renamed or that did not test the new period. They now name the current tests.
 
 Decisions 11 and 12 named [#4094](https://github.com/hephaestus-build/Hephaestus/pull/4094) as a 1.0 target. It merged, so they now say what is enforced.

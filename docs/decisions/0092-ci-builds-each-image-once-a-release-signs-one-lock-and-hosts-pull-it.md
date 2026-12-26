@@ -4,12 +4,12 @@
 **Date:** 2026-11-10
 **Authors:** Felix T.J. Dietrich
 
-**Supersedes:** [ADR 0034](0034-signed-release-image-lock.md), [ADR 0042](0042-hosts-pull-their-own-releases.md)
+**Supersedes:** [ADR 0034](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0034-signed-release-image-lock.md), [ADR 0042](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0042-hosts-pull-their-own-releases.md)
 **Amended by:** [ADR 0174](0174-a-change-fails-on-the-advisories-it-introduces-and-a-release-fails-on-every-advisory.md)
 
-**Builds on:** [ADR 0091](0091-the-signed-helm-chart-is-the-only-supported-deployment-and-one-host-runs-it-on-k3s.md), [ADR 0089](0089-pinned-node-and-pnpm-install-the-repository-and-vite-plus-runs-every-command.md)
+**Builds on:** [ADR 0091](0091-the-signed-helm-chart-is-the-only-supported-deployment-and-one-host-runs-it-on-k3s.md), [ADR 0089](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0089-pinned-node-and-pnpm-install-the-repository-and-vite-plus-runs-every-command.md)
 
-**Relates to:** [ADR 0031](0031-agent-image-follows-the-deployments-own-tag.md), [ADR 0070](0070-1-0-is-a-cutover-release.md)
+**Relates to:** [ADR 0031](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0031-agent-image-follows-the-deployments-own-tag.md), [ADR 0070](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0070-1-0-is-a-cutover-release.md)
 
 ## Context
 
@@ -80,10 +80,10 @@ An operator without the reconciler verifies the chart with Cosign and installs i
 
 ## What changed and why
 
-- **The lock is the chart lock** (ADR 0034 § Decision). The Compose validator and the Compose lock went with the Compose files ([ADR 0058](0058-the-helm-chart-is-the-only-supported-deployment-from-1-0.md) § Supported deployment). An operator needs Cosign and Helm. The reconciler needs the Node.js that ADR 0089 pins.
+- **The lock is the chart lock** (ADR 0034 § Decision). The Compose validator and the Compose lock went with the Compose files ([ADR 0058](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0058-the-helm-chart-is-the-only-supported-deployment-from-1-0.md) § Supported deployment). An operator needs Cosign and Helm. The reconciler needs the Node.js that ADR 0089 pins.
 - **The platform pins are in the signed k3s bundle, not in the lock.** The 2026-09-03 update of ADR 0034 put the agent-sandbox controller in the lock. The chart does not install the controller, so the bundle that installs it pins it.
-- **The reconciler holds Kubernetes credentials, not the Docker socket** (ADR 0042 § Consequences). Coolify previews are gone ([ADR 0059](0059-previews-run-on-the-staging-cluster.md)).
-- **A failed apply rolls the workloads back.** ADR 0042 § Decision said "A failed apply stops". Helm returns the workloads, not the database. This is safe only because the previous release must run on the new schema. [ADR 0058](0058-the-helm-chart-is-the-only-supported-deployment-from-1-0.md) § Gates before v1.0.0 set that rule.
+- **The reconciler holds Kubernetes credentials, not the Docker socket** (ADR 0042 § Consequences). Coolify previews are gone ([ADR 0059](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0059-previews-run-on-the-staging-cluster.md)).
+- **A failed apply rolls the workloads back.** ADR 0042 § Decision said "A failed apply stops". Helm returns the workloads, not the database. This is safe only because the previous release must run on the new schema. [ADR 0058](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0058-the-helm-chart-is-the-only-supported-deployment-from-1-0.md) § Gates before v1.0.0 set that rule.
 - **The agent image rule of ADR 0031 stays, and its mechanism changed.** The server-side label check went with the Docker backend. The release now checks the label. ADR 0031 deferred "resolve the digest in CI and flow it to the deployment" (option 5). A commit channel now does exactly that.
 
 ## Consequences
@@ -122,17 +122,17 @@ Decision 3 still judges each image where it is built. On a `main` push, a refusa
 
 Each line links the section that priced the option.
 
-- [ADR 0034](0034-signed-release-image-lock.md#consequences): deploying a branch, channel or version tag.
-- [ADR 0034](0034-signed-release-image-lock.md#consequences): a release-pin init container and a production pin-file import.
-- [ADR 0034](0034-signed-release-image-lock.md#revisit-trigger): native Compose verification of signed image sets.
-- [ADR 0042](0042-hosts-pull-their-own-releases.md#context): a CI-driven SSH push through a jump host.
-- [ADR 0042](0042-hosts-pull-their-own-releases.md#decision): a channel as an OCI artifact under a mutable tag.
-- [ADR 0042](0042-hosts-pull-their-own-releases.md#decision): approval checked from the Fulcio `environment` claim, which Cosign cannot verify.
-- [ADR 0042](0042-hosts-pull-their-own-releases.md#decision): one environment that switches between the branch and releases by a setting.
-- [ADR 0042](0042-hosts-pull-their-own-releases.md#decision): a release that also promotes Staging.
-- [ADR 0042](0042-hosts-pull-their-own-releases.md#consequences): rootless Podman with Quadlet.
-- [ADR 0042](0042-hosts-pull-their-own-releases.md#update--2026-10-25-helm-apply-adr-0058): a GitOps controller in place of the reconciler.
-- [ADR 0031](0031-agent-image-follows-the-deployments-own-tag.md#considered-options): a branch tag as the agent image default.
-- [ADR 0031](0031-agent-image-follows-the-deployments-own-tag.md#considered-options): no default, with an explicit reference everywhere.
-- [ADR 0031](0031-agent-image-follows-the-deployments-own-tag.md#considered-options): a digest lookup at deploy time without a signed asset.
-- [ADR 0031](0031-agent-image-follows-the-deployments-own-tag.md#considered-options): a probe container that runs the agent image at startup.
+- [ADR 0034](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0034-signed-release-image-lock.md#consequences): deploying a branch, channel or version tag.
+- [ADR 0034](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0034-signed-release-image-lock.md#consequences): a release-pin init container and a production pin-file import.
+- [ADR 0034](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0034-signed-release-image-lock.md#revisit-trigger): native Compose verification of signed image sets.
+- [ADR 0042](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0042-hosts-pull-their-own-releases.md#context): a CI-driven SSH push through a jump host.
+- [ADR 0042](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0042-hosts-pull-their-own-releases.md#decision): a channel as an OCI artifact under a mutable tag.
+- [ADR 0042](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0042-hosts-pull-their-own-releases.md#decision): approval checked from the Fulcio `environment` claim, which Cosign cannot verify.
+- [ADR 0042](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0042-hosts-pull-their-own-releases.md#decision): one environment that switches between the branch and releases by a setting.
+- [ADR 0042](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0042-hosts-pull-their-own-releases.md#decision): a release that also promotes Staging.
+- [ADR 0042](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0042-hosts-pull-their-own-releases.md#consequences): rootless Podman with Quadlet.
+- [ADR 0042](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0042-hosts-pull-their-own-releases.md#update--2026-10-25-helm-apply-adr-0058): a GitOps controller in place of the reconciler.
+- [ADR 0031](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0031-agent-image-follows-the-deployments-own-tag.md#considered-options): a branch tag as the agent image default.
+- [ADR 0031](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0031-agent-image-follows-the-deployments-own-tag.md#considered-options): no default, with an explicit reference everywhere.
+- [ADR 0031](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0031-agent-image-follows-the-deployments-own-tag.md#considered-options): a digest lookup at deploy time without a signed asset.
+- [ADR 0031](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0031-agent-image-follows-the-deployments-own-tag.md#considered-options): a probe container that runs the agent image at startup.

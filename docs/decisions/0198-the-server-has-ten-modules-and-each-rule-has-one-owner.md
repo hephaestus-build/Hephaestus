@@ -5,7 +5,7 @@
 **Authors:** Hephaestus maintainers
 **Accepted by:** a coordinator decision of 2026-12-25.
 
-**Supersedes:** [ADR 0188](0188-twelve-verticals-as-closed-modules-one-integration-framework.md), [ADR 0192](0192-instance-is-a-low-module-and-other-owners-implement-its-report-contracts.md)
+**Supersedes:** [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md), [ADR 0192](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0192-instance-is-a-low-module-and-other-owners-implement-its-report-contracts.md)
 
 **Builds on:** [ADR 0193](0193-reviews-judges-the-mentor-speaks-and-delivery-acts.md) (Reviews judges, the Mentor speaks, Delivery acts)
 
@@ -126,10 +126,10 @@ The change goes in steps. A part moves only together with the change that needs 
 
 ## Already priced and declined
 
-- From [ADR 0188](0188-twelve-verticals-as-closed-modules-one-integration-framework.md): keep the open modules of that time.
+- From [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md): keep the open modules of that time.
   Also declined: one module for all integrations. Credentials, capture and copies would then change under one owner.
   Also declined: feedback in Reviews. Assessment and communication change for different reasons.
-- From [ADR 0192](0192-instance-is-a-low-module-and-other-owners-implement-its-report-contracts.md): Operations stays above the others and reads their rows.
+- From [ADR 0192](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0192-instance-is-a-low-module-and-other-owners-implement-its-report-contracts.md): Operations stays above the others and reads their rows.
   Also declined: Instance owns the interfaces that Workspaces reads.
   The choice of ADR 0192, Instance as a low module, ends too. After the settings have left it, no lower module needs Instance.
   As the highest module, it asks each owner for its figures.

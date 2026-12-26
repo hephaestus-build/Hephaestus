@@ -4,9 +4,9 @@
 **Date:** 2026-11-10
 **Authors:** Felix T.J. Dietrich
 
-**Supersedes:** [ADR 0004](0004-sql-layer-tenancy-via-statement-inspector.md), [ADR 0077](0077-provider-mirrors-are-shared-and-the-monitored-scope-isolates-them.md)
+**Supersedes:** [ADR 0004](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0004-sql-layer-tenancy-via-statement-inspector.md), [ADR 0077](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0077-provider-mirrors-are-shared-and-the-monitored-scope-isolates-them.md)
 
-**Relates to:** [ADR 0020](0020-context-fabric-everything-is-an-integration.md): decision 9 names RLS as a target state. This ADR records the RLS position.
+**Relates to:** [ADR 0020](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0020-context-fabric-everything-is-an-integration.md): decision 9 names RLS as a target state. This ADR records the RLS position.
 
 ## Context
 
@@ -108,14 +108,14 @@ The endpoint sweep of rule 9 is not enforced. Code review catches it.
 
 ## Already priced and declined
 
-- [ADR 0004](0004-sql-layer-tenancy-via-statement-inspector.md#considered-options): native `@TenantId` after a denormalization epic.
-- [ADR 0004](0004-sql-layer-tenancy-via-statement-inspector.md#considered-options): a `@TenantId` and inspector hybrid.
-- [ADR 0004](0004-sql-layer-tenancy-via-statement-inspector.md#considered-options): Hibernate `@Filter` and `@FilterDef`.
-- [ADR 0004](0004-sql-layer-tenancy-via-statement-inspector.md#decision): JSqlParser, which activates Spring Data's query enhancer and breaks boot.
-- [ADR 0004](0004-sql-layer-tenancy-via-statement-inspector.md#consequences): `log` as the production mode.
-- [ADR 0004](0004-sql-layer-tenancy-via-statement-inspector.md#consequences) and [ADR 0077](0077-provider-mirrors-are-shared-and-the-monitored-scope-isolates-them.md#update--2026-11-05-a-type-level-marker-opens-no-bypass): `@WorkspaceAgnostic` on a type as a bypass.
-- [ADR 0077](0077-provider-mirrors-are-shared-and-the-monitored-scope-isolates-them.md#context): a copy of each mirror row for each workspace that monitors it.
-- [ADR 0077](0077-provider-mirrors-are-shared-and-the-monitored-scope-isolates-them.md#context): any mention of `workspace_id` as proof for a mirror read.
+- [ADR 0004](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0004-sql-layer-tenancy-via-statement-inspector.md#considered-options): native `@TenantId` after a denormalization epic.
+- [ADR 0004](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0004-sql-layer-tenancy-via-statement-inspector.md#considered-options): a `@TenantId` and inspector hybrid.
+- [ADR 0004](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0004-sql-layer-tenancy-via-statement-inspector.md#considered-options): Hibernate `@Filter` and `@FilterDef`.
+- [ADR 0004](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0004-sql-layer-tenancy-via-statement-inspector.md#decision): JSqlParser, which activates Spring Data's query enhancer and breaks boot.
+- [ADR 0004](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0004-sql-layer-tenancy-via-statement-inspector.md#consequences): `log` as the production mode.
+- [ADR 0004](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0004-sql-layer-tenancy-via-statement-inspector.md#consequences) and [ADR 0077](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0077-provider-mirrors-are-shared-and-the-monitored-scope-isolates-them.md#update--2026-11-05-a-type-level-marker-opens-no-bypass): `@WorkspaceAgnostic` on a type as a bypass.
+- [ADR 0077](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0077-provider-mirrors-are-shared-and-the-monitored-scope-isolates-them.md#context): a copy of each mirror row for each workspace that monitors it.
+- [ADR 0077](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0077-provider-mirrors-are-shared-and-the-monitored-scope-isolates-them.md#context): any mention of `workspace_id` as proof for a mirror read.
 
 ## Update — 2026-11-24: Unsupported SQL forms count as violations
 

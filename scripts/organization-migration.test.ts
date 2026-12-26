@@ -35,9 +35,7 @@ const SAMPLE_DATA = /(?:\.stories\.tsx|\.test\.tsx?|fixtures\.ts)$/u;
 const HISTORICAL_ALLOWLIST = new Set([
 	"webapp/src/areas/reviews/admin/practice-reviews/ReviewArtifact.tsx",
 	"docs/admin/release-image-lock.mdx",
-	"docs/decisions/0008-webhook-runtime-role.md",
 	"docs/decisions/0018-pg-partman-for-auth-event-partitioning.md",
-	"docs/decisions/0031-agent-image-follows-the-deployments-own-tag.md",
 ]);
 
 await test("default GitHub workspace follows Hephaestus without moving Artemis", () => {

@@ -3,6 +3,8 @@
 **Status:** Proposed
 **Date:** 2026-12-06
 **Authors:** Felix T.J. Dietrich
+
+**Not built yet.** The accepted part requires a person to put an Expectation in force. The record type remains a proposal.
 **Requirements decided:** Felix, 12-05 call (W2).
 **Amended by:** the [amendment of 2026-12-07](#amendment-of-2026-12-07-the-smallest-expectation) (accepted, Felix 2026-12-07, voice): the smallest model, set by a person, with no grouping and no silent conversion.
 **Amends (proposed):** [ADR 0162](0162-a-team-owns-its-growth-record-in-its-workspace.md) decision 2. It references [ADR 0196](0196-a-mentoring-plan-is-shared-and-hephaestus-writes-first-only-after-the-persons-yes.md).

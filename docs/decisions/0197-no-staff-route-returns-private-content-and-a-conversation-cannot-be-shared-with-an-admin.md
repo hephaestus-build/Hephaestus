@@ -4,7 +4,7 @@
 **Date:** 2026-12-24
 **Authors:** Felix T.J. Dietrich
 
-**Supersedes:** [ADR 0164](0164-staff-see-no-private-content-and-support-starts-with-the-person.md)
+**Supersedes:** [ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md)
 
 **Amends:** [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md) decisions 2, 3, 7 and 9. [ADR 0127](0127-every-record-and-route-resolves-to-concrete-readers.md) decision 8.
 
@@ -14,7 +14,7 @@
 
 ## Context
 
-[ADR 0164](0164-staff-see-no-private-content-and-support-starts-with-the-person.md) removed the staff reads of a person's private content: View as user, the person-data download by an admin, and the names in results.
+[ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md) removed the staff reads of a person's private content: View as user, the person-data download by an admin, and the names in results.
 It added one staff read: a person could share one turn of their conversation with one instance admin for 7 days.
 That share needed three controllers, a dialog, an admin page, a section in User settings and an exception in the rule for staff routes.
 
@@ -37,7 +37,7 @@ A person can describe a problem without a staff route into their conversation.
 
 ### Already priced and declined
 
-[ADR 0164](0164-staff-see-no-private-content-and-support-starts-with-the-person.md#considered-options) rejected audited staff reads and a support snapshot that copies the text. Both stay rejected.
+[ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md#considered-options) rejected audited staff reads and a support snapshot that copies the text. Both stay rejected.
 It also rejected the removal of every staff read with nothing in its place, because support then cannot debug a failed turn.
 This ADR accepts that cost for the route. An operator still reads the state and the failure of a turn in the database, as [Metrics](../admin/metrics.mdx) describes.
 

@@ -4,7 +4,7 @@
 **Date:** 2026-12-24
 **Authors:** Hephaestus maintainers
 
-**Supersedes:** [ADR 0155](0155-one-app-origin-and-a-workspace-host-serves-only-the-public-page.md)
+**Supersedes:** [ADR 0155](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0155-one-app-origin-and-a-workspace-host-serves-only-the-public-page.md)
 
 **Builds on:** [ADR 0096](0096-1-0-is-one-stopped-cutover-from-1-0-0-rc-1-and-keeps-nothing-for-0-x.md) (1.0 keeps nothing for an earlier form), [ADR 0131](0131-a-person-has-one-conversation-in-each-workspace-and-its-answers-stream.md) (one page shows several workspaces)
 
@@ -92,8 +92,8 @@ The installer has two more options, and each of them has rules, tests and docume
 
 ## Already priced and declined
 
-- [ADR 0155](0155-one-app-origin-and-a-workspace-host-serves-only-the-public-page.md#considered-options) option 1, the signed-in app on each host. Still declined: each workspace switch loads a new document.
-- [ADR 0155](0155-one-app-origin-and-a-workspace-host-serves-only-the-public-page.md#considered-options) option 2, no workspace hosts. This ADR now chooses it. The public page never used the host, so its reason to stay is gone.
-- [ADR 0155](0155-one-app-origin-and-a-workspace-host-serves-only-the-public-page.md#considered-options) option 3, a session for each host. Still declined: it adds a sign-in and a sign-out for each host.
-- [ADR 0155](0155-one-app-origin-and-a-workspace-host-serves-only-the-public-page.md#considered-options) option 4, a host that serves only the public page. Declined now, as option 2 above.
-- [ADR 0155](0155-one-app-origin-and-a-workspace-host-serves-only-the-public-page.md#already-priced-and-declined) lists the options of ADR 0053. They stay declined: a shared cookie, a sign-in broker, a custom domain and other certificate paths.
+- [ADR 0155](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0155-one-app-origin-and-a-workspace-host-serves-only-the-public-page.md#considered-options) option 1, the signed-in app on each host. Still declined: each workspace switch loads a new document.
+- [ADR 0155](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0155-one-app-origin-and-a-workspace-host-serves-only-the-public-page.md#considered-options) option 2, no workspace hosts. This ADR now chooses it. The public page never used the host, so its reason to stay is gone.
+- [ADR 0155](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0155-one-app-origin-and-a-workspace-host-serves-only-the-public-page.md#considered-options) option 3, a session for each host. Still declined: it adds a sign-in and a sign-out for each host.
+- [ADR 0155](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0155-one-app-origin-and-a-workspace-host-serves-only-the-public-page.md#considered-options) option 4, a host that serves only the public page. Declined now, as option 2 above.
+- [ADR 0155](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0155-one-app-origin-and-a-workspace-host-serves-only-the-public-page.md#already-priced-and-declined) lists the options of ADR 0053. They stay declined: a shared cookie, a sign-in broker, a custom domain and other certificate paths.

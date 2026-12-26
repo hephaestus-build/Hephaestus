@@ -3,6 +3,8 @@
 **Status:** Accepted
 **Date:** 2026-12-06
 **Authors:** Felix T.J. Dietrich
+
+**Not built yet.** A workspace archive would keep access after the end date.
 **Accepted by:** Felix, 12-05 call (W7.6 and W7.7). The caps, the funding model and the payer transfer stay open, Felix (R8).
 
 **Amends:** [ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md) R6, through its [amendment of 2026-12-06](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#amendment-of-2026-12-06-proposed-a-sponsorship-has-a-scope) (the sponsorship period). [ADR 0126](0126-a-person-has-one-relationship-and-a-personal-space.md) decision 7 (it says that no new status exists, and this ADR adds an archived state beside suspension). The change to ADR 0178 R6 takes effect when the amendment of 2026-12-06 of ADR 0178 is accepted.

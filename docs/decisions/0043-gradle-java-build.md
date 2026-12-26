@@ -3,7 +3,7 @@
 **Status:** Accepted
 **Date:** 2026-09-08
 
-**Supersedes:** [ADR 0032](0032-generated-clients-build-boundary.md). It keeps the ownership boundary of ADR 0032 and replaces its Maven mechanism.
+**Supersedes:** [ADR 0032](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0032-generated-clients-build-boundary.md). It keeps the ownership boundary of ADR 0032 and replaces its Maven mechanism.
 
 ## Context
 
@@ -19,7 +19,7 @@ the repository command surface. The version catalog owns explicit Java dependenc
 Spring's BOM manages its dependency families, including coordinated security overrides through
 Spring's dependency-management plugin. Java toolchains read the JDK line from `.java-version`.
 
-Retain the two projects from [ADR 0032](0032-generated-clients-build-boundary.md): `generated-clients`
+Retain the two projects from [ADR 0032](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0032-generated-clients-build-boundary.md): `generated-clients`
 and `application`. Domain packages remain Spring Modulith modules; server, worker and webhook remain
 roles of one executable JAR. Generation tasks own separate outputs and feed Java compilation through
 Gradle's task dependencies, without local artifact installation.

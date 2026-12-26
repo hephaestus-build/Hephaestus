@@ -9,7 +9,7 @@
 
 **Amends:** [ADR 0086](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) decisions 2, 11 and 12. [ADR 0079](0079-one-agent-system.md) § Interactive and proactive work and its update of 2026-11-09 on the review run kinds.
 
-**Builds on:** [ADR 0120](0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md) (threads, inbox items and the commit rule), [ADR 0093](0093-members-see-activity-a-workspace-can-publish-its-public-work-and-private-practice-feedback-has-one-reader.md) (private practice feedback has one reader), [ADR 0090](0090-a-review-cites-only-captured-bytes-and-admission-verifies-each-citation-once.md) (citations)
+**Builds on:** [ADR 0120](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md) (threads, inbox items and the commit rule), [ADR 0093](0093-members-see-activity-a-workspace-can-publish-its-public-work-and-private-practice-feedback-has-one-reader.md) (private practice feedback has one reader), [ADR 0090](0090-a-review-cites-only-captured-bytes-and-admission-verifies-each-citation-once.md) (citations)
 
 **Relates to:** [ADR 0122](0122-a-copy-on-the-work-that-misses-its-deadline-is-withheld.md) (the copy deadline), [ADR 0123](0123-slack-is-a-channel-into-the-one-conversation.md) (Slack channel threads)
 
@@ -19,7 +19,7 @@ On main, a `REVIEW_COMPOSE` run composes feedback on the work after the seal, in
 Its tools check and publish a package, and it holds no provider token (decision 12).
 It has no path for a reply on the work or for a person's command about the copy.
 
-With [ADR 0120](0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md), the conversation agent holds the person's private conversation.
+With [ADR 0120](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md), the conversation agent holds the person's private conversation.
 A pull request is read by the team.
 If one model reads private text and writes where a team reads, any private fact can reach that team.
 A prompt in the work can also ask the model to repeat private text.
@@ -89,7 +89,7 @@ Option 4.
     - In it, a fixed renderer writes every copy on the work from the eligible set.
     - The same guardrails and send checks apply.
     - ADR 0149 (proposed in #4868) decision 5 decides how graded work and a delivery experiment exclude each other.
-11. **The practice-page copy.** For results in the eligible set, the practice-page copy is a server projection of the composed copy on the work. It is not a second route of the work-place turn ([ADR 0120](0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md) decision 8).
+11. **The practice-page copy.** For results in the eligible set, the practice-page copy is a server projection of the composed copy on the work. It is not a second route of the work-place turn ([ADR 0120](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md) decision 8).
     - The conversation agent writes the practice-page copy for private-only results.
     - Until a copy exists, the page renders the admitted results from rows.
 12. **No model-based disclosure check.** The composer has no private input, so isolation tests prove the boundary. They assert workspace, place and audience together, with row-level fixtures. They run on the packaged server as a release gate.
@@ -206,7 +206,7 @@ Decision 3 keeps issue feedback private. The legacy issue summary differs from t
    For a `TEAM` review, the admin must be a current member of the team ([ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md#amendment-of-2026-12-06-ordinary-roles-validate-and-staff-reads-follow-decision-3), item 3).
    A changed version requires a new decision. When the server uses a prior decision, it checks that the person who decided can still validate that item.
    The Results view and a supported host use the same record and command.
-   A host validates only with an explicit validate capability. [ADR 0166](0166-an-editor-host-acts-for-one-team-project-through-a-typed-code-pairing-and-a-team-grant.md) decision 4 grants no such capability today.
+   A host validates only with an explicit validate capability. [ADR 0166](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0166-an-editor-host-acts-for-one-team-project-through-a-typed-code-pairing-and-a-team-grant.md) decision 4 grants no such capability today.
    [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md), amendment of 2026-12-06, defines who can act: a workspace admin who can already read the item.
    Validation checks the finding and its evidence. It never approves the wording of a comment.
    When validation is required, only eligible Results or Problems reach consideration.

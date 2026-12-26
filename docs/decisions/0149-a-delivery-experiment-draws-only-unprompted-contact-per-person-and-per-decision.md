@@ -4,6 +4,8 @@
 **Date:** 2026-11-24
 **Authors:** Felix T.J. Dietrich
 
+**Not built yet.** The experiment would require enrollment and a separate decision for each contact. See [#5028](https://github.com/hephaestus-build/Hephaestus/issues/5028) and [#5030](https://github.com/hephaestus-build/Hephaestus/issues/5030) (both closed).
+
 **Amended by:** [ADR 0160 amendment of 2026-12-06](0160-a-sealed-review-hands-off-to-the-mentor.md#amendment-of-2026-12-06-the-mentor-considers-eligible-results-and-problems), item 6: a practice that requires validation is not in an experiment. The [amendment of 2026-12-06](#amendment-of-2026-12-06-the-steward-sees-no-private-disagreement) (accepted, Felix 12-05 call: D-1) changes the steward's view in decision 10.
 
 **Builds on:**
@@ -207,7 +209,7 @@ Not enforced. The implementing issues add the checks below, and review of each i
 
 ## Amendment of 2026-12-06: the steward sees no private disagreement
 
-**Status of this amendment:** Accepted (Felix, 12-05 call): D-1, a private disagreement stays private ([ADR 0164](0164-staff-see-no-private-content-and-support-starts-with-the-person.md), amendment of 2026-12-05).
+**Status of this amendment:** Accepted (Felix, 12-05 call): D-1, a private disagreement stays private ([ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md), amendment of 2026-12-05).
 
 This amendment replaces the third bullet of decision 10. The other decisions do not change.
 

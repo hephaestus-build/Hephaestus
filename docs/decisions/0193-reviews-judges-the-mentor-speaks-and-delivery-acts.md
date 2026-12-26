@@ -5,12 +5,12 @@
 **Authors:** Hephaestus maintainers
 **Accepted by:** a coordinator decision of 2026-12-20.
 
-**Builds on:** [ADR 0188](0188-twelve-verticals-as-closed-modules-one-integration-framework.md) (the Mentor owns feedback), [ADR 0151](0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md) (the delivery key)
+**Builds on:** [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) (the Mentor owns feedback), [ADR 0151](0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md) (the delivery key)
 
 ## Context
 
 The Mentor and Delivery share the lifecycle of a copy on the work. `FeedbackCopy` of the Mentor stores the state of the effect: its state, readback, last error, write key and provider references. Delivery stores the meaning of feedback: `delivery.scm.feedback`, `delivery.review` and the contracts `WorkCopyGenerations`, `ThreadResolutionWriter` and `WorkFeedbackThreadChangedEvent`.
-In the module map of [ADR 0188](0188-twelve-verticals-as-closed-modules-one-integration-framework.md), Delivery is below the Mentor.
+In the module map of [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md), Delivery is below the Mentor.
 
 ## Decision drivers
 

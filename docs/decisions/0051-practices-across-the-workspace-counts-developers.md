@@ -5,9 +5,9 @@
 **Amended:** 2026-10-07, accepted. The page has no smallest count. *Amendment of 2026-10-07* gives the change.
 2026-10-09: standings and practices stay out of sorting and the public page. *Update — 2026-10-09* gives the limit.
 **Authors:** Valentin Grüner
-**Builds on:** [ADR 0045](0045-activity-counts-work-and-never-ranks-people.md) (no score, no rank),
-[ADR 0047](0047-the-practice-profile-has-one-reader.md) (the Practice profile has one reader)
-**Amended by:** [ADR 0065](0065-standing-counts-the-newest-observation-of-each-item.md)
+**Builds on:** [ADR 0045](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0045-activity-counts-work-and-never-ranks-people.md) (no score, no rank),
+[ADR 0047](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0047-the-practice-profile-has-one-reader.md) (the Practice profile has one reader)
+**Amended by:** [ADR 0065](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0065-standing-counts-the-newest-observation-of-each-item.md)
 
 *Amendment of 2026-11-23 (NP-04):* hidden and departed members stay in aggregate populations, because hiding is a display choice, not a privacy control.
 Erasure and a restriction of processing are the privacy controls.
@@ -190,7 +190,7 @@ This update restores the decision above. It changes no rule about who and what i
 - A requested or backfilled review takes over the current result of its work.
   The live review before it still sets the standing and the trend.
   A newer live review, a repair or a removal ends it.
-  A work change no longer ends it ([ADR 0065](0065-standing-counts-the-newest-observation-of-each-item.md)).
+  A work change no longer ends it ([ADR 0065](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0065-standing-counts-the-newest-observation-of-each-item.md)).
   The quoted results stay the current ones.
 - Results that the cutover carried over from the earlier model have no current proof.
   A practice that no current review decided uses them, marked *earlier reviews*, without quotes and without a trend.
@@ -219,6 +219,6 @@ Nothing else above changes.
 
 ## Update — 2026-10-26 (a work change keeps the live review)
 
-[ADR 0065](0065-standing-counts-the-newest-observation-of-each-item.md) amends the 2026-10-20 update.
+[ADR 0065](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0065-standing-counts-the-newest-observation-of-each-item.md) amends the 2026-10-20 update.
 A work change no longer ends the live review. A newer live review, a repair or a removal still ends it.
 [#3294](https://github.com/hephaestus-build/Hephaestus/pull/3294) ships it.

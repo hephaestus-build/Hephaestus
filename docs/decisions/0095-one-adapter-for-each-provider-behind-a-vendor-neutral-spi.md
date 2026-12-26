@@ -4,7 +4,7 @@
 **Date:** 2026-11-10
 **Authors:** Felix T.J. Dietrich
 
-**Supersedes:** [ADR 0015](0015-unified-integration-framework.md), [ADR 0023](0023-outline-documentation-integration.md)
+**Supersedes:** [ADR 0015](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0015-unified-integration-framework.md), [ADR 0023](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0023-outline-documentation-integration.md)
 
 **Builds on:** [ADR 0010](0010-outbound-oauth-state-handrolled.md), [ADR 0014](0014-per-row-aes-gcm-aad-binding.md), [ADR 0080](0080-provider-events-go-to-a-postgresql-inbox.md), [ADR 0187](0187-a-person-signs-in-to-one-account-across-workspaces.md)
 
@@ -36,8 +36,8 @@ A rule that main does not satisfy yet says "1.0 target".
 
 ## Decision
 
-1. **The layout is fixed.** `integration/` holds `core`, `scm`, `chat`, `docs`, `slack`, `outline` and `identity`, and nothing else. `core` is the vendor-neutral substrate. `scm`, `chat` and `docs` hold the kernel and item contracts of a family. `scm/github`, `scm/gitlab`, `slack` and `outline` are the adapters. `identity` holds the login adapters.
-   Enforced by: `IntegrationStructuralRulesTest#integrationTopLevelHasOnlyExpectedSubpackages`.
+1. **Module owners define the top-level layout.** [ADR 0198](0198-the-server-has-ten-modules-and-each-rule-has-one-owner.md) gives the target map. Provider packages live under the owner of the operation.
+   Enforced by: `IntegrationStructuralRulesTest#shouldHoldOnlyTheOwnersAndThePlatformAtTheTopLevel`.
 2. **The SPI is vendor-neutral.** `integration.core.spi` and the consumer wiring name no provider and import no provider SDK.
    Enforced by: `IntegrationStructuralRulesTest#spiHasNoVendorLiteralIdentifiers` and `#coreConsumerHasNoVendorLiteralIdentifiers`, `IntegrationSpiBoundariesTest#spiHasNoVendorSdkDependencies`.
 3. **Adapters stand alone.** No adapter imports another. The SCM kernel imports no SCM adapter.
@@ -47,7 +47,7 @@ A rule that main does not satisfy yet says "1.0 target".
 5. **The ArchUnit rules are the boundary, not Modulith closure.** `integration.core`, `integration.scm`, `scm.github`, `scm.gitlab` and `slack` are `Type.OPEN`. Spring Modulith still refuses cycles and checks named interfaces.
    Enforced by: `ModulithVerificationTest#modulesAreCycleFreeAndRespectNamedInterfaces` and rules 2 to 4.
 6. **A manifest declares what an adapter can do, and boot checks it.** Every kind has a credential provider and a lifecycle listener. Each declared capability needs its beans, or boot fails. A bean that carries out a capability that its manifest does not declare also fails the build and the boot. The manifest gives a reason for each capability that it lacks. Every shipped manifest has a contract test.
-   Enforced by: `DeclaredCapabilitiesTest#shouldDeclareExactlyTheCapabilitiesThatTheCodeImplements`, `DeclaredWebhookRoutesIntegrationTest#shouldMapAPathForExactlyTheIntegrationsThatDeclareIncomingEvents`, `IntegrationFrameworkBootstrapTest#declaredCapabilityWithoutItsBeanFailsLoud` and `#shouldRefuseAnImplementationThatItsAdapterDoesNotDeclare`, `IntegrationManifestConformanceCoverageTest#everyShippedManifestHasAContractTest`.
+   Enforced by: `DeclaredCapabilitiesTest#shouldDeclareExactlyTheCapabilitiesThatTheCodeImplements`, `DeclaredWebhookRoutesIntegrationTest#shouldCheckTheDeliveriesOfExactlyTheIntegrationsThatDeclareIncomingEvents`, `IntegrationFrameworkBootstrapTest#declaredCapabilityWithoutItsBeanFailsLoud` and `#shouldRefuseAnImplementationThatItsAdapterDoesNotDeclare`, `IntegrationManifestConformanceCoverageTest#everyShippedManifestHasAContractTest`.
 7. **A connection row is the only record of which provider a workspace uses.** Its credentials are encrypted as [ADR 0014](0014-per-row-aes-gcm-aad-binding.md) decides.
 8. **A workspace connects through its adapter's `ConnectionStrategy`.** GitHub and Slack redirect to the provider with a signed, single-use state, as [ADR 0010](0010-outbound-oauth-state-handrolled.md) decides. GitLab and Outline take a token that the admin pastes. GitHub treats `installation_id` as a claim. The connect needs the `code`, and it proves that the authorizing person may use the installation.
    Enforced by: `GitHubConnectionStrategyTest#shouldRefuseAForgedInstallationIdThatCarriesNoAuthorization` and `#shouldRefuseAnOrganizationInstallationWhenTheAuthorizingPersonIsOnlyAMember`, `HmacOAuthStateServiceTest#tamperedStateRejected`.
@@ -61,7 +61,7 @@ A rule that main does not satisfy yet says "1.0 target".
 13. **The Outline identity link is link-only OAuth 2.0.** It never starts a sign-in. It asks for the `read` scope and never `openid`. The identity key is the Outline user and its team. An email never resolves an account.
     Enforced by: `OutlineIdentityIntegrationTest#outlineLoginModeIsRefusedBecauseTheProviderIsLinkOnly` and `#relinkingAnOutlineIdentityOwnedByAnotherAccountIsRefused`, `LoginProviderServiceTest#seedsOutlineFromItsBaseUrlWithTheReadScope`.
 14. **Each Outline webhook route has its own derived signing secret.** A route id is 128 random bits. The secret is an HMAC-SHA256 of the route id under the routing secret, with a label of its own. Hephaestus stores no Outline signing secret. Verification reads the exact bytes in constant time, with a 300-second window. A route of the previous key stays valid while the key rotates.
-    Enforced by: `OutlineRouteCredentialTest#shouldDeriveTheSecretFromTheRoutingSecretWhenTheUrlIsKnown` and `#shouldKeepThePreviousKeysRoutesVerifiableWhenTheKeyRotates`, `OutlineWebhookSignatureVerifierTest#verify_rejectsATamperedBody` and `#verify_rejectsAReplayedStaleTimestamp`.
+    Enforced by: `OutlineWebhookSigningSecretTest#shouldDeriveTheSecretFromTheRoutingSecretWhenTheUrlIsKnown` and `#shouldKeepThePreviousKeysRoutesVerifiableWhenTheKeyRotates`, `OutlineWebhookSignatureVerifierTest#verify_rejectsATamperedBody` and `#verify_rejectsAReplayedStaleTimestamp`.
 15. **The routing secret is a random key of at least 256 bits.** Each route secret is only as strong as this key.
     Not enforced. `WebhookRoutingProperties` checks only a length of 32 characters. No pull request adds an entropy check.
 16. **Outline retention follows upstream, not a clock.** A document stays while it exists upstream. A size cap for each workspace evicts the bodies that were fetched least recently. A tombstone stays 30 days by default. ADR 0094 owns tombstones and erasure.
@@ -107,18 +107,18 @@ Each rule names its test or says that it is not enforced. Rules 10, 15 and 17 re
 
 ## Already priced and declined
 
-- [ADR 0015](0015-unified-integration-framework.md#considered-options): extend `gitprovider/` for each new family.
-- [ADR 0015](0015-unified-integration-framework.md#considered-options): one root for each family, with providers under it.
-- [ADR 0015](0015-unified-integration-framework.md#considered-options): one `ingest/` package for webhook, OAuth, consumer and handler code.
-- [ADR 0015](0015-unified-integration-framework.md#decision): a cross-vendor `IntegrationEvent` envelope. The inbox rows of ADR 0080 carry every provider.
-- [ADR 0015](0015-unified-integration-framework.md#revisit-trigger): a generic graph for links across providers.
-- [ADR 0023](0023-outline-documentation-integration.md#3-webhook_ingest-capability-on-the-unified-jetstream-lane): Outline on the shared `/webhooks/{kind}` JetStream lane, with a consumer for each stream.
-- [ADR 0023](0023-outline-documentation-integration.md#3-webhook_ingest-capability-on-the-unified-jetstream-lane): a signing secret for each subscription, stored encrypted in the connection.
-- [ADR 0023](0023-outline-documentation-integration.md#4-ssrf-posture-is-reuse-not-new-work): an SSRF guard only for Outline.
-- [ADR 0023](0023-outline-documentation-integration.md#5-adr-0020-reconciliation--connector-superset-promotion-deferred): one `Connector` superset SPI for every content source.
-- [ADR 0023](0023-outline-documentation-integration.md#6-privacy-divergence-from-messaging-ingestion): an opt-out for each author, an announcement in Outline, and app-level encryption of document bodies.
-- [ADR 0023](0023-outline-documentation-integration.md#7-retention-driver-is-upstream-freshness-plus-a-size-cap-not-a-wall-clock): wall-clock retention of documents.
-- [ADR 0023](0023-outline-documentation-integration.md#8-identity-linking-is-link-only-oauth-never-a-sign-in): Outline as a sign-in provider, the `openid` scope, and account match by email.
+- [ADR 0015](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0015-unified-integration-framework.md#considered-options): extend `gitprovider/` for each new family.
+- [ADR 0015](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0015-unified-integration-framework.md#considered-options): one root for each family, with providers under it.
+- [ADR 0015](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0015-unified-integration-framework.md#considered-options): one `ingest/` package for webhook, OAuth, consumer and handler code.
+- [ADR 0015](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0015-unified-integration-framework.md#decision): a cross-vendor `IntegrationEvent` envelope. The inbox rows of ADR 0080 carry every provider.
+- [ADR 0015](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0015-unified-integration-framework.md#revisit-trigger): a generic graph for links across providers.
+- [ADR 0023](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0023-outline-documentation-integration.md#3-webhook_ingest-capability-on-the-unified-jetstream-lane): Outline on the shared `/webhooks/{kind}` JetStream lane, with a consumer for each stream.
+- [ADR 0023](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0023-outline-documentation-integration.md#3-webhook_ingest-capability-on-the-unified-jetstream-lane): a signing secret for each subscription, stored encrypted in the connection.
+- [ADR 0023](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0023-outline-documentation-integration.md#4-ssrf-posture-is-reuse-not-new-work): an SSRF guard only for Outline.
+- [ADR 0023](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0023-outline-documentation-integration.md#5-adr-0020-reconciliation--connector-superset-promotion-deferred): one `Connector` superset SPI for every content source.
+- [ADR 0023](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0023-outline-documentation-integration.md#6-privacy-divergence-from-messaging-ingestion): an opt-out for each author, an announcement in Outline, and app-level encryption of document bodies.
+- [ADR 0023](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0023-outline-documentation-integration.md#7-retention-driver-is-upstream-freshness-plus-a-size-cap-not-a-wall-clock): wall-clock retention of documents.
+- [ADR 0023](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0023-outline-documentation-integration.md#8-identity-linking-is-link-only-oauth-never-a-sign-in): Outline as a sign-in provider, the `openid` scope, and account match by email.
 
 ## Update — 2026-11-16: boot no longer requires a lifecycle listener
 
@@ -133,7 +133,7 @@ Boot now requires a credential provider for every kind and the beans of each dec
 To the list in rule 1 it adds `submission` and one package for each capture tool. The capture tool packages are
 `figma` and `apollon`.
 These packages have no provider connection.
-`IntegrationStructuralRulesTest#integrationTopLevelHasOnlyExpectedSubpackages` names them, and `PracticeReviewModuleBoundaryTest#shouldKeepDomainAndProviderTypesOutOfCoreProducts` keeps product modules from importing them.
+`PracticeReviewModuleBoundaryTest#shouldKeepDomainAndProviderTypesOutOfCoreProducts` checks the boundary between the review core and provider types.
 
 ## Update — 2026-12-22: boot no longer requires a credential provider
 

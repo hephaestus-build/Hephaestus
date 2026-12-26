@@ -3,12 +3,12 @@
 **Status:** Accepted
 **Date:** 2026-09-26
 **Authors:** Felix T.J. Dietrich
-**Amends:** [ADR 0017](0017-replace-keycloak-with-spring-native-auth.md)
-**Amended by:** [ADR 0114](0114-one-store-app-signs-in-to-any-instance-by-its-address.md), [ADR 0166](0166-an-editor-host-acts-for-one-team-project-through-a-typed-code-pairing-and-a-team-grant.md), [ADR 0175](0175-an-editor-host-pairs-in-one-click-the-member-approves-the-request-by-its-id-and-picks-the-code-the-host-shows.md)
+**Amends:** [ADR 0017](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0017-replace-keycloak-with-spring-native-auth.md)
+**Amended by:** [ADR 0114](0114-one-store-app-signs-in-to-any-instance-by-its-address.md), [ADR 0166](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0166-an-editor-host-acts-for-one-team-project-through-a-typed-code-pairing-and-a-team-grant.md), [ADR 0175](0175-an-editor-host-pairs-in-one-click-the-member-approves-the-request-by-its-id-and-picks-the-code-the-host-shows.md)
 
 ## Context
 
-[ADR 0017](0017-replace-keycloak-with-spring-native-auth.md) made Hephaestus its own token issuer
+[ADR 0017](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0017-replace-keycloak-with-spring-native-auth.md) made Hephaestus its own token issuer
 for exactly one client: the SPA served from the instance origin, holding an ES256 JWT in a
 `__Host-` cookie, revoked through `issued_jwt`. It rejected Spring Authorization Server because the
 only client was that SPA.

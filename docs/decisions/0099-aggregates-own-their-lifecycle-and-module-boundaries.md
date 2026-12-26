@@ -7,7 +7,7 @@
 **Authors:** Felix T.J. Dietrich
 **Amended by:** [ADR 0138](0138-domain-modules-own-rows-and-rules-and-agent-modules-host-runs.md)
 
-**Supersedes:** [ADR 0003](0003-spring-modulith-adoption.md)
+**Supersedes:** [ADR 0003](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0003-spring-modulith-adoption.md)
 
 **Builds on:** [ADR 0075](0075-a-transaction-is-one-use-case-and-talks-to-nothing.md), [ADR 0076](0076-reads-are-shaped-like-the-screen.md), [ADR 0078](0078-lifecycles-are-explicit-and-rigor-follows-the-damage.md), [proposed ADR 0084](https://github.com/hephaestus-build/Hephaestus/blob/d1983d96ee7f7dcbbb6e6370b7777fe123d1b3f5/docs/decisions/0084-every-statement-on-workspace-data-binds-its-workspace.md), [proposed ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/d1983d96ee7f7dcbbb6e6370b7777fe123d1b3f5/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md)
 

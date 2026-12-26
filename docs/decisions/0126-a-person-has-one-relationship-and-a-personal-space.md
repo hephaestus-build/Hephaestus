@@ -14,7 +14,7 @@
 
 ## Context
 
-On main, a person has one account and is a member of team workspaces ([ADR 0088](0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md)).
+On main, a person has one account and is a member of team workspaces ([ADR 0088](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md)).
 Every row that holds work data belongs to one workspace, and SQL enforces it ([ADR 0084](0084-every-statement-on-workspace-data-binds-its-workspace.md)).
 Nothing belongs to the person across workspaces.
 
@@ -67,7 +67,7 @@ Option 4.
 ### What this changes in other ADRs
 
 - [ADR 0084](0084-every-statement-on-workspace-data-binds-its-workspace.md) stays. The personal space is a workspace, so every rule of it applies.
-- [ADR 0088](0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md) stays. The relationship adds account-level rows beside the account. It adds no second account.
+- [ADR 0088](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md) stays. The relationship adds account-level rows beside the account. It adds no second account.
 - [ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md) stays. Its submission, claim and proxy gates read one payer key for all personal spaces.
 
 ## Consequences

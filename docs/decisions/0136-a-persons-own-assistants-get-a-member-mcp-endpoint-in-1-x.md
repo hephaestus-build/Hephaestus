@@ -4,6 +4,8 @@
 **Date:** 2026-11-23
 **Authors:** Felix T.J. Dietrich
 
+**Not built yet.** The member endpoint would have a different audience from the workspace admin endpoint.
+
 **Builds on:** [ADR 0110](0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md) (the workspace MCP endpoint), ADR 0135 (proposed in #4867, one API, no reserved shapes)
 
 > **1.0 does not build this.**

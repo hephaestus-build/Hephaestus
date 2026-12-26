@@ -6,9 +6,9 @@
 **Amended by:** [ADR 0134](0134-the-authorization-recheck-runs-at-three-boundaries-with-two-authorization-generations.md)
 **Partly replaced by:** [ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md) (decisions 5 and 9–11)
 
-**Supersedes:** [ADR 0026](0026-per-purpose-agent-bindings-and-llm-governance.md)
+**Supersedes:** [ADR 0026](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md)
 
-**Builds on:** [ADR 0079](0079-one-agent-system.md), [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md), [ADR 0070](0070-1-0-is-a-cutover-release.md)
+**Builds on:** [ADR 0079](0079-one-agent-system.md), [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md), [ADR 0070](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0070-1-0-is-a-cutover-release.md)
 
 **Relates to:** [ADR 0046](0046-heph-follows-its-model-not-a-workspace-switch.md), [ADR 0055](0055-practice-scripts-use-one-result-contract.md), [ADR 0027](0027-dialog-lifetime-and-where-a-write-outcome-lands.md)
 
@@ -23,7 +23,7 @@ This ADR states model access at 1.0 as rules.
 [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md) and [ADR 0079](0079-one-agent-system.md) own where the proxy runs and which process holds keys.
 The admin guide owns the budget arithmetic and the price fields.
 
-1.0 is a cutover ([ADR 0070](0070-1-0-is-a-cutover-release.md)).
+1.0 is a cutover ([ADR 0070](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0070-1-0-is-a-cutover-release.md)).
 A rule that main does not satisfy yet says "1.0 target" and names the pull request that delivers it.
 
 ## Decision drivers
@@ -58,13 +58,13 @@ A rule that main does not satisfy yet says "1.0 target" and names the pull reque
    Enforced by: `LlmModelServiceTest#refusesToCreateAModelThatIsAlreadyActive`, `#metadataUpdateRevalidatesAnEnabledModel`, `#enabledModelCannotBeRepricedToUnpricedAndExistingPriceStaysOpen` and `#deletingAModelStillBoundToAnAgentBindingIsRejected`.
 6. **Two purposes.** `PRACTICE_REVIEW` serves pull-request, issue and conversation reviews. `MENTOR` serves conversations with Hephaestus. Both need a chat model. A need for another model is a new purpose value, not a schema change.
    [#4075](https://github.com/hephaestus-build/Hephaestus/pull/4075) removed `PRACTICE_DECISION`, `PRACTICE_EMBEDDING` and `PRACTICE_RERANKING` and their protocols, because a stored practice script calls no model directly ([ADR 0055](0055-practice-scripts-use-one-result-contract.md), update of 2026-11-10).
-   Enforced by: `AgentBindingServiceTest#upsertRejectsAModelWhenItsKindDoesNotFitThePurpose`.
-7. **One binding names one model.** A `workspace_agent_binding` row binds one purpose and tier of a workspace to exactly one catalog model. No row, or a disabled row, turns the purpose off for that tier. Nothing fans out, and nothing falls back to another model.
-   Enforced by: `uk_workspace_agent_binding_purpose_tier`, `ck_workspace_agent_binding_single_model` and `sfk_workspace_agent_binding_workspace_model_scope` in the baseline, and `AgentBindingServiceTest#upsertRejectsWhenNotExactlyOneModelIsProvided`.
+   `ModelAssignmentServiceTest#upsertBindsAModelWhenItsKindFitsThePurpose` checks a compatible model.
+7. **One binding names one model.** A `workspace_model_assignment` row binds one purpose and tier of a workspace to exactly one catalog model. No row, or a disabled row, turns the purpose off for that tier. Nothing fans out, and nothing falls back to another model.
+   Enforced by: `uk_workspace_model_assignment_purpose_tier`, `ck_workspace_model_assignment_single_model` and `sfk_workspace_model_assignment_workspace_model_scope` in the baseline, and `ModelAssignmentServiceTest#upsertRejectsWhenNotExactlyOneModelIsProvided`.
 8. **Conversations follow their model.** Hephaestus answers where a `MENTOR` binding is ready, as [ADR 0046](0046-heph-follows-its-model-not-a-workspace-switch.md) decides.
 9. **The tier comes from one declared fact.** An admin declares **Operated by** for each model. "Your organization" gives `IN_HOUSE`, and "A provider" gives `CLOUD`. Without a declaration, a model is `UNDECLARED` and outside every ceiling. Hephaestus never infers the tier from a name or a URL. A tier row holds only a model of that tier.
    Replaced by [ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md).
-   Enforced by: `DataHandlingFactsTest`, `AgentBindingServiceTest#upsertRejectsAModelWhoseDeclaredTierDiffersFromTheSlot` and `LlmModelResolverTest#shouldRefuseAStricterModelInALooserSlotBecauseTheSlotRuleIsExact`.
+   Enforced by: `DataHandlingFactsTest`, `ModelAssignmentServiceTest#upsertRejectsAModelWhoseDeclaredTierDiffersFromTheSlot` and `LlmModelResolverTest#shouldRefuseAStricterModelInALooserSlotBecauseTheSlotRuleIsExact`.
 10. **The AI choice is a ceiling on the account.** A member chooses `NO_AI`, `IN_HOUSE_ONLY` or `CLOUD` once, for every workspace on the instance. A workspace serves the loosest ready binding within the ceiling, never a looser one. `NO_AI` gets no model. The `UNDECLARED` row serves only members who have not chosen, where the choice is optional. A developer without a resolved account has not chosen.
     Replaced by [ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md).
     Enforced by: `ck_account_ai_choice`, and `MemberAiRoutingAdapterTest#shouldPickTheLoosestBindingWithinTheChosenCeiling`, `#shouldNotFallBackToALooserOrUndeclaredBinding`, `#shouldNeverResolveAModelWhenMemberChoosesNoAi` and `#shouldServeTheUndeclaredSlotOnlyToMembersWhoNeverHadToChoose`.
@@ -74,14 +74,14 @@ A rule that main does not satisfy yet says "1.0 target" and names the pull reque
 12. **Admission freezes the price.** The admitted work keeps the model's declared rate for each token class (`LlmPriceSnapshot`). A new price adds a price row and never changes a recorded cost. Hephaestus never scrapes a price, never estimates tokens, and never counts a missing price as zero. [AI providers § Pricing a model](../admin/ai-providers.mdx#4-pricing-a-model) owns the rate fields.
     Enforced by: `LlmUsageLedgerIntegrationTest#recordAppendsOneLedgerRowUsingTheAdmissionPriceSnapshot`, `LlmModelServiceTest#repricingClosesThePriorOpenRowAndInsertsANewOne` and `LlmPriceSnapshotTest#anUnpricedModelYieldsNoCostAtAllRatherThanAZero`.
 13. **One ledger row for each model call.** `llm_usage_event` is the one ledger. The proxy writes the row of a call, with its run and epoch, before the call, and completes it after. An open row is unverifiable and is never billed as zero ([ADR 0079](0079-one-agent-system.md) § Usage).
-    Decided, not shipped: main writes one ledger row for each attempt or turn, from usage tables for each kind. No pull request delivers the row for each call yet.
-    Enforced by (the rule on main): `LlmUsageLedgerIntegrationTest#sourceAttemptIsTheIdempotencyBoundary` and `#unverifiableUsageRetainsAdmissionProvenanceWithoutInventingACost`.
+    The proxy records each call separately, even when one attempt makes several calls.
+    Enforced by: `LlmUsageLedgerIntegrationTest#shouldWriteOneRowForEachCallOfAnAttempt`.
 14. **Two purses, never summed.** The shared-model budget caps a workspace's spend on instance models. The provider cap caps its spend on its own connections. Each cap pauses only the work that its purse funds. Spend with an unknown purse counts against both.
-    Enforced by: `LlmUsageLedgerIntegrationTest#workspaceFundedSpendNeverCountsTowardTheInstanceBudget`, `LlmBudgetServiceTest#anExhaustedCapBlocksOnlyItsOwnFundingSource` and `#unknownFundingSourceIsFailSafe`.
+    Enforced by: `LlmUsageLedgerIntegrationTest#workspaceFundedSpendNeverCountsTowardTheInstanceBudget`, `LlmBudgetServiceTest#oneBlockedPurseLeavesTheOtherAlone` and `#unknownFundingSourceIsFailSafe`.
 15. **A cap that cannot be verified pauses.** A capped purse pauses when its month is exhausted or unverifiable. An uncapped purse never pauses. No setting changes this.
     Enforced by: `LlmBudgetServiceTest#theInstancePurseIsBlockedOnlyWhenExhaustedOrUnverifiable` and `#theWorkspaceFundedPurseIsBlockedOnlyWhenExhaustedOrUnverifiable`.
-16. **Three gates.** Submission and claim read the ledger and decide if work may start. A review over the cap waits. It is cancelled if it still waits 7 days after submission. The proxy judges each call before it waits for capacity and again before dispatch. It adds the settled spend of the workspace's running work to the ledger, for each purse. It caches the ledger read for at most 5 seconds. No call reserves money ahead. [Workspace budgets and alerting](../admin/ai-providers.mdx) states the overshoot bound and what it excludes.
-    Enforced by: `LlmUsageLedgerIntegrationTest#submitIsBlockedForAnExhaustedWorkspace`, `ReviewJobExecutorTest#shouldCancelOldBudgetHeldWorkEvenAfterItsAvailabilityWasMoved`, `ProxyBudgetGateTest#theRunningSpendIsFreshEvenWhenTheLedgerVerdictIsCached`, and `LlmProxyIntegrationTest#shouldRefuseACallThatTheCapOvertookWhileItWaitedForCapacity` and `#shouldCountWhatRunningAttemptsSpentOncePerPurseUntilTheyEnd`.
+16. **Check the budget before dispatch.** Submission checks the budget. The proxy checks each call after the wait for capacity. The update of 2026-12-21 explains how the proxy reserves the upper bound.
+    `LlmUsageLedgerIntegrationTest#submitIsBlockedForAnExhaustedWorkspace` checks submission. `ProxyBudgetGateTest#shouldAskTheLedgersHoldForTheCallsPurseAndBoundNotTheCachedVerdict` and `LlmProxyIntegrationTest#shouldRefuseACallThatTheCapOvertookWhileItWaitedForCapacity` check dispatch.
 17. **Model calls wait in bands, with a fair share for each workspace,** as [ADR 0079](0079-one-agent-system.md) § Permits decides.
     Enforced by: `LlmCallPermitsIntegrationTest`.
 18. **Where the proxy runs and which process holds keys:** [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md) decision 5.
@@ -110,12 +110,11 @@ A rule that main does not satisfy yet says "1.0 target" and names the pull reque
 
 Each rule above names its test or database constraint.
 The migration rule of decision 11 is not enforced. Review of a change to `DataHandlingTier` catches it.
-Decision 13 has no test until the row for each call ships.
 
 ## Revisit trigger
 
 - A third purse appears, for example a team budget. "Never summed" must then cover more than two purses.
-- A purpose needs more than one model, for example a fallback chain. Then `uk_workspace_agent_binding_purpose_tier` must change.
+- A purpose needs more than one model, for example a fallback chain. Then `uk_workspace_model_assignment_purpose_tier` must change.
 - A provider protocol cannot be pinned to one path, one credential header and a usage block.
 
 ## Sources
@@ -128,19 +127,19 @@ Decision 13 has no test until the row for each call ships.
 
 Each line links the section that priced the option.
 
-- [ADR 0026](0026-per-purpose-agent-bindings-and-llm-governance.md#considered-options): keep `agent_config` and fix the fan-out.
-- [ADR 0026](0026-per-purpose-agent-bindings-and-llm-governance.md#considered-options): one catalog table with a nullable `workspace_id`.
-- [ADR 0026](0026-per-purpose-agent-bindings-and-llm-governance.md#considered-options): a cap only at submission and claim.
-- [ADR 0026](0026-per-purpose-agent-bindings-and-llm-governance.md#decision): cancel queued work over the cap, and a hold with no limit.
-- [ADR 0026](0026-per-purpose-agent-bindings-and-llm-governance.md#decision): a `WARN`/`BLOCK` setting for usage without a price.
-- [ADR 0026](0026-per-purpose-agent-bindings-and-llm-governance.md) (amendment of 2026-09-22): an AI choice for each membership, and a narrow-only override for each workspace.
-- [ADR 0026](0026-per-purpose-agent-bindings-and-llm-governance.md) (second amendment of 2026-09-22): tiers that split providers by retention (`kept_after_reply`).
-- [ADR 0026](0026-per-purpose-agent-bindings-and-llm-governance.md#update--2026-11-06-running-work-shares-one-headroom): a reservation for each call.
-- [ADR 0026](0026-per-purpose-agent-bindings-and-llm-governance.md#update--2026-11-03-no-per-location-limit-on-running-reviews): an operator limit on running reviews for each location.
-- [ADR 0006](0006-llm-proxy-on-coordinator-trust-model.md#considered-and-rejected-for-this-update): keys in worker or sandbox configuration, and a catch-all provider proxy.
-- [ADR 0006](0006-llm-proxy-on-coordinator-trust-model.md#considered-and-rejected-for-this-update): a price lookup at completion, and a dollar cost from the provider.
-- [ADR 0006](0006-llm-proxy-on-coordinator-trust-model.md#considered-and-rejected-for-this-update): Azure-specific protocol and `api-version` columns.
-- [ADR 0006](0006-llm-proxy-on-coordinator-trust-model.md#considered-and-rejected-for-this-update): an accounting outbox, a hard reservation, and accounting in an external gateway.
+- [ADR 0026](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md#considered-options): keep `agent_config` and fix the fan-out.
+- [ADR 0026](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md#considered-options): one catalog table with a nullable `workspace_id`.
+- [ADR 0026](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md#considered-options): a cap only at submission and claim.
+- [ADR 0026](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md#decision): cancel queued work over the cap, and a hold with no limit.
+- [ADR 0026](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md#decision): a `WARN`/`BLOCK` setting for usage without a price.
+- [ADR 0026](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md) (amendment of 2026-09-22): an AI choice for each membership, and a narrow-only override for each workspace.
+- [ADR 0026](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md) (second amendment of 2026-09-22): tiers that split providers by retention (`kept_after_reply`).
+- [ADR 0026](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md#update--2026-11-06-running-work-shares-one-headroom): a reservation for each call.
+- [ADR 0026](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md#update--2026-11-03-no-per-location-limit-on-running-reviews): an operator limit on running reviews for each location.
+- [ADR 0006](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0006-llm-proxy-on-coordinator-trust-model.md#considered-and-rejected-for-this-update): keys in worker or sandbox configuration, and a catch-all provider proxy.
+- [ADR 0006](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0006-llm-proxy-on-coordinator-trust-model.md#considered-and-rejected-for-this-update): a price lookup at completion, and a dollar cost from the provider.
+- [ADR 0006](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0006-llm-proxy-on-coordinator-trust-model.md#considered-and-rejected-for-this-update): Azure-specific protocol and `api-version` columns.
+- [ADR 0006](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0006-llm-proxy-on-coordinator-trust-model.md#considered-and-rejected-for-this-update): an accounting outbox, a hard reservation, and accounting in an external gateway.
 
 ## Update — 2026-12-21: the proxy reserves each call's bound against the purse that pays for it
 

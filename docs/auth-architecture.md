@@ -1,7 +1,7 @@
 # Auth architecture
 
 Authentication components and request flow. [The auth glossary](auth-glossary.md) defines the domain
-and token claims; [ADR 0017](decisions/0017-replace-keycloak-with-spring-native-auth.md) records the
+and token claims; [ADR 0187](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0187-a-person-signs-in-to-one-account-across-workspaces.md) records the
 architecture decision.
 
 ## Request flow

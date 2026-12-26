@@ -124,7 +124,7 @@ use requires its own decision for exactly that source and purpose.
 `AGENT_EVIDENCE_RETENTION` separates persisted results from temporary review inputs. Diagnostic job output uses
 `hephaestus.agent.payload-retention` (14 days by default). The job row and its manifest/readiness snapshot use
 `hephaestus.agent.row-retention` (90 days). Attempt input lifetime and deletion are defined by
-[ADR 0041](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0041-compose-1x-kubernetes-2.md#evidence-admission-and-deletion). Verification results do
+[ADR 0041](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0041-compose-1x-kubernetes-2.md#evidence-admission-and-deletion). Verification results do
 not authorize retaining complete inputs or replaying a review.
 
 `WORKSPACE_AND_PERSON_ERASURE` is a governance obligation, not proof that every copy supports immediate selective

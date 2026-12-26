@@ -3,11 +3,11 @@
 **Status:** Accepted
 **Date:** 2026-12-24
 **Authors:** Hephaestus maintainers
-**Supersedes:** [ADR 0168](0168-a-mentoring-plan-is-an-optional-intent-with-immutable-versions-that-an-admin-publishes-and-assigns-explicitly.md) and [ADR 0169](0169-an-mcp-client-drafts-a-mentoring-plan-under-its-own-scopes-and-only-the-browser-publishes-it.md)
+**Supersedes:** [ADR 0168](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0168-a-mentoring-plan-is-an-optional-intent-with-immutable-versions-that-an-admin-publishes-and-assigns-explicitly.md) and [ADR 0169](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0169-an-mcp-client-drafts-a-mentoring-plan-under-its-own-scopes-and-only-the-browser-publishes-it.md)
 
 **Amends:** [ADR 0133](0133-a-check-in-is-an-agreed-contact-with-a-scope.md) decisions 8, 9 and 15 and its update of 2026-11-26, [ADR 0139](0139-the-contact-policy-decides-whether-hephaestus-may-interrupt-a-person-now.md) decisions 3, 4, 9 and 16, [ADR 0110](0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md) decisions 6, 7 and 14, [ADR 0161](0161-a-verified-slack-dm-can-use-personal-context-with-a-grant.md) decision 4, [ADR 0163](0163-the-mentor-builds-a-context-packet-from-current-source-refs.md) (COMMITMENTS)
 
-**Builds on:** [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md), [ADR 0132](0132-personal-records-are-written-by-the-persons-act-or-noted-from-their-own-words.md), [ADR 0164](0164-staff-see-no-private-content-and-support-starts-with-the-person.md)
+**Builds on:** [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md), [ADR 0132](0132-personal-records-are-written-by-the-persons-act-or-noted-from-their-own-words.md), [ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md)
 
 ## Context
 
@@ -127,7 +127,7 @@ The rest of decision 4, decisions 8 to 10, 17 to 21, the MCP part of decision 5,
 
 ## Already priced and declined
 
-From [ADR 0168](0168-a-mentoring-plan-is-an-optional-intent-with-immutable-versions-that-an-admin-publishes-and-assigns-explicitly.md):
+From [ADR 0168](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0168-a-mentoring-plan-is-an-optional-intent-with-immutable-versions-that-an-admin-publishes-and-assigns-explicitly.md):
 
 - No plan store: Hephaestus would not know what is next.
 - A plan as a review setup or as a practice: a plan would get the power to judge.
@@ -140,7 +140,7 @@ From [ADR 0168](0168-a-mentoring-plan-is-an-optional-intent-with-immutable-versi
 
 One option that ADR 0168 rejected is now chosen: a new version applies to everybody at once. A plan binds no evidence and no decision, so nothing old changes with it.
 
-From [ADR 0169](0169-an-mcp-client-drafts-a-mentoring-plan-under-its-own-scopes-and-only-the-browser-publishes-it.md):
+From [ADR 0169](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0169-an-mcp-client-drafts-a-mentoring-plan-under-its-own-scopes-and-only-the-browser-publishes-it.md):
 
 - Plan tools under the scope for practices: old approvals would reach plans.
 - A second MCP endpoint: a second approval and a second way to revoke it.

@@ -3,11 +3,11 @@
 **Status:** Accepted
 **Date:** 2026-11-11
 **Authors:** Felix T.J. Dietrich
-**Amended by:** [ADR 0155](0155-one-app-origin-and-a-workspace-host-serves-only-the-public-page.md) (one app origin, so `connect-src` is `'self'` only)
+**Amended by:** [ADR 0155](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0155-one-app-origin-and-a-workspace-host-serves-only-the-public-page.md) (one app origin, so `connect-src` is `'self'` only)
 
 **Amends:** [ADR 0080](0080-provider-events-go-to-a-postgresql-inbox.md) § The runtime that follows: the web app no longer keeps its nginx image.
 
-**Builds on:** [ADR 0058](0058-the-helm-chart-is-the-only-supported-deployment-from-1-0.md) (the chart is the only deployment) and [ADR 0070](0070-1-0-is-a-cutover-release.md) (1.0 is a cutover).
+**Builds on:** [ADR 0058](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0058-the-helm-chart-is-the-only-supported-deployment-from-1-0.md) (the chart is the only deployment) and [ADR 0070](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0070-1-0-is-a-cutover-release.md) (1.0 is a cutover).
 
 ## Context
 

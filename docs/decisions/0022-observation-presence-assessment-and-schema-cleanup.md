@@ -1,9 +1,12 @@
 # ADR 0022: Observation = presence × assessment (drop `Practice.kind`); reaction anchors on feedback; ruthless column cleanup
 
-**Status:** Superseded by [ADR 0056](0056-one-practice-model-for-items-and-scans.md)
+**Status:** Superseded by [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md)
 **Date:** 2026-06-24
 **Authors:** Felix T.J. Dietrich
-**Supersedes (in part):** [ADR 0021](0021-observations-feedback-synthesis-seam.md) F-6 (the sign-neutral `Observation` × `Practice.kind` split) and F-13/F-24 (the `FeedbackReaction` reshape with a nullable `finding_id` and an open `verb` event log)
+**Supersedes (in part):** [ADR 0021](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0021-observations-feedback-synthesis-seam.md) F-6 (the sign-neutral `Observation` × `Practice.kind` split) and F-13/F-24 (the `FeedbackReaction` reshape with a nullable `finding_id` and an open `verb` event log)
+
+The replacement went through [ADR 0056](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0056-one-practice-model-for-items-and-scans.md).
+The exception for a committed secret in the update of 2026-09-28 still needs a decision.
 
 ## Context
 
@@ -118,9 +121,9 @@ Corrects § 5 on the channel value and the "Supersedes" pointer in the header.
 - The channel value renamed `REFLECTION_DASHBOARD` → `PROFILE` → `REFLECTION` is `IN_APP`:
   `practices.feedback.FeedbackChannel` is `IN_CONTEXT`, `IN_CHAT`, `IN_APP`, and
   `chk_feedback_channel` in `0000000000000_baseline_v0_77_4.sql` admits exactly those three;
-  [ADR 0029](0029-measurement-intervention-seam-and-channel-levels.md) owns the channel vocabulary.
+  [ADR 0029](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0029-measurement-intervention-seam-and-channel-levels.md) owns the channel vocabulary.
 - The header's "ADR 0021 F-6 / F-13 / F-24" names a numbered decision table that
-  [ADR 0021](0021-observations-feedback-synthesis-seam.md) carried before the in-place rewrites its
+  [ADR 0021](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0021-observations-feedback-synthesis-seam.md) carried before the in-place rewrites its
   § Status dates; the superseded content is what § Context quotes, and the last revision carrying the
   table is `7dc852afc:docs/decisions/0021-findings-feedback-synthesis-seam.md`.
 
@@ -147,11 +150,11 @@ observation incorrect or withdraw the feedback.
 
 ## Update — 2026-10-02
 
-[ADR 0050](0050-one-practice-standard-one-outcome.md) supersedes the observation-axis decision with a single conformance outcome. The original rationale remains as design history.
+[ADR 0050](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0050-one-practice-standard-one-outcome.md) supersedes the observation-axis decision with a single conformance outcome. The original rationale remains as design history.
 
 ## Update — 2026-10-14 (#2656): the practice model cutover
 
-Superseded by [ADR 0056](0056-one-practice-model-for-items-and-scans.md) for outcomes and problem records.
+Superseded by [ADR 0056](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0056-one-practice-model-for-items-and-scans.md) for outcomes and problem records.
 
 ## Update — 2026-11-22: a private answer stays private
 

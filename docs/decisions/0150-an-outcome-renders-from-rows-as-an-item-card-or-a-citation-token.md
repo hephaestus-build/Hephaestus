@@ -12,7 +12,7 @@
 ## Context
 
 A review result is a set of admitted rows: observations, problems, their severity and the delivery state of each copy.
-On main, the conversation tells a person about a result in the model's own words, and `show_feedback` marks the feedback as delivered ([ADR 0082](0082-a-developer-has-one-heph-conversation-and-its-ledger-is-hephs-memory.md) decision 14).
+On main, the conversation tells a person about a result in the model's own words, and `show_feedback` marks the feedback as delivered ([ADR 0082](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0082-a-developer-has-one-heph-conversation-and-its-ledger-is-hephs-memory.md) decision 14).
 A model that writes an outcome as free text can contradict the admitted rows.
 When the rows change later, for example after a correction or a withheld copy, nothing corrects the words.
 
@@ -57,7 +57,7 @@ Option 4.
 
 ### What this changes in other ADRs
 
-- [ADR 0082](0082-a-developer-has-one-heph-conversation-and-its-ledger-is-hephs-memory.md) decision 14 goes with ADR 0082 ([ADR 0131](0131-a-person-has-one-conversation-in-each-workspace-and-its-answers-stream.md)). A citation token takes the role of `show_feedback`. Feedback in conversation counts as delivered when a committed entry cites it.
+- [ADR 0082](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0082-a-developer-has-one-heph-conversation-and-its-ledger-is-hephs-memory.md) decision 14 goes with ADR 0082 ([ADR 0131](0131-a-person-has-one-conversation-in-each-workspace-and-its-answers-stream.md)). A citation token takes the role of `show_feedback`. Feedback in conversation counts as delivered when a committed entry cites it.
 - [ADR 0093](0093-members-see-activity-a-workspace-can-publish-its-public-work-and-private-practice-feedback-has-one-reader.md) rule 18 stays. The item card and the Activity section have the same one reader.
 
 ## Consequences

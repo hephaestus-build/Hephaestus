@@ -4,31 +4,31 @@
 **Date:** 2026-11-09
 **Authors:** Felix T.J. Dietrich
 
-**Supersedes:** [ADR 0007](0007-sandbox-spi-shape.md): the sandbox SPI, the Job backend and its reconciler.
+**Supersedes:** [ADR 0007](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0007-sandbox-spi-shape.md): the sandbox SPI, the Job backend and its reconciler.
 
 **Supersedes in part:**
 
-- [ADR 0005](0005-two-role-runtime-via-conditional-on-property.md): the worker role.
-- [ADR 0006](0006-llm-proxy-on-coordinator-trust-model.md): where the proxy runs, and the turn credential.
-- [ADR 0025](0025-agent-job-queue-on-postgresql.md): the form of the queue and the claim order.
-- [ADR 0026](0026-per-purpose-agent-bindings-and-llm-governance.md): the worker that holds keys and admits turns.
+- [ADR 0005](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0005-two-role-runtime-via-conditional-on-property.md): the worker role.
+- [ADR 0006](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0006-llm-proxy-on-coordinator-trust-model.md): where the proxy runs, and the turn credential.
+- [ADR 0025](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0025-agent-job-queue-on-postgresql.md): the form of the queue and the claim order.
+- [ADR 0026](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md): the worker that holds keys and admits turns.
 - [ADR 0044](0044-email-is-a-notification-transport.md): where an email's delivery state lives.
-- [ADR 0057](0057-one-heph-conversation-per-developer.md): the lease, usage and Slack post of a turn, one sandbox per conversation, and the Java digest.
-- [ADR 0061](0061-review-seals-then-feedback-composes.md): where composition runs.
-- [ADR 0063](0063-each-practice-is-staged-when-it-ends.md): the fence of a stage write.
+- [ADR 0057](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0057-one-heph-conversation-per-developer.md): the lease, usage and Slack post of a turn, one sandbox per conversation, and the Java digest.
+- [ADR 0061](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0061-review-seals-then-feedback-composes.md): where composition runs.
+- [ADR 0063](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0063-each-practice-is-staged-when-it-ends.md): the fence of a stage write.
 - [ADR 0068](0068-reviews-and-heph-run-on-one-agent-runtime.md): the placement (W′), the attempt contract, coverage authority, capacity and decisions B, G and J.
-- [ADR 0069](0069-practices-run-when-ready-and-stay-current-by-their-sources.md): where the feedback composer runs.
-- [ADR 0073](0073-product-feedback-is-worked-on-in-github.md): the filing lease.
-- [ADR 0074](0074-a-reviews-width-and-count-follow-the-provider.md): the worker and the chart in § Capacity.
+- [ADR 0069](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md): where the feedback composer runs.
+- [ADR 0073](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0073-product-feedback-is-worked-on-in-github.md): the filing lease.
+- [ADR 0074](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0074-a-reviews-width-and-count-follow-the-provider.md): the worker and the chart in § Capacity.
 
-**Amends:** [ADR 0070](0070-1-0-is-a-cutover-release.md): the cutover steps that name the worker.
+**Amends:** [ADR 0070](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0070-1-0-is-a-cutover-release.md): the cutover steps that name the worker.
 
 Each ADR above has an update block, dated 2026-11-09, that names the sections that change and the sections that stay.
 
 **Amended by:**
 
 - [ADR 0097](0097-product-feedback-becomes-a-github-issue-and-only-the-reporters-tick-and-a-code-gate-make-it-public.md)
-- [ADR 0120](0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md)
+- [ADR 0120](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md)
 - [ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md)
 - [ADR 0122](0122-a-copy-on-the-work-that-misses-its-deadline-is-withheld.md)
 - [ADR 0158](0158-the-mentor-orders-commitments-per-person-and-answers-per-request.md)
@@ -36,7 +36,7 @@ Each ADR above has an update block, dated 2026-11-09, that names the sections th
 - [ADR 0145](0145-pi-runs-every-agent-loop-behind-the-pi-runtime-interface.md)
 - [ADR 0147](0147-capacity-degrades-gracefully-and-a-question-is-never-refused-for-load.md)
 
-**Builds on:** [ADR 0070](0070-1-0-is-a-cutover-release.md) (1.0 is a cutover) and [ADR 0078](0078-lifecycles-are-explicit-and-rigor-follows-the-damage.md) (explicit lifecycles).
+**Builds on:** [ADR 0070](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0070-1-0-is-a-cutover-release.md) (1.0 is a cutover) and [ADR 0078](0078-lifecycles-are-explicit-and-rigor-follows-the-damage.md) (explicit lifecycles).
 
 ## Context
 
@@ -282,7 +282,7 @@ flowchart LR
 
 | Component | What it is |
 |---|---|
-| Webhook | The edge role. It has no database ([ADR 0066](0066-the-webhook-receiver-has-no-database.md)). |
+| Webhook | The edge role. It has no database ([ADR 0066](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0066-the-webhook-receiver-has-no-database.md)). |
 | NATS JetStream | Provider events. |
 | Server, N replicas | One JAR with three concerns. Product: the API, sync, selection, capture and admission. Control: the claim, priority, the sandbox lifecycle, the reaper, the outbox and the schedules. Gateway: a separate port, 8081, for sandboxes only. |
 | PostgreSQL | The only truth. |
@@ -298,7 +298,7 @@ There is no worker role.
   The public port 8080 answers `404` on every gateway path. The public ingress has no rule for port 8081.
   The server's ingress policy admits the sandbox namespace on port 8081 only.
 - **A stateless gateway.** The gateway keeps no state outside PostgreSQL and the token. Any replica serves any call of any sandbox, and a sandbox dials the gateway Service, not a Pod.
-- **Repository evidence.** [ADR 0039](0039-git-and-postgresql-own-evidence.md) keeps repository evidence in the clones of one worker storage node. That node goes with the worker. Before the server runs as several replicas, its layer must give the clones one home that every replica can read. See [Open items](#open-items).
+- **Repository evidence.** [ADR 0039](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0039-git-and-postgresql-own-evidence.md) keeps repository evidence in the clones of one worker storage node. That node goes with the worker. Before the server runs as several replicas, its layer must give the clones one home that every replica can read. See [Open items](#open-items).
 
 ### Subject and sandbox
 
@@ -672,7 +672,7 @@ The open item "Ordered provider events across server replicas" closes with that 
 
 ## Update — 2026-11-10: the JVM composer is gone
 
-The JVM composer, `ReviewModelGateway` and `CompositionCapacity` are removed, as § Decision says. A review's feedback is composed only in a `REVIEW_COMPOSE` run in the review's sandbox. [ADR 0061](0061-review-seals-then-feedback-composes.md), update of 2026-11-10, has the details. `ModelSession` stays for product feedback drafting only.
+The JVM composer, `ReviewModelGateway` and `CompositionCapacity` are removed, as § Decision says. A review's feedback is composed only in a `REVIEW_COMPOSE` run in the review's sandbox. [ADR 0061](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0061-review-seals-then-feedback-composes.md), update of 2026-11-10, has the details. `ModelSession` stays for product feedback drafting only.
 
 ## Update — 2026-11-11: compose deadlines and expired-run continuation
 

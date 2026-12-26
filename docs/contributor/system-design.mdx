@@ -178,7 +178,7 @@ The adapters handle provider APIs, roster sync, capture and external writes.
 The platform supplies shared mechanisms and has no dependency on a product module.
 
 All twelve modules are closed. The architecture tests check their declared dependencies and record each remaining use of a private type.
-[ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) lists the exceptions and the checks that prevent new ones.
+[ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) lists the exceptions and the checks that prevent new ones.
 [Workspace context](./workspace-context) owns tenant enforcement.
 
 ### Module borders
@@ -236,13 +236,13 @@ void shouldBeLateAfterADay(Instant due, Instant now, boolean late) {
 ### The Mentor module
 
 [ADR 0138](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0138-domain-modules-own-rows-and-rules-and-agent-modules-host-runs.md) proposed three domain modules for mentoring.
-[ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) replaced them with one closed module, the Mentor.
+[ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) replaced them with one closed module, the Mentor.
 The `mentor` module owns the conversation, the feedback, the check-ins, the personal goal and the rules for contact.
 It hosts its own runs and owns their gateway routes and tools.
 
 No other module may depend on the Mentor.
 `ModulithVerificationTest` checks every module's declaration.
-The Mentor can depend on Operations, and implements its part of the research export ([ADR 0192](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0192-instance-is-a-low-module-and-other-owners-implement-its-report-contracts.md)).
+The Mentor can depend on Operations, and implements its part of the research export ([ADR 0198](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0198-the-server-has-ten-modules-and-each-rule-has-one-owner.md)).
 Connections connects Slack, checks and stores its deliveries, and ends the connection. The Slack adapter of the Mentor handles the messages.
 
 These tests apply the module rules:
@@ -271,7 +271,7 @@ These tests apply the module rules:
 
 The rules for entities allow no new exception for the Mentor.
 The `moved-*.txt` lists hold the uses that the move to the twelve owners exposed.
-[ADR 0188 § Confirmation](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md#confirmation) names each list and its content.
+[ADR 0188 § Confirmation](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md#confirmation) names each list and its content.
 A table without an entity gets its owner in `TableOwners.NATIVE_TABLES`.
 
 The files in `server/application/src/test/resources/architecture/` list existing violations.
@@ -310,7 +310,7 @@ The ArchUnit rule freezes each pair of a caller and a nested type once.
 The list `private-scm-review-members.txt` tracks four links to `RequestedReviewer.ReviewState` and one to `PullRequestReviewComment.Side`.
 The list `legacy-scm-members.txt` tracks the other existing pairs.
 Remove an entry when you remove its last use. Do not add or replace an entry in either list.
-See [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) for the limits of the bytecode check.
+See [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) for the limits of the bytecode check.
 
 Two more counts give estimates and do not affect the check.
 `tables` counts distinct table names in mapping annotations.
@@ -446,18 +446,18 @@ The Delivery module uses `ProductFeedbackNotificationQuery` to check the report 
 | Module | Responsibility | Relationship | Decision |
 | --- | --- | --- | --- |
 | `accounts` | Sign-in, linked identities, profile, audit of configuration changes, account erasure and export | Customer/Supplier: it supplies the audit and privacy contracts. Connections implements the provider lookup for sign-in. | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
-| `agentruns` | Agent runs, their attempts and their sandboxes | Customer/Supplier: it runs the work that Reviews and the Mentor request. The module is closed. | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
-| `aimodels` | Permission and metering of model calls | Customer/Supplier: Reviews and the Mentor call models through Agent Runs. The module is closed. | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
-| `calibration` | Trials of practice versions on real work | Customer/Supplier: practice definitions and review results | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
-| `connections` | Installations, credential generations, the inbox for provider events, verified route headers and the available scope | Customer/Supplier: adapters implement its provider contracts | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
-| `delivery` | Authorized effects, account notifications and their receipts | Customer/Supplier: modules that request an effect or a notification | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
-| `mentor` | The personal mentor: its mailbox, requests, conversations, settings and feedback | Customer/Supplier: transports and evidence adapters through its interfaces | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
+| `agentruns` | Agent runs, their attempts and their sandboxes | Customer/Supplier: it runs the work that Reviews and the Mentor request. The module is closed. | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
+| `aimodels` | Permission and metering of model calls | Customer/Supplier: Reviews and the Mentor call models through Agent Runs. The module is closed. | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
+| `calibration` | Trials of practice versions on real work | Customer/Supplier: practice definitions and review results | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
+| `connections` | Installations, credential generations, the inbox for provider events, verified route headers and the available scope | Customer/Supplier: adapters implement its provider contracts | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
+| `delivery` | Authorized effects, account notifications and their receipts | Customer/Supplier: modules that request an effect or a notification | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
+| `mentor` | The personal mentor: its mailbox, requests, conversations, settings and feedback | Customer/Supplier: transports and evidence adapters through its interfaces | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 | `operations` | Instance settings, release information, feature flags, research disclosures and product reports | Customer/Supplier: Reviews and the Mentor implement its contract for the research export. It asks Practices for practices and Work for item kinds. Reviews implements its contract for the usage counts. AI Models runs report drafts. SCM files the issue. It answers silent mode and the questions about the public address in `platform.egress`. | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
-| `platform` | The technical base: one package for each mechanism, such as `platform.security`, `platform.locks` and `platform.metrics` | Shared Kernel: it knows no owner | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
-| `practices` | Definitions and versions of practices | Customer/Supplier: Reviews and Calibration read the definitions. The research export of Instance asks for practices, versions and the shipped definitions. | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
-| `reviews` | Admission, results and trial results of reviews | Customer/Supplier: Practices supplies definitions, Work supplies evidence and Agent Runs runs the review. The module is closed. | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
-| `work` | Item identity, the shared SCM mirror, team projects, captured revisions, evidence and activity | Customer/Supplier: adapters publish items through its contracts | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
-| `workspaces` | Tenant lifecycle, membership and workspace policies | Customer/Supplier: product modules and the provider lifecycle | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
+| `platform` | The technical base: one package for each mechanism, such as `platform.security`, `platform.locks` and `platform.metrics` | Shared Kernel: it knows no owner | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
+| `practices` | Definitions and versions of practices | Customer/Supplier: Reviews and Calibration read the definitions. The research export of Instance asks for practices, versions and the shipped definitions. | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
+| `reviews` | Admission, results and trial results of reviews | Customer/Supplier: Practices supplies definitions, Work supplies evidence and Agent Runs runs the review. The module is closed. | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
+| `work` | Item identity, the shared SCM mirror, team projects, captured revisions, evidence and activity | Customer/Supplier: adapters publish items through its contracts | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
+| `workspaces` | Tenant lifecycle, membership and workspace policies | Customer/Supplier: product modules and the provider lifecycle | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 
 Each provider adapter is a folder of the owner that uses it. Work, Delivery and Connections each have a `scm/github` and a `scm/gitlab` folder.
 Apollon and Figma are in Work. Connections has the Slack connection, and the Mentor has the Slack conversation. Outline is mainly in Work.
@@ -556,7 +556,7 @@ Admission checks every result before composition and delivery, and missing requi
 
 No feedback waits for an approval.
 Delivery checks the feedback mode and silent mode again before it posts.
-Workspace review history gives no access to a member's private Practice profile or Hephaestus feedback ([ADR 0047](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0047-the-practice-profile-has-one-reader.md)).
+Workspace review history gives no access to a member's private Practice profile or Hephaestus feedback ([ADR 0197](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md)).
 
 The [review pipeline](./practice-review-pipeline) describes selection, capture, admission, composition and delivery.
 The [workspace ABI](./agent/agent-workspace-abi.mdx) describes the job folder, the capture manifest and the output contract.

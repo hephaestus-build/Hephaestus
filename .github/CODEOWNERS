@@ -11,8 +11,8 @@
 # What CI trusts when it builds the iOS app.
 /ios/ci         @hephaestus-build/maintainer
 
-# Auth and identity: ADR 0017.
+# Auth and identity: ADR 0187.
 server/application/src/main/java/de/tum/cit/aet/hephaestus/accounts/auth/   @FelixTJDietrich @hephaestus-build/maintainer
-docs/decisions/0017-replace-keycloak-with-spring-native-auth.md          @FelixTJDietrich
+docs/decisions/0187-a-person-signs-in-to-one-account-across-workspaces.md          @FelixTJDietrich
 
 /.github/release-check-signers                                        @FelixTJDietrich
