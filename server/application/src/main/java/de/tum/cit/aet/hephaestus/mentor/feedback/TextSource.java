@@ -16,6 +16,7 @@ import java.util.UUID;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.Immutable;
 import org.jspecify.annotations.Nullable;
 
@@ -64,6 +65,7 @@ public class TextSource {
 
     @RawObservationAccess.Metadata
     @Enumerated(EnumType.STRING)
+    @ColumnDefault("'RESULT'")
     @Column(name = "source_kind", length = 32, nullable = false)
     private SourceKind sourceKind;
 

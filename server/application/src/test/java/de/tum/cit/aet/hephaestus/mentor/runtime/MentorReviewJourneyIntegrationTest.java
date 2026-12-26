@@ -456,9 +456,14 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
     @AfterEach
     void restore() {
-        producers.setAllowMentorBeforeAdviceErasure(false);
-        producers.setMentorWorkspaceIds(Set.of());
-        silence(silencedBefore);
+        try {
+            // Cases that end at erasure can still have deliveries in the shared queue.
+            drain();
+        } finally {
+            producers.setAllowMentorBeforeAdviceErasure(false);
+            producers.setMentorWorkspaceIds(Set.of());
+            silence(silencedBefore);
+        }
     }
 
     /**
