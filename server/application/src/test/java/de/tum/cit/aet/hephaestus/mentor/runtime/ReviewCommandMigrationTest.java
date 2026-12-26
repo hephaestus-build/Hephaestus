@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -67,7 +68,7 @@ class ReviewCommandMigrationTest {
                 .containsExactly(writing.review());
     }
 
-    private static List<UUID> workRecords(JdbcTemplate jdbc, String reason) {
+    private static List<@Nullable UUID> workRecords(JdbcTemplate jdbc, String reason) {
         return jdbc.queryForList(
                 "SELECT review_id FROM review_feedback WHERE workspace_id = 981101 AND audience = 'WORK' AND reason = ?",
                 UUID.class,
