@@ -36,11 +36,32 @@ END
 $$;
 
 UPDATE workspace
-SET practice_delivery_status = 'PAUSED',
-    practice_rollout_revision = practice_rollout_revision + 1,
-    practice_config_version = practice_config_version + 1,
+SET practice_config_version = practice_config_version + 1,
     practice_review_event_enabled = FALSE,
     practice_review_request_enabled = FALSE;
+
+-- The pause of sending is a column of workspace in a backup from before the table feedback_settings.
+DO $$
+DECLARE
+    sending BOOLEAN;
+BEGIN
+    IF to_regclass('public.feedback_settings') IS NOT NULL THEN
+        UPDATE feedback_settings
+        SET delivery_status = 'PAUSED', pause_count = pause_count + 1, version = version + 1;
+        SELECT EXISTS (SELECT 1 FROM workspace w WHERE NOT EXISTS (
+            SELECT 1 FROM feedback_settings s WHERE s.workspace_id = w.id AND s.delivery_status = 'PAUSED'))
+        INTO sending;
+    ELSE
+        EXECUTE 'UPDATE workspace SET practice_delivery_status = ''PAUSED'','
+            ' practice_rollout_revision = practice_rollout_revision + 1';
+        EXECUTE 'SELECT EXISTS (SELECT 1 FROM workspace WHERE practice_delivery_status <> ''PAUSED'')'
+        INTO sending;
+    END IF;
+    IF sending THEN
+        RAISE EXCEPTION 'restore clone lockdown did not pause the feedback of each workspace';
+    END IF;
+END
+$$;
 
 -- Hephaestus answers wherever a conversation model binding is enabled; disable every one, and an admin re-enables them under AI models.
 UPDATE workspace_model_assignment
@@ -51,7 +72,6 @@ WHERE purpose = 'CONVERSATION';
 DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM instance_settings WHERE id = 1 AND NOT silent_mode_engaged)
-        OR EXISTS (SELECT 1 FROM workspace WHERE practice_delivery_status <> 'PAUSED')
         OR EXISTS (SELECT 1 FROM workspace_model_assignment WHERE purpose = 'CONVERSATION' AND enabled)
     THEN
         RAISE EXCEPTION 'restore clone lockdown did not engage';

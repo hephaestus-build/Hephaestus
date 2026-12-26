@@ -17,7 +17,7 @@ enum FilingReason {
     NO_DRAFT("no model draft finished, and only a drafted report can go public"),
     /** A destination changed while the report waited; it stays saved for the admins. */
     DESTINATION_CHANGED("destination changed"),
-    /** GitHub refused the repository or the write; the report waits in Needs action. */
+    /** The repository is not reachable, or GitHub did not confirm the write; the report waits in Needs action. */
     DESTINATION_UNAVAILABLE("destination unavailable"),
     GITHUB_REFUSED("GitHub refused it");
 

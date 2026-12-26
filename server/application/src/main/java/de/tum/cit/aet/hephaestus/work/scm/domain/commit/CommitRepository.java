@@ -38,16 +38,6 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
 
     boolean existsByShaAndRepositoryId(String sha, Long repositoryId);
 
-    /** Whether any workspace already recorded this commit as created. */
-    @WorkspaceAgnostic(
-            "Commit capture and the merge commit of a pull request ask whether any workspace already recorded a shared commit as created")
-    @Query(value = """
-        SELECT EXISTS (SELECT 1 FROM activity_event e
-            WHERE e.repository_id = :repositoryId AND e.target_type = 'commit' AND e.target_id = :commitId
-              AND e.event_type = 'COMMIT_CREATED')
-        """, nativeQuery = true)
-    boolean hasActivity(@Param("repositoryId") long repositoryId, @Param("commitId") long commitId);
-
     @WorkspaceAgnostic(
             "Commit detail sync replaces the file changes of one shared commit of a repository taken from the sync")
     @Modifying

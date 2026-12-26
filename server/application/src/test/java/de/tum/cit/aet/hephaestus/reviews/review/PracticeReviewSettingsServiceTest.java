@@ -22,13 +22,11 @@ import de.tum.cit.aet.hephaestus.workspaces.review.PracticeReviewSettingsDTO;
 import de.tum.cit.aet.hephaestus.workspaces.review.StalePracticeReviewSettingsException;
 import de.tum.cit.aet.hephaestus.workspaces.review.UpdatePracticeReviewSettingsRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.review.dto.WorkspaceReviewScopeDTO;
-import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.time.Duration;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -56,7 +54,7 @@ class PracticeReviewSettingsServiceTest extends BaseUnitTest {
     private WorkspaceContext context;
 
     private final PracticeReviewProperties reviewProperties =
-            new PracticeReviewProperties(false, 15, 5, null, 12, 16000, 342_000, Duration.ofMinutes(10));
+            new PracticeReviewProperties(15, 5, null, 12, 16000, 342_000, Duration.ofMinutes(10));
 
     @BeforeEach
     void setUp() {
@@ -71,7 +69,7 @@ class PracticeReviewSettingsServiceTest extends BaseUnitTest {
             WorkspaceQueries.ReviewWorkspace state = invocation.getArgument(0);
             WorkspaceReviewScope scope = invocation.getArgument(1);
             return state.withReviewSettings(
-                    state.reviewSettings().applyRollout(scope.repositoryMode(), scope.personMode(), null));
+                    state.reviewSettings().applyRollout(scope.repositoryMode(), scope.personMode()));
         });
         workspace = new Workspace();
         workspace.setId(1L);
@@ -107,7 +105,7 @@ class PracticeReviewSettingsServiceTest extends BaseUnitTest {
     void updateRequiresIfMatch() {
         writesWorkspace();
 
-        assertThatThrownBy(() -> service.updatePracticeReview(context, patch(true, 30), null))
+        assertThatThrownBy(() -> service.updatePracticeReview(context, patch(30), null))
                 .isInstanceOf(PracticeReviewPreconditionRequiredException.class);
     }
 
@@ -116,44 +114,29 @@ class PracticeReviewSettingsServiceTest extends BaseUnitTest {
         writesWorkspace();
         workspace.getReviewSettings().incrementConfigVersion();
 
-        assertThatThrownBy(() -> service.updatePracticeReview(context, patch(true, 30), tag(0)))
+        assertThatThrownBy(() -> service.updatePracticeReview(context, patch(30), tag(0)))
                 .isInstanceOf(StalePracticeReviewSettingsException.class);
-        assertThat(workspace.getReviewSettings().getDeliverToMerged()).isNull();
+        assertThat(workspace.getReviewSettings().getCooldownMinutes()).isNull();
     }
 
     @Test
     void updateAppliesPatchAndAudits() {
         writesWorkspace();
 
-        PracticeReviewSettingsDTO view = service.updatePracticeReview(context, patch(true, 30), tag(0));
+        PracticeReviewSettingsDTO view = service.updatePracticeReview(context, patch(30), tag(0));
 
-        assertThat(workspace.getReviewSettings().getDeliverToMerged()).isTrue();
         assertThat(workspace.getReviewSettings().getCooldownMinutes()).isEqualTo(30);
-        assertThat(workspace.getReviewSettings().getRolloutRevision())
-                .as("only a pause of sending raises it")
-                .isZero();
         assertThat(view.etag()).isEqualTo("\"1\"");
         verify(configAudit).record(any());
     }
 
     @Test
-    void noOpUpdateChangesEtagWithoutInvalidatingAdmittedJobs() {
+    void noOpUpdateChangesEtag() {
         writesWorkspace();
 
         PracticeReviewSettingsDTO view = service.updatePracticeReview(
-                context, new UpdatePracticeReviewSettingsRequestDTO(null, null, null, null, null, null), tag(0));
+                context, new UpdatePracticeReviewSettingsRequestDTO(null, null, null, null), tag(0));
 
-        assertThat(workspace.getReviewSettings().getRolloutRevision()).isZero();
-        assertThat(view.etag()).isEqualTo("\"1\"");
-    }
-
-    @Test
-    void cooldownUpdateDoesNotInvalidateAdmittedJobs() {
-        writesWorkspace();
-
-        PracticeReviewSettingsDTO view = service.updatePracticeReview(context, patch(null, 30), tag(0));
-
-        assertThat(workspace.getReviewSettings().getRolloutRevision()).isZero();
         assertThat(view.etag()).isEqualTo("\"1\"");
     }
 
@@ -166,65 +149,10 @@ class PracticeReviewSettingsServiceTest extends BaseUnitTest {
         when(coverageService.wireScope(any())).thenReturn(wire(selectedEmpty));
 
         PracticeReviewSettingsDTO view = service.updatePracticeReview(
-                context,
-                new UpdatePracticeReviewSettingsRequestDTO(null, null, wire(selectedEmpty), null, null, null),
-                tag(0));
+                context, new UpdatePracticeReviewSettingsRequestDTO(null, wire(selectedEmpty), null, null), tag(0));
 
         verify(coverageService).replace(any(), ArgumentMatchers.eq(selectedEmpty));
         assertThat(view.reviewScope()).isEqualTo(wire(selectedEmpty));
-    }
-
-    @Test
-    void onlyPausingSendingHoldsTheFeedbackOfEarlierReviews() {
-        writesWorkspace();
-
-        service.updatePracticeReview(
-                context,
-                new UpdatePracticeReviewSettingsRequestDTO(null, null, null, PracticeDeliveryStatus.PAUSED, null, null),
-                tag(0));
-        assertThat(workspace.getReviewSettings().getRolloutRevision()).isOne();
-        service.updatePracticeReview(
-                context,
-                new UpdatePracticeReviewSettingsRequestDTO(null, null, null, PracticeDeliveryStatus.ACTIVE, null, null),
-                tag(1));
-
-        assertThat(workspace.getReviewSettings().getDeliveryStatus()).isEqualTo(PracticeDeliveryStatus.ACTIVE);
-        assertThat(workspace.getReviewSettings().getRolloutRevision()).isOne();
-    }
-
-    @Test
-    void changingTheReviewScopeEndsNothingByItself() {
-        writesWorkspace();
-        WorkspaceReviewScope selectedEmpty =
-                new WorkspaceReviewScope(ReviewScopeMode.SELECTED, ReviewScopeMode.SELECTED, List.of(), List.of());
-        when(coverageService.scope(any()))
-                .thenReturn(WorkspaceReviewScope.ALL, selectedEmpty, selectedEmpty, WorkspaceReviewScope.ALL);
-
-        service.updatePracticeReview(
-                context,
-                new UpdatePracticeReviewSettingsRequestDTO(null, null, wire(selectedEmpty), null, null, null),
-                tag(0));
-        service.updatePracticeReview(
-                context,
-                new UpdatePracticeReviewSettingsRequestDTO(
-                        null, null, wire(WorkspaceReviewScope.ALL), null, null, null),
-                tag(1));
-
-        assertThat(workspace.getReviewSettings().getRolloutRevision()).isZero();
-    }
-
-    @Test
-    void changingGeneratedPathsEndsNothing() {
-        writesWorkspace();
-        when(coverageService.generatedPaths(any())).thenReturn(Map.of()).thenReturn(Map.of("2", List.of("dist/**")));
-
-        service.updatePracticeReview(
-                context,
-                new UpdatePracticeReviewSettingsRequestDTO(
-                        null, null, null, null, null, Map.of("2", List.of("dist/**"))),
-                tag(0));
-
-        assertThat(workspace.getReviewSettings().getRolloutRevision()).isZero();
     }
 
     private static WorkspaceReviewScopeDTO wire(WorkspaceReviewScope scope) {
@@ -244,9 +172,8 @@ class PracticeReviewSettingsServiceTest extends BaseUnitTest {
         lenient().when(workspaceRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
     }
 
-    private static UpdatePracticeReviewSettingsRequestDTO patch(
-            @Nullable Boolean deliverToMerged, @Nullable Integer cooldownMinutes) {
-        return new UpdatePracticeReviewSettingsRequestDTO(deliverToMerged, cooldownMinutes, null, null, null, null);
+    private static UpdatePracticeReviewSettingsRequestDTO patch(@Nullable Integer cooldownMinutes) {
+        return new UpdatePracticeReviewSettingsRequestDTO(cooldownMinutes, null, null, null);
     }
 
     private static EntityTagPrecondition tag(long revision) {

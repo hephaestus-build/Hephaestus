@@ -10,9 +10,10 @@ import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentor.feedback.AbstractFeedbackIntegrationTest;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate;
+import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
-import de.tum.cit.aet.hephaestus.practices.settings.PracticeSettingsFixtures;
+import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
@@ -58,9 +59,10 @@ class PublicReviewEligibilityIntegrationTest extends AbstractFeedbackIntegration
     @BeforeEach
     void permitDelivery() {
         jdbc.update("""
-            UPDATE workspace SET practices_enabled=true,practice_rollout_revision=4 WHERE id=?
+            UPDATE workspace SET practices_enabled=true WHERE id=?
             """, workspace.getId());
         PracticeSettingsFixtures.automaticWithWorkCopy(workspace.getId());
+        FeedbackSettingsFixtures.pauses(workspace.getId(), 4);
         jdbc.update("UPDATE review SET rollout_revision=4 WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
         jdbc.update("""
             INSERT INTO instance_settings(id,silent_mode_engaged,version) VALUES(1,false,0)

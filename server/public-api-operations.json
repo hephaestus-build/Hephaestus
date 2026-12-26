@@ -828,6 +828,10 @@
 		]
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/feedback-settings",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/llm/available-models",
 		"access": "internal"
 	},
@@ -1366,6 +1370,10 @@
 	},
 	{
 		"operation": "PATCH /workspaces/{workspaceSlug}/features",
+		"access": "internal"
+	},
+	{
+		"operation": "PATCH /workspaces/{workspaceSlug}/feedback-settings",
 		"access": "internal"
 	},
 	{

@@ -5,7 +5,7 @@ page_type: explanation
 ---
 
 This page shows the target for the module, not the code on main today.
-Main has the module `accounts`, but not yet the five packages. The work is in [#7480](https://github.com/hephaestus-build/Hephaestus/issues/7480).
+The package `accounts.people` supplies the four reads for account IDs. The work is in [#7480](https://github.com/hephaestus-build/Hephaestus/issues/7480).
 
 - Accounts knows who a person is, and lets only this person in.
 - It can give back or remove everything that Hephaestus has about a person.
@@ -44,8 +44,6 @@ Export and removal are at the right border. Sign-in and the questions about a pe
 | **Audit Log** | `accounts.auditlog` | Which admin changed which setting, from which value to which, and how long this is kept. It is here and not in the platform, because it names people. |
 | **Data Requests** | `accounts.requests` | When an export or a removal is complete, and what is repeated after a restore. |
 
-None of these packages is on main yet.
-
 ## Why each interface exists
 
 [How to read this table](./index.mdx#how-to-read-the-page-of-a-module).
@@ -57,7 +55,7 @@ None of these packages is on main yet.
 | Account Events | Ada adds a new sign-in method and gets an email. A removal is over. | **Yes** for the sign-in method. The end of a removal: **not built yet** ([#7576](https://github.com/hephaestus-build/Hephaestus/issues/7576)) |
 | Workspace Grants | Ada connects an AI client to a workspace. Sign-In asks if they may, and if the workspace asks for a passkey. | **Changes** ([#7575](https://github.com/hephaestus-build/Hephaestus/issues/7575)) |
 | Provider Sign-In | GitHub confirms that this is the owner of an identity. | **Yes** |
-| People | A pull request arrives from a login. Work asks who this is. | **Changes** ([#7481](https://github.com/hephaestus-build/Hephaestus/issues/7481), [#7491](https://github.com/hephaestus-build/Hephaestus/issues/7491)) |
+| People | A module asks for the state and AI choice of one account or a set of accounts. | **Yes** for account IDs. Lookup by identity still uses a separate interface ([#7481](https://github.com/hephaestus-build/Hephaestus/issues/7481), [#7491](https://github.com/hephaestus-build/Hephaestus/issues/7491)) |
 | Audit Log | An admin stops a practice. Practices records who did it, in the same transaction. | **Changes** ([#7491](https://github.com/hephaestus-build/Hephaestus/issues/7491)) |
 | Removals | Ada asks for removal. In the next sync, Work asks if this person was removed, and stores nothing about them. | **Yes** for this question. To start and to record a removal: **changes** ([#7571](https://github.com/hephaestus-build/Hephaestus/issues/7571)) |
 | Data Owner | Data Requests asks each module what it has about Ada, from the highest to the lowest. Then it asks each one to erase it. | **Changes** ([#7571](https://github.com/hephaestus-build/Hephaestus/issues/7571)) |
@@ -92,7 +90,7 @@ These steps describe the target.
 ## What still changes
 
 - Many interfaces let other modules take part in a removal, an export, a join or a restore. *Data Owner* replaces them ([#7571](https://github.com/hephaestus-build/Hephaestus/issues/7571)).
-- Main keeps changed settings and the actions of admins in more than one record. New rows go to Audit Log ([#7491](https://github.com/hephaestus-build/Hephaestus/issues/7491)).
+- Audit Log must keep the settings history separate from authentication events. Workspace admins can read the settings history of their workspace. Only instance admins can read the authentication events in the admin console ([#7491](https://github.com/hephaestus-build/Hephaestus/issues/7491)).
 
 ## Next steps
 

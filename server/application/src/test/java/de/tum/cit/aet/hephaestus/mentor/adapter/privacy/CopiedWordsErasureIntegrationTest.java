@@ -16,7 +16,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopiedIdentities;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmissionPolicy;
@@ -365,8 +365,9 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     /** A merger or an assignee wrote nothing there, so the developer keeps the result and its feedback (#7709). */
-    @Test
-    void shouldKeepAResultAndFeedbackThatOnlyNameThePerson() {
+    @ParameterizedTest
+    @ValueSource(strings = {"merger-login", "tool", "pull_request"})
+    void shouldKeepAResultAndFeedbackThatOnlyNameThePerson(String login) {
         recorded("{\"complete\":true,\"repositoryIds\":[],\"sourceJobIds\":[\"" + job + "\"]}");
         named(result);
         receiptThatOnlyNamesThePerson();
@@ -374,8 +375,10 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         record(feedback, null, List.of(result.getId()));
         assertThat(copies.recorded(result.getWorkspaceId(), List.of(feedback)).get(feedback))
                 .containsExactly(identity().named());
-        var person = mirrored("merger-login", "Erika Muster");
+        var person = mirrored(login, "Erika Muster");
 
+        assertThat(export(person).get("feedback"))
+                .noneMatch(row -> row.path("id").asString().equals(feedback.toString()));
         erase(person);
 
         assertThat(resultIsKept()).isTrue();
@@ -458,7 +461,11 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         UUID other = feedback();
         record(other, List.of(identity().named()), List.of(result.getId()));
 
-        erase(mirrored("merger-login", "Erika Muster"));
+        var person = mirrored("tool", "Erika Muster");
+        assertThat(export(person).get("feedback"))
+                .extracting(row -> row.path("id").asString())
+                .containsExactly(repeating.toString());
+        erase(person);
 
         assertThat(resultIsKept()).isTrue();
         assertThat(feedbackIsKept(repeating)).isFalse();
@@ -1093,12 +1100,14 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     private UUID feedback(Result of, @Nullable Long developer, String body) {
         UUID id = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,"
-                        + "created_at) VALUES(?,?,?,?,?,'PRACTICE_PAGE','READY',?,?)",
+                "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,"
+                        + "created_at) VALUES(?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'PRACTICE_PAGE','READY',?,?)",
                 id,
                 of.getWorkspaceId(),
                 of.getReviewId(),
                 of.getItemId(),
+                of.getItemId(),
+                of.getWorkspaceId(),
                 developer,
                 body,
                 Timestamp.from(Instant.now()));

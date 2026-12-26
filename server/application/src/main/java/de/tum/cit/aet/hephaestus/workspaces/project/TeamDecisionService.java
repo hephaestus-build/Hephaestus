@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces.project;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.MentoringProblems;
@@ -57,7 +57,7 @@ class TeamDecisionService {
     private final ContentAudienceGuard audience;
     private final CitedTeamVersions versions;
     private final ProjectTeams teams;
-    private final AccountDirectory accounts;
+    private final People accounts;
     private final WorkspaceQueries workspaces;
     private final WorkspaceLocks workspaceLocks;
     private final Removals removals;
@@ -178,7 +178,7 @@ class TeamDecisionService {
                 reader);
         Set<Long> authorIds = new HashSet<>();
         current.stream().map(Current::decidedBy).filter(Objects::nonNull).forEach(authorIds::add);
-        Map<Long, AccountDirectory.AccountView> authors = authorIds.isEmpty() ? Map.of() : accounts.findAll(authorIds);
+        Map<Long, People.AccountView> authors = authorIds.isEmpty() ? Map.of() : accounts.findAll(authorIds);
         Set<Long> members = Set.copyOf(teams.currentMemberAccounts(workspaceId, teamId));
         return current.stream()
                 .map(head -> {
@@ -200,7 +200,7 @@ class TeamDecisionService {
 
     /** The author as the account names itself now, or null once an erasure removed them or started to. */
     private static @Nullable TeamDecisionAuthorDTO author(
-            @Nullable Long id, Map<Long, AccountDirectory.AccountView> authors, Set<Long> members, long reader) {
+            @Nullable Long id, Map<Long, People.AccountView> authors, Set<Long> members, long reader) {
         if (id == null) return null;
         var view = authors.get(id);
         if (view == null || view.erased()) return null;

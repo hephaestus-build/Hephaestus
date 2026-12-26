@@ -318,13 +318,13 @@ class SlackConversationPostsTest extends BaseUnitTest {
         var label = SlackConversationPosts.aiLabelBlocks("AET").getFirst();
         var buttons = SlackConversationPosts.feedbackButtons(answerId).getFirst();
 
-        assertThat(SlackConversationPosts.answerFooter(answerId, true, true, "AET"))
+        assertThat(SlackConversationPosts.answerFooter(answerId, false, true, true, "AET"))
                 .containsExactly(label, buttons);
-        assertThat(SlackConversationPosts.answerFooter(answerId, false, true, "AET"))
+        assertThat(SlackConversationPosts.answerFooter(answerId, false, false, true, "AET"))
                 .containsExactly(buttons);
-        assertThat(SlackConversationPosts.answerFooter(answerId, true, false, "AET"))
+        assertThat(SlackConversationPosts.answerFooter(answerId, false, true, false, "AET"))
                 .containsExactly(label);
-        assertThat(SlackConversationPosts.answerFooter(answerId, false, false, "AET"))
+        assertThat(SlackConversationPosts.answerFooter(answerId, false, false, false, "AET"))
                 .isEmpty();
         assertThat(label.toString())
                 .contains("Hephaestus is an AI system that the AET workspace in Hephaestus uses."

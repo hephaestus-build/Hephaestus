@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.catalog;
 
-import de.tum.cit.aet.hephaestus.practices.GroupDefinition;
+import de.tum.cit.aet.hephaestus.practices.practice.GroupDefinition;
+import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
 import java.util.List;
 import java.util.Optional;
 

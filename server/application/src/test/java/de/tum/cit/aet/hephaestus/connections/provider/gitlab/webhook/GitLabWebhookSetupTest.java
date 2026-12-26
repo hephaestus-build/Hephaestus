@@ -1314,6 +1314,103 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
             verify(webhookClient, times(1)).listGroupWebhooks(1L, 42L);
         }
 
+        @Test
+        void shouldReplaceTheProjectHooksOnlyWhenANewTokenGotTheGroupHook() {
+            monitor(7L, 8L);
+            connection.check(setup);
+            Map<Long, Long> projects = storedHooks();
+            fakeGroupHooks();
+            when(webhookClient.registerGroupWebhook(eq(1L), eq(42L), any(WebhookConfig.class)))
+                    .thenAnswer(inv -> {
+                        assertThat(storedHooks())
+                                .as("they serve until the group webhook exists")
+                                .isEqualTo(projects);
+                        assertThat(connection.released).isEmpty();
+                        WebhookInfo hook = new WebhookInfo(
+                                nextHookId++, inv.<WebhookConfig>getArgument(2).url());
+                        hooks.add(hook);
+                        return hook;
+                    });
+            connection.credentialsGeneration++;
+            assertThat(connection.isDueAgain(setup)).isTrue();
+
+            Outcome result = connection.checkAfterNewCredential(setup);
+
+            assertThat(result).isEqualTo(Outcome.COMPLETE);
+            assertThat(groupHookId()).isEqualTo(102L);
+            assertThat(connection.released)
+                    .allMatch(resource -> resource.type() == ResourceType.PROJECT_HOOK)
+                    .extracting(ProviderResource::resourceId)
+                    .containsExactlyInAnyOrder("100", "101");
+            assertThat(connection.problems).isEmpty();
+            assertThat(connection.restored).as("no webhook was missing").isZero();
+            assertThat(connection.isDue(setup)).isFalse();
+        }
+
+        @ParameterizedTest
+        @EnumSource(
+                value = HttpStatus.class,
+                names = {"FORBIDDEN", "NOT_FOUND", "BAD_GATEWAY"})
+        void shouldChangeNothingWhenANewTokenMayNotListTheGroupHooks(HttpStatus status) {
+            monitor(7L, 8L);
+            connection.check(setup);
+            WebhookSet before = connection.held;
+            refuseGroupHooks(status);
+            connection.credentialsGeneration++;
+
+            Outcome result = connection.checkAfterNewCredential(setup);
+
+            assertThat(result).isEqualTo(Outcome.COMPLETE);
+            verify(webhookClient, times(2)).listGroupWebhooks(1L, 42L);
+            verify(webhookClient, never()).registerGroupWebhook(anyLong(), anyLong(), any());
+            assertThat(connection.held).isEqualTo(before);
+            assertThat(connection.released).isEmpty();
+            assertThat(connection.problems).isEmpty();
+        }
+
+        @ParameterizedTest
+        @EnumSource(
+                value = HttpStatus.class,
+                names = {"FORBIDDEN", "BAD_GATEWAY"})
+        void shouldKeepTheProjectHooksWithoutAProblemWhenANewTokenGetsNoGroupHook(HttpStatus status) {
+            monitor(7L, 8L);
+            connection.check(setup);
+            WebhookSet before = connection.held;
+            fakeGroupHooks();
+            doThrow(answer(status)).when(webhookClient).registerGroupWebhook(eq(1L), eq(42L), any(WebhookConfig.class));
+            connection.credentialsGeneration++;
+
+            Outcome result = connection.checkAfterNewCredential(setup);
+
+            assertThat(result).isEqualTo(Outcome.COMPLETE);
+            verify(webhookClient).registerGroupWebhook(eq(1L), eq(42L), any(WebhookConfig.class));
+            assertThat(connection.held).isEqualTo(before);
+            assertThat(connection.released).isEmpty();
+            assertThat(connection.problems).isEmpty();
+            assertThat(connection.isDue(setup)).isFalse();
+            assertThat(connection.hasOpenRegistration())
+                    .as("a look at GitLab can still find a webhook whose answer was lost")
+                    .isEqualTo(status == HttpStatus.BAD_GATEWAY);
+        }
+
+        @Test
+        void shouldAskForNoGroupHookWhileAProjectHookPostsToAnotherPublicAddress() {
+            String url = "https://original.example.com/webhooks/gitlab";
+            projectHooks.put(7L, new ArrayList<>(List.of(new WebhookInfo(37L, url, "executable"))));
+            connection.held = ConnectionWebhookFixtures.projects(
+                    REGISTRATION,
+                    List.of(new WebhookSet.Hook(UUID.randomUUID(), 7L, "37", ProviderResource.fingerprint(url))));
+            WebhookSet before = connection.held;
+            monitor(7L);
+            fakeGroupHooks();
+
+            assertThat(connection.checkAfterNewCredential(setup)).isEqualTo(Outcome.LEFT_ALONE);
+
+            verify(webhookClient, never()).registerGroupWebhook(anyLong(), anyLong(), any());
+            assertThat(connection.held).isEqualTo(before);
+            assertThat(connection.released).isEmpty();
+        }
+
         /** Webhooks that exist and match cost no provider call. */
         @Test
         void shouldCallNoProviderWhenEveryMonitoredProjectAlreadyHasItsHook() {

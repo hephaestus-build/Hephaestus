@@ -250,7 +250,7 @@ Promotion refuses content outside a change set, so add the check to the promoted
 
 A column that stores a Java enum has a `CHECK` that lists the enum's values, or the values that its converter writes.
 Name a new check `ck_<table>_<column>`.
-An older check keeps its own name, such as `chk_workspace_practice_delivery_status`. Find it in `pg_constraint`.
+An older check keeps its own name, such as `chk_slack_monitored_channel_consent`. Find it in `pg_constraint`.
 
 The checks make the database refuse a value that the server cannot read.
 `EnumColumnConstraintIntegrationTest` compares each list with its enum, and fails when they differ.

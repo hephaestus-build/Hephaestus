@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798245037870-1" author="hephaestus">
+        <addColumn tableName="feedback">
+            <column name="item_kind" type="VARCHAR(64)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1798245037870-2" author="hephaestus">
+        <addColumn tableName="feedback">
+            <column name="item_tool" type="VARCHAR(32)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1798245037870-3" author="hephaestus">
+        <preConditions onFail="HALT">
+            <columnExists tableName="feedback" columnName="item_id"/>
+            <columnExists tableName="feedback" columnName="item_kind"/>
+            <columnExists tableName="feedback" columnName="item_tool"/>
+            <viewExists viewName="identity_provider_view"/>
+        </preConditions>
+        <comment>Copy the kind and tool that the feedback list read from Work. A removed item keeps its kind. If its source is gone, leave the tool empty.</comment>
+        <sql>
+            UPDATE feedback f SET item_kind=i.kind, item_tool=provider.type
+            FROM item i
+            LEFT JOIN item holder ON holder.id=i.parent_id AND holder.workspace_id=i.workspace_id
+            LEFT JOIN pull_request_review pr ON i.kind='scm.pull_request_review' AND pr.id=i.source_id
+            LEFT JOIN issue work ON work.id=CASE WHEN i.kind='scm.pull_request_review' THEN pr.pull_request_id
+                WHEN i.kind IN ('scm.issue','scm.pull_request') THEN i.source_id END
+            LEFT JOIN repository repo ON repo.id=CASE i.kind WHEN 'scm.repository' THEN i.source_id
+                WHEN 'scm.file' THEN holder.source_id ELSE work.repository_id END
+            LEFT JOIN identity_provider_view provider ON provider.id=repo.provider_id
+            WHERE f.item_id=i.id AND f.workspace_id=i.workspace_id;
+
+            ALTER TABLE feedback ADD CONSTRAINT ck_feedback_item_kind
+                CHECK ((item_id IS NOT NULL AND item_kind IS NOT NULL) OR
+                       (item_id IS NULL AND item_kind IS NULL AND item_tool IS NULL));
+        </sql>
+        <rollback>
+            <sql>
+                ALTER TABLE feedback DROP CONSTRAINT ck_feedback_item_kind;
+                UPDATE feedback SET item_kind=NULL, item_tool=NULL WHERE item_kind IS NOT NULL;
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

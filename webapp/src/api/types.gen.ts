@@ -2703,6 +2703,17 @@ export type FeedbackAccountRef = {
 	id: number;
 };
 
+/**
+ * What the reader can learn about feedback, even for a review with no feedback text.
+ */
+export type FeedbackAfterReview = {
+	/**
+	 * The reader's own feedback, on personal routes only
+	 */
+	personal?: ReviewFeedbackOutcome;
+	work: ReviewFeedbackOutcome;
+};
+
 export type FeedbackBasis = {
 	ordinal: number;
 	problemId: string | null;
@@ -3022,6 +3033,20 @@ export type FeedbackSend = {
 export type FeedbackSendAction = "POST" | "EDIT" | "READBACK" | "RETRACT";
 
 export type FeedbackSendState = "PENDING" | "SENDING" | "UNCERTAIN" | "DONE";
+
+/**
+ * What a workspace sets for the sending of its feedback
+ */
+export type FeedbackSettings = {
+	/**
+	 * Whether new external practice feedback may be sent
+	 */
+	deliveryStatus: PracticeDeliveryStatus;
+	/**
+	 * Strong entity tag to send in If-Match when updating these settings
+	 */
+	etag: string;
+};
 
 export type FeedbackSourceCount = {
 	count: number;
@@ -6573,7 +6598,7 @@ export type PracticeReleaseProposal = {
 	practiceSlug: string;
 };
 
-export type PracticeReviewField = "DELIVER_TO_MERGED" | "COOLDOWN_MINUTES" | "REVIEW_SCOPE";
+export type PracticeReviewField = "COOLDOWN_MINUTES" | "REVIEW_SCOPE";
 
 export type PracticeReviewScopePreview = {
 	/**
@@ -6629,18 +6654,6 @@ export type PracticeReviewSettings = {
 	 * Raw override; null = inheriting the fleet default
 	 */
 	cooldownMinutesOverride: null | number;
-	/**
-	 * Effective: deliver feedback to merged PRs/MRs
-	 */
-	deliverToMerged: boolean;
-	/**
-	 * Raw override; null = inheriting the fleet default
-	 */
-	deliverToMergedOverride: boolean | null;
-	/**
-	 * Whether new external practice feedback may be sent
-	 */
-	deliveryStatus: PracticeDeliveryStatus;
 	/**
 	 * Strong entity tag to send in If-Match when updating this rollout
 	 */
@@ -7133,6 +7146,7 @@ export type ProfileReviewDetail = {
 
 export type ProfileReviewRef = {
 	at: Date;
+	feedbackAfterReview: FeedbackAfterReview | null;
 	item: ItemRef;
 	progress: ReviewProgress | null;
 	reviewId: string;
@@ -8099,6 +8113,7 @@ export type Review = {
 	contentState: ReviewContentState;
 	createdAt: Date;
 	feedback: ReviewFeedbackCounts;
+	feedbackAfterReview: FeedbackAfterReview | null;
 	id: string;
 	item: ItemRef;
 	itemVersion: string | null;
@@ -8334,6 +8349,7 @@ export type ReviewDetail = {
 	coverage: Array<ReviewCoverage>;
 	createdAt: Date;
 	feedback: ReviewFeedbackCounts;
+	feedbackAfterReview: FeedbackAfterReview | null;
 	generatedPaths: GeneratedPathReview | null;
 	id: string;
 	item: ItemRef;
@@ -8446,6 +8462,11 @@ export type ReviewFeedbackDetail = {
 	unverifiedHistory: boolean;
 	withdrawn: boolean;
 };
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type ReviewFeedbackOutcome = string;
 
 export type ReviewFeedbackSort = "NEWEST" | "OLDEST";
 
@@ -8845,6 +8866,7 @@ export type ReviewReadinessBlocker =
 export type ReviewRef = {
 	completedAt?: Date;
 	createdAt: Date;
+	feedbackAfterReview?: FeedbackAfterReview;
 	id: string;
 	item: ItemRef;
 	itemVersion?: string;
@@ -9049,6 +9071,7 @@ export type ReviewSummary = {
 	coverage: Array<ReviewCoverage>;
 	createdAt: Date;
 	feedback: ReviewFeedbackCounts;
+	feedbackAfterReview: FeedbackAfterReview | null;
 	id: string;
 	item: ItemRef;
 	itemVersion: string | null;
@@ -9182,6 +9205,7 @@ export type ReviewTraceContent = {
 	 * The feedback that rests on the results shown. It never says how a person reacted.
 	 */
 	feedback: ReviewTraceFeedback;
+	feedbackAfterReview: FeedbackAfterReview | null;
 	item: ItemRef;
 	itemVersion: string | null;
 	model: string | null;
@@ -10862,6 +10886,16 @@ export type UpdateCheckInRequest = {
 };
 
 /**
+ * Update what a workspace sets for the sending of its feedback. Null fields unchanged.
+ */
+export type UpdateFeedbackSettingsRequest = {
+	/**
+	 * Pause or activate external feedback. Resume never releases work from an older revision.
+	 */
+	deliveryStatus?: PracticeDeliveryStatus;
+};
+
+/**
  * Update instance-wide LLM governance settings (all fields optional)
  */
 export type UpdateInstanceLlmSettingsRequest = {
@@ -11107,14 +11141,6 @@ export type UpdatePracticeReviewSettingsRequest = {
 	 * Minimum minutes between reviews for the same PR; 0 disables the cooldown
 	 */
 	cooldownMinutes?: number;
-	/**
-	 * Deliver feedback to already-merged PRs/MRs
-	 */
-	deliverToMerged?: boolean;
-	/**
-	 * Pause or activate external feedback. Resume never releases work from an older revision.
-	 */
-	deliveryStatus?: PracticeDeliveryStatus;
 	/**
 	 * Patch generated-path patterns per monitored repository. An empty list clears that repository. Null leaves all unchanged.
 	 */
@@ -23504,6 +23530,80 @@ export type UpdateFeaturesResponses = {
 };
 
 export type UpdateFeaturesResponse = UpdateFeaturesResponses[keyof UpdateFeaturesResponses];
+
+export type GetFeedbackSettingsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/feedback-settings";
+};
+
+export type GetFeedbackSettingsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetFeedbackSettingsError = GetFeedbackSettingsErrors[keyof GetFeedbackSettingsErrors];
+
+export type GetFeedbackSettingsResponses = {
+	/**
+	 * Settings returned
+	 */
+	200: FeedbackSettings;
+};
+
+export type GetFeedbackSettingsResponse =
+	GetFeedbackSettingsResponses[keyof GetFeedbackSettingsResponses];
+
+export type UpdateFeedbackSettingsData = {
+	body: UpdateFeedbackSettingsRequest;
+	headers?: {
+		"If-Match"?: string;
+	};
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/feedback-settings";
+};
+
+export type UpdateFeedbackSettingsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type UpdateFeedbackSettingsError =
+	UpdateFeedbackSettingsErrors[keyof UpdateFeedbackSettingsErrors];
+
+export type UpdateFeedbackSettingsResponses = {
+	/**
+	 * Settings updated
+	 */
+	200: FeedbackSettings;
+};
+
+export type UpdateFeedbackSettingsResponse =
+	UpdateFeedbackSettingsResponses[keyof UpdateFeedbackSettingsResponses];
 
 export type GetHostLatestPrivateReviewData = {
 	body?: never;

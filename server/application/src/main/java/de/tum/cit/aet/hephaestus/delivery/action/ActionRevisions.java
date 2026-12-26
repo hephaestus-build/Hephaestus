@@ -11,7 +11,8 @@ public interface ActionRevisions {
     /**
      * Enqueues an effect whose key may already have an action that ended: that action starts a new revision, due after
      * {@code delay}. The new revision keeps what was seen at the provider, so it looks for an earlier write before it
-     * writes. A live action, and one that ended in another state than {@code ended}, stays as it is.
+     * writes. A live action, also a withdrawn one that still runs, and one that ended in another state than
+     * {@code ended}, stays as it is.
      *
      * <p>Only a kind that {@link ActionKind#canBeWantedAgain()} takes a new revision.
      *
@@ -25,4 +26,10 @@ public interface ActionRevisions {
      * the domain rows and needs the caller's transaction.
      */
     void lockByKeys(long workspaceId, Collection<String> keys);
+
+    /**
+     * {@link #lockByKeys} for the live actions of one owner, whose keys start with {@code prefix}. Until the caller's
+     * transaction ends, no attempt takes one that waits, and none that runs ends.
+     */
+    void lockLiveByKeyPrefix(long workspaceId, String prefix);
 }

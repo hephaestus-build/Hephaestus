@@ -180,7 +180,6 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
         Commit stub = TestEntities.commit(1L, SHA);
         stub.setRepository(repository);
         when(commitRepository.findByShaAndRepositoryId(SHA, 1L)).thenReturn(Optional.of(stub));
-        when(commitRepository.hasActivity(1L, 1L)).thenReturn(true);
 
         assertThat(persister.persist(details("subject", "file"), repository, origin, EventAttempt.none()))
                 .isEqualTo(Outcome.CAPTURED);
@@ -205,18 +204,6 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
                         any(Instant.class),
                         eq(true));
         verify(eventPublisher, never()).publishEvent(any(Object.class));
-    }
-
-    /** The list of a pull request stores a commit and publishes no event. */
-    @Test
-    void shouldPublishTheCreatedEventOfAStoredCommitThatHasNoActivity() {
-        Commit stub = TestEntities.commit(1L, SHA);
-        stub.setRepository(repository);
-        when(commitRepository.findByShaAndRepositoryId(SHA, 1L)).thenReturn(Optional.of(stub));
-
-        persister.persist(details("subject", "file"), repository, origin, EventAttempt.none());
-
-        verify(eventPublisher).publishEvent(any(ScmDomainEvent.CommitCreated.class));
     }
 
     @Test

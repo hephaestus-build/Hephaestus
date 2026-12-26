@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.context.providers.conversation;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.PracticeGuidanceRules;
 import de.tum.cit.aet.hephaestus.practices.spi.ConversationPracticeQuery;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeGuidanceRules;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
 import java.util.Comparator;

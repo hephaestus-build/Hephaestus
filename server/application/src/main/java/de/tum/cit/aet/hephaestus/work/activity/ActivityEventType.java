@@ -1,17 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.activity;
 
 /**
- * Activity event types - ONLY types that are actually emitted.
+ * The kinds of act that a stored activity event can have.
  *
- * <p>Each type here has a corresponding handler in ActivityEventListener
- * that listens to a domain event and persists to the ledger.
- *
- * <p>Maps to DX Core 4 dimensions:
- * <ul>
- *   <li><strong>Speed</strong>: PULL_REQUEST_OPENED → PULL_REQUEST_MERGED (lead time)</li>
- *   <li><strong>Effectiveness</strong>: REVIEW_* (review cycle time)</li>
- *   <li><strong>Quality</strong>: via payload attributes</li>
- * </ul>
+ * <p>{@code ActivityEventListener} and {@code ActivityLedgerRepository} write only the kinds that Activity shows, which
+ * {@link de.tum.cit.aet.hephaestus.work.activity.overview.ActivityKind} lists. The other constants stay because events
+ * that an earlier release stored have those kinds, and the data export still reads them.
  */
 public enum ActivityEventType {
     // Pull Request Lifecycle (Speed metrics)

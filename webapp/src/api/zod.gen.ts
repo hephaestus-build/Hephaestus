@@ -3559,6 +3559,14 @@ export const zDeliveryEvidence = z.object({
 });
 
 /**
+ * What a workspace sets for the sending of its feedback
+ */
+export const zFeedbackSettings = z.object({
+	deliveryStatus: zPracticeDeliveryStatus,
+	etag: z.string(),
+});
+
+/**
  * The files of one practice folder, by path relative to the folder
  */
 export const zPracticeFileCheckRequest = z.object({
@@ -3729,11 +3737,7 @@ export const zPracticeReleaseField = z.object({
 	offeredChanged: z.boolean(),
 });
 
-export const zPracticeReviewField = z.enum([
-	"DELIVER_TO_MERGED",
-	"COOLDOWN_MINUTES",
-	"REVIEW_SCOPE",
-]);
+export const zPracticeReviewField = z.enum(["COOLDOWN_MINUTES", "REVIEW_SCOPE"]);
 
 export const zPracticeReviewScopeSummary = z.object({
 	eligiblePeople: z
@@ -5315,6 +5319,19 @@ export const zReviewFeedbackCounts = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export const zReviewFeedbackOutcome = z.string();
+
+/**
+ * What the reader can learn about feedback, even for a review with no feedback text.
+ */
+export const zFeedbackAfterReview = z.object({
+	personal: zReviewFeedbackOutcome.optional(),
+	work: zReviewFeedbackOutcome,
+});
+
 export const zReviewFeedbackSort = z.enum(["NEWEST", "OLDEST"]);
 
 export const zReviewHealthCode = z.enum([
@@ -5804,6 +5821,7 @@ export const zReviewStatus = z.string();
 
 export const zProfileReviewRef = z.object({
 	at: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	feedbackAfterReview: zFeedbackAfterReview.nullable(),
 	item: zItemRef,
 	progress: zReviewProgress.nullable(),
 	reviewId: z.uuid(),
@@ -5849,6 +5867,7 @@ export const zReviewFileCoverage = z.object({
 export const zReviewRef = z.object({
 	completedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	feedbackAfterReview: zFeedbackAfterReview.optional(),
 	id: z.uuid(),
 	item: zItemRef,
 	itemVersion: z.string().optional(),
@@ -6501,6 +6520,7 @@ export const zReview = z.object({
 	contentState: zReviewContentState,
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	feedback: zReviewFeedbackCounts,
+	feedbackAfterReview: zFeedbackAfterReview.nullable(),
 	id: z.uuid(),
 	item: zItemRef,
 	itemVersion: z.string().nullable(),
@@ -6870,6 +6890,7 @@ export const zReviewSummary = z.object({
 	coverage: z.array(zReviewCoverage),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	feedback: zReviewFeedbackCounts,
+	feedbackAfterReview: zFeedbackAfterReview.nullable(),
 	id: z.uuid(),
 	item: zItemRef,
 	itemVersion: z.string().nullable(),
@@ -8143,6 +8164,13 @@ export const zUpdateCheckInRequest = z.object({
 });
 
 /**
+ * Update what a workspace sets for the sending of its feedback. Null fields unchanged.
+ */
+export const zUpdateFeedbackSettingsRequest = z.object({
+	deliveryStatus: zPracticeDeliveryStatus.optional(),
+});
+
+/**
  * Update instance-wide LLM governance settings (all fields optional)
  */
 export const zUpdateInstanceLlmSettingsRequest = z.object({
@@ -8520,6 +8548,7 @@ export const zReviewDetail = z.object({
 	coverage: z.array(zReviewCoverage),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	feedback: zReviewFeedbackCounts,
+	feedbackAfterReview: zFeedbackAfterReview.nullable(),
 	generatedPaths: zGeneratedPathReview.nullable(),
 	id: z.uuid(),
 	item: zItemRef,
@@ -8550,6 +8579,7 @@ export const zReviewTraceContent = z.object({
 	completedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	feedback: zReviewTraceFeedback,
+	feedbackAfterReview: zFeedbackAfterReview.nullable(),
 	item: zItemRef,
 	itemVersion: z.string().nullable(),
 	model: z.string().nullable(),
@@ -9318,9 +9348,6 @@ export const zPracticeReviewSettings = z.object({
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
 		.nullable(),
-	deliverToMerged: z.boolean(),
-	deliverToMergedOverride: z.boolean().nullable(),
-	deliveryStatus: zPracticeDeliveryStatus,
 	etag: z.string(),
 	generatedPaths: z.record(z.string(), z.array(z.string())),
 	reviewScope: zWorkspaceReviewScope,
@@ -9332,8 +9359,6 @@ export const zPracticeReviewSettings = z.object({
  */
 export const zUpdatePracticeReviewSettingsRequest = z.object({
 	cooldownMinutes: z.int().gte(0).lte(1440).optional(),
-	deliverToMerged: z.boolean().optional(),
-	deliveryStatus: zPracticeDeliveryStatus.optional(),
 	generatedPaths: z.record(z.string(), z.array(z.string())).optional(),
 	reset: z.array(zPracticeReviewField).optional(),
 	reviewScope: zWorkspaceReviewScope.optional(),

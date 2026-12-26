@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
@@ -87,7 +88,7 @@ import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
@@ -187,6 +188,9 @@ import tools.jackson.databind.ObjectMapper;
 class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @TempDir
     Path directory;
+
+    @Autowired
+    private People accountReads;
 
     @Autowired
     private PersonDataService service;
@@ -1940,10 +1944,10 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         directory.setAiChoice(inHouseThenRefused, AiChoice.NO_AI, "2026-12-23");
         directory.setAiChoice(refusedBefore, AiChoice.CLOUD, "2026-12-23");
         directory.setAiChoice(refusedBefore, AiChoice.IN_HOUSE_ONLY, "2026-12-23");
-        Instant refusedAt = directory.find(refused).orElseThrow().aiChoiceAt();
-        Instant firstInHouseAt = directory.find(firstInHouse).orElseThrow().aiChoiceAt();
+        Instant refusedAt = accountReads.find(refused).orElseThrow().aiChoiceAt();
+        Instant firstInHouseAt = accountReads.find(firstInHouse).orElseThrow().aiChoiceAt();
         Instant cloudThenInHouseAt =
-                directory.find(cloudThenInHouse).orElseThrow().aiChoiceAt();
+                accountReads.find(cloudThenInHouse).orElseThrow().aiChoiceAt();
         String manifest = """
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[%s]}
                 """.formatted(aiChoiceFacts(mark));
@@ -1960,32 +1964,32 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 inHouseThenRefused);
         recover(manifest);
 
-        assertThat(directory.find(refused).orElseThrow())
-                .extracting(AccountDirectory.AccountView::aiChoice, AccountDirectory.AccountView::aiChoiceAt)
+        assertThat(accountReads.find(refused).orElseThrow())
+                .extracting(People.AccountView::aiChoice, People.AccountView::aiChoiceAt)
                 .containsExactly(AiChoice.NO_AI, refusedAt);
         assertThat(Objects.requireNonNull(exports.choice(refused)).wordingVersion())
                 .as("the wording that the person saw with the repeated choice")
                 .isEqualTo("2026-12-24");
-        assertThat(directory.find(answeredLater).orElseThrow())
+        assertThat(accountReads.find(answeredLater).orElseThrow())
                 .as("the restored database holds a later answer than the fact")
-                .extracting(AccountDirectory.AccountView::aiChoice, AccountDirectory.AccountView::aiChoiceAt)
+                .extracting(People.AccountView::aiChoice, People.AccountView::aiChoiceAt)
                 .containsExactly(AiChoice.CLOUD, laterAnswer);
-        assertThat(directory.find(firstRefusal).orElseThrow().aiChoice())
+        assertThat(accountReads.find(firstRefusal).orElseThrow().aiChoice())
                 .as("a first answer, which the restored account does not hold")
                 .isEqualTo(AiChoice.NO_AI);
-        assertThat(directory.find(firstInHouse).orElseThrow())
+        assertThat(accountReads.find(firstInHouse).orElseThrow())
                 .as("without the answer, a team review could use a model that is not In-house")
-                .extracting(AccountDirectory.AccountView::aiChoice, AccountDirectory.AccountView::aiChoiceAt)
+                .extracting(People.AccountView::aiChoice, People.AccountView::aiChoiceAt)
                 .containsExactly(AiChoice.IN_HOUSE_ONLY, firstInHouseAt);
-        assertThat(directory.find(cloudThenInHouse).orElseThrow())
-                .extracting(AccountDirectory.AccountView::aiChoice, AccountDirectory.AccountView::aiChoiceAt)
+        assertThat(accountReads.find(cloudThenInHouse).orElseThrow())
+                .extracting(People.AccountView::aiChoice, People.AccountView::aiChoiceAt)
                 .containsExactly(AiChoice.IN_HOUSE_ONLY, cloudThenInHouseAt);
-        assertThat(directory.find(inHouseThenRefused).orElseThrow().aiChoice())
+        assertThat(accountReads.find(inHouseThenRefused).orElseThrow().aiChoice())
                 .as("the last of two facts for an account without an answer")
                 .isEqualTo(AiChoice.NO_AI);
-        assertThat(directory.find(refusedBefore).orElseThrow())
+        assertThat(accountReads.find(refusedBefore).orElseThrow())
                 .as("In-house never replaces No AI")
-                .extracting(AccountDirectory.AccountView::aiChoice, AccountDirectory.AccountView::aiChoiceAt)
+                .extracting(People.AccountView::aiChoice, People.AccountView::aiChoiceAt)
                 .containsExactly(AiChoice.NO_AI, backedUpAt);
     }
 
@@ -2172,7 +2176,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 .isZero();
         assertThat(signIn(provider, "110")).isEqualTo(restored);
         assertThat(accounts.findById(restored).orElseThrow().getDisplayName()).isEqualTo("user-110");
-        assertThat(directory.find(restored).orElseThrow().aiChoice()).isEqualTo(AiChoice.NO_AI);
+        assertThat(accountReads.find(restored).orElseThrow().aiChoice()).isEqualTo(AiChoice.NO_AI);
     }
 
     /** No account holds the identity, so the next sync adds the person again. An operator has to end it by hand. */
@@ -2295,7 +2299,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long mark = journalMark();
         directory.setAiChoice(used, AiChoice.NO_AI, "2026-12-24");
         var decidedAt =
-                Objects.requireNonNull(directory.find(used).orElseThrow().aiChoiceAt());
+                Objects.requireNonNull(accountReads.find(used).orElseThrow().aiChoiceAt());
         people.absorbUnclaimed(verifiedClaim(used, firstUnclaimed, first));
         people.absorbUnclaimed(verifiedClaim(used, secondUnclaimed, second));
         String manifest = manifestAfter(mark);
@@ -2306,8 +2310,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         recover(manifest);
 
         for (long account : List.of(firstUnclaimed, secondUnclaimed))
-            assertThat(directory.find(account).orElseThrow())
-                    .extracting(AccountDirectory.AccountView::aiChoice, AccountDirectory.AccountView::aiChoiceAt)
+            assertThat(accountReads.find(account).orElseThrow())
+                    .extracting(People.AccountView::aiChoice, People.AccountView::aiChoiceAt)
                     .containsExactly(AiChoice.NO_AI, decidedAt);
         assertThat(people.findHuman(first)).contains(firstUnclaimed);
         assertThat(people.findHuman(second)).contains(secondUnclaimed);
@@ -2317,8 +2321,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     @ParameterizedTest(name = "the later choice is in the backup: {0}")
     @ValueSource(booleans = {true, false})
     void shouldLetThePersonsLaterChoiceStandAgainstAnOlderNoAi(
-            boolean inTheBackup, @Autowired PeopleRegistryService people, @Autowired AccountDirectory directory)
-            throws Exception {
+            boolean inTheBackup, @Autowired PeopleRegistryService people) throws Exception {
         var provider = loginProvider("later-" + System.nanoTime());
         long unclaimed = people.ensureHuman(new PersonIdentity(namespace(provider), "103", null), "Synced member")
                 .requireAccountId();
@@ -2337,14 +2340,14 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[%s]}
                 """.formatted(inTheBackup ? older : older + "," + later));
 
-        assertThat(directory.find(unclaimed).orElseThrow().aiChoice())
+        assertThat(accountReads.find(unclaimed).orElseThrow().aiChoice())
                 .isEqualTo(inTheBackup ? AiChoice.CLOUD : AiChoice.IN_HOUSE_ONLY);
     }
 
     /** An identity moved from one used account to another, so two facts name it. Each fact still counts for its account. */
     @Test
     void shouldKeepNoAiOnTheAccountThatAFactNamesWhenItsIdentityMovedToAnotherAccount(
-            @Autowired PeopleRegistryService people, @Autowired AccountDirectory directory) throws Exception {
+            @Autowired PeopleRegistryService people) throws Exception {
         var provider = loginProvider("moved-on-" + System.nanoTime());
         var identity = new PersonIdentity(namespace(provider), "115", null);
         long before = Objects.requireNonNull(persistAccount("Account before").getId());
@@ -2356,9 +2359,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                         choiceFact(before, "NO_AI", "2026-05-01T00:00:00Z", provider, "115"),
                         choiceFact(after, "IN_HOUSE_ONLY", "2026-06-01T00:00:00Z", provider, "115")));
 
-        assertThat(directory.find(before).orElseThrow().aiChoice()).isEqualTo(AiChoice.NO_AI);
-        assertThat(directory.find(after).orElseThrow().aiChoice()).isEqualTo(AiChoice.IN_HOUSE_ONLY);
-        assertThat(directory
+        assertThat(accountReads.find(before).orElseThrow().aiChoice()).isEqualTo(AiChoice.NO_AI);
+        assertThat(accountReads.find(after).orElseThrow().aiChoice()).isEqualTo(AiChoice.IN_HOUSE_ONLY);
+        assertThat(accountReads
                         .find(people.findHuman(identity).orElseThrow())
                         .orElseThrow()
                         .aiChoice())
@@ -2367,11 +2370,11 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     @Test
-    void shouldLeaveAnIdentityThatAnotherPersonsAccountHoldsAndCountIt(
-            @Autowired PeopleRegistryService people, @Autowired AccountDirectory directory) throws Exception {
+    void shouldLeaveAnIdentityThatAnotherPersonsAccountHoldsAndCountIt(@Autowired PeopleRegistryService people)
+            throws Exception {
         var provider = loginProvider("moved-" + System.nanoTime());
         long other = signIn(provider, "104");
-        var choice = directory.find(other).orElseThrow().aiChoice();
+        var choice = accountReads.find(other).orElseThrow().aiChoice();
         long former = Objects.requireNonNull(persistAccount("Former holder").getId());
         String identities = identitiesOf(provider, "104");
 
@@ -2386,17 +2389,17 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
         assertThat(completionValue(events, "person_data.recovery.identities.not_reached"))
                 .isEqualTo(1);
-        assertThat(directory.find(other).orElseThrow().aiChoice()).isEqualTo(choice);
+        assertThat(accountReads.find(other).orElseThrow().aiChoice()).isEqualTo(choice);
         assertThat(signIn(provider, "104")).isEqualTo(other);
-        assertThat(directory.find(former).orElseThrow().aiChoice()).isEqualTo(AiChoice.NO_AI);
+        assertThat(accountReads.find(former).orElseThrow().aiChoice()).isEqualTo(AiChoice.NO_AI);
         assertThat(jdbc.queryForObject("SELECT status FROM account WHERE id = ?", String.class, former))
                 .isEqualTo("BLOCKED");
     }
 
     /** The person came back with another identity, and chose No AI again. */
     @Test
-    void shouldMakeNoAccountForAnErasedIdentityAndKeepTheChoiceOfTheNewOne(
-            @Autowired PeopleRegistryService people, @Autowired AccountDirectory directory) throws Exception {
+    void shouldMakeNoAccountForAnErasedIdentityAndKeepTheChoiceOfTheNewOne(@Autowired PeopleRegistryService people)
+            throws Exception {
         var provider = loginProvider("came-back-" + System.nanoTime());
         // The restored database knows the provider, but neither identity.
         assertThat(namespace(provider)).isPositive();
@@ -2427,7 +2430,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 .isEmpty();
         long again = people.findHuman(new PersonIdentity(namespace(provider), "106", null))
                 .orElseThrow();
-        assertThat(directory.find(again).orElseThrow().aiChoice()).isEqualTo(AiChoice.NO_AI);
+        assertThat(accountReads.find(again).orElseThrow().aiChoice()).isEqualTo(AiChoice.NO_AI);
     }
 
     /** The facts are older and name another account, so only the identity says that the person is erased. */
@@ -2536,7 +2539,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** An operator can write a fact by hand and not know when the identity was linked. */
     @Test
     void shouldReachTheNewAccountWithEveryFactWhenOnlyOneSaysWhenTheIdentityWasLinked(
-            @Autowired PeopleRegistryService people, @Autowired AccountDirectory directory) throws Exception {
+            @Autowired PeopleRegistryService people) throws Exception {
         var provider = loginProvider("half-dated-" + System.nanoTime());
         var identity = new PersonIdentity(namespace(provider), "116", null);
 
@@ -2552,7 +2555,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                         identitiesOf(provider, "116", "2026-02-01T00:00:00Z")));
 
         long made = people.findHuman(identity).orElseThrow();
-        assertThat(directory.find(made).orElseThrow().aiChoice()).isEqualTo(AiChoice.NO_AI);
+        assertThat(accountReads.find(made).orElseThrow().aiChoice()).isEqualTo(AiChoice.NO_AI);
         assertThat(accounts.findById(made).orElseThrow().getStatus()).isEqualTo(Account.Status.BLOCKED);
         assertThat(completionValue(events, "person_data.recovery.identities.not_reached"))
                 .isEqualTo(0);
@@ -2560,8 +2563,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     /** Neither person is in the restore. The block replays first, and it is not about the later holder. */
     @Test
-    void shouldMakeTheNewAccountForTheLastHolderThatTheFactsName(
-            @Autowired PeopleRegistryService people, @Autowired AccountDirectory directory) throws Exception {
+    void shouldMakeTheNewAccountForTheLastHolderThatTheFactsName(@Autowired PeopleRegistryService people)
+            throws Exception {
         var provider = loginProvider("two-holders-" + System.nanoTime());
         var identity = new PersonIdentity(namespace(provider), "117", null);
         long former = above(JournalIdSequence.ACCOUNT);
@@ -2579,7 +2582,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                         identitiesOf(provider, "117", "2026-03-01T00:00:00Z")));
 
         long holder = people.findHuman(identity).orElseThrow();
-        assertThat(directory.find(holder).orElseThrow().aiChoice()).isEqualTo(AiChoice.NO_AI);
+        assertThat(accountReads.find(holder).orElseThrow().aiChoice()).isEqualTo(AiChoice.NO_AI);
         assertThat(signIn(provider, "117", "2026-02-20T00:00:00Z")).isEqualTo(holder);
         assertThat(completionValue(events, "person_data.recovery.identities.not_reached"))
                 .isEqualTo(1);
@@ -2587,8 +2590,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     /** Two paths on one host are two instances. An older database also holds the address without a path. */
     @Test
-    void shouldReachTheHolderOfTheSameUserIdOnEachInstanceOfOneHost(
-            @Autowired PeopleRegistryService people, @Autowired AccountDirectory directory) throws Exception {
+    void shouldReachTheHolderOfTheSameUserIdOnEachInstanceOfOneHost(@Autowired PeopleRegistryService people)
+            throws Exception {
         String host = "https://two-paths-" + System.nanoTime() + ".example";
         identityProviders.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, host));
         var one = identityProviders.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, host + "/a"));
@@ -2612,8 +2615,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long blocked = people.findHuman(new PersonIdentity(Objects.requireNonNull(other.getId()), "118", null))
                 .orElseThrow();
         assertThat(blocked).isNotEqualTo(chose);
-        assertThat(directory.find(chose).orElseThrow().aiChoice()).isEqualTo(AiChoice.NO_AI);
-        assertThat(directory.find(blocked).orElseThrow().aiChoice()).isNull();
+        assertThat(accountReads.find(chose).orElseThrow().aiChoice()).isEqualTo(AiChoice.NO_AI);
+        assertThat(accountReads.find(blocked).orElseThrow().aiChoice()).isNull();
         assertThat(jdbc.queryForList(
                         "SELECT status FROM account WHERE id IN (?, ?) ORDER BY id = ?",
                         String.class,
@@ -2625,8 +2628,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     /** The restored database holds the later holder already, in an account that nobody signed in to. */
     @Test
-    void shouldLeaveALaterHolderOfTheUserIdOutOfAChoiceAndABlock(
-            @Autowired PeopleRegistryService people, @Autowired AccountDirectory directory) throws Exception {
+    void shouldLeaveALaterHolderOfTheUserIdOutOfAChoiceAndABlock(@Autowired PeopleRegistryService people)
+            throws Exception {
         var provider = loginProvider("reused-restored-" + System.nanoTime());
         long holder = linkedInMarch(people, provider, "112");
         long former = Objects.requireNonNull(persistAccount("Former holder").getId());
@@ -2642,9 +2645,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
         assertThat(completionValue(events, "person_data.recovery.identities.not_reached"))
                 .isEqualTo(1);
-        assertThat(directory.find(holder).orElseThrow().aiChoice()).isNull();
+        assertThat(accountReads.find(holder).orElseThrow().aiChoice()).isNull();
         assertThat(signIn(provider, "112", "2026-02-15T00:00:00Z")).isEqualTo(holder);
-        assertThat(directory.find(former).orElseThrow().aiChoice()).isEqualTo(AiChoice.NO_AI);
+        assertThat(accountReads.find(former).orElseThrow().aiChoice()).isEqualTo(AiChoice.NO_AI);
     }
 
     @Test

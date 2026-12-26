@@ -119,6 +119,7 @@ erDiagram
         UUID basis_id
         JSONB anchors "NOT NULL"
         UUID recorded_basis_id
+        BOOLEAN with_file "NOT NULL"
     }
 
     Feedback {
@@ -138,6 +139,8 @@ erDiagram
         JSONB composition "NOT NULL"
         TEXT provenance
         BOOLEAN copied_identities_recorded "NOT NULL"
+        VARCHAR(64) item_kind
+        VARCHAR(32) item_tool
     }
 
     FeedbackBasi {
@@ -226,6 +229,13 @@ erDiagram
         VARCHAR(16) usefulness
         TEXT comment
         TIMESTAMPTZ created_at "NOT NULL"
+    }
+
+    FeedbackSetting {
+        BIGINT workspace_id PK,FK
+        BIGINT version "NOT NULL"
+        VARCHAR(16) delivery_status "NOT NULL"
+        BIGINT pause_count "NOT NULL"
     }
 
     FeedbackThreadResolution {
@@ -768,6 +778,7 @@ erDiagram
     ReviewJob ||--|| CompositionRecord : has
     ConversationEntry ||--|| Conversation : references
     AgentRun ||--|| ConversationTurn : has
+    Workspace ||--|| FeedbackSetting : has
     AgentRun ||--|| MentorAttempt : has
     MentorAttempt ||--|| MentorAttemptBasi : account_id
     MentorAttempt ||--|| MentorAttemptBasi : team_id

@@ -68,7 +68,9 @@ public class ConnectionUpkeep {
 
     /**
      * A new credential can end what kept a webhook from its registration, or what kept the stored one from showing the
-     * address of this instance. If this check is lost, {@link #checkMissing} does it.
+     * address of this instance. It can also allow one webhook for the whole account in place of the webhooks of its
+     * projects. If this check is lost, {@link #checkMissing} does it, but only the next new credential asks for that one
+     * webhook again.
      *
      * <p>If the old credential stopped the syncs, one sync reads what was missed. It starts after this check, because a
      * change before the new webhook delivers reaches only a sync. A webhook that is confirmed later ends a gap of its
@@ -94,7 +96,7 @@ public class ConnectionUpkeep {
                     warnUnlessComplete(
                             workspaceId,
                             setup,
-                            registrar.check(workspaceId, setup, undecided, START_WAIT, syncFollows));
+                            registrar.checkAfterNewCredential(workspaceId, setup, undecided, START_WAIT, syncFollows));
                 }
             }
         } catch (RuntimeException failure) {

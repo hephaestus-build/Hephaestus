@@ -43,6 +43,12 @@ public interface WorkItems {
             @Nullable String itemVersion,
             @Nullable Instant evidenceExpiresAt) {}
 
+    /** Unknown events and events of another workspace have no entry. Only a webhook or a sync supplies the time of
+     * a change at the tool. An event found another way still says whether it was a merge. */
+    Map<UUID, EventTime> eventTimes(long workspaceId, Set<UUID> eventIds);
+
+    record EventTime(long itemId, @Nullable Instant occurredAt, boolean merge) {}
+
     /** Newest ids first. A private submission has no entry in the directory. */
     Directory directory(long workspaceId, @Nullable String kind, int page, int size);
 

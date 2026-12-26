@@ -138,9 +138,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "person_data_external_removal",
             // What each practice script of a job did: a status, counts and model slots, no content or person.
             "review_job_script_run",
-            // A run's queue state: its kind, band, subject key, epoch and times, no content or person; an erasure
-            // deletes the runs of the jobs it deletes.
-            "agent_run",
             // A sandbox's subject key, claim name and times: a pointer to its subject, like a run's, and no content.
             "agent_sandbox",
             // Which conversation entry an attempt read, and its revision: entry ids, no words and no person. A row
@@ -190,6 +187,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "practice_group",
             // When the workspace got its copy of the catalog, with no person.
             "practice_settings",
+            // Whether a workspace sends feedback, and how often it was paused, with no person.
+            "feedback_settings",
             // Configuration of reviews: practices, item kind, audience and budget, with no person.
             "review_setup",
             "review_setup_practice",

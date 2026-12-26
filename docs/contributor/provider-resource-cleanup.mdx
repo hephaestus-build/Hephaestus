@@ -55,6 +55,12 @@ Each webhook also has its own ownership hash.
 A new webhook signing key or a disabled webhook thus replaces each project webhook separately.
 If GitLab refuses the webhook of a project, that project keeps its stored webhook, and the other projects get theirs.
 
+After each new credential, `WebhookRegistrar` asks GitLab for a group webhook in place of stored project webhooks.
+One adoption stores the group webhook and requests the removal of the project webhooks.
+A failed try keeps the project webhooks and shows no problem.
+If another writer changes the connection during the try, `WebhookRegistrar` repeats the try once.
+After that, only the next new credential tries again.
+
 A change from a group webhook to project webhooks replaces the group webhook in one adoption.
 A stored group webhook stays if GitLab refuses the webhook of any monitored project, or if no project is monitored.
 GitLab answers `404` also for a group webhook that it only hides, and that webhook can still serve the refused project.

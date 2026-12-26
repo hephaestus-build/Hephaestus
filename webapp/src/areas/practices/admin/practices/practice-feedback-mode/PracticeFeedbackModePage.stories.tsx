@@ -16,13 +16,13 @@ import { PracticeFeedbackModePage } from "./PracticeFeedbackModePage";
 
 const from = ({
 	practiceSettings,
-	reviewSettings,
+	feedbackSettings,
 	rollup,
 	groups,
 	practices,
 }: FeedbackModeFixture) => ({
 	practiceSettings,
-	reviewSettings,
+	feedbackSettings,
 	tree: { status: "ready" as const, rollup, groups, practices },
 });
 
@@ -195,7 +195,6 @@ const meta = preview.meta({
 		onClearWorkspaceDefault: fn(),
 		onSetWorkspaceWorkCopy: fn(),
 		onSetSending: fn(),
-		onClearDeliverToMerged: fn(),
 		onSetGroupFeedbackMode: fn(),
 		onClearGroupFeedbackMode: fn(),
 		onSetGroupWorkCopy: fn(),

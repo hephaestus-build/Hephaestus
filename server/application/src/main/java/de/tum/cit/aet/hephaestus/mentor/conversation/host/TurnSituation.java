@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.host;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.agentruns.conversation.turn.ConversationTurnAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
@@ -50,7 +50,7 @@ public class TurnSituation {
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
 
     private final ConversationSituation situations;
-    private final AccountDirectory accounts;
+    private final People accounts;
     private final AccountIdentityQuery identities;
     private final GitProviderRegistry profiles;
     private final IdentityProviderLookup providers;
@@ -61,10 +61,10 @@ public class TurnSituation {
 
     /**
      * The developer's time zone, which every time in a turn's context is in. Only a turn with full access may read it:
-     * a restricted turn uses {@link AccountDirectory#DEFAULT_TIME_ZONE}.
+     * a restricted turn uses {@link People#DEFAULT_TIME_ZONE}.
      */
     ZoneId zone(TurnAttempt turn) {
-        return accounts.timeZone(turn.accountId()).orElse(AccountDirectory.DEFAULT_TIME_ZONE);
+        return accounts.timeZone(turn.accountId()).orElse(People.DEFAULT_TIME_ZONE);
     }
 
     /** The goal that this turn may use now. Only a turn with full access may read it. */
@@ -119,7 +119,7 @@ public class TurnSituation {
     }
 
     private String identity(long accountId) {
-        Optional<AccountDirectory.AccountView> account = accounts.find(accountId);
+        Optional<People.AccountView> account = accounts.find(accountId);
         if (account.isEmpty()) {
             return "";
         }
