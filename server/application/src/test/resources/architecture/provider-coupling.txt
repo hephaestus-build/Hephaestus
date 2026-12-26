@@ -38,8 +38,6 @@ de/tum/cit/aet/hephaestus/mentor/conversation/ConversationSlackMessages.java SLA
 de/tum/cit/aet/hephaestus/mentor/conversation/ConversationSlackReplies.java SLACK x2
 de/tum/cit/aet/hephaestus/mentor/conversation/ConversationTurn.java SLACK x3
 de/tum/cit/aet/hephaestus/mentor/conversation/adapter/ConversationSlackReplyLocators.java SLACK x1
-de/tum/cit/aet/hephaestus/mentor/conversation/adapter/ConversationToolResultCopyPersonDataStore.java scm.issue x1
-de/tum/cit/aet/hephaestus/mentor/conversation/adapter/ConversationToolResultCopyPersonDataStore.java scm.pull_request x1
 de/tum/cit/aet/hephaestus/delivery/action/DeliveryKeys.java SLACK x1
 de/tum/cit/aet/hephaestus/accounts/auth/config/AuthSecurityConfig.java GITHUB x1
 de/tum/cit/aet/hephaestus/accounts/auth/config/AuthSecurityConfig.java OUTLINE x1

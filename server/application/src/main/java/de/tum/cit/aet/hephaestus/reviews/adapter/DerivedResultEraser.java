@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -40,6 +41,7 @@ class DerivedResultEraser {
     private final ScanReportService reports;
     private final ResultRepository results;
     private final ConversationContextLocks context;
+    private final ItemIndexService items;
 
     /**
      * Erases everything that Hephaestus derived from {@code work}, in the caller's transaction, and returns the rows
@@ -49,14 +51,16 @@ class DerivedResultEraser {
      */
     int erase(long ws, ErasedWork work) {
         context.requireExcluded(ws);
-        var reviews = stop(ws, work);
-        return erase(ws, resultIds(ws, work), ResultErasureCause.WITHDRAWAL) + clearCopies(ws, reviews);
+        var itemIds = itemIds(ws, work);
+        var reviews = stop(ws, work, itemIds);
+        return erase(ws, resultIds(ws, work, itemIds), ResultErasureCause.WITHDRAWAL) + clearCopies(ws, reviews);
     }
 
     /** The age of the source says nothing about when its review started. Keep the answers on their own retention. */
     void expire(long ws, ErasedWork work) {
-        var reviews = stop(ws, work);
-        erase(ws, resultIds(ws, work), ResultErasureCause.RETENTION);
+        var itemIds = itemIds(ws, work);
+        var reviews = stop(ws, work, itemIds);
+        erase(ws, resultIds(ws, work, itemIds), ResultErasureCause.RETENTION);
         clearCopies(ws, reviews);
     }
 
@@ -65,17 +69,17 @@ class DerivedResultEraser {
         return copies.clear(ws, reviews.stream().map(LockedReview::getId).toList(), ReviewStopReason.CANCELLED.name());
     }
 
-    private List<UUID> resultIds(long ws, ErasedWork work) {
-        return rows.resultIds(ws, work.kinds(), work.everySource(), work.sourceIds(), work.person());
-    }
-
     /**
      * Stops every review of {@code work} that is still queued or running, in the caller's transaction, and returns all
      * reviews of the work, locked. It erases nothing. An attempt that comes later finds its review cancelled and stores
      * nothing. A caller without the context fence holds the workspace row, which a new review also locks first.
      */
     List<LockedReview> stop(long ws, ErasedWork work) {
-        var reviews = rows.lockReviews(ws, work.kinds(), work.everySource(), work.sourceIds(), work.person());
+        return stop(ws, work, itemIds(ws, work));
+    }
+
+    private List<LockedReview> stop(long ws, ErasedWork work, Long[] itemIds) {
+        var reviews = rows.lockReviews(ws, work.kinds(), work.everySource(), itemIds, work.person());
         var ended = new ArrayList<UUID>();
         for (var review : reviews)
             if (ReviewStatus.valueOf(review.getStatus()).isTerminal()) ended.add(review.getId());
@@ -84,6 +88,22 @@ class DerivedResultEraser {
         for (var resumed : rows.reviewsWithOpenJob(ws, ended.toArray(UUID[]::new)))
             termination.stopResumed(ws, resumed);
         return reviews;
+    }
+
+    private Long[] itemIds(long ws, ErasedWork work) {
+        var sources = work.sources();
+        if (sources == null || sources.isEmpty()) return new Long[0];
+        return items.idsOfSources(
+                        ws,
+                        sources.stream()
+                                .map(id -> new ItemIndexService.Source(work.kinds(), id))
+                                .toList())
+                .values()
+                .toArray(Long[]::new);
+    }
+
+    private List<UUID> resultIds(long ws, ErasedWork work, Long[] itemIds) {
+        return rows.resultIds(ws, work.kinds(), work.everySource(), itemIds, work.person());
     }
 
     /**
