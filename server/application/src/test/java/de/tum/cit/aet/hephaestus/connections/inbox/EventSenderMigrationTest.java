@@ -206,7 +206,7 @@ class EventSenderMigrationTest {
     void shouldKeepTheOriginalRowsWhenTheUpgradeRefusesAField() throws Exception {
         var owner = database();
         // Leave an earlier change set pending. A refusal must stop that change set too.
-        PracticeMigrationFixture.upgradeBefore(owner, "prod", "-refactor-feedback-item-origins.xml");
+        PracticeMigrationFixture.upgradeBefore(owner, "prod", "-fix-end-open-reviews-without-a-job.xml");
         var jdbc = jdbc(owner);
         jdbc.execute(file("seed"));
         String history = "SELECT count(*) FROM databasechangelog";
