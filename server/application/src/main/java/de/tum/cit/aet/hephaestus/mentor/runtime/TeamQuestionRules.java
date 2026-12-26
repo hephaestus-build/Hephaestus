@@ -35,7 +35,7 @@ import org.springframework.stereotype.Component;
  * rule decides whether a model reads it: the asker's own AI choice is not read.
  *
  * <p>Its authority holds while the review's content reads, the team may still have the review answered, the asker is
- * still a current member with an active account, the question still has its words, and the reviewed version stands.
+ * a member since the question with an active account, the question still has its words, and the reviewed version stands.
  * It locks the asker's member row and the version, both shared, after the team that the runtime holds: the order that
  * the question's post takes. The answer is written only into the asked review's thread, in the commit.
  */
@@ -96,8 +96,9 @@ class TeamQuestionRules implements MentorRequestKindRules {
         var asked =
                 questions.questionOf(workspace, team.teamId(), request.getId()).orElse(null);
         if (asked == null) return Optional.of(MentorRequest.EndReason.SOURCE_DELETED);
-        if (!teams.lockCurrentMember(workspace, team.teamId(), asked.getAsker()))
-            return Optional.of(MentorRequest.EndReason.OWNER_UNAVAILABLE);
+        var joined = teams.lockCurrentMemberSince(workspace, team.teamId(), asked.getAsker())
+                .orElse(null);
+        if (joined == null) return Optional.of(MentorRequest.EndReason.OWNER_UNAVAILABLE);
         switch (authorization.recheck(request.scopeStamp(), request.audience())) {
             case CURRENT, GRANT_ENDED -> {}
             case STALE -> {
@@ -105,8 +106,10 @@ class TeamQuestionRules implements MentorRequestKindRules {
             }
             case BUSY -> throw new CannotAcquireLockException("A writer holds the asker's account");
         }
-        if (discussion.find(workspace, team.teamId(), asked.getMessage()).isEmpty())
-            return Optional.of(MentorRequest.EndReason.SOURCE_DELETED);
+        var question =
+                discussion.find(workspace, team.teamId(), asked.getMessage()).orElse(null);
+        if (question == null) return Optional.of(MentorRequest.EndReason.SOURCE_DELETED);
+        if (joined.isAfter(question.askedAt())) return Optional.of(MentorRequest.EndReason.OWNER_UNAVAILABLE);
         if (reviewWrites.holdsEndedVersion(workspace, reviewId))
             return Optional.of(MentorRequest.EndReason.BASIS_CHANGED);
         @Nullable FrozenRoute route = MentorAttempts.frozen(attempt);

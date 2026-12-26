@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.workspaces.PersonalSpaceFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -356,7 +357,7 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
                 .isOne();
     }
 
-    /** An author who made no AI choice gets the mentor's feedback: only No AI refuses it. */
+    /** In a team workspace the workspace can choose the model for an author who made no AI choice. */
     @Test
     void shouldOpenARequestForAnAuthorWithoutAnAiChoice() {
         Sealed review = seeds.sealed("MENTOR");
@@ -369,6 +370,70 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("disposition", "OPENED")
                 .containsEntry("reason", null);
         assertThat(requests(review)).hasSize(1);
+    }
+
+    @Test
+    void shouldRequireAnAiChoiceInAPersonalSpace() {
+        long space = PersonalSpaceFixtures.insert(owner, account);
+        owner.update("UPDATE workspace SET practices_enabled = true WHERE id = ?", space);
+        var personal = new MentorReviewFixture(owner, account, space);
+        Sealed review = personal.sealed("MENTOR");
+        UUID event = personal.event(review, "now()");
+        owner.update("UPDATE account SET ai_choice = NULL, ai_choice_at = NULL WHERE id = ?", account);
+
+        assertThat(intake.admit(account, LIMIT)).isOne();
+
+        assertThat(row("mentor_event", event)).containsEntry("reason", "AUTHOR_NOT_CONSENTING");
+        assertThat(requests(review)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"practices_enabled = false", "status = 'SUSPENDED'"})
+    void shouldRecordTheEventWithoutARequestWhenTheWorkspaceStopsReviews(String change) {
+        Sealed review = seeds.sealed("MENTOR");
+        UUID event = seeds.event(review, "now()");
+        owner.update("UPDATE workspace SET " + change + " WHERE id = ?", workspace);
+
+        assertThat(intake.admit(account, LIMIT)).isOne();
+
+        assertThat(row("mentor_event", event)).containsEntry("reason", "AUTHOR_NOT_MEMBER");
+        assertThat(requests(review)).isEmpty();
+    }
+
+    @Test
+    void shouldOpenOnlyTheReviewRequestedAfterTheAuthorRejoined() {
+        Sealed before = seeds.sealed("MENTOR");
+        rejoin();
+        owner.update("UPDATE review SET sealed_at = clock_timestamp() WHERE id = ?", before.review());
+        UUID earlier = seeds.event(before, "now()");
+        Sealed after = seeds.sealed("MENTOR");
+        seeds.event(after, "now()");
+
+        assertThat(intake.admit(account, LIMIT)).isEqualTo(2);
+
+        assertThat(row("mentor_event", earlier)).containsEntry("reason", "AUTHOR_NOT_MEMBER");
+        assertThat(requests(before)).isEmpty();
+        assertThat(attemptCount(before)).isZero();
+        assertThat(requests(after)).hasSize(1);
+        assertThat(attemptCount(after)).isOne();
+    }
+
+    @Test
+    void shouldRecordTheAuthorAsIneligibleWhenTheyRejoinedBeforeTheRequestExpired() {
+        UUID request = opened();
+        rejoin();
+        overdue(request);
+
+        assertThat(attempts.control(account, MentorRequest.Kind.REVIEW, LIMIT)).isOne();
+
+        assertThat(recordsOf(request)).contains("PERSON SILENT PERSON_NOT_ELIGIBLE");
+    }
+
+    private void rejoin() {
+        owner.update(
+                "UPDATE membership SET left_at = now() WHERE workspace_id = ? AND account_id = ?", workspace, account);
+        owner.update(
+                "UPDATE membership SET left_at = NULL WHERE workspace_id = ? AND account_id = ?", workspace, account);
     }
 
     /** V8: an author who chose No AI before intake, or whose account has not signed in, gets no request. */

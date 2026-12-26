@@ -40,9 +40,9 @@ record MentorReviewFixture(JdbcTemplate owner, long account, long workspace) {
                 "UPDATE account SET status = 'ACTIVE', ai_choice = 'CLOUD', ai_choice_at = now(),"
                         + " feedback_delivery_enabled = true WHERE id = ?",
                 account);
-        long workspace = Objects.requireNonNull(workspaces
-                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("mentor-review-" + UUID.randomUUID()))
-                .getId());
+        var space = WorkspaceTestFixtures.activeWorkspace("mentor-review-" + UUID.randomUUID());
+        space.getFeatures().setPracticesEnabled(true);
+        long workspace = Objects.requireNonNull(workspaces.saveAndFlush(space).getId());
         owner.update(
                 "INSERT INTO membership (workspace_id, account_id, role, role_source) VALUES (?, ?, 'MEMBER', 'PERSON')",
                 workspace,

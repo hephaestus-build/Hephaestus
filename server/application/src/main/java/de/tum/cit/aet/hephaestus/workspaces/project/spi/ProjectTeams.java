@@ -56,6 +56,9 @@ public interface ProjectTeams extends ProjectTeamMembership {
      */
     boolean lockCurrentMember(long workspaceId, UUID teamId, long accountId);
 
+    /** As {@link #lockCurrentMember}, with the time when the current membership began. */
+    Optional<Instant> lockCurrentMemberSince(long workspaceId, UUID teamId, long accountId);
+
     /**
      * The accounts of the team's current members, in id order, with no lock: what a caller locks before
      * {@link #lockCurrentMembers}. A membership can change as soon as this returns. Empty in the same cases as that
