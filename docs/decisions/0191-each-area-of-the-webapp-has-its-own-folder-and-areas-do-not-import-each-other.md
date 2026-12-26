@@ -4,7 +4,7 @@
 **Date:** 2026-12-19
 **Authors:** Hephaestus maintainers
 
-**Related:** [ADR 0188](0188-twelve-verticals-as-closed-modules-one-integration-framework.md)
+**Related:** [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md)
 
 ## Context
 

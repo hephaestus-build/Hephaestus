@@ -3,7 +3,7 @@
 **Status:** Accepted
 **Date:** 2026-11-13
 **Authors:** Felix T.J. Dietrich
-**Amends:** [ADR 0080](0080-provider-events-go-to-a-postgresql-inbox.md) and [ADR 0025](0025-agent-job-queue-on-postgresql.md).
+**Amends:** [ADR 0080](0080-provider-events-go-to-a-postgresql-inbox.md) and [ADR 0025](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0025-agent-job-queue-on-postgresql.md).
 
 ## Context
 

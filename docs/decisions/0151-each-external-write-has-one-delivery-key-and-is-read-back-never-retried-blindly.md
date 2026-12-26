@@ -6,7 +6,7 @@
 
 **Amends:** [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md) decision 10 (each action gains a `delivery_key`)
 
-**Builds on:** [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md) (runs, leases and the outbox), [ADR 0120](0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md) (the commit rule)
+**Builds on:** [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md) (runs, leases and the outbox), [ADR 0120](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md) (the commit rule)
 
 **Relates to:**
 
