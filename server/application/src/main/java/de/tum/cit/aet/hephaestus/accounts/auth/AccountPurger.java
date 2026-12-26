@@ -113,7 +113,8 @@ public class AccountPurger {
             log.info("auth.account: anonymized {} auth_event row(s) for erased accountId={}", redacted, accountId);
         }
 
-        int unlinked = erasureRepository.unlinkConfigAuditEvents(accountId);
+        int unlinked =
+                erasureRepository.unlinkConfigAuditEvents(accountId) + erasureRepository.eraseRoleSubject(accountId);
         if (unlinked > 0) {
             log.info(
                     "auth.account: unlinked {} config_audit_event row(s) for erased accountId={}", unlinked, accountId);

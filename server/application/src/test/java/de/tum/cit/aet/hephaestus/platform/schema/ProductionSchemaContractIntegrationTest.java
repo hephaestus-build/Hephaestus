@@ -39,12 +39,14 @@ import java.util.UUID;
 import java.util.stream.Stream;
 import net.javacrumbs.shedlock.core.LockConfiguration;
 import net.javacrumbs.shedlock.core.LockProvider;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
@@ -467,6 +469,21 @@ class ProductionSchemaContractIntegrationTest {
         assertThat(auditRowExists(stale)).isFalse();
         assertThat(auditRowExists(inside)).isTrue();
         assertThat(auditRowExists(current)).isTrue();
+    }
+
+    /** The rows whose entity is a person; the erasure of any other entity's ID stays refused. */
+    @ParameterizedTest
+    @CsvSource({"WORKSPACE_ROLE,true", "ACTIVITY_AUTOMATION,true", "PRACTICE_REVIEW_SETTINGS,false"})
+    void shouldPermitTheErasureOfOnlyAPersonWhomAnAuditRowIsAbout(String entityType, boolean permitted) {
+        long row = Objects.requireNonNull(jdbcTemplate.queryForObject("""
+            INSERT INTO config_audit_event (workspace_id, entity_type, entity_id, action, actor_kind, changed_keys)
+            VALUES (?, ?, '4711', 'UPDATED', 'SYSTEM', ARRAY['value']) RETURNING id
+            """, Long.class, auditWorkspaceId(), entityType));
+        ThrowingCallable erasure =
+                () -> jdbcTemplate.update("UPDATE config_audit_event SET entity_id = 'ERASED' WHERE id = ?", row);
+
+        if (permitted) assertThatCode(erasure).doesNotThrowAnyException();
+        else assertThatThrownBy(erasure).hasMessageContaining("append-only");
     }
 
     static Stream<Arguments> auditEnumConstraints() {
