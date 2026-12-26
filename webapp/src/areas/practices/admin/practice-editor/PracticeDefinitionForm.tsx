@@ -184,8 +184,8 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 	const saved = initialDraft(definitionOptions, initialData);
 	// The draft holds what the controls show, so each takes the value it asks for. The saved text
 	// that a control cannot show comes back where the draft leaves the form.
-	const restored = restoreSaved(draft, saved);
-	const isDirty = !equalDraftValues(restored, saved);
+	const toSave = restoreSaved(draft, saved);
+	const isDirty = !equalDraftValues(toSave, saved);
 	const unsavedChanges = useUnsavedChanges({
 		isDirty,
 		disabled: formDisabled,
@@ -218,7 +218,7 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 		setDraft((previous) => ({ ...previous, kind: next.kind, ...restored }));
 	};
 
-	const errors = draftErrors(restored, mode, definitionOptions, {
+	const errors = draftErrors(toSave, mode, definitionOptions, {
 		revealTechnical: () => setShowTechnical(true),
 		revealGuide: () => setGuideView("write"),
 		revealScript: () => setShowScript(true),
@@ -239,7 +239,7 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 			return;
 		}
 		const submission = props.onSubmit(
-			definitionOfDraft(restored, itemType, definitionOptions.sourceContract),
+			definitionOfDraft(toSave, itemType, definitionOptions.sourceContract),
 		);
 		unsavedChanges.track(submission);
 	};
