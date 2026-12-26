@@ -7,11 +7,9 @@ import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,18 +21,6 @@ public class InstallationConnector {
     private final ConnectionProvisioning connect;
     private final StoredConnectionQuery connections;
     private final ConnectionSettings connectionSettings;
-
-    /**
-     * Connects the workspace to {@code installationId} as {@link ConnectionProvisioning#withInstallation} describes. The
-     * caller can have no proof that the installation belongs to {@code appId}, so a connection that exists keeps its
-     * App ID. {@link #recordApp} stores one with proof.
-     */
-    @Transactional
-    public void toInstallation(
-            long workspaceId, long appId, long installationId, @Nullable String accountLogin, String correlationId) {
-        connect.withInstallation(
-                workspaceId, new GitHubAppConfig(installationId, appId, null), accountLogin, correlationId);
-    }
 
     /** The workspace is bound to an erased person's account, as {@link ConnectionProvisioning#leaveLoginToPurge} says. */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -80,14 +66,5 @@ public class InstallationConnector {
         return config instanceof GitHubAppConfig app
                 && app.appId() == null
                 && Objects.equals(app.installationId(), installationId);
-    }
-
-    /** Whether the workspace reads GitHub with a stored token. An installation does not replace that. */
-    public boolean usesToken(long workspaceId) {
-        return connections
-                .findActive(workspaceId, IntegrationKind.GITHUB)
-                .filter(active -> active.config() instanceof GitHubPatConfig)
-                .filter(StoredConnection::hasCredentials)
-                .isPresent();
     }
 }

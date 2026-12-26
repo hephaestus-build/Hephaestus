@@ -10,16 +10,15 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.connection.InstalledAccounts;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationEventDTO.GitHubAccountDTO;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationEventDTO.GitHubInstallationDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceService;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.io.IOException;
@@ -70,9 +69,6 @@ class GitHubInstallationAppIdIntegrationTest extends BaseIntegrationTest {
     private InstallationConnector connector;
 
     @Autowired
-    private WorkspaceScopeFilter scopeFilter;
-
-    @Autowired
     private StoredConnectionQuery storedConnections;
 
     @Autowired
@@ -82,10 +78,10 @@ class GitHubInstallationAppIdIntegrationTest extends BaseIntegrationTest {
     private ConnectionProblemRecorder recorder;
 
     @Autowired
-    private WorkspaceSetup workspaceSetup;
+    private AccountWorkspaces accountWorkspaces;
 
     @Autowired
-    private WorkspaceService workspaceService;
+    private InstalledAccounts installedAccounts;
 
     @Autowired
     private IdentityProviderRepository identityProviders;
@@ -112,11 +108,11 @@ class GitHubInstallationAppIdIntegrationTest extends BaseIntegrationTest {
                 workspaces,
                 accounts,
                 connector,
-                scopeFilter,
+                accountWorkspaces,
                 storedConnections,
                 uninstalls,
                 recorder,
-                workspaceSetup);
+                installedAccounts);
         doReturn(false).when(appTokens).isInstallationSuspended(INSTALLATION);
         receiveCreated("acme");
         assertThat(storedApp()).isEqualTo(APP);
@@ -193,7 +189,7 @@ class GitHubInstallationAppIdIntegrationTest extends BaseIntegrationTest {
         var installation =
                 new GitHubInstallationDTO(INSTALLATION, APP, "Organization", "all", Map.of(), List.of(), account);
         handle(
-                new GitHubInstallationEventHandler(binding, workspaceSetup, appTokens),
+                new GitHubInstallationEventHandler(binding, appTokens),
                 new GitHubInstallationEventDTO("created", installation, List.of()));
     }
 
@@ -219,7 +215,7 @@ class GitHubInstallationAppIdIntegrationTest extends BaseIntegrationTest {
         ExchangeFilterFunction github = (request, _) -> request.url().getPath().endsWith("/installations")
                 ? answer(status, installations)
                 : answer(HttpStatus.OK, "{\"id\":7,\"name\":\"Hephaestus\",\"slug\":\"hephaestus\"}");
-        new GitHubInstallationReconciler(appTokens, binding, workspaceService, GitHubAppCallsFixture.over(github))
+        new GitHubInstallationReconciler(appTokens, binding, accountWorkspaces, GitHubAppCallsFixture.over(github))
                 .reconcile();
     }
 
