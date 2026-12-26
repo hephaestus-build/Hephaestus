@@ -1,6 +1,7 @@
 import type { ItemEvent, ReviewDetail, ReviewRef } from "@/api/types.gen";
 import { definitionFor, type StatusDef, UNKNOWN_STATUS_DEF } from "@/components/common/status-def";
 import {
+	shownReviewStatusDef,
 	REVIEW_STATUS_DEFS,
 	reviewStopReasonSentence,
 } from "@/components/practice-vocabulary/review-status-defs";
@@ -36,7 +37,12 @@ export function reviewStepState(
 	review: ReviewRef,
 	detail?: Pick<ReviewDetail, "stopReason" | "practices">,
 ): ReviewStepState {
-	const def = definitionFor(REVIEW_STATUS_DEFS, review.status);
+	const def = shownReviewStatusDef(
+		REVIEW_STATUS_DEFS,
+		review.status,
+		null,
+		review.feedbackAfterReview,
+	);
 	const known = def !== UNKNOWN_STATUS_DEF;
 	const stopReason = detail?.stopReason ?? null;
 	// A Done practice has a reason only when Hephaestus refused the observation that its run produced.

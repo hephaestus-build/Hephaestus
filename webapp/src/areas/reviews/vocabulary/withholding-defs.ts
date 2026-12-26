@@ -244,6 +244,8 @@ export function feedbackSentence(
 	const words = definitionFor(FEEDBACK_WORDS, outcome, undefined);
 	if (words === undefined) return undefined;
 	if (typeof words !== "string") return words[destination];
+	// A reason shared by both destinations already follows the work sentence.
+	if (destination === "personal" && feedback?.work === outcome) return undefined;
 	return destination === "work" ? `${NOTHING_POSTED} ${words}` : words;
 }
 

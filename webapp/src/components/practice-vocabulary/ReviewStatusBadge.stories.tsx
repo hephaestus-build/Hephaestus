@@ -5,6 +5,7 @@ import { settledPopup } from "@/stories/overlay";
 
 import { statusValues } from "@/components/common/status-def";
 import {
+	COMPLETED_WITHOUT_TEXT,
 	OWN_REVIEW_STATUS_DEFS,
 	REVIEW_STATUS_DEFS,
 	REVIEW_STOP_REASON_SENTENCES,
@@ -81,5 +82,15 @@ export const WithStopReason = meta.story({
 		await expect(await settledPopup()).toHaveTextContent(
 			"Failed · It stopped on an error. Observations it recorded before then still stand. It ran past the time it is allowed and was stopped.",
 		);
+	},
+});
+
+export const FeedbackNotWritten = meta.story({
+	args: { def: COMPLETED_WITHOUT_TEXT },
+	play: async ({ canvas, userEvent }) => {
+		const button = canvas.getByRole("button", { name: "Complete, feedback not written" });
+		await userEvent.tab();
+		await expect(button).toHaveFocus();
+		await expect(await settledPopup()).toHaveTextContent("The observations still stand.");
 	},
 });

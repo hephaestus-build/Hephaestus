@@ -62,3 +62,14 @@ describe("feedback after a review", () => {
 		);
 	});
 });
+
+it("says a shared reason once and keeps two distinct failures", () => {
+	const changed = { work: "WORK_CHANGED", personal: "WORK_CHANGED" } as const;
+	expect(feedbackSentence(changed, "work")).toBe(
+		"Nothing was posted on the work. The work changed during the review.",
+	);
+	expect(feedbackSentence(changed, "personal")).toBeUndefined();
+	expect(feedbackSentence({ work: "NOT_WRITTEN", personal: "NOT_WRITTEN" }, "personal")).toBe(
+		"Hephaestus could not write your personal feedback.",
+	);
+});
