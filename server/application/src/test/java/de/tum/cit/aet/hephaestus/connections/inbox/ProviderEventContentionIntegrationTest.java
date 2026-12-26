@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.AdditionalAnswers.delegatesTo;
-import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -51,8 +50,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentMatchers;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.availability.AvailabilityChangeEvent;
+import org.springframework.boot.availability.LivenessState;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -463,12 +464,14 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                                 Boolean.class,
                                 claimed.id()))
                         .isTrue();
+                // Only a timeout restarts the server: a server that stops ends the handler with its process.
+                verify(events, times(shutdown ? 0 : 1))
+                        .publishEvent(ArgumentMatchers.<AvailabilityChangeEvent<?>>argThat(
+                                event -> event.getState() == LivenessState.BROKEN));
             } finally {
                 finish.countDown();
                 handling.get(20, TimeUnit.SECONDS);
             }
-            // Only a timeout restarts the server: a server that stops ends the handler with its process.
-            verify(events, times(shutdown ? 0 : 1)).publishEvent(isA(AvailabilityChangeEvent.class));
             assertThat(jdbc.queryForMap("SELECT state, attempt, failures FROM provider_event WHERE id=?", claimed.id()))
                     .containsEntry("state", "QUEUED")
                     .containsEntry("attempt", shutdown ? 0 : 1)
