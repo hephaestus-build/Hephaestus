@@ -53,10 +53,10 @@ class RefusedAppMigrationTest {
                     VALUES (gen_random_uuid(), 'refused-test', 'alert',
                         '{"connectionId":981701,"problem":"PROVIDER_REFUSED","recovered":false}', now());
                     INSERT INTO agent_action(id, kind, lane_key, idempotency_key, delivery_key, state, payload,
-                                             max_attempts, next_attempt_at, created_at, updated_at)
+                                             max_attempts, next_attempt_at, created_at, updated_at, wanted, seen)
                     VALUES (gen_random_uuid(), 'EMAIL', 'refused-test', 'refused-test', 'v0:' || gen_random_uuid(),
                         'ADMITTED', '{"kind":"WORKSPACE_ALERT","event":{"accountId":1,"change":{"problem":"PROVIDER_REFUSED"}}}',
-                        3, now(), now(), now())
+                        3, now(), now(), now(), 'PRESENT', 'NOTHING')
                     """);
 
             PracticeMigrationFixture.rollbackOnly(liquibase, "prod", CHANGELOG);
