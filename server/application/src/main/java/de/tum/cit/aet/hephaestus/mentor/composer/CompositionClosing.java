@@ -108,12 +108,11 @@ public class CompositionClosing {
     /**
      * Whether this is the review's last attempt: a passing cause then withholds instead of handing the run on.
      *
-     * @throws StaleRunException when the run is gone, because the job moved to a new run after the caller read it
+     * @throws StaleRunException when the attempt's run is gone, because the job moved to a new run
      */
-    public boolean lastAttempt(ReviewJob job) {
-        var run = runs.facts(job.run())
-                .orElseThrow(() -> new StaleRunException(new AgentRunFence(
-                        job.getRunId(), job.getWorkspaceId(), ReviewRunKind.epoch(job.getAttempt()))));
+    public boolean lastAttempt(ResultAdmissionService.AdmissionIdentity attempt) {
+        var fence = new AgentRunFence(attempt.runId(), attempt.workspaceId(), ReviewRunKind.epoch(attempt.attempt()));
+        var run = runs.facts(fence.run()).orElseThrow(() -> new StaleRunException(fence));
         return run.spentAttempts() >= agentCapacity.reviewRetries();
     }
 
@@ -142,8 +141,8 @@ public class CompositionClosing {
 
     private @Nullable CompositionStop close(
             ReviewJob job, Routes projected, Routes unfiltered, Map<FeedbackDestination, CompositionStop> stops) {
-        boolean last = lastAttempt(job);
         var plan = projected.plan();
+        boolean last = lastAttempt(plan.identity());
         var destinations = new LinkedHashSet<>(projected.open().keySet());
         destinations.addAll(unfiltered.open().keySet());
         destinations.addAll(projected.plan().state().nothingNew().keySet());
