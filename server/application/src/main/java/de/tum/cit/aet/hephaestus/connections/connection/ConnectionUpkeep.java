@@ -81,7 +81,7 @@ public class ConnectionUpkeep {
         // The provider gets no request of a suspended workspace, so no sync can run there.
         boolean syncFollows = event.endedProblem() != null && workspaces.isActive(event.workspaceId());
         checkWebhooks(event, syncFollows);
-        if (syncFollows) problems.reportRestoredAccess(event.connectionId(), event.workspaceId());
+        if (syncFollows) problems.reportRestoredAccess(event);
     }
 
     private void checkWebhooks(ConnectionCredentialsReplacedEvent event, boolean syncFollows) {

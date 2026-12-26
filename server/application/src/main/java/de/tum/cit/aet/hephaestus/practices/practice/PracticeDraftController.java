@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.ChangePracticeStateRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeDraftDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeFileCheckRequestDTO;
@@ -20,6 +21,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -27,6 +29,7 @@ import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 /** Draft practices and versions to try: workspace admins only (ADR 0118 decisions 7 and 10). */
@@ -38,6 +41,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 @RequireAtLeastWorkspaceAdmin
 public class PracticeDraftController {
     private final PracticeDraftService drafts;
+    private final PracticeService practices;
 
     @GetMapping("/proposals")
     @Operation(operationId = "listPracticeProposals", summary = "Review draft practices and proposed definitions")
@@ -99,8 +103,11 @@ public class PracticeDraftController {
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "PRACTICE_DEFINITION")
     @Operation(operationId = "deletePracticeDraft", summary = "Delete a draft practice and its trials")
     @ApiResponse(responseCode = "204", description = "The draft practice is deleted")
-    public ResponseEntity<Void> delete(WorkspaceContext ctx, @PathVariable String practiceSlug) {
-        drafts.delete(ctx, practiceSlug);
+    public ResponseEntity<Void> delete(
+            WorkspaceContext ctx,
+            @PathVariable String practiceSlug,
+            @RequestHeader(name = "If-Match", required = false) @Nullable String ifMatch) {
+        practices.deleteDraft(ctx, practiceSlug, ifMatch == null ? null : EntityTagPrecondition.parse(ifMatch));
         return ResponseEntity.noContent().build();
     }
 }

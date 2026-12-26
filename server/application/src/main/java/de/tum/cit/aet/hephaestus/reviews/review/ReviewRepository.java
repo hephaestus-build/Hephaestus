@@ -280,6 +280,15 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         """)
     List<TrialReviews.TrialRun> findTrialRuns(long workspaceId, Collection<Long> versionIds);
 
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.reviews.review.TrialReviews$TrialState(
+            p.practiceId, r.id, r.status, p.status)
+        FROM Review r JOIN ReviewPractice p ON p.workspaceId = r.workspaceId AND p.reviewId = r.id
+        WHERE r.workspaceId = :workspaceId AND r.origin = de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin.TRIAL
+          AND p.practiceId IN :practiceIds ORDER BY r.id
+        """)
+    List<TrialReviews.TrialState> findTrialStates(long workspaceId, Collection<Long> practiceIds);
+
     @Modifying
     @Query(value = """
         DELETE FROM review WHERE workspace_id = :workspaceId AND origin = 'TRIAL' AND id IN (

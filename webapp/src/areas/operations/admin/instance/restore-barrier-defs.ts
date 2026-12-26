@@ -33,11 +33,11 @@ export const RESTORE_OUTCOME_DEFS = {
 			"The check found where it belongs. The rest goes out when the hold ends, unless silent mode withholds it.",
 	},
 	ABSENT: {
-		label: "Sends after the hold",
+		label: "Continues after the hold",
 		icon: SendIcon,
 		badgeVariant: "outline",
 		description:
-			"It did not go out. It is sent when the hold ends, unless silent mode withholds it.",
+			"The check did not find that it went out. When the hold ends, Hephaestus decides whether to send it. Silent mode can delay or stop it.",
 	},
 	REPEATS: {
 		label: "Safe to send again",
@@ -77,7 +77,7 @@ export const RESTORE_SEND_KIND_LABELS = {
 	RESOLVE_FEEDBACK_THREAD: "Feedback thread resolved or reopened",
 	SLACK_POST: "Slack reply",
 	SLACK_NOTICE: "Slack direct message",
-	MENTOR_EFFECT: "Mentor post in Slack",
+	MENTOR_EFFECT: "Mentor post in Slack, or its removal",
 	SLACK_JOIN: "Slack channel join",
 	SLACK_CONSENT: "Slack channel announcement",
 } satisfies Record<string, string>;

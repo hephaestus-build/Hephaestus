@@ -93,7 +93,7 @@ import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPermitsTestFixtures;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPools;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetDecision;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestoredEvent;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
@@ -795,20 +795,20 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(RuntimeJobTestData.availableAt(jdbc, waiting))
                 .isAfter(Instant.now().plus(Duration.ofMinutes(50)));
 
-        gitHubSuspends(job.getWorkspaceId(), true);
+        worksAgain(job.getWorkspaceId(), IntegrationKind.SLACK);
         assertThat(RuntimeJobTestData.hold(jdbc, job))
-                .as("a suspension that starts releases nothing")
+                .as("Slack says nothing about the suspension of GitHub")
                 .isEqualTo(AgentRunHold.SOURCE_PAUSED.name());
 
-        gitHubSuspends(job.getWorkspaceId(), false);
+        worksAgain(job.getWorkspaceId(), IntegrationKind.GITHUB);
         var released = jobs.findById(job.getId()).orElseThrow();
         assertThat(RuntimeJobTestData.hold(jdbc, released)).isNull();
         assertThat(RuntimeJobTestData.availableAt(jdbc, released)).isBeforeOrEqualTo(Instant.now());
     }
 
-    private void gitHubSuspends(long workspaceId, boolean suspended) {
-        transactions.executeWithoutResult(status -> context.publishEvent(
-                new ConnectionLifecycleEvent.SuspensionChanged(0, workspaceId, IntegrationKind.GITHUB, suspended)));
+    private void worksAgain(long workspaceId, IntegrationKind kind) {
+        transactions.executeWithoutResult(status ->
+                context.publishEvent(new ConnectionAccessRestoredEvent(0, workspaceId, kind, 1, true, Instant.now())));
     }
 
     @Test

@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -23,6 +22,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationReposi
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabSyncResult;
+import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
@@ -43,7 +43,6 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Answers;
 import org.mockito.Mock;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @Tag("unit")
@@ -73,7 +72,7 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
     private GitLabDataSyncTrigger dataSyncTrigger;
 
     @Mock
-    private AsyncTaskExecutor monitoringExecutor;
+    private SyncExecutionHandle handle;
 
     @Mock
     private GitLabGroupSyncService gitLabGroupSyncService;
@@ -125,19 +124,7 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
                         monitors,
                         sources,
                         mock()),
-                repositoryMonitors,
-                monitoringExecutor);
-    }
-
-    /** Configures the executor mock to run submitted tasks synchronously. */
-    private void executeSubmittedTasksSynchronously() {
-        doAnswer(invocation -> {
-                    Runnable task = invocation.getArgument(0);
-                    task.run();
-                    return null;
-                })
-                .when(monitoringExecutor)
-                .execute(any(Runnable.class));
+                repositoryMonitors);
     }
 
     private Repository createRepo(String nameWithOwner) {
@@ -303,31 +290,21 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
     }
 
     @Nested
-    class InitializeAsync {
-
-        @Test
-        void shouldSubmitToExecutor() {
-            initService().initializeAsync(1L);
-
-            verify(monitoringExecutor).execute(any(Runnable.class));
-        }
-
+    class FirstRead {
         @Test
         void shouldRunSync() {
-            executeSubmittedTasksSynchronously();
             when(workspaceLookup.find(1L)).thenReturn(Optional.of(workspace));
 
-            initService().initializeAsync(1L);
+            initService().syncNewConnection(1L, handle);
 
-            verify(dataSyncTrigger).syncAllRepositories(1L);
+            verify(dataSyncTrigger).syncInitial(1L, handle);
         }
 
         @Test
         void shouldSkipWhenNotFound() {
-            executeSubmittedTasksSynchronously();
             when(workspaceLookup.find(99L)).thenReturn(Optional.empty());
 
-            initService().initializeAsync(99L);
+            initService().syncNewConnection(99L, handle);
 
             verifyNoInteractions(dataSyncTrigger);
         }

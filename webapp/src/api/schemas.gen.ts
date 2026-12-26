@@ -11610,6 +11610,10 @@ export const PracticeSchema = {
 		currentVersion: {
 			$ref: "#/components/schemas/PracticeVersion",
 		},
+		etag: {
+			type: "string",
+			description: "Strong entity tag to send in If-Match for deletion",
+		},
 		feedbackMode: {
 			$ref: "#/components/schemas/FeedbackModeAssignment",
 		},
@@ -11663,6 +11667,7 @@ export const PracticeSchema = {
 		"catalogOrigin",
 		"createdAt",
 		"currentVersion",
+		"etag",
 		"feedbackMode",
 		"groupSlug",
 		"id",
@@ -11887,6 +11892,10 @@ export const PracticeDraftSchema = {
 			description:
 				"whether the version is the practice's current one. A version proposed for a practice in use is not",
 		},
+		etag: {
+			type: "string",
+			description: "Strong entity tag to send in If-Match for deletion",
+		},
 		groupSlug: {
 			type: "string",
 		},
@@ -11917,7 +11926,17 @@ export const PracticeDraftSchema = {
 			},
 		},
 	},
-	required: ["current", "kind", "name", "slug", "state", "versionId", "versionNumber", "warnings"],
+	required: [
+		"current",
+		"etag",
+		"kind",
+		"name",
+		"slug",
+		"state",
+		"versionId",
+		"versionNumber",
+		"warnings",
+	],
 } as const;
 
 export const PracticeFileCheckSchema = {
@@ -12033,6 +12052,10 @@ export const PracticeGroupSchema = {
 		description: {
 			type: ["string", "null"],
 		},
+		etag: {
+			type: "string",
+			description: "Strong entity tag to send in If-Match for deletion",
+		},
 		feedbackMode: {
 			$ref: "#/components/schemas/FeedbackModeAssignment",
 		},
@@ -12066,6 +12089,7 @@ export const PracticeGroupSchema = {
 		"color",
 		"createdAt",
 		"description",
+		"etag",
 		"feedbackMode",
 		"icon",
 		"id",
@@ -12692,6 +12716,10 @@ export const PracticeProposalSchema = {
 		definition: {
 			$ref: "#/components/schemas/PracticeDefinition",
 		},
+		etag: {
+			type: "string",
+			description: "Strong entity tag to send in If-Match for deletion",
+		},
 		expectedVersionId: {
 			type: "string",
 		},
@@ -12728,6 +12756,7 @@ export const PracticeProposalSchema = {
 	},
 	required: [
 		"definition",
+		"etag",
 		"expectedVersionId",
 		"kind",
 		"slug",

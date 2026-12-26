@@ -207,8 +207,8 @@ It is the problem `PROVIDER_SUSPENDED` of the connection, and only the work with
 - Its writes wait in the outbox ([A tool that its provider suspends](./outbox#a-tool-that-its-provider-suspends)).
 
 Questions, Slack channels and Outline documents go on.
-When GitHub ends the suspension, `ConnectionProblemService` publishes `ConnectionLifecycleEvent.SuspensionChanged`.
-`SuspensionHoldRelease` then releases the held reviews, and `GitHubConnectionStateListener` starts one sync.
+When GitHub ends the suspension, `ConnectionProblemService` publishes `ConnectionAccessRestoredEvent`.
+`SuspensionHoldRelease` then releases the held reviews, and `ConnectionSync` starts one sync.
 If an admin suspended the workspace, the resume by an admin starts the sync instead.
 
 While a closed workspace has no erasure date, `ClosedWorkspaceEmails` emails every owner with a verified address, and again 30 days after the last email.
