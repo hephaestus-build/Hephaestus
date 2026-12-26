@@ -66,40 +66,6 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
     PlatformTransactionManager transactions;
 
     @Test
-    void shouldPersistThePolicyOnlyThroughItsWorkspaceCommand() {
-        var own = data.scenario().workspace().getId();
-        var other = data.scenario().workspace().getId();
-        long beforeVersion = version(own);
-        long otherVersion = version(other);
-        var transaction = new TransactionTemplate(transactions);
-        transaction.executeWithoutResult(status -> {
-            var snapshot = queries.findByIdForUpdate(own).orElseThrow();
-            var changed = snapshot.reviewSettings().applyPatch(27);
-            assertThat(version(own)).isEqualTo(beforeVersion);
-            assertThat(queries.findById(own).orElseThrow().reviewSettings()).isEqualTo(snapshot.reviewSettings());
-            var saved = commands.saveReviewPolicy(own, changed);
-            assertThat(saved.configVersion()).isEqualTo(beforeVersion + 1);
-        });
-        assertThat(queries.findById(own).orElseThrow().reviewSettings().cooldownMinutes())
-                .isEqualTo(27);
-        assertThat(version(own)).isEqualTo(beforeVersion + 1);
-        assertThat(version(other)).isEqualTo(otherVersion);
-    }
-
-    @Test
-    void shouldRollBackThePolicyAndItsVersionWithTheCaller() {
-        var own = data.scenario().workspace().getId();
-        var before = queries.findById(own).orElseThrow().reviewSettings();
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            var snapshot = queries.findByIdForUpdate(own).orElseThrow();
-            commands.saveReviewPolicy(own, snapshot.reviewSettings().applyPatch(37));
-            status.setRollbackOnly();
-        });
-        assertThat(queries.findById(own).orElseThrow().reviewSettings()).isEqualTo(before);
-        assertThat(version(own)).isEqualTo(before.configVersion());
-    }
-
-    @Test
     void shouldKeepBothBudgetCapsScopedAndRollThemBackWithTheCaller() {
         var own = data.scenario().workspace();
         var other = data.scenario().workspace();
@@ -286,13 +252,6 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
         return jdbc.sql("SELECT " + column + " FROM workspace WHERE id = :workspace")
                 .param("workspace", workspaceId)
                 .query(String.class)
-                .single();
-    }
-
-    private long version(long workspaceId) {
-        return jdbc.sql("SELECT practice_config_version FROM workspace WHERE id = :workspace")
-                .param("workspace", workspaceId)
-                .query(Long.class)
                 .single();
     }
 }

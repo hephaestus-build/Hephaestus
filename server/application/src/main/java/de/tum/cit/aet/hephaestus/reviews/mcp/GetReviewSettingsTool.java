@@ -5,8 +5,8 @@ import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewSettingsController;
-import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewSettingsService;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsController;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsService;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import io.modelcontextprotocol.spec.McpSchema;
@@ -15,20 +15,17 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProp
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
-/** {@code get_review_settings}: who and what Hephaestus reviews, as {@code PracticeReviewSettingsController} reads it. */
+/** {@code get_review_settings}: who and what Hephaestus reviews, as {@code ReviewSettingsController} reads it. */
 @Component
-@McpToolFor(
-        controller = PracticeReviewSettingsController.class,
-        method = "getPracticeReviewSettings",
-        scope = McpScope.PRACTICES_READ)
+@McpToolFor(controller = ReviewSettingsController.class, method = "getReviewSettings", scope = McpScope.PRACTICES_READ)
 @ConditionalOnServerRole
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
 class GetReviewSettingsTool implements McpTool {
 
-    private final PracticeReviewSettingsService settings;
+    private final ReviewSettingsService settings;
     private final McpSchema.Tool definition;
 
-    GetReviewSettingsTool(PracticeReviewSettingsService settings, JsonMapper jsonMapper) {
+    GetReviewSettingsTool(ReviewSettingsService settings, JsonMapper jsonMapper) {
         this.settings = settings;
         this.definition = McpTools.readTool(
                 jsonMapper,

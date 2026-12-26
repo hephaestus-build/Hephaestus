@@ -1,20 +1,16 @@
 import type {
 	AccountRef,
 	FeedbackSettings,
-	PracticeReviewSettings,
+	ReviewSettings,
 	PracticeSettings,
 	ReviewBatch,
 	ReviewSchedule,
 } from "@/api/types.gen";
 
-export function reviewSettings(
-	overrides: Partial<PracticeReviewSettings> = {},
-): PracticeReviewSettings {
+export function reviewSettings(overrides: Partial<ReviewSettings> = {}): ReviewSettings {
 	return {
 		etag: '"0"',
 		generatedPaths: {},
-		cooldownMinutes: 30,
-		cooldownMinutesOverride: null,
 		reviewScope: {
 			people: "ALL",
 			repositories: "ALL",

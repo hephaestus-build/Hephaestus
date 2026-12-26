@@ -3737,8 +3737,6 @@ export const zPracticeReleaseField = z.object({
 	offeredChanged: z.boolean(),
 });
 
-export const zPracticeReviewField = z.enum(["COOLDOWN_MINUTES", "REVIEW_SCOPE"]);
-
 export const zPracticeReviewScopeSummary = z.object({
 	eligiblePeople: z
 		.int()
@@ -9336,31 +9334,17 @@ export const zWorkspaceReviewScope = z.object({
 });
 
 /**
- * A workspace's practice-review policy: effective values plus raw overrides
+ * Who and what Hephaestus reviews in this workspace
  */
-export const zPracticeReviewSettings = z.object({
-	cooldownMinutes: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	cooldownMinutesOverride: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.nullable(),
+export const zReviewSettings = z.object({
 	etag: z.string(),
 	generatedPaths: z.record(z.string(), z.array(z.string())),
 	reviewScope: zWorkspaceReviewScope,
 	scopeSummary: zPracticeReviewScopeSummary,
 });
 
-/**
- * Update per-workspace practice-review policy. Null fields unchanged; 'reset' clears to inherit.
- */
-export const zUpdatePracticeReviewSettingsRequest = z.object({
-	cooldownMinutes: z.int().gte(0).lte(1440).optional(),
+export const zUpdateReviewSettingsRequest = z.object({
 	generatedPaths: z.record(z.string(), z.array(z.string())).optional(),
-	reset: z.array(zPracticeReviewField).optional(),
 	reviewScope: zWorkspaceReviewScope.optional(),
 });
 

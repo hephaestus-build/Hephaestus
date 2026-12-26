@@ -18,11 +18,9 @@ It cannot read a workspace, because the columns `practice_default_feedback_mode`
 
 Read the new address first, and send the `ETag` of that answer in `If-Match`.
 Do not send an `ETag` of the old address to the new one.
-Both addresses count their versions with plain numbers, so the new address accepts an `ETag` of the old one if the numbers are equal.
 The new address answers 412 if its settings changed after you read them, and 428 to a request without `If-Match`.
 
-The old address ignores `defaultFeedbackMode` and `workCopyEnabled`. A program that still sends them there changes nothing in the default and gets no error.
-The old address answers 400 to `reset: ["DEFAULT_FEEDBACK_MODE"]`.
+The old address is gone.
 
 **AI clients.** `get_practice_settings` returns the default feedback mode. `get_review_settings` no longer returns it.
 `set_default_feedback_mode` needs the `etag` of `get_practice_settings`.

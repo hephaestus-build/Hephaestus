@@ -23,11 +23,9 @@ Hephaestus posts no new feedback on merged or closed work, also if it was alread
 
 Read the new address first, and send the `ETag` of that answer in `If-Match`.
 Do not send an `ETag` of the old address to the new one.
-Both addresses count their versions with plain numbers, so the new address accepts an `ETag` of the old one if the numbers are equal.
 The new address answers 412 if its settings changed after you read them, and 428 to a request without `If-Match`.
 
-🔴 The old address ignores `deliveryStatus`. A program that still sends `PAUSED` there does not pause feedback and gets no error.
-The old address also ignores `deliverToMerged`, and answers 400 to `reset: ["DELIVER_TO_MERGED"]`.
+The old address is gone.
 
 **AI clients.** `get_feedback_settings` returns whether feedback is sent or paused. `get_review_settings` no longer returns it.
 `set_feedback_delivery` needs the `etag` of `get_feedback_settings`.

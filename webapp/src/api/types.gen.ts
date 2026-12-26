@@ -6598,8 +6598,6 @@ export type PracticeReleaseProposal = {
 	practiceSlug: string;
 };
 
-export type PracticeReviewField = "COOLDOWN_MINUTES" | "REVIEW_SCOPE";
-
 export type PracticeReviewScopePreview = {
 	/**
 	 * Effective coverage before the proposed change
@@ -6640,35 +6638,6 @@ export type PracticeReviewScopeSummary = {
 	 * Monitored repositories admitted by the repository coverage axis
 	 */
 	selectedRepositories: number;
-};
-
-/**
- * A workspace's practice-review policy: effective values plus raw overrides
- */
-export type PracticeReviewSettings = {
-	/**
-	 * Effective: minimum minutes between reviews for the same PR
-	 */
-	cooldownMinutes: number;
-	/**
-	 * Raw override; null = inheriting the fleet default
-	 */
-	cooldownMinutesOverride: null | number;
-	/**
-	 * Strong entity tag to send in If-Match when updating this rollout
-	 */
-	etag: string;
-	/**
-	 * Repository-root Ant-style generated-path patterns, keyed by monitored repository item ID
-	 */
-	generatedPaths: {
-		[key: string]: Array<string>;
-	};
-	/**
-	 * Explicit all-or-selected repository and person coverage. Selected-empty means nobody.
-	 */
-	reviewScope: WorkspaceReviewScope;
-	scopeSummary: PracticeReviewScopeSummary;
 };
 
 export type PracticeScriptRun = {
@@ -9018,6 +8987,27 @@ export type ReviewScopeRepository = {
 };
 
 /**
+ * Who and what Hephaestus reviews in this workspace
+ */
+export type ReviewSettings = {
+	/**
+	 * Strong entity tag to send in If-Match when updating this rollout
+	 */
+	etag: string;
+	/**
+	 * Repository-root Ant-style generated-path patterns, keyed by monitored repository item ID
+	 */
+	generatedPaths: {
+		[key: string]: Array<string>;
+	};
+	/**
+	 * Explicit all-or-selected repository and person coverage. Selected-empty means nobody.
+	 */
+	reviewScope: WorkspaceReviewScope;
+	scopeSummary: PracticeReviewScopeSummary;
+};
+
+/**
  * The review setup that started a review, as the review keeps a copy of it (ADR 0165 decision 10).
  */
 export type ReviewSetupRef = {
@@ -11134,30 +11124,6 @@ export type UpdatePracticeRequest = {
 };
 
 /**
- * Update per-workspace practice-review policy. Null fields unchanged; 'reset' clears to inherit.
- */
-export type UpdatePracticeReviewSettingsRequest = {
-	/**
-	 * Minimum minutes between reviews for the same PR; 0 disables the cooldown
-	 */
-	cooldownMinutes?: number;
-	/**
-	 * Patch generated-path patterns per monitored repository. An empty list clears that repository. Null leaves all unchanged.
-	 */
-	generatedPaths?: {
-		[key: string]: Array<string>;
-	};
-	/**
-	 * Fields to reset back to inherit
-	 */
-	reset?: Array<PracticeReviewField>;
-	/**
-	 * Replaces repository and person coverage wholesale. Null leaves it unchanged.
-	 */
-	reviewScope?: WorkspaceReviewScope;
-};
-
-/**
  * Update what a workspace sets for all its practices. Null fields unchanged; 'reset' removes a stored choice.
  */
 export type UpdatePracticeSettingsRequest = {
@@ -11206,6 +11172,19 @@ export type UpdatePublicUsagePolicy = {
 
 export type UpdateReviewBatchStatusRequest = {
 	status: ReviewBatchStatus;
+};
+
+export type UpdateReviewSettingsRequest = {
+	/**
+	 * Patch generated-path patterns per monitored repository. An empty list clears that repository. Null leaves all unchanged.
+	 */
+	generatedPaths?: {
+		[key: string]: Array<string>;
+	};
+	/**
+	 * Replaces repository and person coverage wholesale. Null leaves it unchanged.
+	 */
+	reviewScope?: WorkspaceReviewScope;
 };
 
 export type UpdateSilentModeRequest = {
@@ -21475,6 +21454,115 @@ export type GetMentoringPlanVersionResponses = {
 export type GetMentoringPlanVersionResponse =
 	GetMentoringPlanVersionResponses[keyof GetMentoringPlanVersionResponses];
 
+export type GetReviewSettingsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/admin/review-settings";
+};
+
+export type GetReviewSettingsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetReviewSettingsError = GetReviewSettingsErrors[keyof GetReviewSettingsErrors];
+
+export type GetReviewSettingsResponses = {
+	/**
+	 * Policy returned
+	 */
+	200: ReviewSettings;
+};
+
+export type GetReviewSettingsResponse =
+	GetReviewSettingsResponses[keyof GetReviewSettingsResponses];
+
+export type UpdateReviewSettingsData = {
+	body: UpdateReviewSettingsRequest;
+	headers?: {
+		"If-Match"?: string;
+	};
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/admin/review-settings";
+};
+
+export type UpdateReviewSettingsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type UpdateReviewSettingsError =
+	UpdateReviewSettingsErrors[keyof UpdateReviewSettingsErrors];
+
+export type UpdateReviewSettingsResponses = {
+	/**
+	 * Policy updated
+	 */
+	200: ReviewSettings;
+};
+
+export type UpdateReviewSettingsResponse =
+	UpdateReviewSettingsResponses[keyof UpdateReviewSettingsResponses];
+
+export type PreviewReviewScopeData = {
+	body: WorkspaceReviewScope;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/admin/review-settings/scope-preview";
+};
+
+export type PreviewReviewScopeErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type PreviewReviewScopeError = PreviewReviewScopeErrors[keyof PreviewReviewScopeErrors];
+
+export type PreviewReviewScopeResponses = {
+	/**
+	 * OK
+	 */
+	200: PracticeReviewScopePreview;
+};
+
+export type PreviewReviewScopeResponse =
+	PreviewReviewScopeResponses[keyof PreviewReviewScopeResponses];
+
 export type ListTeamProjectsData = {
 	body?: never;
 	path: {
@@ -28340,116 +28428,6 @@ export type UpdateReviewScheduleResponses = {
 
 export type UpdateReviewScheduleResponse =
 	UpdateReviewScheduleResponses[keyof UpdateReviewScheduleResponses];
-
-export type GetPracticeReviewSettingsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/review-settings";
-};
-
-export type GetPracticeReviewSettingsErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetPracticeReviewSettingsError =
-	GetPracticeReviewSettingsErrors[keyof GetPracticeReviewSettingsErrors];
-
-export type GetPracticeReviewSettingsResponses = {
-	/**
-	 * Policy returned
-	 */
-	200: PracticeReviewSettings;
-};
-
-export type GetPracticeReviewSettingsResponse =
-	GetPracticeReviewSettingsResponses[keyof GetPracticeReviewSettingsResponses];
-
-export type UpdatePracticeReviewSettingsData = {
-	body: UpdatePracticeReviewSettingsRequest;
-	headers?: {
-		"If-Match"?: string;
-	};
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/review-settings";
-};
-
-export type UpdatePracticeReviewSettingsErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type UpdatePracticeReviewSettingsError =
-	UpdatePracticeReviewSettingsErrors[keyof UpdatePracticeReviewSettingsErrors];
-
-export type UpdatePracticeReviewSettingsResponses = {
-	/**
-	 * Policy updated
-	 */
-	200: PracticeReviewSettings;
-};
-
-export type UpdatePracticeReviewSettingsResponse =
-	UpdatePracticeReviewSettingsResponses[keyof UpdatePracticeReviewSettingsResponses];
-
-export type PreviewReviewScopeData = {
-	body: WorkspaceReviewScope;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/review-settings/scope-preview";
-};
-
-export type PreviewReviewScopeErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type PreviewReviewScopeError = PreviewReviewScopeErrors[keyof PreviewReviewScopeErrors];
-
-export type PreviewReviewScopeResponses = {
-	/**
-	 * OK
-	 */
-	200: PracticeReviewScopePreview;
-};
-
-export type PreviewReviewScopeResponse =
-	PreviewReviewScopeResponses[keyof PreviewReviewScopeResponses];
 
 export type ListReviewedPracticesData = {
 	body?: never;

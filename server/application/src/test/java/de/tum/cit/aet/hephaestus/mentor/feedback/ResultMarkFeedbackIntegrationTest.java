@@ -9,9 +9,11 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.reviews.result.ThreadEvidence;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkChanged;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.util.UUID;
@@ -86,6 +88,7 @@ class ResultMarkFeedbackIntegrationTest extends AbstractFeedbackIntegrationTest 
         // The gate asks for the mode of the practice only in a workspace that reviews whose sending was not paused
         // since the review.
         jdbc.update("UPDATE workspace SET practices_enabled=true WHERE id=?", workspace.getId());
+        ReviewSettingsFixtures.row(PostgreSQLTestContainer.ownerJdbc(), workspace.getId());
         FeedbackSettingsFixtures.pauses(workspace.getId(), 4);
         jdbc.update("UPDATE review SET rollout_revision=4 WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
         var parent = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);

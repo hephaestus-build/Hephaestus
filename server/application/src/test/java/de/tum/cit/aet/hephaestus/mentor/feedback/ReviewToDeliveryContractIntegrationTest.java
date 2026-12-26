@@ -164,6 +164,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.RuntimeNonResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.SubmittedResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.AnsweredProblems;
@@ -7067,6 +7068,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         // A workspace with no stored default posts no work copy, and an override cannot widen that, so the
         // scenario stores an Automatic default with work copies on and lets the practice override pick the mode.
         PracticeSettingsFixtures.automaticWithWorkCopy(workspace.getId());
+        ReviewSettingsFixtures.row(PostgreSQLTestContainer.ownerJdbc(), workspace.getId());
         FeedbackSettingsFixtures.pauses(workspace.getId(), 0);
         jdbc.update(
                 "UPDATE practice SET feedback_mode=? WHERE workspace_id=? AND id=?",

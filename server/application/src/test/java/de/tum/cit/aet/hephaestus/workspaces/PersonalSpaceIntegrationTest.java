@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspacePersonDataCatalog;
@@ -246,6 +247,7 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var databaseOwner = PostgreSQLTestContainer.ownerJdbc();
         PracticeSettingsFixtures.row(jdbc, team.getId());
         FeedbackSettingsFixtures.row(jdbc, team.getId());
+        ReviewSettingsFixtures.row(jdbc, team.getId());
 
         personDataService.eraseForAccount(ownerId);
 
@@ -258,7 +260,7 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     .isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM conversation WHERE id = ?", Long.class, conversation))
                 .isZero();
-        for (String settings : List.of("practice_settings", "feedback_settings"))
+        for (String settings : List.of("practice_settings", "feedback_settings", "review_settings"))
             assertThat(databaseOwner.queryForList("SELECT workspace_id FROM " + settings, Long.class))
                     .as(settings)
                     .contains(team.getId())

@@ -24,7 +24,7 @@ export const previewReviewScope = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/practices/review-settings/scope-preview",
+		url: "/workspaces/{workspaceSlug}/admin/review-settings/scope-preview",
 		...options,
 		headers: {
 			"Content-Type": "application/json",

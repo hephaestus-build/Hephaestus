@@ -1,10 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
 	getMemberOnboardingQueryKey,
-	getPracticeReviewSettingsQueryKey,
+	getReviewSettingsQueryKey,
 } from "@/api/@tanstack/react-query.gen";
-import { updatePracticeReviewSettings } from "@/api/sdk.gen";
-import type { PracticeReviewSettings, UpdatePracticeReviewSettingsData } from "@/api/types.gen";
+import { updateReviewSettings } from "@/api/sdk.gen";
+import type { ReviewSettings, UpdateReviewSettingsData } from "@/api/types.gen";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 import { toast } from "@/lib/toast";
@@ -14,7 +14,7 @@ export function usePracticeReviewSettingsMutation(
 	messages: { success: string; error: string; changedElsewhere: string },
 ) {
 	const queryClient = useQueryClient();
-	const settingsQueryKey = getPracticeReviewSettingsQueryKey({ path: { workspaceSlug } });
+	const settingsQueryKey = getReviewSettingsQueryKey({ path: { workspaceSlug } });
 	const mutationKey = ["workspace", workspaceSlug, "practice-review-settings"] as const;
 
 	return useMutation({
@@ -24,11 +24,9 @@ export function usePracticeReviewSettingsMutation(
 			await queryClient.cancelQueries({ queryKey: settingsQueryKey });
 		},
 		// The scope queues requests after onMutate. Read the tag when this write starts.
-		mutationFn: async (
-			change: Pick<UpdatePracticeReviewSettingsData, "body" | "path" | "headers">,
-		) => {
-			const saved = queryClient.getQueryData<PracticeReviewSettings>(settingsQueryKey);
-			const { data } = await updatePracticeReviewSettings({
+		mutationFn: async (change: Pick<UpdateReviewSettingsData, "body" | "path" | "headers">) => {
+			const saved = queryClient.getQueryData<ReviewSettings>(settingsQueryKey);
+			const { data } = await updateReviewSettings({
 				...change,
 				...(saved && !hasText(change.headers?.["If-Match"])
 					? { headers: { "If-Match": saved.etag } }

@@ -15,6 +15,7 @@ VALUES (987100, 'lf-proof', 'ORG', 'Synthetic team proof', 'lf-proof', 'ACTIVE',
        (987101, 'lf-refused', 'ORG', 'Synthetic refused team proof', 'lf-refused', 'ACTIVE', false)
 ON CONFLICT DO NOTHING;
 INSERT INTO practice_settings (workspace_id, version) VALUES (987100, 0), (987101, 0) ON CONFLICT DO NOTHING;
+INSERT INTO review_settings (workspace_id, version) VALUES (987100, 0), (987101, 0) ON CONFLICT DO NOTHING;
 INSERT INTO feedback_settings (workspace_id, version, delivery_status)
 VALUES (987100, 0, 'PAUSED'), (987101, 0, 'PAUSED')
 ON CONFLICT DO NOTHING;

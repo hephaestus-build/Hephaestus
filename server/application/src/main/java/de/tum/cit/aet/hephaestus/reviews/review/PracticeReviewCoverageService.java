@@ -4,14 +4,12 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
-import de.tum.cit.aet.hephaestus.workspaces.review.PracticeReviewScopeSummaryDTO;
-import de.tum.cit.aet.hephaestus.workspaces.review.dto.ReviewScopeRepositoryDTO;
-import de.tum.cit.aet.hephaestus.workspaces.review.dto.WorkspaceReviewScopeDTO;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewRepositoryTarget;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewRepositoryScope;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewScopeModes;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
@@ -34,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class PracticeReviewCoverageService {
     static final int ESTIMATE_WINDOW_DAYS = 30;
     private final WorkspaceQueries workspaceQueries;
+    private final ReviewScopeModes modes;
     private final WorkspaceCommands workspaceCommands;
     private final WorkItems items;
     private final MonitoredRepositoryQuery monitored;
@@ -84,12 +83,15 @@ public class PracticeReviewCoverageService {
     public WorkspaceReviewScope scope(ReviewWorkspace workspace) {
         var repositories = reviewRepositories.selected(workspace.id());
         List<Long> selected = selections.selectedAccountIds(workspace.id());
-        var s = workspace.reviewSettings();
-        return new WorkspaceReviewScope(s.reviewScopeRepositories(), s.reviewScopePeople(), repositories, selected);
+        var s = modes.modes(workspace.id()).orElseThrow();
+        return new WorkspaceReviewScope(s.repositories(), s.people(), repositories, selected);
     }
 
     public WorkspaceReviewScopeDTO wireScope(ReviewWorkspace workspace) {
-        var internal = scope(workspace);
+        return toWire(scope(workspace));
+    }
+
+    static WorkspaceReviewScopeDTO toWire(WorkspaceReviewScope internal) {
         return new WorkspaceReviewScopeDTO(
                 internal.repositoryMode(),
                 internal.personMode(),
@@ -223,7 +225,7 @@ public class PracticeReviewCoverageService {
     }
 
     @Transactional
-    public ReviewWorkspace replace(ReviewWorkspace workspace, WorkspaceReviewScope requested) {
+    public void replace(ReviewWorkspace workspace, WorkspaceReviewScope requested) {
         validate(workspace.id(), requested);
         var indexed = monitored.repositories(workspace.id());
         var desired = new HashMap<Long, List<String>>();
@@ -234,12 +236,9 @@ public class PracticeReviewCoverageService {
                             Objects.requireNonNull(indexed.get(t.repositoryItemId()))
                                     .monitorId(),
                             t.baseBranches()));
-        workspaceCommands.replaceReviewScope(
-                workspace.id(), requested.repositoryMode(), requested.personMode(), desired);
+        workspaceCommands.replaceReviewScope(workspace.id(), desired);
         selections.replaceSelection(
                 workspace.id(),
                 requested.personMode() == ReviewScopeMode.SELECTED ? requested.accountIds() : List.of());
-        return workspace.withReviewSettings(
-                workspace.reviewSettings().applyRollout(requested.repositoryMode(), requested.personMode()));
     }
 }

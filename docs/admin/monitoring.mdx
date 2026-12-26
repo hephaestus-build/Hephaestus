@@ -462,6 +462,7 @@ The following functions in the schema `diagnosis` give it narrow views of other 
 | `diagnosis.review_composition_times()` | One row for the first public acceptance of each review and one for each job that prepared private feedback. Each row gives the workspace and review IDs. A job row also gives the job ID and the preparation times for the practice page and conversation. The function returns no digest or content. |
 | `diagnosis.review_composition_basis_sizes()` | For each composition basis: whether it is sealed, its stored size, and the encoded size of each class of file. It returns no path or content. A call reads every basis, so set a longer `statement_timeout` first. |
 | `diagnosis.model_connection_hosts()` | The host of each model connection's base URL, without the user information of the URL |
+| `diagnosis.review_settings()` | The current version of the review settings for each workspace |
 | `diagnosis.feedback_sending()` | For each workspace: whether it sends feedback or has paused it, and how often it was paused |
 
 `since` is a time and is 24 hours ago by default.

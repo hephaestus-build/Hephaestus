@@ -27,6 +27,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
@@ -258,6 +260,9 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
     @Autowired
     private PracticeReviewCoverageService coverage;
+
+    @Autowired
+    ReviewSettingsService reviewSettings;
 
     @Autowired
     private RepositoryToMonitorRepository monitors;
@@ -867,7 +872,9 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         monitor.setNativeId(7002L);
         monitor.setWorkspace(workspace);
         monitors.save(monitor);
-        var reviewWorkspace = coverage.replace(
+        ReviewSettingsFixtures.row(jdbc, workspace.getId());
+        var reviewWorkspace = ReviewSettingsFixtures.replace(
+                reviewSettings,
                 WorkspacePortFixtures.reviewWorkspace(workspace),
                 new WorkspaceReviewScope(
                         ReviewScopeMode.SELECTED,

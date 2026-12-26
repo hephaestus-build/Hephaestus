@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -109,21 +110,21 @@ class PracticesAcrossWorkspaceIntegrationTest extends BaseIntegrationTest {
                 "select everyone else for review",
                         List.of(
                                 "UPDATE membership SET review_selected = (account_id <> ?) WHERE workspace_id = ?",
-                                "UPDATE workspace SET review_scope_people = 'SELECTED' WHERE ? > 0 AND id = ?"),
+                                "UPDATE review_settings SET review_scope_people = 'SELECTED' WHERE ? > 0 AND workspace_id = ?"),
                 "end their membership",
                         List.of("UPDATE membership SET left_at = CASE WHEN account_id = ? THEN now() END"
                                 + " WHERE workspace_id = ?"));
         List<String> restore = List.of(
                 "UPDATE membership SET hidden = false, review_selected = false, left_at = NULL"
                         + " WHERE ? > 0 AND workspace_id = ?",
-                "UPDATE workspace SET review_scope_people = 'ALL' WHERE ? > 0 AND id = ?");
+                "UPDATE review_settings SET review_scope_people = 'ALL' WHERE ? > 0 AND workspace_id = ?");
         // Not a lever here: suspending an account stops processing of that person's data, a privacy control that
         // the evidence policy honours. NP-05's release ledger closes the comparison it allows.
         levers.forEach((lever, change) -> {
-            change.forEach(statement -> jdbc.update(statement, named, workspaceId));
+            change.forEach(statement -> PostgreSQLTestContainer.ownerJdbc().update(statement, named, workspaceId));
             assertThat(body("/practices/workspace-overview")).as(lever).isEqualTo(overview);
             assertThat(body("/practices/tiles?window=DAYS_30")).as(lever).isEqualTo(tiles);
-            restore.forEach(statement -> jdbc.update(statement, named, workspaceId));
+            restore.forEach(statement -> PostgreSQLTestContainer.ownerJdbc().update(statement, named, workspaceId));
         });
     }
 

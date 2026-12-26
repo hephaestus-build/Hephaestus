@@ -2796,8 +2796,10 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         PostgreSQLTestContainer.ownerJdbc()
                 .update(
                         switch (changed) {
-                            case "repository" -> "UPDATE workspace SET review_scope_repositories='SELECTED' WHERE id=?";
-                            case "person" -> "UPDATE workspace SET review_scope_people='SELECTED' WHERE id=?";
+                            case "repository" ->
+                                "UPDATE review_settings SET review_scope_repositories='SELECTED' WHERE workspace_id=?";
+                            case "person" ->
+                                "UPDATE review_settings SET review_scope_people='SELECTED' WHERE workspace_id=?";
                             default -> "UPDATE feedback_settings SET pause_count=pause_count+1 WHERE workspace_id=?";
                         },
                         workspace);

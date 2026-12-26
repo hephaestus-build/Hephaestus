@@ -116,7 +116,7 @@ Every problem is about Hephaestus's operation or the workspace's configuration, 
 | `PRACTICE_UNDECIDED` | over the last 4 closed weeks, a practice could not determine at least half of its published results | `PracticeInsightService` (decision 2) |
 | `DELIVERY_PAUSED` | feedback delivery is paused | `FeedbackSettingsService` (`deliveryStatus`) |
 | `FEEDBACK_OFF` | every practice in use has the effective feedback mode Off | `PracticeService` (each practice's effective mode) |
-| `NOTHING_IN_SCOPE` | the review scope selects no repository or no person | `PracticeReviewSettingsService` (`scopeSummary`) |
+| `NOTHING_IN_SCOPE` | the review scope selects no repository or no person | `ReviewSettingsService` (`scopeSummary`) |
 
 Five codes tell an admin what stops the reviews of a practice: `REVIEWS_OFF`, `AUTOMATIC_REVIEWS_OFF`, `NO_MODEL`, `UNOFFERED_CAPABILITIES` and `UNCAPTURABLE_READS`.
 Their evidence counts the practices that the problem stops and names the first 20 by slug.

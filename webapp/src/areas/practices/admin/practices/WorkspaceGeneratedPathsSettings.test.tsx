@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
-import type { UpdatePracticeReviewSettingsRequest } from "@/api/types.gen";
+import type { UpdateReviewSettingsRequest } from "@/api/types.gen";
 import { renderWithRouter } from "@/test/router-harness";
 import { reviewSettings } from "./review/fixtures";
 import { WorkspaceGeneratedPathsSettings } from "./WorkspaceGeneratedPathsSettings";
@@ -20,7 +20,7 @@ function SettingsHarness() {
 			generatedPaths: { "101": ["generated/**"], "102": ["client/**"] },
 		}),
 	);
-	const save = async (patch: UpdatePracticeReviewSettingsRequest, etag?: string) => {
+	const save = async (patch: UpdateReviewSettingsRequest, etag?: string) => {
 		if (etag !== settings.etag) {
 			throw new Error("Stale settings");
 		}

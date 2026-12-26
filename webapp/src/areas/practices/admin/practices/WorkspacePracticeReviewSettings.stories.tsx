@@ -31,7 +31,6 @@ const policy = {
 	settings,
 	pending: false,
 	onUpdate: fn(),
-	onReset: fn(),
 };
 const scope = {
 	preview: fn(async () => ({
@@ -418,6 +417,9 @@ export const ScopeSaveRollsBack = meta.story({
 		},
 	},
 	play: async ({ args, canvas }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Generated paths for acme/widgets" }));
+		const paths = await canvas.findByRole("textbox", { name: "acme/widgets" });
+		await userEvent.type(paths, "src/generated/**");
 		await userEvent.click(canvas.getByRole("radio", { name: "Selected repositories" }));
 		await userEvent.click(canvas.getByRole("radio", { name: "Selected people" }));
 		await userEvent.click(canvas.getByRole("button", { name: "Review changes" }));
@@ -427,5 +429,8 @@ export const ScopeSaveRollsBack = meta.story({
 		);
 		await expect(canvas.getByRole("radio", { name: "Selected repositories" })).toBeChecked();
 		await expect(canvas.getByRole("radio", { name: "Selected people" })).toBeChecked();
+		await expect(canvas.getByRole("textbox", { name: "acme/widgets" })).toHaveValue(
+			"src/generated/**",
+		);
 	},
 });

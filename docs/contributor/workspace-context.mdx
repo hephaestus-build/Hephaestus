@@ -138,6 +138,15 @@ A deleted workspace has no answer.
 A workspace without its row is an error, because "not paused" would send feedback.
 While another workspace is bound, the function refuses the call.
 
+The table `review_settings` holds the two review scope modes and the version for each workspace.
+An admin changes the settings under the workspace lock, then the lock on its settings row.
+The version also covers changes to the selections and the generated paths.
+
+A review, a member list or a feedback check can need the modes under another owner.
+The owner function `workspace_review_scope` returns the two modes for one workspace.
+It refuses a different bound workspace. A deleted workspace has no answer.
+A missing row for an existing workspace is an error. A default could include someone the admin left out.
+
 ## Person-owned tables
 
 Mark a person-owned entity with `@PersonOwned`.

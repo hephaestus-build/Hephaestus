@@ -70,7 +70,6 @@ de.tum.cit.aet.hephaestus.work.scm.domain.team.permission.TeamRepositoryPermissi
 de.tum.cit.aet.hephaestus.workspaces.Membership$Id is a part of an entity
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceFeatures is a part of an entity
 de.tum.cit.aet.hephaestus.workspaces.resource.ResourceReaders is a part of an entity
-de.tum.cit.aet.hephaestus.workspaces.settings.PracticeReviewSettings is a part of an entity
 
 # A repository gives every caller the owner's rows. Publish a query interface of the owner.
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository is a repository

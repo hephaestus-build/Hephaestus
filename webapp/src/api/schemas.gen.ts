@@ -12874,11 +12874,6 @@ export const PracticeReleaseProposalSchema = {
 	],
 } as const;
 
-export const PracticeReviewFieldSchema = {
-	type: "string",
-	enum: ["COOLDOWN_MINUTES", "REVIEW_SCOPE"],
-} as const;
-
 export const PracticeReviewScopePreviewSchema = {
 	type: "object",
 	properties: {
@@ -12939,54 +12934,6 @@ export const PracticeReviewScopeSummarySchema = {
 		"recentReviewVolume",
 		"selectedPeople",
 		"selectedRepositories",
-	],
-} as const;
-
-export const PracticeReviewSettingsSchema = {
-	type: "object",
-	description: "A workspace's practice-review policy: effective values plus raw overrides",
-	properties: {
-		cooldownMinutes: {
-			type: "integer",
-			format: "int32",
-			description: "Effective: minimum minutes between reviews for the same PR",
-		},
-		cooldownMinutesOverride: {
-			type: ["null", "integer"],
-			format: "int32",
-			description: "Raw override; null = inheriting the fleet default",
-		},
-		etag: {
-			type: "string",
-			description: "Strong entity tag to send in If-Match when updating this rollout",
-		},
-		generatedPaths: {
-			type: "object",
-			additionalProperties: {
-				type: "array",
-				items: {
-					type: "string",
-				},
-			},
-			description:
-				"Repository-root Ant-style generated-path patterns, keyed by monitored repository item ID",
-		},
-		reviewScope: {
-			$ref: "#/components/schemas/WorkspaceReviewScope",
-			description:
-				"Explicit all-or-selected repository and person coverage. Selected-empty means nobody.",
-		},
-		scopeSummary: {
-			$ref: "#/components/schemas/PracticeReviewScopeSummary",
-		},
-	},
-	required: [
-		"cooldownMinutes",
-		"cooldownMinutesOverride",
-		"etag",
-		"generatedPaths",
-		"reviewScope",
-		"scopeSummary",
 	],
 } as const;
 
@@ -19528,6 +19475,37 @@ export const ReviewScopeRepositorySchema = {
 	required: ["baseBranches", "repositoryItemId"],
 } as const;
 
+export const ReviewSettingsSchema = {
+	type: "object",
+	description: "Who and what Hephaestus reviews in this workspace",
+	properties: {
+		etag: {
+			type: "string",
+			description: "Strong entity tag to send in If-Match when updating this rollout",
+		},
+		generatedPaths: {
+			type: "object",
+			additionalProperties: {
+				type: "array",
+				items: {
+					type: "string",
+				},
+			},
+			description:
+				"Repository-root Ant-style generated-path patterns, keyed by monitored repository item ID",
+		},
+		reviewScope: {
+			$ref: "#/components/schemas/WorkspaceReviewScope",
+			description:
+				"Explicit all-or-selected repository and person coverage. Selected-empty means nobody.",
+		},
+		scopeSummary: {
+			$ref: "#/components/schemas/PracticeReviewScopeSummary",
+		},
+	},
+	required: ["etag", "generatedPaths", "reviewScope", "scopeSummary"],
+} as const;
+
 export const ReviewSetupRefSchema = {
 	type: "object",
 	description:
@@ -23837,44 +23815,6 @@ export const UpdatePracticeRequestSchema = {
 	required: ["definition", "expectedVersionId"],
 } as const;
 
-export const UpdatePracticeReviewSettingsRequestSchema = {
-	type: "object",
-	description:
-		"Update per-workspace practice-review policy. Null fields unchanged; 'reset' clears to inherit.",
-	properties: {
-		cooldownMinutes: {
-			type: "integer",
-			format: "int32",
-			description: "Minimum minutes between reviews for the same PR; 0 disables the cooldown",
-			maximum: 1440,
-			minimum: 0,
-		},
-		generatedPaths: {
-			type: "object",
-			additionalProperties: {
-				type: "array",
-				items: {
-					type: "string",
-				},
-			},
-			description:
-				"Patch generated-path patterns per monitored repository. An empty list clears that repository. Null leaves all unchanged.",
-		},
-		reset: {
-			type: "array",
-			description: "Fields to reset back to inherit",
-			items: {
-				$ref: "#/components/schemas/PracticeReviewField",
-			},
-			uniqueItems: true,
-		},
-		reviewScope: {
-			$ref: "#/components/schemas/WorkspaceReviewScope",
-			description: "Replaces repository and person coverage wholesale. Null leaves it unchanged.",
-		},
-	},
-} as const;
-
 export const UpdatePracticeSettingsRequestSchema = {
 	type: "object",
 	description:
@@ -23982,6 +23922,27 @@ export const UpdateReviewBatchStatusRequestSchema = {
 		},
 	},
 	required: ["status"],
+} as const;
+
+export const UpdateReviewSettingsRequestSchema = {
+	type: "object",
+	properties: {
+		generatedPaths: {
+			type: "object",
+			additionalProperties: {
+				type: "array",
+				items: {
+					type: "string",
+				},
+			},
+			description:
+				"Patch generated-path patterns per monitored repository. An empty list clears that repository. Null leaves all unchanged.",
+		},
+		reviewScope: {
+			$ref: "#/components/schemas/WorkspaceReviewScope",
+			description: "Replaces repository and person coverage wholesale. Null leaves it unchanged.",
+		},
+	},
 } as const;
 
 export const UpdateSilentModeRequestSchema = {

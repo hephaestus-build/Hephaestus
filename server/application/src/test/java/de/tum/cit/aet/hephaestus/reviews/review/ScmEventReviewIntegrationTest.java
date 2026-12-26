@@ -584,9 +584,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     void shouldStartNoReviewOfWorkByAPersonOutsideTheReviewScope(IdentityProviderType provider) {
         var prepared = prepare(provider, false);
         long workspace = prepared.item().workspaceId();
-        var narrowed = workspaces.findById(workspace).orElseThrow();
-        narrowed.getReviewSettings().setReviewScopePeople(ReviewScopeMode.SELECTED);
-        workspaces.saveAndFlush(narrowed);
+        ReviewSettingsFixtures.select(workspace, ReviewScopeMode.ALL, ReviewScopeMode.SELECTED);
 
         publish(prepared);
         var event = event(prepared);
@@ -7224,6 +7222,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         url);
         PracticeSettingsFixtures.row(jdbc, workspace.getId());
         FeedbackSettingsFixtures.row(jdbc, workspace.getId());
+        ReviewSettingsFixtures.row(jdbc, workspace.getId());
         var repository = new Repository();
         repository.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         repository.setProviderId(Objects.requireNonNull(provider.getId()));
