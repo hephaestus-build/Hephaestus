@@ -381,6 +381,16 @@ describe("a change that is undone", () => {
 		await expect(saveChanges(onSubmit)).resolves.toStrictEqual(saved);
 	});
 
+	it("starts each field with the value that it shows", async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		const onSubmit = vi.fn<Submit>();
+		await renderEditForm(onSubmit, saved);
+		// UI SDK reports a field that kept another value a second later, and that report fails the run.
+		await act(async () => vi.advanceTimersByTimeAsync(1000));
+		vi.useRealTimers();
+		await expect(saveChanges(onSubmit)).resolves.toStrictEqual(saved);
+	});
+
 	it("gives a removed review limit its code back when it is typed again", async () => {
 		const onSubmit = vi.fn<Submit>();
 		await renderEditForm(onSubmit, saved);

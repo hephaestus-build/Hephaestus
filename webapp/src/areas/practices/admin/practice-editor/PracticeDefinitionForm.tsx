@@ -62,7 +62,7 @@ import { PracticeGuideEditor, type PracticeGuideView } from "./PracticeGuideEdit
 import { PracticeReviewedByEditor } from "./PracticeReviewedByEditor";
 import { PracticeReviewSettingsEditor } from "./PracticeReviewSettingsEditor";
 import { PracticeVisualEditor } from "./PracticeVisualEditor";
-import { restoreSaved } from "./restore-saved";
+import { asShown, restoreSaved } from "./restore-saved";
 import { itemTypeFor, orderedItemTypes } from "./review-settings";
 
 // A choice is a string and `null` means nothing is selected, so "The work" needs a value of its own.
@@ -164,7 +164,7 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 		definitionOptions,
 	} = props;
 	const formDisabled = pending || disabled;
-	const [draft, setDraft] = useState(() => initialDraft(definitionOptions, initialData));
+	const [draft, setDraft] = useState(() => asShown(initialDraft(definitionOptions, initialData)));
 	// Counts refused submits, not "has submitted": it re-keys the summary so a second refusal
 	// focuses it again.
 	const [refusals, setRefusals] = useState(0);
