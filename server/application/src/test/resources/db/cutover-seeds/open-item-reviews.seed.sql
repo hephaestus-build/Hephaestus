@@ -1,4 +1,4 @@
--- A queued item review and a completed one. A release that already ran the conversion has ended the first one.
+-- A release that already ran the conversion has ended the queued review and trial.
 INSERT INTO workspace (id, slug, display_name, account_login, account_type, status)
 VALUES (978510, 'open-item-reviews', 'Item reviews', 'open-item-reviews', 'ORG', 'SUSPENDED');
 INSERT INTO item (id, workspace_id, kind, source_id)
@@ -25,7 +25,13 @@ BEGIN
             CASE WHEN converted THEN 'CANCELLED' ELSE 'QUEUED' END, CASE WHEN converted THEN 'CANCELLED' END,
             CASE WHEN converted THEN now() END),
            ('00000000-0000-4000-8000-000000978515', 978510, 978511, 'v1', 'ITEM', 'REQUEST', now(),
-            'ITEM_REVISION', 'PERSONAL', 'COMPLETE', NULL, now());
+            'ITEM_REVISION', 'PERSONAL', 'COMPLETE', NULL, now()),
+           ('00000000-0000-4000-8000-000000978516', 978510, 978511, 'v1',
+            CASE WHEN EXISTS (SELECT FROM databasechangelog WHERE id = '1798241034458-1')
+                 THEN 'TRIAL' ELSE 'ITEM' END,
+            'TRIAL', now(), 'ITEM_REVISION', 'OPERATIONAL',
+            CASE WHEN converted THEN 'CANCELLED' ELSE 'QUEUED' END, CASE WHEN converted THEN 'CANCELLED' END,
+            CASE WHEN converted THEN now() END);
     INSERT INTO review_practice (review_id, workspace_id, practice_id, practice_version_id, level, status, reason)
     VALUES (queued, 978510, 978512, 978513, 'ITEM', CASE WHEN converted THEN 'WITHHELD' ELSE 'QUEUED' END,
             CASE WHEN converted THEN 'CANCELLED' END);

@@ -38,12 +38,12 @@
             <columnExists schemaName="public" tableName="mentor_request" columnName="kind"/>
             <columnExists schemaName="public" tableName="mentor_request" columnName="state"/>
         </preConditions>
-        <comment>An open item review without a job cannot run or finish. An item review gets its job before the request commits. Only a scan can get a job later.</comment>
+        <comment>An open item review or trial without a job cannot run or finish. It gets a job in the transaction that stores it or never gets one. Only a scan can get a job later.</comment>
         <sql><![CDATA[
             WITH ended AS (
                 UPDATE public.review r
                 SET status = 'CANCELLED', stop_reason = 'CANCELLED', completed_at = now()
-                WHERE r.kind = 'ITEM'
+                WHERE r.kind IN ('ITEM', 'TRIAL')
                   AND r.status IN ('QUEUED', 'RUNNING')
                   AND NOT EXISTS (
                       SELECT FROM public.review_job j

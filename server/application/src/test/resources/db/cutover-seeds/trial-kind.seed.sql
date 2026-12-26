@@ -15,3 +15,11 @@ SELECT ('00000000-0000-4000-8000-00000097560' || n)::uuid, 975601, 975601,
        CASE WHEN n = 4 THEN 'PERSONAL' ELSE 'OPERATIONAL' END, CASE WHEN n = 3 THEN '{}'::jsonb END
 FROM (VALUES (1, 'QUEUED', NULL), (2, 'PARTIAL', 'RESULT_WITHHELD'),
              (3, 'COMPLETE', NULL), (4, 'COMPLETE', NULL)) AS trials(n, state, reason);
+
+-- The queued trial has a job. Its run waits until after the upgrade test.
+INSERT INTO agent_run (id, workspace_id, kind, band, concurrency_key, available_at)
+VALUES ('00000000-0000-4000-8000-000000975605', 975601, 'REVIEW', 'INTERACTIVE',
+        'review:00000000-0000-4000-8000-000000975601', now() + interval '30 days');
+INSERT INTO review_job (id, workspace_id, review_id, run_id, submitted_at, trace_id, input, config_snapshot)
+VALUES (gen_random_uuid(), 975601, '00000000-0000-4000-8000-000000975601',
+        '00000000-0000-4000-8000-000000975605', now(), '00000000000000000000000000975601', '{}', '{}');

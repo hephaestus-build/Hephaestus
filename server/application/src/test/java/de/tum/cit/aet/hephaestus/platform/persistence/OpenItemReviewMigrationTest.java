@@ -76,7 +76,7 @@ class OpenItemReviewMigrationTest {
         jdbc.update("""
                 INSERT INTO review(id, workspace_id, item_id, item_version, kind, origin, ordered_at, version_kind, audience, status, completed_at,
                     budget_usd)
-                VALUES (?, 992101, 4, 'v1', 'ITEM', 'TRIAL', now(), 'ITEM_REVISION', 'OPERATIONAL', 'RUNNING', NULL, NULL),
+                VALUES (?, 992101, 4, 'v1', 'TRIAL', 'TRIAL', now(), 'ITEM_REVISION', 'OPERATIONAL', 'RUNNING', NULL, NULL),
                        (?, 992101, 1, 'head', 'SCAN', 'REQUEST', now(), 'REPOSITORY_COMMIT', 'OPERATIONAL', 'QUEUED', NULL, 1),
                        (?, 992101, 4, 'v1', 'ITEM', 'REQUEST', now(), 'ITEM_REVISION', 'PERSONAL', 'RUNNING', NULL, NULL),
                        (?, 992101, 4, 'v1', 'ITEM', 'REQUEST', now(), 'ITEM_REVISION', 'PERSONAL', 'RUNNING', NULL, NULL)

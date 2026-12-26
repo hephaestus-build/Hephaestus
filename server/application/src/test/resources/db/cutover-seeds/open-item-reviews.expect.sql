@@ -18,5 +18,11 @@ BEGIN
     ) THEN
         RAISE EXCEPTION 'The completed review must stay complete.';
     END IF;
+    IF NOT EXISTS (
+        SELECT FROM review WHERE workspace_id = 978510 AND id = '00000000-0000-4000-8000-000000978516'
+          AND kind = 'TRIAL' AND status = 'CANCELLED' AND stop_reason = 'CANCELLED' AND completed_at IS NOT NULL
+    ) THEN
+        RAISE EXCEPTION 'The upgrade must end the queued trial without a job.';
+    END IF;
 END
 $$;
