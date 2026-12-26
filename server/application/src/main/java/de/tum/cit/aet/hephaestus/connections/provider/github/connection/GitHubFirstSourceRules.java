@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.FirstSourceRules;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.SelectedRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubClient;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubProperties;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.workspaces.CurrentAccountUsers;
@@ -32,10 +33,17 @@ class GitHubFirstSourceRules implements FirstSourceRules {
 
     private final CurrentAccountUsers accounts;
     private final GitHubClient github;
+    private final GitHubProperties settings;
 
     @Override
     public IntegrationKind kind() {
         return IntegrationKind.GITHUB;
+    }
+
+    /** A person starts with the App, so its installation page is the setup. */
+    @Override
+    public Optional<String> setupUrl() {
+        return settings.app().offeredInstallationUrl();
     }
 
     @Override

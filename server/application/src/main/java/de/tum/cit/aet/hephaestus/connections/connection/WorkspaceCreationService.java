@@ -4,6 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
+import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceProvidersDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaces;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -28,6 +30,7 @@ public class WorkspaceCreationService {
     private final WorkspaceTokens source;
     private final PersonDataCopyFence copies;
     private final ConnectedRepositories followed;
+    private final WorkspaceProperties settings;
     private final TransactionTemplate transactions;
 
     WorkspaceCreationService(
@@ -35,12 +38,19 @@ public class WorkspaceCreationService {
             WorkspaceTokens source,
             PersonDataCopyFence copies,
             ConnectedRepositories followed,
+            WorkspaceProperties settings,
             PlatformTransactionManager transactionManager) {
         this.workspaces = workspaces;
         this.source = source;
         this.copies = copies;
         this.followed = followed;
+        this.settings = settings;
         this.transactions = new TransactionTemplate(transactionManager);
+    }
+
+    /** The tools that a new workspace can start with now, and who may create one. */
+    WorkspaceProvidersDTO providers() {
+        return new WorkspaceProvidersDTO(source.available(), settings.creationPolicy());
     }
 
     public long create(CreateWorkspaceRequestDTO request) {

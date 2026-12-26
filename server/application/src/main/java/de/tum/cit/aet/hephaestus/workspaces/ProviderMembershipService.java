@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.workspaces.audit.WorkspaceAuditSnapshots;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
@@ -30,7 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 class ProviderMembershipService implements ProviderMembers {
     private final MembershipRepository memberships;
     private final WorkspaceRepository workspaces;
-    private final WorkspaceSourceConnection sources;
+    private final ConnectedProvider provider;
     private final MembershipAudit audit;
     private final ObjectProvider<PeopleRegistry> people;
     private final Clock clock;
@@ -185,7 +185,7 @@ class ProviderMembershipService implements ProviderMembers {
     private boolean isInitialImport(Workspace workspace) {
         Instant synced = workspace.getMembersSyncedAt();
         return synced == null
-                || sources.activeCreatedAt(workspace.getId())
+                || provider.findConnectedAt(workspace.getId())
                         .filter(synced::isBefore)
                         .isPresent();
     }

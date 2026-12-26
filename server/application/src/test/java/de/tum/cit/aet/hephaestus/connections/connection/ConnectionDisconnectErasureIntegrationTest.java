@@ -44,8 +44,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRows;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceConnectionSummaries;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLinkableConnections;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderResourceCleanup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.sql.Timestamp;
@@ -112,10 +111,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     private ConnectionQuery connectionQuery;
 
     @Autowired
-    private WorkspaceLinkableConnections linkableConnections;
-
-    @Autowired
-    private WorkspaceConnectionSummaries summaries;
+    private ConnectedProvider provider;
 
     @Autowired
     private ConnectionCatalog catalog;
@@ -539,7 +535,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     void shouldListTheToolsThatAMemberCanLinkWhileAConnectionCannotBeRead() {
         storeUnreadableConnection(Duration.ofHours(1));
 
-        assertThat(linkableConnections.of(workspace.getId())).isEmpty();
+        assertThat(provider.findLinkable(workspace.getId())).isEmpty();
     }
 
     @Test
@@ -555,10 +551,10 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     void shouldListTheWorkspacesOfAMemberWhileAnActiveConnectionCannotBeRead() {
         storeActiveUnreadableConnection();
 
-        assertThat(summaries.listings(List.of(workspace.getId())))
+        assertThat(provider.findAll(List.of(workspace.getId())))
                 .hasEntrySatisfying(
                         workspace.getId(),
-                        listing -> assertThat(listing.providerHosts()).containsExactly("github.com"));
+                        listing -> assertThat(listing.linkHosts()).containsExactly("github.com"));
     }
 
     @Test
