@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
@@ -118,6 +119,9 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
 
     @Autowired
     protected FeedbackVisibilityService visibility;
+
+    @Autowired
+    private ActiveConnections sourceConnections;
 
     @MockitoBean
     protected FeedbackGate gate;
@@ -259,7 +263,8 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         }
 
         FeedbackSendAdapter adapter() {
-            return new FeedbackSendAdapter(ActionKind.DELIVER_FEEDBACK, service, transactions, feedback, null);
+            return new FeedbackSendAdapter(
+                    ActionKind.DELIVER_FEEDBACK, service, transactions, feedback, sourceConnections, null);
         }
     }
 

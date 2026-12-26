@@ -190,15 +190,26 @@ The database trigger `guard_account` also refuses any move from `DELETING` other
 `Workspace` changes its status through `suspend`, `resume` and `markPurged`.
 These methods refuse a change of a purged workspace.
 
-Three pauses hold a workspace `SUSPENDED`, and each pause has its own time column:
+Two pauses hold a workspace `SUSPENDED`, and each pause has its own time column:
 
 | Pause | Set by | Cleared by |
 | --- | --- | --- |
 | Admin (`suspended_by_admin_at`) | `suspend` | `resume` |
-| Provider (`suspended_by_provider_at`) | `suspendByProvider` | `resumeByProvider` |
 | Closing (`closing_at`) | `close`, after an uninstall of the GitHub installation in use | `reopen`, after a new installation on the same organization or personal account |
 
-A workspace becomes `ACTIVE` again only when all three times are empty.
+A workspace becomes `ACTIVE` again only when both times are empty.
+
+A suspension of the GitHub App does not pause the workspace.
+It is the problem `PROVIDER_SUSPENDED` of the connection, and only the work with that tool waits:
+
+- Its syncs stop, and its events that fail wait in the inbox.
+- Its reviews wait with the hold `SOURCE_PAUSED` ([Holds](./agent-runs#holds)).
+- Its writes wait in the outbox ([A tool that its provider suspends](./outbox#a-tool-that-its-provider-suspends)).
+
+Questions, Slack channels and Outline documents go on.
+When GitHub ends the suspension, `ConnectionProblemService` publishes `ConnectionLifecycleEvent.SuspensionChanged`.
+`SuspensionHoldRelease` then releases the held reviews, and `GitHubConnectionStateListener` starts one sync.
+If an admin suspended the workspace, the resume by an admin starts the sync instead.
 
 While a closed workspace has no erasure date, `ClosedWorkspaceEmails` emails every owner with a verified address, and again 30 days after the last email.
 Its hourly pass asks for the email of every such owner. The outbox drops it while it still has the last one ([retention](./outbox#retention-and-erasure)).

@@ -186,7 +186,6 @@ public class WorkspaceLifecycleService {
     }
 
     private Workspace purge(Workspace workspace) {
-        // Read first: the deletion below can end a connection, and the pause of its provider ends with it.
         WorkspaceStatus previousStatus = workspace.getStatus();
         Long workspaceId = workspace.getId();
         dataPurge.delete(workspaceId);
