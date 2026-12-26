@@ -20,9 +20,7 @@ public interface ResearchDatasetSource {
         /** The feedback for the participants, with its basis, decisions and responses. */
         FEEDBACK,
         /** The reviews and review practices that the results and the feedback belong to. */
-        REVIEWS,
-        /** The practices and practice versions that the earlier rows name. */
-        CATALOG
+        REVIEWS
     }
 
     Phase phase();

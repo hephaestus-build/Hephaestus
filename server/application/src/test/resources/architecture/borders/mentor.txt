@@ -3,6 +3,24 @@ AI agent_run database-writes x1
 Instance ResearchDatasetSource x1
 Instance ResearchRows x1
 Instance ResearchWindow x1
+Practices ConversationPracticeQuery x1
+Practices FeedbackDestination x75
+Practices FeedbackMode x11
+Practices FeedbackModeQuery x5
+Practices FeedbackPlaces x7
+Practices Practice x1
+Practices PracticeDefinition x3
+Practices PracticeGuidance x1
+Practices PracticeGuidanceRules x1
+Practices PracticeGuide x1
+Practices PracticeRepository x1
+Practices PracticeVersion x1
+Practices PracticeVersionRepository x1
+Practices PracticeVisual x1
+Practices WorkspaceReviewDefaults x1
+Practices WorkspaceReviewDefaultsProvider x1
+Practices practice database-reads x1
+Practices practice reads x1
 Practices practice_version writes x1
 Reviews problem writes x1
 Reviews problem_lineage writes x1
@@ -13,8 +31,18 @@ Reviews review_batch writes x1
 Reviews review_item writes x1
 Reviews review_item_copied_identity writes x1
 Reviews review_schedule writes x1
+Work issue reads x1
+Work issue_comment reads x1
+Work item reads x3
+Work pull_request_review reads x1
+Work pull_request_review_comment reads x1
+Work repository reads x1
 Work slack_channel_consent_event writes x1
+Work slack_message reads x2
 Work slack_message writes x1
 Work slack_monitored_channel writes x1
 Work slack_participant_consent writes x1
+Work slack_thread reads x2
 Work slack_thread writes x2
+Work team_item database-reads x4
+Work team_item_version database-reads x4

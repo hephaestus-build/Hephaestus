@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.practices.PracticeGroupService;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
 import de.tum.cit.aet.hephaestus.practices.mcp.AdoptCatalogGroupTool;
+import de.tum.cit.aet.hephaestus.practices.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
@@ -50,6 +51,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.StreamSupport;
 import org.aopalliance.intercept.MethodInterceptor;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -140,6 +142,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         workspace.setAccountType(AccountType.ORG);
         workspace.setRepositorySelection(RepositorySelection.ALL);
         workspace = workspaceRepository.save(workspace);
+        PracticeSettingsFixtures.row(jdbc, workspace.getId());
         Membership membership = new Membership();
         membership.setWorkspace(workspace);
         membership.setId(new Membership.Id(workspace.getId(), accountId));
@@ -1289,7 +1292,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void shouldPauseAndResumeFeedbackAndChangeTheScopeAndDefaultModeWithTheCurrentEtag() {
+    void shouldPauseAndResumeFeedbackAndChangeTheScopeWithTheCurrentEtag() {
         JsonNode settings = structured(call(writeToken, "get_review_settings", Map.of()));
 
         JsonNode paused = structured(call(
@@ -1333,19 +1336,36 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 Map.of("etag", scoped.path("etag").asString(), "reviewScope", resumed.path("reviewScope"))));
         assertThat(restored.path("reviewScope")).isEqualTo(resumed.path("reviewScope"));
 
+        assertThat(settingsHistory())
+                .containsExactly(
+                        "UPDATED deliveryStatus,revision",
+                        "UPDATED deliveryStatus",
+                        "UPDATED reviewScope.accountIds,reviewScope.personMode",
+                        "UPDATED reviewScope.accountIds,reviewScope.personMode");
+    }
+
+    @Test
+    void shouldChangeTheDefaultModeWithTheCurrentEtagOfThePracticeSettings() {
+        JsonNode settings = structured(call(writeToken, "get_practice_settings", Map.of()));
+
         // Approve first ended at the cutover: the tool no longer takes it.
         JsonNode refused = call(
                 writeToken,
                 "set_default_feedback_mode",
-                Map.of("etag", restored.path("etag").asString(), "defaultFeedbackMode", "APPROVE_FIRST"));
+                Map.of("etag", settings.path("etag").asString(), "defaultFeedbackMode", "APPROVE_FIRST"));
         assertThat(refused.path("isError").asBoolean()).isTrue();
         JsonNode onRequest = structured(call(
                 writeToken,
                 "set_default_feedback_mode",
-                Map.of("etag", restored.path("etag").asString(), "defaultFeedbackMode", "ON_REQUEST")));
+                Map.of("etag", settings.path("etag").asString(), "defaultFeedbackMode", "ON_REQUEST")));
         assertThat(onRequest.path("defaultFeedbackMode").asString()).isEqualTo("ON_REQUEST");
         assertThat(onRequest.path("defaultFeedbackModeOverride").asString()).isEqualTo("ON_REQUEST");
         assertThat(onRequest.path("workCopyEnabled").isBoolean()).isTrue();
+        JsonNode stale = call(
+                writeToken,
+                "set_default_feedback_mode",
+                Map.of("etag", settings.path("etag").asString(), "defaultFeedbackMode", "OFF"));
+        assertThat(stale.path("isError").asBoolean()).isTrue();
         // The undo names the earlier override, so a workspace that inherited inherits again.
         assertThat(settings.path("defaultFeedbackModeOverride").isNull()).isTrue();
         Map<String, Object> undo = new HashMap<>();
@@ -1382,23 +1402,23 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(cleared.path("defaultFeedbackModeOverride").isNull()).isTrue();
         assertThat(cleared.path("workCopyEnabled").asBoolean()).isFalse();
 
-        assertThat(jdbc.queryForList(
-                        "SELECT e.action || ' ' || array_to_string(e.changed_keys, ',') FROM config_audit_event e"
-                                + " WHERE e.workspace_id = ? AND e.entity_type = 'PRACTICE_REVIEW_SETTINGS'"
-                                + " AND e.mcp_client_grant_id = ? ORDER BY e.id",
-                        String.class,
-                        workspace.getId(),
-                        grantOf(writeToken)))
+        assertThat(settingsHistory())
                 .containsExactly(
-                        "UPDATED deliveryStatus,revision",
-                        "UPDATED deliveryStatus",
-                        "UPDATED reviewScope.accountIds,reviewScope.personMode",
-                        "UPDATED reviewScope.accountIds,reviewScope.personMode",
                         "UPDATED defaultFeedbackMode",
                         "UPDATED defaultFeedbackMode",
                         "UPDATED defaultFeedbackMode",
                         "UPDATED workCopyEnabled",
                         "UPDATED defaultFeedbackMode,workCopyEnabled");
+    }
+
+    private List<@Nullable String> settingsHistory() {
+        return jdbc.queryForList(
+                "SELECT e.action || ' ' || array_to_string(e.changed_keys, ',') FROM config_audit_event e"
+                        + " WHERE e.workspace_id = ? AND e.entity_type = 'PRACTICE_REVIEW_SETTINGS'"
+                        + " AND e.mcp_client_grant_id = ? ORDER BY e.id",
+                String.class,
+                workspace.getId(),
+                grantOf(writeToken));
     }
 
     private Map<String, String> draftFolder() {
@@ -1425,7 +1445,9 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         other.setAccountLogin("mcp-other-org-" + suffix);
         other.setAccountType(AccountType.ORG);
         other.setRepositorySelection(RepositorySelection.ALL);
-        return workspaceRepository.save(other);
+        other = workspaceRepository.save(other);
+        PracticeSettingsFixtures.row(jdbc, other.getId());
+        return other;
     }
 
     private JsonNode call(String token, String tool, Map<String, Object> arguments) {

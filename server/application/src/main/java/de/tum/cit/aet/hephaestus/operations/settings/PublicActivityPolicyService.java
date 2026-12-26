@@ -1,20 +1,18 @@
 package de.tum.cit.aet.hephaestus.operations.settings;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIssuanceHolds;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.workspaces.instance.PublicActivityPolicy;
 import java.util.Objects;
-import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Whether workspaces of this instance may publish their activity page. The change and its audit event commit together,
@@ -25,13 +23,13 @@ import tools.jackson.databind.json.JsonMapper;
 class PublicActivityPolicyService implements PublicActivityPolicy {
     private final InstanceSettingsRepository settings;
     private final AccountIssuanceHolds accounts;
-    private final Optional<AuthEventLogger> audit;
+    private final AuditLog audit;
     private final boolean configuredDefault;
 
     PublicActivityPolicyService(
             InstanceSettingsRepository settings,
             AccountIssuanceHolds accounts,
-            Optional<AuthEventLogger> audit,
+            AuditLog audit,
             @Value("${hephaestus.public-activity.enabled:false}") boolean configuredDefault) {
         this.settings = settings;
         this.accounts = accounts;
@@ -71,18 +69,9 @@ class PublicActivityPolicyService implements PublicActivityPolicy {
         }
         row.setPublicActivityAllowed(allowed);
         var saved = state(settings.saveAndFlush(row));
-        audit.ifPresent(logger -> {
-            boolean staged = logger.event(AuthEvent.EventType.PUBLIC_ACTIVITY_CHANGED, AuthEvent.Result.SUCCESS)
-                    .actingAccount(actor)
-                    .details(JsonMapper.shared()
-                            .createObjectNode()
-                            .put("allowed", allowed)
-                            .toString())
-                    .recordInCurrentTransaction();
-            if (!staged) {
-                throw new IllegalStateException("The audit event of a public activity change could not be recorded");
-            }
-        });
+        if (!audit.adminAction(new AdminAction.PublicActivityChanged(actor, allowed))) {
+            throw new IllegalStateException("The audit event of a public activity change could not be recorded");
+        }
         return saved;
     }
 

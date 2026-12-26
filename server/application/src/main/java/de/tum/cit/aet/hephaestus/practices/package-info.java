@@ -11,7 +11,7 @@
             "accounts::config-audit-spi",
             "accounts::identity",
             "accounts::mcp-spi",
-            "operations::research-spi",
+            "accounts::person-data",
             "platform::errors",
             "platform::logging",
             "platform::runtime",
@@ -25,7 +25,6 @@
             "workspaces::authorization",
             "workspaces::context",
             "workspaces::events",
-            "workspaces::review",
             "workspaces::spi",
             "workspaces::team-redaction",
         })

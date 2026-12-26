@@ -4,10 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.audit.ConfigAuditRetentionJob;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditAction;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditActorKind;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.internal.ConfigAuditRetentionJob;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventPartitionMaintenance;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountFeature;
@@ -303,9 +303,12 @@ class ProductionSchemaContractIntegrationTest {
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_workspace_scope_people");
 
-        assertThatThrownBy(() -> setScopeMode(workspaceId, "practice_default_feedback_mode", "INVALID"))
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                        "INSERT INTO practice_settings (workspace_id, version, default_feedback_mode)"
+                                + " VALUES (?, 0, 'INVALID')",
+                        workspaceId))
                 .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("ck_workspace_feedback_mode");
+                .hasMessageContaining("ck_practice_settings_default_feedback_mode");
 
         assertThat(jdbcTemplate.queryForObject(
                         "SELECT review_scope_repositories FROM workspace WHERE id = ?", String.class, workspaceId))

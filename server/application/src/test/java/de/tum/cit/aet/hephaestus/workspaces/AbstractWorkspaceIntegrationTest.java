@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAp
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationBinding;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.ConfiguredGitLabInstance;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.practices.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -38,6 +39,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.preauth.PreAuthenticatedAuthenticationToken;
@@ -76,6 +78,9 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
 
     @Autowired
     private WorkspaceRepository fixtureWorkspaces;
+
+    @Autowired
+    private JdbcTemplate fixtureJdbc;
 
     @Autowired
     private GitProviderRegistry fixtureActors;
@@ -182,6 +187,7 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
         }
         Workspace workspace = fixtureWorkspaces.saveAndFlush(WorkspaceTestFixtures.withBudgetsChosen(
                 Workspace.create(slug, displayName, accountLogin, accountType, NewWorkspaceBudget.NOT_SET)));
+        PracticeSettingsFixtures.row(fixtureJdbc, workspace.getId());
         workspaceMembershipService.createMembership(workspace, accountId(owner), Membership.WorkspaceRole.OWNER);
         return workspace;
     }

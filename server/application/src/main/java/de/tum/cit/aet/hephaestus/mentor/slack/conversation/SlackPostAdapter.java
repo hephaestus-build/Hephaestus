@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
@@ -418,6 +419,13 @@ class SlackPostAdapter implements ActionAdapter, RestoreFollowUp {
     private SlackConversationPosts.Reply reply(SlackTurn turn) {
         return SlackConversationPosts.reply(
                 turn.messages(), linkHosts.forWorkspace(turn.turn().getWorkspaceId()));
+    }
+
+    @Override
+    public void holdOwner(ActionRef action) {
+        messages.holdConversations(
+                Objects.requireNonNull(action.workspaceId()),
+                List.of(ConversationSlackReplies.entryOf(action.idempotencyKey())));
     }
 
     /**

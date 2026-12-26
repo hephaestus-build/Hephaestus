@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCopyCountsDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.ReviewFeedbackDTO;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackLocation;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
@@ -27,6 +28,7 @@ import org.springframework.data.support.PageableExecutionUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @Service
 @ConditionalOnServerRole
@@ -40,14 +42,38 @@ public class FeedbackListReadQuery {
     private final ProductReferenceQuery references;
     private final FeedbackCopyRepository copies;
     private final FeedbackVisibilityService visibility;
+    private final PracticeVersions practices;
     private final ObjectMapper mapper;
 
     public long count(long workspaceId, FeedbackQueryFilter filter, TeamContent content) {
         return queries.countMatching(
+                workspaceId, parameter(workspaceId, filter), content.teamsParameter(), content.endedReviewsParameter());
+    }
+
+    /** @param byLocation whether to count by location, or else by the reason that staff read */
+    public List<FeedbackQueryRepository.CountRow> counts(
+            long workspaceId, FeedbackQueryFilter filter, boolean byLocation, TeamContent content) {
+        return queries.counts(
                 workspaceId,
-                mapper.writeValueAsString(filter),
+                parameter(workspaceId, filter),
+                byLocation,
                 content.teamsParameter(),
                 content.endedReviewsParameter());
+    }
+
+    /**
+     * The filter as the queries read it. Practices finds the practices and groups that it names, and the queries
+     * compare only the IDs in {@code practiceIds}. An empty list matches no feedback.
+     */
+    private String parameter(long workspaceId, FeedbackQueryFilter filter) {
+        ObjectNode parameter = mapper.valueToTree(filter);
+        if (filter.practiceSlug() != null || filter.groupSlug() != null) {
+            var ids = parameter.putArray("practiceIds");
+            practices
+                    .matching(workspaceId, filter.practiceSlug(), filter.groupSlug())
+                    .forEach(ids::add);
+        }
+        return mapper.writeValueAsString(parameter);
     }
 
     /**
@@ -58,7 +84,7 @@ public class FeedbackListReadQuery {
     public Page<ReviewFeedbackDTO> list(
             long workspaceId, FeedbackQueryFilter filter, Pageable pageable, TeamContent content) {
         var request = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
-        var filterJson = mapper.writeValueAsString(filter);
+        var filterJson = parameter(workspaceId, filter);
         var teams = content.teamsParameter();
         var ended = content.endedReviewsParameter();
         var page = PageableExecutionUtils.getPage(

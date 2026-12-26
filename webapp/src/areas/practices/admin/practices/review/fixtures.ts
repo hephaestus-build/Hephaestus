@@ -1,6 +1,7 @@
 import type {
 	AccountRef,
 	PracticeReviewSettings,
+	PracticeSettings,
 	ReviewBatch,
 	ReviewSchedule,
 } from "@/api/types.gen";
@@ -13,9 +14,6 @@ export function reviewSettings(
 		generatedPaths: {},
 		cooldownMinutes: 30,
 		cooldownMinutesOverride: null,
-		defaultFeedbackMode: "AUTOMATIC",
-		defaultFeedbackModeOverride: null,
-		workCopyEnabled: false,
 		deliverToMerged: true,
 		deliverToMergedOverride: null,
 		deliveryStatus: "ACTIVE",
@@ -33,6 +31,16 @@ export function reviewSettings(
 			recentReviewVolume: 42,
 			estimateWindowDays: 30,
 		},
+		...overrides,
+	};
+}
+
+export function practiceSettings(overrides: Partial<PracticeSettings> = {}): PracticeSettings {
+	return {
+		etag: '"0"',
+		defaultFeedbackMode: "AUTOMATIC",
+		defaultFeedbackModeOverride: null,
+		workCopyEnabled: false,
 		...overrides,
 	};
 }

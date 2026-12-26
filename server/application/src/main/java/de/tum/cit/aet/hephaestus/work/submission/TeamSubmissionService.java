@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.api.TeamItemAttribution;
+import de.tum.cit.aet.hephaestus.work.evidence.CapturedExtent;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException;
@@ -202,14 +203,16 @@ class TeamSubmissionService implements TeamSubmissions {
                     store.lockNewest(workspaceId, itemId).map(id -> store.findVersion(workspaceId, id, SNAPSHOT_KEY));
             if (newest.isPresent()) {
                 var head = newest.get();
-                // The same document as the newest version is that version, whatever source key it carries: the
-                // answer names the version's own key. An older one again is a new revision.
-                if (head.available() && digest.equals(head.contentSha256())) return existing(head);
+                // The same document and extent as the newest version is that version, whatever source key it carries:
+                // the answer names the version's own key. An older one again is a new revision.
+                if (head.available() && digest.equals(head.contentSha256()) && extentMatches(head, draft))
+                    return existing(head);
                 sequence = head.sequence() + 1;
             }
         }
 
         var versionId = UUID.randomUUID();
+        @Nullable CapturedExtent extent = draft.extent();
         var times = store.insertVersion(new TeamSubmissionRepository.NewVersion(
                         versionId,
                         workspaceId,
@@ -219,7 +222,8 @@ class TeamSubmissionService implements TeamSubmissions {
                         requestKey,
                         RETENTION_DAYS,
                         keepUntil,
-                        reading.title()))
+                        reading.title(),
+                        extent == null ? null : extent.name()))
                 // The workspace's or the team project's end has passed by more than the keep period: no new work.
                 .orElseThrow(() -> new TeamSubmissionRefusedException(RETENTION_ENDED));
         var snapshotId = UUID.randomUUID();
@@ -307,9 +311,16 @@ class TeamSubmissionService implements TeamSubmissions {
                 && (draft.itemId() == null || draft.itemId() == version.itemId())
                 && version.kind().equals(draft.kind().value())
                 && digest.equals(version.contentSha256())
+                && extentMatches(version, draft)
                 && Objects.equals(version.title(), reading.title())
                 && Objects.equals(version.liveLink(), liveLink == null ? null : liveLink.toString())
                 && Objects.equals(stored, note);
+    }
+
+    /** Whether the version holds what the draft says. A draft without an extent matches only a version without one. */
+    private static boolean extentMatches(StoredVersion version, Draft draft) {
+        @Nullable CapturedExtent extent = draft.extent();
+        return Objects.equals(extent == null ? null : extent.name(), version.extent());
     }
 
     private static Submitted existing(StoredVersion version) {

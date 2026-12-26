@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.audit.AuditAccounts;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.internal.AuditAccounts;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AccountAuditExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;

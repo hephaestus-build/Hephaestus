@@ -63,6 +63,14 @@ groups:
         annotations:
           summary: At least two workspaces share one {{ $labels.kind }} token, so Hephaestus does not renew it
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusConnectionProviderRefused
+        expr: max by (namespace, kind) (integration_connection_problems{job="hephaestus",problem="provider_refused"}) > 0
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: The Hephaestus app of at least one workspace gets no token from {{ $labels.kind }}
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusProviderChangesStopped
         expr: max(instance_provider_changes_stopped{job="hephaestus"}) > 0
         for: 1h
@@ -184,15 +192,16 @@ groups:
         annotations:
           summary: A monitored repository has waited more than 26 hours for proof, or renewed proof, of who can see it
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      # The daily erasure keeps a closed workspace while GitHub does not confirm that the app is gone; two days is two runs.
+      # The daily erasure keeps a closed workspace while GitHub does not confirm that the app is gone.
+      # If a review is still open, the first run cancels it and a later run erases. Three days leave room for both.
       # The gauge also counts a workspace that its owner deleted, from the time of the deletion.
       - alert: HephaestusClosedWorkspaceErasureOverdue
-        expr: max(workspace_erasure_overdue_seconds{job="hephaestus"}) > 172800
+        expr: max(workspace_erasure_overdue_seconds{job="hephaestus"}) > 259200
         for: 15m
         labels:
           severity: warning
         annotations:
-          summary: A closed or deleted workspace has waited more than two days for its erasure
+          summary: A closed or deleted workspace has waited more than three days for its erasure
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # An hour leaves time to reopen a workspace after a short uninstall.
       - alert: HephaestusClosedWorkspaceOwnersUnreachable
@@ -892,6 +901,13 @@ groups:
           severity: warning
         annotations:
           summary: The run reaper keeps failing to take back an expired run, so its work waits
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusAgentRunEndDelayed
+        expr: min(agent_run_reaper_first_failure_timestamp_seconds{job="hephaestus"} > 0) <= time() - 3600
+        labels:
+          severity: warning
+        annotations:
+          summary: 'A run still waits after an hour. Find agent.run.reaper.failed for Unix time {{ printf "%.0f" $value }}'
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusAgentSandboxReaperFailing
         expr: sum(increase(agent_sandbox_reaper_failure_total{job="hephaestus"}[10m])) >= 10

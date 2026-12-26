@@ -14,7 +14,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionTokenReplacement.TokenSnapshot;
@@ -80,7 +80,7 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
     private WorkspaceAdmins admins;
 
     @Mock
-    private ConfigAuditPort configAudit;
+    private AuditLog configAudit;
 
     @Mock
     private PlatformTransactionManager transactionManager;

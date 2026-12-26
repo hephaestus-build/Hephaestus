@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.testconfig;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -21,10 +21,10 @@ public class AuditedEchoController {
     /** The state a test row records. */
     public record EchoSnapshot(String name) implements ConfigAuditSnapshot {}
 
-    private final ConfigAuditPort audit;
+    private final AuditLog audit;
     private final TransactionTemplate transactions;
 
-    public AuditedEchoController(ConfigAuditPort audit, TransactionTemplate transactions) {
+    public AuditedEchoController(AuditLog audit, TransactionTemplate transactions) {
         this.audit = audit;
         this.transactions = transactions;
     }

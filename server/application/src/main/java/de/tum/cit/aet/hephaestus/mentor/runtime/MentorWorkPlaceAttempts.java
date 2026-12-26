@@ -101,11 +101,8 @@ public class MentorWorkPlaceAttempts {
                 refused = authority.refusal(place, review).orElse(null);
             }
             if (refused != null) {
-                // While the review runs, its end would find no decision and leave a comment without its answer.
-                if (running(event)) continue;
                 if (rows.record(event.getId(), workspace, item, refused.name()) == 1)
                     endings.eventRefused(place, workspace, event.getReviewId(), refused);
-                onWork.decided(workspace, event.getReviewId());
                 taken++;
                 continue;
             }
@@ -118,12 +115,6 @@ public class MentorWorkPlaceAttempts {
             taken++;
         }
         return taken;
-    }
-
-    private boolean running(MentorReviewRepository.Pending event) {
-        return onWork.status(event.getWorkspaceId(), event.getReviewId())
-                .filter(status -> !status.isTerminal())
-                .isPresent();
     }
 
     /**

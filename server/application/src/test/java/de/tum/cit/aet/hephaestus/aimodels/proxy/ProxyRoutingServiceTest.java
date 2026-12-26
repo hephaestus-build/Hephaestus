@@ -213,11 +213,15 @@ class ProxyRoutingServiceTest extends BaseUnitTest {
         var jwt = turnJwt(3);
         leasedTurn(jwt, true);
         var run = new AgentRunFacts(
+                jwt.runId(),
                 AgentRunKind.TURN,
                 AgentRunBand.BACKGROUND,
                 "conversation:1",
                 AgentRunState.LEASED,
                 jwt.epoch(),
+                0,
+                Instant.EPOCH,
+                null,
                 null,
                 Instant.EPOCH,
                 Instant.EPOCH);

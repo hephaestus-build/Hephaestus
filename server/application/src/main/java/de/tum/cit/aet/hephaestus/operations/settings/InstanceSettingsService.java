@@ -2,9 +2,8 @@ package de.tum.cit.aet.hephaestus.operations.settings;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
-import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.errors.PreconditionFailedException;
 import de.tum.cit.aet.hephaestus.platform.errors.PreconditionRequiredException;
@@ -13,21 +12,16 @@ import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.workspaces.instance.OperatorStatementDTO;
 import de.tum.cit.aet.hephaestus.workspaces.instance.OperatorStatementQuery;
 import java.time.Instant;
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.ObjectMapper;
 
 /**
  * Not gated on the runtime role: the server serves the admin API and consults {@link SilentModeQuery} on every
- * outbound delivery. {@link AuthEventLogger} is {@code @ConditionalOnServerRole}, so a context without the server role
- * has none, and it is injected as an {@link java.util.Optional}.
+ * outbound delivery.
  */
 @Service
 @WorkspaceAgnostic("Singleton instance-wide settings row — no tenant dimension exists")
@@ -36,16 +30,11 @@ public class InstanceSettingsService implements SilentModeQuery, OperatorStateme
     private static final Logger log = LoggerFactory.getLogger(InstanceSettingsService.class);
 
     private final InstanceSettingsRepository repository;
-    private final Optional<AuthEventLogger> authEventLogger;
-    private final ObjectMapper objectMapper;
+    private final AuditLog audit;
 
-    InstanceSettingsService(
-            InstanceSettingsRepository repository,
-            Optional<AuthEventLogger> authEventLogger,
-            ObjectMapper objectMapper) {
+    InstanceSettingsService(InstanceSettingsRepository repository, AuditLog audit) {
         this.repository = repository;
-        this.authEventLogger = authEventLogger;
-        this.objectMapper = objectMapper;
+        this.audit = audit;
     }
 
     @Transactional(readOnly = true)
@@ -110,16 +99,7 @@ public class InstanceSettingsService implements SilentModeQuery, OperatorStateme
                 engaged ? "ENGAGED — all outbound delivery suppressed" : "RELEASED — outbound delivery resumed",
                 actor,
                 effectiveReason);
-        Map<String, Object> details = new LinkedHashMap<>();
-        details.put("engaged", engaged);
-        if (effectiveReason != null) {
-            details.put("reason", effectiveReason);
-        }
-        authEventLogger.ifPresent(
-                logger -> logger.event(AuthEvent.EventType.SILENT_MODE_CHANGED, AuthEvent.Result.SUCCESS)
-                        .actingAccount(SecurityUtils.getCurrentAccountId().orElse(null))
-                        .details(objectMapper.writeValueAsString(details))
-                        .record());
+        audit.adminAction(new AdminAction.SilentModeChanged(engaged, effectiveReason));
         return saved;
     }
 

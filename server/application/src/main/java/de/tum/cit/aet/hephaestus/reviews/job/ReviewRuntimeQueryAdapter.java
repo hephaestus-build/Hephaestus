@@ -1,11 +1,16 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFacts;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewCallUsage;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeRepository.CompositionClaim;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeRepository.JobRow;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeRepository.RunOfJob;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueJob;
@@ -39,7 +44,6 @@ import java.util.stream.LongStream;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -49,22 +53,64 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
     /** PostgreSQL's order of UUIDs, which is the order of their text. {@link UUID#compareTo} compares signed halves. */
-    private static final Comparator<ReviewUsageAttempt> BY_JOB_AND_ATTEMPT = Comparator.comparing(
-                    (ReviewUsageAttempt attempt) -> attempt.jobId().toString())
-            .thenComparingInt(ReviewUsageAttempt::attempt);
+    private static final Comparator<UUID> UUID_ORDER = Comparator.comparing(UUID::toString);
+
+    private static final Comparator<ReviewUsageAttempt> BY_JOB_AND_ATTEMPT =
+            Comparator.comparing(ReviewUsageAttempt::jobId, UUID_ORDER).thenComparingInt(ReviewUsageAttempt::attempt);
 
     /** Zero at the scale of the ledger's costs. */
     private static final BigDecimal NO_COST = new BigDecimal("0.000000");
 
     private final ReviewJobRepository jobs;
     private final ReviewRuntimeRepository runtime;
+    private final AgentRuns runs;
     private final RunModelUsage modelUsage;
     private final ReviewTimingFactsQuery timingFacts;
 
     @Override
     public Optional<ReviewRuntimeSnapshot> runtime(long workspaceId, UUID reviewId) {
-        var rows = runtime.snapshots(workspaceId, reviewId);
-        return rows.isEmpty() ? Optional.empty() : Optional.of(new ReviewRuntimeSnapshot(rows));
+        var rows = withRuns(workspaceId, runtime.jobRows(workspaceId, reviewId), JobRow::runId, JobRow::id);
+        return rows.isEmpty()
+                ? Optional.empty()
+                : Optional.of(new ReviewRuntimeSnapshot(
+                        rows.stream().map(row -> snapshot(row.job(), row.run())).toList()));
+    }
+
+    private static ReviewJobSnapshot snapshot(JobRow job, AgentRunFacts run) {
+        return new ReviewJobSnapshot(
+                job.id(),
+                job.status(),
+                run.reviewAttempt(),
+                job.processingStatus(),
+                run.availableAt(),
+                job.startedAt(),
+                job.completedAt(),
+                job.exitCode(),
+                job.errorMessage(),
+                job.traceId());
+    }
+
+    /** A job with what its run says. */
+    private record JobWithRun<T>(T job, AgentRunFacts run) {}
+
+    /**
+     * The jobs with what their runs say, in the order in which a claim was offered them, then by job. A job that
+     * retention deleted since the read has no run any more, so it is left out.
+     */
+    private <T> List<JobWithRun<T>> withRuns(
+            long workspaceId, List<T> jobs, Function<T, UUID> runId, Function<T, UUID> id) {
+        var facts = runs.facts(workspaceId, jobs.stream().map(runId).toList());
+        return withRuns(jobs, facts, runId, id);
+    }
+
+    private static <T> List<JobWithRun<T>> withRuns(
+            List<T> jobs, Map<UUID, AgentRunFacts> facts, Function<T, UUID> runId, Function<T, UUID> id) {
+        return jobs.stream()
+                .flatMap(job -> Optional.ofNullable(facts.get(runId.apply(job))).stream()
+                        .map(run -> new JobWithRun<>(job, run)))
+                .sorted(Comparator.comparing((JobWithRun<T> row) -> row.run().availableAt())
+                        .thenComparing(row -> id.apply(row.job()), UUID_ORDER))
+                .toList();
     }
 
     @Override
@@ -107,7 +153,7 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
      * missing or listed twice. When a newer claim starts in between, the older one can stay as an attempt without calls.
      */
     private Map<UUID, List<ReviewUsageAttempt>> attempts(long workspaceId, Set<UUID> reviewIds) {
-        var claims = runtime.compositionClaims(workspaceId, reviewIds.toArray(UUID[]::new));
+        var claims = compositionClaims(workspaceId, reviewIds);
         var called = modelUsage.reviewUsage(workspaceId, reviewIds);
         var calledClaims = called.stream()
                 .map(usage -> new CompositionClaim(usage.reviewId(), usage.sourceId(), usage.sourceAttempt()))
@@ -124,6 +170,24 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
         attempts.values().forEach(list -> list.sort(BY_JOB_AND_ATTEMPT));
         return attempts;
     }
+
+    /**
+     * The last claim of each review's current composition run, whether or not it called a model. Its attempt is numbered
+     * as the ledger numbers a job's attempts.
+     */
+    private List<CompositionClaim> compositionClaims(long workspaceId, Set<UUID> reviewIds) {
+        var jobRuns = runtime.currentRuns(workspaceId, reviewIds.toArray(UUID[]::new));
+        var facts =
+                runs.facts(workspaceId, jobRuns.stream().map(RunOfJob::runId).toList());
+        return jobRuns.stream()
+                .flatMap(job -> Optional.ofNullable(facts.get(job.runId())).stream()
+                        .filter(run -> run.kind() == AgentRunKind.REVIEW_COMPOSE && run.startedAt() != null)
+                        .map(run -> new CompositionClaim(
+                                job.reviewId(), job.jobId(), ReviewRunKind.attempt(run.leaseEpoch()))))
+                .toList();
+    }
+
+    private record CompositionClaim(UUID reviewId, UUID jobId, int attempt) {}
 
     private static ReviewUsageAttempt attempt(ReviewCallUsage usage) {
         return new ReviewUsageAttempt(
@@ -165,32 +229,48 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
     @Override
     public ReviewQueueSnapshot queue(long workspaceId, Instant asOf, int headLimit, Set<UUID> readableReviewIds) {
         if (headLimit < 0 || headLimit > 100) throw new IllegalArgumentException("Invalid queue head limit");
-        var totals = runtime.queueCounts(workspaceId, asOf);
-        var queued = headLimit == 0 || readableReviewIds.isEmpty()
-                ? List.<ReviewJob>of()
-                : jobs.findByWorkspaceIdAndStatusInAndReviewIdInOrderByAvailableAtAscIdAsc(
-                        workspaceId,
-                        Set.of(ReviewJobStatus.QUEUED, ReviewJobStatus.RUNNING),
-                        readableReviewIds,
-                        Limit.of(headLimit));
-        var head = queued.stream()
-                .map(job -> new ReviewQueueJob(
-                        job.getId(),
-                        job.getReviewId(),
-                        job.getInput().itemId(),
-                        job.getStatus(),
-                        AgentRunHold.BUDGET.name().equals(job.getHoldReason()),
-                        job.getAvailableAt()))
-                .toList();
+        var held = runs.queuedHeld(workspaceId, AgentRunHold.BUDGET);
+        var totals = runtime.queueCounts(workspaceId, asOf, held);
+        var readable = readableReviewIds.toArray(UUID[]::new);
         return new ReviewQueueSnapshot(
                 asOf,
                 totals.running(),
                 totals.waiting(),
-                readableReviewIds.isEmpty() ? null : runtime.oldestWait(workspaceId, readableReviewIds),
+                readable.length == 0 ? null : oldestWait(workspaceId, readable, held),
                 totals.held(),
-                head,
+                headLimit == 0 || readable.length == 0 ? List.of() : head(workspaceId, readable, headLimit),
                 totals.hour(),
                 totals.day());
+    }
+
+    /** When the longest waiting job of {@code reviewIds} became available. */
+    private @Nullable Instant oldestWait(long workspaceId, UUID[] reviewIds, UUID[] held) {
+        return runs.earliestAvailable(workspaceId, runtime.waitingRuns(workspaceId, reviewIds, held), 1).stream()
+                .findFirst()
+                .map(AgentRunFacts::availableAt)
+                .orElse(null);
+    }
+
+    private List<ReviewQueueJob> head(long workspaceId, UUID[] reviewIds, int limit) {
+        var first = runs.earliestAvailable(workspaceId, runtime.openRuns(workspaceId, reviewIds), limit).stream()
+                .collect(Collectors.toMap(AgentRunFacts::runId, Function.identity()));
+        if (first.isEmpty()) return List.of();
+        return withRuns(
+                        runtime.jobsOfRuns(workspaceId, first.keySet()),
+                        first,
+                        ReviewRuntimeRepository.QueuedJob::runId,
+                        ReviewRuntimeRepository.QueuedJob::id)
+                .stream()
+                .limit(limit)
+                .map(row -> new ReviewQueueJob(
+                        row.job().id(),
+                        row.job().reviewId(),
+                        row.job().input().itemId(),
+                        row.job().status(),
+                        row.job().status() == ReviewJobStatus.QUEUED
+                                && row.run().hold() == AgentRunHold.BUDGET,
+                        row.run().availableAt()))
+                .toList();
     }
 
     @Override
@@ -199,19 +279,25 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
         var product = timingFacts;
         var timelines = product.window(workspaceId, from, to);
         var reviewIds = timelines.stream().map(fact -> fact.reviewId()).toList();
-        var rows = runtime.timingJobs(workspaceId, reviewIds);
+        var rows = withRuns(
+                workspaceId,
+                runtime.timingJobs(workspaceId, reviewIds),
+                ReviewRuntimeRepository.TimingJob::runId,
+                ReviewRuntimeRepository.TimingJob::id);
         var byReview = timelines.stream().collect(Collectors.toMap(fact -> fact.reviewId(), Function.identity()));
         var samples = new Samples();
         var total = new Parts();
         var finished = new Parts();
         long longWait = 0;
         boolean publicBreakdownKnown = true, finishedBreakdownKnown = true;
-        for (var row : rows) {
+        for (var jobWithRun : rows) {
+            var row = jobWithRun.job();
+            var run = jobWithRun.run();
             if (row.status() == ReviewJobStatus.QUEUED
-                    && !AgentRunHold.BUDGET.name().equals(row.holdReason())
-                    && row.availableAt().isBefore(longWaitThreshold)) longWait++;
+                    && run.hold() != AgentRunHold.BUDGET
+                    && run.availableAt().isBefore(longWaitThreshold)) longWait++;
             var fact = Objects.requireNonNull(byReview.get(row.reviewId()));
-            if (row.attempt() > 0) {
+            if (run.reviewAttempt() > 0) {
                 // Requeue replaces these timestamps; the earlier intervals are not retained.
                 if (fact.firstAutomaticPostedAt() != null && fact.publicCompletedAt() != null)
                     publicBreakdownKnown = false;
@@ -221,7 +307,7 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
             var start = row.startedAt();
             if (start == null) continue;
             var review = row.reviewId();
-            samples.add("QUEUE", review, seconds(row.availableAt(), start));
+            samples.add("QUEUE", review, seconds(run.availableAt(), start));
             var publicAt = fact.publicCompletedAt();
             var end = row.completedAt();
             var execution = row.executionStartedAt();
@@ -235,8 +321,8 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
             }
             if (fact.firstAutomaticPostedAt() != null
                     && publicAt != null
-                    && row.availableAt().isBefore(publicAt)) {
-                total.add(Part.QUEUE, review, interval(row.availableAt(), start, publicAt));
+                    && run.availableAt().isBefore(publicAt)) {
+                total.add(Part.QUEUE, review, interval(run.availableAt(), start, publicAt));
                 if (execution == null) total.add(Part.RUN_UNSPLIT, review, interval(start, end, publicAt));
                 else {
                     total.add(Part.PREPARATION, review, interval(start, execution, publicAt));
@@ -244,7 +330,7 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
                 }
             }
             if (fact.finished() && end != null) {
-                finished.add(Part.QUEUE, review, seconds(row.availableAt(), start));
+                finished.add(Part.QUEUE, review, seconds(run.availableAt(), start));
                 if (execution == null) finished.add(Part.RUN_UNSPLIT, review, seconds(start, end));
                 else {
                     finished.add(Part.PREPARATION, review, seconds(start, execution));

@@ -219,10 +219,7 @@ public class ReviewAttemptOutputs {
     /** Keeps a measuring attempt's report on its job and records its script runs. */
     private boolean keepMeasurement(UUID jobId, AgentRunFence fence, Measured measured) {
         ReviewJob locked = jobRepository.lockById(jobId).orElse(null);
-        if (locked == null
-                || locked.getStatus() != ReviewJobStatus.RUNNING
-                || locked.getAttempt() != ReviewRunKind.attempt(fence.epoch())
-                || !fence.runId().equals(locked.getRunId())) return false;
+        if (locked == null || !locked.isHeldBy(fence)) return false;
         JsonNode output = objectMapper.valueToTree(measured.agentResult().output());
         boolean storable = textRepresentableInJsonb(output);
         JsonNode report = storable ? output : objectMapper.createObjectNode().put("resultNotStored", UNSTORABLE_TEXT);

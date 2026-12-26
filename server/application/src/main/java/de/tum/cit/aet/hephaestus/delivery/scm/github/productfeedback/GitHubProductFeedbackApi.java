@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.github.AppInstallations;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues.Held;
@@ -99,7 +99,7 @@ final class GitHubProductFeedbackApi {
         Optional<ResponseEntity<JsonNode>> response;
         try {
             response = find(calls.ofInstallation(installationId), uri, variables);
-        } catch (InstallationNotFoundException | InstallationSuspendedException failure) {
+        } catch (InstallationNotFoundException | InstallationRefusedException failure) {
             return Optional.empty();
         } catch (RuntimeException failure) {
             throw providerFailure(failure, WITHOUT_ANSWER);

@@ -7,9 +7,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.GroupFacts;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.InstallationFacts;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.ToolFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection.ReportedProblem;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SourceConnectionRow;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection.Health;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
@@ -21,6 +23,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -39,11 +42,13 @@ class SourceConnectionReaderTest extends BaseUnitTest {
     private static final GitHubPatConfig PAT = new GitHubPatConfig(null);
     private static final GitHubAppConfig APP = new GitHubAppConfig(101L, null);
     private static final GitLabConfig GROUP = new GitLabConfig(GITLAB, 41L, null);
+    private static final Instant SINCE = Instant.parse("2026-03-01T00:00:00Z");
 
     private final ConnectionRepository connections = mock(ConnectionRepository.class);
     private final CredentialReader credentials = mock(CredentialReader.class);
     private final WorkspaceSummaryQuery workspaces = WorkspaceSummaryFixtures.active(42L);
-    private final SourceConnectionReader sources = new SourceConnectionReader(connections, credentials, workspaces);
+    private final SourceConnectionReader sources =
+            new SourceConnectionReader(connections, credentials, workspaces, mock(ConnectionWebhooks.class));
 
     @Test
     void shouldChooseNoConnectionWhenTwoCodeHostsAreActive() {
@@ -129,7 +134,7 @@ class SourceConnectionReaderTest extends BaseUnitTest {
 
     @ParameterizedTest
     @MethodSource("facts")
-    void shouldReturnTheFactsOfOneRow(IntegrationKind kind, ConnectionConfig config, SourceConnection expected) {
+    void shouldReturnTheFactsOfOneRow(IntegrationKind kind, ConnectionConfig config, ActiveConnection expected) {
         active(row(kind, config, null));
 
         assertThat(sources.findActive(42L)).contains(expected);
@@ -141,35 +146,30 @@ class SourceConnectionReaderTest extends BaseUnitTest {
                 Arguments.of(
                         IntegrationKind.GITHUB,
                         APP,
-                        source(
-                                IntegrationKind.GITHUB,
-                                AuthMode.INSTALLATION_APP,
-                                gitHub,
-                                101L,
-                                null,
-                                new Health(false, false))),
+                        source(IntegrationKind.GITHUB, AuthMode.INSTALLATION_APP, gitHub, new InstallationFacts(101L))),
                 Arguments.of(
                         IntegrationKind.GITHUB,
                         PAT,
-                        source(
-                                IntegrationKind.GITHUB,
-                                AuthMode.ACCESS_TOKEN,
-                                gitHub,
-                                null,
-                                null,
-                                new Health(false, false))),
+                        source(IntegrationKind.GITHUB, AuthMode.ACCESS_TOKEN, gitHub, null)),
                 Arguments.of(IntegrationKind.GITLAB, GROUP, gitLab()));
     }
 
     @ParameterizedTest
-    @EnumSource(ConnectionProblemType.class)
-    void shouldTellARefusedCredentialAndASuspendedInstallationFromEveryOtherProblem(ConnectionProblemType problem) {
+    @EnumSource(value = ConnectionProblemType.class, mode = EnumSource.Mode.EXCLUDE, names = "CREDENTIAL_UNREADABLE")
+    void shouldNameTheProblemThatTheConnectionReports(ConnectionProblemType problem) {
         active(row(IntegrationKind.GITHUB, APP, problem));
 
-        var health = sources.findActive(42L).orElseThrow().health();
+        assertThat(sources.findActive(42L).orElseThrow().problems()).containsExactly(problem);
+    }
 
-        assertThat(health.credentialRefused()).isEqualTo(problem == ConnectionProblemType.CREDENTIAL_REFUSED);
-        assertThat(health.providerSuspended()).isEqualTo(problem == ConnectionProblemType.PROVIDER_SUSPENDED);
+    @Test
+    void shouldNameAnUnreadableCredentialOnlyWhenRequestsNeedIt() {
+        active(unreadable(IntegrationKind.GITLAB, GROUP));
+        assertThat(sources.findActive(42L).orElseThrow().problems())
+                .containsExactly(ConnectionProblemType.CREDENTIAL_UNREADABLE);
+
+        active(unreadable(IntegrationKind.GITHUB, APP));
+        assertThat(sources.findActive(42L).orElseThrow().problems()).isEmpty();
     }
 
     private void active(SourceConnectionRow... rows) {
@@ -180,30 +180,36 @@ class SourceConnectionReaderTest extends BaseUnitTest {
             IntegrationKind kind, ConnectionConfig config, @Nullable ConnectionProblemType problem) {
         Map<ConnectionProblemType, ReportedProblem> reported =
                 problem == null ? Map.of() : Map.of(problem, new ReportedProblem(null, 1, Set.of(), true));
-        return new SourceConnectionRow(7L, kind, ConnectionState.ACTIVE, 2L, 3L, 5L, config, "instance", reported);
+        return row(kind, config, null, reported);
     }
 
-    private static SourceConnection gitLab() {
-        return source(IntegrationKind.GITLAB, AuthMode.ACCESS_TOKEN, GITLAB, null, 41L, new Health(false, false));
+    private static SourceConnectionRow unreadable(IntegrationKind kind, ConnectionConfig config) {
+        return row(kind, config, SINCE, Map.of());
     }
 
-    private static SourceConnection source(
+    private static SourceConnectionRow row(
             IntegrationKind kind,
-            AuthMode authMode,
-            String serverUrl,
-            @Nullable Long installationId,
-            @Nullable Long groupId,
-            Health health) {
-        return new SourceConnection(
+            ConnectionConfig config,
+            @Nullable Instant unreadableSince,
+            Map<ConnectionProblemType, ReportedProblem> reported) {
+        return new SourceConnectionRow(
+                7L, kind, ConnectionState.ACTIVE, 2L, 3L, 5L, config, "instance", SINCE, unreadableSince, reported);
+    }
+
+    private static ActiveConnection gitLab() {
+        return source(IntegrationKind.GITLAB, AuthMode.ACCESS_TOKEN, GITLAB, new GroupFacts(41L));
+    }
+
+    private static ActiveConnection source(
+            IntegrationKind kind, AuthMode authMode, String serverUrl, @Nullable ToolFacts facts) {
+        return new ActiveConnection(
                 new ConnectionFencingToken(7L, kind, 2L, 3L),
-                ConnectionState.ACTIVE,
                 5L,
                 authMode,
                 serverUrl,
-                serverUrl,
-                installationId,
-                groupId,
                 "instance",
-                health);
+                SINCE,
+                Set.of(),
+                facts);
     }
 }

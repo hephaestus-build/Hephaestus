@@ -314,6 +314,11 @@ for (const [extent, words, other] of [
 		"One whole page was sent. If the file has other pages, they were not sent.",
 		"a part of the board",
 	],
+	[
+		"NOT_KNOWN",
+		"It is not known whether the whole page was sent. Call something missing only in the part that was sent, never on the page or the board.",
+		"One whole page",
+	],
 ] as const) {
 	void test(`the brief says beside the board, and beside a board too large to show, that its extent is ${extent}`, () => {
 		const kind = "design.work.elements";

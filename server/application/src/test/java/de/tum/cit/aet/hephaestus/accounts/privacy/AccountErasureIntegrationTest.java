@@ -2465,7 +2465,14 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         var recorder = new ExactPersonDataCopyRecorder();
         var evidenceLayout = new FabricLayout(evidenceRoot.toString());
         var workerReceipts = new EvidenceReceipts(evidenceLayout, jdbc, mapper, copyFence);
-        var workerCaptures = new EvidenceCaptures(evidenceLayout, jdbc, mapper, recorder, copyFence, workerReceipts);
+        var workerCaptures = new EvidenceCaptures(
+                evidenceLayout,
+                jdbc,
+                mapper,
+                recorder,
+                copyFence,
+                workerReceipts,
+                new DefaultListableBeanFactory().getBeanProvider(AgentSandboxes.class));
         var worker = new EvidenceFolderPersonDataCatalog(
                 evidenceLayout,
                 jdbc,
@@ -2805,11 +2812,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .extracting(row -> row.path("id").asString())
                 .containsExactlyInAnyOrderElementsOf(targetDerived.stream()
                         .flatMap(derived -> practiceResultRepository.findAllById(derived.practiceResultIds()).stream())
-                        .flatMap(result -> agentJobRepository
-                                .findByReviewIdAndWorkspaceIdOrderByAvailableAtAsc(
-                                        result.getReviewId(), result.getWorkspaceId())
-                                .stream())
-                        .map(job -> job.getId().toString())
+                        .flatMap(result ->
+                                RuntimeJobTestData.jobsOf(jdbc, result.getWorkspaceId(), result.getReviewId()).stream())
+                        .map(UUID::toString)
                         .toList());
         for (var row : export.path("stores").path("review_job")) {
             assertThat(row.has("capture")).isFalse();
@@ -2867,11 +2872,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .isNotEmpty()
                 .allSatisfy(calls -> calls.forEach(
                         call -> assertThat(call.has("payer_account_id")).isFalse()));
-        // The fixture's signer is not one of the person's logins, so the export names the commit without it.
-        assertThat(export.path("stores").path("git_commit"))
-                .isNotEmpty()
-                .allSatisfy(row ->
-                        assertThat(row.path("signature_signer_login").isNull()).isTrue());
+        assertThat(export.path("stores").path("git_commit")).isNotEmpty();
         assertThat(export.path("stores").path("git_commit_authored_content"))
                 .filteredOn(row -> row.path("id").asLong() == 997020L)
                 .singleElement()

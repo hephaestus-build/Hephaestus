@@ -3,17 +3,34 @@ package de.tum.cit.aet.hephaestus.workspaces.adapter;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaceErasure;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceWorkEnding;
 import java.time.Instant;
 import java.util.List;
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Component
-@RequiredArgsConstructor
 public class ClosedWorkspaceErasureAdapter implements ClosedWorkspaceErasure {
     private final WorkspaceRepository workspaces;
     private final WorkspaceLifecycleService lifecycle;
+
+    /** Empty in a role that ends no work. */
+    private final List<WorkspaceWorkEnding> workEndings;
+
+    private final TransactionTemplate transactions;
+
+    public ClosedWorkspaceErasureAdapter(
+            WorkspaceRepository workspaces,
+            WorkspaceLifecycleService lifecycle,
+            List<WorkspaceWorkEnding> workEndings,
+            PlatformTransactionManager transactionManager) {
+        this.workspaces = workspaces;
+        this.lifecycle = lifecycle;
+        this.workEndings = workEndings;
+        this.transactions = new TransactionTemplate(transactionManager);
+    }
 
     @Override
     @Transactional(readOnly = true)
@@ -21,8 +38,16 @@ public class ClosedWorkspaceErasureAdapter implements ClosedWorkspaceErasure {
         return workspaces.findDueForErasure(now);
     }
 
+    /**
+     * Work that still waits in the workspace ends first, after its own commit. The purge guards can thus refuse this
+     * call and admit a later one.
+     */
     @Override
     public boolean eraseIfDue(long workspaceId, Instant now) {
+        transactions.executeWithoutResult(status -> workspaces
+                .findByIdForUpdate(workspaceId)
+                .filter(workspace -> workspace.dueForErasure(now))
+                .ifPresent(workspace -> workEndings.forEach(ending -> ending.endWork(workspaceId))));
         return lifecycle.eraseClosedWorkspace(workspaceId, now);
     }
 }

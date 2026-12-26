@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -8,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
@@ -22,6 +24,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -119,6 +122,34 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
                         .orElseThrow()
                         .getProblems())
                 .containsOnlyKeys(ConnectionProblemType.CREDENTIAL_REFUSED);
+    }
+
+    @Test
+    void shouldReportARefusedAppOnceAndEndItWithTheNextToken() {
+        long installation = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
+        Connection connection = connection(IntegrationKind.GITHUB, new GitHubAppConfig(installation, null));
+        recorder.observeInstallation(installation, true);
+        assertThat(ConnectionFixtures.problemsOf(current(connection)))
+                .as("a connection that is not active reports nothing")
+                .isEmpty();
+        move(connection, ConnectionState.ACTIVE);
+
+        recorder.observeInstallation(installation, false);
+        recorder.observeInstallation(installation, true);
+        recorder.observeInstallation(installation, true);
+        assertThat(ConnectionFixtures.problemsOf(current(connection)))
+                .containsExactly(ConnectionProblemType.PROVIDER_REFUSED);
+        recorder.observeInstallation(installation, false);
+
+        assertThat(ConnectionFixtures.problemsOf(current(connection))).isEmpty();
+        assertThat(events.of(
+                        ConnectionProblemChangedEvent.class,
+                        ConnectionProblemChangedEvent::connectionId,
+                        connection.getId()))
+                .extracting(ConnectionProblemChangedEvent::problem, ConnectionProblemChangedEvent::recovered)
+                .containsExactly(
+                        tuple(ConnectionProblemType.PROVIDER_REFUSED, false),
+                        tuple(ConnectionProblemType.PROVIDER_REFUSED, true));
     }
 
     /** The answer to a request can arrive after a person connected again or stored another token. */
