@@ -162,7 +162,7 @@ jobs:
     name: Extension
     if: inputs.should_skip != 'true' && inputs.extension_e2e_changed == 'true' && inputs.queue_tier == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     permissions:
       contents: read
       actions: read
@@ -194,6 +194,7 @@ jobs:
           name: ${{ env.SERVER_BUILD_ARTIFACT }}
           path: server
       - uses: ./.github/actions/postgres-image
+        id: postgres
         with:
           phase: wait
       # `test:extension:e2e` builds the `e2e` bundle, then runs every Playwright project: the
@@ -304,48 +305,15 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-  # One promise test stops the server and restores its database, so it has a server of its own:
-  # docs/contributor/e2e-testing.mdx § Promises.
-  restarts-e2e:
-    name: Restarts
-    if: inputs.should_skip != 'true' && inputs.extension_e2e_changed == 'true' && inputs.queue_tier == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # `server/compose.yaml` resolves the database by the `dev` tag, so that is the name it needs.
-      - uses: ./.github/actions/postgres-image
-        with:
-          phase: start
-          base-sha: ${{ inputs.postgres_base_sha }}
-          image-changed: ${{ inputs.postgres_image_changed }}
-          tag: ghcr.io/hephaestus-build/postgres:dev
-      - uses: ./.github/actions/setup-toolchain
-        with:
-          install: "frozen"
-      # This job runs the packaged JAR, never Gradle; it needs no wrapper validation or build cache.
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: "temurin"
-          java-version-file: .java-version
-          cache-jdk: false
-      - name: Download the packaged server
-        uses: ./.github/actions/download-artifact-retry
-        with:
-          name: ${{ env.SERVER_BUILD_ARTIFACT }}
-          path: server
-      - uses: ./.github/actions/postgres-image
-        with:
-          phase: wait
+      # It stops its server, restores its database, and expects that nobody else writes to it: leftover work of the
+      # tests above could fail it. So it starts a server and a database of its own, after the step above removed
+      # both with the volume: docs/contributor/e2e-testing.mdx § Promises.
       - name: Run the test that restarts the built server
+        # Also after a failed test above, but not after a failed setup, which already fails the job.
+        if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
         env:
           E2E_SERVER_URL: http://127.0.0.1:8080
-          E2E_SERVER_LOG: e2e-server.log
+          E2E_SERVER_LOG: restarts-server.log
           # The test starts its stand-in for GitLab and the model provider at this address.
           HEPHAESTUS_E2E_SCM_ORIGIN: http://127.0.0.1:8099
           # The configuration of the server. The test starts the server again with the same environment.
@@ -376,19 +344,19 @@ jobs:
           mapfile -t SERVER_JARS < <(find server/application/build/libs -maxdepth 1 -name 'hephaestus-application-*.jar')
           (( ${#SERVER_JARS[@]} == 1 ))
           # The extracted layout, as in the webapp job.
-          java -Djarmode=tools -jar "${SERVER_JARS[0]}" extract --destination "$RUNNER_TEMP/server"
-          export E2E_SERVER_JAR="$RUNNER_TEMP/server/${SERVER_JARS[0]##*/}"
+          java -Djarmode=tools -jar "${SERVER_JARS[0]}" extract --destination "$RUNNER_TEMP/restarts-server"
+          export E2E_SERVER_JAR="$RUNNER_TEMP/restarts-server/${SERVER_JARS[0]##*/}"
           java -jar "$E2E_SERVER_JAR" > "$E2E_SERVER_LOG" 2>&1 &
           export E2E_SERVER_PID=$!
           timeout 5m bash -c 'until curl --fail --silent http://localhost:8080/readyz >/dev/null; do kill -0 "$E2E_SERVER_PID" || exit 1; sleep 2; done'
           export PGHOST=127.0.0.1 PGUSER=root PGDATABASE=hephaestus PGPASSWORD="$POSTGRES_PASSWORD"
           timeout --kill-after=10s 5m node --test --test-global-setup=scripts/promises/setup.ts 'scripts/promises/restarts/*.test.ts'
-      - name: Upload diagnostics
+      - name: Upload the diagnostics of the restarts
         if: always()
         uses: ./.github/actions/upload-artifact-retry
         with:
           required: "false"
           name: restarts-e2e-results
-          path: e2e-server.log
+          path: restarts-server.log
           if-no-files-found: warn
           retention-days: 7
