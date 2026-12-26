@@ -111,6 +111,20 @@ class WorkspaceOnboardingLinksTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldOfferNoLinkToAnEndedConnection() {
+        when(connected.findLinkable(1L))
+                .thenReturn(List.of(new LinkableConnection(
+                        9L, IntegrationKind.SLACK, false, "https://slack.com", "T123", "Engineering", null)));
+        when(providers.enabledProviders())
+                .thenReturn(List.of(new LoginProviderQuery.Provider("slack", "Slack", "SLACK", "https://slack.com")));
+
+        assertThat(links.options(1L, 10L, List.of(9L))).singleElement().satisfies(link -> {
+            assertThat(link.required()).isTrue();
+            assertThat(link.available()).isFalse();
+        });
+    }
+
+    @Test
     void shouldRejectMalformedOriginsEvenWhenBothAreMalformed() {
         var connection = new LinkableConnection(9L, IntegrationKind.OUTLINE, true, "not-a-url", "team", null, null);
         when(connected.findLinkable(1L)).thenReturn(List.of(connection));
