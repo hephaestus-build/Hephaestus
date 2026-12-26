@@ -5,6 +5,7 @@
             "accounts::access",
             "accounts::audited",
             "accounts::auth-spi",
+            "accounts::people",
             "accounts::auth-types",
             "accounts::config-audit-spi",
             "accounts::current-account",

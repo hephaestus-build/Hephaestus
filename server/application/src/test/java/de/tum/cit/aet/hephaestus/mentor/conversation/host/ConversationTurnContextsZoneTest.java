@@ -8,7 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelStarts;
 import de.tum.cit.aet.hephaestus.mentor.context.WorkspaceContextBuilder;
 import de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge;
@@ -102,7 +102,7 @@ class ConversationTurnContextsZoneTest extends BaseUnitTest {
     void shouldNotAskARestrictedTurnsTimeZone() {
         when(turns.readsEverySurface(TURN.workspaceId(), TURN.turnId())).thenReturn(false);
 
-        assertThat(searchedTime()).isEqualTo(ContextTimes.local(WRITTEN, AccountDirectory.DEFAULT_TIME_ZONE));
+        assertThat(searchedTime()).isEqualTo(ContextTimes.local(WRITTEN, People.DEFAULT_TIME_ZONE));
         verify(situations, never()).zone(any());
     }
 

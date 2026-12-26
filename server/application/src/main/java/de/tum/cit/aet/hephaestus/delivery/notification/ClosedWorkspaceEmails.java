@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.delivery.notification;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountContactQuery;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailKind;
@@ -52,7 +52,7 @@ class ClosedWorkspaceEmails implements EmailNotice<ClosedWorkspaceEmails.Request
 
     private final ClosedWorkspaces closed;
     private final AccountContactQuery contacts;
-    private final AccountDirectory accounts;
+    private final People accounts;
     private final AccountMembershipQuery memberships;
     private final EmailRenderer renderer;
     private final Emails emails;

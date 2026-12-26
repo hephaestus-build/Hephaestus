@@ -12,6 +12,7 @@
             "accounts::audited",
             "accounts::auth-dto",
             "accounts::auth-spi",
+            "accounts::people",
             "accounts::auth-types",
             "accounts::authority-spi",
             "accounts::config-audit-spi",
