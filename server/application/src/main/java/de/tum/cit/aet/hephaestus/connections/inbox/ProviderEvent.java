@@ -16,14 +16,6 @@ import org.springframework.modulith.NamedInterface;
 @SuppressWarnings("ArrayRecordComponent") // The handler reads the payload once. No caller compares events.
 @NamedInterface(name = "inbox", propagate = false)
 public record ProviderEvent(String subject, Details details, byte[] payload, Instant receivedAt) {
-    public Optional<IntegrationKind> tool() {
-        return toolOf(subject);
-    }
-
-    public String kind() {
-        return subject.substring(subject.lastIndexOf('.') + 1);
-    }
-
     /**
      * The provider and event of a subject, for logs: {@code github.acme.private-repo.push} becomes {@code github.push}.
      * The middle tokens name an owner, repository, team or channel, so they stay out of collected logs.

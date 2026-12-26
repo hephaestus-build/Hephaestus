@@ -384,8 +384,7 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
 
         var event = claim().orElseThrow().event();
         assertThat(event.details()).isEqualTo(details);
-        assertThat(event.tool()).contains(IntegrationKind.GITLAB);
-        assertThat(event.kind()).isEqualTo("note");
+        assertThat(event.subject()).isEqualTo(delivery.subject());
         var receivedAt = jdbc.queryForObject(
                 "SELECT received_at FROM provider_event WHERE workspace_id = ? AND delivery_key = 'verified'",
                 (row, index) -> row.getTimestamp(1).toInstant(),

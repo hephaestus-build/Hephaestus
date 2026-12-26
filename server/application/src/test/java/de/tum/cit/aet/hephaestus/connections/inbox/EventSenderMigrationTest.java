@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture;
+import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -36,8 +38,24 @@ class EventSenderMigrationTest {
         PracticeMigrationFixture.upgradeBefore(owner, "prod", CHANGELOG);
         var jdbc = jdbc(owner);
         jdbc.execute(file("seed"));
+        jdbc.update("""
+                UPDATE provider_event SET state = 'LEASED', leased_until = available_at, lease_epoch = 9
+                WHERE id = 974802
+                """);
+        jdbc.update("""
+                UPDATE provider_event SET state = 'DONE', ended_at = received_at, payload = ''::bytea,
+                    headers = '{"traceparent":"parent","tracestate":"state","baggage":"bag"}'
+                WHERE id = 974805
+                """);
         PostgreSQLTestContainer.migrateDatabase(owner, "prod");
         jdbc.execute(file("expect"));
+        assertThat(jdbc.queryForList("""
+                SELECT id FROM provider_event WHERE workspace_id = 974801 AND (
+                    (id = 974802 AND state = 'LEASED' AND leased_until = available_at AND lease_epoch = 9)
+                    OR (id = 974805 AND state = 'DONE' AND ended_at = received_at AND octet_length(payload) = 0
+                        AND trace_context = '{"traceparent":"parent","tracestate":"state","baggage":"bag"}'))
+                ORDER BY id
+                """, Long.class)).containsExactly(974802L, 974805L);
 
         // Exercise the server's own statements on the upgraded rows. The migration database has no application context.
         var events = new NamedParameterJdbcTemplate(jdbc);
@@ -86,18 +104,27 @@ class EventSenderMigrationTest {
         PracticeMigrationFixture.upgradeBefore(owner, "prod", CHANGELOG);
         var jdbc = jdbc(owner);
         jdbc.execute(file("seed"));
-        jdbc.update("""
+        int inserted = jdbc.update("""
                 INSERT INTO provider_event (workspace_id, provider, subject, scope_key, delivery_key, headers,
                                             payload, state, attempt, failures, lease_epoch)
-                SELECT 974801, 'gitlab', 'gitlab.?connection.7.issue', '974801:gitlab.?connection.7', name,
-                       (CAST(? AS jsonb) - missing) || extra::jsonb, '{}'::bytea, 'QUEUED', 0, 0, 0
-                FROM (VALUES ('group', '', '{}'), ('project', '', '{"Hephaestus-Route-Project-Id":"99"}'),
-                     ('empty', '', '{"Hephaestus-Route-Project-Id":""}'),
-                     ('null', '', '{"Hephaestus-Route-Project-Id":null}'),
-                     ('text', '', '{"Hephaestus-Route-Project-Id":"abc"}'),
-                     ('overflow', '', '{"Hephaestus-Route-Project-Id":"9223372036854775808"}'),
-                     ('short', '', '{"Hephaestus-Route-Hook":"1-1-1-1-1"}'),
-                     ('partial', 'Hephaestus-Route-Lifecycle', '{}')) route(name, missing, extra)
+                SELECT 974801, 'gitlab', 'gitlab.?connection.' || cid || '.issue', '974801:gitlab.?connection.' || cid, name,
+                       (CAST(? AS jsonb) - missing) || extra::jsonb, convert_to(name, 'UTF8'), 'QUEUED', 0, 0, 0
+                FROM (VALUES ('group', '7', '', '{}'), ('project', '7', '', '{"Hephaestus-Route-Project-Id":"99"}'),
+                     ('empty', '7', '', '{"Hephaestus-Route-Project-Id":""}'),
+                     ('null', '7', '', '{"Hephaestus-Route-Project-Id":null}'),
+                     ('text', '7', '', '{"Hephaestus-Route-Project-Id":"abc"}'),
+                     ('overflow', '7', '', '{"Hephaestus-Route-Project-Id":"9223372036854775808"}'),
+                     ('short', '7', '', '{"Hephaestus-Route-Hook":"1-1-1-1-1"}'),
+                     ('partial', '7', 'Hephaestus-Route-Lifecycle', '{}'),
+                     ('connection-zero', '0', '', '{}'), ('connection-padded', '07', '', '{}'),
+                     ('workspace-zero', '7', '', '{"Hephaestus-Route-Workspace":"0"}'),
+                     ('workspace-padded', '7', '', '{"Hephaestus-Route-Workspace":"0974801"}'),
+                     ('group-zero', '7', '', '{"Hephaestus-Route-Group-Id":"0"}'),
+                     ('group-padded', '7', '', '{"Hephaestus-Route-Group-Id":"042"}'),
+                     ('project-zero', '7', '', '{"Hephaestus-Route-Project-Id":"0"}'),
+                     ('project-padded', '7', '', '{"Hephaestus-Route-Project-Id":"099"}'),
+                     ('lifecycle-padded', '7', '', '{"Hephaestus-Route-Lifecycle":"03"}')
+                ) route(name, cid, missing, extra)
                 """, PROOF);
         PostgreSQLTestContainer.migrateDatabase(owner, "prod");
         var mapper = new JsonMapper();
@@ -106,6 +133,58 @@ class EventSenderMigrationTest {
                   AND sender IS NOT NULL ORDER BY delivery_key
                 """, (row, index) -> mapper.readValue(row.getString(1), ProviderEvent.Sender.class));
         assertThat(rows).containsExactly(webhook(null), webhook(99L));
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM provider_event WHERE workspace_id = 974801 AND provider = 'gitlab'
+                  AND state = 'QUEUED' AND payload = convert_to(delivery_key, 'UTF8')
+                """, Integer.class)).isEqualTo(inserted);
+    }
+
+    @Test
+    void shouldKeepThePayloadButHoldAnEventFromAnOriginThatIsNotCanonical() throws Exception {
+        var owner = database();
+        PracticeMigrationFixture.upgradeBefore(owner, "prod", CHANGELOG);
+        var jdbc = jdbc(owner);
+        jdbc.execute(file("seed"));
+        var origins = List.of(
+                "https://gitlab.fixture.invalid",
+                "https://gitlab.example.test",
+                "https://gitlab.lrz.de",
+                "https://gitlab.example.com:8443",
+                "http://127.0.0.1:8929",
+                "https://[2606:4700:4700:0:0:0:0:1111]",
+                "not-an-origin",
+                "https://GitLab.com",
+                "https://gitlab.com/",
+                "https://gitlab.com/path",
+                "https://user@gitlab.com",
+                "https://gitlab.com:443",
+                "http://gitlab.com:80",
+                "https://gitlab.com:08443",
+                "https://gitlab.com?query",
+                "https://gitlab.com#fragment",
+                "https://[2606:4700:4700::1111]",
+                "https://[0:0:0:0:0:ffff:7f00:1]",
+                "http://256.1.1.1");
+        for (String origin : origins) {
+            jdbc.update("""
+                    INSERT INTO provider_event (workspace_id, provider, subject, scope_key, delivery_key, headers,
+                                                payload, state, attempt, failures, lease_epoch)
+                    VALUES (974801, 'gitlab', 'gitlab.?connection.7.issue', '974801:gitlab.?connection.7', ?,
+                            CAST(? AS jsonb) || jsonb_build_object('Hephaestus-Route-Origin', CAST(? AS text)),
+                            convert_to(?, 'UTF8'), 'QUEUED', 0, 0, 0)
+                    """, origin, PROOF, origin, origin);
+        }
+        PostgreSQLTestContainer.migrateDatabase(owner, "prod");
+        for (String origin : origins) {
+            var stored = jdbc.queryForObject("""
+                    SELECT CASE WHEN sender IS NULL THEN '' ELSE sender ->> 'serverUrl' END FROM provider_event
+                    WHERE workspace_id = 974801 AND provider = 'gitlab' AND delivery_key = ?
+                      AND payload = convert_to(delivery_key, 'UTF8')
+                    """, String.class, origin);
+            assertThat(stored)
+                    .as(origin)
+                    .isEqualTo(ScmOrigin.of(origin).filter(origin::equals).orElse(""));
+        }
     }
 
     private static ProviderEvent.Webhook webhook(@Nullable Long project) {
@@ -116,26 +195,39 @@ class EventSenderMigrationTest {
     @Test
     void shouldKeepTheOriginalRowsWhenTheUpgradeRefusesAField() throws Exception {
         var owner = database();
-        PracticeMigrationFixture.upgradeBefore(owner, "prod", CHANGELOG);
+        // Leave an earlier change set pending. A refusal must stop that change set too.
+        PracticeMigrationFixture.upgradeBefore(owner, "prod", "-feat-team-board-extent.xml");
         var jdbc = jdbc(owner);
         jdbc.execute(file("seed"));
-        for (var entry : Map.of(
-                        "Hephaestus-Unknown",
-                        "x",
-                        "Hephaestus-GitHub-Items",
-                        "issue:1,,repository:2",
-                        "Hephaestus-Slack-Source-Author",
-                        "x".repeat(256))
-                .entrySet()) {
-            jdbc.update(
-                    "UPDATE provider_event SET headers = jsonb_build_object(CAST(? AS text), CAST(? AS text)) WHERE id = 974805",
-                    entry.getKey(),
-                    entry.getValue());
+        String history = "SELECT count(*) FROM databasechangelog";
+        var before = jdbc.queryForObject(history, Long.class);
+        var mapper = new JsonMapper();
+        for (var field : List.of(
+                Map.of("Hephaestus-Unknown", "x"),
+                Map.of("hephaestus-producer", "MENTOR"),
+                Map.of("Hephaestus-Source-Server-Url", "x".repeat(2049)),
+                Map.of("Hephaestus-Slack-Source-Author", "x".repeat(256)),
+                Map.of("Hephaestus-Producer", "x".repeat(17)),
+                Map.of("Hephaestus-GitHub-Items", "issue:1,,repository:2"),
+                Map.of("Hephaestus-Outline-Document", ""),
+                Map.of("Hephaestus-Outline-Collection", ""),
+                Map.of("Hephaestus-Slack-Source", ""),
+                Map.of("traceparent", Map.of("bad", "value")),
+                Map.of("tracestate", List.of("bad")),
+                Map.of("baggage", 1))) {
+            var json = mapper.writeValueAsString(field);
+            jdbc.update("UPDATE provider_event SET headers = CAST(? AS jsonb) WHERE id = 974805", json);
             assertThatThrownBy(() -> PostgreSQLTestContainer.migrateDatabase(owner, "prod"))
-                    .isInstanceOf(IllegalStateException.class);
+                    .as(field.keySet().toString())
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasStackTraceContaining("A stored webhook event has an unknown field")
+                    .hasStackTraceContaining("admin/upgrade#if-migration-fails");
+            assertThat(jdbc.queryForObject(history, Long.class)).isEqualTo(before);
             assertThat(jdbc.queryForObject(
-                            "SELECT headers ->> ? FROM provider_event WHERE id = 974805", String.class, entry.getKey()))
-                    .isEqualTo(entry.getValue());
+                            "SELECT headers = CAST(? AS jsonb) FROM provider_event WHERE id = 974805",
+                            Boolean.class,
+                            json))
+                    .isTrue();
         }
         jdbc.update("UPDATE provider_event SET headers = '{\"X-Foreign\":\"discard\"}' WHERE id = 974805");
         PostgreSQLTestContainer.migrateDatabase(owner, "prod");
@@ -148,6 +240,7 @@ class EventSenderMigrationTest {
         PostgreSQLTestContainer.migrateDatabase(owner, "prod");
         var jdbc = jdbc(owner);
         jdbc.execute(file("seed"));
+        PostgreSQLTestContainer.migrateDatabase(owner, "prod");
         jdbc.execute(file("expect"));
         assertThat(jdbc.queryForList("""
                 SELECT id FROM provider_event WHERE workspace_id = 974801 AND 'collection:c' = ANY(about)

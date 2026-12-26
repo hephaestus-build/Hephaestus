@@ -587,8 +587,8 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
     int deleteWaitingForResume(@Param("before") Instant before);
 
     /**
-     * Ends each other event that no server handled yet and that is about the resource. The row stays, so the provider cannot deliver the event again. A
-     * handler that holds the event loses its lease before its next write.
+     * Ends each other event that no server handled yet and that is about the resource. The row stays, so the provider
+     * cannot deliver the event again. A handler that holds the event loses its lease before its next write.
      *
      * <p>A step shares the key of its event, and an update of the other columns does not wait for that. The lock does, so
      * the caller sees what an open step stored.

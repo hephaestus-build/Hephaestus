@@ -1,5 +1,35 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!-- Check the old rows before any change set runs. Later updates have no headers column. -->
+    <preConditions onFail="HALT" onError="HALT" onFailMessage="A stored webhook event has an unknown field, an overlong value, an empty resource or a trace value that is not a string. No change set ran. Keep the original data. Report the failure and follow https://docs.hephaestus.build/admin/upgrade#if-migration-fails before you retry.">
+        <or>
+            <not><tableExists tableName="provider_event"/></not>
+            <not><columnExists tableName="provider_event" columnName="headers"/></not>
+            <sqlCheck expectedResult="0"><![CDATA[
+SELECT count(*) WHERE EXISTS (
+    SELECT FROM provider_event
+    WHERE EXISTS (
+        SELECT FROM jsonb_object_keys(headers) k
+        WHERE k ILIKE 'Hephaestus-%' AND k NOT IN (
+            'Hephaestus-Source-Server-Url', 'Hephaestus-Producer', 'Hephaestus-Slack-Source', 'Hephaestus-Slack-Source-Author',
+            'Hephaestus-GitHub-Installation-Id', 'Hephaestus-GitHub-Items', 'Hephaestus-Outline-Document', 'Hephaestus-Outline-Collection',
+            'Hephaestus-Route', 'Hephaestus-Route-Workspace', 'Hephaestus-Route-Origin', 'Hephaestus-Route-Group-Id',
+            'Hephaestus-Route-Group-Path', 'Hephaestus-Route-Registration', 'Hephaestus-Route-Hook',
+            'Hephaestus-Route-Project-Id', 'Hephaestus-Route-Lifecycle'))
+    OR length(headers ->> 'Hephaestus-Source-Server-Url') > 2048
+    OR length(headers ->> 'Hephaestus-Slack-Source-Author') > 255
+    OR length(headers ->> 'Hephaestus-Producer') > 16
+    OR headers ->> 'Hephaestus-GitHub-Items' ~ '(^|,)(,|$)'
+    OR headers ->> 'Hephaestus-Outline-Document' = ''
+    OR headers ->> 'Hephaestus-Outline-Collection' = ''
+    OR headers ->> 'Hephaestus-Slack-Source' = ''
+    OR jsonb_typeof(headers -> 'traceparent') <> 'string'
+    OR jsonb_typeof(headers -> 'tracestate') <> 'string'
+    OR jsonb_typeof(headers -> 'baggage') <> 'string'
+)
+            ]]></sqlCheck>
+        </or>
+    </preConditions>
     <changeSet id="1798241090286-1" author="hephaestus">
         <preConditions onFail="HALT">
             <columnExists tableName="provider_event" columnName="headers"/>
@@ -16,41 +46,28 @@ ALTER TABLE provider_event
     ADD COLUMN producer varchar(16),
     ADD COLUMN trace_context jsonb;
 
-DO $$
-DECLARE unknown text;
-BEGIN
-    SELECT string_agg(DISTINCT k, ', ') INTO unknown FROM provider_event, jsonb_object_keys(headers) k
-    WHERE k ILIKE 'Hephaestus-%' AND k NOT IN (
-        'Hephaestus-Source-Server-Url', 'Hephaestus-Producer', 'Hephaestus-Slack-Source', 'Hephaestus-Slack-Source-Author',
-        'Hephaestus-GitHub-Installation-Id', 'Hephaestus-GitHub-Items', 'Hephaestus-Outline-Document', 'Hephaestus-Outline-Collection',
-        'Hephaestus-Route', 'Hephaestus-Route-Workspace', 'Hephaestus-Route-Origin', 'Hephaestus-Route-Group-Id',
-        'Hephaestus-Route-Group-Path', 'Hephaestus-Route-Registration', 'Hephaestus-Route-Hook',
-        'Hephaestus-Route-Project-Id', 'Hephaestus-Route-Lifecycle');
-    IF unknown IS NOT NULL THEN RAISE EXCEPTION 'Unknown stored event fields: %', unknown; END IF;
-    IF EXISTS (SELECT FROM provider_event WHERE length(headers ->> 'Hephaestus-Source-Server-Url') > 2048)
-        THEN RAISE EXCEPTION 'A stored event exceeds the length of source_server_url'; END IF;
-    IF EXISTS (SELECT FROM provider_event WHERE length(headers ->> 'Hephaestus-Slack-Source-Author') > 255)
-        THEN RAISE EXCEPTION 'A stored event exceeds the length of author'; END IF;
-    IF EXISTS (SELECT FROM provider_event WHERE length(headers ->> 'Hephaestus-Producer') > 16)
-        THEN RAISE EXCEPTION 'A stored event exceeds the length of producer'; END IF;
-    IF EXISTS (SELECT FROM provider_event WHERE headers ->> 'Hephaestus-GitHub-Items' ~ '(^|,)(,|$)'
-        OR headers ->> 'Hephaestus-Outline-Document' = '' OR headers ->> 'Hephaestus-Outline-Collection' = ''
-        OR headers ->> 'Hephaestus-Slack-Source' = '')
-        THEN RAISE EXCEPTION 'A stored event names an empty resource'; END IF;
-END $$;
-
 -- The conversion and its check use the same test for a complete proof. Only an absent project means a group hook.
 CREATE VIEW event_sender_conversion AS
 SELECT e.*, (
-    provider = 'gitlab' AND split_part(subject, '.', 3) ~ '^[0-9]+$'
+    provider = 'gitlab' AND subject LIKE 'gitlab.?connection.%'
+    AND split_part(subject, '.', 3) ~ '^[1-9][0-9]*$'
     AND pg_input_is_valid(split_part(subject, '.', 3), 'bigint')
-    AND headers ->> 'Hephaestus-Route-Workspace' ~ '^[0-9]+$'
+    AND headers ->> 'Hephaestus-Route-Workspace' ~ '^[1-9][0-9]*$'
     AND pg_input_is_valid(headers ->> 'Hephaestus-Route-Workspace', 'bigint')
-    AND headers ->> 'Hephaestus-Route-Group-Id' ~ '^[0-9]+$'
+    AND headers ->> 'Hephaestus-Route-Group-Id' ~ '^[1-9][0-9]*$'
     AND pg_input_is_valid(headers ->> 'Hephaestus-Route-Group-Id', 'bigint')
-    AND headers ->> 'Hephaestus-Route-Lifecycle' ~ '^[0-9]+$'
+    AND headers ->> 'Hephaestus-Route-Lifecycle' ~ '^(0|[1-9][0-9]*)$'
     AND pg_input_is_valid(headers ->> 'Hephaestus-Route-Lifecycle', 'bigint')
-    AND headers ->> 'Hephaestus-Route-Origin' <> ''
+    -- ScmOrigin writes a lower-case host, four IPv4 octets or eight unpadded IPv6 groups. It omits default ports.
+    AND (headers ->> 'Hephaestus-Route-Origin') COLLATE "C" ~ (
+        '^https?://(' ||
+        '([a-z0-9]([a-z0-9-]*[a-z0-9])?[.])*[a-z]([a-z0-9-]*[a-z0-9])?[.]?' ||
+        '|((25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])[.]){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])' ||
+        '|\[(0|[1-9a-f][0-9a-f]{0,3})(:(0|[1-9a-f][0-9a-f]{0,3})){7}\]' ||
+        ')(:[1-9][0-9]{0,4})?$')
+    AND headers ->> 'Hephaestus-Route-Origin' !~ '^https?://\[0:0:0:0:0:ffff:'
+    AND headers ->> 'Hephaestus-Route-Origin' !~ '^(http://.*:80|https://.*:443)$'
+    AND coalesce(substring(headers ->> 'Hephaestus-Route-Origin' FROM ':([0-9]{1,5})$')::int, 0) <= 65535
     AND headers ->> 'Hephaestus-Route-Registration' ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
     AND headers ->> 'Hephaestus-Route-Hook' ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
     AND (NOT jsonb_exists(headers, 'Hephaestus-Route-Project-Id') OR (

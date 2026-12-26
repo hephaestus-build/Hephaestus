@@ -23,10 +23,10 @@ public interface StoredEvents {
     int deleteQueuedAndHandledByProducer(long workspaceId, IntegrationKind provider, String producer);
 
     /**
-     * Ends one provider's events about this resource that are not handled yet, failed events included, and empties their payload. This waits for an open step of a
-     * handler that holds such an event, and the handler commits no step after it. So a later read sees all that the event
-     * stored. The event that this thread handles stays as it is. Share the workspace before the step of that event is
-     * claimed. A purge then waits there, and not for one of these events.
+     * Ends one provider's unhandled and failed events about this resource and empties their payloads. This waits for
+     * an open step of a handler that holds such an event. The handler commits no step after that. So a later read sees
+     * all that the event stored. The event that this thread handles stays as it is. Share the workspace before the step
+     * of that event is claimed. A purge then waits there, and not for one of these events.
      */
     int endAbout(long workspaceId, IntegrationKind provider, String resource);
 

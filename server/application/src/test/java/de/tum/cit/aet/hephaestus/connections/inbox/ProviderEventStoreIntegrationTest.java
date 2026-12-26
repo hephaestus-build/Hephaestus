@@ -590,7 +590,6 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         Claimed claimed = claim().orElseThrow();
         assertThat(claimed.workspaceId()).isNull();
         assertThat(claimed.event().subject()).isEqualTo("github.?.?.installation");
-        assertThat(claimed.event().kind()).isEqualTo("installation");
         assertThat(new String(claimed.event().payload(), StandardCharsets.UTF_8))
                 .contains("d-1");
         assertThat(claimed.attempt()).isEqualTo(1);

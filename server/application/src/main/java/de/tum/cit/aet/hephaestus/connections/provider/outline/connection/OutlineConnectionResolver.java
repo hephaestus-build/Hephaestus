@@ -115,6 +115,11 @@ public class OutlineConnectionResolver implements OutlineAccess, OutlineKeys {
         return grant;
     }
 
+    /**
+     * A dated deletion removes stored data without a call to Outline. The subscription and route must still belong to
+     * an active connection, but the deletion works even if Outline refuses the key, the workspace is suspended or
+     * the operator no longer allows the server.
+     */
     public Optional<WorkspaceConnectionRef> forDeletion(String subscriptionId, @Nullable String route) {
         if (subscriptionId.isBlank() || route == null) return Optional.empty();
         return connections
