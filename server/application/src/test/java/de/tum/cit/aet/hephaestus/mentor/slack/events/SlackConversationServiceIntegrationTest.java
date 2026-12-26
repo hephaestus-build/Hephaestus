@@ -2222,7 +2222,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
     private void setInstanceAndWorkspaceSupport() {
         jdbc.update(
-                "INSERT INTO instance_settings (id, silent_mode_engaged, version, support_resources) VALUES (1, TRUE, 0, ?)",
+                "INSERT INTO instance_settings (id, support_resources) VALUES (1, ?)",
                 "Counselling <help@example.org> & https://example.org/help");
         setWorkspaceSupport();
     }

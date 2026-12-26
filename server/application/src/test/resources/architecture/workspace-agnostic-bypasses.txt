@@ -309,6 +309,8 @@ de.tum.cit.aet.hephaestus.operations.release.ReleaseCheckService.poll()
 de.tum.cit.aet.hephaestus.operations.release.ReleaseHistory.report()
 de.tum.cit.aet.hephaestus.platform.security.StoredSystemSecretRepository
 de.tum.cit.aet.hephaestus.platform.security.SystemKeyRotation.rotate()
+de.tum.cit.aet.hephaestus.delivery.silentmode.SilentModeRepository
+de.tum.cit.aet.hephaestus.delivery.silentmode.SilentModeService
 de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsRepository
 de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsService
 de.tum.cit.aet.hephaestus.operations.settings.OperatorStatementService

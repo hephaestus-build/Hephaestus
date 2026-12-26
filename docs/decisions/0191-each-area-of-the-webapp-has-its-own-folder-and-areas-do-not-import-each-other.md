@@ -53,3 +53,8 @@ The Storybook address of a moved story changes, so an old link to a story no lon
 ## Confirmation
 
 `scripts/check-webapp-areas.ts` reads each import and refuses a new one that breaks the rules.
+
+## Update — 2026-12-26: the area `delivery`
+
+Silent mode moved to the server module Delivery, so its cards moved from `operations` to the new area `delivery`.
+Ten areas now have the name of their server module.

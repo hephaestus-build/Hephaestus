@@ -50,21 +50,6 @@ public class InstanceSettings {
     @ColumnDefault("0")
     private long version;
 
-    @Column(name = "silent_mode_engaged", nullable = false)
-    @ColumnDefault("true")
-    private boolean silentModeEngaged;
-
-    /** Why the brake was engaged; cleared on release. */
-    @Column(name = "silent_mode_reason", length = 500)
-    private @Nullable String silentModeReason;
-
-    @Column(name = "silent_mode_changed_at")
-    private Instant silentModeChangedAt;
-
-    /** Stable account reference of the administrator; old display-login attribution is not migrated. */
-    @Column(name = "silent_mode_changed_by_account_id")
-    private @Nullable Long silentModeChangedByAccountId;
-
     /** Who runs this server (ADR 0125 decision 10). Null: the operator has not said. */
     @Column(name = "operator_name", length = 200)
     private @Nullable String operatorName;
@@ -92,10 +77,9 @@ public class InstanceSettings {
     @Column(name = "restore_point")
     private @Nullable Instant restorePoint;
 
-    static InstanceSettings failSafeDefault() {
+    static InstanceSettings unset() {
         InstanceSettings settings = new InstanceSettings();
         settings.setId(SINGLETON_ID);
-        settings.setSilentModeEngaged(true);
         return settings;
     }
 }

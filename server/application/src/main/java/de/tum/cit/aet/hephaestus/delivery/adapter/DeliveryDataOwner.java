@@ -21,8 +21,9 @@ final class DeliveryDataOwner implements DataOwner {
             ObjectMapper mapper,
             ActionPersonDataCatalog action,
             NotificationPreferencesPersonDataCatalog notificationPreferences,
+            SilentModePersonDataCatalog silentMode,
             NotificationPreferencesExportAdapter preferences) {
-        local = OwnedStores.of(action, notificationPreferences);
+        local = OwnedStores.of(action, notificationPreferences, silentMode);
         this.mapper = mapper;
         this.preferences = preferences;
     }

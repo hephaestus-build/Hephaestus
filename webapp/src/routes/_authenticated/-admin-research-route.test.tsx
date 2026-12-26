@@ -6,7 +6,7 @@ import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } fr
 import { getPasskeyStatusOptions } from "@/api/@tanstack/react-query.gen";
 import type {
 	AdminWorkspaceView,
-	InstanceSettings,
+	SilentMode,
 	PasskeyStatus,
 	ResearchRemovalDisclosure,
 	ResearchReservedDays,
@@ -84,8 +84,8 @@ function serveResearch(options: {
 					: { researchOrganization: options.organization }),
 			}),
 		),
-		http.get("*/admin/settings", () =>
-			HttpResponse.json({ silentModeEngaged: false, etag: '"1"' } satisfies Wire<InstanceSettings>),
+		http.get("*/admin/settings/silent-mode", () =>
+			HttpResponse.json({ engaged: false, etag: '"1"' } satisfies Wire<SilentMode>),
 		),
 		http.get("*/admin/workspaces", () => HttpResponse.json([course])),
 		http.post("*/admin/research-disclosures/removal-checks", () => {
@@ -641,7 +641,7 @@ describe("research datasets route", () => {
 		let reads = 0;
 		let deliveryReads = 0;
 		server.use(
-			http.get("*/admin/settings", () => {
+			http.get("*/admin/settings/silent-mode", () => {
 				deliveryReads += 1;
 				return HttpResponse.json({ status: 503, title: "Unavailable" }, { status: 503 });
 			}),

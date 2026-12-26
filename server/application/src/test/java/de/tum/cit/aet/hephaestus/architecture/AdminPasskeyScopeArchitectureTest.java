@@ -72,7 +72,7 @@ class AdminPasskeyScopeArchitectureTest extends HephaestusArchitectureTest {
                         .filter(method ->
                                 AnnotatedElementUtils.hasAnnotation(method, EarlierPasskeyCheckSuffices.class))
                         .map(method -> method.getDeclaringClass().getSimpleName() + "." + method.getName()))
-                .containsExactly("InstanceSettingsAdminController.updateSilentMode");
+                .containsExactly("SilentModeAdminController.updateSilentMode");
     }
 
     private static AdminAccess.Scope scope(Class<?> annotation) {

@@ -22,3 +22,13 @@ BEGIN
     END IF;
 END
 $$;
+
+-- Each release that an upgrade can start from has silent mode, so its values always travel together.
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT FROM silent_mode WHERE id = 1 AND engaged AND reason = 'Seeded before the upgrade'
+            AND changed_at = '2026-12-23 12:15:30.123456+00' AND changed_by_account_id IS NULL) THEN
+        RAISE EXCEPTION 'The stored silent mode did not survive the upgrade';
+    END IF;
+END
+$$;

@@ -109,8 +109,8 @@ class WebAppIntegrationTest extends RealAuthIntegrationTest {
 
     private void switchPublicUsage(boolean on) {
         jdbc.update(
-                "INSERT INTO instance_settings (id, silent_mode_engaged, version, public_usage_allowed)"
-                        + " VALUES (1, true, 0, ?) ON CONFLICT (id) DO UPDATE SET public_usage_allowed = ?",
+                "INSERT INTO instance_settings (id, public_usage_allowed)"
+                        + " VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET public_usage_allowed = ?",
                 on,
                 on);
     }

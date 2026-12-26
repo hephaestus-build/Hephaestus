@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
@@ -67,10 +68,7 @@ class PublicReviewEligibilityIntegrationTest extends AbstractFeedbackIntegration
         ReviewSettingsFixtures.row(PostgreSQLTestContainer.ownerJdbc(), workspace.getId());
         FeedbackSettingsFixtures.pauses(workspace.getId(), 4);
         jdbc.update("UPDATE review SET rollout_revision=4 WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
-        jdbc.update("""
-            INSERT INTO instance_settings(id,silent_mode_engaged,version) VALUES(1,false,0)
-            ON CONFLICT(id) DO UPDATE SET silent_mode_engaged=false
-            """);
+        SilentModeRows.turnOff(jdbc);
         jdbc.update("UPDATE account SET feedback_delivery_enabled=true WHERE id=?", developerId);
         var item = new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), 42L, null, null);
         when(source.supports(item)).thenReturn(true);
@@ -94,7 +92,7 @@ class PublicReviewEligibilityIntegrationTest extends AbstractFeedbackIntegration
 
     @AfterEach
     void restoreInstanceDeliveryBrake() {
-        jdbc.update("UPDATE instance_settings SET silent_mode_engaged=true WHERE id=1");
+        SilentModeRows.turnOn(jdbc);
     }
 
     @Test
