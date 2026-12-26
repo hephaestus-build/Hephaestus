@@ -960,6 +960,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 .id(UUID.randomUUID())
                 .workspaceId(workspaceId)
                 .reviewId(result.getReviewId())
+                .itemKind(scenario.item().getKind().value())
                 .itemId(scenario.item().getId())
                 .developerId(developer)
                 .destination(FeedbackDestination.ON_WORK)

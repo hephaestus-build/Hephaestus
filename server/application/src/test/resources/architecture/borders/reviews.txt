@@ -79,7 +79,7 @@ Practices practice_version database-reads x2
 Work commit_contributor reads x1
 Work git_commit reads x1
 Work item database-reads x3
-Work item reads x7
-Work item_event reads x2
+Work item reads x6
+Work item_event reads x1
 Work team_item database-reads x1
 Work team_item_version database-reads x1

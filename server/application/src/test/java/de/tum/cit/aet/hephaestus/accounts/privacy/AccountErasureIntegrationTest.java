@@ -2849,7 +2849,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 ADMIN_BROWSER);
         // An approval that the upgrade marked, without a check.
         String approved = "{\"APPROVED\":{\"checks\":[],\"evaluatedAt\":\"2026-10-01T00:01:00.000000Z\"}}";
-        jdbc.update("UPDATE feedback SET checks = CAST(? AS jsonb) WHERE id = ?", approved, onWork.getId());
+        jdbc.update(
+                "UPDATE feedback SET checks = CAST(? AS jsonb), item_tool='GITHUB' WHERE id = ?",
+                approved,
+                onWork.getId());
         var preview = personData.preview(administratorId, targetId, List.of());
         UUID requestId = preview.request().getId();
         PersonScope frozen =
@@ -2958,7 +2961,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .filteredOn(
                         row -> row.path("id").asString().equals(onWork.getId().toString()))
                 .singleElement()
-                .satisfies(row -> assertThat(row.path("checks")).isEqualTo(mapper.readTree(approved)));
+                .satisfies(row -> {
+                    assertThat(row.path("checks")).isEqualTo(mapper.readTree(approved));
+                    assertThat(row.path("item_kind").asString()).isEqualTo(onWork.getItemKind());
+                    assertThat(row.path("item_tool").asString()).isEqualTo("GITHUB");
+                });
         assertThat(counts.get("result_mark")).isEqualTo(3L);
         assertThat(export.path("stores").path("result_mark"))
                 .allSatisfy(row -> assertThat(row.path("reason").asString())

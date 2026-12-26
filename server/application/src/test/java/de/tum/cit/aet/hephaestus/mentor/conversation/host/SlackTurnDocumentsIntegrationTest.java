@@ -174,12 +174,14 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
         });
         jdbc.update(
                 "INSERT INTO"
-                        + " feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,created_at,delivered_at)"
-                        + " VALUES(?,?,?,?,?,'PRACTICE_PAGE','DELIVERED',?,?,?)",
+                        + " feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,delivered_at)"
+                        + " VALUES(?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'PRACTICE_PAGE','DELIVERED',?,?,?)",
                 feedbackId,
                 workspace,
                 result.getReviewId(),
                 result.getItemId(),
+                result.getItemId(),
+                workspace,
                 account,
                 MARKER,
                 Timestamp.from(at),
@@ -193,12 +195,14 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
                 resultId,
                 account);
         jdbc.update(
-                "INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,created_at)"
-                        + " VALUES(?,?,?,?,?,'CONVERSATION','READY',?,?)",
+                "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at)"
+                        + " VALUES(?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'CONVERSATION','READY',?,?)",
                 preparedId,
                 workspace,
                 result.getReviewId(),
                 result.getItemId(),
+                result.getItemId(),
+                workspace,
                 account,
                 PREPARED,
                 Timestamp.from(at));

@@ -899,12 +899,14 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
     private UUID practicePageFeedback(Result bound, boolean delivered) {
         var id = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,created_at,"
-                        + "delivered_at) VALUES(?,?,?,?,?,'PRACTICE_PAGE',?,'Keep each change focused.',?,?)",
+                "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,"
+                        + "delivered_at) VALUES(?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'PRACTICE_PAGE',?,'Keep each change focused.',?,?)",
                 id,
                 bound.getWorkspaceId(),
                 bound.getReviewId(),
                 bound.getItemId(),
+                bound.getItemId(),
+                bound.getWorkspaceId(),
                 bound.getDeveloperId(),
                 delivered ? "DELIVERED" : "READY",
                 Timestamp.from(bound.getRecordedAt()),

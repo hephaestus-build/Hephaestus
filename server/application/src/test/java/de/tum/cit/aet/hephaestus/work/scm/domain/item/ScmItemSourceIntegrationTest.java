@@ -2178,6 +2178,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 .id(UUID.randomUUID())
                 .workspaceId(workspaceId)
                 .reviewId(result.getReviewId())
+                .itemKind(item.kind().value())
                 .itemId(item.itemId())
                 .developerId(Objects.requireNonNull(scenario.account().getId()))
                 .destination(FeedbackDestination.ON_WORK)

@@ -257,6 +257,7 @@ public final class SlackThreadTestSupport {
                 .id(UUID.randomUUID())
                 .reviewId(result.getReviewId())
                 .workspaceId(workspaceId)
+                .itemKind("slack.thread")
                 .itemId(result.getItemId())
                 .developerId(developerId)
                 .destination(FeedbackDestination.CONVERSATION)

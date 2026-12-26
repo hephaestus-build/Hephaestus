@@ -139,6 +139,8 @@ erDiagram
         JSONB composition "NOT NULL"
         TEXT provenance
         BOOLEAN copied_identities_recorded "NOT NULL"
+        VARCHAR(64) item_kind
+        VARCHAR(32) item_tool
     }
 
     FeedbackBasi {

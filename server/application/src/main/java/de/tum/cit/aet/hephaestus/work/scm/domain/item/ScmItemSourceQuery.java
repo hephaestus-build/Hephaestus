@@ -12,6 +12,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 @WorkspaceAgnostic("SCM mirror changes fan out to each explicitly registered workspace item")
 public interface ScmItemSourceQuery extends Repository<Issue, Long> {
+    @Query(value = """
+        SELECT i.id FROM item i
+        JOIN item parent ON parent.id=i.parent_id AND parent.workspace_id=i.workspace_id
+        WHERE i.kind=:kind AND i.source_id=:issueId
+        """, nativeQuery = true)
+    List<Long> issueItems(String kind, long issueId);
+
     @Query(
             value =
                     "SELECT workspace_id AS workspaceId,id AS itemId FROM item WHERE kind=:kind AND source_id=:sourceId",
