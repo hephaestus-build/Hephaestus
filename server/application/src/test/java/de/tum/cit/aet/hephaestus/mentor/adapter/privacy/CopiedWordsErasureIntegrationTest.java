@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.mentor.basis.PrivateSources;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopiedIdentities;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
@@ -35,6 +36,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -43,8 +45,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -740,7 +744,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         receipt(laterJob, "COMPLETE", "another-person");
         UUID piece = feedback(later);
         jdbc.update(
-                "INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+                "INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
                         + " VALUES(?,?,?,?,?,1)",
                 UUID.randomUUID(),
                 result.getWorkspaceId(),
@@ -844,6 +848,55 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
 
         assertThat(count("SELECT count(*) FROM result WHERE id=?", other.getId()))
                 .isZero();
+    }
+
+    @Test
+    void shouldKeepThePeopleOfTheJobReceiptWhenAnEarlierTextHasAnIncompleteRecord() {
+        var earlier = feedback();
+        var later = data.result(data.onOtherWork(scenario), ResultOutcome.MET, Instant.now());
+        var laterJob = data.job(later);
+        record(later, laterJob, "{\"complete\":true,\"repositoryIds\":[],\"sourceJobIds\":[\"" + laterJob + "\"]}");
+        receipt(laterJob, "COMPLETE", SUBJECT);
+        var read = new PrivateSources(Set.of(), Set.of(earlier), true);
+
+        // With no result reads, only the earlier text can make this call's record incomplete.
+        var copied = Objects.requireNonNull(transactions.execute(status -> copies.privateCall(
+                later.getWorkspaceId(),
+                later.getReviewId(),
+                Objects.requireNonNull(later.getDeveloperId()),
+                read,
+                Set.of())));
+
+        assertThat(copied.complete()).isFalse();
+        assertThat(copied.people()).containsExactly(identity());
+    }
+
+    @Test
+    void shouldRefuseAnEarlierTextOfAnotherDeveloperInTheSameWorkspace() {
+        var other = anotherDevelopersResult();
+        var read = new PrivateSources(Set.of(), Set.of(feedback(other)), true);
+        assertEarlierTextUnavailable(read, other.getId());
+    }
+
+    @Test
+    void shouldRefuseAnEarlierTextThatWasDeletedAfterTheRead() {
+        var earlier = feedback();
+        var read = new PrivateSources(Set.of(), Set.of(earlier), true);
+        assertThat(jdbc.update("DELETE FROM feedback WHERE workspace_id=? AND id=?", result.getWorkspaceId(), earlier))
+                .isOne();
+
+        assertEarlierTextUnavailable(read, result.getId());
+    }
+
+    private void assertEarlierTextUnavailable(PrivateSources read, UUID cited) {
+        long developer = Objects.requireNonNull(result.getDeveloperId());
+
+        assertThatThrownBy(() -> transactions.executeWithoutResult(status -> copies.privateCall(
+                        result.getWorkspaceId(), result.getReviewId(), developer, read, Set.of(cited))))
+                .isInstanceOfSatisfying(ResponseStatusException.class, refusal -> {
+                    assertThat(refusal.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(refusal.getReason()).isEqualTo("An earlier feedback text is no longer available.");
+                });
     }
 
     @Test
@@ -1150,7 +1203,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 body,
                 Timestamp.from(Instant.now()));
         jdbc.update(
-                "INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+                "INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
                         + " VALUES(?,?,?,?,?,0)",
                 UUID.randomUUID(),
                 of.getWorkspaceId(),

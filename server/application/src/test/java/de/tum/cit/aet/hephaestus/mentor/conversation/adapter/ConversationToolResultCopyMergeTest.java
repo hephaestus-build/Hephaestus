@@ -11,7 +11,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge.SourceKind;
+import de.tum.cit.aet.hephaestus.mentor.basis.SourceKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextChanges;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;

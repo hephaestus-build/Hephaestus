@@ -13,7 +13,7 @@ public final class TeamFeedbackAudience {
         return (feedback, criteria, cb) -> {
             var query = Objects.requireNonNull(criteria);
             var basis = query.subquery(Integer.class);
-            var edge = basis.from(FeedbackBasis.class);
+            var edge = basis.from(TextSource.class);
             basis.select(cb.literal(1))
                     .where(
                             cb.equal(edge.get("feedbackId"), feedback.get("id")),

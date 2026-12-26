@@ -4,6 +4,8 @@
 **Date:** 2026-11-24
 **Authors:** Felix T.J. Dietrich
 
+**Not built yet.** The full contact policy remains a design. See [#4938](https://github.com/hephaestus-build/Hephaestus/issues/4938) for first contact and [#4920](https://github.com/hephaestus-build/Hephaestus/issues/4920) (closed) for the broader policy.
+
 **Amends:** [ADR 0116](0116-a-push-is-one-web-push-message-from-the-instance.md) rule 6 (what the client shows) and rule 7 (the kinds and quiet hours)
 
 **Amended by:** [ADR 0196](0196-a-mentoring-plan-is-shared-and-hephaestus-writes-first-only-after-the-persons-yes.md) (for a plan: decisions 3, 4, 9 and 16)

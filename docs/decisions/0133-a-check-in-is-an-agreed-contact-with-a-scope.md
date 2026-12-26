@@ -17,7 +17,7 @@
 ## Context
 
 A good human mentor comes back when they said they would.
-On main, the only return is the weekly digest. It is one opt-in schedule, Monday from 09:00 to 21:00, written as a `DIGEST` run ([ADR 0082](0082-a-developer-has-one-heph-conversation-and-its-ledger-is-hephs-memory.md) decisions 19 and 21).
+On main, the only return is the weekly digest. It is one opt-in schedule, Monday from 09:00 to 21:00, written as a `DIGEST` run ([ADR 0082](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0082-a-developer-has-one-heph-conversation-and-its-ledger-is-hephs-memory.md) decisions 19 and 21).
 A person cannot agree on "check my drafts before review" or "ask me on Friday what I learned".
 
 ADR 0120 (proposed in #4862) makes a digest a scheduled inbox item on the main thread.

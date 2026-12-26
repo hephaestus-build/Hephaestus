@@ -38,8 +38,9 @@ work.scm.domain.commit.CommitDetailsPersister#capture -> CommitRepository#isAuth
 work.scm.domain.commit.CommitEmailErasure#inBatches -> CommitErasureRepository#findCommitsWithEmail | NO_REQUEST an erasure removes the person whom the provider named
 work.scm.domain.commit.CommitEmailErasure#lock -> CommitErasureRepository#lockCommits | NO_REQUEST an erasure removes the person whom the provider named
 work.scm.domain.commit.CommitEmailErasure#lock -> CommitErasureRepository#lockQuestions | NO_REQUEST an erasure removes the person whom the provider named
-work.scm.domain.commit.CommitEmailErasure#remove -> CommitErasureRepository#deleteContributorsWithEmail | NO_REQUEST an erasure removes the person whom the provider named
-work.scm.domain.commit.CommitEmailErasure#remove -> CommitErasureRepository#markPlacesOfEmail | NO_REQUEST an erasure removes the person whom the provider named
+work.scm.domain.commit.CommitEmailErasure#lockAndRemove -> CommitErasureRepository#stillRemovable | NO_REQUEST an erasure removes the person whom the provider named
+work.scm.domain.commit.CommitEmailErasure#removeFrom -> CommitErasureRepository#deleteContributorsWithEmail | NO_REQUEST an erasure removes the person whom the provider named
+work.scm.domain.commit.CommitEmailErasure#removeFrom -> CommitErasureRepository#markPlacesOfEmail | NO_REQUEST an erasure removes the person whom the provider named
 work.scm.domain.commit.CommitEmailErasure#removeUnlinked -> CommitErasureRepository#deleteUnlinkedContributorsWithEmail | NO_REQUEST an erasure removes its person
 work.scm.domain.commit.CommitEmailErasure#removeUnlinked -> CommitErasureRepository#markUnlinkedPlacesOfEmail | NO_REQUEST an erasure removes its person
 work.scm.domain.commit.CommitEmailErasure#removeUnlinked -> CommitErasureRepository#unlinkedAddresses | NO_REQUEST an erasure removes its person
@@ -59,9 +60,13 @@ work.scm.domain.commit.identity.CommitIdentityResolutionJob#pendingEmails -> Com
 work.scm.domain.commit.identity.CommitIdentityResolutionJob#queueUnlinkedAuthors -> CommitIdentityResolutionRepository#findRepositoriesWithUnlinkedAuthors | NO_REQUEST a scheduled job resolves the authors of every stored commit
 work.scm.domain.commit.identity.CommitIdentityResolutionJob#queueUnlinkedAuthors -> CommitIdentityResolutionRepository#queueUnlinkedAuthors | NO_REQUEST a scheduled job resolves the authors of every stored commit
 work.scm.domain.commit.identity.CommitIdentityResolutionJob#run -> CommitIdentityResolutionRepository#findPendingRepositories | NO_REQUEST a scheduled job resolves the authors of every stored commit
-work.scm.domain.commit.identity.CommitIdentityResolutionService#apply -> CommitIdentityResolutionRepository#lockById | NO_REQUEST a scheduled job resolves the authors of every stored commit
+work.scm.domain.commit.identity.CommitIdentityResolutionService#applyErased -> CommitIdentityResolutionRepository#findCommitId | NO_REQUEST a scheduled job resolves the authors of every stored commit
+work.scm.domain.commit.identity.CommitIdentityResolutionService#applyErased -> CommitIdentityResolutionRepository#lockById | NO_REQUEST a scheduled job resolves the authors of every stored commit
 work.scm.domain.commit.identity.CommitIdentityResolutionService#endErased -> CommitIdentityResolutionRepository#lockById | NO_REQUEST a scheduled job resolves the authors of every stored commit
 work.scm.domain.commit.identity.CommitIdentityResolutionService#finish -> CommitIdentityResolutionRepository#finish | NO_REQUEST a scheduled job resolves the authors of every stored commit
+work.scm.domain.commit.identity.CommitIdentityResolutionService#lock -> CommitIdentityResolutionRepository#lockById | NO_REQUEST a scheduled job resolves the authors of every stored commit
+work.scm.domain.commit.identity.CommitIdentityResolutionService#lock -> CommitIdentityResolutionRepository#lockCommitsWithEmail | NO_REQUEST a scheduled job resolves the authors of every stored commit
+work.scm.domain.commit.identity.CommitIdentityResolutionService#lock -> CommitIdentityResolutionRepository#lockQuestionsBesideEmail | NO_REQUEST a scheduled job resolves the authors of every stored commit
 work.scm.domain.commit.identity.CommitIdentityResolutionService#miss -> CommitIdentityResolutionRepository#lockById | NO_REQUEST a scheduled job resolves the authors of every stored commit
 work.scm.domain.commit.identity.CommitIdentityResolutionService#miss -> CommitIdentityResolutionRepository#retryLater | NO_REQUEST a scheduled job resolves the authors of every stored commit
 work.scm.domain.deleteditem.DeletedItems#add -> DeletedItemRepository#insert | NO_REQUEST a sync or webhook records the deletion that the provider reported

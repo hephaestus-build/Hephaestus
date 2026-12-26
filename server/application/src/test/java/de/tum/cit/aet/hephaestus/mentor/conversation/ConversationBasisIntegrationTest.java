@@ -893,7 +893,7 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private Set<UUID> sources(ConversationTurn turn) {
         return jdbc
                 .queryForList(
-                        "SELECT source_id FROM basis_edge"
+                        "SELECT entry_id FROM text_source"
                                 + " WHERE workspace_id = ? AND basis_id = ? AND source_kind = 'ENTRY'",
                         UUID.class,
                         workspace.getId(),
@@ -906,7 +906,7 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private List<Integer> revisions(ConversationTurn turn) {
         return jdbc
                 .queryForList(
-                        "SELECT source_revision FROM basis_edge WHERE workspace_id = ? AND basis_id = ?",
+                        "SELECT source_revision::int FROM text_source WHERE workspace_id = ? AND basis_id = ? AND source_kind = 'ENTRY'",
                         Integer.class,
                         workspace.getId(),
                         attemptBasis(turn))

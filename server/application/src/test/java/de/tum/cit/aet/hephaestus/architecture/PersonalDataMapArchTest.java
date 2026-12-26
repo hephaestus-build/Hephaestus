@@ -138,12 +138,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "review_job_script_run",
             // A sandbox's subject key, claim name and times: a pointer to its subject, like a run's, and no content.
             "agent_sandbox",
-            // Which conversation entry an attempt read, and its revision: entry ids, no words and no person. A row
-            // goes with the entry it names, so a person's erasure deletes it with their conversations.
-            "basis_edge",
-            // Sources of an attempt (documents, repositories and team work). Only ids, paths and revisions are
-            // stored. A person's erasure deletes these rows with the turns in their conversations.
-            "basis_source_edge",
             "commit_pull_request",
             "connection",
             "connection_activity",
@@ -339,7 +333,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
 
     @Test
     void everyPersonalTableHasARegisteredStore() throws IOException {
-        Set<String> declared = PersonalDataInventoryArchTest.storeOwners().keySet();
+        Set<String> declared = cataloguedTables();
         Set<String> required = tableNames();
         required.removeAll(NOT_PERSONAL_DATA);
         required.removeAll(SECURITY_RETENTION.keySet());
@@ -355,6 +349,17 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
         assertThat(withoutRuntimeStore(required, registry.stores()))
                 .as("Register an erasure store for each declared table (docs/contributor/database-migration.mdx)")
                 .isEmpty();
+    }
+
+    /** A store keeps its id across table renames so already frozen erasures can still call it. */
+    private Set<String> cataloguedTables() throws IOException {
+        var declared = PersonalDataInventoryArchTest.storeOwners().keySet();
+        var tables = new TreeSet<>(declared);
+        for (var store : registry.stores()) {
+            if (declared.contains(store.store()))
+                jdbcStore(store, 3).ifPresent(jdbc -> tables.add(storeField(jdbc, "table")));
+        }
+        return tables;
     }
 
     @Test
@@ -389,8 +394,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
     @Test
     void everyPersonColumnOfACataloguedTableHasAnErasureAction() throws IOException {
         var reached = erasedColumns(registry.stores(), catalogs);
-        var unerased = unerasedColumns(
-                personColumns(), PersonalDataInventoryArchTest.storeOwners().keySet(), reached);
+        var unerased = unerasedColumns(personColumns(), cataloguedTables(), reached);
         assertThat(unerased)
                 .as("person columns that no registered erasure reaches: erase them in a store, or state why")
                 .isEmpty();

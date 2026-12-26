@@ -5,6 +5,8 @@
 **Date:** 2026-11-27
 **Authors:** Felix T.J. Dietrich
 
+**Not built yet.** The team growth record goes beyond team decisions. See [#5800](https://github.com/hephaestus-build/Hephaestus/issues/5800) and [#5804](https://github.com/hephaestus-build/Hephaestus/issues/5804) for follow-up on later work.
+
 **Amends:** [ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md) for shared Slack channels.
 
 **Builds on:** [ADR 0158](0158-the-mentor-orders-commitments-per-person-and-answers-per-request.md). ADR 0159 defines message places. ADR 0160 defines review producers and guidance. ADR 0163 defines continuation by reference.

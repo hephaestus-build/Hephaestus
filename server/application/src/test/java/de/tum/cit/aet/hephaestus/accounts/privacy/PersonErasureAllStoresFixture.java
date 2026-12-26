@@ -549,7 +549,7 @@ final class PersonErasureAllStoresFixture {
                 "recorded_at",
                 Timestamp.from(Instant.now()));
         row(
-                "feedback_basis",
+                "text_source",
                 "workspace_id",
                 workspace,
                 "feedback_id",

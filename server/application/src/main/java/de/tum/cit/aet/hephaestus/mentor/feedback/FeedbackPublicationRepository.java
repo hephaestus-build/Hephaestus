@@ -24,7 +24,7 @@ interface FeedbackPublicationRepository extends Repository<Feedback, UUID> {
             COALESCE((SELECT d.action = 'WITHDRAW' FROM feedback_decision d
                WHERE d.workspace_id = :workspaceId AND d.feedback_id = s.id AND d.action IN ('WITHDRAW','RESTORE')
                ORDER BY d.decided_at DESC, d.id::text DESC LIMIT 1), false) AS withdrawn,
-            EXISTS(SELECT 1 FROM feedback_basis b JOIN result_mark m
+            EXISTS(SELECT 1 FROM text_source b JOIN result_mark m
                ON m.result_id = b.result_id AND m.workspace_id = b.workspace_id
                WHERE b.workspace_id = :workspaceId AND b.feedback_id = s.id
                  AND m.kind = 'INCORRECT' AND m.removed_at IS NULL) AS incorrect

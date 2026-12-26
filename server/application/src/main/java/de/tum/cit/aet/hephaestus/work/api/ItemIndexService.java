@@ -114,7 +114,9 @@ public class ItemIndexService {
             "Instance-wide repository exclusion finds the workspaces that hold its work; each withdraws under its own lock")
     @Transactional(readOnly = true)
     public List<Long> workspacesHoldingSources(String kind, Collection<Long> sourceIds) {
-        return sourceIds.isEmpty() ? List.of() : repository.findWorkspaceIdsHoldingSources(kind, sourceIds);
+        return sourceIds.isEmpty()
+                ? List.of()
+                : repository.findWorkspaceIdsHoldingSources(kind, sourceIds.toArray(Long[]::new));
     }
 
     /** Workspaces with an item of one of these kinds and sources, also a removed one. */
@@ -124,7 +126,7 @@ public class ItemIndexService {
     public List<Long> workspacesWithSources(Collection<String> kinds, Collection<Long> sourceIds) {
         return kinds.isEmpty() || sourceIds.isEmpty()
                 ? List.of()
-                : repository.findWorkspaceIdsWithSources(kinds, sourceIds);
+                : repository.findWorkspaceIdsWithSources(kinds, sourceIds.toArray(Long[]::new));
     }
 
     public ItemRef upsert(ItemRegistration registration) {

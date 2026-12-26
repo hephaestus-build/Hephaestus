@@ -118,7 +118,7 @@ class PracticeProfileOneReaderArchitectureTest extends HephaestusArchitectureTes
         var nativeBasis = developers.stream()
                 .flatMap(type -> type.getMethods().stream())
                 .filter(method -> method.isAnnotatedWith(Query.class)
-                        && method.getAnnotationOfType(Query.class).value().contains("feedback_basis"))
+                        && method.getAnnotationOfType(Query.class).value().contains("text_source"))
                 .map(method -> method.getFullName())
                 .toList();
         assertThat(nativeBasis).isEmpty();

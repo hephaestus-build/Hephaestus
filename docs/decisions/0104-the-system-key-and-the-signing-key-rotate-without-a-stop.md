@@ -4,7 +4,7 @@
 **Date:** 2026-11-14
 **Authors:** Felix T.J. Dietrich
 
-**Extends:** [ADR 0014](0014-per-row-aes-gcm-aad-binding.md) and [ADR 0017](0017-replace-keycloak-with-spring-native-auth.md)
+**Extends:** [ADR 0014](0014-per-row-aes-gcm-aad-binding.md) and [ADR 0017](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0017-replace-keycloak-with-spring-native-auth.md)
 
 ## Context
 

@@ -12,6 +12,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.mentor.basis.PrivateSources;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
@@ -19,6 +20,7 @@ import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasisRepository;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -46,6 +48,43 @@ class CompositionToolTraceTest {
                 })
                 .when(bases)
                 .appendTool(anyLong(), any(), anyString());
+    }
+
+    @Test
+    void shouldKeepTheReadsOfOneAttemptAndPrivateDestinationTogether() {
+        var job = RuntimeReviewTestData.job();
+        var identity = new ResultAdmissionService.AdmissionIdentity(job.getId(), 1L, 1, UUID.randomUUID());
+        var next = new ResultAdmissionService.AdmissionIdentity(job.getId(), 1L, 2, UUID.randomUUID());
+        when(admission.ownedJob(identity)).thenReturn(job);
+        when(admission.ownedJob(next)).thenReturn(job);
+        var page = FeedbackDestination.PRACTICE_PAGE;
+        var first = new PrivateSources(Set.of(UUID.randomUUID()), Set.of(), true);
+        var second = new PrivateSources(Set.of(), Set.of(UUID.randomUUID()), false);
+        assertThat(trace.sources(identity, page)).isNull();
+        trace.recordSources(identity, page, first);
+        trace.recordSources(identity, page, first);
+        trace.recordSources(identity, page, second);
+        assertThat(tools).hasSize(2);
+        assertThat(trace.sources(identity, page)).isEqualTo(first.union(second));
+        assertThat(trace.decisions(identity)).isEmpty();
+        assertThat(trace.sources(identity, FeedbackDestination.CONVERSATION)).isNull();
+        assertThat(trace.sources(next, page)).isNull();
+    }
+
+    @Test
+    void shouldCountOnlyToolCallsWhenAReadSharesTheirTrace() {
+        var job = RuntimeReviewTestData.job();
+        var identity = new ResultAdmissionService.AdmissionIdentity(job.getId(), 1L, 1, UUID.randomUUID());
+        when(admission.ownedJob(identity)).thenReturn(job);
+        var page = FeedbackDestination.PRACTICE_PAGE;
+        var check = new CompositionToolTrace.Decision(page, "draft", mapper.createObjectNode(), false, null);
+        var publish = new CompositionToolTrace.Decision(page, "draft", null, true, null);
+        trace.record(identity, "check", "check_package", mapper.createObjectNode(), "checked", check);
+        trace.recordSources(identity, page, new PrivateSources(Set.of(UUID.randomUUID()), Set.of(), true));
+        trace.record(identity, "publish", "publish_package", mapper.createObjectNode(), "accepted", publish);
+
+        assertThat(tools).hasSize(3);
+        assertThat(trace.decisions(identity)).containsExactly(check, publish);
     }
 
     @Test

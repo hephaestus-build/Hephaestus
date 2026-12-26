@@ -31,7 +31,7 @@ Cost and spend are what you *were* charged.
 Never use one word for another number — in copy, in a field name, or in a test name. "Spend" is the word for the summed figure in user-facing copy. "cost" belongs to a single recorded item.
 
 Prices are frozen per event: the ledger (`llm_usage_event`) stores the rates that were applied, so a price change never rewrites history.
-See [ADR 0026 — one pricing authority](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md).
+See [ADR 0083 — one pricing authority](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md).
 
 ## Rule 2 — There are two caps, they are different people's money, and they are never summed
 
@@ -426,4 +426,4 @@ The new release enforces any budget that still has the state `NOT_CHOSEN`.
 | One row per model call, settlement, late calls (rule 10) | `LlmUsageRecorder`, `ProxyCallLedger`, `AgentRuns` |
 | The upper bound and what a row adds to a total (rule 11) | `OutputLimit`, `LlmPriceSnapshot#upperBound`, `LlmUsageEventRepository#SPEND`, `LlmUsageEventRepository#CONFIRMED`, `LlmBudgetService#hold` |
 | Installation budget for model tests and report drafts (rule 12) | `LlmBudgetService#fitsInstallation`, `LlmUsageEventRepository#installationSpend` |
-| The in-flight bound behind rule 7's "within a minute" | [ADR 0026](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md) |
+| The in-flight bound behind rule 7's "within a minute" | [ADR 0083](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md) |

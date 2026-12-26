@@ -211,7 +211,7 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
     @Test
     void shouldLeaveOutTheTextAfterTheBasisStepDeletedTheBasis() {
         fail(admit());
-        jdbc.update("DELETE FROM feedback_basis WHERE feedback_id=?", derived);
+        jdbc.update("DELETE FROM text_source WHERE feedback_id=?", derived);
 
         assertThat(received())
                 .filteredOn(row -> row.feedbackId().equals(derived))
@@ -279,7 +279,7 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
     /** Row 8: an erasure that froze none of an account's feedback leaves that account's export ready. */
     @Test
     void shouldKeepTheReadyExportOfAnAccountWhoseFeedbackTheErasureDidNotFreeze() {
-        jdbc.update("DELETE FROM feedback_basis WHERE feedback_id=?", derived);
+        jdbc.update("DELETE FROM text_source WHERE feedback_id=?", derived);
         jdbc.update("DELETE FROM feedback_response WHERE feedback_id=?", derived);
         jdbc.update("DELETE FROM feedback_copy WHERE feedback_id=?", derived);
         jdbc.update("DELETE FROM feedback WHERE id=?", derived);
@@ -528,7 +528,7 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
                 Timestamp.from(AT),
                 Timestamp.from(deliveredAt));
         jdbc.update(
-                "INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+                "INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
                         + " VALUES(?,?,?,?,?,0)",
                 UUID.randomUUID(),
                 result.getWorkspaceId(),

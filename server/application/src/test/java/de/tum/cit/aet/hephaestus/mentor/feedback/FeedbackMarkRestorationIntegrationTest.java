@@ -958,7 +958,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     /** The card on the practice page about {@code support}, which the same review also posted on the work. */
     private UUID card(Result support) {
         var page = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, AT);
-        basis.saveAndFlush(FeedbackBasis.builder()
+        basis.saveAndFlush(TextSource.builder()
                 .id(FeedbackIds.basis(page.getId(), support.getId(), null))
                 .workspaceId(workspace.getId())
                 .feedbackId(page.getId())
@@ -995,7 +995,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         return jdbc.queryForList("""
                 SELECT to_jsonb(r)::text FROM result r WHERE workspace_id = ?
                 UNION ALL SELECT to_jsonb(p)::text FROM problem p WHERE workspace_id = ?
-                UNION ALL SELECT to_jsonb(b)::text FROM feedback_basis b WHERE workspace_id = ?
+                UNION ALL SELECT to_jsonb(b)::text FROM text_source b WHERE workspace_id = ?
                 ORDER BY 1
                 """, String.class, workspace.getId(), workspace.getId(), workspace.getId());
     }
@@ -1409,7 +1409,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
                         null),
                 negativeResult());
         UUID card = card(supportingResult);
-        jdbc.update("UPDATE feedback_basis SET problem_id = ? WHERE feedback_id = ?", problem, card);
+        jdbc.update("UPDATE text_source SET problem_id = ? WHERE feedback_id = ?", problem, card);
 
         disagree(card, true);
 

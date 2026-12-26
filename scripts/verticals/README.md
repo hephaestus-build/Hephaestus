@@ -190,7 +190,7 @@ Do not edit the list. Change the code:
    Your module's `package-info.java` must name that interface in `allowedDependencies`.
 3. If there is none, add a small one to the owner. Pass an ID or a value, not an entity or a repository.
 4. If your module may not depend on the owner, the owner implements an interface that your module publishes.
-   [ADR 0188](../../docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) has the permitted dependencies.
+   [ADR 0198](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0198-the-server-has-ten-modules-and-each-rule-has-one-owner.md) has the permitted dependencies.
 
 An entry of `published-types.txt` names a type that its own module publishes, not a use of it.
 Move the type to a subpackage without `@NamedInterface`, or remove the annotation from the type.

@@ -336,7 +336,7 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
                         job.reviewId(),
                         job.input().itemId(),
                         job.composerModel()),
-                new FeedbackPackage(List.copyOf(resultIds), pieces, false, null),
+                new FeedbackPackage(List.copyOf(resultIds), pieces, false, null, null, null),
                 rows,
                 Set.of(),
                 read.support(),

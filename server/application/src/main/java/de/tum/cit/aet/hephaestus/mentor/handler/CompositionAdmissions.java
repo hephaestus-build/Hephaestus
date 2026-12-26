@@ -320,6 +320,8 @@ public class CompositionAdmissions {
                 ? read.withCopiedPeople(publicHistory.people(identity, request, () -> admission.ownedJob(identity)))
                 : read;
         return transactions.execute(status -> {
+            // The package can need copy receipts after it locks the job, the review and the results.
+            receipts.holdCopyAdmission();
             ReviewJob job = admission.ownedJob(identity);
             if (!isAdmitted(job) || assignments.review(job).kind() != ReviewKind.ITEM)
                 throw new AdmissionConflictException();
@@ -348,6 +350,7 @@ public class CompositionAdmissions {
 
     /** A review on the work that an earlier attempt prepared, with the admitted anchor of each of its notes. */
     public record PreparedReview(
+            @Nullable UUID id,
             @Nullable String summary,
             List<FeedbackCompositionTrace.Support> summaryBasis,
             List<PreparedNote> notes,
@@ -393,7 +396,7 @@ public class CompositionAdmissions {
                     .filter(decision -> !decision.reason().equals(FeedbackCompositionTrace.QuietDecision.NOT_COMPOSED))
                     .toList();
             if (summary == null && notes.isEmpty() && withheld.isEmpty()) return Optional.<PreparedReview>empty();
-            return Optional.of(new PreparedReview(summary, summaryBasis, notes, withheld));
+            return Optional.of(new PreparedReview(stored.id(), summary, summaryBasis, notes, withheld));
         }));
     }
 

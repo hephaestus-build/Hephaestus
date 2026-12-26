@@ -16,7 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge.SourceKind;
+import de.tum.cit.aet.hephaestus.mentor.basis.SourceKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis.Source;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
@@ -346,8 +346,10 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
                 turn -> bindArchive(turn, peopleOn(PERSONS_ISSUE)));
         answer("nothing of anyone", turn -> bindArchive(turn));
         answer("an attempt from before the record", turn -> {});
-        fetched("a result that is gone", Source.of(SourceKind.RESULT, UUID.randomUUID(), ""));
-        fetched("a stored result", Source.of(SourceKind.RESULT, result(), ""));
+        UUID stored = result();
+        UUID gone = new UUID(stored.getMostSignificantBits() ^ 1L, stored.getLeastSignificantBits());
+        fetched("a result that is gone", Source.of(SourceKind.RESULT, gone, ""));
+        fetched("a stored result", Source.of(SourceKind.RESULT, stored, ""));
         fetched("feedback that is gone", Source.of(SourceKind.FEEDBACK, UUID.randomUUID(), ""));
         fetched("stored feedback", Source.of(SourceKind.FEEDBACK, feedbackShownIn("a colleague's issue"), ""));
         UUID shown = feedbackShownIn("the person's issue");
@@ -375,7 +377,7 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
                         "feedback that is gone",
                         "feedback that a taken answer showed");
         assertThat(jdbc.queryForObject(
-                        "SELECT count(DISTINCT source_id) FROM basis_source_edge"
+                        "SELECT count(DISTINCT source_id) FROM text_source"
                                 + " WHERE source_kind = 'PERSON' AND workspace_id = ?",
                         Integer.class,
                         workspaceId))

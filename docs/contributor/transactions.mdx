@@ -293,6 +293,9 @@ Each of these takes a pair of locks against the table. Do not add one without it
   The erasure admission, which holds such a key exclusively, locks no workspace or connection row.
   It locks no commit either. The erasure removes a person's email from commits without a link after its wait for open writes (`CommitEmailErasure.removeUnlinked`).
   Thus, it also finds the commit of a writer that looked for the email before the admission.
+- **The questions and the commits of an email.** An erasure step, a removal of an email and a correction of its links change several commits.
+  They lock the questions about these commits first and then the commits, each in the order of their IDs (`CommitEmailErasure.lock`, `CommitIdentityResolutionService.apply`).
+  The correction takes the person's write fence before them.
 - **The review of a mentor commit.** The commit takes the owner row, then the reviews that its outcome rests on, then the request and the attempt.
   The intake of a message, a member's question and its withdrawal also wait for the owner row, and none of them holds a review by then.
 - **The practice catalog after a new workspace.** The creation of a workspace takes `CatalogLock` last, before the commit and after its own new workspace row.
@@ -413,9 +416,13 @@ Each of these takes a pair of locks against the table. Do not add one without it
   `Results.holdForTeam` locks only results of the team, including the results of the problems that a post names.
   A second statement checks the locked results for incorrect marks and loss of text.
   An earlier result can still supply text after it ends.
-- Feedback composition and repair hold every result that a text rests on before they lock any feedback (`Results.hold`).
+- The transaction that publishes feedback takes the shared copy fence before it locks the job and the review.
+  Feedback composition and repair hold every result that a text rests on before they lock any feedback (`Results.hold`).
   Composition also holds the results of the queued conversation feedback that a text replaces.
-  It does not hold a result that only a replaced practice-page card rests on, and a repair does not hold one that only the corrected text rests on.
+  With recorded sources, composition holds each result it read and each result that the earlier texts it read cite.
+  Composition then locks those texts in ID order.
+  Without recorded sources, composition does not hold a result that only a replaced practice-page card rests on.
+  A repair does not hold a result that only the corrected text rests on.
   The hold locks the results `FOR SHARE` in ID order, and then reads in a second statement which of them still stand.
   A mark and an end of a result take `FOR NO KEY UPDATE`. They wait for `FOR SHARE`, but not for `FOR KEY SHARE`.
   Composition selects the support of a practice-page card before the hold, so one statement locks all the results.

@@ -972,7 +972,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Answer A"));
             UUID basis = UUID.randomUUID();
             jdbcTemplate.update(
-                    "INSERT INTO basis_edge (basis_id, source_id, source_kind, source_revision, workspace_id)"
+                    "INSERT INTO text_source (basis_id, entry_id, source_kind, source_revision, workspace_id)"
                             + " VALUES (?, ?, 'ENTRY', 0, ?)",
                     basis,
                     question.getId(),
@@ -986,7 +986,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             assertThat(conversationEntryRepository.findById(question.getId())).isEmpty();
             assertThat(conversationEntryRepository.findById(answer.getId())).isEmpty();
             assertThat(jdbcTemplate.queryForList(
-                            "SELECT source_id FROM basis_edge WHERE basis_id = ?", UUID.class, basis))
+                            "SELECT entry_id FROM text_source WHERE basis_id = ?", UUID.class, basis))
                     .isEmpty();
         }
     }
@@ -1191,7 +1191,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         private List<@Nullable UUID> boundFeedbackIds(DerivedConversation derived) {
             return jdbcTemplate.queryForList(
-                    "SELECT feedback_id FROM feedback_basis WHERE feedback_id IN (?, ?)",
+                    "SELECT feedback_id FROM text_source WHERE feedback_id IN (?, ?)",
                     UUID.class,
                     derived.preparedId(),
                     derived.deliveredId());

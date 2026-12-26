@@ -4,10 +4,10 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.DeveloperTextSanitizer;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasis;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSupersession;
 import de.tum.cit.aet.hephaestus.mentor.feedback.PracticePageFeedbackBody;
+import de.tum.cit.aet.hephaestus.mentor.feedback.TextSource;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationDecision;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -145,7 +146,7 @@ public class FeedbackPreparationService {
                         basis
                                 .findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(draft.workspaceId(), draft.id())
                                 .stream()
-                                .map(FeedbackBasis::getResultId)
+                                .map(TextSource::getResultId)
                                 .distinct()
                                 .toList();
                 if (support.stream()
@@ -364,7 +365,12 @@ public class FeedbackPreparationService {
      * out what only a replaced practice-page piece cites.
      */
     public Map<UUID, Results.Held> hold(long workspaceId, List<Proposal> proposals) {
-        var cited = new HashSet<UUID>();
+        return hold(workspaceId, proposals, Set.of());
+    }
+
+    /** Hold the whole call in the same order as the pieces that cite some of it. */
+    public Map<UUID, Results.Held> hold(long workspaceId, List<Proposal> proposals, Set<UUID> read) {
+        var cited = new HashSet<>(read);
         for (var proposal : proposals) {
             proposal.draft().basis().forEach(input -> cited.add(input.resultId()));
             proposal.card().ifPresent(card -> cited.addAll(card.resultIds()));
@@ -373,7 +379,13 @@ public class FeedbackPreparationService {
                                     workspaceId, replaced)
                             .forEach(edge -> cited.add(edge.getResultId())));
         }
-        return holds.hold(workspaceId, cited);
+        var held = holds.hold(workspaceId, cited);
+        for (var id : read) {
+            var state = held.get(id);
+            if (!(state instanceof Results.Held.Stands || state instanceof Results.Held.Ended))
+                throw conflict("A source of this composition is no longer available.");
+        }
+        return held;
     }
 
     /** Empty when the draft cites no result of its own review, which {@link #prepare} then refuses. */
