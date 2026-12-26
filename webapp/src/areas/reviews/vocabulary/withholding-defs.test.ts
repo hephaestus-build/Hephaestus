@@ -47,7 +47,7 @@ describe("why a review posted nothing on the work", () => {
 
 describe("feedback withheld after a version check", () => {
 	it("keeps a change to the practice out of the filter for changes to the work", () => {
-		expect(reasonsInFamilies(["RESULT_OUTDATED"])).toEqual(
+		expect(reasonsInFamilies(["RESULT_OUTDATED"])).toStrictEqual(
 			expect.arrayContaining([
 				"PRACTICE_CHANGED",
 				"WORK_AND_PRACTICE_CHANGED",
