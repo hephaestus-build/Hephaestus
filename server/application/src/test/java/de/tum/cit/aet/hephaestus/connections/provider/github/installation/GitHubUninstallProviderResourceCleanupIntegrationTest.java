@@ -333,7 +333,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
         deletion.commitAfter(install, () -> assertThat(install).isNotDone());
         install.get(20, TimeUnit.SECONDS);
 
-        assertThat(installationConnections.findWorkspaceId(replacementId)).isEmpty();
+        assertThat(recordedConnections.findInstallationWorkspaceId(replacementId)).isEmpty();
         assertThat(installationState(workspace, installationId)).isEqualTo("ACTIVE");
     }
 
