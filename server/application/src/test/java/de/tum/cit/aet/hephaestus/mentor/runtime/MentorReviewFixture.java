@@ -87,12 +87,25 @@ record MentorReviewFixture(JdbcTemplate owner, long account, long workspace) {
                 RETURNING id
                 """, Long.class, workspace, ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         UUID review = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO review(id, workspace_id, item_id,item_kind, kind, item_version, origin, ordered_at, feedback_producer,
+        // ReviewCommandMigrationTest also seeds a schema in which a review does not record the kind of its item.
+        boolean recordsItemKind = Boolean.TRUE.equals(owner.queryForObject("""
+                SELECT EXISTS (SELECT FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'review' AND column_name = 'item_kind')
+                """, Boolean.class));
+        owner.update(
+                """
+                INSERT INTO review(id, workspace_id, item_id, %s kind, item_version, origin, ordered_at, feedback_producer,
                     version_kind, audience, status, completed_at, stop_reason, sealed_at)
-                VALUES (?, ?, ?,(SELECT kind FROM item WHERE id=? AND workspace_id=?), 'ITEM', 'v1', 'REQUEST', now(), ?, 'ITEM_REVISION', 'PERSONAL', ?,
+                VALUES (?, ?, ?, %s 'ITEM', 'v1', 'REQUEST', now(), ?, 'ITEM_REVISION', 'PERSONAL', ?,
                     CASE WHEN ? IN ('QUEUED', 'RUNNING') THEN NULL ELSE now() END, ?, now())
-                """, review, workspace, item, item, workspace, producer, status, status, stopReason);
+                """.formatted(recordsItemKind ? "item_kind," : "", recordsItemKind ? "'scm.pull_request'," : ""),
+                review,
+                workspace,
+                item,
+                producer,
+                status,
+                status,
+                stopReason);
         return new Sealed(review, job(review, DIGEST));
     }
 
