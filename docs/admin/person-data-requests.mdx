@@ -336,8 +336,8 @@ These limits apply:
   The repeated erasure then uses only the emails that the backup links to the person.
 - An address can get a new owner, or two people can use it.
   Hephaestus can then take commits of the other person for those of the erased person.
-  This happens only if no profile and no linked commit shows the other person.
-  While the erasure runs, Hephaestus does not ask the provider. Later, it does this only if the provider names no account.
+  The erasure does this only if no profile and no linked commit shows the other person. It does not ask the provider first.
+  After the erasure, a hash alone leads to this only if the provider also names no account.
 - GitLab answers only for the email of a commit's author.
   The email of only a committer or a co-author on GitLab stays if the erasure did not know it.
 - One commit can hold the person more than once, for example as its author and as a co-author.
