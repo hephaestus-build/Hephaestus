@@ -66,8 +66,8 @@ class HttpRequestsInTransactionsIntegrationTest extends BaseIntegrationTest {
         // them.
         assertThat(HttpInTransactionCheck.reset())
                 .satisfiesExactlyInAnyOrder(
-                        message -> assertThat(message).contains(blocking),
-                        message -> assertThat(message).contains(reactive));
+                        finding -> assertThat(finding).contains(blocking),
+                        finding -> assertThat(finding).contains(reactive));
     }
 
     @Test

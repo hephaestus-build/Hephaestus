@@ -1143,13 +1143,14 @@ for ((taskName, command) in
                 // verifies it.
                 // The mentor's partial uniques (uk_mentor_*) are native too; their integration
                 // tests insert the duplicate that each one refuses.
+                // review_history keeps from when a review is context. It has no entity.
                 // workspace_source_provider is the view that Connections offers to the SQL of
                 // other modules.
                 // workspace_standing is the view that Workspaces offers to the SQL of other
                 // modules.
                 // person_view, account_view, identity_provider_view and standing_link_view are the
                 // views that Accounts offers to the SQL of other modules.
-                "--exclude-objects=view:workspace_source_provider,view:workspace_standing,view:person_view,view:account_view,view:identity_provider_view,view:standing_link_view,table:shedlock,table:restore_barrier,table:account_public_activity_hidden_by_default,table:event_publication,table:reply_coverage,table:support_share,table:card_command,table:workspace_practice_repository,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:idx_activity_event_workspace_covering,index:uq_issued_jwt_live_successor,index:uk_mentor_source_app,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version",
+                "--exclude-objects=view:workspace_source_provider,view:workspace_standing,view:person_view,view:account_view,view:identity_provider_view,view:standing_link_view,table:shedlock,table:restore_barrier,table:review_history,table:account_public_activity_hidden_by_default,table:event_publication,table:reply_coverage,table:support_share,table:card_command,table:workspace_practice_repository,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:idx_activity_event_workspace_covering,index:uq_issued_jwt_live_successor,index:uk_mentor_source_app,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version",
             )
         }
     }

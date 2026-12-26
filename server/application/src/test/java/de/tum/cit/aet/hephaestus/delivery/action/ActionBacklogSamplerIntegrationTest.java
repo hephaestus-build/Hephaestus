@@ -15,7 +15,10 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.node.JsonNodeFactory;
 
-/** Each gauge reads all email actions, so each test starts with an empty outbox. */
+/**
+ * The backlog gauges read PostgreSQL. Rows of other tests share the table, so a count is compared with the count before
+ * this test's own action, and a time is a lower bound that this action sets.
+ */
 class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
@@ -37,7 +40,6 @@ class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void createSampler() {
-        databaseTestUtils.cleanDatabase();
         // Micrometer gauges hold their state object by weak reference. The fixture keeps the sampler, which owns that
         // state, for the meter's lifetime, as the Spring singleton does.
         sampler = new ActionBacklogSampler(repository, new ActionUncertainty(repository), adapters, meters);
@@ -45,6 +47,8 @@ class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldCountAnAdmittedActionAndHowLongItHasBeenDue() {
+        sampler.sample();
+        double before = admitted();
         String key = "key:" + UUID.randomUUID();
         UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(
                 ActionKind.EMAIL,
@@ -57,18 +61,21 @@ class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
 
         sampler.sample();
 
-        assertThat(meters.get(CoreMetrics.ACTION_BACKLOG)
-                        .tag("kind", "EMAIL")
-                        .tag("state", "ADMITTED")
-                        .gauge()
-                        .value())
-                .isEqualTo(1);
+        assertThat(admitted()).isEqualTo(before + 1);
         assertThat(meters.get(CoreMetrics.ACTION_OLDEST_DUE_SECONDS)
                         .tag("kind", "EMAIL")
                         .gauge()
                         .value())
                 .as("the oldest due action waited at least as long as this one")
                 .isGreaterThanOrEqualTo(600);
+    }
+
+    private double admitted() {
+        return meters.get(CoreMetrics.ACTION_BACKLOG)
+                .tag("kind", "EMAIL")
+                .tag("state", "ADMITTED")
+                .gauge()
+                .value();
     }
 
     @Test

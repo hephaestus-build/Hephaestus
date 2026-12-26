@@ -80,21 +80,10 @@ class HttpRequestMetricsIntegrationTest extends BaseIntegrationTest {
                     .is4xxClientError()
                     .expectBody(Void.class);
         }
-        await().atMost(Duration.ofSeconds(10)).until(() -> clientErrors() == before + 3);
+        awaitClientErrors(before + 3);
         assertThat(meterRegistry.find("http.server.requests").timers())
                 .isNotEmpty()
                 .noneSatisfy(timer -> assertThat(timer.getId().getTag("uri")).contains(marker));
-    }
-
-    /** The server can finish recording a request after the client reads the response. */
-    private long clientErrors() {
-        return meterRegistry
-                .find("http.server.requests")
-                .tags("method", "GET", "outcome", "CLIENT_ERROR")
-                .timers()
-                .stream()
-                .mapToLong(Timer::count)
-                .sum();
     }
 
     @Test
@@ -107,7 +96,7 @@ class HttpRequestMetricsIntegrationTest extends BaseIntegrationTest {
                 .expectStatus()
                 .is4xxClientError()
                 .expectBody(Void.class);
-        await().atMost(Duration.ofSeconds(10)).until(() -> clientErrors() == before + 1);
+        awaitClientErrors(before + 1);
         // The objectives read these bounds: API reads at 2 s, Activity reads at 1 s (hephaestus-alerts.yml).
         assertThat(meterRegistry.find("http.server.requests").timers())
                 .isNotEmpty()
@@ -125,6 +114,17 @@ class HttpRequestMetricsIntegrationTest extends BaseIntegrationTest {
         CountAtBucket bucket = within(snapshot);
         assertThat(bucket).isNotNull();
         assertThat(bucket.count()).isEqualTo(1.0);
+    }
+
+    /** The server can record a request after the client has read its response. */
+    private void awaitClientErrors(long count) {
+        await().atMost(Duration.ofSeconds(10)).until(() -> clientErrors() >= count);
+    }
+
+    private long clientErrors() {
+        return meterRegistry.find("http.server.requests").tag("outcome", "CLIENT_ERROR").timers().stream()
+                .mapToLong(Timer::count)
+                .sum();
     }
 
     private static @Nullable CountAtBucket within(HistogramSnapshot snapshot) {

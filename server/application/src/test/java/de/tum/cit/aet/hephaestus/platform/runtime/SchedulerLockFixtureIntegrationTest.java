@@ -34,7 +34,7 @@ class SchedulerLockFixtureIntegrationTest extends BaseIntegrationTest {
             try {
                 databaseTestUtils.cleanDatabase();
                 assertThat(accounts.existsById(account))
-                        .as("cleanup removed application data")
+                        .as("the cleanup removed the application data")
                         .isFalse();
                 assertThat(locks.lock(configuration)).isEmpty();
                 assertThat(jdbc.queryForObject("SELECT count(*) FROM shedlock WHERE name = ?", Integer.class, name))

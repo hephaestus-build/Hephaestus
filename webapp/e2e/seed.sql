@@ -135,9 +135,9 @@ SELECT setval(pg_get_serial_sequence('workspace', 'id'), 10, true);
 
 -- Isolated public activity: two published repositories, one private repository and one hidden person.
 -- The source has no credentials or enabled streams. Use the playwright profile for this fixture.
-INSERT INTO instance_settings (id, silent_mode_engaged, version, public_activity_allowed)
-VALUES (1, true, 0, true)
-ON CONFLICT (id) DO UPDATE SET public_activity_allowed = true;
+INSERT INTO public_activity_policy (id, allowed, version)
+VALUES (1, true, 0)
+ON CONFLICT (id) DO UPDATE SET allowed = true;
 
 INSERT INTO workspace (id, account_login, account_type, created_at, display_name, public_activity_enabled, slug, status,
   practices_enabled, practice_review_event_enabled, practice_review_request_enabled)

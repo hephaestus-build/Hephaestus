@@ -1,12 +1,10 @@
-package de.tum.cit.aet.hephaestus.operations.settings;
+package de.tum.cit.aet.hephaestus.workspaces.instance;
 
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIssuanceHolds;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
-import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
-import de.tum.cit.aet.hephaestus.workspaces.instance.PublicActivityPolicy;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
@@ -19,19 +17,18 @@ import org.springframework.transaction.annotation.Transactional;
  * or neither does.
  */
 @Service
-@WorkspaceAgnostic("Instance publication policy applies to every workspace")
 class PublicActivityPolicyService implements PublicActivityPolicy {
-    private final InstanceSettingsRepository settings;
+    private final PublicActivityChoiceRepository choices;
     private final AccountIssuanceHolds accounts;
     private final AuditLog audit;
     private final boolean configuredDefault;
 
     PublicActivityPolicyService(
-            InstanceSettingsRepository settings,
+            PublicActivityChoiceRepository choices,
             AccountIssuanceHolds accounts,
             AuditLog audit,
             @Value("${hephaestus.public-activity.enabled:false}") boolean configuredDefault) {
-        this.settings = settings;
+        this.choices = choices;
         this.accounts = accounts;
         this.audit = audit;
         this.configuredDefault = configuredDefault;
@@ -39,48 +36,50 @@ class PublicActivityPolicyService implements PublicActivityPolicy {
 
     /**
      * @param allowed what applies now
-     * @param revision the version of the settings row that a change must name
+     * @param revision the version of the stored row, which a change must name; 0 without a row
      */
     record State(boolean allowed, long revision) {}
 
     @Override
     @Transactional(readOnly = true)
     public boolean allowed() {
-        return state(currentSettings()).allowed();
+        return state(currentChoice()).allowed();
     }
 
     @Transactional(readOnly = true)
     public State state() {
-        return state(currentSettings());
+        return state(currentChoice());
     }
 
     @Transactional
     public State update(boolean allowed, @Nullable EntityTagPrecondition precondition) {
         long actor = CurrentAccount.requireId();
-        // The account before the settings row, the order in which an erasure takes them.
+        // The account before the choice: the lock order of docs/contributor/transactions.mdx.
         if (!accounts.holdActiveAccount(actor)) {
             throw new AccessDeniedException("The acting account is no longer active");
         }
-        settings.insertFailSafeSingletonIfMissing();
-        var row = settings.lockById(InstanceSettings.SINGLETON_ID).orElseThrow();
+        // An undecided row first. So the first save is an update that raises the version, and a second first save waits
+        // here and then reads the raised version.
+        choices.insertUndecidedIfMissing();
+        var row = choices.lockById(PublicActivityChoice.SINGLETON_ID).orElseThrow();
         EntityTagPrecondition.requireExact(precondition, Long.toString(row.getVersion()));
-        if (Objects.equals(row.getPublicActivityAllowed(), allowed)) {
+        if (Objects.equals(row.getAllowed(), allowed)) {
             return state(row);
         }
-        row.setPublicActivityAllowed(allowed);
-        var saved = state(settings.saveAndFlush(row));
+        row.setAllowed(allowed);
+        var saved = state(choices.saveAndFlush(row));
         if (!audit.adminAction(new AdminAction.PublicActivityChanged(actor, allowed))) {
             throw new IllegalStateException("The audit event of a public activity change could not be recorded");
         }
         return saved;
     }
 
-    private InstanceSettings currentSettings() {
-        return settings.findById(InstanceSettings.SINGLETON_ID).orElseGet(InstanceSettings::failSafeDefault);
+    private PublicActivityChoice currentChoice() {
+        return choices.findById(PublicActivityChoice.SINGLETON_ID).orElseGet(PublicActivityChoice::undecided);
     }
 
-    private State state(InstanceSettings row) {
-        Boolean choice = row.getPublicActivityAllowed();
+    private State state(PublicActivityChoice row) {
+        Boolean choice = row.getAllowed();
         return new State(choice == null ? configuredDefault : choice, row.getVersion());
     }
 }

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798218022312-1" author="hephaestus">
+        <comment>The choice about public activity pages and the start of the review history leave instance_settings, each for one row of its own. The choice keeps the version of the settings row, so a page that an admin loaded before the upgrade still names the version that it changes. No row in public_activity_policy: no admin chose, and the configured default applies. No row in review_history: every review is context for later reviews.</comment>
+        <sql>SET LOCAL lock_timeout = '5s';</sql>
+        <createTable tableName="public_activity_policy">
+            <column name="id" type="BIGINT">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="public_activity_policyPK"/>
+            </column>
+            <column name="allowed" type="BOOLEAN"/>
+            <column name="version" type="BIGINT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createTable tableName="review_history">
+            <column name="id" type="BIGINT">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="review_historyPK"/>
+            </column>
+            <column name="since" type="TIMESTAMP(6) WITH TIME ZONE">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <sql>ALTER TABLE public_activity_policy ADD CONSTRAINT ck_public_activity_policy_singleton CHECK (id = 1);
+            ALTER TABLE review_history ADD CONSTRAINT ck_review_history_singleton CHECK (id = 1);
+            INSERT INTO public_activity_policy (id, allowed, version)
+            SELECT id, public_activity_allowed, version FROM instance_settings;
+            INSERT INTO review_history (id, since)
+            SELECT id, review_history_since FROM instance_settings WHERE review_history_since IS NOT NULL;</sql>
+        <dropColumn tableName="instance_settings" columnName="public_activity_allowed"/>
+        <dropColumn tableName="instance_settings" columnName="review_history_since"/>
+        <rollback>
+            <addColumn tableName="instance_settings">
+                <column name="public_activity_allowed" type="BOOLEAN"/>
+                <column name="review_history_since" type="TIMESTAMP(6) WITH TIME ZONE"/>
+            </addColumn>
+            <sql>INSERT INTO instance_settings (id, public_activity_allowed)
+                SELECT id, allowed FROM public_activity_policy WHERE allowed IS NOT NULL
+                ON CONFLICT (id) DO UPDATE SET public_activity_allowed = EXCLUDED.public_activity_allowed;
+                INSERT INTO instance_settings (id, review_history_since)
+                SELECT id, since FROM review_history
+                ON CONFLICT (id) DO UPDATE SET review_history_since = EXCLUDED.review_history_since;</sql>
+            <dropTable tableName="review_history"/>
+            <dropTable tableName="public_activity_policy"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

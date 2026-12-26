@@ -130,8 +130,8 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(unpublished.get(Long.toString(accountId(answered)))).isNull();
         assertThat(unpublished.get(Long.toString(accountId(unanswered)))).isNull();
 
-        jdbc.update("INSERT INTO instance_settings (id, silent_mode_engaged, version, public_activity_allowed) VALUES"
-                + " (1,true,0,true) ON CONFLICT (id) DO UPDATE SET public_activity_allowed=true");
+        jdbc.update("INSERT INTO public_activity_policy (id, allowed, version) VALUES (1,true,0)"
+                + " ON CONFLICT (id) DO UPDATE SET allowed=true");
         workspace.setPublicActivityEnabled(true);
         workspaceRepository.saveAndFlush(workspace);
 

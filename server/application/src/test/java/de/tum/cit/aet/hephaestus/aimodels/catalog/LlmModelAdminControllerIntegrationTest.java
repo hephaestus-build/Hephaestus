@@ -160,6 +160,7 @@ class LlmModelAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
 
     @Test
     void shouldRefuseCapabilityProbeWhenTheCallerIsNotAnInstanceAdmin() {
+        // A missing model is never probed, so only a stored one shows that the refusal comes first.
         var model = llmModelRepository.save(LlmCatalogTestFixtures.model(seedConnection(), "not-probed", "gpt-5"));
         webTestClient
                 .put()

@@ -32,7 +32,6 @@
             "workspaces::context",
             "workspaces::event",
             "workspaces::operator-statement",
-            "workspaces::public-activity",
             "workspaces::spi",
             "workspaces::webapp-config",
         })

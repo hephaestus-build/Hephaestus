@@ -602,6 +602,11 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
         var foreign = data.result(data.scenario(), ResultOutcome.NOT_MET, start.plusSeconds(2));
         var reviews = List.of(crossing.getReviewId(), later.getReviewId(), foreign.getReviewId());
 
+        ReviewHistoryStartRows.set(jdbc, null);
+        assertThat(history.reviewsReadAsContext(workspaceId, UUID.randomUUID(), reviews))
+                .as("without a start")
+                .containsExactlyInAnyOrder(crossing.getReviewId(), later.getReviewId());
+
         ReviewHistoryStartRows.set(jdbc, start);
 
         assertThat(history.reviewsReadAsContext(workspaceId, UUID.randomUUID(), reviews))
