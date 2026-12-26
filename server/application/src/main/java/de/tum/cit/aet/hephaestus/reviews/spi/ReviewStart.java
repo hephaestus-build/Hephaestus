@@ -57,6 +57,26 @@ public interface ReviewStart {
     @Nullable
     ReviewStopReason endBeforeStart(long workspaceId, UUID reviewId);
 
+    /**
+     * The one question of the claim about what changed around a queued review: {@link #replaceByNewerOccasion}, and when
+     * that ends nothing, {@link #endBeforeStart}. It ends exactly the reviews that these two end. So it never ends a
+     * person's request, a scheduled review or a trial, and of the review settings only the review scope decides.
+     *
+     * @return the review's stop reason when it ended here, or null when it runs
+     */
+    @Nullable
+    ReviewStopReason endIfUnwanted(long workspaceId, UUID reviewId);
+
+    /**
+     * Ends a review that never started and whose every listed practice is about a hidden person. The review ends as it
+     * would end after a run: each listed practice is withheld with {@code ROLE_UNAVAILABLE}, and the review is partial
+     * with {@code READINESS_REFUSED}. The caller asked {@link #endIfUnwanted} first and must cancel the job in the same
+     * commit.
+     *
+     * @throws IllegalStateException when the review started, or lists no practice
+     */
+    void endForHiddenPeople(long workspaceId, UUID reviewId);
+
     /** Why a review of the item waits for its tool now, or null when it need not wait. */
     @Nullable
     SourceWait sourceWait(long workspaceId, long itemId);

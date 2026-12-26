@@ -599,16 +599,11 @@ class LlmProxyService {
                         HttpStatus.SERVICE_UNAVAILABLE, UPSTREAM_PAUSED, "The model capacity lease ended.");
             }
             try {
-                ResponseEntity<String> refused = policyRefusal(routing);
+                // The rechecks, after every wait.
+                ResponseEntity<String> refused = refusalAtDispatch(routing);
                 if (refused != null) {
                     permit.released();
                     return refused;
-                }
-                // The authorization recheck, after every wait. An ended attempt's text stops every runner.
-                ProxyRefusal narrowed = routingService.dispatchRefusal(routing);
-                if (narrowed != null) {
-                    permit.released();
-                    return refusal(HttpStatus.CONFLICT, narrowed, ProxyAttempt.ATTEMPT_ENDED);
                 }
                 row.sending(credential.upstreamModelId());
             } catch (ProxyCallLedger.ClaimLost lost) {
@@ -683,18 +678,13 @@ class LlmProxyService {
                                 ProxyRefusal.CAPACITY,
                                 "Model capacity is unavailable for this retry.");
                     }
-                    // The rechecks, after every wait. An ended attempt's text stops every runner.
+                    // The rechecks, after every wait.
                     rechecking = true;
-                    ResponseEntity<String> refused = policyRefusal(routing);
+                    ResponseEntity<String> refused = refusalAtDispatch(routing);
+                    rechecking = false;
                     if (refused != null) {
                         permit.released();
                         return refused;
-                    }
-                    ProxyRefusal narrowed = routingService.dispatchRefusal(routing);
-                    rechecking = false;
-                    if (narrowed != null) {
-                        permit.released();
-                        return refusal(HttpStatus.CONFLICT, narrowed, ProxyAttempt.ATTEMPT_ENDED);
                     }
                     row.sending(credential.upstreamModelId());
                     upstream = callUpstream(
@@ -711,13 +701,12 @@ class LlmProxyService {
                 if (e instanceof ProxyRoutingService.ModelRequestRefused refused) {
                     permit.released();
                     row.notSent();
-                    if (refused.busy()) {
-                        accounting.refused(ProxyRefusal.CONTEXT_BUSY);
-                        // 503, so the runtime asks again, as it does for a provider outage; the attempt still runs.
-                        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                                .header(HttpHeaders.RETRY_AFTER, "1")
-                                .header(REFUSAL_HEADER, ProxyRefusal.CONTEXT_BUSY.name())
-                                .body("Conversation context is being erased. Ask again.");
+                    if (refused.busy()) return busy();
+                    if (routingService.decidesAtSend(routing)) {
+                        // The fence said only that the call may not go. This asks for the reason that the run records.
+                        // It never lets the call go: when nothing refuses any more, the caller asks again.
+                        ResponseEntity<String> reason = refusalNow(routing);
+                        return reason == null ? busy() : reason;
                     }
                     return refusal(HttpStatus.CONFLICT, ProxyRefusal.ATTEMPT_ENDED, ProxyAttempt.ATTEMPT_ENDED);
                 }
@@ -1044,7 +1033,7 @@ class LlmProxyService {
                         .body((output, _) -> output.writeWith(Mono.<DataBuffer>create(sink -> {
                             // Reactor Netty's single-buffer send hands the whole request to the connected channel
                             // synchronously on emission. The database check runs off the transport event loop.
-                            Thread.ofVirtual().name("conversation-model-send").start(() -> {
+                            Thread.ofVirtual().name("model-send").start(() -> {
                                 try {
                                     admit.accept(() ->
                                             sink.success(output.bufferFactory().wrap(outgoingBody)));
@@ -1207,6 +1196,28 @@ class LlmProxyService {
         }
         if (refused == ProxyRefusal.INPUTS_GONE) return refusal(HttpStatus.GONE, refused, INPUTS_GONE);
         return refusal(HttpStatus.FORBIDDEN, refused, AI_CHOICE_REFUSED);
+    }
+
+    /** Why the call may not be sent after its waits. None for a source whose fence decides that at the send. */
+    private @Nullable ResponseEntity<String> refusalAtDispatch(ProxyRouting routing) {
+        return routingService.decidesAtSend(routing) ? null : refusalNow(routing);
+    }
+
+    /** Each rule of the call, and then the authorization recheck. An ended attempt's text stops every runner. */
+    private @Nullable ResponseEntity<String> refusalNow(ProxyRouting routing) {
+        ResponseEntity<String> refused = policyRefusal(routing);
+        if (refused != null) return refused;
+        ProxyRefusal narrowed = routingService.dispatchRefusal(routing);
+        return narrowed == null ? null : refusal(HttpStatus.CONFLICT, narrowed, ProxyAttempt.ATTEMPT_ENDED);
+    }
+
+    /** 503, so the runtime asks again while the attempt still runs. */
+    private ResponseEntity<String> busy() {
+        accounting.refused(ProxyRefusal.CONTEXT_BUSY);
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .header(HttpHeaders.RETRY_AFTER, "1")
+                .header(REFUSAL_HEADER, ProxyRefusal.CONTEXT_BUSY.name())
+                .body("The server cannot decide yet whether this call may go. Ask again.");
     }
 
     /** As {@link #policyRefusal}, for a recorded answer served again: its tool calls could still publish. */

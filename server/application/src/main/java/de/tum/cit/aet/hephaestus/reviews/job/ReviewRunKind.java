@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunLease;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.agentruns.run.WorkspaceRunHandler;
+import de.tum.cit.aet.hephaestus.agentruns.run.RunOwner;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewAttemptNumber;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
@@ -23,19 +23,14 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFeedbackRepairs;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
-import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -53,7 +48,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @ConditionalOnServerRole
 @NamedInterface(name = "jobs", propagate = false)
-public class ReviewRunKind implements WorkspaceRunHandler {
+public class ReviewRunKind implements RunOwner {
 
     /** How many attempts past the retry limit may withhold what an admitted review still has open. */
     static final int WITHHOLD_ATTEMPTS = 3;
@@ -86,6 +81,7 @@ public class ReviewRunKind implements WorkspaceRunHandler {
     private final MeterRegistry meters;
     private final ApplicationEventPublisher events;
     private final ReviewJobLifecycleService lifecycle;
+    private final ReviewPermission permission;
 
     ReviewRunKind(
             ReviewJobRepository jobs,
@@ -98,7 +94,8 @@ public class ReviewRunKind implements WorkspaceRunHandler {
             ReviewFeedbackRepairs repairs,
             MeterRegistry meters,
             ApplicationEventPublisher events,
-            ReviewJobLifecycleService lifecycle) {
+            ReviewJobLifecycleService lifecycle,
+            ReviewPermission permission) {
         this.jobs = jobs;
         this.runs = runs;
         this.capacity = capacity;
@@ -110,29 +107,20 @@ public class ReviewRunKind implements WorkspaceRunHandler {
         this.meters = meters;
         this.events = events;
         this.lifecycle = lifecycle;
+        this.permission = permission;
         compositionUnconfirmed(AgentRunStopReason.ATTEMPTS_EXHAUSTED);
         compositionUnconfirmed(AgentRunStopReason.DEADLINE);
     }
 
-    /**
-     * Only the people whose work the job reviews. Who started the review does not count: the workspace asked for it. For
-     * a private review the person who asked for it counts, and it stops when they leave. Empty for a private review
-     * whose requester an erasure removed, so it stops too.
-     */
     @Override
-    public Optional<Members.Work> work(AgentRunRef run) {
-        var rows = jobs.findReviewedPeople(run.id(), run.workspaceId());
-        if (rows.isEmpty()) return Optional.empty();
-        var review = rows.getFirst();
-        var people = rows.stream()
-                .map(ReviewJobRepository.ReviewedPerson::getAccountId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toUnmodifiableSet());
-        Members.Audience audience = review.getAudience() == ReviewAudience.TEAM
-                ? new Members.Team()
-                : people.isEmpty() ? new Members.Nobody() : new Members.People(people);
-        return Optional.of(
-                new Members.Work(run.workspaceId(), audience, ServingUse.STARTED_REVIEW, review.getRequestedAt()));
+    public Answer mayGo(AgentRunRef run) {
+        return permission.ask(run).answer();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Answer mayGoHeld(AgentRunRef run) {
+        return permission.askHeld(run).answer();
     }
 
     /** The claim epoch of a review attempt ({@link ReviewAttemptNumber}). */

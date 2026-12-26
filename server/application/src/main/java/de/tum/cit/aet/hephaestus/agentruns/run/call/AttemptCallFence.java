@@ -7,7 +7,10 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
  * refuses it.
  */
 public interface AttemptCallFence extends CallOwner {
-    /** Runs {@code send} on the calling thread only while the attempt may still call {@code model}. */
+    /**
+     * Runs {@code send} on the calling thread only while the attempt may still call {@code model}. The answer names no
+     * reason for a refusal: {@link AttemptCallScope#refusal} does, without a lock.
+     */
     Sent send(CallAttempt attempt, ModelTarget model, Runnable send);
 
     enum Sent {
