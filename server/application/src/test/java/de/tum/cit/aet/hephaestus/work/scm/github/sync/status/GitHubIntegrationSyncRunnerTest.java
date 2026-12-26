@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubScopeSync;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.backfill.BackfillPageObserver;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.backfill.GitHubHistoricalBackfillService;
+import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubDataSyncTrigger;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
@@ -40,6 +41,9 @@ import org.mockito.Mock;
 class GitHubIntegrationSyncRunnerTest extends BaseUnitTest {
 
     private static final long WORKSPACE_ID = 1L;
+
+    @Mock
+    private GitHubDataSyncTrigger firstRead;
 
     @Mock
     private GitHubScopeSync scopeSync;
@@ -65,7 +69,7 @@ class GitHubIntegrationSyncRunnerTest extends BaseUnitTest {
                 15,
                 new BackfillProperties(true, 50, 100, 60),
                 new FilterProperties(Set.of(), Set.of()));
-        runner = new GitHubIntegrationSyncRunner(scopeSync, syncTargetProvider, backfillService, properties);
+        runner = new GitHubIntegrationSyncRunner(firstRead, scopeSync, syncTargetProvider, backfillService, properties);
         ref = new WorkspaceConnectionRef(IntegrationKind.GITHUB, WORKSPACE_ID, "100", 1L);
     }
 
@@ -92,11 +96,10 @@ class GitHubIntegrationSyncRunnerTest extends BaseUnitTest {
         }
 
         @Test
-        void forwardsTheJobTypeSoInitialDoesNotSweep() {
-            // The scheduler decides the sweep off this value; dropping it makes INITIAL sweep like RECONCILIATION.
+        void shouldDiscoverTheInstallationOnTheFirstRead() {
             runner.reconcile(ref, handle, SyncJobType.INITIAL);
-
-            verify(scopeSync).syncWorkspaceNow(WORKSPACE_ID, handle, SyncJobType.INITIAL);
+            verify(firstRead).syncNewConnection(WORKSPACE_ID, handle);
+            verifyNoInteractions(scopeSync);
         }
     }
 
@@ -112,8 +115,8 @@ class GitHubIntegrationSyncRunnerTest extends BaseUnitTest {
                     15,
                     new BackfillProperties(false, 50, 100, 60),
                     new FilterProperties(Set.of(), Set.of()));
-            GitHubIntegrationSyncRunner runnerWithCycleDisabled =
-                    new GitHubIntegrationSyncRunner(scopeSync, syncTargetProvider, backfillService, cycleDisabled);
+            GitHubIntegrationSyncRunner runnerWithCycleDisabled = new GitHubIntegrationSyncRunner(
+                    firstRead, scopeSync, syncTargetProvider, backfillService, cycleDisabled);
 
             // hephaestus.sync.backfill.enabled gates the scheduled cycle, not the capability —
             // GitHubHistoricalBackfillService#runBackfillBatch deliberately ignores it, so an

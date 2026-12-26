@@ -199,7 +199,7 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
 
         fakeGitLab();
         removals.on(new ConnectionCredentialsReplacedEvent(
-                connection.getId(), connection.getWorkspaceId(), IntegrationKind.GITLAB, null));
+                connection.getId(), connection.getWorkspaceId(), IntegrationKind.GITLAB, null, null));
 
         await().atMost(PATIENCE)
                 .untilAsserted(() -> assertThat(operationStates(connection)).isEmpty());
@@ -221,7 +221,7 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
         long attempts = attempts(connection);
 
         removals.on(new ConnectionCredentialsReplacedEvent(
-                connection.getId(), connection.getWorkspaceId(), IntegrationKind.GITLAB, null));
+                connection.getId(), connection.getWorkspaceId(), IntegrationKind.GITLAB, null, null));
 
         await().atMost(PATIENCE).untilAsserted(() -> {
             assertThat(attempts(connection)).isGreaterThan(attempts);

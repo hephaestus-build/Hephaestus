@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCredentialsReplacedEvent;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestoredEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
@@ -170,8 +170,13 @@ class SyncPushServicePostgresIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldTellOpenPagesThatTheCredentialOfAnActiveConnectionWasReplaced() {
-        transactions.executeWithoutResult(tx -> events.publishEvent(new ConnectionCredentialsReplacedEvent(
-                connection.getId(), workspace.getId(), IntegrationKind.GITHUB, null)));
+        transactions.executeWithoutResult(tx -> events.publishEvent(new ConnectionAccessRestoredEvent(
+                connection.getId(),
+                workspace.getId(),
+                IntegrationKind.GITHUB,
+                connection.getLifecycleGeneration(),
+                false,
+                null)));
         await().atMost(Duration.ofSeconds(5))
                 .untilAsserted(() -> assertThat(originStream.getResponse().getContentAsString())
                         .contains("\"scope\":\"connection\"")

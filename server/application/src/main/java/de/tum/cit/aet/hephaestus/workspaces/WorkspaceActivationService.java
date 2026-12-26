@@ -130,8 +130,8 @@ public class WorkspaceActivationService {
 
     /**
      * Starts a resumed workspace as a server start does, but asks for the full sync also when the start runs none. A
-     * paused workspace refuses the events of its repositories, and an installation that GitHub released during the
-     * pause requested no sync.
+     * paused workspace refuses the events of its repositories, and the end of a GitHub suspension during the
+     * pause started no sync.
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     @TransactionalEventListener

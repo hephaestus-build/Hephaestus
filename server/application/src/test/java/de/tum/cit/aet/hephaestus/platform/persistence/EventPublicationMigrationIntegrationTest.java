@@ -4,12 +4,16 @@ import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestoredEvent;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCredentialsReplacedEvent;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
 import java.io.IOException;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.sql.DriverManager;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -35,6 +39,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.modulith.events.core.EventListenerMethodMetadata;
+import org.springframework.modulith.events.core.EventSerializer;
 import org.springframework.transaction.event.TransactionalApplicationListenerMethodAdapter;
 import org.springframework.util.ClassUtils;
 
@@ -84,6 +89,100 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private AbstractApplicationContext context;
+
+    @Autowired
+    private EventSerializer serializer;
+
+    @Test
+    void shouldRouteBothWaitingGapsToTheCurrentListenerAndReadAnEarlierEnd() throws Exception {
+        String path = changelog("refactor-connection-events");
+        var database = TestDatabaseCleanup.createMigratedDatabase("publication_connection_events");
+        try (var connection =
+                        DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
+                var liquibase = new Liquibase(
+                        path,
+                        new ClassLoaderResourceAccessor(),
+                        DatabaseFactory.getInstance()
+                                .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
+            var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+            var log = liquibase.getDatabaseChangeLog();
+            var migration = log.getChangeSets().getFirst();
+            jdbc.update("""
+                    INSERT INTO workspace (id, account_login, account_type, display_name, slug, status)
+                    VALUES (7, 'gaps', 'ORG', 'Gaps', 'gaps', 'ACTIVE')
+                    """);
+            jdbc.update("""
+                    INSERT INTO connection (id, workspace_id, kind, credentials_associated_data, state, server_url, origin,
+                        gitlab_group_id, config, lifecycle_generation, activated_at)
+                    VALUES (11, 7, 'GITLAB', gen_random_uuid()::text, 'ACTIVE', 'https://gitlab.example.test',
+                        'https://gitlab.example.test', 7, '{"mode":"GITLAB"}', 3, '2026-03-04 11:00:00+00')
+                    """);
+            var rows = new ArrayList<UUID>();
+            var current = Identity.of(
+                    "work.sync.api.ConnectionSync.on", "connections.connection.ConnectionAccessRestoredEvent");
+            var ended = Identity.of(
+                    "connections.connection.SharedTokenChecks.on",
+                    "connections.connection.ConnectionLifecycleEvent$Deactivated");
+            var credential = Identity.of(
+                    "connections.connection.ConnectionUpkeep.onCredentialsReplaced",
+                    "connections.connection.ConnectionCredentialsReplacedEvent");
+            var old = List.of(
+                    Identity.of(
+                            "work.sync.api.WebhookGapSync.on",
+                            "connections.connection.ConnectionWebhooksRestoredEvent"),
+                    Identity.of(
+                            "work.sync.api.WebhookGapSync.on", "connections.connection.ConnectionAccessRestoredEvent"),
+                    Identity.of(
+                            "work.sync.api.WebhookGapSync.on", "connections.connection.ConnectionAccessRestoredEvent"),
+                    credential,
+                    ended);
+            for (var identity : old) {
+                UUID id = UUID.randomUUID();
+                rows.add(id);
+                jdbc.update(
+                        """
+                        INSERT INTO event_publication (id, event_type, listener_id, serialized_event,
+                            publication_date, status, completion_attempts)
+                        VALUES (?, ?, ?, ?, ?::timestamptz, 'FAILED', 2)
+                        """,
+                        id,
+                        identity.event(),
+                        identity.listener(),
+                        identity.equals(credential)
+                                ? "{\"workspaceId\":7,\"connectionId\":11,\"kind\":\"GITLAB\",\"endedProblem\":\"CREDENTIAL_REFUSED\"}"
+                                : "{\"workspaceId\":7,\"connectionId\":11,\"kind\":\"GITLAB\"}",
+                        rows.size() == 3 ? "2026-03-04 10:00:00+00" : "2026-03-04 12:00:00+00");
+            }
+            connection.commit();
+            migration.execute(log, liquibase.getDatabase());
+            var handlers = registeredHandlers();
+            for (UUID id : rows) {
+                var identity = rows.indexOf(id) < 3 ? current : old.get(rows.indexOf(id));
+                assertRegistered(identity, handlers);
+                String payload = requireNonNull(
+                        jdbc.queryForObject("""
+                        SELECT serialized_event FROM event_publication
+                        WHERE id = ? AND listener_id = ? AND event_type = ? AND status = 'FAILED' AND completion_attempts = 2
+                        """, String.class, id, identity.listener(), identity.event()));
+                if (identity.equals(ended)) {
+                    var event = serializer.deserialize(payload, ConnectionLifecycleEvent.Deactivated.class);
+                    assertThat(event.workspaceId()).isEqualTo(7);
+                    assertThat(event.generation()).isEqualTo(-1);
+                } else if (identity.equals(credential)) {
+                    var event = serializer.deserialize(payload, ConnectionCredentialsReplacedEvent.class);
+                    assertThat(event.replacedAt()).isEqualTo(Instant.parse("2026-03-04T12:00:00Z"));
+                } else {
+                    var event = serializer.deserialize(payload, ConnectionAccessRestoredEvent.class);
+                    assertThat(event.connectionId()).isEqualTo(11);
+                    boolean late = id.equals(rows.get(2));
+                    assertThat(event.readAfter())
+                            .isEqualTo(Instant.parse(late ? "2026-03-04T10:00:00Z" : "2026-03-04T12:00:00Z"));
+                    assertThat(event.initial()).isFalse();
+                    assertThat(event.generation()).isEqualTo(late ? -1 : 3);
+                }
+            }
+        }
+    }
 
     @Test
     void shouldResolveEveryPublicationWhenTheRemainingOwnersMove() throws Exception {

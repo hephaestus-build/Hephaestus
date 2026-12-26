@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubScopeSync;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.backfill.GitHubHistoricalBackfillService;
+import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubDataSyncTrigger;
 import de.tum.cit.aet.hephaestus.work.scm.sync.status.BackfillTally;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
@@ -28,16 +29,19 @@ public class GitHubIntegrationSyncRunner implements IntegrationSyncRunner {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubIntegrationSyncRunner.class);
 
+    private final GitHubDataSyncTrigger firstRead;
     private final GitHubScopeSync scopeSync;
     private final SyncTargetProvider syncTargetProvider;
     private final GitHubHistoricalBackfillService backfillService;
     private final SyncSchedulerProperties syncSchedulerProperties;
 
     public GitHubIntegrationSyncRunner(
+            GitHubDataSyncTrigger firstRead,
             GitHubScopeSync scopeSync,
             SyncTargetProvider syncTargetProvider,
             GitHubHistoricalBackfillService backfillService,
             SyncSchedulerProperties syncSchedulerProperties) {
+        this.firstRead = firstRead;
         this.scopeSync = scopeSync;
         this.syncTargetProvider = syncTargetProvider;
         this.backfillService = backfillService;
@@ -49,16 +53,11 @@ public class GitHubIntegrationSyncRunner implements IntegrationSyncRunner {
         return IntegrationKind.GITHUB;
     }
 
-    /**
-     * The same warning-aware body the daily scheduler uses, threaded with the job handle.
-     *
-     * <p>{@code type} is forwarded rather than dropped: it is what decides whether the body ends with
-     * a deletion sweep, and it is the only difference between an {@code INITIAL} and a
-     * {@code RECONCILIATION} run.
-     */
+    /** A first read discovers the installation before the full sync. Later reads also check for deletions. */
     @Override
     public void reconcile(WorkspaceConnectionRef ref, SyncExecutionHandle handle, SyncJobType type) {
-        scopeSync.syncWorkspaceNow(ref.workspaceId(), handle, type);
+        if (type == SyncJobType.INITIAL) firstRead.syncNewConnection(ref.workspaceId(), handle);
+        else scopeSync.syncWorkspaceNow(ref.workspaceId(), handle, type);
     }
 
     /**
