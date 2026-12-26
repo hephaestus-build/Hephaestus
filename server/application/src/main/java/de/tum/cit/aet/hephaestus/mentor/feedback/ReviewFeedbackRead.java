@@ -32,7 +32,7 @@ class ReviewFeedbackRead {
     private final ReviewFeedbackRepository records;
 
     @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
-    Map<UUID, FeedbackAfterReviewDTO> read(long workspaceId, Collection<UUID> reviews, boolean own) {
+    public Map<UUID, FeedbackAfterReviewDTO> read(long workspaceId, Collection<UUID> reviews, boolean own) {
         if (reviews.isEmpty()) return Map.of();
         Long account = own ? developer.currentDeveloperIdElseThrow() : null;
         owners.ofWorkspaceJob(workspaceId);
