@@ -189,6 +189,17 @@ void describe("ci-contract: tooling", () => {
 			);
 			inputs.push(promises);
 		}
+		// The restart test reports also after a failed extension test. It needs a database that nobody else writes to,
+		// so the step before it must remove its own with the volume.
+		const jobPath = ["jobs", "extension-e2e"];
+		const workflow = parseDocument(browser);
+		const restarts = namedStep(workflow, jobPath, "Run the test that restarts the built server");
+		assert.equal(restarts.get("if"), `\${{ !cancelled() && steps.postgres.outcome == 'success' }}`);
+		assert.equal(restarts.get("continue-on-error"), undefined);
+		assert.match(
+			runScript(workflow, jobPath, "Run extension end-to-end tests against the built server"),
+			/cleanup\(\) \{[\s\S]*docker compose -f server\/compose\.yaml down -v\n\}\ntrap cleanup EXIT/u,
+		);
 		const tests = await posixGlob("scripts/**/*.test.ts");
 		assert.deepEqual(
 			tests.filter((file) => !inputs.some((input) => path.posix.matchesGlob(file, input))),

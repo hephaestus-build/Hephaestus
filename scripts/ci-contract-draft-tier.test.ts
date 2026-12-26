@@ -501,7 +501,6 @@ const FULL_INTEGRATION = [
 /** What `ci:full` adds to a ready pull request: the queue tier's browser suites and drills. */
 const QUEUE_ONLY = [
 	"Browser tests / Extension",
-	"Browser tests / Restarts",
 	"Browser tests / Webapp",
 	"Build / Database migrations / PostgreSQL drills",
 ];

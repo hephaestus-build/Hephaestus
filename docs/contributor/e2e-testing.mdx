@@ -179,7 +179,7 @@ Thus, a test stays valid when a module of the server is written again.
 | `restarts/`  | The one test that stops the server and restores its database. It has a server of its own. |
 
 The job **Browser tests / Extension** runs them after the extension's tests, on the same packaged server.
-The job **Browser tests / Restarts** runs the test in `restarts/` on a server and a database of its own.
+Then the same job removes that server and its database, and runs the test in `restarts/` on a new server and a new database. It does this also when an extension test or a promise failed.
 All other tests start no server, no Spring context and no database.
 Keep their run below 60 seconds.
 
