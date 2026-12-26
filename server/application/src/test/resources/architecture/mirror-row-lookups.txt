@@ -74,7 +74,6 @@ work.scm.domain.issue.DeletedIssues#findPullRequests -> IssueRepository#findPull
 work.scm.domain.issue.IssueWriter#write -> IssueRepository#findByRepositoryIdAndNumber | NO_REQUEST a sync or webhook writes the row that the provider named
 work.scm.domain.issue.IssueWriter#write -> IssueRepository#upsertCore | NO_REQUEST a sync or webhook writes the row that the provider named
 work.scm.domain.item.DeliveredCommentLookupService#findForIssue -> ScmItemSourceQuery#issueItems | HELD the issue comes from an admitted workspace item or from the provider event, including a deletion
-work.scm.domain.item.DeliveredCommentLookupService#findForPullRequest -> ScmItemSourceQuery#recordedComments | HELD the workspace's item identifies the pull request and provider and its feedback supplies the comment references
 work.scm.domain.item.EvidenceAdapter#stored -> IssueRepository#findByIdWithAuthorAndRepository | CHECKED the adapter checks that the workspace monitors the repository of the row before it returns a place
 work.scm.domain.item.EvidenceAdapter#stored -> PullRequestRepository#findByIdWithAuthorAndRepository | CHECKED the adapter checks that the workspace monitors the repository of the row before it returns a place
 work.scm.domain.item.EvidenceAdapter#stored -> PullRequestReviewRepository#findById | CHECKED the adapter checks that the workspace monitors the repository of the row before it returns a place

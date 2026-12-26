@@ -43,8 +43,9 @@ public class DeliveredCommentLookupService implements DeliveredIssueCommentLooku
         var regular = new HashSet<Long>();
         var inline = new HashSet<Long>();
         var reviews = new HashSet<Long>();
-        for (var receipt : sources.recordedComments(
-                pullRequestId,
+        for (var receipt : items.recordedComments(
+                workspaceId,
+                item.getId(),
                 item.getProviderId(),
                 ids.general().toArray(Long[]::new),
                 ids.inline().toArray(Long[]::new),

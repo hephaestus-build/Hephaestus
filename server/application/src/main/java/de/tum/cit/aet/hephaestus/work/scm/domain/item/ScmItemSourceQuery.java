@@ -19,28 +19,6 @@ public interface ScmItemSourceQuery extends Repository<Issue, Long> {
         """, nativeQuery = true)
     List<Long> issueItems(String kind, long issueId);
 
-    @Query(value = """
-        SELECT 'general' AS kind, native_id AS nativeId
-        FROM issue_comment WHERE issue_id=:pullRequestId AND provider_id=:providerId
-          AND native_id=ANY(CAST(:general AS bigint[]))
-        UNION ALL
-        SELECT 'inline', native_id
-        FROM pull_request_review_comment WHERE pull_request_id=:pullRequestId AND provider_id=:providerId
-          AND native_id=ANY(CAST(:inline AS bigint[]))
-        UNION ALL
-        SELECT 'review', native_id
-        FROM pull_request_review WHERE pull_request_id=:pullRequestId AND provider_id=:providerId
-          AND native_id=ANY(CAST(:reviews AS bigint[]))
-        """, nativeQuery = true)
-    List<RecordedComment> recordedComments(
-            long pullRequestId, long providerId, Long[] general, Long[] inline, Long[] reviews);
-
-    interface RecordedComment {
-        String getKind();
-
-        long getNativeId();
-    }
-
     @Query(
             value =
                     "SELECT workspace_id AS workspaceId,id AS itemId FROM item WHERE kind=:kind AND source_id=:sourceId",
