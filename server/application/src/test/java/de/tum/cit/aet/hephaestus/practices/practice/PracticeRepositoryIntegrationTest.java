@@ -3,12 +3,13 @@ package de.tum.cit.aet.hephaestus.practices.practice;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackBasis;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLocks;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeAssignments;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeAssignments.AssignedPractice;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeGroups;
+import de.tum.cit.aet.hephaestus.practices.contract.ReviewDigests;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
@@ -16,11 +17,12 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -35,6 +37,40 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
     PracticeVersionService versions;
 
     @Autowired
+    PracticePageFeedbackBasis page;
+
+    @Autowired
+    Practices mentor;
+
+    @Autowired
+    SqlStatementCounter statements;
+
+    @Test
+    void shouldReadThePracticePageWithTheSameNumberOfQueriesForTenAndOneHundredFiftyPractices() {
+        var seed = create("page-cost");
+        long workspace = seed.getWorkspace().getId();
+        Set<Long> ids = new HashSet<>();
+        Set<Long> pins = new HashSet<>();
+        long ten = 0;
+        for (int i = 1; i <= 150; i++) {
+            var row = practice(workspace, "page-cost-" + i, DefinitionTestFixtures.definition());
+            ids.add(row.getId());
+            pins.add(Objects.requireNonNull(row.getCurrentVersion().getId()));
+            if (i != 10 && i != 150) continue;
+            var read = statements.measure(() -> {
+                assertThat(page.practicesById(workspace, ids)).hasSize(ids.size());
+                assertThat(mentor.versions(workspace, pins)).hasSize(pins.size());
+                assertThat(mentor.feedbackContext(workspace, pins)).hasSize(pins.size());
+                assertThat(mentor.questionChangedAt(workspace, pins)).isEmpty();
+                return ids.size();
+            });
+            assertThat(read.statements()).isPositive();
+            if (i == 10) ten = read.statements();
+            else assertThat(read.statements()).isEqualTo(ten);
+        }
+    }
+
+    @Autowired
     PracticeRepository practices;
 
     @Autowired
@@ -44,13 +80,10 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
     ReviewPracticeQueries queries;
 
     @Autowired
-    ReviewPracticeAssignments labels;
-
-    @Autowired
-    ReviewPracticeGroups groupChecks;
-
-    @Autowired
     PracticeVersions contract;
+
+    @Autowired
+    ReviewDigests reviewDigests;
 
     @Autowired
     PracticeLocks locks;
@@ -75,12 +108,10 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         long foreignPin = Objects.requireNonNull(foreign.getCurrentVersion().getId());
         var pins = Set.of(pin, foreignPin, -1L);
         assertThat(queries.inUseById(workspace, ids)).containsOnlyKeys(id);
-        assertThat(labels.assignedPractices(workspace, ids))
-                .containsOnlyKeys(id)
-                .containsEntry(id, new AssignedPractice(own.getSlug()));
+        assertThat(contract.slugs(workspace, ids)).containsOnlyKeys(id).containsEntry(id, own.getSlug());
         assertThat(queries.versions(workspace, pins)).containsOnlyKeys(pin);
-        assertThat(labels.scanScopes(workspace, pins)).containsOnlyKeys(pin);
-        assertThat(labels.versionsWithCurrentDigest(workspace, pins)).containsExactly(pin);
+        assertThat(contract.scannedKinds(workspace, pins)).containsOnlyKeys(pin);
+        assertThat(reviewDigests.withCurrentDigest(workspace, pins)).containsExactly(pin);
         assertThat(queries.reviewDigestsAt(
                         workspace, ids, own.getCurrentVersion().getCreatedAt()))
                 .containsOnlyKeys(id)
@@ -95,9 +126,8 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
                 null,
                 0,
                 null));
-        assertThat(labels.matchingPracticeIds(workspace, own.getSlug(), null)).containsExactly(id);
-        assertThat(labels.matchingPracticeIds(workspace, foreign.getSlug(), null))
-                .isEmpty();
+        assertThat(contract.matching(workspace, own.getSlug(), null)).containsExactly(id);
+        assertThat(contract.matching(workspace, foreign.getSlug(), null)).isEmpty();
         assertThat(queries.idsInUse(workspace, Set.of(own.getSlug(), foreign.getSlug(), "missing")))
                 .containsOnlyKeys(own.getSlug())
                 .containsEntry(own.getSlug(), id);
@@ -117,17 +147,15 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         long foreignWorkspace = foreign.getWorkspace().getId();
         foreign.setGroup(hidden);
         practices.saveAndFlush(foreign);
-        assertThat(labels.matchingPracticeIds(foreignWorkspace, null, hidden.getSlug()))
+        assertThat(contract.matching(foreignWorkspace, null, hidden.getSlug())).containsExactly(foreign.getId());
+        assertThat(contract.matching(foreignWorkspace, foreign.getSlug(), hidden.getSlug()))
                 .containsExactly(foreign.getId());
-        assertThat(labels.matchingPracticeIds(foreignWorkspace, foreign.getSlug(), hidden.getSlug()))
-                .containsExactly(foreign.getId());
-        assertThat(labels.matchingPracticeIds(foreignWorkspace, foreign.getSlug(), "missing"))
+        assertThat(contract.matching(foreignWorkspace, foreign.getSlug(), "missing"))
                 .isEmpty();
-        assertThat(labels.matchingPracticeIds(workspace, null, hidden.getSlug()))
-                .isEmpty();
-        assertThat(groupChecks.groupExists(foreignWorkspace, hidden.getSlug())).isTrue();
-        assertThat(groupChecks.groupExists(workspace, hidden.getSlug())).isFalse();
-        assertThat(groupChecks.groupExists(foreignWorkspace, "missing")).isFalse();
+        assertThat(contract.matching(workspace, null, hidden.getSlug())).isEmpty();
+        assertThat(contract.hasGroup(foreignWorkspace, hidden.getSlug())).isTrue();
+        assertThat(contract.hasGroup(workspace, hidden.getSlug())).isFalse();
+        assertThat(contract.hasGroup(foreignWorkspace, "missing")).isFalse();
     }
 
     @Test
@@ -183,16 +211,15 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         var trial = queries.forTrial(workspace, id).orElseThrow();
         assertThat(trial.current().id()).isEqualTo(pin);
         assertThat(queries.versions(workspace, Set.of(pin))).containsEntry(pin, trial.current());
-        assertThat(labels.matchingPracticeIds(workspace, slug, null)).containsExactly(id);
-        assertThat(labels.versionsWithCurrentDigest(workspace, Set.of(pin))).containsExactly(pin);
-        assertThat(labels.assignedPractices(workspace, Set.of(id))).containsEntry(id, new AssignedPractice(slug));
+        assertThat(contract.matching(workspace, slug, null)).containsExactly(id);
+        assertThat(reviewDigests.withCurrentDigest(workspace, Set.of(pin))).containsExactly(pin);
+        assertThat(contract.slugs(workspace, Set.of(id))).containsOnly(Map.entry(id, slug));
         assertThat(practices.existsWithDraftsByWorkspaceIdAndSlug(workspace, slug))
                 .isTrue();
         assertThat(drafts.find(workspace, slug))
                 .get()
                 .extracting(Practice::getId)
                 .isEqualTo(id);
-        assertThat(drafts.slugs(workspace, Set.of(id))).containsOnly(Map.entry(id, slug));
     }
 
     @Test
@@ -449,7 +476,7 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
                 Objects.requireNonNull(foreign.getCurrentVersion().getId());
         var versionIds = List.of(firstVersionId, latestVersionId, foreignVersionId);
 
-        assertThat(labels.versionsWithCurrentDigest(workspaceId, Set.copyOf(versionIds)))
+        assertThat(reviewDigests.withCurrentDigest(workspaceId, Set.copyOf(versionIds)))
                 .containsExactly(latestVersionId);
         assertThat(versionRows.findAt(workspaceId, practiceIds, first.getCreatedAt()))
                 .extracting(v -> v.id())
@@ -469,7 +496,7 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .getId());
         var next = versions.append(practice, DefinitionTestFixtures.definition(), null);
         long newPin = Objects.requireNonNull(next.getId());
-        assertThat(labels.versionsWithCurrentDigest(practice.getWorkspace().getId(), Set.of(oldPin, newPin)))
+        assertThat(reviewDigests.withCurrentDigest(practice.getWorkspace().getId(), Set.of(oldPin, newPin)))
                 .containsExactlyInAnyOrder(oldPin, newPin);
     }
 

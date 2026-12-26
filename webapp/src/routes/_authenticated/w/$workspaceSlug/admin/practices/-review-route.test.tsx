@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type PathParams } from "msw";
 import { assert, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -7,13 +7,13 @@ import { listWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
 import type {
 	FeedbackSettings,
 	PracticeGroup,
-	PracticeReviewSettings,
+	ReviewSettings,
 	PracticeSettings,
 	ReviewSchedule,
 	SetFeedbackModeRequest,
 	SetReviewScheduleEnabledRequest,
 	UpdateFeedbackSettingsRequest,
-	UpdatePracticeReviewSettingsRequest,
+	UpdateReviewSettingsRequest,
 	UpdatePracticeSettingsRequest,
 	UpdateWorkspaceFeaturesRequest,
 	WorkspaceMembership,
@@ -120,7 +120,7 @@ function stubWorkspace(extra: Parameters<typeof server.use>) {
 		http.get("*/workspaces/:workspaceSlug/practices/review-batches", () =>
 			HttpResponse.json({ content: [] }),
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/review-settings", () =>
+		http.get("*/workspaces/:workspaceSlug/admin/review-settings", () =>
 			HttpResponse.json(reviewSettings()),
 		),
 		http.get("*/workspaces/:workspaceSlug/feedback-settings", () =>
@@ -139,16 +139,16 @@ function stubWorkspace(extra: Parameters<typeof server.use>) {
 	);
 }
 
-function stubSettings(initial: PracticeReviewSettings) {
+function stubSettings(initial: ReviewSettings) {
 	let settings = initial;
 	const previews: WorkspaceReviewScope[] = [];
-	const patches: { body: UpdatePracticeReviewSettingsRequest; etag: string | null }[] = [];
+	const patches: { body: UpdateReviewSettingsRequest; etag: string | null }[] = [];
 	const handlers = (widens: boolean) => [
-		http.get("*/workspaces/:workspaceSlug/practices/review-settings", () =>
+		http.get("*/workspaces/:workspaceSlug/admin/review-settings", () =>
 			HttpResponse.json(settings),
 		),
 		http.post<PathParams, WorkspaceReviewScope>(
-			"*/workspaces/:workspaceSlug/practices/review-settings/scope-preview",
+			"*/workspaces/:workspaceSlug/admin/review-settings/scope-preview",
 			async ({ request }) => {
 				previews.push(await request.json());
 				return HttpResponse.json({
@@ -158,8 +158,8 @@ function stubSettings(initial: PracticeReviewSettings) {
 				});
 			},
 		),
-		http.patch<PathParams, UpdatePracticeReviewSettingsRequest>(
-			"*/workspaces/:workspaceSlug/practices/review-settings",
+		http.patch<PathParams, UpdateReviewSettingsRequest>(
+			"*/workspaces/:workspaceSlug/admin/review-settings",
 			async ({ request }) => {
 				const body = await request.json();
 				patches.push({ body, etag: request.headers.get("If-Match") });
@@ -542,7 +542,7 @@ describe("review route", () => {
 		});
 		onTestFinished(() => scroll.mockRestore());
 		stubWorkspace([
-			http.get("*/workspaces/:workspaceSlug/practices/review-settings", async () => {
+			http.get("*/workspaces/:workspaceSlug/admin/review-settings", async () => {
 				asked = true;
 				await settingsArrive.promise;
 				return HttpResponse.json(reviewSettings());
@@ -1158,7 +1158,7 @@ describe("review route", () => {
 		expect(first).toHaveProperty("value", "");
 		expect(second).toHaveProperty("value", "second/**");
 		server.use(
-			http.patch("*/workspaces/:workspaceSlug/practices/review-settings", () =>
+			http.patch("*/workspaces/:workspaceSlug/admin/review-settings", () =>
 				HttpResponse.json(
 					{ status: 400, detail: "Select a repository this workspace monitors." },
 					{ status: 400 },
@@ -1254,3 +1254,29 @@ function secondMemberPageFails(page: string) {
 function pageOf(request: Request): string {
 	return new URL(request.url).searchParams.get("page") ?? "0";
 }
+
+it("starts with fresh choices when switching between cached workspaces", async () => {
+	stubWorkspace([]);
+	server.use(
+		http.get("*/workspaces", () =>
+			HttpResponse.json([workspaceListItem("acme"), workspaceListItem("other")]),
+		),
+	);
+	const { router } = renderRouteAtWithRouter("/w/other/admin/practices/review");
+	const change = async (workspaceSlug: string) => {
+		await act(async () => {
+			await router.navigate({
+				to: "/w/$workspaceSlug/admin/practices/review",
+				params: { workspaceSlug },
+			});
+		});
+	};
+	await screen.findByRole("button", { name: /^Hygiene/u }, ROUTE_RENDER_WAIT);
+	await change("acme");
+	await screen.findByRole("button", { name: /^Hygiene/u }, ROUTE_RENDER_WAIT);
+	await openPractice("States the motivation");
+	await userEvent.click(screen.getByRole("checkbox", { name: "Select States the motivation" }));
+	await screen.findByText("1 practice selected");
+	await change("other");
+	expect(screen.queryByText("1 practice selected")).toBeNull();
+});

@@ -16,8 +16,6 @@ de.tum.cit.aet.hephaestus.mentor.conversation.TeamMessageSource is an entity
 de.tum.cit.aet.hephaestus.mentor.conversation.TeamThread is an entity
 de.tum.cit.aet.hephaestus.operations.release.ReleaseActivation is an entity
 de.tum.cit.aet.hephaestus.operations.release.ReleaseStart is an entity
-de.tum.cit.aet.hephaestus.practices.practice.Practice is an entity
-de.tum.cit.aet.hephaestus.practices.version.PracticeVersion is an entity
 de.tum.cit.aet.hephaestus.reviews.model.Problem is an entity
 de.tum.cit.aet.hephaestus.reviews.model.Result is an entity
 de.tum.cit.aet.hephaestus.work.activity.ActivityAutomation is an entity
@@ -51,8 +49,6 @@ de.tum.cit.aet.hephaestus.work.submission.TeamProjectWorkEnd is an entity
 de.tum.cit.aet.hephaestus.work.submission.TeamSnapshot is an entity
 de.tum.cit.aet.hephaestus.work.submission.TeamWorkRetention is an entity
 de.tum.cit.aet.hephaestus.workspaces.Membership is an entity
-de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor is an entity
-de.tum.cit.aet.hephaestus.workspaces.ResourceReader is an entity
 de.tum.cit.aet.hephaestus.workspaces.Workspace is an entity
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugHistory is an entity
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugReservation is an entity
@@ -70,15 +66,12 @@ de.tum.cit.aet.hephaestus.work.scm.domain.team.permission.TeamRepositoryPermissi
 de.tum.cit.aet.hephaestus.workspaces.Membership$Id is a part of an entity
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceFeatures is a part of an entity
 de.tum.cit.aet.hephaestus.workspaces.resource.ResourceReaders is a part of an entity
-de.tum.cit.aet.hephaestus.workspaces.settings.PracticeReviewSettings is a part of an entity
 
 # A repository gives every caller the owner's rows. Publish a query interface of the owner.
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository is a repository
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRepository is a repository
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository is a repository
 de.tum.cit.aet.hephaestus.mentor.conversation.TeamMessageExportRepository is a repository
-de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository is a repository
-de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository is a repository
 de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository is a repository
 de.tum.cit.aet.hephaestus.reviews.result.ResultRepository is a repository
 de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository is a repository
@@ -93,8 +86,6 @@ de.tum.cit.aet.hephaestus.work.submission.TeamProjectWorkEndRepository is a repo
 de.tum.cit.aet.hephaestus.work.submission.TeamSubmissionRepository is a repository
 de.tum.cit.aet.hephaestus.work.submission.TeamWorkRetentionRepository is a repository
 de.tum.cit.aet.hephaestus.workspaces.MembershipRepository is a repository
-de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository is a repository
-de.tum.cit.aet.hephaestus.workspaces.ResourceReaderRepository is a repository
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository is a repository
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugHistoryRepository is a repository
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugReservationRepository is a repository
@@ -134,7 +125,6 @@ de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository$VersionEnd i
 de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository$VersionItem is a projection
 de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository$VersionNumber is a projection
 de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository$VersionTitle is a projection
-de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository$AvailableMonitorRow is a projection
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository$MonitorPolicy is a projection
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository$PersonalSpaceRow is a projection
 
@@ -243,9 +233,6 @@ de.tum.cit.aet.hephaestus.operations.release.ReleaseCheckService is a Spring bea
 de.tum.cit.aet.hephaestus.operations.release.ReleaseHistory is a Spring bean
 de.tum.cit.aet.hephaestus.operations.release.ReleaseProperties is a Spring bean
 de.tum.cit.aet.hephaestus.operations.release.RunningRelease is a Spring bean
-de.tum.cit.aet.hephaestus.practices.practice.PracticeDrafts is a Spring bean
-de.tum.cit.aet.hephaestus.practices.version.PracticeItemOptions is a Spring bean
-de.tum.cit.aet.hephaestus.practices.version.PracticeReviewDigest is a Spring bean
 de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts is a Spring bean
 de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles is a Spring bean
 de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody is a Spring bean
@@ -312,7 +299,6 @@ de.tum.cit.aet.hephaestus.workspaces.MembershipService is a Spring bean
 de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts is a Spring bean
 de.tum.cit.aet.hephaestus.workspaces.OwnerAppointmentService is a Spring bean
 de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks is a Spring bean
-de.tum.cit.aet.hephaestus.workspaces.RepositoryReadersMeter is a Spring bean
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceActivationService is a Spring bean
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector is a Spring bean
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceAdminService is a Spring bean
@@ -323,7 +309,6 @@ de.tum.cit.aet.hephaestus.workspaces.WorkspaceNamespaceErasure is a Spring bean
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceNamespaceReservation is a Spring bean
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties is a Spring bean
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceQueryService is a Spring bean
-de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter is a Spring bean
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceService is a Spring bean
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceSettingsService is a Spring bean
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugService is a Spring bean
@@ -338,7 +323,7 @@ de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedWebMvcConfiguration 
 de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties is a Spring bean
 de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock is a Spring bean
 de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLockStatement is a Spring bean
-de.tum.cit.aet.hephaestus.workspaces.spi.PublicRepositoryVisibility is a Spring bean
+de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility is a Spring bean
 
 # A class with behavior, neither a contract nor a value. Publish an interface or a record, or move the class.
 de.tum.cit.aet.hephaestus.accounts.IanaTimeZone$Validator is a class
@@ -396,9 +381,6 @@ de.tum.cit.aet.hephaestus.mentor.relationship.MentoringLogField is a class
 de.tum.cit.aet.hephaestus.mentor.relationship.MentoringTrace is a class
 de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds is a class
 de.tum.cit.aet.hephaestus.mentor.spi.PracticePageCards is a class
-de.tum.cit.aet.hephaestus.practices.version.CanonicalDigest is a class
-de.tum.cit.aet.hephaestus.practices.version.PracticeGuidanceRules is a class
-de.tum.cit.aet.hephaestus.practices.version.EvidenceSources is a class
 de.tum.cit.aet.hephaestus.reviews.events.ReviewCommand is a class
 de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion is a class
 de.tum.cit.aet.hephaestus.reviews.result.ResultRoute is a class
@@ -429,5 +411,4 @@ de.tum.cit.aet.hephaestus.workspaces.WorkspaceAdmission is a class
 de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextArgumentResolver is a class
 de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextExecutor is a class
 de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder is a class
-de.tum.cit.aet.hephaestus.workspaces.resource.MonitoredRepositoryScope is a class
 de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepository$Key is a class

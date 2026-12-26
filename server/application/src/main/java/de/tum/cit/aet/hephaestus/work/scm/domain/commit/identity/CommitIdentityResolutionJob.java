@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityR
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityStop.CredentialLost;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityStop.Pause;
 import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryScopeProvider;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryScopeProvider;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.Instant;

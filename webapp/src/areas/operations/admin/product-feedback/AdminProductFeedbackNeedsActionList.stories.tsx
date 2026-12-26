@@ -92,7 +92,7 @@ export const ErasedReports = meta.story({
 		await expect(
 			canvas.getByRole("link", { name: /hephaestus-build\/product-feedback#12/u }),
 		).toHaveAttribute("href", scrubbed.issueUrl);
-		// Without an issue number, the marker is the only way to find the issue.
+		// Without an issue number, the marker is what identifies the issue.
 		await expect(canvas.getByText(unfinished.marker)).toBeVisible();
 		const [first] = canvas.getAllByRole("button", { name: "Confirm done" });
 		if (first === undefined) {

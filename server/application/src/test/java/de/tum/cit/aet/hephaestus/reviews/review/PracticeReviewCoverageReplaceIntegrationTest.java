@@ -51,6 +51,9 @@ class PracticeReviewCoverageReplaceIntegrationTest extends BaseIntegrationTest {
     PracticeReviewCoverageService coverage;
 
     @Autowired
+    ReviewSettingsService reviewSettings;
+
+    @Autowired
     JdbcClient jdbc;
 
     @Autowired
@@ -64,7 +67,8 @@ class PracticeReviewCoverageReplaceIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void selectedEmptyIsDifferentFromAll() {
-        coverage.replace(
+        ReviewSettingsFixtures.replace(
+                reviewSettings,
                 WorkspacePortFixtures.queries(workspaces)
                         .findById(scenario.workspace().getId())
                         .orElseThrow(),
@@ -79,7 +83,8 @@ class PracticeReviewCoverageReplaceIntegrationTest extends BaseIntegrationTest {
                                 .orElseThrow())
                         .admitsPerson(scenario.account().getId()))
                 .isFalse();
-        coverage.replace(
+        ReviewSettingsFixtures.replace(
+                reviewSettings,
                 WorkspacePortFixtures.queries(workspaces)
                         .findById(scenario.workspace().getId())
                         .orElseThrow(),
@@ -93,7 +98,8 @@ class PracticeReviewCoverageReplaceIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void selectedAccountsAreStoredOnMembership() {
-        coverage.replace(
+        ReviewSettingsFixtures.replace(
+                reviewSettings,
                 WorkspacePortFixtures.queries(workspaces)
                         .findById(scenario.workspace().getId())
                         .orElseThrow(),
@@ -107,7 +113,8 @@ class PracticeReviewCoverageReplaceIntegrationTest extends BaseIntegrationTest {
                                 .orElseThrow())
                         .accountIds())
                 .containsExactly(scenario.account().getId());
-        coverage.replace(
+        ReviewSettingsFixtures.replace(
+                reviewSettings,
                 WorkspacePortFixtures.queries(workspaces)
                         .findById(scenario.workspace().getId())
                         .orElseThrow(),
@@ -122,7 +129,8 @@ class PracticeReviewCoverageReplaceIntegrationTest extends BaseIntegrationTest {
     @Test
     void foreignAccountIsRejectedWithoutChangingScope() {
         var other = data.scenario();
-        assertThatThrownBy(() -> coverage.replace(
+        assertThatThrownBy(() -> ReviewSettingsFixtures.replace(
+                        reviewSettings,
                         WorkspacePortFixtures.queries(workspaces)
                                 .findById(scenario.workspace().getId())
                                 .orElseThrow(),
@@ -177,7 +185,7 @@ class PracticeReviewCoverageReplaceIntegrationTest extends BaseIntegrationTest {
                 .update();
 
         assertThat(coverage.preview(workspace, onlyThem, 0)).isEqualTo(before);
-        coverage.replace(workspace, onlyThem);
+        ReviewSettingsFixtures.replace(reviewSettings, workspace, onlyThem);
         // The choice itself still stops the review.
         assertThat(coverage.eligibleAccountIds(workspace.id())).isEmpty();
     }
@@ -192,7 +200,8 @@ class PracticeReviewCoverageReplaceIntegrationTest extends BaseIntegrationTest {
                     .findById(new Membership.Id(workspaceId, accountId))
                     .orElseThrow();
             assertThat(member.isReviewSelected()).isFalse();
-            coverage.replace(
+            ReviewSettingsFixtures.replace(
+                    reviewSettings,
                     WorkspacePortFixtures.reviewWorkspace(workspace),
                     new WorkspaceReviewScope(
                             ReviewScopeMode.ALL, ReviewScopeMode.SELECTED, List.of(), List.of(accountId)));
@@ -200,7 +209,8 @@ class PracticeReviewCoverageReplaceIntegrationTest extends BaseIntegrationTest {
             assertThat(coverage.scope(WorkspacePortFixtures.reviewWorkspace(workspace))
                             .accountIds())
                     .containsExactly(accountId);
-            coverage.replace(WorkspacePortFixtures.reviewWorkspace(workspace), WorkspaceReviewScope.ALL);
+            ReviewSettingsFixtures.replace(
+                    reviewSettings, WorkspacePortFixtures.reviewWorkspace(workspace), WorkspaceReviewScope.ALL);
             assertThat(member.isReviewSelected()).isFalse();
         });
         assertThat(coverage.scope(WorkspacePortFixtures.queries(workspaces)

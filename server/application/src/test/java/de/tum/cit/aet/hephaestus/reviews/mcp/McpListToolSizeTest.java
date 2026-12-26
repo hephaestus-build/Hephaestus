@@ -5,9 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpResultSize;
 import de.tum.cit.aet.hephaestus.practices.catalog.mcp.ListCatalogPracticesTool;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.practice.mcp.ListPracticeProposalsTool;
 import de.tum.cit.aet.hephaestus.practices.practice.mcp.ListPracticesTool;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewAudienceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
@@ -233,6 +233,7 @@ class McpListToolSizeTest {
         var rows = IntStream.range(0, ListPracticeProposalsTool.PAGE_SIZE + 3)
                 .mapToObj(index -> new ListPracticeProposalsTool.Proposal(
                         SLUG + index,
+                        "\"" + "a".repeat(64) + "\"",
                         "A practice name that is as long as the longest catalog name gets",
                         "scm.pull_request_review",
                         "a-group-slug-of-some-length",

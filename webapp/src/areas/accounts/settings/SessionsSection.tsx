@@ -296,7 +296,7 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 			<div className="flex items-start justify-between gap-4">
 				<div className="space-y-1">
 					{/* Takes focus when the control that had it leaves with its session. */}
-					<h2 id={HEADING_ID} tabIndex={-1} className="text-xl font-semibold">
+					<h2 id={HEADING_ID} tabIndex={-1} className="type-display text-xl">
 						Active sessions
 					</h2>
 					<p className="text-sm text-muted-foreground">

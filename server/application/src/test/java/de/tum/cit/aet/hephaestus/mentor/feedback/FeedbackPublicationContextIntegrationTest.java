@@ -45,6 +45,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackHistory;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.handler.PracticeResultStaging;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
@@ -77,7 +78,6 @@ import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.work.spi.LookupPresence;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -1182,11 +1182,13 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
     private UUID review(long item) {
         UUID review = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,version_kind,"
-                        + "audience) VALUES (?,?,?,'ITEM','v1','REQUEST','RUNNING',?,?,'ITEM_REVISION','PERSONAL')",
+                "INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,created_at,version_kind,"
+                        + "audience) VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'ITEM','v1','REQUEST','RUNNING',?,?,'ITEM_REVISION','PERSONAL')",
                 review,
                 workspace.getId(),
                 item,
+                item,
+                workspace.getId(),
                 Timestamp.from(AT),
                 Timestamp.from(AT));
         return review;

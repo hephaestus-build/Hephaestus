@@ -262,9 +262,9 @@ class PracticeHistoryDatabaseTest {
         assertThatThrownBy(() -> execute(
                         database,
                         "INSERT INTO"
-                                + " result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_version,person_account_id,outcome,summary,evidence_version,recorded_at)"
+                                + " result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_path,item_version,person_account_id,outcome,summary,evidence_version,recorded_at)"
                                 + " SELECT"
-                                + " gen_random_uuid(),workspace_id,review_id,practice_id,practice_version_id,item_id,item_version,person_account_id,outcome,summary,0,recorded_at"
+                                + " gen_random_uuid(),workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_path,item_version,person_account_id,outcome,summary,0,recorded_at"
                                 + " FROM result WHERE id='"
                                 + RESULT + "'"))
                 .hasRootCauseInstanceOf(SQLException.class)
@@ -322,8 +322,8 @@ class PracticeHistoryDatabaseTest {
         var database = migratedDatabase(context);
         assertThat(column(
                         database,
-                        "SELECT review_scope_repositories || '|' || review_scope_people FROM workspace WHERE"
-                                + " id=992101"))
+                        "SELECT review_scope_repositories || '|' || review_scope_people FROM review_settings WHERE"
+                                + " workspace_id=992101"))
                 .containsExactly("ALL|ALL");
         assertThat(column(
                         database,

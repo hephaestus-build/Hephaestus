@@ -39,7 +39,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope.Admitted;
 import jakarta.persistence.EntityManager;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -308,8 +307,8 @@ class LockedConnectionLookupTest extends BaseUnitTest {
         when(workspaces.admittedWhilePaused(WORKSPACE)).thenReturn(Optional.of(new Admitted(WORKSPACE, "org")));
 
         for (var event : List.of(
-                new VerifiedEvent("subject", sender(kind), true, Map.of()),
-                new VerifiedEvent("subject", sender(kind), false, true, Map.of()))) {
+                new VerifiedEvent("subject", sender(kind), true, List.of()),
+                new VerifiedEvent("subject", sender(kind), false, true, List.of()))) {
             assertThat(lookup.recipients(kind, event))
                     .isInstanceOfSatisfying(
                             Recipients.Connections.class,
@@ -366,7 +365,7 @@ class LockedConnectionLookupTest extends BaseUnitTest {
     }
 
     private Recipients recipients(IntegrationKind kind, @Nullable Sender sender) {
-        return lookup.recipients(kind, new VerifiedEvent("subject", sender, false, Map.of()));
+        return lookup.recipients(kind, new VerifiedEvent("subject", sender, false, List.of()));
     }
 
     private void assertReached(IntegrationKind kind, Sender sender) {

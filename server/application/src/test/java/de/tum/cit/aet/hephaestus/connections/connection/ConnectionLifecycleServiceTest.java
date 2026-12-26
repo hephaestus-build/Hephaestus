@@ -288,7 +288,13 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
 
         assertThat(connection.getState()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(connection.getCredentialsEncrypted()).isNull();
-        verify(eventPublisher).publishEvent(new ConnectionLifecycleEvent.Deactivated(55L, 7L, IntegrationKind.GITHUB));
+        verify(eventPublisher)
+                .publishEvent(new ConnectionLifecycleEvent.Deactivated(
+                        55L,
+                        7L,
+                        IntegrationKind.GITHUB,
+                        connection.getLifecycleGeneration(),
+                        ending == Ending.REFUSED_CREDENTIAL || ending == Ending.PROVIDER_RESOURCE_CLEANUP));
     }
 
     /** One order of locks for every ending, so none of them can deadlock with a sync start. */
@@ -355,7 +361,8 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
                 .publishEvent(new ConnectionProviderResourceCleanupRequested(connection.getId(), workspace.getId()));
         // Conversations drop what the connection made readable when they hear this, and a running sync stops.
         verify(eventPublisher)
-                .publishEvent(new ConnectionLifecycleEvent.Deactivated(connection.getId(), 7L, IntegrationKind.GITHUB));
+                .publishEvent(new ConnectionLifecycleEvent.Deactivated(
+                        connection.getId(), 7L, IntegrationKind.GITHUB, connection.getLifecycleGeneration(), true));
     }
 
     /** An admin who disconnects an earlier state must not stop the running sync of the current one. */
@@ -421,7 +428,9 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         assertThat(connection.getEraseAfter()).isEqualTo(ERASE_AFTER);
         verify(erasures).recordEnd(7L, 55L, ERASE_AFTER, false);
         verify(connectionRepository).save(any(Connection.class));
-        verify(eventPublisher).publishEvent(new ConnectionLifecycleEvent.Removed(55L, 7L, IntegrationKind.GITHUB));
+        verify(eventPublisher)
+                .publishEvent(new ConnectionLifecycleEvent.Deactivated(
+                        55L, 7L, IntegrationKind.GITHUB, connection.getLifecycleGeneration(), true));
     }
 
     @Test
@@ -623,16 +632,20 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
 
     @Test
     void shouldTellTheAdaptersThatAConnectionBecameActive() {
-        connectionLifecycle.connectNew(newConnection(), automatic("corr-1", "linked"));
+        var connection = connectionLifecycle.connectNew(newConnection(), automatic("corr-1", "linked"));
 
         verify(eventPublisher).publishEvent(new ConnectionLifecycleEvent.Activated(55L, 7L, IntegrationKind.GITHUB));
+        verify(eventPublisher).publishEvent(connection.accessRestored(true, connection.getActivatedAt()));
     }
 
     @Test
     void shouldTellTheAdaptersThatAConnectionEnded() {
-        connectionLifecycle.replace(connectionInState(ConnectionState.ACTIVE), cause("corr-2"));
+        var connection = connectionInState(ConnectionState.ACTIVE);
+        connectionLifecycle.replace(connection, cause("corr-2"));
 
-        verify(eventPublisher).publishEvent(new ConnectionLifecycleEvent.Deactivated(55L, 7L, IntegrationKind.GITHUB));
+        verify(eventPublisher)
+                .publishEvent(new ConnectionLifecycleEvent.Deactivated(
+                        55L, 7L, IntegrationKind.GITHUB, connection.getLifecycleGeneration(), false));
     }
 
     private Connection connectionInState(ConnectionState state) {

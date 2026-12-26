@@ -52,10 +52,13 @@ class WorkspaceSourceConnectionAdapter implements WorkspaceSourceConnection, Wor
     }
 
     @Override
-    public boolean credentialRefused(long workspaceId) {
-        return sources.findActive(workspaceId)
-                .filter(source -> source.has(ConnectionProblemType.CREDENTIAL_REFUSED))
-                .isPresent();
+    public Optional<SyncPause> syncPause(long workspaceId) {
+        return sources.findActive(workspaceId).flatMap(source -> {
+            if (source.has(ConnectionProblemType.PROVIDER_SUSPENDED)) return Optional.of(SyncPause.PROVIDER_SUSPENDED);
+            return source.has(ConnectionProblemType.CREDENTIAL_REFUSED)
+                    ? Optional.of(SyncPause.CREDENTIAL_REFUSED)
+                    : Optional.empty();
+        });
     }
 
     @Override

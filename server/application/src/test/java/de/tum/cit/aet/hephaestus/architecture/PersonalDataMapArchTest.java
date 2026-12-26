@@ -72,6 +72,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // login the workspace's purge erases, no account. The purge deletes it when it erases the login, and a
             // workspace's deletion removes it. Erasing it as a person's row would undo that erasure.
             "workspace_namespace_erasure_connection",
+            // The server origin, confirmation time and hold name no person. The audit event records the admin.
+            "connection_public_address",
             // The instance's one restore barrier row: its times and the count of each outcome, no account.
             "restore_barrier",
             // Whether workspaces may publish their activity page: the choice and its version, no account.
@@ -126,8 +128,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "commit_identity_resolution",
             // A connection id, credential generation and deadline. No credential value or person.
             "provider_credential_pause",
-            // GitHub locators left after a product feedback erasure: repository, installation, a random marker.
-            "product_feedback_cleanup",
             // Slack locators of the replies that an erasure deletes, and each delete's outcome: team, DM channel and
             // message ids and a question entry id, no words. It goes with the request's completion.
             "person_data_reply_deletion",
@@ -187,6 +187,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "practice_settings",
             // Whether a workspace sends feedback, and how often it was paused, with no person.
             "feedback_settings",
+            // Scope modes and version only. The selections stay on memberships and repository targets.
+            "review_settings",
             // Configuration of reviews: practices, item kind, audience and budget, with no person.
             "review_setup",
             "review_setup_practice",
@@ -474,6 +476,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
 
     /** Person columns of catalogued tables that something other than their catalog erases, or that erasure keeps. */
     private static final Map<String, String> PERSON_COLUMNS_OUTSIDE_THE_CATALOG = Map.of(
+            "provider_event.sender",
+            "The webhook or subscription of the connection. It names no person",
             "account.primary_email",
             "AccountPurger clears it on the account row, which erasure keeps as a tombstone",
             "team_snapshot.normalized_by",

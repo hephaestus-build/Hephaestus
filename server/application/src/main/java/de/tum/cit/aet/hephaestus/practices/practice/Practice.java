@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.practices.practice;
 
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import jakarta.persistence.Column;
 import jakarta.persistence.ConstraintMode;
 import jakarta.persistence.Entity;
@@ -35,9 +35,7 @@ import org.hibernate.annotations.SourceType;
 import org.hibernate.generator.EventType;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
-import org.springframework.modulith.NamedInterface;
 
-@NamedInterface(name = "practice", propagate = false)
 @Entity
 @Table(
         name = "practice",

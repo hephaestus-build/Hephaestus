@@ -131,13 +131,6 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                             "work.sync.api.SyncController.getConnectionSyncStatus",
                             false)),
             Map.entry(
-                    "work.sync.push.SyncPushService.onCredentialsReplaced",
-                    new Repair(
-                            RepairKind.POLL,
-                            "useSyncEvents refetches the connections, their status and the Slack permissions each minute on a visible page; push only makes those reads earlier.",
-                            "work.sync.api.SyncController.getConnectionSyncStatus",
-                            false)),
-            Map.entry(
                     "work.sync.activity.ConnectionActivityRecorder.onActivated",
                     new Repair(
                             RepairKind.RECONCILE,
@@ -166,13 +159,6 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                             "connections.connection.ConnectionUpkeep.checkMissing",
                             true)),
             Map.entry(
-                    "work.outline.lifecycle.OutlineConnectionStateListener.onActivated",
-                    new Repair(
-                            RepairKind.POLL,
-                            "OutlineDocumentSyncScheduler.syncAll repeats document sync.",
-                            "work.outline.sync.OutlineDocumentSyncScheduler.syncAll",
-                            true)),
-            Map.entry(
                     "work.outline.collection.OutlineCollectionAdminService.onCollectionResumed",
                     new Repair(
                             RepairKind.POLL,
@@ -186,20 +172,6 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                             "GitHubDataSyncScheduler runs each scope's GitHubScopeSync, whose GitHubDataSyncService enrichment selects commits"
                                     + " still missing contributor rows.",
                             "work.scm.github.sync.GitHubDataSyncScheduler.syncDataCron",
-                            true)),
-            Map.entry(
-                    "work.scm.github.workspace.GitHubConnectionStateListener.onActivated",
-                    new Repair(
-                            RepairKind.POLL,
-                            "GitHubDataSyncScheduler.syncDataCron revisits active PAT connections and their monitored repositories.",
-                            "work.scm.github.sync.GitHubDataSyncScheduler.syncDataCron",
-                            true)),
-            Map.entry(
-                    "work.scm.gitlab.workspace.GitLabConnectionStateListener.onActivated",
-                    new Repair(
-                            RepairKind.POLL,
-                            "GitLabDataSyncScheduler.syncDataCron runs each scope's GitLabScopeSync, which discovers the projects, links the organization and synchronizes.",
-                            "work.scm.gitlab.sync.GitLabDataSyncScheduler.syncDataCron",
                             true)));
 
     @Test

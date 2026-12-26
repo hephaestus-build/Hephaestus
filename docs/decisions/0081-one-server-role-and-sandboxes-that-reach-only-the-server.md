@@ -5,9 +5,9 @@
 **Authors:** Felix T.J. Dietrich
 **Amended by:** [ADR 0151](0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md)
 
-**Supersedes:** [ADR 0005](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0005-two-role-runtime-via-conditional-on-property.md), [ADR 0006](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0006-llm-proxy-on-coordinator-trust-model.md), [ADR 0009](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0009-worker-runtime-substrate-wss-control-channel.md), [ADR 0025](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0025-agent-job-queue-on-postgresql.md), [ADR 0036](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0036-agent-runtime-runs-on-node-24.md), [ADR 0068](0068-reviews-and-heph-run-on-one-agent-runtime.md), [ADR 0074](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0074-a-reviews-width-and-count-follow-the-provider.md)
+**Supersedes:** [ADR 0005](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0005-two-role-runtime-via-conditional-on-property.md), [ADR 0006](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0006-llm-proxy-on-coordinator-trust-model.md), [ADR 0009](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0009-worker-runtime-substrate-wss-control-channel.md), [ADR 0025](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0025-agent-job-queue-on-postgresql.md), [ADR 0036](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0036-agent-runtime-runs-on-node-24.md), [ADR 0068](0068-reviews-and-heph-run-on-one-agent-runtime.md), [ADR 0074](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0074-a-reviews-width-and-count-follow-the-provider.md)
 
-**Builds on:** [ADR 0079](0079-one-agent-system.md), [ADR 0080](0080-provider-events-go-to-a-postgresql-inbox.md), [ADR 0070](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0070-1-0-is-a-cutover-release.md)
+**Builds on:** [ADR 0079](0079-one-agent-system.md), [ADR 0080](0080-provider-events-go-to-a-postgresql-inbox.md), [ADR 0070](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0070-1-0-is-a-cutover-release.md)
 
 ## Context
 
@@ -17,7 +17,7 @@ To learn what runs in 1.0, a reader had to replay the chain and then subtract [A
 This ADR states the runtime at 1.0 as rules.
 ADR 0079 keeps the design of the agent system, and ADR 0080 keeps the design of provider events.
 
-1.0 is a cutover ([ADR 0070](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0070-1-0-is-a-cutover-release.md)).
+1.0 is a cutover ([ADR 0070](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0070-1-0-is-a-cutover-release.md)).
 A rule that main does not satisfy yet says "1.0 target" and names the pull request that delivers it.
 
 ## Decision drivers
@@ -99,23 +99,23 @@ Decision 10 has no rule against a provider write outside the executor. Code revi
 
 Each line links the options section that priced the option.
 
-- [ADR 0005](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0005-two-role-runtime-via-conditional-on-property.md#considered-options): five roles, `@Profile` gating, and a multi-module Maven build.
-- [ADR 0006](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0006-llm-proxy-on-coordinator-trust-model.md#considered-options): a proxy capability flag, and the proxy on the worker.
-- [ADR 0009](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0009-worker-runtime-substrate-wss-control-channel.md#considered-options): a NATS-only control channel, gRPC, a frame router, frame replay, and named drain modes.
-- [ADR 0025](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0025-agent-job-queue-on-postgresql.md#considered-options): JetStream for agent jobs, a poll with no claim, and another broker.
-- [ADR 0030](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0030-agent-runtime-is-typescript-on-bun.md): Bun as the agent runtime.
+- [ADR 0005](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0005-two-role-runtime-via-conditional-on-property.md#considered-options): five roles, `@Profile` gating, and a multi-module Maven build.
+- [ADR 0006](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0006-llm-proxy-on-coordinator-trust-model.md#considered-options): a proxy capability flag, and the proxy on the worker.
+- [ADR 0009](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0009-worker-runtime-substrate-wss-control-channel.md#considered-options): a NATS-only control channel, gRPC, a frame router, frame replay, and named drain modes.
+- [ADR 0025](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0025-agent-job-queue-on-postgresql.md#considered-options): JetStream for agent jobs, a poll with no claim, and another broker.
+- [ADR 0030](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0030-agent-runtime-is-typescript-on-bun.md): Bun as the agent runtime.
 - [ADR 0068](0068-reviews-and-heph-run-on-one-agent-runtime.md#considered-options): a Hephaestus turn as a Job, and a Hephaestus loop with a relay.
 - [ADR 0068](0068-reviews-and-heph-run-on-one-agent-runtime.md#considered-options): one loop host for all loops, or one for each workspace.
 - [ADR 0068](0068-reviews-and-heph-run-on-one-agent-runtime.md#considered-options): an operator, and Kueue.
-- [ADR 0074](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0074-a-reviews-width-and-count-follow-the-provider.md#considered-options): more Pods at width 3, and several practices in one session.
-- [ADR 0074](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0074-a-reviews-width-and-count-follow-the-provider.md#considered-options): a model check before the sessions.
+- [ADR 0074](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0074-a-reviews-width-and-count-follow-the-provider.md#considered-options): more Pods at width 3, and several practices in one session.
+- [ADR 0074](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0074-a-reviews-width-and-count-follow-the-provider.md#considered-options): a model check before the sessions.
 - [ADR 0079](0079-one-agent-system.md#considered-options): a shared loop host with a tools Pod for each turn, and a Pod for each conversation.
 - [ADR 0079](0079-one-agent-system.md#considered-options): a workflow engine (Temporal, Restate or DBOS).
 
 ## Update — 2026-12-22: the agent image runs Node.js 26
 
 Decision 7 names Node.js 24.
-The image now runs Node.js 26, the current long-term support release, and the repository tools run the same version ([ADR 0089](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0089-pinned-node-and-pnpm-install-the-repository-and-vite-plus-runs-every-command.md)).
+The image now runs Node.js 26, the current long-term support release, and the repository tools run the same version ([ADR 0089](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0089-pinned-node-and-pnpm-install-the-repository-and-vite-plus-runs-every-command.md)).
 The other rules of decision 7 stand.
 
 From Node.js 25 on, `--permission` also denies network connections unless `--allow-net` is set ([permission model](https://nodejs.org/docs/latest-v26.x/api/permissions.html)).

@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataErasure;
+import de.tum.cit.aet.hephaestus.connections.connection.ErasureProgress;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
@@ -13,10 +14,10 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMember
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.ScmMirrorErasedEvent;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
@@ -111,9 +112,10 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void erase(WorkspaceConnectionRef ref) {
+    public ErasureProgress erase(WorkspaceConnectionRef ref) {
         context.requireExcluded(ref.workspaceId());
         eraseMirror(ref.workspaceId(), () -> sources.of(ref));
+        return ErasureProgress.DONE;
     }
 
     /**

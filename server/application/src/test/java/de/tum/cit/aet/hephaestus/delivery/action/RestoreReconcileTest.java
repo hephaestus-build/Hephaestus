@@ -459,7 +459,6 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     @ParameterizedTest
     @CsvSource({
         "FILE_ISSUE, SOURCE_TIME, false",
-        "PUBLISH_REPORT, SOURCE_TIME, false",
         "SLACK_NOTICE, SOURCE_TIME, false",
         "SLACK_POST, SOURCE_TIME, false",
         "SLACK_POST, SOURCE_TIME, true",
@@ -470,7 +469,6 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         "RETRACT_FEEDBACK, NOT_NEEDED, false",
         "RESOLVE_FEEDBACK_THREAD, NOT_NEEDED, false",
         "SLACK_JOIN, NOT_NEEDED, false",
-        "CLEANUP_ISSUE, NOT_NEEDED, true",
         "EMAIL, NOT_NEEDED, false",
         "REVIEW_COMMAND_REPLY, NOT_NEEDED, false"
     })
@@ -592,12 +590,10 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldStartAnIssueTransferAfterTheLift() {
+    void shouldStartAnActionThatNeedsNoCheckAfterTheLift() {
         raiseAndLift();
         var claim = store.start(
-                        scopedRequest(
-                                ActionKind.TRANSFER_ISSUE, null, RestoreScope.NotNeeded.INSTANCE, "transfer", null),
-                        LEASE)
+                        scopedRequest(ActionKind.EMAIL, null, RestoreScope.NotNeeded.INSTANCE, "email", null), LEASE)
                 .orElseThrow();
 
         assertThat(row(claim.id())).containsEntry("state", "EXECUTING").containsEntry("restore_outcome", null);
@@ -654,15 +650,6 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
         assertThat(row(id)).containsEntry("restore_outcome", "PENDING");
         assertThat(targetRead(workspaceId, target, heldSince)).isFalse();
-    }
-
-    @Test
-    void shouldSkipTheCheckWhenTheKindNeedsNoScopeAfterTheLift() {
-        raiseAndLift();
-
-        UUID id = enqueue(ActionKind.CLEANUP_ISSUE, "lane:" + UUID.randomUUID(), "found");
-
-        assertThat(row(id)).containsEntry("restore_outcome", null);
     }
 
     @Test

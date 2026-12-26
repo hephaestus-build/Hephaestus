@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.auditlog;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
+import de.tum.cit.aet.hephaestus.platform.errors.ConfigAuditUnavailableException;
 
 /**
  * The settings history includes workspace changes that workspace admins can read.
@@ -8,7 +9,13 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
  * The kind of entry determines its readers, retention and transaction.
  */
 public interface AuditLog {
-    /** Records a setting in the caller's writable transaction. An unchanged update has no entry. */
+    /**
+     * Records a setting in the caller's writable transaction. A failed write rolls back the change.
+     * An unchanged update has no entry. To explain a delivery, read the reasons saved with the decision.
+     * The settings can change between the decision and delivery.
+     *
+     * @throws ConfigAuditUnavailableException if the recorder detects a read-only transaction
+     */
     void record(ConfigAuditEntry entry);
 
     /**

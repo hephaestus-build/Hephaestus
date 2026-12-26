@@ -8,12 +8,12 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeItemOptions;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Clock;
@@ -33,7 +33,7 @@ class ReviewRequestPolicyTest {
     private final PracticeReviewCoverageService coverage = mock(PracticeReviewCoverageService.class);
     private final ReviewGate gate = new ReviewGate(
             mock(ReviewPracticeQueries.class),
-            mock(PracticeItemOptions.class),
+            mock(ItemDescriptorRegistry.class),
             new JsonMapper(),
             mock(ClasspathSourceCatalogRegistry.class));
     private final ReviewRequestPolicy policy = new ReviewRequestPolicy(
@@ -77,8 +77,7 @@ class ReviewRequestPolicyTest {
     @Test
     void shouldKeepTheItemCooldown() {
         when(coverage.eligibleAccountIds(1)).thenReturn(Set.of(3L));
-        when(properties.cooldownMinutes()).thenReturn(15);
-        when(reviews.existsRequestSince(anyLong(), anyLong(), any(Instant.class)))
+        when(reviews.existsRequestSince(1L, 2L, Instant.parse("2026-10-16T11:45:00Z")))
                 .thenReturn(true);
         assertThat(policy.refusal(WorkspacePortFixtures.reviewWorkspace(workspace), 2, 3))
                 .contains(ReviewRequestReason.REQUEST_COOLDOWN_ACTIVE);

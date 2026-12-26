@@ -51,7 +51,6 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
             // Instance settings and policy that every role reads.
             "operations.settings.InstanceSettingsService",
             "operations.settings.OperatorStatementService",
-            "operations.settings.ProviderChangesAdapter",
             "operations.settings.PublicUsagePolicyService",
             "operations.settings.SettingsAccountErasureAdapter",
             "operations.configuration.ConfigurationReadinessEvaluator",
@@ -61,14 +60,15 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
             "operations.usage.PublicUsageService",
             "operations.usage.PublicUsageWithdrawals",
             // Product feedback ports for erasure, purge and the workspace and issue adapters.
-            "operations.productfeedback.CleanupRecords",
             "operations.productfeedback.DestinationSettings",
             "operations.productfeedback.FeedbackAccountErasureAdapter",
             "operations.productfeedback.FeedbackRefs",
             "operations.productfeedback.FeedbackWorkspacePurgeAdapter",
             "operations.productfeedback.FileIssueQueue",
             "operations.productfeedback.GitHubLogins",
+            "operations.productfeedback.IssueErasure",
             "operations.productfeedback.ProductFeedbackMeters",
+            "operations.productfeedback.ReportIssues",
             // The change log and the privacy journal, fences and restrictions that writers in every role pass.
             "accounts.auditlog.internal.ConfigAuditRecorder",
             "accounts.auditlog.internal.ConfigAuditService",

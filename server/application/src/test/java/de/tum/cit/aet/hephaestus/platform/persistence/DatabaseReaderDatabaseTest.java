@@ -142,6 +142,8 @@ class DatabaseReaderDatabaseTest {
                                     "repos/reviewed/HEAD": "eg==", "LEARNER-other": "eg=="}}')
                     """.formatted(JOB_ID, ITEM_ID));
             statement.execute(
+                    "INSERT INTO public.review_settings (workspace_id, version) VALUES (" + ITEM_ID + ", 42)");
+            statement.execute(
                     "INSERT INTO public.feedback_settings (workspace_id, version, delivery_status, pause_count)"
                             + " VALUES (" + ITEM_ID + ", 0, 'PAUSED', 3)");
             // The user information of a URL can hold a credential: the host projection drops it.
@@ -260,7 +262,7 @@ class DatabaseReaderDatabaseTest {
 
     /** The table has row-level security, so a grant on it would show the reader no row. */
     @Test
-    void shouldReturnThatAWorkspacePausedItsFeedback() throws SQLException {
+    void shouldReturnTheReviewVersionAndThePauseOfSending() throws SQLException {
         try (Connection connection = connect(asReader())) {
             assertThat(jdbc(connection)
                             .queryForMap(
@@ -269,6 +271,10 @@ class DatabaseReaderDatabaseTest {
                                     ITEM_ID))
                     .containsEntry("delivery_status", "PAUSED")
                     .containsEntry("pause_count", 3L);
+            assertThat(jdbc(connection)
+                            .queryForMap("SELECT * FROM diagnosis.review_settings() WHERE workspace_id = ?", ITEM_ID))
+                    .hasSize(2)
+                    .containsEntry("version", 42L);
         }
     }
 
@@ -374,6 +380,7 @@ class DatabaseReaderDatabaseTest {
                 "SELECT * FROM diagnosis.review_composition_times()",
                 "SELECT * FROM diagnosis.model_connection_hosts()",
                 "SELECT * FROM diagnosis.feedback_sending()",
+                "SELECT * FROM diagnosis.review_settings()",
             })
     void shouldRefuseAnotherLoginWhenItCallsADiagnosisFunction(String statement) throws SQLException {
         try (Connection connection = connect(PostgreSQLTestContainer.asApplication(INSTALLED))) {
@@ -404,7 +411,8 @@ class DatabaseReaderDatabaseTest {
                             "review_job_limits",
                             "review_job_llm_calls",
                             "review_job_runner_timing",
-                            "review_job_script_run_calls");
+                            "review_job_script_run_calls",
+                            "review_settings");
             assertThat(asSuperuser.queryForList("""
                             SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
                             WHERE n.nspname = 'diagnosis'

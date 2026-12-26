@@ -1,9 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.ReviewDigests;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeItemOptions;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeReviewDigest;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -14,6 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.OccasionKind;
@@ -45,11 +45,11 @@ class ReviewReadinessEdge {
     private final OffPracticeMilestones offMilestones;
     private final Clock clock;
     private final ItemEventService itemEvents;
-    private final PracticeItemOptions itemOptions;
+    private final ItemDescriptorRegistry itemOptions;
     private final ResultRepository results;
     private final ResultFreshness freshness;
     private final ReviewRuntimeQuery runtime;
-    private final PracticeReviewDigest reviewDigests;
+    private final ReviewDigests reviewDigests;
 
     /**
      * The currentness of the item's open results in the request's lineage, for an event review whose occasions a
@@ -131,10 +131,11 @@ class ReviewReadinessEdge {
                 .toList();
         // A current result of a version that asks for the same review still answers the current version.
         var reviewed = reviewDigests
-                .keysOf(workspaceId, current.stream().map(Result::getPracticeId).collect(Collectors.toSet()))
+                .reviewKeys(
+                        workspaceId, current.stream().map(Result::getPracticeId).collect(Collectors.toSet()))
                 .alike(current.stream()
                         .map(result -> Objects.requireNonNull(result.getPracticeVersionId()))
-                        .toList());
+                        .collect(Collectors.toSet()));
         var pending = selected.stream()
                 .filter(p -> !reviewed.contains(p.current().id()))
                 .toList();

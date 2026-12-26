@@ -4,7 +4,7 @@
 **Date:** 2026-11-10
 **Authors:** Felix T.J. Dietrich
 
-**Supersedes:** [ADR 0015](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0015-unified-integration-framework.md), [ADR 0023](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0023-outline-documentation-integration.md)
+**Supersedes:** [ADR 0015](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0015-unified-integration-framework.md), [ADR 0023](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0023-outline-documentation-integration.md)
 
 **Builds on:** [ADR 0010](0010-outbound-oauth-state-handrolled.md), [ADR 0014](0014-per-row-aes-gcm-aad-binding.md), [ADR 0080](0080-provider-events-go-to-a-postgresql-inbox.md), [ADR 0187](0187-a-person-signs-in-to-one-account-across-workspaces.md)
 
@@ -107,18 +107,18 @@ Each rule names its test or says that it is not enforced. Rules 10, 15 and 17 re
 
 ## Already priced and declined
 
-- [ADR 0015](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0015-unified-integration-framework.md#considered-options): extend `gitprovider/` for each new family.
-- [ADR 0015](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0015-unified-integration-framework.md#considered-options): one root for each family, with providers under it.
-- [ADR 0015](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0015-unified-integration-framework.md#considered-options): one `ingest/` package for webhook, OAuth, consumer and handler code.
-- [ADR 0015](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0015-unified-integration-framework.md#decision): a cross-vendor `IntegrationEvent` envelope. The inbox rows of ADR 0080 carry every provider.
-- [ADR 0015](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0015-unified-integration-framework.md#revisit-trigger): a generic graph for links across providers.
-- [ADR 0023](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0023-outline-documentation-integration.md#3-webhook_ingest-capability-on-the-unified-jetstream-lane): Outline on the shared `/webhooks/{kind}` JetStream lane, with a consumer for each stream.
-- [ADR 0023](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0023-outline-documentation-integration.md#3-webhook_ingest-capability-on-the-unified-jetstream-lane): a signing secret for each subscription, stored encrypted in the connection.
-- [ADR 0023](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0023-outline-documentation-integration.md#4-ssrf-posture-is-reuse-not-new-work): an SSRF guard only for Outline.
-- [ADR 0023](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0023-outline-documentation-integration.md#5-adr-0020-reconciliation--connector-superset-promotion-deferred): one `Connector` superset SPI for every content source.
-- [ADR 0023](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0023-outline-documentation-integration.md#6-privacy-divergence-from-messaging-ingestion): an opt-out for each author, an announcement in Outline, and app-level encryption of document bodies.
-- [ADR 0023](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0023-outline-documentation-integration.md#7-retention-driver-is-upstream-freshness-plus-a-size-cap-not-a-wall-clock): wall-clock retention of documents.
-- [ADR 0023](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0023-outline-documentation-integration.md#8-identity-linking-is-link-only-oauth-never-a-sign-in): Outline as a sign-in provider, the `openid` scope, and account match by email.
+- [ADR 0015](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0015-unified-integration-framework.md#considered-options): extend `gitprovider/` for each new family.
+- [ADR 0015](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0015-unified-integration-framework.md#considered-options): one root for each family, with providers under it.
+- [ADR 0015](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0015-unified-integration-framework.md#considered-options): one `ingest/` package for webhook, OAuth, consumer and handler code.
+- [ADR 0015](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0015-unified-integration-framework.md#decision): a cross-vendor `IntegrationEvent` envelope. The inbox rows of ADR 0080 carry every provider.
+- [ADR 0015](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0015-unified-integration-framework.md#revisit-trigger): a generic graph for links across providers.
+- [ADR 0023](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0023-outline-documentation-integration.md#3-webhook_ingest-capability-on-the-unified-jetstream-lane): Outline on the shared `/webhooks/{kind}` JetStream lane, with a consumer for each stream.
+- [ADR 0023](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0023-outline-documentation-integration.md#3-webhook_ingest-capability-on-the-unified-jetstream-lane): a signing secret for each subscription, stored encrypted in the connection.
+- [ADR 0023](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0023-outline-documentation-integration.md#4-ssrf-posture-is-reuse-not-new-work): an SSRF guard only for Outline.
+- [ADR 0023](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0023-outline-documentation-integration.md#5-adr-0020-reconciliation--connector-superset-promotion-deferred): one `Connector` superset SPI for every content source.
+- [ADR 0023](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0023-outline-documentation-integration.md#6-privacy-divergence-from-messaging-ingestion): an opt-out for each author, an announcement in Outline, and app-level encryption of document bodies.
+- [ADR 0023](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0023-outline-documentation-integration.md#7-retention-driver-is-upstream-freshness-plus-a-size-cap-not-a-wall-clock): wall-clock retention of documents.
+- [ADR 0023](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0023-outline-documentation-integration.md#8-identity-linking-is-link-only-oauth-never-a-sign-in): Outline as a sign-in provider, the `openid` scope, and account match by email.
 
 ## Update — 2026-11-16: boot no longer requires a lifecycle listener
 

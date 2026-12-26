@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
@@ -77,7 +76,7 @@ class GitLabLabelSyncServiceTest extends BaseUnitTest {
         lenient().when(labels.findAllByRepository_Id(7L)).thenReturn(List.of(stored));
         service = new GitLabLabelSyncService(
                 clients,
-                new GitLabGraphQlResponseHandler(new GitLabExceptionClassifier(new SimpleMeterRegistry())),
+                new GitLabGraphQlResponseHandler(new SimpleMeterRegistry()),
                 processor,
                 labels,
                 new GitLabSyncProperties(Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ZERO),

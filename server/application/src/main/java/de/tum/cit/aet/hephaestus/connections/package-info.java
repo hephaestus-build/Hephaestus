@@ -6,7 +6,7 @@
             "accounts::audited",
             "accounts::auth-spi",
             "accounts::authority-spi",
-            "accounts::config-audit-spi",
+            "accounts::auditlog",
             "accounts::current-account",
             "accounts::identity",
             "accounts::person-data",
@@ -34,6 +34,7 @@
             "workspaces::events",
             "workspaces::resource",
             "workspaces::spi",
+            "workspaces::validation",
         })
 @org.jspecify.annotations.NullMarked
 package de.tum.cit.aet.hephaestus.connections;

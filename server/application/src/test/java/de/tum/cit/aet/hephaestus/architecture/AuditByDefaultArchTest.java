@@ -8,7 +8,6 @@ import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.domain.properties.HasAnnotations;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
@@ -40,15 +39,8 @@ class AuditByDefaultArchTest extends HephaestusArchitectureTest {
         var bypasses = classes.stream()
                 .filter(type -> !type.getPackageName().startsWith(BASE_PACKAGE + ".accounts."))
                 .flatMap(type -> type.getDirectDependenciesFromSelf().stream())
-                .filter(dependency -> {
-                    JavaClass target = dependency.getTargetClass();
-                    return target.getPackageName().startsWith(BASE_PACKAGE + ".accounts.auth.audit")
-                            || (target.isEquivalentTo(ConfigAuditPort.class)
-                                    && !dependency
-                                            .getOriginClass()
-                                            .getPackageName()
-                                            .startsWith(BASE_PACKAGE + ".practices"));
-                })
+                .filter(dependency ->
+                        dependency.getTargetClass().getPackageName().startsWith(BASE_PACKAGE + ".accounts.auth.audit"))
                 .map(dependency -> dependency.getDescription())
                 .sorted()
                 .toList();
@@ -164,9 +156,7 @@ class AuditByDefaultArchTest extends HephaestusArchitectureTest {
         }
         for (JavaMethodCall call : method.getMethodCallsFromSelf()) {
             JavaClass target = call.getTargetOwner();
-            if ((target.getName().equals(AuditLog.class.getName())
-                            || target.getName().equals(ConfigAuditPort.class.getName()))
-                    && call.getName().equals("record")) {
+            if (target.isEquivalentTo(AuditLog.class) && call.getName().equals("record")) {
                 return true;
             }
             if (!target.getPackageName().startsWith("de.tum.cit.aet.hephaestus")) {

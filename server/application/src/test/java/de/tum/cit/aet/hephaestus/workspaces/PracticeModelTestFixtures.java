@@ -5,8 +5,9 @@ import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasis;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
@@ -36,7 +37,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -89,6 +89,7 @@ public class PracticeModelTestFixtures {
                 .id(UUID.randomUUID())
                 .workspaceId(workspace.getId())
                 .itemId(Objects.requireNonNull(item.getId()))
+                .itemKind(item.getKind().value())
                 .itemVersion("fixture:1")
                 .origin(ReviewOrigin.REQUEST)
                 .versionKind(ReviewVersionKind.ITEM_REVISION)
@@ -146,6 +147,7 @@ public class PracticeModelTestFixtures {
                 .id(UUID.randomUUID())
                 .workspaceId(work.review().getWorkspaceId())
                 .itemId(work.review().getItemId())
+                .itemKind(work.item().getKind().value())
                 .itemVersion(work.review().getItemVersion())
                 .origin(ReviewOrigin.REQUEST)
                 .versionKind(ReviewVersionKind.ITEM_REVISION)
@@ -228,6 +230,8 @@ public class PracticeModelTestFixtures {
                     .reviewId(work.review().getId())
                     .practiceId(work.practice().getId())
                     .itemId(Objects.requireNonNull(work.item().getId()))
+                    .itemKind(work.item().getKind().value())
+                    .itemPath(work.item().getPath())
                     .itemVersion(work.review().getItemVersion())
                     .state(ReviewItemState.LISTED)
                     .jobId(work.job().getId())
@@ -253,6 +257,8 @@ public class PracticeModelTestFixtures {
                 .practiceId(work.practice().getId())
                 .practiceVersionId(assignment.getPracticeVersionId())
                 .itemId(Objects.requireNonNull(work.item().getId()))
+                .itemKind(work.item().getKind().value())
+                .itemPath(work.item().getPath())
                 .itemVersion(Objects.requireNonNull(frozen.getItemVersion()))
                 .developerId(developerId)
                 .outcome(problemText == null ? ResultOutcome.MET : ResultOutcome.NOT_MET)

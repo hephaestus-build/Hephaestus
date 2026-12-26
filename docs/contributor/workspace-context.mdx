@@ -138,6 +138,15 @@ A deleted workspace has no answer.
 A workspace without its row is an error, because "not paused" would send feedback.
 While another workspace is bound, the function refuses the call.
 
+The table `review_settings` holds the two review scope modes and the version for each workspace.
+An admin changes the settings under the workspace lock, then the lock on its settings row.
+The version also covers changes to the selections and the generated paths.
+
+A review, a member list or a feedback check can need the modes under another owner.
+The owner function `workspace_review_scope` returns the two modes for one workspace.
+It refuses a different bound workspace. A deleted workspace has no answer.
+A missing row for an existing workspace is an error. A default could include someone the admin left out.
+
 ## Person-owned tables
 
 Mark a person-owned entity with `@PersonOwned`.
@@ -388,14 +397,10 @@ The test reads the type of the key only. Review the value that the caller passes
 Routes that do not belong to a specific workspace stay in a plain `@RestController`.
 Examples are the `/workspaces` listing and workspace creation.
 
-`WorkspaceCreationService` creates a workspace that a person asks for.
-It asks the tool through the port `FirstSource` before its transaction opens, and connects the tool in that transaction.
-The start of the server creates the default workspace through the same port.
-Connections implements this port once.
-A tool that can start a workspace supplies `FirstSourceRules` and a `TokenCheck`.
-The same `TokenCheck` answers when an admin replaces a token.
+Connections starts a workspace with a token for a person or at server startup.
+[Connections](./connections.mdx#how-a-workspace-starts) gives the order of the checks and the writes.
 
-The controller has no workspace in its path:
+The controllers have no workspace in their paths:
 
 ```java
 @RestController
@@ -404,6 +409,11 @@ public class WorkspaceRegistryController {
 
     @GetMapping
     public ResponseEntity<List<WorkspaceListItemDTO>> listWorkspaces() { ... }
+}
+
+@RestController
+@RequestMapping("/workspaces")
+public class WorkspaceCreationController {
 
     @PostMapping
     public ResponseEntity<WorkspaceDTO> createWorkspace(@Valid @RequestBody CreateWorkspaceRequestDTO request) { ... }

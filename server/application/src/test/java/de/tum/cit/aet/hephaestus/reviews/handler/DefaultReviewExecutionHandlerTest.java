@@ -19,8 +19,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
-import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.version.AppliesWhen;
 import de.tum.cit.aet.hephaestus.practices.version.AppliesWhenClause;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;

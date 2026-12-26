@@ -9,8 +9,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
-import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
@@ -20,8 +21,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import java.time.Clock;
@@ -89,8 +88,7 @@ class FeedbackGateTest {
                 basis,
                 mock(FeedbackCopyRepository.class),
                 mock(ResultRepository.class),
-                mock(PracticeRepository.class),
-                mock(PracticeVersionRepository.class),
+                mock(Practices.class),
                 mock(ResultFreshness.class),
                 reviews,
                 mock(StoppedPractices.class),

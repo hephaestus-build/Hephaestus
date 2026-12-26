@@ -86,6 +86,8 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
               state = 'EXECUTING' AND next_attempt_at > updated_at AS "rereading", next_attempt_at AS "nextAttemptAt",
               stop_reason AS "stopReason", expires_at AS "expiresAt", created_at AS "createdAt",
               updated_at AS "updatedAt", wanted AS "wanted", seen = 'UNKNOWN' AS "unproven",
+              (slack_retry_block IS NOT DISTINCT FROM 'REPEATED' OR restore_outcome IS NOT DISTINCT FROM 'PENDING'
+                OR (seen = 'UNKNOWN' AND write_started_at IS NULL)) AS "earlierWrite",
               CASE WHEN state = 'DONE' THEN readback_ref END AS "receipt"
             """;
 
@@ -199,7 +201,8 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     /**
      * Starts a new revision of an action that ended in one of {@code ended}, as {@link #insertAdmitted} would write it,
      * also with its restore check. The row keeps its id, its lease epoch and what was seen, so a late result of an
-     * earlier revision changes nothing, and the new one looks before it writes. A live action stays as it is.
+     * earlier revision changes nothing, and the new one looks before it writes. An issue also keeps its place. A live
+     * action stays as it is.
      */
     @Query(value = """
             WITH reopened AS (
@@ -211,7 +214,8 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
                      next_attempt_at = clock_timestamp() + make_interval(secs => :#{#r.delay()}),
                      expires_at = CAST(:#{#r.expiresAt()} AS timestamptz), created_at = clock_timestamp(),
                      updated_at = clock_timestamp(), ended_at = NULL, stop_reason = NULL, write_started_at = NULL,
-                     readback_ref = NULL, restore_barrier_at = b.held_since,
+                     readback_ref = CASE WHEN a.kind = 'FILE_ISSUE' THEN a.readback_ref END,
+                     restore_barrier_at = b.held_since,
                      restore_outcome = CASE WHEN b.held_since IS NOT NULL THEN 'PENDING' END, restore_reason = NULL,
                      check_after = CASE WHEN b.held_since IS NOT NULL THEN clock_timestamp() END,
                      check_leased_until = NULL, check_token = NULL, checks = 0
@@ -324,6 +328,8 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
         String getWanted();
 
         boolean getUnproven();
+
+        boolean getEarlierWrite();
 
         @Nullable
         String getReceipt();
@@ -502,21 +508,56 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
 
     /**
      * Ends the actions that wait. One that runs without a mark is told not to start its write. One with a mark, or with
-     * an open restore check, stays as it is.
+     * an open restore check, stays as it is. Returns only the unconfirmed ends of reserved Slack answers.
      */
+    @Query(value = """
+            WITH ended AS (
+              UPDATE agent_action
+                 SET wanted = CASE WHEN state = 'EXECUTING' THEN 'NOT_SENT' ELSE wanted END,
+                     state = CASE WHEN state = 'EXECUTING' THEN state
+                                  WHEN wanted = 'PRESENT' AND slack_retry_block = 'REPEATED' THEN 'UNCERTAIN'
+                                  ELSE 'CANCELLED' END,
+                     stop_reason = CASE WHEN state = 'EXECUTING' THEN stop_reason
+                                        WHEN wanted = 'PRESENT' AND slack_retry_block = 'REPEATED' THEN 'WRITE_UNCONFIRMED'
+                                        ELSE 'WITHDRAWN' END,
+                     payload = CASE WHEN state = 'EXECUTING' THEN payload END,
+                     ended_at = CASE WHEN state = 'EXECUTING' THEN ended_at ELSE clock_timestamp() END,
+                     updated_at = clock_timestamp()
+               WHERE workspace_id = :workspaceId AND id IN (:ids) AND ended_at IS NULL AND write_started_at IS NULL
+                 AND restore_outcome IS DISTINCT FROM 'PENDING'
+              RETURNING id, workspace_id, kind, idempotency_key, wanted, state, stop_reason, readback_ref)
+            """ + ENDED + " WHERE state = 'UNCERTAIN'", nativeQuery = true)
+    List<SettledRow> withdraw(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
+
+    String LIVE_SLACK_ANSWER = """
+             workspace_id = :workspaceId AND kind = 'SLACK_POST' AND wanted = 'PRESENT' AND ended_at IS NULL
+             AND payload #>> '{reply,team}' = :team AND payload #>> '{reply,channel}' = :channel
+             AND payload #>> '{reply,kind}' = 'ANSWER' AND payload->>'turnId' IS NOT NULL
+             AND (write_started_at IS NOT NULL OR slack_retry_block = 'REPEATED')
+             AND (CAST(:deliveryKey AS text) IS NULL OR delivery_key = :deliveryKey)
+            """;
+
+    /** Read the owners without locking actions. A delete without metadata can name several answers. */
+    @Query(value = """
+            SELECT id, workspace_id AS "workspaceId", kind, idempotency_key AS "idempotencyKey"
+              FROM agent_action WHERE\s""" + LIVE_SLACK_ANSWER + " ORDER BY id", nativeQuery = true)
+    List<RefRow> slackAnswers(long workspaceId, String team, String channel, @Nullable String deliveryKey);
+
+    /** Recheck after the owner locks. A readback can have reserved the next post or ended in the meantime. */
+    @Query(
+            value = "SELECT id FROM agent_action WHERE id IN (:ids) AND " + LIVE_SLACK_ANSWER
+                    + " ORDER BY id FOR UPDATE",
+            nativeQuery = true)
+    List<UUID> lockSlackAnswers(
+            long workspaceId, String team, String channel, @Nullable String deliveryKey, Collection<UUID> ids);
+
     @Modifying
     @Query(value = """
-            UPDATE agent_action
-               SET wanted = CASE WHEN state = 'EXECUTING' THEN 'NOT_SENT' ELSE wanted END,
-                   state = CASE WHEN state = 'EXECUTING' THEN state ELSE 'CANCELLED' END,
-                   stop_reason = CASE WHEN state = 'EXECUTING' THEN stop_reason ELSE 'WITHDRAWN' END,
-                   payload = CASE WHEN state = 'EXECUTING' THEN payload END,
-                   ended_at = CASE WHEN state = 'EXECUTING' THEN ended_at ELSE clock_timestamp() END,
-                   updated_at = clock_timestamp()
-             WHERE workspace_id = :workspaceId AND id IN (:ids) AND ended_at IS NULL AND write_started_at IS NULL
-               AND restore_outcome IS DISTINCT FROM 'PENDING'
+            UPDATE agent_action SET slack_retry_block = 'REMOVED'
+             WHERE workspace_id = :workspaceId AND id IN (:ids) AND write_started_at IS NOT NULL
+               AND slack_retry_block IS NULL
             """, nativeQuery = true)
-    int withdraw(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
+    int blockRemovedAnswers(long workspaceId, Collection<UUID> ids);
 
     /** The most attempts of a live action of these kinds; 0 when none is live. */
     @WorkspaceAgnostic("One instance-wide maximum; it reads no content or identifiers")
@@ -760,6 +801,8 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
 
         boolean getRestored();
 
+        String getSlackRetry();
+
         Instant getNow();
     }
 
@@ -767,7 +810,10 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             SELECT kind AS "kind", wanted AS "wanted", seen AS "seen", lease_epoch AS "epoch", attempts AS "attempts", max_attempts AS "maxAttempts",
                    write_started_at IS NOT NULL AS "writeStarted", leased_until AS "leasedUntil",
                    expires_at AS "expiresAt", restore_outcome IS NOT DISTINCT FROM 'PENDING' AS "checkPending",
-                   restore_outcome IS NOT NULL AS "restored", clock_timestamp() AS "now"
+                   restore_outcome IS NOT NULL AS "restored", clock_timestamp() AS "now",
+                   COALESCE(slack_retry_block, CASE WHEN payload #>> '{reply,kind}' = 'ANSWER'
+                       AND payload->>'turnId' IS NOT NULL AND starts_with(delivery_key, 'slack:v1:')
+                       THEN 'AVAILABLE' ELSE 'INELIGIBLE' END) AS "slackRetry"
               FROM agent_action
             """;
 
@@ -839,22 +885,45 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
      * Lets the action wait for its next attempt, or for its restore check, which is then due now. With its write mark it
      * stays executing until the lease runs out, because an admitted action has no mark. A check takes it only after the
      * lease, so that lease ends now.
+     *
+     * <p>Only the head of a lane is claimed, so a wait that moves the expiry moves it for the head and for each admitted
+     * action of the lane, except one that has already expired. The head can expire during its attempt. The new expiry
+     * leaves at least one more wait after the next attempt, because each claim comes a little after it is due. {@code
+     * SKIP LOCKED} keeps this transaction, which holds the head, from waiting for another writer of the lane; the next
+     * wait then moves the action that it left out.
      */
-    @WorkspaceAgnostic("Settles one locked action by its id and epoch")
+    @WorkspaceAgnostic("Settles one locked action by its id and epoch, and moves the expiry of its lane")
     @Query(value = """
             WITH ended AS (
               UPDATE agent_action
                  SET state = CASE WHEN :#{#p.keepsMark()} THEN 'EXECUTING' ELSE 'ADMITTED' END,
+                     slack_retry_block = CASE WHEN :#{#p.repeatAnswer()} THEN 'REPEATED' ELSE slack_retry_block END,
                      write_started_at = CASE WHEN :#{#p.keepsMark()} THEN write_started_at END, seen = :#{#p.seen()},
                      leased_until = CASE WHEN :#{#p.keepsMark()}
                        THEN clock.now + make_interval(secs => CASE WHEN :#{#p.toCheck()} THEN 0 ELSE :#{#p.after()} END) END,
                      attempts = CASE WHEN :#{#p.counts()} THEN attempts ELSE attempts - 1 END,
                      next_attempt_at = clock.now + make_interval(secs => :#{#p.after()}),
                      check_after = CASE WHEN :#{#p.toCheck()} THEN clock.now ELSE check_after END,
+                     expires_at = CASE WHEN :#{#p.movesExpiry()} AND expires_at > clock.now
+                       THEN GREATEST(expires_at, clock.now + make_interval(secs => :#{#p.after()}))
+                         + make_interval(secs => :#{#p.after()}) ELSE expires_at END,
                      updated_at = clock.now
                 FROM (SELECT clock_timestamp() AS now) clock
                WHERE id = :id AND lease_epoch = :epoch AND state = 'EXECUTING'
-              RETURNING id, workspace_id, kind, idempotency_key, wanted, state, stop_reason, readback_ref)
+              RETURNING id, workspace_id, kind, idempotency_key, wanted, state, stop_reason, readback_ref),
+            moved AS (
+              UPDATE agent_action follower
+                 SET expires_at = GREATEST(follower.expires_at, clock_timestamp() + make_interval(secs => :#{#p.after()}))
+                       + make_interval(secs => :#{#p.after()}),
+                     updated_at = clock_timestamp()
+                FROM (SELECT waiting.id FROM agent_action head
+                        JOIN agent_action waiting ON waiting.lane_key = head.lane_key AND waiting.id <> head.id
+                         AND waiting.workspace_id IS NOT DISTINCT FROM head.workspace_id
+                       WHERE :#{#p.movesExpiry()} AND head.id = :id AND head.lease_epoch = :epoch
+                         AND head.state = 'EXECUTING' AND waiting.state = 'ADMITTED'
+                         AND waiting.expires_at > clock_timestamp()
+                         FOR NO KEY UPDATE OF waiting SKIP LOCKED) valid
+               WHERE follower.id = valid.id)
             """ + ENDED, nativeQuery = true)
     Optional<SettledRow> pause(@Param("id") UUID id, @Param("epoch") long epoch, @Param("p") Pause pause);
 
@@ -863,8 +932,17 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
      *
      * @param after the seconds until the next attempt
      * @param toCheck whether its restore check decides first
+     * @param repeatAnswer reserve the one further post of a Slack answer
+     * @param movesExpiry whether the wait moves its expiry and that of the other admitted actions of its lane
      */
-    record Pause(long after, boolean keepsMark, boolean counts, String seen, boolean toCheck) {}
+    record Pause(
+            long after,
+            boolean keepsMark,
+            boolean counts,
+            String seen,
+            boolean toCheck,
+            boolean movesExpiry,
+            boolean repeatAnswer) {}
 
     /**
      * Up to {@code limit} actions that can no longer run: expired before they started or before a lost lease wrote
@@ -907,8 +985,9 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
 
     /**
      * Deletes ended actions of a known kind after retention, except Slack outcomes needed by their conversation and
-     * replay key. A reply that was taken back has no such conversation. A newer build's kind may keep its outcomes
-     * longer or shorter, so this build never decides it.
+     * replay key. A reply that was taken back has no such conversation. The action of a report's issue stays with the
+     * report, and after an erasure until an instance admin finished its step. Only a removal whose search showed that
+     * nothing is left goes. A newer build's kind may keep its outcomes longer or shorter, so this build never decides it.
      */
     @WorkspaceAgnostic("The retention sweep deletes ended actions of every workspace")
     @Modifying
@@ -916,6 +995,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             DELETE FROM agent_action
              WHERE ended_at < clock_timestamp() - make_interval(days => :days)
                AND kind IN (:kinds) AND (kind <> 'SLACK_POST' OR wanted = 'GONE')
+               AND (kind <> 'FILE_ISSUE' OR COALESCE(wanted = 'GONE' AND stop_reason = 'ABSENT', false))
                AND NOT (""" + UNRESOLVED_WORK_WRITE + """
                )
             """, nativeQuery = true)

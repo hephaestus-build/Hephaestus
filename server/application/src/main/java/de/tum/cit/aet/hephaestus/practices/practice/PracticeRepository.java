@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.practice;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import jakarta.persistence.LockModeType;
 import java.util.Collection;
@@ -11,7 +12,6 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
-import org.springframework.modulith.NamedInterface;
 
 /**
  * Each query here names the state, or has {@code WithDrafts} in its name and includes drafts, so a draft never reaches
@@ -20,7 +20,6 @@ import org.springframework.modulith.NamedInterface;
  * must not hide them: while one is enabled in a session, Hibernate keeps no query plan and translates each JPQL query
  * again on every call.
  */
-@NamedInterface(name = "practice", propagate = false)
 @WorkspaceAgnostic("Reads carry workspaceId; primary-key locks and writes run after tenant validation")
 public interface PracticeRepository extends JpaRepository<Practice, Long> {
     @EntityGraph(attributePaths = {"group", "currentVersion"})
@@ -66,6 +65,30 @@ public interface PracticeRepository extends JpaRepository<Practice, Long> {
 
     @EntityGraph(attributePaths = {"group", "currentVersion"})
     Optional<Practice> findWithDraftsByWorkspaceIdAndSlug(Long workspaceId, String slug);
+
+    // PostgreSQL gives an updated version a new xmin, also when a dismissed proposal returns to the list.
+    @Query(value = """
+        SELECT v.practice_id AS "practiceId", string_agg(concat(v.id, ':', v.xmin), ',' ORDER BY v.id) AS versions
+        FROM practice_version v
+        WHERE v.workspace_id = :workspaceId AND v.practice_id IN (:ids)
+        GROUP BY v.practice_id
+        """, nativeQuery = true)
+    List<History> historiesWithDrafts(long workspaceId, Collection<Long> ids);
+
+    interface History {
+        long getPracticeId();
+
+        String getVersions();
+    }
+
+    record Member(long groupId, long id, @Nullable FeedbackMode mode, boolean workCopy) {}
+
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository$Member(
+            p.group.id, p.id, p.feedbackMode, p.workCopyEnabled)
+        FROM Practice p WHERE p.workspace.id = :workspaceId AND p.group.id IN :ids ORDER BY p.id
+        """)
+    List<Member> membersWithDrafts(long workspaceId, Collection<Long> ids);
 
     record AssignmentLabel(long id, String slug) {}
 

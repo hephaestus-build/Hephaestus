@@ -4,9 +4,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationFilter;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceDataSyncTrigger;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection.SyncCredential;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection.SyncPause;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -35,7 +37,7 @@ public class WorkspaceActivationService {
 
     private final WorkspaceRepository workspaceRepository;
 
-    private final WorkspaceScopeFilter workspaceScopeFilter;
+    private final OrganizationFilter organizations;
     private final WorkspaceSourceConnection sourceConnection;
 
     /**
@@ -50,13 +52,13 @@ public class WorkspaceActivationService {
     public WorkspaceActivationService(
             SyncSchedulerProperties syncSchedulerProperties,
             WorkspaceRepository workspaceRepository,
-            WorkspaceScopeFilter workspaceScopeFilter,
+            OrganizationFilter organizations,
             WorkspaceSourceConnection sourceConnection,
             List<WorkspaceDataSyncTrigger> dataSyncTriggerList,
             @Qualifier("monitoringExecutor") AsyncTaskExecutor monitoringExecutor) {
         this.syncSchedulerProperties = syncSchedulerProperties;
         this.workspaceRepository = workspaceRepository;
-        this.workspaceScopeFilter = workspaceScopeFilter;
+        this.organizations = organizations;
         this.sourceConnection = sourceConnection;
         Map<IntegrationKind, WorkspaceDataSyncTrigger> map = new EnumMap<>(IntegrationKind.class);
         for (WorkspaceDataSyncTrigger t : dataSyncTriggerList) {
@@ -66,12 +68,19 @@ public class WorkspaceActivationService {
         this.monitoringExecutor = monitoringExecutor;
     }
 
-    /** The active team workspaces that have an active source connection now. */
+    /**
+     * The active team workspaces whose source connection can sync now. A connection that its provider suspended is not
+     * here, because the end of the suspension starts a sync of its own.
+     */
     Set<Long> connectedWorkspaces() {
         return workspaceRepository.findAllByKind(WorkspaceKind.TEAM).stream()
                 .filter(workspace -> workspace.getStatus() == Workspace.WorkspaceStatus.ACTIVE)
                 .map(Workspace::getId)
                 .filter(id -> sourceConnection.activeKind(id).isPresent())
+                .filter(id -> sourceConnection
+                        .syncPause(id)
+                        .filter(pause -> pause == SyncPause.PROVIDER_SUSPENDED)
+                        .isEmpty())
                 .collect(Collectors.toSet());
     }
 
@@ -122,8 +131,8 @@ public class WorkspaceActivationService {
 
     /**
      * Starts a resumed workspace as a server start does, but asks for the full sync also when the start runs none. A
-     * paused workspace refuses the events of its repositories, and an installation that GitHub released during the
-     * pause requested no sync.
+     * paused workspace refuses the events of its repositories, and the end of a GitHub suspension during the
+     * pause started no sync.
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     @TransactionalEventListener
@@ -195,7 +204,7 @@ public class WorkspaceActivationService {
             return;
         }
 
-        if (!workspaceScopeFilter.isWorkspaceAllowed(workspace)) {
+        if (!organizations.allows(workspace.getAccountLogin())) {
             log.info("Skipped workspace activation: reason=filteredByScope, workspaceId={}", workspace.getId());
             return;
         }

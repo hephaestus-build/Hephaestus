@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.practices.practice;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot;
-import de.tum.cit.aet.hephaestus.practices.version.CanonicalDigest;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.json.JsonMapper;

@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -27,7 +28,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
@@ -97,7 +97,13 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
                 VALUES (?, ?, ?, 'legacy', 'same', '{}'::bytea, 'QUEUED', 0, 0, 0)
                 """, workspaceId, stored, subject);
         assertThat(store.store(List.of(new Arrival(
-                        workspaceId, kind, subject, "same", false, Map.of(), "{}".getBytes(StandardCharsets.UTF_8)))))
+                        workspaceId,
+                        kind,
+                        subject,
+                        "same",
+                        false,
+                        ProviderEvents.details(),
+                        "{}".getBytes(StandardCharsets.UTF_8)))))
                 .isZero();
         jdbc.update(
                 "UPDATE provider_event SET state = 'DEAD', error_class = 'failure', ended_at = now() WHERE workspace_id = ?",
@@ -131,7 +137,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
                 subject,
                 delivery,
                 false,
-                Map.of("X-GitHub-Event", "issues"),
+                ProviderEvents.details(),
                 ("{\"delivery\":\"" + delivery + "\"}").getBytes(StandardCharsets.UTF_8));
     }
 
@@ -219,7 +225,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
                 "slack.T1.workspace.app_uninstalled",
                 "notice",
                 true,
-                Map.of(),
+                ProviderEvents.details(),
                 new byte[0])));
         return Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM provider_event WHERE workspace_id = ? AND delivery_key = 'notice'",
@@ -510,8 +516,14 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void leavesAnUnsupportedProviderQueuedWithoutBlockingOtherProviders() {
-        var version =
-                new Arrival(null, IntegrationKind.FIGMA, "figma.file.version", "version", false, Map.of(), new byte[0]);
+        var version = new Arrival(
+                null,
+                IntegrationKind.FIGMA,
+                "figma.file.version",
+                "version",
+                false,
+                ProviderEvents.details(),
+                new byte[0]);
         store.store(List.of(version, arrival("github.?.?.installation", "installation")));
 
         assertThat(claim()).map(ProviderEventStoreIntegrationTest::delivery).contains("installation");
@@ -578,7 +590,6 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         Claimed claimed = claim().orElseThrow();
         assertThat(claimed.workspaceId()).isNull();
         assertThat(claimed.event().subject()).isEqualTo("github.?.?.installation");
-        assertThat(claimed.event().header("X-GitHub-Event")).isEqualTo("issues");
         assertThat(new String(claimed.event().payload(), StandardCharsets.UTF_8))
                 .contains("d-1");
         assertThat(claimed.attempt()).isEqualTo(1);

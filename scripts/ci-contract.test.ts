@@ -189,6 +189,27 @@ void describe("ci-contract: tooling", () => {
 			);
 			inputs.push(promises);
 		}
+		// The restart test reports also after a failed extension test. It needs a database that nobody else writes to,
+		// so it removes the data of the extension step first. That is a bind mount, which `down -v` keeps.
+		const jobPath = ["jobs", "extension-e2e"];
+		const workflow = parseDocument(browser);
+		const extensionStep = "Run extension end-to-end tests against the built server";
+		const restartStep = "Run the test that restarts the built server";
+		const restarts = namedStep(workflow, jobPath, restartStep);
+		assert.equal(restarts.get("if"), `\${{ !cancelled() && steps.postgres.outcome == 'success' }}`);
+		assert.equal(restarts.get("continue-on-error"), undefined);
+		assert.ok(
+			browser.indexOf(`- name: ${extensionStep}\n`) < browser.indexOf(`- name: ${restartStep}\n`),
+			"the restart test runs after the extension tests",
+		);
+		assert.match(
+			readFileSync("server/compose.yaml", "utf8"),
+			/^\s+- \.\/postgres-data:\/var\/lib\/postgresql$/mu,
+		);
+		assert.match(
+			runScript(workflow, jobPath, restartStep),
+			/^docker compose -f server\/compose\.yaml down -v\nsudo rm -rf server\/postgres-data\ndocker compose -f server\/compose\.yaml up /mu,
+		);
 		const tests = await posixGlob("scripts/**/*.test.ts");
 		assert.deepEqual(
 			tests.filter((file) => !inputs.some((input) => path.posix.matchesGlob(file, input))),

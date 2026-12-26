@@ -42,6 +42,9 @@ public interface ConnectionQueries {
     /** A connection that its provider removed, while Hephaestus still stores its data. */
     @NamedInterface(name = "connection", propagate = false)
     interface Removed {
+        /** Whether the connection is still in the life that ended. */
+        boolean isCurrent(ConnectionLifecycleEvent.Deactivated event);
+
         /** The connections of the workspace whose data is not erased yet, the latest date first. */
         List<ConnectionView> findAwaitingErasure(long workspaceId, IntegrationKind kind);
 

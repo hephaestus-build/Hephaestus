@@ -18,6 +18,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Base64;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -142,7 +143,11 @@ class ConsentSignInBootstrapIntegrationTest extends RealAuthIntegrationTest {
                 .expectBody()
                 .jsonPath("$.displayName")
                 .isEqualTo("installed-other-account");
-        client.get()
+        // The gate answers before the operation, so the specification declares no such answer for it.
+        client.mutate()
+                .filters(List::clear)
+                .build()
+                .get()
                 .uri("/workspaces")
                 .header(HttpHeaders.AUTHORIZATION, bearer)
                 .exchange()
@@ -190,8 +195,11 @@ class ConsentSignInBootstrapIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldGateAHostSessionOnTheNoticeExceptAtPairingRefreshAndLogout() {
         var host = new HostSessionClient(client, cookieName);
-        Workspace course = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
-                "host-" + UUID.randomUUID().toString().substring(0, 8)));
+        Workspace course = WorkspaceTestFixtures.saveWithSettings(
+                workspaces,
+                jdbc,
+                WorkspaceTestFixtures.activeWorkspace(
+                        "host-" + UUID.randomUUID().toString().substring(0, 8)));
         jdbc.update("UPDATE workspace SET team_mentor_enabled = TRUE WHERE id = ?", course.getId());
         UUID team = UUID.randomUUID();
         jdbc.update(
@@ -278,7 +286,11 @@ class ConsentSignInBootstrapIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private void assertProtectedContentBlocked(String cookie) {
-        client.get()
+        // The gate answers before the operation, so the specification declares no such answer for it.
+        client.mutate()
+                .filters(List::clear)
+                .build()
+                .get()
                 .uri("/workspaces")
                 .cookie(cookieName, cookie)
                 .exchange()

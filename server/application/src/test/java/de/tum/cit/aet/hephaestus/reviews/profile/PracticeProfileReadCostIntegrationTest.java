@@ -18,8 +18,8 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackServic
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.dto.PracticePageCleanWorkDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.dto.PracticePageFeedbackDTO;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
-import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeGuidance;
@@ -531,11 +531,11 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
         // Give the planner enough history to distinguish the time range from the other workspace indexes.
         var owner = PostgreSQLTestContainer.ownerJdbc();
         owner.update("""
-            INSERT INTO review(id,workspace_id,item_id,origin,status,ordered_at,completed_at,version_kind,audience)
-            SELECT gen_random_uuid(),?,?,'REQUEST','COMPLETE',now() - n * interval '1 day',
+            INSERT INTO review(id,workspace_id,item_id,item_kind,origin,status,ordered_at,completed_at,version_kind,audience)
+            SELECT gen_random_uuid(),?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'REQUEST','COMPLETE',now() - n * interval '1 day',
                    now() - n * interval '1 day','ITEM_REVISION','PERSONAL'
             FROM generate_series(1,2000) n
-            """, ws, scenario.item().getId());
+            """, ws, scenario.item().getId(), scenario.item().getId(), ws);
         owner.execute("ANALYZE review");
 
         var read = reads.measure(() -> attempts.withoutObservations(ws, reader, since));
@@ -852,6 +852,8 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                 .practiceId(scenario.practice().getId())
                 .practiceVersionId(version == null ? null : version.getId())
                 .itemId(scenario.item().getId())
+                .itemKind(scenario.item().getKind().value())
+                .itemPath(scenario.item().getPath())
                 .developerId(scenario.account().getId())
                 .outcome(ResultOutcome.NOT_MET)
                 .evidenceVersion((short) 1)

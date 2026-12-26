@@ -4,8 +4,8 @@ import static java.util.stream.Collectors.toUnmodifiableSet;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.DraftErasure;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrials;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeTrials;
 import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews;
 import java.util.Map;
 import java.util.Set;
@@ -25,6 +25,11 @@ class PracticeTrialsAdapter implements PracticeTrials, DraftErasure {
         var sameQuestion = versions.sameQuestion(workspaceId, versionIds);
         var asked = sameQuestion.values().stream().flatMap(Set::stream).collect(toUnmodifiableSet());
         return TriedQuestions.of(sameQuestion, trials.runs(workspaceId, asked), readerId);
+    }
+
+    @Override
+    public Map<Long, String> trialTags(long workspaceId, Set<Long> practiceIds) {
+        return trials.trialTags(workspaceId, practiceIds);
     }
 
     @Override

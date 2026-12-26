@@ -1,7 +1,7 @@
 /**
  * A guarded review asks a practice's questions in order, one model call each. The host checks every answer, allows
- * one correction for the practice, stops at the first answer that is not yes, and derives the result itself. The
- * model never chooses the outcome: the answers do.
+ * one correction in each review of the practice, stops at the first answer that is not yes, and derives the result
+ * itself. The model never chooses the outcome: the answers do.
  */
 import { RefusalError } from "./pi-result-normalize.ts";
 import { CANDIDATE_LIMITS } from "./work/practice-scripts/lib/core/contract.ts";
@@ -530,7 +530,7 @@ function stored(
 
 /**
  * Asks the questions in order. A missing or incomplete answer, or one whose derived result the host refuses, gets
- * the practice's one correction; a second such answer stops the review. The first answer that is not yes ends it, and
+ * the review's one correction; a second such answer stops the review. The first answer that is not yes ends it, and
  * the result it decides is kept: a refusal to keep it spends the same correction.
  */
 export async function reviewByQuestions(

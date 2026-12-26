@@ -17,6 +17,7 @@ function cardWith(privateCheck: ProductFeedbackDestinations["privateCheck"]) {
 		privateCheck,
 		draftsToday: 0,
 		reportsToMove: 0,
+		reportIdsToMove: [],
 		needsAction: 0,
 	} satisfies ProductFeedbackDestinations;
 	return (

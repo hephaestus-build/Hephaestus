@@ -53,7 +53,7 @@ class ReviewEstimatesIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldLeaveTheCostOfATrialOutOfTheEstimate() {
+    void shouldEstimateFromReviewsOfTheSameKindWithoutTrials() {
         completed(ReviewOrigin.EVENT, "0.40");
         completed(ReviewOrigin.REQUEST, "0.60");
         completed(ReviewOrigin.TRIAL, "8.00");
@@ -61,6 +61,8 @@ class ReviewEstimatesIntegrationTest extends BaseIntegrationTest {
         assertThat(costs.estimateTotalUsd(
                         scenario.workspace().getId(), scenario.item().getKind().value(), 10))
                 .isEqualByComparingTo("5.00");
+        assertThat(costs.estimateTotalUsd(scenario.workspace().getId(), "scm.issue", 10))
+                .isNull();
     }
 
     @Test

@@ -14,13 +14,14 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceOrganizationLookup;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceTeamMembershipAdapter.TeamsSyncedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
+import de.tum.cit.aet.hephaestus.workspaces.ProviderMembers;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceRootsAdapter;
-import de.tum.cit.aet.hephaestus.workspaces.spi.TeamMembershipListener.TeamsSyncedEvent;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
@@ -38,7 +39,7 @@ class WorkspaceTeamMembershipAdapterTest extends BaseUnitTest {
     private WorkspaceRepository workspaceRepository;
 
     @Mock
-    private MembershipService membershipService;
+    private ProviderMembers providerMembers;
 
     @Mock
     private ProviderSyncLocks syncLocks;
@@ -59,9 +60,9 @@ class WorkspaceTeamMembershipAdapterTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         adapter = new WorkspaceTeamMembershipAdapter(
-                new WorkspaceRootsAdapter(workspaceRepository, membershipService),
+                new WorkspaceRootsAdapter(workspaceRepository, mock(MembershipService.class)),
                 organizations,
-                membershipService,
+                providerMembers,
                 syncLocks,
                 teamMembershipRepository,
                 organizationAdapter);
@@ -91,7 +92,7 @@ class WorkspaceTeamMembershipAdapterTest extends BaseUnitTest {
         adapter.onTeamMembershipsSynced(new TeamsSyncedEvent(WORKSPACE_ID, 5L, ROOT, PROVIDER_ID + 1, false));
         adapter.onTeamMembershipsSynced(new TeamsSyncedEvent(WORKSPACE_ID, 5L, "course/other", PROVIDER_ID, false));
 
-        verify(membershipService, never()).ensureMemberships(any(), any(), any());
+        verify(providerMembers, never()).apply(any(), any());
         verify(organizationAdapter, never()).reconcileWorkspaceMembers(any(), anyLong());
     }
 
@@ -101,7 +102,7 @@ class WorkspaceTeamMembershipAdapterTest extends BaseUnitTest {
 
         adapter.onTeamMembershipsSynced(new TeamsSyncedEvent(WORKSPACE_ID, 5L, ROOT, PROVIDER_ID, false));
 
-        verify(membershipService).ensureMemberships(sync, Set.of(7L), Set.of());
+        verify(providerMembers).apply(sync, new ProviderMembers.Incomplete(Set.of(7L), Set.of()));
         verify(organizationAdapter, never()).reconcileWorkspaceMembers(any(), anyLong());
     }
 
@@ -112,7 +113,7 @@ class WorkspaceTeamMembershipAdapterTest extends BaseUnitTest {
         adapter.onTeamMembershipsSynced(new TeamsSyncedEvent(WORKSPACE_ID, 5L, ROOT, PROVIDER_ID, true));
 
         verify(organizationAdapter).reconcileWorkspaceMembers(sync, 5L);
-        verify(membershipService, never()).ensureMemberships(any(), any(), any());
+        verify(providerMembers, never()).apply(any(), any());
     }
 
     /** The workspace may take members from the teams of its own root group on its connected instance. */

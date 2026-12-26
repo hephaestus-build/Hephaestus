@@ -462,6 +462,7 @@ The following functions in the schema `diagnosis` give it narrow views of other 
 | `diagnosis.review_composition_times()` | One row for the first public acceptance of each review and one for each job that prepared private feedback. Each row gives the workspace and review IDs. A job row also gives the job ID and the preparation times for the practice page and conversation. The function returns no digest or content. |
 | `diagnosis.review_composition_basis_sizes()` | For each composition basis: whether it is sealed, its stored size, and the encoded size of each class of file. It returns no path or content. A call reads every basis, so set a longer `statement_timeout` first. |
 | `diagnosis.model_connection_hosts()` | The host of each model connection's base URL, without the user information of the URL |
+| `diagnosis.review_settings()` | The current version of the review settings for each workspace |
 | `diagnosis.feedback_sending()` | For each workspace: whether it sends feedback or has paused it, and how often it was paused |
 
 `since` is a time and is 24 hours ago by default.
@@ -713,7 +714,7 @@ Durable review records retain admitted results, their problems and citation chec
 model requests or session transcripts. The [payload retention](./data-retention#postgresql) strips diagnostic job output.
 
 The server can separately retain bounded debug session transcripts. The
-[retention decision](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0041-compose-1x-kubernetes-2.md#update--2026-10-09-debug-transcripts)
+[retention decision](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0041-compose-1x-kubernetes-2.md#update--2026-10-09-debug-transcripts)
 defines their ownership checks, metadata fallback, erasure and expiry.
 
 ## Find the records of one request

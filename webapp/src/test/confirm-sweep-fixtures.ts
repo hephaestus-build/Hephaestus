@@ -239,6 +239,7 @@ const destinations = {
 	privateCheck: "UNSET",
 	draftsToday: 4,
 	reportsToMove: 0,
+	reportIdsToMove: [],
 	needsAction: 0,
 } satisfies Wire<ProductFeedbackDestinations>;
 
@@ -977,7 +978,7 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practices/feedback-modes", () =>
 			HttpResponse.json(feedbackModes),
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/review-settings", () =>
+		http.get("*/workspaces/:workspaceSlug/admin/review-settings", () =>
 			HttpResponse.json(reviewSettings()),
 		),
 		http.get("*/workspaces/:workspaceSlug/feedback-settings", () =>

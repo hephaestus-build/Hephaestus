@@ -27,6 +27,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
@@ -73,16 +75,22 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventIntercepto
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteTestFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter.MembershipChangedEvent;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter.OrganizationSyncedEvent;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceTeamMembershipAdapter;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabRepositorySelectionService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
+import de.tum.cit.aet.hephaestus.workspaces.ProviderMembers;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -91,13 +99,8 @@ import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewRepositoryTarget;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
-import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationMembershipListener;
-import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationMembershipListener.MembershipChangedEvent;
-import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationMembershipListener.OrganizationSyncedEvent;
-import de.tum.cit.aet.hephaestus.workspaces.spi.TeamMembershipListener;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryMonitors;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
@@ -141,6 +144,9 @@ import reactor.core.publisher.Mono;
 class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ProviderSyncLocks providerSyncLocks;
+
+    @Autowired
+    private ProviderMembers providerMembers;
 
     @Autowired
     private GitLabProjectAdmission projectAdmission;
@@ -239,10 +245,10 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     private GitLabOrganizationLinkService organizationLinkService;
 
     @Autowired
-    private OrganizationMembershipListener organizationMembershipListener;
+    private WorkspaceOrganizationMembershipAdapter organizationMembershipListener;
 
     @Autowired
-    private TeamMembershipListener teamMembershipListener;
+    private WorkspaceTeamMembershipAdapter teamMembershipListener;
 
     @Autowired
     private TransactionTemplate transactionTemplate;
@@ -258,6 +264,9 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
     @Autowired
     private PracticeReviewCoverageService coverage;
+
+    @Autowired
+    ReviewSettingsService reviewSettings;
 
     @Autowired
     private RepositoryToMonitorRepository monitors;
@@ -333,7 +342,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         workspace = WorkspaceTestFixtures.persistGitLabWorkspace(
                 workspaces, connections, WorkspaceTestFixtures.gitLabPatWorkspace(COURSE), GITLAB_URL);
         workspace.setOrganizationId(course.getId());
-        workspace = workspaces.save(workspace);
+        workspace = WorkspaceTestFixtures.saveWithSettings(workspaces, jdbc, workspace);
         connectToGroup(COURSE_ID);
         owner = users.save(TestUserFactory.createUser(OWNER_ID, "owner", gitLab));
         membershipService.createMembership(workspace, ensureAccount(owner), WorkspaceRole.OWNER);
@@ -374,7 +383,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 collaboratorSync,
                 teamSync,
                 gitLabUserService,
-                membershipService,
+                providerMembers,
                 providerSyncLocks,
                 transactionTemplate,
                 snapshots);
@@ -773,6 +782,9 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 .isFalse();
         assertThat(workspaceRoleOf(TUTOR)).contains(WorkspaceRole.MEMBER);
         assertThat(eligibleAccounts()).contains(accountId(tutor.getId()));
+        assertThat(workspaceRoleOf(STUDENT))
+                .as("absent from the incomplete team list")
+                .contains(WorkspaceRole.MEMBER);
 
         answerTeamSync(page(false), page(false));
         assertThat(teamSync.syncTeamsForGroup(workspace.getId(), COURSE).complete())
@@ -867,7 +879,8 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         monitor.setNativeId(7002L);
         monitor.setWorkspace(workspace);
         monitors.save(monitor);
-        var reviewWorkspace = coverage.replace(
+        var reviewWorkspace = ReviewSettingsFixtures.replace(
+                reviewSettings,
                 WorkspacePortFixtures.reviewWorkspace(workspace),
                 new WorkspaceReviewScope(
                         ReviewScopeMode.SELECTED,
@@ -1205,8 +1218,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         long studentAccount = accountId(userId(STUDENT));
         erase(STUDENT);
 
-        ProviderSyncs.grant(
-                transactionTemplate, providerSyncLocks, membershipService, workspace, userId(STUDENT), null);
+        ProviderSyncs.grant(transactionTemplate, providerSyncLocks, providerMembers, workspace, userId(STUDENT), null);
 
         assertThat(memberships.findByWorkspace_IdAndId_AccountId(workspace.getId(), studentAccount))
                 .hasValueSatisfying(member -> assertThat(member.getLeftAt()).isNotNull());
@@ -1230,10 +1242,10 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         ProviderSyncs.grant(
                 transactionTemplate,
                 providerSyncLocks,
-                membershipService,
+                providerMembers,
                 workspace,
                 userId(STUDENT),
-                WorkspaceRole.MEMBER);
+                ProviderMembers.Role.MEMBER);
 
         assertThat(memberships.findByWorkspace_IdAndId_AccountId(workspace.getId(), studentAccount))
                 .hasValueSatisfying(member -> assertThat(member.getLeftAt()).isNotNull());
@@ -1301,7 +1313,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         ProviderSyncs.grant(
                 transactionTemplate,
                 providerSyncLocks,
-                membershipService,
+                providerMembers,
                 workspace,
                 Objects.requireNonNull(tutor.getId()),
                 null);
@@ -1568,6 +1580,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         memberSync.syncGroupMemberships(workspace.getId(), COURSE, course);
         Workspace other = WorkspaceTestFixtures.persistGitLabWorkspace(
                 workspaces, connections, WorkspaceTestFixtures.gitLabPatWorkspace("course/other"), GITLAB_URL);
+        WorkspaceTestFixtures.insertSettings(jdbc, other.getId());
         long ancestorAccount = ensureAccount(users.findById(userId(ANCESTOR)).orElseThrow());
         membershipService.createMembership(other, ancestorAccount, WorkspaceRole.MEMBER);
 
@@ -1641,7 +1654,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 collaboratorSync,
                 teamSync,
                 lookups,
-                membershipService,
+                providerMembers,
                 providerSyncLocks,
                 transactionTemplate,
                 snapshots);

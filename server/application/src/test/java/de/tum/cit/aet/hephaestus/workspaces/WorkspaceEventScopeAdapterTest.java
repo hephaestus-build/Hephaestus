@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
+import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationFilter;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope.Admitted;
 import java.util.List;
 import java.util.Optional;
@@ -22,17 +23,17 @@ class WorkspaceEventScopeAdapterTest extends BaseUnitTest {
     private WorkspaceRepository workspaces;
 
     @Mock
-    private WorkspaceScopeFilter scopeFilter;
+    private OrganizationFilter organizations;
 
     private final Workspace workspace = TestEntities.workspace(WS);
     private WorkspaceEventScopeAdapter scope;
 
     @BeforeEach
     void setUp() {
-        scope = new WorkspaceEventScopeAdapter(workspaces, scopeFilter);
+        scope = new WorkspaceEventScopeAdapter(workspaces, organizations);
         lenient().when(workspaces.findById(WS)).thenReturn(Optional.of(workspace));
         workspace.setAccountLogin("acme");
-        lenient().when(scopeFilter.isWorkspaceAllowed(workspace)).thenReturn(true);
+        lenient().when(organizations.allows("acme")).thenReturn(true);
     }
 
     @Test
@@ -58,7 +59,7 @@ class WorkspaceEventScopeAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldNotAdmitAWorkspaceOutsideTheScopeFilter() {
-        when(scopeFilter.isWorkspaceAllowed(workspace)).thenReturn(false);
+        when(organizations.allows("acme")).thenReturn(false);
 
         assertThat(scope.admitted(WS)).isEmpty();
         assertThat(scope.admittedWhilePaused(WS)).isEmpty();

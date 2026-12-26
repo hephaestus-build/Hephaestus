@@ -5,7 +5,7 @@
 **Status:** Accepted
 **Date:** 2026-09-27
 **Authors:** Felix T.J. Dietrich
-**Builds on:** [ADR 0026](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md) (per-purpose agent bindings)
+**Builds on:** [ADR 0026](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md) (per-purpose agent bindings)
 
 ## Context
 

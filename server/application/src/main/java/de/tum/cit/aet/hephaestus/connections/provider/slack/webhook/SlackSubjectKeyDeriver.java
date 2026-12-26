@@ -3,12 +3,12 @@ package de.tum.cit.aet.hephaestus.connections.provider.slack.webhook;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Team;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackEventHeaders;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackEventResources;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
-import java.util.Map;
+import java.util.List;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -58,9 +58,9 @@ public class SlackSubjectKeyDeriver {
     }
 
     /** The message that the event brings, edits or deletes. */
-    private static Map<String, String> source(JsonNode event) {
+    private static List<String> source(JsonNode event) {
         String subtype = event.path("subtype").asString("");
-        if (!"message".equals(event.path("type").asString(""))) return Map.of();
+        if (!"message".equals(event.path("type").asString(""))) return List.of();
         String channel = event.path("channel").asString("");
         String ts = switch (subtype) {
             case "message_changed" -> event.path("message").path("ts").asString("");
@@ -70,9 +70,7 @@ public class SlackSubjectKeyDeriver {
                         event.path("previous_message").path("ts").asString(""));
             default -> event.path("ts").asString("");
         };
-        return channel.isEmpty() || ts.isEmpty()
-                ? Map.of()
-                : Map.of(SlackEventHeaders.SOURCE, SlackEventHeaders.source(channel, ts));
+        return channel.isEmpty() || ts.isEmpty() ? List.of() : List.of(SlackEventResources.source(channel, ts));
     }
 
     /**
@@ -93,7 +91,7 @@ public class SlackSubjectKeyDeriver {
                 team.isEmpty() ? null : new Team(PersonSourceNamespace.SLACK_URL, team),
                 false,
                 true,
-                Map.of());
+                List.of());
     }
 
     /** Build a event subject from a Slack Events API envelope. */

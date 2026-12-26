@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.practice.dto;
 
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrialState;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeTrialState;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.UUID;
@@ -16,6 +16,11 @@ import org.jspecify.annotations.Nullable;
  * @param ownTrialId the caller's newest trial in that state; absent when only other admins started one
  */
 public record PracticeProposalDTO(
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "Strong entity tag to send in If-Match for deletion")
+        String etag,
+
         @NonNull String slug,
         @NonNull String kind,
         @Nullable String groupSlug,

@@ -8,6 +8,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
@@ -102,28 +103,35 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
                 && connection.fencingToken().equals(fencingToken);
     }
 
-    /** A webhook delivers again after a time in which it did not. The owner of the data fetches what was missed. */
+    /** The webhooks deliver again. A new credential since the check changes nothing about that, but a reconnect does. */
     @Transactional
-    public void reportRestoredWebhooks(long connectionId, long workspaceId) {
+    public void reportRestoredAccess(ConnectionFencingToken token, long workspaceId) {
+        connections.findAndLockLifecycleConnection(token.connectionId(), workspaceId);
         connections
-                .findByIdAndWorkspaceId(connectionId, workspaceId)
-                .filter(connection -> connection.getState() == ConnectionState.ACTIVE)
+                .findByIdAndWorkspaceId(token.connectionId(), workspaceId)
+                .filter(row -> row.getState() == ConnectionState.ACTIVE
+                        && row.getLifecycleGeneration() == token.lifecycleGeneration())
                 .ifPresent(this::publishRestored);
     }
 
-    /** The syncs of the connection reach the provider again after a new credential, so one reads what was missed. */
+    /**
+     * Call it after the check of the webhooks. Only a read that starts after that check also finds what a missing webhook
+     * did not deliver, so a read since the replacement alone is not enough.
+     */
     @Transactional
-    public void reportRestoredAccess(long connectionId, long workspaceId) {
+    public void reportRestoredAccess(ConnectionCredentialsReplacedEvent event) {
+        connections.findAndLockLifecycleConnection(event.connectionId(), event.workspaceId());
         connections
-                .findByIdAndWorkspaceId(connectionId, workspaceId)
-                .filter(connection -> connection.getState() == ConnectionState.ACTIVE)
-                .ifPresent(connection -> events.publishEvent(
-                        new ConnectionAccessRestoredEvent(connectionId, workspaceId, connection.getKind())));
+                .findByIdAndWorkspaceId(event.connectionId(), event.workspaceId())
+                .filter(row -> row.getState() == ConnectionState.ACTIVE)
+                .filter(row -> row.getActivatedAt() == null
+                        || event.replacedAt() == null
+                        || !row.getActivatedAt().isAfter(event.replacedAt()))
+                .ifPresent(this::publishRestored);
     }
 
     private void publishRestored(Connection connection) {
-        events.publishEvent(new ConnectionWebhooksRestoredEvent(
-                connection.getId(), connection.getWorkspaceId(), connection.getKind()));
+        events.publishEvent(connection.accessRestored(false, clock.instant()));
     }
 
     @Override
@@ -177,7 +185,9 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
                     .isEmpty()) {
                 return;
             }
-            recordChange(connection.getId(), workspaceId, ConnectionProblemType.CREDENTIAL_REFUSED, !refused);
+            if (connection.hasReported(ConnectionProblemType.CREDENTIAL_REFUSED) == refused) return;
+            change(connection, workspaceId, ConnectionProblemType.CREDENTIAL_REFUSED, !refused);
+            if (!refused) publishRestored(connection);
         });
     }
 
@@ -193,6 +203,7 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
                     Objects.requireNonNull(entityManager).refresh(connection);
                     if (isNews(connection, fencingToken, askedAt, refused)) {
                         change(connection, workspaceId, ConnectionProblemType.CREDENTIAL_REFUSED, !refused);
+                        if (!refused) publishRestored(connection);
                     }
                 });
     }
@@ -222,14 +233,14 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
     private void recordChange(long connectionId, long workspaceId, ConnectionProblemType problem, boolean recovered) {
         connections.acquireLifecycleLock(connectionId, workspaceId);
         connections.findByIdAndWorkspaceId(connectionId, workspaceId).ifPresent(connection -> {
-            // The workspace follows this event, and the provider's pause ended with the connection.
-            if (problem == ConnectionProblemType.PROVIDER_SUSPENDED
-                    && connection.getState() == ConnectionState.ACTIVE) {
-                events.publishEvent(new ConnectionLifecycleEvent.SuspensionReported(
-                        connectionId, workspaceId, connection.getKind(), !recovered));
-            }
             if (connection.hasReported(problem) != recovered) return;
             change(connection, workspaceId, problem, recovered);
+            // The provider can have changed what it covers in the meantime, so the next read starts from the beginning.
+            if (recovered
+                    && problem == ConnectionProblemType.PROVIDER_SUSPENDED
+                    && connection.getState() == ConnectionState.ACTIVE) {
+                events.publishEvent(connection.accessRestored(true, clock.instant()));
+            }
         });
     }
 
@@ -281,10 +292,9 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
     public void onActivated(ConnectionLifecycleEvent.Activated event) {
         connections
                 .findByIdAndWorkspaceId(event.connectionId(), event.workspaceId())
-                .ifPresent(connection -> connection
-                        .getProblems()
-                        .keySet()
-                        .forEach(problem -> recordChange(event.connectionId(), event.workspaceId(), problem, true)));
+                // The activation itself says that the access works again.
+                .ifPresent(connection -> List.copyOf(connection.getProblems().keySet())
+                        .forEach(problem -> change(connection, event.workspaceId(), problem, true)));
     }
 
     @EventListener

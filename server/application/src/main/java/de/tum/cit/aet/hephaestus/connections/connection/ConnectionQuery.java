@@ -52,6 +52,12 @@ public class ConnectionQuery
     }
 
     @Override
+    public boolean isCurrent(ConnectionLifecycleEvent.Deactivated event) {
+        return connections.existsByIdAndWorkspaceIdAndStateAndLifecycleGeneration(
+                event.connectionId(), event.workspaceId(), ConnectionState.DISCONNECTED, event.generation());
+    }
+
+    @Override
     public Optional<Instant> findErasureDate(long workspaceId, long connectionId) {
         return connections.findSummaryRow(workspaceId, connectionId).map(ConnectionRepository.SummaryRow::eraseAfter);
     }
@@ -76,6 +82,13 @@ public class ConnectionQuery
                 .findSummaryRow(workspaceId, connectionId)
                 .filter(row -> row.problem() != null)
                 .isPresent();
+    }
+
+    @Override
+    public boolean providerSuspended(long workspaceId, long connectionId) {
+        return connections.findActiveOrNamed(workspaceId, connectionId).stream()
+                .anyMatch(row -> row.id() == connectionId
+                        && row.reported().containsKey(ConnectionProblemType.PROVIDER_SUSPENDED));
     }
 
     @Override

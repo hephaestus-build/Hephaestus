@@ -50,6 +50,9 @@ WHERE NOT EXISTS (SELECT 1 FROM workspace existing WHERE existing.id = w.column1
 INSERT INTO practice_settings (workspace_id, version)
 VALUES (20, 0), (21, 0)
 ON CONFLICT DO NOTHING;
+INSERT INTO review_settings (workspace_id, version)
+VALUES (20, 0), (21, 0)
+ON CONFLICT DO NOTHING;
 
 INSERT INTO feedback_settings (workspace_id, version)
 VALUES (20, 0), (21, 0)
@@ -188,9 +191,9 @@ VALUES
    now() - interval '2 hours')
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO review (id, workspace_id, item_id, item_version, base_version, origin, event_id, requested_by_id, status,
+INSERT INTO review (id, workspace_id, item_id, item_kind, item_version, base_version, origin, event_id, requested_by_id, status,
   stop_reason, ordered_at, created_at, admitted_at, completed_at, version_kind, audience)
-SELECT r.id, 20, 920110, pg_temp.pull_request_version(4, 'Add the login screen'), pg_temp.object_id('e2e0', 4), r.origin,
+SELECT r.id, 20, 920110, 'scm.pull_request', pg_temp.pull_request_version(4, 'Add the login screen'), pg_temp.object_id('e2e0', 4), r.origin,
   r.event_id, CASE WHEN r.origin = 'REQUEST' THEN a.id END, r.status, r.stop_reason, r.at, r.at,
   CASE WHEN r.status = 'FAILED' THEN r.at END, CASE WHEN r.status = 'FAILED' THEN r.at + interval '10 minutes' END,
   'ITEM_REVISION', 'PERSONAL'
@@ -238,8 +241,8 @@ JOIN review r ON r.id = j.review_id
 ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status, processing_status = EXCLUDED.processing_status,
   completed_at = EXCLUDED.completed_at, cancellation_reason = NULL;
 
-INSERT INTO review_item (workspace_id, review_id, practice_id, item_id, item_version, state, job_id)
-SELECT 20, j.review_id, 923101, 920110, pg_temp.pull_request_version(4, 'Add the login screen'), 'LISTED', j.job_id
+INSERT INTO review_item (workspace_id, review_id, practice_id, item_id, item_kind, item_version, state, job_id)
+SELECT 20, j.review_id, 923101, 920110, 'scm.pull_request', pg_temp.pull_request_version(4, 'Add the login screen'), 'LISTED', j.job_id
 FROM (VALUES
   ('7d5e0c3a-1b2c-4d3e-8f40-000000000001'::uuid, '7d5e0c3a-1b2c-4d3e-8f41-000000000001'::uuid),
   ('7d5e0c3a-1b2c-4d3e-8f40-000000000002'::uuid, '7d5e0c3a-1b2c-4d3e-8f41-000000000002'::uuid)
@@ -287,9 +290,9 @@ BEGIN
     page_url := format('https://gitlab.example.test/ext/demo/-/merge_requests/%s', target.number);
     note_base := 920000 + target.number * 1000;
 
-    INSERT INTO review (id, workspace_id, item_id, item_version, base_version, origin, requested_by_id, status,
+    INSERT INTO review (id, workspace_id, item_id, item_kind, item_version, base_version, origin, requested_by_id, status,
       ordered_at, created_at, admitted_at, completed_at, version_kind, audience)
-    VALUES (this_review, 20, target.item_id, version, pg_temp.object_id('e2e0', target.number), 'REQUEST', reader,
+    VALUES (this_review, 20, target.item_id, 'scm.pull_request', version, pg_temp.object_id('e2e0', target.number), 'REQUEST', reader,
       'COMPLETE', fixture_time, fixture_time, fixture_time, fixture_time + interval '1 minute', 'ITEM_REVISION', 'PERSONAL')
     ON CONFLICT (id) DO NOTHING;
     INSERT INTO agent_run (id, workspace_id, kind, band, concurrency_key, state, attempt, lease_epoch, available_at,
@@ -313,14 +316,14 @@ BEGIN
       VALUES (this_review, 923100 + f.ordinal, 20, 923100 + f.ordinal, 'DONE', 'ITEM')
       ON CONFLICT DO NOTHING;
       -- The assignment exists before its result, then records it; custody is retained on it.
-      INSERT INTO review_item (workspace_id, review_id, practice_id, item_id, item_version, state, job_id,
+      INSERT INTO review_item (workspace_id, review_id, practice_id, item_id, item_kind, item_version, state, job_id,
         attempted_at, detail)
-      VALUES (20, this_review, 923100 + f.ordinal, target.item_id, version, 'LISTED', this_job, fixture_time,
+      VALUES (20, this_review, 923100 + f.ordinal, target.item_id, 'scm.pull_request', version, 'LISTED', this_job, fixture_time,
         '{"custody":{"complete":true,"copiedIdentities":[],"repositoryIds":[],"sourceJobIds":[]}}'::jsonb)
       ON CONFLICT DO NOTHING;
-      INSERT INTO result (id, workspace_id, review_id, practice_id, practice_version_id, item_id, item_version,
+      INSERT INTO result (id, workspace_id, review_id, practice_id, practice_version_id, item_id, item_kind, item_version,
         person_account_id, outcome, summary, explanation, evidence, coverage, recorded_at)
-      VALUES (this_result, 20, this_review, 923100 + f.ordinal, 923100 + f.ordinal, target.item_id, version, reader,
+      VALUES (this_result, 20, this_review, 923100 + f.ordinal, 923100 + f.ordinal, target.item_id, 'scm.pull_request', version, reader,
         f.outcome, 'Synthetic browser-test result; no model reviewed this work.',
         'Synthetic explanation for deterministic browser validation only.',
         jsonb_build_object('citations', CASE WHEN f.ordinal IN (1, 2) THEN jsonb_build_array(citation)

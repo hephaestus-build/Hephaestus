@@ -4,12 +4,15 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.TokenMetadata;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenRenewal;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenRenewal.Look;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenRenewal.NoAnswer;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenRenewal.Renewal;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenRenewal.Token;
-import de.tum.cit.aet.hephaestus.platform.egress.ProviderChangesQuery;
+import de.tum.cit.aet.hephaestus.connections.rules.Upkeep.Expiry;
+import de.tum.cit.aet.hephaestus.connections.rules.Upkeep.Failure;
+import de.tum.cit.aet.hephaestus.connections.rules.Upkeep.StoredToken;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -50,7 +53,7 @@ public class TokenRenewer {
     private final Clock clock;
     private final ClusterLock locks;
     private final SilentModeQuery silentMode;
-    private final ProviderChangesQuery providerChanges;
+    private final InstanceWebhooks providerChanges;
     private final TransactionTemplate reads;
     private final TransactionTemplate writes;
 
@@ -69,7 +72,7 @@ public class TokenRenewer {
             Clock clock,
             ClusterLock locks,
             SilentModeQuery silentMode,
-            ProviderChangesQuery providerChanges,
+            InstanceWebhooks providerChanges,
             PlatformTransactionManager transactions) {
         this.connections = connections;
         this.replaceToken = replaceToken;
@@ -95,11 +98,12 @@ public class TokenRenewer {
     boolean isDue(long workspaceId, TokenRenewal renewal) {
         return connections
                 .findActive(workspaceId, renewal.kind())
-                .filter(connection -> connection.getCredentialsReencryptionFailedAt() == null)
-                .filter(connection -> connection.hasReported(ConnectionProblemType.CREDENTIAL_REFUSED)
-                        || (connection.getConfig().tokenMetadata() == null
-                                && !Objects.equals(
-                                        seen.get(connection.getId()), connection.getCredentialsGeneration())))
+                .filter(connection -> new StoredToken(
+                                connection.getCredentialsReencryptionFailedAt() == null,
+                                connection.hasReported(ConnectionProblemType.CREDENTIAL_REFUSED),
+                                connection.getConfig().tokenMetadata() != null,
+                                connection.getCredentialsGeneration())
+                        .lookDue(seen.get(connection.getId())))
                 .isPresent();
     }
 
@@ -165,15 +169,14 @@ public class TokenRenewer {
         var known = check.token().config().tokenMetadata();
         switch (answer(() -> check.renewal().look(check.token()), Look.class)) {
             case NoAnswer none -> {
-                boolean expiring = known != null && isExpiring(known.expiresAt(), today, rule);
-                logFailure(check, false, none);
-                writes.executeWithoutResult(status -> storeFailure(check, null, false, expiring, none));
+                var expiry = Expiry.of(known == null ? null : known.expiresAt(), today, rule.daysBefore());
+                fail(check, null, Failure.ofLook(none.refused(), expiry.expiring()), none);
             }
             case Look.Accepted found -> {
-                boolean expiring = isExpiring(found.expiresAt(), today, rule);
+                var expiry = Expiry.of(found.expiresAt(), today, rule.daysBefore());
                 // A copy of the database holds the live tokens, and its renewal would end the live instance's token. So
                 // silent mode and an unconfirmed address hold the renewal back, and the token shows as expiring.
-                if (expiring && rule.daysBefore() > 0 && !renewalHeld(check.workspaceId())) {
+                if (expiry.renew() && !renewalHeld(check.workspaceId())) {
                     boolean onlyHolder = isOnlyHolder(check);
                     var current = Objects.requireNonNull(reads.execute(status -> current(check, false)));
                     if (current.isEmpty()) return;
@@ -187,7 +190,7 @@ public class TokenRenewer {
                             "Token renewal held back, because the workspace is not known as the only holder: workspaceId={}",
                             check.workspaceId());
                 }
-                writes.executeWithoutResult(status -> storeLook(check, found, expiring));
+                writes.executeWithoutResult(status -> storeLook(check, found, expiry.expiring()));
             }
         }
     }
@@ -209,24 +212,17 @@ public class TokenRenewer {
     /** No second request: a lost answer can have ended the old token, and another renewal with it ends the family. */
     private void renew(Check check, Look.Accepted found, LocalDate expiresAt) {
         switch (answer(() -> check.renewal().renew(check.token(), expiresAt), Renewal.class)) {
-            case NoAnswer none -> {
-                logFailure(check, true, none);
-                writes.executeWithoutResult(status -> storeFailure(check, found, true, true, none));
-            }
-            case Renewal.Limited _ -> {
-                var none = new NoAnswer(false, null);
-                logFailure(check, false, none);
-                writes.executeWithoutResult(status -> storeFailure(check, found, false, true, none));
-            }
+            case NoAnswer none -> fail(check, found, Failure.ofRenewal(none.refused()), none);
+            case Renewal.Limited _ -> fail(check, found, Failure.ofLimitedRenewal(), new NoAnswer(false, null));
             case Renewal.Renewed renewed -> {
                 try {
                     writes.executeWithoutResult(status -> storeRenewal(check, found, renewed));
                 } catch (RuntimeException failure) {
-                    var none = new NoAnswer(false, null);
-                    logFailure(check, true, none);
+                    var lost = Failure.ofRenewal(false);
+                    logFailure(check, lost, new NoAnswer(false, null));
                     writes.executeWithoutResult(status -> {
                         // An after-commit listener can fail after the new token is already durable.
-                        if (!holds(check, renewed.token())) storeFailure(check, found, true, true, none);
+                        if (!holds(check, renewed.token())) storeFailure(check, found, lost);
                     });
                 }
             }
@@ -241,16 +237,21 @@ public class TokenRenewer {
         }
     }
 
+    private void fail(Check check, Look.@Nullable Accepted found, Failure failure, NoAnswer none) {
+        logFailure(check, failure, none);
+        writes.executeWithoutResult(status -> storeFailure(check, found, failure));
+    }
+
     /**
      * Only the status is logged: the answer of a provider and the message of an exception can contain a token. The log
      * comes before the write, which can itself fail, so an attempted renewal is always visible.
      */
-    private static void logFailure(Check check, boolean attempted, NoAnswer none) {
+    private static void logFailure(Check check, Failure failure, NoAnswer none) {
         log.warn(
                 "Token check or renewal failed: kind={}, workspaceId={}, renewalAttempted={}, status={}",
                 check.renewal().kind(),
                 check.workspaceId(),
-                attempted,
+                failure.uncertain(),
                 none.status() == null ? "-" : none.status());
     }
 
@@ -278,7 +279,7 @@ public class TokenRenewer {
                         UUID.randomUUID().toString(),
                         "Rotated the token. The new token expires on " + renewed.expiresAt() + "."));
         if (replaced.isEmpty()) {
-            storeFailure(check, found, true, true, new NoAnswer(false, null));
+            storeFailure(check, found, Failure.ofRenewal(false));
             log.warn("Discarded a stale token renewal: workspaceId={}", check.workspaceId());
             return;
         }
@@ -288,10 +289,9 @@ public class TokenRenewer {
         reportExpiring(connection, false);
     }
 
-    private void storeFailure(
-            Check check, Look.@Nullable Accepted found, boolean attempted, boolean expiring, NoAnswer none) {
+    private void storeFailure(Check check, Look.@Nullable Accepted found, Failure failure) {
         held(check).ifPresent(connection -> {
-            if (attempted)
+            if (failure.uncertain())
                 changeLogWriter.recordSystemEvent(
                         check.workspaceId(),
                         check.fence().connectionId(),
@@ -303,10 +303,10 @@ public class TokenRenewer {
             if (found != null
                     && connection.getLifecycleGeneration() == check.fence().lifecycleGeneration())
                 storeMetadata(connection, found.expiresAt(), found.issuedToBot());
-            if (none.refused()) {
+            if (failure.refused()) {
                 problems.observeCredential(
                         connection.getKind(), check.workspaceId(), check.token().value(), true);
-            } else if (expiring) {
+            } else if (failure.showExpiring()) {
                 reportExpiring(connection, true);
             }
         });
@@ -347,10 +347,6 @@ public class TokenRenewer {
         return (lock ? held(check) : readConnection(check))
                 .filter(connection -> connection.getState() == ConnectionState.ACTIVE
                         && check.fence().equals(connection.fencingToken()));
-    }
-
-    private static boolean isExpiring(@Nullable LocalDate expiry, LocalDate today, TokenRenewal.Rule rule) {
-        return expiry != null && !expiry.isAfter(today.plusDays(Math.max(0, rule.daysBefore())));
     }
 
     private record Check(TokenRenewal renewal, Token token, ConnectionFencingToken fence) {

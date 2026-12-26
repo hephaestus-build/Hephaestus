@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentRequests;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
@@ -89,7 +89,7 @@ public class OutlineDocumentSyncService {
     /** Matches {@code outline_collection.description}'s column width. */
     private static final int MAX_DESCRIPTION_LENGTH = 2048;
 
-    private final OutlineAccess access;
+    private final DocumentRequests access;
     private final OutlineContentClient outlineApiClient;
     private final OutlineDeletionSweep deletionSweep;
     private final OutlineDocumentRepository documentRepository;
@@ -104,7 +104,7 @@ public class OutlineDocumentSyncService {
     private final OutlineDocumentEventRecorder eventRecorder;
 
     public OutlineDocumentSyncService(
-            OutlineAccess access,
+            DocumentRequests access,
             OutlineContentClient outlineApiClient,
             OutlineDeletionSweep deletionSweep,
             OutlineDocumentRepository documentRepository,
@@ -131,7 +131,7 @@ public class OutlineDocumentSyncService {
      * @throws ThrottleException if Outline limits a read, so that the inbox waits and gives the delivery again. What
      *     this try stored stays in the mirror.
      */
-    public void syncWorkspace(Grant grant, EventAttempt attempt) {
+    public void syncWorkspace(DocumentGrant grant, EventAttempt attempt) {
         SyncContext ctx = resolveContext(grant, LimitWaits.DELIVERY).orElse(null);
         if (ctx == null) return;
         syncWorkspace(ctx, null, SyncJobType.RECONCILIATION, attempt);
@@ -147,7 +147,7 @@ public class OutlineDocumentSyncService {
      * {@code INITIAL} and a {@code RECONCILIATION} run here — every other step only ever upserts.
      */
     public void syncWorkspace(
-            Grant grant, @Nullable SyncExecutionHandle handle, SyncJobType type, EventAttempt attempt) {
+            DocumentGrant grant, @Nullable SyncExecutionHandle handle, SyncJobType type, EventAttempt attempt) {
         SyncContext ctx = resolveContext(grant, LimitWaits.JOB).orElse(null);
         if (ctx == null) {
             reportWarning(handle, SyncPhase.CONNECTION, "Connection context is unavailable.", null);
@@ -210,7 +210,7 @@ public class OutlineDocumentSyncService {
      * <p>Reports per-collection progress and checks cooperative cancellation between collections through {@code
      * handle} — the port the catch-up sync-job runner threads its job handle through. {@code null} does neither.
      */
-    public void syncPendingCollections(Grant grant, @Nullable SyncExecutionHandle handle) {
+    public void syncPendingCollections(DocumentGrant grant, @Nullable SyncExecutionHandle handle) {
         long workspaceId = grant.workspaceId();
         SyncContext ctx = resolveContext(grant, LimitWaits.JOB).orElse(null);
         if (ctx == null) {
@@ -333,7 +333,7 @@ public class OutlineDocumentSyncService {
     }
 
     /** Targeted sync of one registered collection (the admin-registration kick). No-op unless ENABLED. */
-    public void syncCollection(Grant grant, String collectionId) {
+    public void syncCollection(DocumentGrant grant, String collectionId) {
         long workspaceId = grant.workspaceId();
         SyncContext ctx = resolveContext(grant, LimitWaits.JOB).orElse(null);
         if (ctx == null) {
@@ -378,7 +378,11 @@ public class OutlineDocumentSyncService {
      * about a new document in none, asks Outline nothing.
      */
     public void refreshDocument(
-            Grant grant, String eventName, String documentId, OutlineDocumentNotice notice, EventAttempt attempt) {
+            DocumentGrant grant,
+            String eventName,
+            String documentId,
+            OutlineDocumentNotice notice,
+            EventAttempt attempt) {
         var ctx = resolveContext(grant, LimitWaits.DELIVERY).orElse(null);
         if (ctx == null) return;
         refreshDocument(
@@ -535,7 +539,7 @@ public class OutlineDocumentSyncService {
      * Webhook collection-event refresh: one {@code collections.list} refreshes the catalog fields of the mirrored rows.
      * {@link OutlineMirrorRetentionService#applyDeletion} takes the deletion of a collection.
      */
-    public void refreshCollectionCatalog(Grant grant, EventAttempt attempt) {
+    public void refreshCollectionCatalog(DocumentGrant grant, EventAttempt attempt) {
         SyncContext ctx = resolveContext(grant, LimitWaits.DELIVERY).orElse(null);
         if (ctx == null) {
             return;
@@ -976,7 +980,7 @@ public class OutlineDocumentSyncService {
         return needsExport ? UpsertOutcome.EXPORTED : UpsertOutcome.UNCHANGED;
     }
 
-    private Optional<SyncContext> resolveContext(Grant grant, LimitWaits limitWaits) {
+    private Optional<SyncContext> resolveContext(DocumentGrant grant, LimitWaits limitWaits) {
         if (access.isUsable(grant)) return Optional.of(new SyncContext(grant, limitWaits));
         log.warn(
                 "outline.sync: no matching active connection with a usable key for workspaceId={}",
@@ -1024,7 +1028,7 @@ public class OutlineDocumentSyncService {
     }
 
     /** The resolved per-pass call context: the grant, and who waits for a limit. */
-    private record SyncContext(Grant grant, LimitWaits limitWaits) {
+    private record SyncContext(DocumentGrant grant, LimitWaits limitWaits) {
         long workspaceId() {
             return grant.workspaceId();
         }

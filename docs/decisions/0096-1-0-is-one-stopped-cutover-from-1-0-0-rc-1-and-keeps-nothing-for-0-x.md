@@ -4,7 +4,7 @@
 **Date:** 2026-11-10
 **Authors:** Felix T.J. Dietrich
 
-**Supersedes:** [ADR 0070](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0070-1-0-is-a-cutover-release.md)
+**Supersedes:** [ADR 0070](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0070-1-0-is-a-cutover-release.md)
 
 **Builds on:** [ADR 0080](0080-provider-events-go-to-a-postgresql-inbox.md), [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md), [ADR 0091](0091-the-signed-helm-chart-is-the-only-supported-deployment-and-one-host-runs-it-on-k3s.md)
 
@@ -26,7 +26,7 @@ This ADR states the cutover at 1.0 as rules, and it holds the one list of breaki
 ## Decision drivers
 
 - 1.0.0 defines the public contract. Each shim that 1.0 ships becomes part of the 1.x promise.
-- The maintainers operate the only two known installations ([ADR 0070](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0070-1-0-is-a-cutover-release.md#context)), so one outage costs little now and nothing later.
+- The maintainers operate the only two known installations ([ADR 0070](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0070-1-0-is-a-cutover-release.md#context)), so one outage costs little now and nothing later.
 - An operator reads one page to upgrade, and each step on it names its migration note.
 
 ## Considered options
@@ -97,7 +97,7 @@ The rows below are what 1.0.0 adds. "Main" is a note in `.migration/` on `main`.
 | The server serves the web app (ADR 0100) | Remove `webapp.*`. The web app image, the Gateway `/api` rewrite and `hephaestus.auth.api-base-path` go. | Stage 1 on main ([#4179](https://github.com/hephaestus-build/Hephaestus/pull/4179)): the Gateway `/api` rewrite and `hephaestus.auth.api-base-path` are gone. No pull request removes the web app image yet. |
 | No deletion cooldown | Remove `hephaestus.auth.delete-cooldown`. After a recent sign-in, an account is purged at once. | Decided, not shipped. No pull request delivers it yet. |
 | No `preview` chart profile | Remove `profiles/preview.yaml` from Helm commands. | Shipped. |
-| `/mentor` redirects and `mentor` identifiers | Rename every `mentor` name once, at 1.0, and drop the `/mentor` redirects ([ADR 0070 update](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0070-1-0-is-a-cutover-release.md#update--2026-10-28-one-product-name-and-conversation-turns)). | The redirects are removed. The identifier rename is decided, not shipped. |
+| `/mentor` redirects and `mentor` identifiers | Rename every `mentor` name once, at 1.0, and drop the `/mentor` redirects ([ADR 0070 update](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0070-1-0-is-a-cutover-release.md#update--2026-10-28-one-product-name-and-conversation-turns)). | The redirects are removed. The identifier rename is decided, not shipped. |
 
 ## What changed and why
 
@@ -138,12 +138,12 @@ Rule 10 has no check. Review of each deletion pull request catches it.
 
 Each line links the section of ADR 0070 that priced the option.
 
-- [Rolling upgrades into 1.0](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0070-1-0-is-a-cutover-release.md#considered-options).
-- [A manual `changeLogSyncToTag` without a schema check](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0070-1-0-is-a-cutover-release.md#schema-step).
-- [SQL alone requeues the claimed reviews](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0070-1-0-is-a-cutover-release.md#update--2026-10-28-lease-recovery-requeues-the-claimed-reviews). SQL cannot bill an attempt.
-- [Start with empty JetStream streams after a drain](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0070-1-0-is-a-cutover-release.md#in-flight-work).
-- [The Docker sandbox driver after 1.0, and the Compose deletion after 1.0](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0070-1-0-is-a-cutover-release.md#rules-this-upgrade-overrides-once).
-- From [decisions F-1 to F-18](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0070-1-0-is-a-cutover-release.md#decisions-f-1-to-f-18-accepted-2026-10-28):
+- [Rolling upgrades into 1.0](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0070-1-0-is-a-cutover-release.md#considered-options).
+- [A manual `changeLogSyncToTag` without a schema check](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0070-1-0-is-a-cutover-release.md#schema-step).
+- [SQL alone requeues the claimed reviews](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0070-1-0-is-a-cutover-release.md#update--2026-10-28-lease-recovery-requeues-the-claimed-reviews). SQL cannot bill an attempt.
+- [Start with empty JetStream streams after a drain](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0070-1-0-is-a-cutover-release.md#in-flight-work).
+- [The Docker sandbox driver after 1.0, and the Compose deletion after 1.0](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0070-1-0-is-a-cutover-release.md#rules-this-upgrade-overrides-once).
+- From [decisions F-1 to F-18](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0070-1-0-is-a-cutover-release.md#decisions-f-1-to-f-18-accepted-2026-10-28):
   - F-1: convert or delete the version-0 practice history.
   - F-2: keep the legacy feedback link resolver.
   - F-3: a `release/0.95` hotfix branch.

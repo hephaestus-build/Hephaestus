@@ -410,7 +410,6 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
                     mock(),
                     connections,
                     workspaces,
-                    installation,
                     installation);
             installation.becomeUndecided();
             storeHookWithoutOwnership(8944L, releaseCandidateUrl(KEY, ROUTE));
@@ -422,7 +421,7 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
             connection.credentialsGeneration++;
             fakeGroupHooks();
             upkeep.onCredentialsReplaced(
-                    new ConnectionCredentialsReplacedEvent(CONNECTION_ID, 1L, IntegrationKind.GITLAB, null));
+                    new ConnectionCredentialsReplacedEvent(CONNECTION_ID, 1L, IntegrationKind.GITLAB, null, null));
 
             assertThat(installation.storedAddress()).isEqualTo(API_ORIGIN);
             assertThat(installation.providerChangesAllowed()).isTrue();

@@ -2,8 +2,8 @@
 
 ## Index
 
-The [last revision before this cleanup](https://github.com/hephaestus-build/Hephaestus/tree/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions) contains the removed records.
-Its commit is `ba0c7a3512ac1186e672b2d13d1f5766b6876f4d`.
+The [last revision before this cleanup](https://github.com/hephaestus-build/Hephaestus/tree/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions) contains the removed records.
+Its commit is `98725d8322e5a28e0f53a53ece1312fec810f5c2`.
 Use the number to find a decision in that revision.
 The [author guide](#how-we-write-adrs) explains how to change a record.
 

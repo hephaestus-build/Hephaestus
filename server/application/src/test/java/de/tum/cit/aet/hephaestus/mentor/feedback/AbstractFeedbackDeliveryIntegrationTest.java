@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
@@ -58,14 +59,19 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckFacts;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkChanged;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
@@ -75,8 +81,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.work.spi.LookupPresence;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -116,11 +120,17 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
     @Autowired
     protected FeedbackVisibilityService visibility;
 
+    @Autowired
+    private ActiveConnections sourceConnections;
+
     @MockitoBean
     protected FeedbackGate gate;
 
     @MockitoBean
     ConversationReadinessQuery conversationReadiness;
+
+    @Autowired
+    protected FeedbackMarkListener feedbackMarks;
 
     @Autowired
     protected ActionExecutor executor;
@@ -253,7 +263,8 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         }
 
         FeedbackSendAdapter adapter() {
-            return new FeedbackSendAdapter(ActionKind.DELIVER_FEEDBACK, service, transactions, feedback, null);
+            return new FeedbackSendAdapter(
+                    ActionKind.DELIVER_FEEDBACK, service, transactions, feedback, sourceConnections, null);
         }
     }
 
@@ -347,17 +358,25 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
 
     /** The on-work feedback of another review of the same work and person, with a summary copy. */
     protected Feedback onAnotherReview(FeedbackState state, FeedbackCopyState copyState) {
+        var onWork = onAnotherReview(state);
+        summary(onWork, copyState);
+        return onWork;
+    }
+
+    protected Feedback onAnotherReview(FeedbackState state) {
         UUID review = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO"
-                        + " review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
-                        + " VALUES (?,?,?,'ITEM','v1','REQUEST','RUNNING',?,?,'ITEM_REVISION','PERSONAL')",
+                        + " review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
+                        + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'ITEM','v1','REQUEST','RUNNING',?,?,'ITEM_REVISION','PERSONAL')",
                 review,
                 workspace.getId(),
                 itemId,
+                itemId,
+                workspace.getId(),
                 Timestamp.from(AT),
                 Timestamp.from(AT));
-        var onWork = feedback.saveAndFlush(Feedback.builder()
+        return feedback.saveAndFlush(Feedback.builder()
                 .id(FeedbackIds.onWork(workspace.getId(), review, developerId))
                 .workspaceId(workspace.getId())
                 .reviewId(review)
@@ -370,8 +389,97 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                 .createdAt(AT)
                 .deliveredAt(state == FeedbackState.DELIVERED ? AT : null)
                 .build());
-        summary(onWork, copyState);
-        return onWork;
+    }
+
+    protected UUID mark(UUID resultId) {
+        UUID id = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO"
+                        + " result_mark(id,workspace_id,result_id,kind,reason,created_by_id,created_at)"
+                        + " VALUES (?,?,?,'INCORRECT','Review the basis.',?,now())",
+                id,
+                workspace.getId(),
+                resultId,
+                developerId);
+        feedbackMarks.marked(
+                new ResultMarkChanged(id, workspace.getId(), resultId, ResultMarkKind.INCORRECT, false, Instant.now()));
+        return id;
+    }
+
+    protected void remove(UUID id) {
+        UUID resultId = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT result_id FROM result_mark WHERE id=? AND workspace_id=?", UUID.class, id, workspace.getId()));
+        jdbc.update(
+                "UPDATE result_mark SET removed_at=now(),removed_by_id=?,removal_reason='The basis"
+                        + " is confirmed.' WHERE id=? AND workspace_id=?",
+                developerId,
+                id,
+                workspace.getId());
+        feedbackMarks.marked(
+                new ResultMarkChanged(id, workspace.getId(), resultId, ResultMarkKind.INCORRECT, true, Instant.now()));
+    }
+
+    /** The summary and the second note rest on {@code other}. The first note rests on the supporting result. */
+    protected void prepareSeparateSupport(Result other) {
+        prepare(supportOf(List.of(other), List.of(supportingResult), List.of(other)), other);
+    }
+
+    protected static FeedbackCompositionTrace supportOf(
+            List<Result> summary, List<Result> firstNote, List<Result> secondNote) {
+        return new FeedbackCompositionTrace(
+                List.of(
+                        copySupport(FeedbackCopyKind.SUMMARY, 0, summary),
+                        copySupport(FeedbackCopyKind.LINE_NOTE, 1, firstNote),
+                        copySupport(FeedbackCopyKind.LINE_NOTE, 2, secondNote)),
+                List.of(),
+                null,
+                null);
+    }
+
+    private static FeedbackCompositionTrace.CopySupport copySupport(
+            FeedbackCopyKind kind, int position, List<Result> support) {
+        return new FeedbackCompositionTrace.CopySupport(
+                kind,
+                position,
+                support.stream()
+                        .map(result -> new FeedbackCompositionTrace.Support(result.getId(), null))
+                        .toList());
+    }
+
+    protected void prepare(FeedbackCompositionTrace trace, Result other) {
+        var base = draft(true);
+        UUID second = FeedbackIds.copy(feedbackId, FeedbackCopyKind.LINE_NOTE, 2);
+        var copies = new ArrayList<>(base.copies());
+        copies.add(new FeedbackCopyInput(
+                second,
+                FeedbackCopyKind.LINE_NOTE,
+                2,
+                "Name the second failure.",
+                "src/B.java",
+                3,
+                3,
+                CitationSide.NEW,
+                second.toString()));
+        store.prepareAll(
+                workspace.getId(),
+                reviewId,
+                List.of(new FeedbackDraft(
+                        base.id(),
+                        base.workspaceId(),
+                        base.reviewId(),
+                        base.itemId(),
+                        base.developerId(),
+                        base.destination(),
+                        base.state(),
+                        base.stopReason(),
+                        base.body(),
+                        List.of(
+                                new FeedbackBasisInput(supportingResult.getId(), null, 0),
+                                new FeedbackBasisInput(other.getId(), null, 1)),
+                        copies,
+                        base.checks(),
+                        trace,
+                        null)));
     }
 
     protected Feedback current() {

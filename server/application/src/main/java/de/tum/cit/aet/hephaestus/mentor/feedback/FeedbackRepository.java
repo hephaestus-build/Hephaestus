@@ -4,9 +4,9 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackChecks;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
@@ -186,7 +186,7 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
         SELECT new de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository$OnWorkPiece(f.id, f.reviewId)
         FROM Feedback f
         WHERE f.workspaceId = :workspaceId
-          AND f.destination = de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination.ON_WORK
+          AND f.destination = de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination.ON_WORK
           AND f.itemId = :itemId AND f.reviewId <> :reviewId AND f.deliveredAt IS NOT NULL
           AND\s""" + TeamAudience.JPQL_FEEDBACK + """
         ORDER BY f.createdAt DESC, f.id DESC
@@ -423,16 +423,16 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
         SELECT f.* FROM feedback f WHERE f.workspace_id = :workspaceId AND f.person_account_id = :developerId
           AND f.destination = 'PRACTICE_PAGE' AND f.state IN ('READY','DELIVERED')
           AND EXISTS(SELECT 1 FROM feedback_basis b JOIN result r ON r.id = b.result_id AND r.workspace_id = b.workspace_id
-            JOIN practice p ON p.id = r.practice_id AND p.workspace_id = r.workspace_id
-            WHERE b.feedback_id = f.id AND b.workspace_id = f.workspace_id AND p.slug = :practiceSlug
-              AND (f.delivered_at IS NOT NULL OR p.stopped_at IS NULL OR f.created_at > p.stopped_at))
+            WHERE b.feedback_id = f.id AND b.workspace_id = f.workspace_id AND r.practice_id = :practiceId
+              AND (f.delivered_at IS NOT NULL OR CAST(:stoppedAt AS timestamptz) IS NULL OR f.created_at > :stoppedAt))
           AND\s""" + TeamAudience.FEEDBACK + """
         ORDER BY f.created_at DESC, f.id DESC LIMIT 1
         """, nativeQuery = true)
     List<Feedback> findLatestPracticePage(
             @Param("workspaceId") long workspaceId,
             @Param("developerId") long developerId,
-            @Param("practiceSlug") String practiceSlug);
+            @Param("practiceId") long practiceId,
+            @Param("stoppedAt") @Nullable Instant stoppedAt);
 
     @WorkspaceAgnostic("Verified account absorption moves the same person across all workspaces")
     @Modifying(clearAutomatically = true, flushAutomatically = true)

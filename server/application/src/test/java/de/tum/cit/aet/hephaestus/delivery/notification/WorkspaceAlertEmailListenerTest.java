@@ -159,7 +159,7 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
     @CsvSource({
         "GITHUB,CREDENTIAL_REFUSED,false,/admin/integrations/scm,GitHub no longer accepts the connection to Owned",
         "GITHUB,CREDENTIAL_REFUSED,true,/admin/integrations/scm,Alert closed: GitHub no longer accepts the connection to Owned",
-        "GITHUB,PROVIDER_SUSPENDED,false,/admin/settings,The Hephaestus app for Owned is suspended in GitHub",
+        "GITHUB,PROVIDER_SUSPENDED,false,/admin/integrations/scm,The Hephaestus app for Owned is suspended in GitHub",
         "GITHUB,PROVIDER_SUSPENDED,true,/admin/integrations/scm,Alert closed: the Hephaestus app for Owned is suspended in GitHub",
         "GITHUB,PROVIDER_REFUSED,false,/admin/integrations/scm,GitHub refuses the Hephaestus app for Owned",
         "GITHUB,PROVIDER_REFUSED,true,/admin/integrations/scm,Alert closed: GitHub refuses the Hephaestus app for Owned",
@@ -201,6 +201,7 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
     @ParameterizedTest
     @CsvSource({
         "GITHUB,CREDENTIAL_REFUSED,Nothing syncs from GitHub while it refuses the token. Replace the token.",
+        "GITHUB,PROVIDER_SUSPENDED,'Until the suspension ends, Hephaestus syncs nothing from GitHub and posts no feedback there. The rest of the workspace keeps working. Unsuspend the app in GitHub. A sync then starts by itself.'",
         "GITHUB,PROVIDER_REFUSED,'In GitHub, check that the organization or account allows the app and the IP address of the Hephaestus server. If it allows both, the server log helps to find the reason. Ask the operator of your Hephaestus instance to fix it.'",
         "GITLAB,CREDENTIAL_EXPIRING,Hephaestus has no new token for GitLab. Replace the token.",
         "GITLAB,CREDENTIAL_SHARED,'Another workspace uses the same GitLab token, so Hephaestus does not renew it. Create a separate one for this workspace in GitLab. Replace the token.'",

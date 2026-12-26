@@ -33,6 +33,12 @@ public sealed interface ActionResult {
     record Defer(Duration after) implements ActionResult {}
 
     /**
+     * The provider paused the access to the tool that the action writes to. It waits as after {@link Defer}, and the
+     * wait does not use up the time in which its first write may start, nor that of the actions behind it in its lane.
+     */
+    record ToolPaused(Duration after) implements ActionResult {}
+
+    /**
      * The write may have reached the provider, and the provider can be read back. The action keeps its fence and is
      * taken again after {@code after}; that attempt reads back by the action's marker before it writes again. At its
      * last attempt the action ends {@link ActionState#UNCERTAIN}.
@@ -40,8 +46,8 @@ public sealed interface ActionResult {
     record Reread(Duration after) implements ActionResult {}
 
     /**
-     * A complete read proves that the effect of an earlier write does not exist, so the action may write again. {@link
-     * MessageRule} accepts it only for the kinds where such a read is a proof. For any other kind it is a {@link Reread}.
+     * A complete read found no effect. {@link MessageRule} decides whether this permits another write. For a Slack
+     * answer even a complete read cannot prove that the first post never arrived.
      *
      * @param counts whether the read spends the attempt
      */

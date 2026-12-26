@@ -50,6 +50,8 @@ import de.tum.cit.aet.hephaestus.mentor.spi.PreparedPackage;
 import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackProgress;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRangeFilterParams;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
@@ -106,8 +108,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -966,10 +966,12 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     private List<Object> whatTheAnswerMustNotChange(Result result, UUID cardId) {
         long ws = workspace.getId();
         var until = Instant.now().plusSeconds(120);
-        String slug = pageScenario().practice().getSlug();
+        var practice = pageScenario().practice();
         var standing = standings.standings(ws, developerId);
         assertThat(standing).isNotEmpty();
-        var previous = previousCard.find(ws, developerId, slug, until, until).orElseThrow();
+        var previous = previousCard
+                .find(ws, developerId, practice.getId(), practice.getStoppedAt(), until, until)
+                .orElseThrow();
         assertThat(previous.id()).isEqualTo(cardId);
         assertThat(previous.isOpen()).isTrue();
         var changes = profileChanges.changes(ws, developerId, new OverviewWindow(AT, until));
@@ -1561,7 +1563,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         var originalAnswer =
                 responseWriter.respond(ws, oldCard.id(), developerId, FeedbackResolution.NOT_APPLICABLE, null, null);
         var previous = previousCard
-                .find(ws, developerId, practice.getSlug(), cutoff, cutoff)
+                .find(ws, developerId, practice.getId(), practice.getStoppedAt(), cutoff, cutoff)
                 .orElseThrow();
         assertThat(previous.isOpen()).isTrue();
         var delivered = List.of(beforeAnswer, afterAnswer, newest).stream()
@@ -1839,11 +1841,13 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         UUID newer = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO"
-                        + " review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
-                        + " VALUES (?,?,?,'ITEM','v2','REQUEST','RUNNING',?,?,'ITEM_REVISION','PERSONAL')",
+                        + " review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
+                        + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'ITEM','v2','REQUEST','RUNNING',?,?,'ITEM_REVISION','PERSONAL')",
                 newer,
                 workspace.getId(),
                 itemId,
+                itemId,
+                workspace.getId(),
                 Timestamp.from(AT.plusSeconds(3600)),
                 Timestamp.from(AT.plusSeconds(3600)));
         assertThat(rolledBack(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false)))))
@@ -1851,13 +1855,15 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 .isNotNull();
         jdbc.update(
                 "INSERT INTO"
-                        + " review(id,workspace_id,item_id,kind,item_version,origin,status,stop_reason,ordered_at,created_at,"
+                        + " review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,stop_reason,ordered_at,created_at,"
                         + "completed_at,sealed_at,version_kind,audience)"
-                        + " VALUES (?,?,?,'ITEM','v3','REQUEST','CANCELLED','CANCELLED_BY_ADMIN',?,?,now(),now(),"
+                        + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'ITEM','v3','REQUEST','CANCELLED','CANCELLED_BY_ADMIN',?,?,now(),now(),"
                         + "'ITEM_REVISION','PERSONAL')",
                 UUID.randomUUID(),
                 workspace.getId(),
                 itemId,
+                itemId,
+                workspace.getId(),
                 Timestamp.from(AT.plusSeconds(7200)),
                 Timestamp.from(AT.plusSeconds(7200)));
         assertThat(rolledBack(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false)))))
@@ -1879,8 +1885,8 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                     newer,
                     reviewId);
             jdbc.update(
-                    "INSERT INTO review_item(review_id,practice_id,item_id,workspace_id,item_version,state,result_id)"
-                            + " SELECT ?,practice_id,item_id,workspace_id,'v2','REUSED',result_id FROM review_item"
+                    "INSERT INTO review_item(review_id,practice_id,item_id,item_kind,item_path,workspace_id,item_version,state,result_id)"
+                            + " SELECT ?,practice_id,item_id,item_kind,item_path,workspace_id,'v2','REUSED',result_id FROM review_item"
                             + " WHERE review_id = ? AND state = 'JUDGED'",
                     newer,
                     reviewId);

@@ -116,11 +116,13 @@ public final class ScmReviewFixtures {
             UUID problem = UUID.randomUUID();
             jdbc.update(
                     "INSERT INTO"
-                            + " review(id,workspace_id,item_id,kind,item_version,origin,requested_by_id,status,rollout_revision,ordered_at,created_at,admitted_at,completed_at,checks,version_kind,audience)"
-                            + " VALUES (?,?,?,'ITEM',?,'REQUEST',?,'COMPLETE',0,?,?,?,?, '{}'::jsonb,'ITEM_REVISION','PERSONAL')",
+                            + " review(id,workspace_id,item_id,item_kind,kind,item_version,origin,requested_by_id,status,rollout_revision,ordered_at,created_at,admitted_at,completed_at,checks,version_kind,audience)"
+                            + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'ITEM',?,'REQUEST',?,'COMPLETE',0,?,?,?,?, '{}'::jsonb,'ITEM_REVISION','PERSONAL')",
                     review,
                     workspaceId,
                     item.itemId(),
+                    item.itemId(),
+                    workspaceId,
                     version,
                     developer,
                     Timestamp.from(at),
@@ -136,12 +138,16 @@ public final class ScmReviewFixtures {
                     workspaceId,
                     versionId);
             jdbc.update(
-                    "INSERT INTO review_item(workspace_id,review_id,practice_id,item_id,item_version,state) VALUES"
-                            + " (?,?,?,?,?,'LISTED')",
+                    "INSERT INTO review_item(workspace_id,review_id,practice_id,item_id,item_kind,item_path,item_version,state) VALUES"
+                            + " (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),?,'LISTED')",
                     workspaceId,
                     review,
                     practiceId,
                     item.itemId(),
+                    item.itemId(),
+                    workspaceId,
+                    item.itemId(),
+                    workspaceId,
                     version);
             String quote = issue.getBody() == null || issue.getBody().isBlank() ? issue.getTitle() : issue.getBody();
             var citation = mapper.createObjectNode()
@@ -156,8 +162,8 @@ public final class ScmReviewFixtures {
             var evidence = mapper.createObjectNode().set("citations", citations);
             jdbc.update(
                     "INSERT INTO"
-                            + " result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_version,person_account_id,outcome,severity,summary,explanation,evidence,evidence_version,recorded_at)"
-                            + " VALUES (?,?,?,?,?,?,?,?,'NOT_MET','MAJOR','Work needs trackable steps','The fixture work"
+                            + " result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_path,item_version,person_account_id,outcome,severity,summary,explanation,evidence,evidence_version,recorded_at)"
+                            + " VALUES (?,?,?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),?,?,'NOT_MET','MAJOR','Work needs trackable steps','The fixture work"
                             + " contains no trackable steps.',?::jsonb,1,?)",
                     result,
                     workspaceId,
@@ -165,6 +171,10 @@ public final class ScmReviewFixtures {
                     practiceId,
                     versionId,
                     item.itemId(),
+                    item.itemId(),
+                    workspaceId,
+                    item.itemId(),
+                    workspaceId,
                     version,
                     developer,
                     evidence.toString(),

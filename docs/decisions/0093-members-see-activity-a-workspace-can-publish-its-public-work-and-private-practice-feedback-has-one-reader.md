@@ -5,9 +5,9 @@
 **Authors:** Felix T.J. Dietrich
 **Amended by:** [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md), [ADR 0201](0201-the-overview-shows-the-work-first-and-gives-nobody-a-position.md)
 
-**Supersedes:** [ADR 0045](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0045-activity-counts-work-and-never-ranks-people.md), [ADR 0047](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0047-the-practice-profile-has-one-reader.md), [ADR 0051](0051-practices-across-the-workspace-counts-developers.md), [ADR 0052](0052-activity-sorts-by-contributions-and-can-be-public.md)
+**Supersedes:** [ADR 0045](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0045-activity-counts-work-and-never-ranks-people.md), [ADR 0047](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0047-the-practice-profile-has-one-reader.md), [ADR 0051](0051-practices-across-the-workspace-counts-developers.md), [ADR 0052](0052-activity-sorts-by-contributions-and-can-be-public.md)
 
-**Builds on:** [ADR 0187](0187-a-person-signs-in-to-one-account-across-workspaces.md) (rule 16, no read-only user views after ADR 0125), [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md) (standing), [ADR 0155](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0155-one-app-origin-and-a-workspace-host-serves-only-the-public-page.md) (the public page at the workspace host)
+**Builds on:** [ADR 0187](0187-a-person-signs-in-to-one-account-across-workspaces.md) (rule 16, no read-only user views after ADR 0125), [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md) (standing), [ADR 0155](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0155-one-app-origin-and-a-workspace-host-serves-only-the-public-page.md) (the public page at the workspace host)
 
 ## Context
 
@@ -85,8 +85,8 @@ This ADR states at 1.0 who sees what, as rules. Rule 9 records a product decisio
     Amended on 2026-11-23 by NP-04: hidden members and members who left are counted. See the amendment in [ADR 0051](0051-practices-across-the-workspace-counts-developers.md).
     Enforced by: `WorkspaceOverviewWireTest#shouldCarryOnlyCountsAndTheReadersOwnStandingWhenSerialized` and `PracticesAcrossWorkspaceServiceTest#shouldCountEachDeveloperOnceAtTheirProfileStandingWhenOneHasMuchMoreWork`.
 23. **No count is too small to show.** Every split shows all its parts. Only the 25th and 75th percentiles leave the server, never a minimum, maximum or average. The **You** bracket spans the reader's part. Tiles read 7, 30 or 90 days, or all time. [Small counts](../user/practices-across-the-workspace.mdx#small-counts) tells the reader when a count can reveal one developer.
-    Replaced on 2026-11-18 by [ADR 0112](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0112-practices-across-the-workspace-hides-counts-of-fewer-than-3.md): a count of fewer than 3 is hidden.
-    Enforced by: `WorkspaceSplitsTest#shouldInterpolateAQuartileWhenItFallsBetweenTwoValues` (since [ADR 0112](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0112-practices-across-the-workspace-hides-counts-of-fewer-than-3.md), `SmallCountsTest` enforces what a split shows), and `PracticesAcrossWorkspaceIntegrationTest#shouldCountOnlyTheLastSevenDaysWhenTheTilesAskForThatWindow`.
+    Replaced on 2026-11-18 by [ADR 0112](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0112-practices-across-the-workspace-hides-counts-of-fewer-than-3.md): a count of fewer than 3 is hidden.
+    Enforced by: `WorkspaceSplitsTest#shouldInterpolateAQuartileWhenItFallsBetweenTwoValues` (since [ADR 0112](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0112-practices-across-the-workspace-hides-counts-of-fewer-than-3.md), `SmallCountsTest` enforces what a split shows), and `PracticesAcrossWorkspaceIntegrationTest#shouldCountOnlyTheLastSevenDaysWhenTheTilesAskForThatWindow`.
 24. **Practice data never sorts people and never reaches a public page.**
     Not enforced. The public and people DTOs have no practice field. Review of either DTO catches a new one.
 
@@ -132,9 +132,9 @@ No architecture rule covers rules 18 and 24. Code review catches a user paramete
 
 ## Already priced and declined
 
-- [ADR 0045](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0045-activity-counts-work-and-never-ranks-people.md#considered-options): gamification kept behind its switches, and stored dismissals or snoozes of review requests.
-- [ADR 0045](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0045-activity-counts-work-and-never-ranks-people.md#considered-options): a radar chart of the mix, and a calendar heat map.
-- [ADR 0047](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0047-the-practice-profile-has-one-reader.md#considered-options): a workspace-admin audience, and a member opt-in to show the profile to admins.
+- [ADR 0045](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0045-activity-counts-work-and-never-ranks-people.md#considered-options): gamification kept behind its switches, and stored dismissals or snoozes of review requests.
+- [ADR 0045](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0045-activity-counts-work-and-never-ranks-people.md#considered-options): a radar chart of the mix, and a calendar heat map.
+- [ADR 0047](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0047-the-practice-profile-has-one-reader.md#considered-options): a workspace-admin audience, and a member opt-in to show the profile to admins.
 - [ADR 0051](0051-practices-across-the-workspace-counts-developers.md#considered-options): the comparison as a layer or a tab in the Practice profile.
 - [ADR 0051](0051-practices-across-the-workspace-counts-developers.md#considered-options): a standing badge and a trend on each group.
 - [ADR 0051](0051-practices-across-the-workspace-counts-developers.md#considered-options): a smallest count of 5, 10 or 3.

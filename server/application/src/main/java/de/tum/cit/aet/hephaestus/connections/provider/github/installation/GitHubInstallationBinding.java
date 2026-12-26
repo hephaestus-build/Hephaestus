@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -66,12 +67,16 @@ public class GitHubInstallationBinding {
     }
 
     /**
-     * GitHub reported the installation, by a webhook or at server start.
+     * GitHub reported the installation.
      *
      * @param selection null keeps the workspace's selection
      */
     @Transactional
     public Reported report(InstallationData installation, @Nullable RepositorySelection selection) {
+        return bindReported(installation, selection);
+    }
+
+    private Reported bindReported(InstallationData installation, @Nullable RepositorySelection selection) {
         if (installation.accountLogin() == null) {
             log.debug(
                     "Skipped installation: reason=missingAccountLogin, installationId={}",
@@ -79,6 +84,21 @@ public class GitHubInstallationBinding {
             return Reported.UNBOUND;
         }
         return recordIfFiltered(installation) ? new Reported(true, null) : bind(installation, selection, null);
+    }
+
+    /**
+     * GitHub listed the installation at the start of the server.
+     *
+     * @param repositorySelection {@code all} or {@code selected}. Any other value keeps the workspace's selection
+     */
+    @Transactional
+    public Reported reportListed(InstallationData installation, @Nullable String repositorySelection) {
+        var selection = switch (repositorySelection == null ? "" : repositorySelection.toLowerCase(Locale.ROOT)) {
+            case "all" -> RepositorySelection.ALL;
+            case "selected" -> RepositorySelection.SELECTED;
+            default -> null;
+        };
+        return bindReported(installation, selection);
     }
 
     /** GitHub reported an installation that it suspends. It binds no workspace, because a bound one starts to sync. */
@@ -205,7 +225,7 @@ public class GitHubInstallationBinding {
 
     /**
      * GitHub reported whether it suspends the installation. An installation without an active connection changes
-     * nothing. The workspace is locked first, as every change of a connection does, because it follows the report.
+     * nothing. The workspace is locked first, as every change of a connection does.
      */
     @Transactional
     public void reportSuspension(long installationId, boolean suspended) {

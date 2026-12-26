@@ -21,6 +21,7 @@ export interface DocTarget {
 export const DOC_TARGETS = {
 	// The public pages of the site.
 	contributorGuide: { path: "contributor/overview" },
+	conversationExamples: { path: "user/ask-hephaestus", anchor: "try-something-out" },
 	firstSteps: { path: "admin/first-steps" },
 	privacy: { path: "user/privacy" },
 	teamRequirements: { path: "admin/overview", anchor: "what-you-need" },
@@ -29,6 +30,7 @@ export const DOC_TARGETS = {
 	whoCanSeeWhat: { path: "user/privacy", anchor: "who-can-see-what" },
 
 	// Setup steps that the reader finishes outside Hephaestus.
+	newPublicAddress: { path: "admin/new-public-address" },
 	installationGuide: { path: "admin/kubernetes" },
 	githubAppSetup: { path: "admin/github-integration", anchor: "github-app-mode" },
 	outlineIntegration: { path: "admin/connect-outline" },
@@ -40,7 +42,6 @@ export const DOC_TARGETS = {
 	},
 
 	// Sections of the two admin consoles.
-	newPublicAddress: { path: "admin/new-public-address" },
 	practiceScriptGuide: { path: "admin/practice-scripts" },
 	failedEventReplay: { path: "admin/webhook-replay" },
 	upgradeGuide: { path: "admin/upgrade" },

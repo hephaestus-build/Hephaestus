@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.practice.PracticeDrafts;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.spi.EndedVersionAssignments;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStartCheck;
@@ -37,7 +37,7 @@ public class ReviewJobAssignments {
     private final ReviewAssignmentStore membership;
     private final ReviewFreshness freshness;
     private final EndedVersionAssignments endedVersions;
-    private final PracticeDrafts practices;
+    private final PracticeVersions practices;
     private final StoppedPractices stoppedPractices;
 
     public ReviewSnapshot review(ReviewJob job) {
@@ -57,7 +57,7 @@ public class ReviewJobAssignments {
         var frozen = job.getInput().assignments();
         var slugs = practices.slugs(
                 job.getWorkspaceId(),
-                frozen.stream().map(ReviewAssignmentId::practiceId).toList());
+                frozen.stream().map(ReviewAssignmentId::practiceId).collect(Collectors.toSet()));
         return frozen.stream()
                 .filter(id -> slugs.containsKey(id.practiceId()))
                 .collect(Collectors.toMap(id -> slugs.get(id.practiceId()), Function.identity()));

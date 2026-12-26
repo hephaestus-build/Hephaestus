@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.practice.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 @JsonInclude(JsonInclude.Include.ALWAYS)

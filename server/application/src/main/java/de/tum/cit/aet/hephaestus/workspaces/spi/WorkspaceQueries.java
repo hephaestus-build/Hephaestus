@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.workspaces.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeReviewPolicy;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
@@ -13,8 +12,6 @@ public interface WorkspaceQueries {
     Optional<ReviewWorkspace> findById(long workspaceId);
 
     Optional<ReviewWorkspace> findByIdForUpdate(long workspaceId);
-
-    List<RepositorySettings> repositorySettings(long workspaceId);
 
     List<RepositoryTarget> reviewRepositoryTargets(long workspaceId);
 
@@ -42,18 +39,13 @@ public interface WorkspaceQueries {
             @Nullable BigDecimal ownProviderBudgetUsd,
             @Nullable LlmBudgetOrigin ownProviderUnlimitedOrigin) {}
 
-    record ReviewWorkspace(
-            WorkspaceContext context, boolean active, ReviewFeatures features, PracticeReviewPolicy reviewSettings) {
+    record ReviewWorkspace(WorkspaceContext context, boolean active, ReviewFeatures features) {
         public long id() {
             return context.id();
         }
 
         public String slug() {
             return context.slug();
-        }
-
-        public ReviewWorkspace withReviewSettings(PracticeReviewPolicy settings) {
-            return new ReviewWorkspace(context, active, features, settings);
         }
     }
 
@@ -62,12 +54,6 @@ public interface WorkspaceQueries {
             boolean eventReviewsEnabled,
             boolean requestReviewsEnabled,
             boolean teamMentorEnabled) {}
-
-    record RepositorySettings(long id, List<String> generatedPaths) {
-        public RepositorySettings {
-            generatedPaths = List.copyOf(generatedPaths);
-        }
-    }
 
     record RepositoryTarget(long repositoryMonitorId, List<String> baseBranches) {
         public RepositoryTarget {

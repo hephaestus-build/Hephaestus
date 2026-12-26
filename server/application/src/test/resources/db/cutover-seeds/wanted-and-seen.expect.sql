@@ -6,9 +6,7 @@ DO $$
 BEGIN
     IF EXISTS (
         WITH message (name, wanted) AS (
-            VALUES ('wanted-and-seen:EMAIL', 'PRESENT'), ('wanted-and-seen:FILE_ISSUE', 'PRESENT'),
-                   ('wanted-and-seen:PUBLISH_REPORT', 'PRESENT'), ('wanted-and-seen:CLEANUP_ISSUE', 'GONE'),
-                   ('wanted-and-seen:TRANSFER_ISSUE', 'PRESENT'), ('wanted-and-seen:DELIVER_FEEDBACK', 'PRESENT'),
+            VALUES ('wanted-and-seen:EMAIL', 'PRESENT'), ('wanted-and-seen:DELIVER_FEEDBACK', 'PRESENT'),
                    ('wanted-and-seen:EDIT_FEEDBACK', 'PRESENT'), ('wanted-and-seen:RETRACT_FEEDBACK', 'PRESENT'),
                    ('wanted-and-seen:RESOLVE_FEEDBACK_THREAD', 'PRESENT'), ('wanted-and-seen:SLACK_POST', 'PRESENT'),
                    ('wanted-and-seen:SLACK_NOTICE', 'PRESENT'), ('wanted-and-seen:SLACK_JOIN', 'PRESENT'),

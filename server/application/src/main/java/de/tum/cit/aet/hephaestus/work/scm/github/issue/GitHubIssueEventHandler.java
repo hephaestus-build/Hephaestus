@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventHeaders;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventResources;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -67,7 +67,7 @@ public class GitHubIssueEventHandler implements ProviderEventHandler<GitHubIssue
         var issue = event.issue();
         Long nativeId = issue == null ? null : issue.getDatabaseId();
         if (event.actionType() == GitHubEventAction.Issue.DELETED && nativeId != null)
-            waitingEvents.end(GitHubEventHeaders.issue(nativeId), attempt);
+            waitingEvents.end(GitHubEventResources.issue(nativeId), attempt);
         attempt.once(() -> handleEvent(event));
     }
 

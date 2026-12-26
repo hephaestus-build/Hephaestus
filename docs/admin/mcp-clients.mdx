@@ -13,6 +13,10 @@ With the scope to change, it also adds, changes, stops, resumes and removes prac
 It can also export a practice as [practice files](/user/practice-files) and check a practice folder.
 A new practice starts as a draft.
 Try the draft with `try_practice` before the client puts it in use.
+The client must send a new UUID as `requestKey` for each new trial.
+If the client gets no answer, repeat the request with the same key and inputs.
+Hephaestus returns the same trial, even after it ends, without a second charge.
+Use the trial ID with `get_practice_trial` to read its status and result.
 If no trial gave an answer, `put_practice_in_use` still puts it in use, and its answer has a warning.
 The web app shows the same warning before you select **Put in use**.
 For a practice in use, a change to the criteria, the name or **Why it matters** saves the whole edit as a proposal.
@@ -45,7 +49,12 @@ Reviews still run it, and each run uses your AI budget.
 To stop it, use `set_practice_state` with `STOPPED`. The practice keeps its version, results, feedback mode and group.
 The same tool with `ACTIVE` resumes it. A review that was queued before the stop leaves the practice out, and feedback that waited stays unsent.
 A practice in use cannot become a draft again.
-A finished trial counts as review history, so `remove_practice` refuses a practice that you tried: stop it instead.
+To delete a practice, pass its `slug` and the `etag` from `get_practice` to `remove_practice`.
+For a draft, pass its `slug` and the `etag` from `list_practice_proposals` to `remove_practice_draft`.
+If the practice changed, read it again and confirm that you still want to delete it.
+A running or finished trial counts as review history. To stop a practice with review history, use `set_practice_state`.
+To create a practice again from a saved definition, use `create_practice`, then `try_practice` and `put_practice_in_use`.
+Set the feedback mode and group after the practice is in use.
 The client never reads observations, feedback, conversations or secrets.
 A practice export can include the practice's own script file.
 For a trial you started, the client reads the status and the reasons.

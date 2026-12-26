@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.workspaces.spi;
 
-import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeReviewPolicy;
-import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
@@ -10,12 +8,13 @@ import org.jspecify.annotations.Nullable;
 
 /** Mutations join the caller's workspace transaction and retain its workspace row lock. */
 public interface WorkspaceCommands {
-    PracticeReviewPolicy saveReviewPolicy(long workspaceId, PracticeReviewPolicy policy);
+    void replaceReviewScope(long workspaceId, Map<Long, List<String>> targets);
 
-    void replaceReviewScope(
-            long workspaceId, ReviewScopeMode repositories, ReviewScopeMode people, Map<Long, List<String>> targets);
-
-    void patchGeneratedPaths(long workspaceId, Map<Long, List<String>> paths);
+    /**
+     * Before one of two monitors of the same repository goes: the monitor that stays reviews what either one did. Does
+     * nothing if the review scope does not name the monitor that goes.
+     */
+    void carryReviewScope(long workspaceId, long fromMonitorId, long toMonitorId);
 
     /** Resolve and lock the team workspace before checking the choice. A null result means no limit. */
     BudgetChange updateInstanceLlmBudget(String workspaceSlug, Supplier<@Nullable BigDecimal> chosenAmountUsd);

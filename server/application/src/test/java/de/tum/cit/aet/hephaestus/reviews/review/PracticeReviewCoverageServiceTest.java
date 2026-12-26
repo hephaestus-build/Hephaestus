@@ -20,22 +20,25 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryRef;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositoryMonitorQueryAdapter;
+import de.tum.cit.aet.hephaestus.work.workspace.adapter.WorkspaceRepositoryMonitorsAdapter;
 import de.tum.cit.aet.hephaestus.work.workspace.adapter.WorkspaceReviewRepositories;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceQueryService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceCommandsAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceQueriesAdapter;
-import de.tum.cit.aet.hephaestus.workspaces.review.dto.ReviewScopeRepositoryDTO;
-import de.tum.cit.aet.hephaestus.workspaces.review.dto.WorkspaceReviewScopeDTO;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewRepositoryTarget;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepository;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewScopeModes;
+import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -49,15 +52,20 @@ class PracticeReviewCoverageServiceTest extends BaseUnitTest {
     final MonitoredRepositoryQuery indexed = mock(MonitoredRepositoryQuery.class);
     final WorkItems items = mock(WorkItems.class);
     final ProductItemQuery productItems = mock(ProductItemQuery.class);
-    final WorkspaceQueriesAdapter queries = new WorkspaceQueriesAdapter(
-            mock(WorkspaceRepository.class), monitors, targets, mock(WorkspaceQueryService.class));
+    final WorkspaceQueriesAdapter queries =
+            new WorkspaceQueriesAdapter(mock(WorkspaceRepository.class), targets, mock(WorkspaceQueryService.class));
+    final RepositoryMonitorQueryAdapter monitorQuery = new RepositoryMonitorQueryAdapter(monitors);
+    final ReviewScopeModes scope = mock(ReviewScopeModes.class);
     final PracticeReviewCoverageService service = new PracticeReviewCoverageService(
-            queries,
-            new WorkspaceCommandsAdapter(mock(WorkspaceRepository.class), monitors, targets),
+            scope,
+            new WorkspaceCommandsAdapter(mock(WorkspaceRepository.class), targets),
+            monitorQuery,
+            new WorkspaceRepositoryMonitorsAdapter(monitors, mock(SyncedWorkspaces.class)),
             items,
             indexed,
             mock(MembershipReviewSelection.class),
-            new WorkspaceReviewRepositories(queries, indexed),
+            new WorkspaceReviewRepositories(
+                    queries, scope, indexed, monitorQuery, mock(WorkspaceSourceConnection.class)),
             productItems);
     Workspace workspace;
 
@@ -71,6 +79,8 @@ class PracticeReviewCoverageServiceTest extends BaseUnitTest {
 
     @Test
     void shouldCountOnlyIndexedSelectionsWhenReviewScopeChangesFromAllToSelected() {
+        when(scope.modes(1L))
+                .thenReturn(Optional.of(new ReviewScopeModes.Modes(ReviewScopeMode.ALL, ReviewScopeMode.ALL)));
         var first = new RepositoryToMonitor();
         first.setId(8L);
         var second = new RepositoryToMonitor();
@@ -85,7 +95,8 @@ class PracticeReviewCoverageServiceTest extends BaseUnitTest {
         assertThat(service.summary(WorkspacePortFixtures.reviewWorkspace(workspace), 0)
                         .selectedRepositories())
                 .isEqualTo(2);
-        workspace.getReviewSettings().setReviewScopeRepositories(ReviewScopeMode.SELECTED);
+        when(scope.modes(1L))
+                .thenReturn(Optional.of(new ReviewScopeModes.Modes(ReviewScopeMode.SELECTED, ReviewScopeMode.ALL)));
         var selected = WorkspacePortFixtures.reviewWorkspace(workspace);
         assertThat(service.summary(selected, 0).selectedRepositories()).isEqualTo(1);
         assertThat(service.scope(selected).repositories())

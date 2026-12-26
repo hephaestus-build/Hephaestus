@@ -6,11 +6,11 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProblemAnswers;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -213,8 +213,8 @@ class AnsweredProblemsIntegrationTest extends AbstractFeedbackDeliveryIntegratio
               || jsonb_build_object('review_id', ?::text))).* FROM review_practice p WHERE p.review_id = ?
             """, review.toString(), reviewId);
         jdbc.update("""
-            INSERT INTO review_item (workspace_id, review_id, practice_id, item_id, item_version)
-            SELECT workspace_id, ?, practice_id, item_id, item_version FROM review_item WHERE review_id = ?
+            INSERT INTO review_item (workspace_id, review_id, practice_id, item_id,item_kind,item_path, item_version)
+            SELECT workspace_id, ?, practice_id, item_id,item_kind,item_path, item_version FROM review_item WHERE review_id = ?
             """, review, reviewId);
         // One statement: a NOT_MET result must hold its problem when the statement ends.
         UUID copiedProblem = Objects.requireNonNull(

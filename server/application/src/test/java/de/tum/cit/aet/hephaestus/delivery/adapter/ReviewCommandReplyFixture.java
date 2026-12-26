@@ -4,6 +4,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
@@ -38,6 +39,7 @@ public final class ReviewCommandReplyFixture {
                 actions,
                 List.of(sink),
                 mock(ConnectionQueries.Activity.class),
+                mock(ActiveConnections.class),
                 mock(WorkDeliveryTarget.class),
                 ScmFeedbackFixtures.formatter(),
                 JsonMapper.shared(),

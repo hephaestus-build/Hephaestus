@@ -209,7 +209,7 @@ Not enforced. The implementing issues add the checks below, and review of each i
 
 ## Amendment of 2026-12-06: the steward sees no private disagreement
 
-**Status of this amendment:** Accepted (Felix, 12-05 call): D-1, a private disagreement stays private ([ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md), amendment of 2026-12-05).
+**Status of this amendment:** Accepted (Felix, 12-05 call): D-1, a private disagreement stays private ([ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md), amendment of 2026-12-05).
 
 This amendment replaces the third bullet of decision 10. The other decisions do not change.
 

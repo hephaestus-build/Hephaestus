@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
@@ -149,6 +149,7 @@ public class ReviewAdmissionData {
                 .lineageSetupId(setup)
                 .workspaceId(scenario.workspace().getId())
                 .itemId(scenario.item().getId())
+                .itemKind(scenario.item().getKind().value())
                 .kind(origin == ReviewOrigin.TRIAL ? ReviewKind.TRIAL : ReviewKind.ITEM)
                 .origin(origin)
                 .requestedById(requestedBy)
@@ -209,6 +210,8 @@ public class ReviewAdmissionData {
                 .reviewId(review.getId())
                 .practiceId(scenario.practice().getId())
                 .itemId(scenario.item().getId())
+                .itemKind(scenario.item().getKind().value())
+                .itemPath(scenario.item().getPath())
                 .itemVersion(review.getItemVersion())
                 .jobId(job)
                 .detail(detail)
@@ -251,6 +254,8 @@ public class ReviewAdmissionData {
                 .reviewId(pending.review().getId())
                 .practiceId(practice.getId())
                 .itemId(scenario.item().getId())
+                .itemKind(scenario.item().getKind().value())
+                .itemPath(scenario.item().getPath())
                 .itemVersion(pending.review().getItemVersion())
                 .state(ReviewItemState.WITHHELD)
                 .reason(reason)
@@ -299,6 +304,8 @@ public class ReviewAdmissionData {
                 .reviewId(pending.review().getId())
                 .practiceId(practice.getId())
                 .itemId(scenario.item().getId())
+                .itemKind(scenario.item().getKind().value())
+                .itemPath(scenario.item().getPath())
                 .itemVersion(pending.review().getItemVersion())
                 .jobId(pending.jobId())
                 .detail(detail)

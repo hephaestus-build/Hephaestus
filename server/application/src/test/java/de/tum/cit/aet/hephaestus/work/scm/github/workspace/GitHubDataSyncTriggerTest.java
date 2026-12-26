@@ -233,17 +233,12 @@ class GitHubDataSyncTriggerTest extends BaseUnitTest {
 
     /** No webhook names every repository of an installation on all repositories. */
     @Test
-    void shouldReadTheRepositoriesOfANewInstallationBeforeItsFirstSyncInOneInitialJob() {
+    void shouldReadTheRepositoriesOfANewInstallationBeforeItsFirstSync() {
         activeConnection(app());
         when(monitorService.ensureAllInstallationRepositoriesCovered(INSTALLATION_ID, null, true))
                 .thenReturn(true);
-        runJobBodies();
+        startupTrigger(absentProvider()).syncNewConnection(WORKSPACE_ID, handle);
 
-        startupTrigger(optionalProvider(syncJobService)).syncNewConnection(WORKSPACE_ID);
-
-        assertThat(lifecycleJob())
-                .extracting(SyncJobRequest::connectionId, SyncJobRequest::type, SyncJobRequest::trigger)
-                .containsExactly(CONNECTION_ID, SyncJobType.INITIAL, SyncJobTrigger.LIFECYCLE);
         InOrder order = inOrder(monitorService, dataSyncService);
         order.verify(monitorService).ensureAllInstallationRepositoriesCovered(INSTALLATION_ID, null, true);
         order.verify(dataSyncService).syncAllRepositories(WORKSPACE_ID, handle);
@@ -252,11 +247,8 @@ class GitHubDataSyncTriggerTest extends BaseUnitTest {
     @Test
     void shouldSyncOnlyTheMonitoredRepositoriesOfANewToken() {
         activeConnection(gitHubToken(CONNECTION_ID, "https://github.com"));
-        runJobBodies();
+        startupTrigger(absentProvider()).syncNewConnection(WORKSPACE_ID, handle);
 
-        startupTrigger(optionalProvider(syncJobService)).syncNewConnection(WORKSPACE_ID);
-
-        assertThat(lifecycleJob().type()).isEqualTo(SyncJobType.INITIAL);
         verify(dataSyncService).syncAllRepositories(WORKSPACE_ID, handle);
         verifyNoInteractions(monitorService);
     }

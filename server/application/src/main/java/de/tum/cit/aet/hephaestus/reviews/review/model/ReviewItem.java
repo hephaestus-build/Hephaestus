@@ -62,6 +62,12 @@ public class ReviewItem {
     @Column(name = "item_id", nullable = false)
     private long itemId;
 
+    @Column(name = "item_kind", nullable = false, length = 64, updatable = false)
+    private String itemKind;
+
+    @Column(name = "item_path", columnDefinition = "TEXT", updatable = false)
+    private @Nullable String itemPath;
+
     @Column(name = "item_version", columnDefinition = "TEXT")
     private @Nullable String itemVersion;
 

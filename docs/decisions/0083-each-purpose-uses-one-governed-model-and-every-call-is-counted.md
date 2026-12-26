@@ -6,9 +6,9 @@
 **Amended by:** [ADR 0134](0134-the-authorization-recheck-runs-at-three-boundaries-with-two-authorization-generations.md)
 **Partly replaced by:** [ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md) (decisions 5 and 9–11)
 
-**Supersedes:** [ADR 0026](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md)
+**Supersedes:** [ADR 0026](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md)
 
-**Builds on:** [ADR 0079](0079-one-agent-system.md), [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md), [ADR 0070](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0070-1-0-is-a-cutover-release.md)
+**Builds on:** [ADR 0079](0079-one-agent-system.md), [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md), [ADR 0070](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0070-1-0-is-a-cutover-release.md)
 
 **Relates to:** [ADR 0046](0046-heph-follows-its-model-not-a-workspace-switch.md), [ADR 0055](0055-practice-scripts-use-one-result-contract.md), [ADR 0027](0027-dialog-lifetime-and-where-a-write-outcome-lands.md)
 
@@ -23,7 +23,7 @@ This ADR states model access at 1.0 as rules.
 [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md) and [ADR 0079](0079-one-agent-system.md) own where the proxy runs and which process holds keys.
 The admin guide owns the budget arithmetic and the price fields.
 
-1.0 is a cutover ([ADR 0070](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0070-1-0-is-a-cutover-release.md)).
+1.0 is a cutover ([ADR 0070](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0070-1-0-is-a-cutover-release.md)).
 A rule that main does not satisfy yet says "1.0 target" and names the pull request that delivers it.
 
 ## Decision drivers
@@ -128,19 +128,19 @@ The migration rule of decision 11 is not enforced. Review of a change to `DataHa
 
 Each line links the section that priced the option.
 
-- [ADR 0026](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md#considered-options): keep `agent_config` and fix the fan-out.
-- [ADR 0026](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md#considered-options): one catalog table with a nullable `workspace_id`.
-- [ADR 0026](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md#considered-options): a cap only at submission and claim.
-- [ADR 0026](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md#decision): cancel queued work over the cap, and a hold with no limit.
-- [ADR 0026](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md#decision): a `WARN`/`BLOCK` setting for usage without a price.
-- [ADR 0026](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md) (amendment of 2026-09-22): an AI choice for each membership, and a narrow-only override for each workspace.
-- [ADR 0026](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md) (second amendment of 2026-09-22): tiers that split providers by retention (`kept_after_reply`).
-- [ADR 0026](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md#update--2026-11-06-running-work-shares-one-headroom): a reservation for each call.
-- [ADR 0026](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md#update--2026-11-03-no-per-location-limit-on-running-reviews): an operator limit on running reviews for each location.
-- [ADR 0006](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0006-llm-proxy-on-coordinator-trust-model.md#considered-and-rejected-for-this-update): keys in worker or sandbox configuration, and a catch-all provider proxy.
-- [ADR 0006](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0006-llm-proxy-on-coordinator-trust-model.md#considered-and-rejected-for-this-update): a price lookup at completion, and a dollar cost from the provider.
-- [ADR 0006](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0006-llm-proxy-on-coordinator-trust-model.md#considered-and-rejected-for-this-update): Azure-specific protocol and `api-version` columns.
-- [ADR 0006](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0006-llm-proxy-on-coordinator-trust-model.md#considered-and-rejected-for-this-update): an accounting outbox, a hard reservation, and accounting in an external gateway.
+- [ADR 0026](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md#considered-options): keep `agent_config` and fix the fan-out.
+- [ADR 0026](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md#considered-options): one catalog table with a nullable `workspace_id`.
+- [ADR 0026](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md#considered-options): a cap only at submission and claim.
+- [ADR 0026](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md#decision): cancel queued work over the cap, and a hold with no limit.
+- [ADR 0026](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md#decision): a `WARN`/`BLOCK` setting for usage without a price.
+- [ADR 0026](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md) (amendment of 2026-09-22): an AI choice for each membership, and a narrow-only override for each workspace.
+- [ADR 0026](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md) (second amendment of 2026-09-22): tiers that split providers by retention (`kept_after_reply`).
+- [ADR 0026](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md#update--2026-11-06-running-work-shares-one-headroom): a reservation for each call.
+- [ADR 0026](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md#update--2026-11-03-no-per-location-limit-on-running-reviews): an operator limit on running reviews for each location.
+- [ADR 0006](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0006-llm-proxy-on-coordinator-trust-model.md#considered-and-rejected-for-this-update): keys in worker or sandbox configuration, and a catch-all provider proxy.
+- [ADR 0006](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0006-llm-proxy-on-coordinator-trust-model.md#considered-and-rejected-for-this-update): a price lookup at completion, and a dollar cost from the provider.
+- [ADR 0006](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0006-llm-proxy-on-coordinator-trust-model.md#considered-and-rejected-for-this-update): Azure-specific protocol and `api-version` columns.
+- [ADR 0006](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0006-llm-proxy-on-coordinator-trust-model.md#considered-and-rejected-for-this-update): an accounting outbox, a hard reservation, and accounting in an external gateway.
 
 ## Update — 2026-12-21: the proxy reserves each call's bound against the purse that pays for it
 

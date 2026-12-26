@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.sync.activity;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestoredEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProcessedEventListener;
@@ -99,7 +100,7 @@ public class ConnectionActivityRecorder implements ProcessedEventListener {
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    public void onActivated(ConnectionLifecycleEvent.Activated event) {
+    public void onActivated(ConnectionAccessRestoredEvent event) {
         invalidate(event.workspaceId(), event.kind());
     }
 

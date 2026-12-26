@@ -12,10 +12,42 @@ SET silent_mode_engaged = TRUE,
     version = version + 1
 WHERE id = 1;
 
+-- The same file runs before and after the migration. Lock the instance settings before the address.
+DO $$
+DECLARE
+    held BOOLEAN;
+BEGIN
+    IF to_regclass('public.connection_public_address') IS NOT NULL THEN
+        INSERT INTO connection_public_address (id, provider_changes_held) VALUES (1, TRUE)
+        ON CONFLICT (id) DO UPDATE SET provider_changes_held = TRUE,
+            version = connection_public_address.version + 1
+        RETURNING provider_changes_held INTO held;
+    ELSIF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'instance_settings'::regclass
+            AND attname = 'provider_changes_held' AND NOT attisdropped) THEN
+        UPDATE instance_settings SET provider_changes_held = TRUE WHERE id = 1 RETURNING provider_changes_held INTO held;
+    ELSE
+        -- A backup from before the address setting gets its hold on the second pass, before any server starts.
+        RETURN;
+    END IF;
+    IF held IS NOT TRUE THEN
+        RAISE EXCEPTION 'restore clone lockdown did not hold provider changes';
+    END IF;
+END
+$$;
+
 UPDATE workspace
-SET practice_config_version = practice_config_version + 1,
-    practice_review_event_enabled = FALSE,
+SET practice_review_event_enabled = FALSE,
     practice_review_request_enabled = FALSE;
+
+DO $$
+BEGIN
+    IF to_regclass('public.review_settings') IS NOT NULL THEN
+        UPDATE review_settings SET version = version + 1;
+    ELSE
+        EXECUTE 'UPDATE workspace SET practice_config_version = practice_config_version + 1';
+    END IF;
+END
+$$;
 
 -- The pause of sending is a column of workspace in a backup from before the table feedback_settings.
 DO $$
@@ -45,22 +77,6 @@ UPDATE workspace_model_assignment
 SET enabled = FALSE,
     updated_at = now()
 WHERE purpose = 'CONVERSATION';
-
--- A backup from before this column has nothing to set here. The restore guide runs this file again after the migration, which adds the column.
-DO $$
-DECLARE
-    held BOOLEAN;
-BEGIN
-    IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'instance_settings'::regclass
-            AND attname = 'provider_changes_held' AND NOT attisdropped) THEN
-        EXECUTE 'UPDATE instance_settings SET provider_changes_held = TRUE WHERE id = 1 RETURNING provider_changes_held'
-            INTO held;
-        IF held IS NOT TRUE THEN
-            RAISE EXCEPTION 'restore clone lockdown did not hold provider changes';
-        END IF;
-    END IF;
-END
-$$;
 
 DO $$
 BEGIN

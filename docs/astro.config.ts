@@ -62,6 +62,8 @@ const linkedFiles = (): AstroIntegration => ({
 	name: "hephaestus-linked-files",
 	hooks: {
 		"astro:build:done": async ({ dir }) => {
+			const notice = "THIRD_PARTY_NOTICES/funnel-display-OFL.txt";
+			await cp(path.join(root, "../webapp/public", notice), new URL(notice, dir));
 			for (const guide of GUIDES) {
 				for (const file of await filesOf(path.join(root, guide.path))) {
 					if (!PAGE_SOURCES.has(path.extname(file))) {

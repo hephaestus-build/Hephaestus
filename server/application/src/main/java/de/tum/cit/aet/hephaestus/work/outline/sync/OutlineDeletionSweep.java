@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletionCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
@@ -50,7 +50,7 @@ class OutlineDeletionSweep {
      * tell a deleted collection from one that the key does not see, so this asks for each that is missing there. One that
      * is marked already is cleared again, for a run that stopped after the mark.
      */
-    void clearDeletedCollections(Grant grant, LimitWaits limitWaits, Set<String> live, EventAttempt attempt) {
+    void clearDeletedCollections(DocumentGrant grant, LimitWaits limitWaits, Set<String> live, EventAttempt attempt) {
         for (OutlineCollection row : collectionRepository.findByWorkspaceIdOrderByCreatedAtAsc(grant.workspaceId())) {
             String collectionId = row.getCollectionId();
             if (row.getConnectionId() != grant.connectionId() || live.contains(collectionId)) continue;
@@ -81,7 +81,7 @@ class OutlineDeletionSweep {
      * @return whether it got to the end, and was not cancelled
      */
     boolean tombstoneVanished(
-            Grant grant,
+            DocumentGrant grant,
             LimitWaits limitWaits,
             String collectionId,
             Map<String, OutlineDocumentSnapshot> existing,
@@ -111,7 +111,7 @@ class OutlineDeletionSweep {
     }
 
     /** Whether a sync would list the document: it is not deleted, not a draft, and in a collection that is mirrored. */
-    private boolean isMirrorable(Grant grant, OutlineDocumentModel document) {
+    private boolean isMirrorable(DocumentGrant grant, OutlineDocumentModel document) {
         return document.getDeletedAt() == null
                 && document.getPublishedAt() != null
                 && document.getCollectionId() != null

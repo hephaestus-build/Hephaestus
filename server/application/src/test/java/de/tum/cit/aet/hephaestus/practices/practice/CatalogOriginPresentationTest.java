@@ -10,6 +10,8 @@ import de.tum.cit.aet.hephaestus.practices.catalog.CatalogEntryState;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogOffer;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
 import de.tum.cit.aet.hephaestus.practices.catalog.EffectiveCatalog;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeSource;
 import de.tum.cit.aet.hephaestus.practices.spi.WorkspaceReviewDefaults;
 import de.tum.cit.aet.hephaestus.practices.spi.WorkspaceReviewDefaultsProvider;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
@@ -21,8 +23,6 @@ import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeVersionDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackModeSource;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -56,6 +56,7 @@ class CatalogOriginPresentationTest extends BaseUnitTest {
         var defaults = mock(WorkspaceReviewDefaultsProvider.class);
         when(defaults.forWorkspace(10L)).thenReturn(WorkspaceReviewDefaults.UNSET);
         var dto = new CatalogOriginPresenter(
+                        new PracticeDeletionTags(mock(PracticeRepository.class), defaults, mock()),
                         catalog,
                         mock(PracticeReviewDigest.class),
                         mock(PracticeVersionService.class),
@@ -95,6 +96,7 @@ class CatalogOriginPresentationTest extends BaseUnitTest {
         when(versions.view(version, null, null)).thenReturn(current);
         when(defaults.forWorkspace(10L)).thenReturn(WorkspaceReviewDefaults.UNSET);
         var dto = new CatalogOriginPresenter(
+                        new PracticeDeletionTags(mock(PracticeRepository.class), defaults, mock()),
                         mock(CatalogService.class),
                         mock(PracticeReviewDigest.class),
                         versions,

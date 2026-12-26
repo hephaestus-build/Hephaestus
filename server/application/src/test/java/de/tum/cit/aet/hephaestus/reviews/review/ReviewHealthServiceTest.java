@@ -7,6 +7,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Code;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.DeliveryEvidenceDTO;
@@ -27,10 +29,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewHoldReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.review.PracticeReviewScopeSummaryDTO;
-import de.tum.cit.aet.hephaestus.workspaces.review.PracticeReviewSettingsDTO;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackModeQuery;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -50,7 +48,7 @@ class ReviewHealthServiceTest extends BaseUnitTest {
 
     private final ReviewQueueService queue = mock(ReviewQueueService.class);
     private final ReviewTimingService timing = mock(ReviewTimingService.class);
-    private final PracticeReviewSettingsService settings = mock(PracticeReviewSettingsService.class);
+    private final ReviewSettingsService settings = mock(ReviewSettingsService.class);
     private final ReviewPracticeQueries practices = mock(ReviewPracticeQueries.class);
     private final FeedbackModeQuery modes = mock(FeedbackModeQuery.class);
     private final StoppedPractices stopped = mock(StoppedPractices.class);
@@ -293,7 +291,7 @@ class ReviewHealthServiceTest extends BaseUnitTest {
     }
 
     private void settings(PracticeDeliveryStatus status, PracticeReviewScopeSummaryDTO scope) {
-        var config = mock(PracticeReviewSettingsDTO.class);
+        var config = mock(ReviewSettingsDTO.class);
         when(config.scopeSummary()).thenReturn(scope);
         when(settings.getSettings(CONTEXT)).thenReturn(config);
         when(sending.of(WORKSPACE)).thenReturn(new FeedbackSending.State(status, 0));

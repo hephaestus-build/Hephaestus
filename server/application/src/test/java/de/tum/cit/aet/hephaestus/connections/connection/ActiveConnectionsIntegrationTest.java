@@ -14,12 +14,15 @@ import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerTok
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -212,6 +215,32 @@ class ActiveConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .isEmpty();
         assertThat(sources.isCurrent(workspace.getId(), grant)).isFalse();
         assertThat(sources.findActive(workspace.getId())).isPresent();
+    }
+
+    /** The conversation, the sync of a channel and the sync of a collection each ask for these tokens. */
+    @Test
+    void shouldGiveTheTokensOfSlackAndOutlineWhileGitHubSuspendsTheApp() {
+        Workspace workspace = workspace("source-github-suspended");
+        connectActivitySource(workspace, ensureGitHubProvider());
+        for (var config : List.of(
+                new SlackConfig("T" + workspace.getId(), "Slack", null),
+                new OutlineConfig("https://docs.example.test", "team-" + workspace.getId()))) {
+            var connection = new Connection(workspace.getId(), config.kind(), config);
+            connection.setCredentials(new BearerToken("stored-token", null), converter);
+            ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+            connections.saveAndFlush(connection);
+        }
+        var github = connections
+                .findActive(workspace.getId(), IntegrationKind.GITHUB)
+                .orElseThrow();
+        ConnectionFixtures.report(github, ConnectionProblemType.PROVIDER_SUSPENDED, Instant.now());
+        connections.saveAndFlush(github);
+
+        assertThat(sources.findForRequests(workspace.getId())).isEmpty();
+        assertThat(credentials.find(workspace.getId(), IntegrationKind.SLACK, ConnectionPurpose.WORK))
+                .isPresent();
+        assertThat(credentials.find(workspace.getId(), IntegrationKind.OUTLINE, ConnectionPurpose.WORK))
+                .isPresent();
     }
 
     @Test

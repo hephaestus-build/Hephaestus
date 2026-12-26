@@ -24,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @RequiredArgsConstructor
 @OwnerScope.StoredOwnerOperation
-public class ConnectionWebhooks implements ConnectionWebhookQueries, WebhookDeliveryAuthority {
+public class ConnectionWebhooks implements WebhookDeliveryAuthority {
     private final ConnectionWebhookRepository rows;
     private final ConnectionRepository connections;
     private final OwnerScope owners;
@@ -39,7 +39,6 @@ public class ConnectionWebhooks implements ConnectionWebhookQueries, WebhookDeli
             Hook hook,
             @Nullable String route) {}
 
-    @Override
     @Transactional(readOnly = true)
     public boolean hasWebhook(long workspaceId, long connectionId) {
         return !read(workspaceId, connectionId).hooks().isEmpty();

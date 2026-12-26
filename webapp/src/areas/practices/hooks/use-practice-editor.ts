@@ -12,6 +12,7 @@ import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 
 import { practiceCatalogStructureScope, upsertPractice } from "./practice-catalog-cache";
 import { refreshPracticeGuidance } from "./practice-guidance-cache";
+import { refreshPracticeCatalog } from "./refresh-practice-catalog";
 
 export interface PracticeEditor {
 	create: (request: CreatePracticeRequest) => Promise<Practice>;
@@ -21,7 +22,7 @@ export interface PracticeEditor {
 	update: (
 		practice: Practice,
 		request: UpdatePracticeRequest,
-		groupSlug: string | null,
+		groupSlug?: string | null,
 	) => Promise<Practice>;
 	isPending: boolean;
 }
@@ -64,8 +65,10 @@ export function usePracticeEditor(workspaceSlug: string): PracticeEditor {
 			practices ? upsertPractice(practices, practice) : practices,
 		);
 		void queryClient.invalidateQueries({ queryKey: detailQueryKey });
-		void queryClient.invalidateQueries({ queryKey: listQueryKey });
-		await refreshPracticeGuidance(queryClient, workspaceSlug, practice.slug);
+		await Promise.all([
+			refreshPracticeCatalog(queryClient, workspaceSlug),
+			refreshPracticeGuidance(queryClient, workspaceSlug, practice.slug),
+		]);
 	};
 
 	return {
@@ -78,7 +81,7 @@ export function usePracticeEditor(workspaceSlug: string): PracticeEditor {
 			]);
 			const saved = await update.mutateAsync({
 				path,
-				body: { ...request, placement: { groupSlug } },
+				body: groupSlug === undefined ? request : { ...request, placement: { groupSlug } },
 			});
 			await store(saved);
 			toast.success("Practice saved");

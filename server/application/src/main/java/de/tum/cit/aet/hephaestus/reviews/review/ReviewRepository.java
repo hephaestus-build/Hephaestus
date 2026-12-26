@@ -69,6 +69,9 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
             nativeQuery = true)
     Optional<String> findFeedbackProducer(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
+    @Query("SELECT r.createdAt FROM Review r WHERE r.workspaceId = :workspaceId AND r.id = :reviewId")
+    Optional<Instant> findRequestedAt(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
+
     /** The review's status, without loading the review. */
     @Query(value = "SELECT status FROM review WHERE workspace_id = :workspaceId AND id = :reviewId", nativeQuery = true)
     Optional<String> findStatus(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
@@ -277,6 +280,15 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         """)
     List<TrialReviews.TrialRun> findTrialRuns(long workspaceId, Collection<Long> versionIds);
 
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.reviews.review.TrialReviews$TrialState(
+            p.practiceId, r.id, r.status, p.status)
+        FROM Review r JOIN ReviewPractice p ON p.workspaceId = r.workspaceId AND p.reviewId = r.id
+        WHERE r.workspaceId = :workspaceId AND r.origin = de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin.TRIAL
+          AND p.practiceId IN :practiceIds ORDER BY r.id
+        """)
+    List<TrialReviews.TrialState> findTrialStates(long workspaceId, Collection<Long> practiceIds);
+
     @Modifying
     @Query(value = """
         DELETE FROM review WHERE workspace_id = :workspaceId AND origin = 'TRIAL' AND id IN (
@@ -289,8 +301,8 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
      * trial runs one practice, so its cost would pull the mean of a complete review down.
      */
     @Query(value = """
-        SELECT r.id FROM review r JOIN item i ON i.id = r.item_id AND i.workspace_id = r.workspace_id
-        WHERE r.workspace_id = :workspaceId AND i.kind = :itemKind AND r.""" + REVIEWED_WORK + """
+        SELECT r.id FROM review r
+        WHERE r.workspace_id = :workspaceId AND r.item_kind = :itemKind AND r.""" + REVIEWED_WORK + """
 
           AND r.status IN ('COMPLETE', 'PARTIAL') AND r.completed_at >= :since
         """, nativeQuery = true)

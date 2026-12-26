@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import java.time.Instant;
-import java.util.Map;
 import java.util.Optional;
 
 /** What the inbox tells an admission about an event, for a test that has no inbox. */
@@ -12,7 +11,7 @@ public record EventArrivalFixture(long workspaceId, long connectionId, long rowI
     }
 
     @Override
-    public Optional<String> earlierHeader(Map<String, String> match, String name) {
+    public Optional<String> earlierAuthor(String producer, String resource) {
         return Optional.empty();
     }
 }

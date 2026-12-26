@@ -8,7 +8,12 @@ import { databaseMigration } from "./lib/database-migration.ts";
 import { applyDatabaseRoles, databaseRolePasswords } from "./lib/database-roles.ts";
 import { finalServerAnswers } from "./lib/postgres-container.ts";
 import { bounded, howItEnded } from "./lib/process.ts";
-import { conversationBindingsEnabled, seedRestoreProbe } from "./lib/restore-probe.ts";
+import {
+	conversationBindingsEnabled,
+	publicPagesClosed,
+	restoreHolds,
+	seedRestoreProbe,
+} from "./lib/restore-probe.ts";
 
 const { values } = parseArgs({ options: { "target-image": { type: "string" } } });
 const targetImage = values["target-image"];
@@ -132,7 +137,6 @@ try {
 		source,
 		"CREATE TABLE restore_qualification(id bigint PRIMARY KEY, value text NOT NULL); INSERT INTO restore_qualification VALUES (1, 'preserved')",
 	);
-	sql(source, "UPDATE instance_settings SET silent_mode_engaged = FALSE WHERE id = 1");
 	sql(source, seedRestoreProbe);
 	sql(source, "CALL partman.run_maintenance_proc()");
 	const sourceFingerprint = fingerprint(source);
@@ -242,30 +246,16 @@ try {
 	) {
 		throw new Error("auth_event partitions were not restored");
 	}
-	const lockdown = readFileSync(
-		path.join(
-			import.meta.dirname,
-			"..",
-			"deploy",
-			"chart",
-			"hephaestus",
-			"files",
-			"restore-clone-lockdown.sql",
-		),
-	);
-	const lockDown = () =>
+	const files = path.join(import.meta.dirname, "..", "deploy", "chart", "hephaestus", "files");
+	const applyFile = (name: string) =>
 		run(
 			"docker",
 			["exec", "-i", target, "psql", "-U", "root", "-d", "hephaestus", "-v", "ON_ERROR_STOP=1"],
-			lockdown,
+			readFileSync(path.join(files, name)),
 		);
+	const lockDown = () => applyFile("restore-clone-lockdown.sql");
 	lockDown();
-	if (
-		sql(
-			target,
-			"SELECT silent_mode_engaged AND provider_changes_held FROM instance_settings WHERE id = 1",
-		) !== "t"
-	) {
+	if (sql(target, restoreHolds) !== "t") {
 		throw new Error("restored instance did not engage Silent Mode and hold provider changes");
 	}
 	const restoredPolicy = sql(
@@ -275,26 +265,50 @@ try {
 	if (restoredPolicy !== "PAUSED:1:false:false:false") {
 		throw new Error(`restored workspace did not pause all feedback paths: ${restoredPolicy}`);
 	}
-	// A backup of an earlier release has another shape: the lockdown runs on it, and again after the migration.
+	applyFile("restore-close-public-pages.sql");
+	if (sql(target, publicPagesClosed) !== "t") {
+		throw new Error("restored instance did not close every public page");
+	}
+	// The first start must not claim a clone that has no address row.
+	sql(target, "DELETE FROM connection_public_address WHERE id = 1");
+	lockDown();
+	const heldWithoutAddress = `SELECT silent_mode_engaged AND provider_changes_held AND public_address IS NULL
+		FROM instance_settings JOIN connection_public_address USING (id) WHERE id = 1`;
+	if (sql(target, heldWithoutAddress) !== "t") {
+		throw new Error("the lockdown did not create a held address row");
+	}
+
+	// Run both passes on a backup with the pause on the workspace and no address columns.
 	sql(
 		target,
-		`ALTER TABLE instance_settings DROP COLUMN public_address, DROP COLUMN public_address_confirmed_at, DROP COLUMN provider_changes_held;
+		`DROP TABLE connection_public_address;
 		DROP FUNCTION workspace_feedback_sending(bigint);
 		DROP TABLE feedback_settings;
+        DROP FUNCTION workspace_review_scope(bigint);
+        DROP TABLE review_settings;
+        ALTER TABLE workspace
+            ADD COLUMN practice_config_version bigint DEFAULT 0 NOT NULL,
+            ADD COLUMN practice_cooldown_minutes integer,
+            ADD COLUMN review_scope_repositories varchar(24) DEFAULT 'ALL' NOT NULL,
+            ADD COLUMN review_scope_people varchar(24) DEFAULT 'ALL' NOT NULL;
 		ALTER TABLE workspace
 			ADD COLUMN practice_delivery_status varchar(16) DEFAULT 'ACTIVE' NOT NULL,
 			ADD COLUMN practice_rollout_revision bigint DEFAULT 0 NOT NULL,
 			ADD COLUMN practice_deliver_to_merged boolean;
-		DELETE FROM databasechangelog WHERE id IN ('1797938765492-1', '1798238920000-1')`,
+		DELETE FROM databasechangelog WHERE id IN ('1797938765492-1', '1798238920000-1', '1798240695716-1', '1798281147527-1');
+		UPDATE instance_settings SET silent_mode_engaged = FALSE WHERE id = 1`,
 	);
-	sql(target, "UPDATE instance_settings SET silent_mode_engaged = FALSE WHERE id = 1");
 	lockDown();
 	if (sql(target, "SELECT silent_mode_engaged FROM instance_settings WHERE id = 1") !== "t") {
 		throw new Error("the lockdown did not engage Silent Mode without the provider changes column");
 	}
 	const earlierPause =
 		"SELECT practice_delivery_status || ':' || practice_rollout_revision FROM workspace WHERE slug = 'restore-probe'";
-	if (sql(target, earlierPause) !== "PAUSED:1") {
+	if (
+		sql(target, earlierPause) !== "PAUSED:1" ||
+		sql(target, "SELECT practice_config_version FROM workspace WHERE slug = 'restore-probe'") !==
+			"1"
+	) {
 		throw new Error("the lockdown did not pause the feedback of a backup of an earlier release");
 	}
 	migrate(targetPort, credentials.DATABASE_OWNER_PASSWORD);
@@ -304,15 +318,16 @@ try {
 		throw new Error("the migration did not keep the pause of the lockdown");
 	}
 	lockDown();
-	if (sql(target, pause) !== "PAUSED:2") {
-		throw new Error("the lockdown after the migration did not pause the feedback");
-	}
 	if (
+		sql(target, pause) !== "PAUSED:2" ||
 		sql(
 			target,
-			"SELECT silent_mode_engaged AND provider_changes_held AND public_address IS NULL FROM instance_settings WHERE id = 1",
-		) !== "t"
+			"SELECT s.version FROM review_settings s JOIN workspace w ON w.id=s.workspace_id WHERE w.slug='restore-probe'",
+		) !== "2"
 	) {
+		throw new Error("the lockdown after the migration did not pause the feedback");
+	}
+	if (sql(target, heldWithoutAddress) !== "t") {
 		throw new Error("the lockdown after the migration did not hold provider changes");
 	}
 } finally {

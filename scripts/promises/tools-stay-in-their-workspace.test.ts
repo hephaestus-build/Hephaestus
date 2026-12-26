@@ -5,6 +5,7 @@
  * `NAMES` or `NAMES_NOTHING` has it.
  */
 import { strict as assert } from "node:assert";
+import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 
 import { asArray, asRecord, asString } from "../lib/json.ts";
@@ -52,6 +53,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"kind",
 		"check_practice_files slug",
 		"create_practice slug",
+		"try_practice requestKey",
 	],
 	"The instance's catalog: every workspace has the same.": [
 		"adopt_catalog_group slug",
@@ -78,7 +80,7 @@ function kindOf(tool: Operation, input: Input): string | undefined {
 	return nothing.has(known) ? undefined : NAMES[known];
 }
 
-/** The tool that gives the `etag` which a tool compares. Every other such tool compares the one of the review settings. */
+/** The read that supplies each settings tag. */
 const READ_OF_ETAG: Readonly<Record<string, string>> = {
 	set_default_feedback_mode: "get_practice_settings",
 	set_feedback_delivery: "get_feedback_settings",
@@ -101,10 +103,23 @@ async function prepared(
 	resetEtag: unknown,
 ): Promise<Caller> {
 	const { values } = place;
-	const { definition } = await client.read("get_practice", { slug: values.practice });
+	const { definition, etag: practiceTag } = await client.read("get_practice", {
+		slug: values.practice,
+	});
+	const { proposals } = await client.read("list_practice_proposals");
+	const draft = asArray(proposals, "proposals")
+		.map((row) => asRecord(row, "proposal"))
+		.find((row) => row.slug === values.draft);
+	assert.ok(draft);
 	const { teams } = await client.read("list_team_projects");
 	const [board] = asArray(asRecord(asArray(teams, "teams")[0], "team").items, "items");
 	const more = async (name: string, given: Readonly<Record<string, unknown>>) => {
+		if (name === "remove_practice") {
+			return { etag: practiceTag };
+		}
+		if (name === "remove_practice_draft") {
+			return { etag: draft.etag };
+		}
 		if ("etag" in given) {
 			const { etag } = await client.read(READ_OF_ETAG[name] ?? "get_review_settings");
 			return { etag };
@@ -163,10 +178,15 @@ void test("an AI client stays in its workspace", async (t) => {
 		await endTrial(people.owner, place, values.trial);
 	}
 	const trial = asRecord(
-		await inBoth.admin.json("POST", `${other.place}/practice-trials`, {
-			practiceSlug: other.values.practice,
-			itemId: other.values.item,
-		}),
+		await inBoth.admin.json(
+			"POST",
+			`${other.place}/practice-trials`,
+			{
+				practiceSlug: other.values.practice,
+				itemId: other.values.item,
+			},
+			{ "idempotency-key": randomUUID() },
+		),
 		"trial",
 	);
 	const tools = await theirs.tools();

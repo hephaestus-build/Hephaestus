@@ -12,7 +12,7 @@ An event becomes a failed event in these cases:
 - An unknown failure repeats 10 times (`hephaestus.connections.inbox.retry.max-attempts`). An expired lease counts as one such failure. If the provider refuses the token or API key of the connection, the event [waits for a new one](./webhook-ingestion-operations#when-an-event-waits-for-a-new-credential) instead.
 - A temporary failure recurs after the 6-hour window (`hephaestus.connections.inbox.retry.transient-window`). The first temporary failure starts the window. Provider outages and database locks count.
 - A GitHub or GitLab rate limit ends after those 6 hours. The event becomes a failed event at once.
-- An earlier version of Hephaestus stored a GitLab event without the webhook registration that sent it. Its `errorClass` ends with `UnprovenDeliveryException`.
+- A stored GitLab event has no valid proof of the webhook registration that sent it. Its `errorClass` ends with `UnprovenDeliveryException`.
 
 After a provider outage, replay its failed events when the provider answers again.
 A failed event keeps its payload in the provider event inbox for 30 days (`hephaestus.connections.inbox.failed-event-retention`).
@@ -47,7 +47,7 @@ A sync reads the current work in GitLab. It does not bring back every change tha
 3. Find the event by its provider, its number and its error type.
 
 The warning shows only while the workspace has a failed event.
-The pages do not show payloads or headers.
+The pages do not show payloads or webhook details.
 
 ## Replay the event
 

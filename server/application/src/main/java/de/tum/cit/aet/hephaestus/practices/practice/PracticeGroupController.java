@@ -29,6 +29,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -102,7 +103,7 @@ public class PracticeGroupController {
                 ctx.id(), groups.setFeedbackMode(ctx, groupSlug, input.feedbackMode(), input.workCopyEnabled()));
     }
 
-    @PatchMapping("/reorder")
+    @PutMapping("/order")
     @AuditExempt(reason = "Order changes presentation only")
     @Operation(operationId = "reorderPracticeGroups")
     public List<PracticeGroupDTO> reorder(WorkspaceContext ctx, @RequestBody @Valid ReorderRequestDTO input) {
@@ -115,8 +116,11 @@ public class PracticeGroupController {
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "PRACTICE_GROUP")
     @Operation(operationId = "deletePracticeGroup")
     @ApiResponse(responseCode = "204", description = "Practice group deleted")
-    public ResponseEntity<Void> delete(WorkspaceContext ctx, @PathVariable String groupSlug) {
-        groups.deleteGroup(ctx, groupSlug);
+    public ResponseEntity<Void> delete(
+            WorkspaceContext ctx,
+            @PathVariable String groupSlug,
+            @RequestHeader(name = "If-Match", required = false) @Nullable String ifMatch) {
+        groups.deleteGroup(ctx, groupSlug, ifMatch == null ? null : EntityTagPrecondition.parse(ifMatch));
         return ResponseEntity.noContent().build();
     }
 

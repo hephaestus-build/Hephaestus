@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
@@ -27,7 +26,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Result;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler.HandleResult;
@@ -37,9 +35,9 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabProjectRes
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.Credential;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.ReadersRead;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.RepositoryReads;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.Credential;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReadersRead;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.RepositoryReads;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -94,7 +92,6 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
     @Mock
     private RepositoryObservationStore observations;
 
-    private final GitLabInstance gitLabInstance = () -> "https://gitlab.com";
     private final GitLabSyncProperties gitLabProperties =
             new GitLabSyncProperties(Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ofMillis(10));
 
@@ -112,6 +109,10 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
         lenient()
                 .when(responseHandler.handle(any(), anyString(), any()))
                 .thenReturn(new HandleResult(HandleResult.Action.CONTINUE, null));
+        var real = new GitLabGraphQlResponseHandler(new SimpleMeterRegistry());
+        lenient()
+                .when(responseHandler.errorIn(any()))
+                .thenAnswer(call -> real.errorIn(call.<ClientGraphQlResponse>getArgument(0)));
 
         service = newService(request -> Mono.error(new AssertionError("no REST request")));
     }
@@ -122,10 +123,8 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
                 responseHandler,
                 projectProcessor,
                 groupProcessor,
-                gitLabInstance,
                 gitLabProperties,
                 identityProviders,
-                new GitLabExceptionClassifier(new SimpleMeterRegistry()),
                 projectAdmission,
                 GitLabCallsFixture.answeredBy(mock(StoredCredentials.class), answers),
                 observations);
@@ -160,7 +159,7 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
 
     private GitLabProjectSyncService publicProjectResponse(HttpStatus status, String message) {
         return newService(request -> {
-            assertThat(request.url()).hasToString(gitLabInstance.defaultServerUrl() + "/api/v4/projects/42");
+            assertThat(request.url()).hasToString("https://gitlab.com/api/v4/projects/42");
             assertThat(request.headers().getFirst(HttpHeaders.AUTHORIZATION)).isNull();
             assertThat(request.headers().getFirst("PRIVATE-TOKEN")).isNull();
             return Mono.just(ClientResponse.create(status)

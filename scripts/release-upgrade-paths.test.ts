@@ -254,8 +254,10 @@ const scenario = ${JSON.stringify(scenario)};
 // The candidate's migration of the seeded database, and the same migration again.
 let candidateMigrations = 0;
 {
-  mock.module(${JSON.stringify(new URL("lib/migration-guide.ts", import.meta.url).href)}, {
-    exports: { stopEveryRoleEntries: () => (stopped ? ["#### 🔴 Stop every role for the upgrade"] : []) }
+  const guide = ${JSON.stringify(new URL("lib/migration-guide.ts", import.meta.url).href)};
+  const { stopEveryRoleAnnotation } = await import(guide);
+  mock.module(guide, {
+    exports: { stopEveryRoleAnnotation, stopEveryRoleEntries: () => (stopped ? ["#### 🔴 Stop every role for the upgrade"] : []) }
   });
 }
 // The provider recorder: the planted write twice, then the candidate's GitLab token check once it ran. The stubbed
@@ -371,9 +373,12 @@ stubChildProcesses((executable, args, options) => {
 			const invocations = existsSync(commands) ? readFileSync(commands, "utf8") : "";
 			assert.ok(invocations.includes('"target-image"'), invocations);
 			{
+				// The complete reasons: an emoji in this line can crash the GitHub runner.
 				assert.equal(
-					/Previous application\/schema boot coverage is off/u.test(result.stdout),
-					stopped,
+					/^::warning::.*boot coverage is off for this release, because it stops every role: (?<reasons>.*)$/mu.exec(
+						result.stdout,
+					)?.groups?.reasons,
+					stopped ? "Stop every role for the upgrade" : undefined,
 				);
 				const calls = invocations
 					.trim()

@@ -12,12 +12,12 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -42,7 +42,13 @@ class ProviderEventClaimersTest extends BaseUnitTest {
         String subject = "github.?.?.installation";
         when(dispatcher.dispatch(subject)).thenReturn(Optional.of(mock(ProviderEventHandler.class)));
         var event = new ProviderEventStore.Claimed(
-                12L, null, new ProviderEvent(subject, Map.of(), new byte[0], Instant.EPOCH), 1, 0, 3, null);
+                12L,
+                null,
+                new ProviderEvent(subject, ProviderEvents.details(), new byte[0], Instant.EPOCH),
+                1,
+                0,
+                3,
+                null);
         var failure = new DataAccessResourceFailureException("database unavailable");
         when(store.claim(
                         any(),

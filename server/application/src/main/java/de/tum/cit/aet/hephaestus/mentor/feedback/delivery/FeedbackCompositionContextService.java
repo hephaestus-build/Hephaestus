@@ -10,7 +10,9 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageDecision;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageSupport;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -26,8 +28,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -52,7 +52,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class FeedbackCompositionContextService {
     private final ReviewSnapshotQuery reviews;
     private final ResultRepository results;
-    private final PracticeVersions practices;
+    private final Practices practices;
     private final PracticePageSupportReader pageSupport;
     private final PracticePageFeedbackRouter pageRouter;
     private final FeedbackGate gate;
@@ -102,7 +102,7 @@ public class FeedbackCompositionContextService {
         var closedPage = new ArrayList<UUID>();
         boolean pageUnavailable = false;
         var practiceIds = negatives.stream().map(Result::getPracticeId).collect(Collectors.toCollection(TreeSet::new));
-        var present = practices.practices(workspaceId, practiceIds);
+        var present = practices.facts(workspaceId, practiceIds);
         for (long practiceId : practiceIds) {
             var about = negatives.stream()
                     .filter(row -> row.getPracticeId() == practiceId)

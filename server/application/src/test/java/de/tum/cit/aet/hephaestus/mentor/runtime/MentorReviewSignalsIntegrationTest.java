@@ -42,6 +42,9 @@ class MentorReviewSignalsIntegrationTest extends BaseIntegrationTest {
     private MentorAttempts attempts;
 
     @Autowired
+    private MentorWorkPlaceAttempts places;
+
+    @Autowired
     private MentorReviewWaiting waiting;
 
     @Autowired
@@ -211,6 +214,50 @@ class MentorReviewSignalsIntegrationTest extends BaseIntegrationTest {
 
         assertThat(waited("attempt")).isCloseTo(50 * 60.0, within(STEP));
         assertThat(waited("event")).as("the intake opened the event").isZero();
+    }
+
+    @Test
+    void shouldListTheNextAccountWhileTheFirstWorkspaceIsPaused() {
+        admitted();
+        var next = MentorReviewFixture.member(owner, workspaces, accounts, identities, providers);
+        next.event(next.sealed("MENTOR"), "now()");
+        assertThat(intake.admit(next.account(), LIMIT)).isOne();
+
+        owner.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", seeds.workspace());
+        assertThat(intake.due(1)).containsExactly(next.account());
+
+        owner.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", seeds.workspace());
+        assertThat(intake.due(1)).containsExactly(account);
+    }
+
+    @Test
+    void shouldListTheNextWorkPlaceWhileTheFirstWorkspaceIsPaused() {
+        var first = seeds.placeEvent(seeds.sealed("WORK_PLACE"));
+        assertThat(places.admit(first, LIMIT)).isOne();
+        var next = MentorReviewFixture.member(owner, workspaces, accounts, identities, providers);
+        var second = next.placeEvent(next.sealed("WORK_PLACE"));
+        assertThat(places.admit(second, LIMIT)).isOne();
+
+        owner.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", seeds.workspace());
+        assertThat(places.due(1)).containsExactly(second);
+
+        owner.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", seeds.workspace());
+        assertThat(places.due(1)).containsExactly(first);
+    }
+
+    @Test
+    void shouldCountWaitingEventsAndAttemptsOnlyWhileTheWorkspaceIsActive() {
+        admitted();
+        owner.update("UPDATE mentor_attempt SET due_at = now() - interval '50 minutes' WHERE account_id = ?", account);
+        seeds.event(seeds.sealed("MENTOR"), "now() - interval '45 minutes'");
+        owner.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", seeds.workspace());
+
+        assertThat(oldest("event")).isZero();
+        assertThat(oldest("attempt")).isZero();
+
+        owner.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", seeds.workspace());
+        assertThat(oldest("event")).isCloseTo(45 * 60.0, within(STEP));
+        assertThat(oldest("attempt")).isCloseTo(50 * 60.0, within(STEP));
     }
 
     @Test

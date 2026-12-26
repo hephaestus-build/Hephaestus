@@ -26,7 +26,7 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityWorkDT
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO.WorkItemType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State;
 import de.tum.cit.aet.hephaestus.work.scm.spi.RepositoryReadAccess;
-import de.tum.cit.aet.hephaestus.workspaces.spi.PublicRepositoryVisibility;
+import de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.time.Clock;
 import java.util.ArrayDeque;
@@ -124,8 +124,7 @@ public class ActivityPeopleService {
             ActivityPeopleRangeParams params,
             List<ActivityTeamDTO> teams,
             List<ActivityRepositoryDTO> repositories) {
-        var history = history(scope);
-        var range = params.resolve(clock, () -> queries.findEarliest(history));
+        var range = params.resolve(clock, () -> queries.findEarliest(scope));
         var rows = queries.findPeople(scope, range, 0, false);
         Map<Long, ActivityPeopleQueryRepository.CountRow> totals = new LinkedHashMap<>();
         Map<Long, List<ActivitySparklineWeekDTO>> weeks = new LinkedHashMap<>();
@@ -161,7 +160,7 @@ public class ActivityPeopleService {
         var people = all.stream()
                 .filter(row -> row.kind() == ActivityContributorKind.PERSON)
                 .toList();
-        var coverage = queries.coverage(history);
+        var coverage = queries.coverage(scope);
         boolean firstKnown = coverage.totalRepositories() > 0
                 && coverage.completeRepositories() == coverage.totalRepositories()
                 && coverage.since() != null
@@ -263,7 +262,7 @@ public class ActivityPeopleService {
         var scope = ActivityScope.published(
                 workspace, selected.repositoryIds(), withoutAccount(contributorsWithoutAccount));
         var contributor = publicContributor(scope, login);
-        var range = params.resolve(clock, () -> queries.findEarliest(history(scope)));
+        var range = params.resolve(clock, () -> queries.findEarliest(scope));
         return PublicActivityPersonDetailDTO.from(
                 detail(scope, range, contributor.person().id(), false, contributor, repositories));
     }
@@ -287,7 +286,7 @@ public class ActivityPeopleService {
         if (!PublicActivityPersonDetailDTO.SUPPORTED_KINDS.containsAll(kinds)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "This kind is not published in public activity.");
         }
-        var range = page.range(params, clock, () -> queries.findEarliest(history(scope)));
+        var range = page.range(params, clock, () -> queries.findEarliest(scope));
         var groups = publicWork.findWork(
                 scope,
                 range,
@@ -324,11 +323,6 @@ public class ActivityPeopleService {
                                         content.getLast().getId())
                                 .encode()
                         : null);
-    }
-
-    // Hiding names must not change the period or the coverage of public history.
-    private static ActivityScope history(ActivityScope scope) {
-        return scope.publicOnly() ? scope.withoutAccount(ActivityScope.WithoutAccount.SHOWN) : scope;
     }
 
     private ActivityPeopleQueryRepository.Contributor publicContributor(ActivityScope scope, String login) {

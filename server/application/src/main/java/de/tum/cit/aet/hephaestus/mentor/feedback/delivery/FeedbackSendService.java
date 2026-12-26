@@ -184,7 +184,7 @@ public class FeedbackSendService {
 
     /**
      * A started write is read back also when the sources of its feedback cannot be fetched, for example because the
-     * workspace is suspended: their age decides nothing about a copy that may be on the work.
+     * workspace or its connection is suspended: their age decides nothing about a copy that may be on the work.
      */
     private void syncSources(long workspaceId, UUID feedbackId, boolean readsBack) {
         try {
@@ -310,7 +310,7 @@ public class FeedbackSendService {
                             head);
             }
             case MOVED -> {
-                transactions.refuseTarget(workspaceId, feedbackId, owner, FeedbackStopReason.REVIEWED_VERSION_CHANGED);
+                transactions.refuseTarget(workspaceId, feedbackId, owner, FeedbackStopReason.WORK_CHANGED);
                 return null;
             }
             case SOURCE_BRANCH_MISSING -> {

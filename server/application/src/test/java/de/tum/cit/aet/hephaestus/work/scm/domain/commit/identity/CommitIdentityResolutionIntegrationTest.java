@@ -68,10 +68,10 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.commit.GitLabCommitIdentityProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryScopeProvider;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryScopeProvider;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.net.URI;
@@ -301,8 +301,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                         throttled.until(),
                         tableTime,
                         before);
-            } else if (reply.signal().status() >= 500) {
-                // An outage says nothing about the email, so it cannot use up the last attempt.
+            } else if (reply.signal().status() >= 500 || reply.signal().status() == 408) {
+                // An outage or a timeout says nothing about the email, so it cannot use up the last attempt.
                 assertThat(row).containsEntry("state", "PENDING").containsEntry("attempts", 4);
                 assertThat(row.get("deferred_until")).isInstanceOf(Timestamp.class);
                 assertDeadline(

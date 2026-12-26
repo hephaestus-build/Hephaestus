@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookDeliveryAuthority.Proof;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
@@ -67,7 +67,7 @@ class GitLabUserTypeIntegrationTest extends BaseIntegrationTest {
     private GitLabGraphQlResponseHandler responseHandler;
 
     @Autowired
-    private GitLabInstance gitLabInstance;
+    private GitLabCalls gitLabInstance;
 
     @Autowired
     private GitLabSyncProperties gitLabProperties;

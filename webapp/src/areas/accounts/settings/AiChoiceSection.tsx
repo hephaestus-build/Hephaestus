@@ -39,7 +39,7 @@ export function AiChoiceSection({
 	return (
 		<section className="space-y-4" aria-labelledby="ai-choice-heading">
 			<div className="space-y-1">
-				<h2 id="ai-choice-heading" className="text-xl font-semibold">
+				<h2 id="ai-choice-heading" className="type-display text-xl">
 					Your AI choice
 				</h2>
 				<p className="text-sm text-muted-foreground">

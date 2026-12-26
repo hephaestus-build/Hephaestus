@@ -7,6 +7,9 @@ import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogCustomizationService;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
+import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.BindPracticeGroupRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.CreatePracticeGroupRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.CreatePracticeRequestDTO;
@@ -14,8 +17,6 @@ import de.tum.cit.aet.hephaestus.practices.practice.dto.MovePracticeRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.SetFeedbackModeRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.UpdatePracticeRequestDTO;
-import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeGuidance;
@@ -34,7 +35,6 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import java.sql.Timestamp;
 import java.util.List;
 import java.util.Map;
@@ -429,6 +429,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 "wire-foreign", "Foreign", "wire-foreign-org", AccountType.ORG, persistUser("far-owner"));
         var hidden = created(foreign, "far-away");
 
+        deleteStatus("/workspaces/" + workspace.getWorkspaceSlug() + "/practices/not-theirs", "\"old\"", 403);
         setState("/workspaces/" + workspace.getWorkspaceSlug() + "/practices/not-theirs", "STOPPED")
                 .expectStatus()
                 .isForbidden()
@@ -444,6 +445,54 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
 
         assertThat(state(practice)).isEqualTo("ACTIVE");
         assertThat(state(hidden)).isEqualTo("ACTIVE");
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldDeleteOnlyThePracticeAndStateThatTheAdminRead() {
+        var workspace = createWorkspace("wire-delete", "Delete", "delete-org", AccountType.ORG, persistUser("admin"));
+        var practice = created(workspace, "confirm");
+        String uri = "/workspaces/" + workspace.getWorkspaceSlug() + "/practices/confirm";
+        String initial = readTag(uri);
+        deleteStatus(uri, "invalid", 400);
+        deleteStatus(uri, "*", 412);
+        deleteStatus(uri, "W/" + initial, 412);
+        deleteStatus(uri, "\"" + "a".repeat(1024) + "\"", 412);
+        versions.append(practice, DefinitionTestFixtures.rename(DefinitionTestFixtures.definition(), "New name"), null);
+        deleteStatus(uri, initial, 412);
+        String edited = readTag(uri);
+        setState(uri, "STOPPED").expectStatus().isOk().expectBody(Void.class);
+        deleteStatus(uri, edited, 412);
+        String stopped = readTag(uri);
+        deleteStatus(uri, stopped, 204);
+        deleteStatus(uri, stopped, 404);
+        var replacement = created(workspace, "confirm");
+        deleteStatus(uri, initial, 412);
+        assertThat(state(replacement)).isEqualTo("ACTIVE");
+    }
+
+    private String readTag(String uri) {
+        return Objects.requireNonNull(client.get()
+                        .uri(uri)
+                        .headers(TestAuthUtils.withCurrentUser())
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(PracticeDTO.class)
+                        .returnResult()
+                        .getResponseBody())
+                .etag();
+    }
+
+    private void deleteStatus(String uri, String tag, int status) {
+        client.delete()
+                .uri(uri)
+                .header("If-Match", tag)
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isEqualTo(status)
+                .expectBody(Void.class);
     }
 
     private Practice created(Workspace workspace, String slug) {

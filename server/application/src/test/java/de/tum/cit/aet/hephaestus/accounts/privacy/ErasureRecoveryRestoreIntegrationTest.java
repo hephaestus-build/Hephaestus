@@ -110,25 +110,26 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.ActiveGitLabStops;
+import de.tum.cit.aet.hephaestus.work.spi.StoppedRepositories;
+import de.tum.cit.aet.hephaestus.work.spi.StoppedRepositories.Stop;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
+import de.tum.cit.aet.hephaestus.workspaces.ProviderMembers;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
-import de.tum.cit.aet.hephaestus.workspaces.spi.StoppedRepositories;
-import de.tum.cit.aet.hephaestus.workspaces.spi.StoppedRepositories.Stop;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -491,7 +492,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
         assertThat(connections.findById(slackId).orElseThrow().getEraseAfter())
                 .isAfter(Instant.now().plus(6, ChronoUnit.DAYS));
-        assertThat(erasures.eraseDue(workspace.getId(), slackId)).isFalse();
+        assertThat(erasures.eraseDue(workspace.getId(), slackId)).isEqualTo(ConnectionErasures.Outcome.SKIPPED);
         assertThat(slackText(message)).isEqualTo("Words that an admin kept");
     }
 
@@ -2202,7 +2203,10 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** The next sync still lists the person, and the person links the same identity again. */
     @Test
     void shouldKeepAPersonOutOfAWorkspaceThatTheyLeftAfterTheyLinkedAnIdentity(
-            @Autowired PeopleRegistryService people, @Autowired ProviderSyncLocks locks) throws Exception {
+            @Autowired PeopleRegistryService people,
+            @Autowired ProviderSyncLocks locks,
+            @Autowired ProviderMembers providerMembers)
+            throws Exception {
         var developer = persistUser("restore-left-" + System.nanoTime());
         ensureMembership(workspace, developer, Membership.WorkspaceRole.MEMBER);
         long unclaimed = accountId(developer);
@@ -2219,9 +2223,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         ProviderSyncs.sync(
                 new TransactionTemplate(transactions),
                 locks,
-                workspaceMembershipService,
+                providerMembers,
                 workspace,
-                Map.of(Objects.requireNonNull(developer.getId()), Membership.WorkspaceRole.MEMBER));
+                Map.of(Objects.requireNonNull(developer.getId()), ProviderMembers.Role.MEMBER));
         assertThat(membership(unclaimed).get("left_at"))
                 .as("after the next member sync")
                 .isNotNull();
@@ -2235,7 +2239,10 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** The next sync lists the person as a member, so they come back as one, without the role that a person gave them. */
     @Test
     void shouldNotGiveBackTheAdminRoleThatARemovalEndedAfterThePersonLinkedAnIdentity(
-            @Autowired PeopleRegistryService people, @Autowired ProviderSyncLocks locks) throws Exception {
+            @Autowired PeopleRegistryService people,
+            @Autowired ProviderSyncLocks locks,
+            @Autowired ProviderMembers providerMembers)
+            throws Exception {
         var developer = persistUser("restore-admin-" + System.nanoTime());
         ensureMembership(workspace, developer, Membership.WorkspaceRole.MEMBER);
         long unclaimed = accountId(developer);
@@ -2254,9 +2261,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         ProviderSyncs.sync(
                 new TransactionTemplate(transactions),
                 locks,
-                workspaceMembershipService,
+                providerMembers,
                 workspace,
-                Map.of(Objects.requireNonNull(developer.getId()), Membership.WorkspaceRole.MEMBER));
+                Map.of(Objects.requireNonNull(developer.getId()), ProviderMembers.Role.MEMBER));
 
         assertThat(jdbc.queryForObject(
                         "SELECT role FROM membership WHERE workspace_id = ? AND account_id = ?",

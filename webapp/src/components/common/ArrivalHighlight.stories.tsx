@@ -32,7 +32,7 @@ export const SweepsOnce = meta.story({
 		if (animation === undefined) {
 			throw new Error("The highlight must sweep");
 		}
-		await expect(band?.className).toContain("via-highlight/15");
+		await expect(band?.className).toContain("via-marked/50");
 		await expect(band?.getAnimations()).toHaveLength(1);
 		await expect(animation.effect?.getComputedTiming().iterations).toBe(1);
 		animation.finish();

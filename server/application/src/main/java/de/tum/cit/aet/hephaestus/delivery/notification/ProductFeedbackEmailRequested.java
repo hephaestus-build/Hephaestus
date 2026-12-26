@@ -8,9 +8,9 @@ import org.jspecify.annotations.Nullable;
 /**
  * One instance admin's email about product feedback.
  *
- * @param feedbackId the report, or for {@link Kind#CLEANUP} the first cleanup record; the name stays because stored
+ * @param feedbackId the report, or for {@link Kind#CLEANUP} the first removal that waits for an admin; the name stays because stored
  *     event publications carry it
- * @param cleanupIds for {@link Kind#CLEANUP}, every cleanup record that the email lists; absent for the other kinds
+ * @param cleanupIds for {@link Kind#CLEANUP}, every removal that the email lists; absent for the other kinds
  */
 public record ProductFeedbackEmailRequested(
         UUID feedbackId,

@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.TimeUuidCursor;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeReviewDigest;
+import de.tum.cit.aet.hephaestus.practices.contract.ReviewDigests;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewContentStates;
@@ -50,7 +50,7 @@ public class TeamReviewOutputService {
     private final ResultRepository results;
     private final ReviewResultQueryService presentation;
     private final ReviewContentStates contentStates;
-    private final PracticeReviewDigest reviewDigests;
+    private final ReviewDigests reviewDigests;
 
     /**
      * One page of the review's observations, newest first. Once the reviewed version ended, or while a restriction
@@ -144,12 +144,12 @@ public class TeamReviewOutputService {
         if (current.isEmpty()) return notComparable;
         Map<UUID, UUID> comparablePrior = new HashMap<>();
         var currentResults = results.findByWorkspaceIdAndIdIn(workspaceId, current);
-        var keys = reviewDigests.keysOf(
+        var keys = reviewDigests.reviewKeys(
                 workspaceId, currentResults.stream().map(Result::getPracticeId).collect(Collectors.toSet()));
         for (var result : currentResults) {
             var version = result.getPracticeVersionId();
             if (version == null) continue;
-            results.findPreviousComparable(workspaceId, result.getId(), keys.alike(List.of(version)))
+            results.findPreviousComparable(workspaceId, result.getId(), keys.alike(Set.of(version)))
                     .filter(previous -> prior.contains(previous.getId())
                             && !previous.isMigratedHistory()
                             && previous.isAdmissibleProof())
