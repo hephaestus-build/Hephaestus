@@ -228,8 +228,9 @@ public class GitHubPullRequestCommitSyncService {
 
     /**
      * Stores a list that was read to its end, if the pull request still has the head and the target that it was read for.
-     * The people are held first, then the row of the pull request is locked, as each sync of a pull request does, then the
-     * commits in the order of their SHA. Returns whether the list was whole.
+     * The people are held first, then the row of the pull request is locked, as each sync of a pull request does. New
+     * commits follow in the order of their SHA, then the stored ones that name an erased person in the order of their ids.
+     * Returns whether the list was whole.
      *
      * <p>If GitHub names an erased person, their emails first leave every commit of the provider, also one that is
      * already stored. That needs its own transactions, so the list is then stored in a second attempt. A stop in between
