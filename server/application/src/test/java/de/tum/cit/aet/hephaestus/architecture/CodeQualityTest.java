@@ -493,14 +493,11 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "PracticesPersonDataCatalog", // SlackReplyDeletion exists only while Slack is enabled; without
                     // it the erasure freezes no reply, and the administrator resolves the replies.
                     "SlackReplyDeletionPersonDataStore", // The same optional Slack port, read when a preview freezes.
-                    "SlackConsentAdapter", // Settles consent on the server even when the Slack client is disabled.
-                    "SlackNoticeAdapter", // Account-link blocks exist only while the Slack integration is enabled.
+                    "SlackMessageContent", // Slack and account-link blocks are optional on the server.
                     "MentorSlackEffectAdapter", // Slack transport and links are optional. A build without the
                     // runtime proof must leave these actions for a replica that can settle them.
                     "FeedbackSendQueue", // Breaks the queue -> card command settlement -> queue cycle; a cancelled
                     // send ends without its adapter, so the queue settles the open command itself
-                    "SlackPostAdapter", // Breaks the executor -> its adapters -> this adapter -> projector ->
-                    // executor cycle; the projector exists only with Slack (@ConditionalOnProperty)
                     "HistoricalBackfillScheduler", // Optional GitLab backfill service gated by @ConditionalOnProperty
                     "GitHubDataSyncTrigger", // Lazy-loads GitHubDataSyncService + SyncTargetProvider to break
                     // the same circular reference WorkspaceProvisioningAdapter

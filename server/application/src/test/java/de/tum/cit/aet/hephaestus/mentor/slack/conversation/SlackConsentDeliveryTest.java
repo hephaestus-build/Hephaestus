@@ -42,7 +42,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import tools.jackson.databind.json.JsonMapper;
 
-class SlackConsentAdapterTest extends BaseUnitTest {
+class SlackConsentDeliveryTest extends BaseUnitTest {
     private static final long WS = 7L;
     private static final String CHANNEL = "C1";
     private static final UUID MARKER = UUID.fromString("f351dd84-23fe-4bec-a737-756f2e841f4f");
@@ -220,6 +220,17 @@ class SlackConsentAdapterTest extends BaseUnitTest {
                 .thenReturn(new SlackMessageService.Matches(List.of(), true));
         assertThat(adapter.execute(attempt(false, true))).isInstanceOf(ActionResult.Reread.class);
         verify(client, never()).postAdmitted(eq(WS), any(), any());
+    }
+
+    @Test
+    void shouldLeaveAnAnnouncementUnconfirmedAfterAnEmptyHistoryOfAStartedWrite() {
+        when(client.isConnected(WS)).thenReturn(true);
+        when(client.readWorkspaceMessages(eq(WS), eq(CHANNEL), any(), eq("100.0"), any(), eq(20)))
+                .thenReturn(new SlackMessageService.Matches(List.of(), false));
+
+        assertThat(adapter.execute(attempt(true, false)))
+                .isEqualTo(new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED));
+        verify(client, never()).postAdmitted(anyLong(), any(), any());
     }
 
     @Test

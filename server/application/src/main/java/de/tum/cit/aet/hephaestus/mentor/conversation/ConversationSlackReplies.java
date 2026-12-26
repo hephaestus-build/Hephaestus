@@ -38,9 +38,6 @@ import tools.jackson.databind.ObjectMapper;
 @OwnerScope.StoredOwnerOperation
 public class ConversationSlackReplies {
 
-    /** How long a reply whose post may have reached Slack waits before the history is read. */
-    public static final Duration REREAD = Duration.ofMinutes(1);
-
     /** Covers sends and the history reads that resolve unknown outcomes. */
     static final int MAX_ATTEMPTS = 3;
 

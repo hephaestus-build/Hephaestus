@@ -13,11 +13,13 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.delivery.adapter.ActionPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
+import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -936,6 +938,162 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldDeliverAllThreeSlackMessagesThroughTheSameAdapter() {
+        var kinds = Set.of(ActionKind.SLACK_POST, ActionKind.SLACK_NOTICE, ActionKind.SLACK_CONSENT);
+        assertThat(context.getBeansOfType(ActionAdapter.class).values())
+                .filteredOn(adapter -> kinds.contains(adapter.kind()))
+                .allSatisfy(adapter -> assertThat(adapter).isExactlyInstanceOf(SlackMessageAdapter.class))
+                .extracting(ActionAdapter::kind)
+                .containsExactlyInAnyOrderElementsOf(kinds);
+    }
+
+    private ActionStore.Claim unansweredSlackWrite(String type) {
+        return loseSlackReceipt(firstSlackWrite(type, 8));
+    }
+
+    private ActionStore.Claim firstSlackWrite(String type, int maxAttempts) {
+        String key = "slack_reply:" + UUID.randomUUID();
+        var body = JsonNodeFactory.instance
+                .objectNode()
+                .put("turnId", UUID.randomUUID().toString());
+        body.putObject("reply").put("team", "T1").put("channel", "D1").put("kind", type);
+        return store.start(
+                        ActionRequest.keyedByIdempotency(
+                                ActionKind.SLACK_POST,
+                                workspace(),
+                                key,
+                                key,
+                                body,
+                                new ActionRequest.Options(
+                                        null, maxAttempts, null, null, new RestoreScope.SourceTime(Instant.now()))),
+                        LEASE)
+                .orElseThrow();
+    }
+
+    private ActionStore.Claim loseSlackReceipt(ActionStore.Claim write) {
+        assertThat(store.beginWrite(write, MARGIN, () -> true, () -> true)).isTrue();
+        store.settle(write, new ActionResult.Reread(Duration.ZERO), ActionStoreIntegrationTest::ignore);
+        return claimOwn(List.of(write.id())).getFirst();
+    }
+
+    private void reportEmptyHistory(ActionStore.Claim read) {
+        assertThat(read.writeStarted()).isTrue();
+        store.settle(read, new ActionResult.Absent(Duration.ZERO, true), ActionStoreIntegrationTest::ignore);
+    }
+
+    @Test
+    void shouldFailARefusedFirstSlackPost() {
+        var first = firstSlackWrite("ANSWER", 3);
+        assertThat(store.beginWrite(first, MARGIN, () -> true, () -> true)).isTrue();
+        store.settle(first, new ActionResult.Failed(ActionStopReason.REJECTED), ActionStoreIntegrationTest::ignore);
+
+        assertThat(row(first.id()))
+                .containsEntry("state", "FAILED")
+                .containsEntry("stop_reason", "REJECTED")
+                .containsEntry("seen", "NOTHING");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldTellTheOwnerOnceWhenTheLastSlackAttemptIsRefusedOrLosesItsLease(boolean refused) {
+        var read = loseSlackReceipt(firstSlackWrite("ANSWER", 3));
+        reportEmptyHistory(read);
+        var second = store.claim(read.id(), LEASE, admission()).orElseThrow();
+        var ended = new ArrayList<ActionEnded>();
+        if (refused) {
+            assertThat(store.beginWrite(second, MARGIN, () -> true, () -> true)).isTrue();
+            store.settle(second, new ActionResult.Failed(ActionStopReason.REJECTED), ended::add);
+        } else {
+            assertThat(second.writeStarted()).isFalse();
+            expireLease(second.id());
+            assertThat(store.findStale(1000, admission())).contains(second.id());
+            store.endStale(second.id(), admission(), ended::add);
+        }
+        assertThat(store.settle(second, new ActionResult.Done("late"), ended::add))
+                .isEmpty();
+        assertThat(ended).singleElement().satisfies(end -> {
+            assertThat(end.id()).isEqualTo(second.id());
+            assertThat(end.state()).isEqualTo(ActionState.UNCERTAIN);
+            assertThat(end.reason()).isEqualTo(ActionStopReason.WRITE_UNCONFIRMED);
+        });
+        assertThat(row(second.id()))
+                .containsEntry("state", "UNCERTAIN")
+                .containsEntry("stop_reason", "WRITE_UNCONFIRMED")
+                .containsEntry("seen", "UNKNOWN");
+    }
+
+    @Test
+    void shouldNeverPermitAThirdPostEvenWithAttemptsLeftAfterTwoCompleteReads() {
+        var read = unansweredSlackWrite("ANSWER");
+        UUID id = read.id();
+        reportEmptyHistory(read);
+        var second = store.claim(id, LEASE, admission()).orElseThrow();
+        assertThat(second.writeStarted()).isFalse();
+        assertRefused("55000", "UPDATE agent_action SET slack_retry_block = NULL WHERE id = ?", id);
+
+        reportEmptyHistory(loseSlackReceipt(second));
+
+        assertThat(row(id)).containsEntry("state", "UNCERTAIN");
+        assertThat(store.claim(id, LEASE, admission())).isEmpty();
+    }
+
+    @Test
+    void shouldStopAWaitingSecondPostWithoutDenyingTheFirstWhenTheOwnerWithdraws() {
+        var read = unansweredSlackWrite("ANSWER");
+        reportEmptyHistory(read);
+
+        var ends = context.getBean(MeterRegistry.class)
+                .counter(
+                        CoreMetrics.ACTION_ENDED,
+                        "kind",
+                        "SLACK_POST",
+                        "state",
+                        "UNCERTAIN",
+                        "reason",
+                        "WRITE_UNCONFIRMED");
+        double before = ends.count();
+        assertThat(withdraw(read.idempotencyKey())).isEqualTo(Withdrawal.MAY_HAVE_BEEN_SENT);
+        assertThat(ends.count()).isEqualTo(before + 1);
+        assertThat(row(read.id()))
+                .containsEntry("state", "UNCERTAIN")
+                .containsEntry("stop_reason", "WRITE_UNCONFIRMED");
+        assertThat(store.claim(read.id(), LEASE, admission())).isEmpty();
+    }
+
+    @Test
+    void shouldNeverRepeatAFailureMessageAfterAnEmptyHistory() {
+        var read = unansweredSlackWrite("FAILURE");
+        assertRefused("55000", "UPDATE agent_action SET slack_retry_block = 'REPEATED' WHERE id = ?", read.id());
+        reportEmptyHistory(read);
+        assertThat(row(read.id())).containsEntry("state", "UNCERTAIN");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldStopTheNextWriteWhenSlackReportsTheRemovalOnEitherSideOfTheRead(boolean before) {
+        var read = unansweredSlackWrite("ANSWER");
+        UUID id = read.id();
+        if (!before) reportEmptyHistory(read);
+        var held = before ? read : store.claim(id, LEASE, admission()).orElseThrow();
+
+        transaction()
+                .executeWithoutResult(status -> context.getBean(SlackAnswerDeletions.class)
+                        .removed(Objects.requireNonNull(read.workspaceId()), "T1", "D1", read.deliveryKey()));
+
+        if (before) {
+            reportEmptyHistory(read);
+            assertThat(row(id)).containsEntry("state", "UNCERTAIN");
+        } else {
+            assertThatThrownBy(() -> store.beginWrite(held, MARGIN, () -> true, () -> true))
+                    .isInstanceOf(ActionStore.SourceWithdrawn.class);
+            store.settle(
+                    held, new ActionResult.Cancelled(ActionStopReason.WITHDRAWN), ActionStoreIntegrationTest::ignore);
+            assertThat(row(id)).containsEntry("state", "UNCERTAIN").containsEntry("stop_reason", "WRITE_UNCONFIRMED");
+        }
+        assertThat(store.claim(id, LEASE, admission())).isEmpty();
+    }
+
+    @Test
     void shouldKeepTheFenceAndTakeTheActionAgainToReadBack() {
         UUID id = actions.enqueue(fileIssue("key:" + UUID.randomUUID(), 3));
         var first = claimOwn(List.of(id)).getFirst();
@@ -1027,8 +1185,8 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
 
     /**
      * Every pair of states, so the trigger and {@link ActionState} cannot drift apart. A plain write never enters
-     * EXECUTING: only a claim does, because a claim takes the next epoch. Nor does it end an action that has not
-     * started: only a restore check does ({@code RestoreReconcileTest}).
+     * EXECUTING because only a claim takes the next epoch. A restore check or withdrawal of a reserved Slack post
+     * can end an admitted action as uncertain. This table uses an action with neither condition.
      */
     @Test
     void shouldRefuseInDatabaseEveryTransitionThatTheStateTableRefuses() {
@@ -1312,6 +1470,10 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
 
         assertRefused("55000", "UPDATE agent_action SET wanted = 'PRESENT' WHERE id = ?", id);
         assertRefused("23514", "UPDATE agent_action SET write_started_at = now() WHERE id = ?", id);
+        assertRefused("23514", """
+                UPDATE agent_action SET state = 'UNCERTAIN', stop_reason = 'WRITE_UNCONFIRMED', seen = 'UNKNOWN',
+                       payload = NULL, leased_until = NULL, ended_at = now() WHERE id = ?
+                """, id);
         expireLease(id);
         assertRefused(
                 "55000",
@@ -1658,7 +1820,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
 
     private Map<String, @Nullable Object> row(UUID id) {
         return jdbc.queryForMap(
-                "SELECT state, stop_reason, readback_ref, payload::text AS payload, attempts, write_started_at,"
+                "SELECT state, stop_reason, seen, readback_ref, payload::text AS payload, attempts, write_started_at,"
                         + " expires_at, next_attempt_at FROM agent_action WHERE id = ?",
                 id);
     }

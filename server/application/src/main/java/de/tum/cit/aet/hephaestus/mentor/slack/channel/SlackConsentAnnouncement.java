@@ -1,7 +1,11 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.channel;
 
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
 /** The payload of a {@code SLACK_CONSENT} action: the public announcement that enables ingestion once confirmed. */
 public record SlackConsentAnnouncement(
@@ -14,6 +18,18 @@ public record SlackConsentAnnouncement(
         boolean retry) {
 
     private static final String KEY_PREFIX = "slack_consent:";
+
+    // The stored history window starts before activation to allow for the difference between the two clocks.
+    private static final Duration READBACK_CLOCK_MARGIN = Duration.ofMinutes(15);
+
+    static String readFrom(Instant firstActivation) {
+        return SlackTs.ofInstant(firstActivation.minus(READBACK_CLOCK_MARGIN));
+    }
+
+    public @Nullable Instant firstActivation() {
+        var oldest = SlackTs.toInstant(oldestTs);
+        return oldest == null ? null : oldest.plus(READBACK_CLOCK_MARGIN);
+    }
 
     public static String idempotencyKey(long workspaceId, long requestId) {
         return KEY_PREFIX + workspaceId + ":" + requestId;

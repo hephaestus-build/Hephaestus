@@ -136,22 +136,20 @@ public class FeedbackCardService {
         var cards = new HashMap<UUID, CardCopy>();
         var statuses = new HashMap<UUID, FeedbackCardFacts.Status>();
         carded.cards().forEach((id, card) -> statuses.put(id, status(card, developerId, facts)));
-        var candidates = statuses.entrySet().stream()
-                .filter(entry -> REMOVABLE.contains(entry.getValue().state()))
-                .collect(Collectors.toMap(
-                        Map.Entry::getKey,
-                        entry -> Objects.requireNonNull(carded.cards().get(entry.getKey()))
-                                .itemId(),
-                        (first, _) -> first,
-                        HashMap::new));
-        // A card without words answers the feedback on the work. Only one that its copy keeps on the page can need it.
+        var candidates = new HashMap<UUID, Long>();
         statuses.forEach((id, status) -> {
             var card = Objects.requireNonNull(carded.cards().get(id));
             var row = card.row();
-            if (candidates.containsKey(id)
-                    && row != null
-                    && facts.live(status.state(), row)
-                    && facts.answerable(status.state(), row)) candidates.put(row.getId(), card.itemId());
+            // The request can withhold an edit before its first write. The original comment can still need removal.
+            boolean retryRemoval = row != null
+                    && facts.editedById().getOrDefault(row.getId(), List.of()).stream()
+                            .anyMatch(copy -> copy.getRemovalAskedAt() != null && copy.removalRetryable());
+            if (!REMOVABLE.contains(status.state()) && !retryRemoval) return;
+            candidates.put(id, card.itemId());
+            // A card without words answers the feedback on the work. Only one that its copy keeps on the page can need
+            // it.
+            if (row != null && facts.live(status.state(), row) && facts.answerable(status.state(), row))
+                candidates.put(row.getId(), card.itemId());
         });
         var removable = candidates.isEmpty()
                 ? Set.<UUID>of()

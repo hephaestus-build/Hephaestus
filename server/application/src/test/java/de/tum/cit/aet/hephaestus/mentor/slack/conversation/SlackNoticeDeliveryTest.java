@@ -25,10 +25,12 @@ import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.Kind;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.SlackKind;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.SlackPayload;
+import de.tum.cit.aet.hephaestus.delivery.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
+import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.mentor.slack.onboarding.SlackOnboardingService;
@@ -52,7 +54,7 @@ import org.mockito.Mock;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import tools.jackson.databind.json.JsonMapper;
 
-class SlackNoticeAdapterTest extends BaseUnitTest {
+class SlackNoticeDeliveryTest extends BaseUnitTest {
     private static final long WORKSPACE = 42L;
     private static final String CHANNEL = "D9";
     private static final UUID ACTION = UUID.fromString("b17d596a-2f85-4cfa-91f5-74caf77b94a7");
@@ -65,23 +67,25 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
     @Mock
     private SlackConnections connections;
 
-    private SlackNoticeAdapter adapter;
+    private SlackMessageAdapter adapter;
 
     @BeforeEach
     void setUp() {
         var beans = new StaticListableBeanFactory(Map.of("slack", client));
-        var posts = new SlackPostAdapter(
-                beans.getBeanProvider(SlackMessageService.class),
-                mock(ConversationSlackReplies.class),
-                mock(ConversationSlackMessages.class),
-                mock(ConversationTurnCompletion.class),
-                mock(ModelLinkHosts.class),
-                mapper,
-                workspaces,
-                EgressGuards.open(),
-                mock(SlackReplyRemoval.class));
-        adapter =
-                new SlackNoticeAdapter(posts, beans.getBeanProvider(SlackOnboardingService.class), connections, mapper);
+        adapter = new SlackMessageContent(
+                        beans.getBeanProvider(SlackMessageService.class),
+                        mock(ConversationSlackReplies.class),
+                        mock(ConversationSlackMessages.class),
+                        mock(ConversationTurnCompletion.class),
+                        mock(ModelLinkHosts.class),
+                        mapper,
+                        workspaces,
+                        EgressGuards.open(),
+                        mock(SlackReplyRemoval.class),
+                        beans.getBeanProvider(SlackOnboardingService.class),
+                        connections,
+                        mock(SlackChannelActivation.class))
+                .adapter(ActionKind.SLACK_NOTICE);
     }
 
     private void connected() {
@@ -195,7 +199,8 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
         when(client.readWorkspaceMessages(eq(WORKSPACE), eq(CHANNEL), any(), eq("100.1"), any(), eq(1)))
                 .thenReturn(new SlackMessageService.Matches(List.of(), false));
 
-        assertThat(adapter.execute(attempt(true, true))).isEqualTo(new ActionResult.Failed(ActionStopReason.REJECTED));
+        assertThat(adapter.execute(attempt(true, true)))
+                .isEqualTo(new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED));
         verify(client, never()).postAdmitted(any(Long.class), any(), any());
     }
 
@@ -258,7 +263,8 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
         }));
 
         assertThat(adapter.execute(repeated(false))).isInstanceOf(ActionResult.Reread.class);
-        assertThat(adapter.execute(repeated(true))).isEqualTo(new ActionResult.Failed(ActionStopReason.REJECTED));
+        assertThat(adapter.execute(repeated(true)))
+                .isEqualTo(new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED));
         verify(client, times(1)).postAdmitted(eq(WORKSPACE), any(), any());
     }
 

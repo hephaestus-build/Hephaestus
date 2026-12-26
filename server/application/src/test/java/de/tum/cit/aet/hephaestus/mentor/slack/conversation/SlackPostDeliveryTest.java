@@ -6,15 +6,19 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
+import de.tum.cit.aet.hephaestus.delivery.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
+import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
+import de.tum.cit.aet.hephaestus.mentor.slack.onboarding.SlackOnboardingService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
@@ -25,11 +29,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import tools.jackson.databind.json.JsonMapper;
 
-class SlackPostAdapterTest extends BaseUnitTest {
+class SlackPostDeliveryTest extends BaseUnitTest {
     private static final long WORKSPACE = 42L;
     private static final UUID ACTION = UUID.fromString("b17d596a-2f85-4cfa-91f5-74caf77b94a7");
     private final JsonMapper mapper = JsonMapper.builder().build();
-    private SlackPostAdapter adapter;
+    private SlackMessageAdapter adapter;
 
     @BeforeEach
     void setUp() {
@@ -37,16 +41,20 @@ class SlackPostAdapterTest extends BaseUnitTest {
         var replies = mock(ConversationSlackReplies.class);
         when(replies.payload(any()))
                 .thenReturn(new ConversationSlackReplies.Payload(UUID.randomUUID(), null, null, null, null));
-        adapter = new SlackPostAdapter(
-                beans.getBeanProvider(SlackMessageService.class),
-                replies,
-                mock(ConversationSlackMessages.class),
-                mock(ConversationTurnCompletion.class),
-                mock(ModelLinkHosts.class),
-                mapper,
-                mock(WorkspaceSummaryQuery.class),
-                EgressGuards.open(),
-                mock(SlackReplyRemoval.class));
+        adapter = new SlackMessageContent(
+                        beans.getBeanProvider(SlackMessageService.class),
+                        replies,
+                        mock(ConversationSlackMessages.class),
+                        mock(ConversationTurnCompletion.class),
+                        mock(ModelLinkHosts.class),
+                        mapper,
+                        mock(WorkspaceSummaryQuery.class),
+                        EgressGuards.open(),
+                        mock(SlackReplyRemoval.class),
+                        beans.getBeanProvider(SlackOnboardingService.class),
+                        mock(SlackConnections.class),
+                        mock(SlackChannelActivation.class))
+                .adapter(ActionKind.SLACK_POST);
     }
 
     private ActionAttempt attempt(boolean started) {
