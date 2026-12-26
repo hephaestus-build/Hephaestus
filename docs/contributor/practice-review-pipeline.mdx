@@ -1094,6 +1094,7 @@ It records the selected ranges, file and line counts inside and outside the scop
 It also records up to 50 excluded paths.
 
 Every practice keeps its full `PI_PRACTICE_MODEL_CALLS` budget.
+For a team's work, [each pass](#passes-over-a-teams-work) has that budget.
 The runner also estimates how many calls the selected lines need.
 If the estimate exceeds the limit, the runner tells the session once how many lines fit.
 The session can still submit confirmed problems.
@@ -1289,8 +1290,10 @@ Staging admits it, or withholds it with its first refusal.
 Only a review gets the correction. A conversation answer does not use the check.
 
 The server grants one correction for each practice in an attempt.
+The passes over a team's work share it.
 It records the correction in the attempt's capture, under `corrections`, with the refusal codes and the digest of the checked result.
 A check of the same result again gets the same answer, so an answer that a timeout lost does not cost the correction.
+A later pass over a team's work that submits exactly that result thus gets the correction too.
 The runner also records the codes in `runner-debug.json`, under `corrections`.
 
 A result may cite, or name as consulted, only the sources that its practice declares, and the change and the checkout.
@@ -1348,6 +1351,51 @@ This keeps provider and diff meaning outside core admission.
 The [product outcome contract](./practice-feedback-language.mdx#observation-outcomes) owns outcome meanings.
 The [script runner](./practice-script-runner.mdx) owns strict candidate fields and limits.
 The [data model](./practice-feedback-schema.mdx) owns current-result identity and ordering.
+
+### Passes over a team's work
+
+On a team's work, the `ctx.review` of a practice's program runs two passes, one after the other.
+On every other kind of work, it runs one review.
+A program that decides without `ctx.review` runs no pass.
+
+A **pass** is one complete review of the practice, with new sessions, its own budget and its own count of refusals.
+The runner gives no pass the text or the result of an earlier one.
+
+A later pass has a shell in the same workspace.
+When a session of a team review closes, the runner thus takes its transcript off the disk and keeps it in memory.
+It writes the transcript back when the run ends, also when the run fails.
+If it cannot write a transcript back, for example because a shell locked the folder, that transcript is lost, and the runner logs `output.failed`.
+If the runner is killed first, the transcripts of the closed sessions are lost, and only that of the open session remains.
+
+If the runner cannot take a transcript away, no later pass starts.
+If a further pass was due, the practice ends without a result, with an error.
+Until the practice ends, `runner-debug.json` leaves out the refusal texts, tool errors and correction codes of its passes.
+
+A later pass can still read the files that an earlier pass's shell wrote in the workspace, the home folder and the temporary folder.
+These files include Pi's `pi-bash-*` files, which hold long command output.
+
+- If the two outcomes are the same, the first pass is the result.
+- If they differ, a third pass runs. The result is the first pass whose outcome another pass shares.
+- If all three outcomes differ, or the third pass ends without a result, the practice gets a cautious result.
+
+The runner keeps one pass whole: its text, problems, citations, coverage, recorded sources and question answers.
+It merges nothing. The usage of the practice is the sum of its passes.
+
+The first or the second pass can end without a result. Then the practice ends without a result, with the reason of that pass.
+The runner never uses the result of the other pass alone.
+If the run ends during a pass, for example at its deadline, the practice also ends without a result.
+A retry then starts again with the first pass.
+
+The cautious result is Could not determine.
+If a pass itself could not determine the outcome, the runner keeps that pass.
+Otherwise the runner states that its reviews came to different answers and makes no claim (`PASSES_UNSETTLED` in `pi-review-passes.ts`).
+This result cites the first citation of the first pass that has one, because each result needs a citation.
+It takes no text and no problem from a pass.
+
+The runner records the passes in `runner-debug.json`, under `reviewPasses`.
+An entry names the practice, the outcome of each pass or the reason that it has none, and the pass that was kept.
+`kept` is `runner` for the runner's own result, and null when the practice has no result.
+`end` tells the cases apart: `same_outcome`, `majority`, `three_outcomes`, `first_pass_failed`, `second_pass_failed` or `third_pass_failed`.
 
 ### Read a stored result
 

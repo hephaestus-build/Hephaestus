@@ -6,6 +6,7 @@ import {
 	appendFileSync,
 	existsSync,
 	mkdirSync,
+	readdirSync,
 	readFileSync,
 	symlinkSync,
 	writeFileSync,
@@ -194,6 +195,9 @@ export type SessionBehaviour =
 	/** One model call through the real provider client to the gateway at `LLM_PROXY_URL`, with short reconnect pauses. */
 	| "gateway";
 
+const scriptedToolSchema = z.strictObject({ tool: z.string(), args: z.unknown() });
+type ScriptedTool = z.infer<typeof scriptedToolSchema>;
+
 /**
  * What one practice's session does, and what admission answers it, in place of the run-wide PI_HOST_* value. Practices
  * with their own script can then share one runner, because the runner judges each of them alone.
@@ -211,10 +215,29 @@ const sessionScriptSchema = z.strictObject({
 	scanReads: z.string().optional(),
 	/** On the real SDK: the answer_question arguments of its model calls, one per call, in place of a result. */
 	answers: z.array(z.unknown()).optional(),
+	/**
+	 * On the real SDK: the tool that each model call calls, or its several tools, in turn, over all sessions of the
+	 * practice. A "hang" call gets no answer, and the clock runs to the end of the run.
+	 */
+	calls: z
+		.array(z.union([z.literal("hang"), scriptedToolSchema, z.array(scriptedToolSchema)]))
+		.optional(),
 	/** What admission would refuse of a checked result. */
 	checkRefusals: z.array(z.object({ reason: z.string(), message: z.string() })).optional(),
 	/** How many checks the server answers but the runner never receives. */
 	checkFailures: z.number().int().nonnegative().optional(),
+	/** What each native session of the practice does, in turn, where it differs from the values above. */
+	passes: z
+		.array(
+			z.strictObject({
+				does: z.string().optional(),
+				submits: z.array(z.unknown()).min(1).optional(),
+				/** Whether the provider fails the call that follows the last submission. */
+				failsAfter: z.boolean().optional(),
+				reads: z.string().optional(),
+			}),
+		)
+		.optional(),
 });
 export type SessionScript = z.input<typeof sessionScriptSchema>;
 const SESSION_SCRIPTS = "captured/session-scripts.json";
@@ -598,18 +621,21 @@ function modelAnswer(request: unknown, answers: unknown[]): string {
 		return answerStream({ content: "Done." }, "stop");
 	}
 	const next = answers.shift();
-	const [name, args] =
-		next === undefined ? ["submit_result", SESSION_CANDIDATE] : ["answer_question", next];
+	return next === undefined
+		? toolCallStream("call-1", { tool: "submit_result", args: SESSION_CANDIDATE })
+		: toolCallStream("call-1", { tool: "answer_question", args: next });
+}
+
+/** A model's answer that calls one tool, or several. */
+function toolCallStream(id: string, tools: ScriptedTool | readonly ScriptedTool[]): string {
 	return answerStream(
 		{
-			tool_calls: [
-				{
-					index: 0,
-					id: "call-1",
-					type: "function",
-					function: { name, arguments: JSON.stringify(args) },
-				},
-			],
+			tool_calls: [tools].flat().map(({ tool, args }, index) => ({
+				index,
+				id: `${id}-${index}`,
+				type: "function",
+				function: { name: tool, arguments: JSON.stringify(args) },
+			})),
 		},
 		"tool_calls",
 	);
@@ -636,6 +662,13 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 	const answersOf = new Map(
 		Object.entries(scripts).map(([slug, script]) => [slug, [...(script.answers ?? [])]]),
 	);
+	const callsOf = new Map(
+		Object.entries(scripts).map(([slug, script]) => [slug, [...(script.calls ?? [])]]),
+	);
+	const hangs = Object.values(scripts).some((script) => script.calls?.includes("hang") === true);
+	const clock = hangs ? startTestClock() : undefined;
+	const clockStart = Date.now();
+	let called = 0;
 	mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
 		const url = input instanceof Request ? input.url : String(input);
 		assert.ok(url.startsWith(proxy), `the runner reached only the proxy, not ${url}`);
@@ -683,7 +716,24 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 		if (process.env.PI_HOST_MODEL === "refuses") {
 			return Response.json({ error: { message: "refused" } }, { status: 400 });
 		}
-		const answer = modelAnswer(request, answersOf.get(asked.slug) ?? []);
+		const sessions = nodePath.join(cwd, ".sessions");
+		capture("tool-replies", {
+			slug: asked.slug,
+			text: textOf(request, "tool"),
+			transcripts: existsSync(sessions) ? readdirSync(sessions) : [],
+		});
+		const call = callsOf.get(asked.slug)?.shift();
+		if (call === "hang") {
+			setImmediate(() => {
+				void clock?.runTo(clockStart + 65_000);
+			});
+			return Promise.withResolvers<Response>().promise;
+		}
+		called += 1;
+		const answer =
+			call === undefined
+				? modelAnswer(request, answersOf.get(asked.slug) ?? [])
+				: toolCallStream(`call-${called}`, call);
 		armFailingRead();
 		return new Response(answer, { headers: { "content-type": "text/event-stream" } });
 	});
@@ -935,6 +985,20 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 			? startTestClock()
 			: undefined;
 	const captures = new Map<string, number>();
+	/** How many native sessions of each practice were prompted. */
+	const sessionsOf = new Map<string, number>();
+	/** What the next native session of a practice does. */
+	const nextPassOf = (slug: string) => {
+		const earlier = sessionsOf.get(slug) ?? 0;
+		sessionsOf.set(slug, earlier + 1);
+		const own = scripts[slug]?.passes?.[earlier];
+		return {
+			does: own?.does ?? behaviourOf(slug),
+			reads: own?.reads ?? readPathOf(slug),
+			submits: own?.submits,
+			failsAfter: own?.failsAfter,
+		};
+	};
 	let clockRuns = false;
 	let clockStart = Date.now();
 	// PI_HOST_CLOCK={"after":{"staging":1},"to":65000}: once the run has captured that many of each event, nothing but
@@ -1004,11 +1068,11 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 		// the same result again answers as the grant did.
 		assert.ok(typeof init?.body === "string");
 		const request = parseJson(init.body);
-		capture("checked", { body: request });
 		assert.ok(isJsonObject(request));
 		const { results } = request;
 		assert.ok(Array.isArray(results) && results.length === 1);
 		const practiceSlug = String(field(results[0], "practiceSlug"));
+		capture("checked", { body: request, pass: sessionsOf.get(practiceSlug) });
 		const checked = JSON.stringify(field(results[0], "candidate"));
 		const script = scripts[practiceSlug];
 		const refusals = script?.checkRefusals ?? [];
@@ -1150,11 +1214,12 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 					}
 					armFailingRead();
 					const reply = await submit.execute(`submit-${session}`, argumentsToSubmit);
-					capture("submitted", { slug, reply });
+					capture("submitted", { slug, reply, pass: sessionsOf.get(slug) });
 				} catch (error) {
 					// A refusal throws; the SDK hands its message to the model as the tool's result.
 					capture(allowFailure ? "submitted" : "refused", {
 						slug,
+						pass: sessionsOf.get(slug),
 						reply: {
 							isError: true,
 							content: [
@@ -1170,11 +1235,12 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 
 			async function submitSessionResult(slug: string): Promise<void> {
 				const script = scripts[slug];
-				const candidates: unknown[] = script?.submits ?? [
-					hasText(process.env.PI_HOST_SESSION_CANDIDATE)
-						? parseJson(process.env.PI_HOST_SESSION_CANDIDATE)
-						: SESSION_CANDIDATE,
-				];
+				const candidates: unknown[] = pass?.submits ??
+					script?.submits ?? [
+						hasText(process.env.PI_HOST_SESSION_CANDIDATE)
+							? parseJson(process.env.PI_HOST_SESSION_CANDIDATE)
+							: SESSION_CANDIDATE,
+					];
 				const [candidate] = candidates;
 				if (script?.drafts === true) {
 					assert.ok(typeof candidate === "object" && candidate !== null);
@@ -1252,6 +1318,7 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 			}
 
 			let sessionSlug: string | undefined;
+			let pass: ReturnType<typeof nextPassOf> | undefined;
 			let aborted = false;
 			const isAborted = () => aborted;
 			let requestedOutput = 100;
@@ -1324,7 +1391,8 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 						)?.groups?.slug;
 						const slug = sessionSlug;
 						assert.ok(slug !== undefined, "the session's first turn names its practice");
-						const behaviour = behaviourOf(slug);
+						pass ??= nextPassOf(slug);
+						const behaviour = pass.does;
 						const delays = parseJson(process.env.PI_HOST_DELAYS ?? "{}");
 						const delay = field(delays, slug);
 						capture("model-start", { slug, at: Date.now() });
@@ -1377,7 +1445,7 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 							await response.result();
 							return;
 						}
-						if (behaviour === "unreachable") {
+						const failCall = () => {
 							emit({
 								type: "message_end",
 								message: {
@@ -1387,6 +1455,9 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 									errorMessage: "Provider unavailable",
 								},
 							});
+						};
+						if (behaviour === "unreachable") {
+							failCall();
 							return;
 						}
 						// One answered call, then the process fails outside every runner catch.
@@ -1412,7 +1483,7 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 							await Promise.withResolvers<never>().promise;
 						}
 						await inspectShell(slug);
-						const readPath = readPathOf(slug);
+						const readPath = pass.reads;
 						capture("reads", { slug, path: readPath });
 						emit({
 							type: "tool_execution_start",
@@ -1467,6 +1538,9 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 						emit({ type: "turn_end" });
 						if (submits) {
 							await submitSessionResult(slug);
+						}
+						if (pass.failsAfter === true) {
+							failCall();
 						}
 					},
 				},

@@ -32,6 +32,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** Reviews' real answers to the model proxy, over a proxy test's own mocks. */
 public final class ReviewCallFixtures {
     public static final int WORK_MARGIN = ReviewCallLimits.WORK_MARGIN;
+    public static final int TEAM_PASSES = ReviewCallLimits.TEAM_PASSES;
 
     private ReviewCallFixtures() {}
 
