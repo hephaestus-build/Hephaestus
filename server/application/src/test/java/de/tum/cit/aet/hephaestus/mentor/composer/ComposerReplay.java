@@ -465,7 +465,7 @@ final class ComposerReplay {
 
         /** Lets the job's run have {@code spent} attempts that spent a retry. */
         void spent(int spent) {
-            when(runs.requireFacts(job.run())).thenReturn(RuntimeJobTestData.facts(job, spent));
+            when(runs.facts(job.run())).thenReturn(Optional.of(RuntimeJobTestData.facts(job, spent)));
         }
 
         CompositionSessions sessions() {

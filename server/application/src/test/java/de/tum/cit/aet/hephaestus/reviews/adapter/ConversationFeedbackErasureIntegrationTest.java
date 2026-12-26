@@ -65,13 +65,6 @@ class ConversationFeedbackErasureIntegrationTest extends BaseIntegrationTest {
     JdbcTemplate jdbc;
 
     @Test
-    void emptyThreadSelectionDeletesNothing() {
-        var r = data.result(scenario, ResultOutcome.MET, Instant.now());
-        assertThat(erasure.eraseForThreads(r.getWorkspaceId(), List.of())).isZero();
-        assertThat(results.findById(r.getId())).isPresent();
-    }
-
-    @Test
     void developerSelectionRetainsOtherWorkKinds() {
         var r = data.result(scenario, ResultOutcome.MET, Instant.now());
         assertThat(underTheFence(

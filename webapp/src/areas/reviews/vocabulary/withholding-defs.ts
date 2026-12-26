@@ -1,16 +1,19 @@
 import {
 	ArchiveIcon,
+	HistoryIcon,
 	BrushCleaningIcon,
 	CircleSlashIcon,
 	EyeOffIcon,
 	VolumeOffIcon,
 } from "lucide-react";
-import type { ReviewFeedback } from "@/api/types.gen";
+import type { ReviewFeedbackOutcomeSchema } from "@/api/schemas.gen";
+import type { FeedbackAfterReview, ReviewFeedback } from "@/api/types.gen";
 import { definitionFor, type StatusDefs } from "@/components/common/status-def";
 
 export type WithholdingReason = NonNullable<ReviewFeedback["stopReason"]>;
 export type WithholdingFamily =
 	| "WORK_MOVED_ON"
+	| "RESULT_OUTDATED"
 	| "POLICY"
 	| "NOT_SHOWN"
 	| "ADMIN_CORRECTION"
@@ -27,6 +30,13 @@ export const WITHHOLDING_FAMILY_DEFS: StatusDefs<WithholdingFamily> = {
 		icon: ArchiveIcon,
 		badgeVariant: "outline",
 		description: "The pull request, issue or document had moved past the point of being told.",
+	},
+	RESULT_OUTDATED: {
+		label: "Result out of date",
+		icon: HistoryIcon,
+		badgeVariant: "outline",
+		description:
+			"The practice changed, or Hephaestus could not confirm that the result still applied.",
 	},
 	POLICY: {
 		label: "Policy or settings",
@@ -67,7 +77,10 @@ const REASON_FAMILY: Record<WithholdingReason, WithholdingFamily> = {
 	ITEM_MERGED: "WORK_MOVED_ON",
 	ITEM_STATE_INELIGIBLE: "WORK_MOVED_ON",
 	ISSUE_SNAPSHOT_CHANGED: "WORK_MOVED_ON",
-	REVIEWED_VERSION_CHANGED: "WORK_MOVED_ON",
+	REVIEWED_VERSION_CHANGED: "RESULT_OUTDATED",
+	WORK_CHANGED: "WORK_MOVED_ON",
+	PRACTICE_CHANGED: "RESULT_OUTDATED",
+	WORK_AND_PRACTICE_CHANGED: "RESULT_OUTDATED",
 	SOURCE_BRANCH_MISSING: "WORK_MOVED_ON",
 	REVIEW_CANCELLED: "POLICY",
 	VOLUME_CAPPED: "POLICY",
@@ -132,7 +145,11 @@ export const WITHHOLDING_REASON_DEFS: Record<WithholdingReason, string> = {
 	ITEM_STATE_INELIGIBLE: "The work was in a state that takes no feedback, such as a draft.",
 	ISSUE_SNAPSHOT_CHANGED: "The issue changed before this feedback could be posted.",
 	REVIEWED_VERSION_CHANGED:
-		"The work or the practice changed before this feedback could be posted.",
+		"Hephaestus could not confirm that the result still applied, so it did not send this feedback.",
+	WORK_CHANGED: "The work changed before Hephaestus could send this feedback.",
+	PRACTICE_CHANGED: "The practice changed before Hephaestus could send this feedback.",
+	WORK_AND_PRACTICE_CHANGED:
+		"Both the work and the practice changed before Hephaestus could send this feedback.",
 	SOURCE_BRANCH_MISSING: "The open merge request’s source branch is missing.",
 	REVIEW_CANCELLED: "The review was cancelled before another write could start.",
 	VOLUME_CAPPED: "Over the limit on how much feedback one person gets from a single review.",
@@ -198,6 +215,67 @@ export function withholdingReasonSentence(reason: WithholdingReason): string {
 	);
 }
 
+const NOTHING_POSTED = "Nothing was posted on the work.";
+
+/** The text on the work and the reader's own text have separate destinations. */
+const FEEDBACK_WORDS = {
+	FEEDBACK: {
+		work: "Hephaestus posted feedback on the work.",
+		personal: "Hephaestus wrote feedback for you.",
+	},
+	PENDING: {
+		work: "Hephaestus has not confirmed a comment on the work yet.",
+		personal: "Your feedback is still pending.",
+	},
+	NO_FEEDBACK: {
+		work: "Hephaestus has no comment on the work to show here.",
+		personal: "Hephaestus has no personal feedback from this review to show here.",
+	},
+	NOT_WRITTEN: {
+		work: "Hephaestus could not write its comment on the work.",
+		personal: "Hephaestus could not write your personal feedback.",
+	},
+	REVIEW_NOT_FINISHED: "The review stopped before it finished.",
+	NEWER_REVIEW: "A newer review took its place.",
+	WORK_CHANGED: "The work changed during the review.",
+	OBSERVATIONS_ONLY: "This review records observations only.",
+	WORK_ONLY: "This review gives feedback only on the work.",
+	PERSON_ONLY: "This review gives personal feedback only.",
+	NOTHING_TO_SAY: "Hephaestus has no personal feedback to show for this review.",
+	NOT_ENABLED: "Personal feedback was turned off for this work.",
+	NO_LINKED_AUTHOR: "Hephaestus could not link the author to an account.",
+	PERSON_NOT_ELIGIBLE: "You could not receive personal feedback at the time of this review.",
+} satisfies Record<
+	(typeof ReviewFeedbackOutcomeSchema.examples)[number],
+	string | Record<"work" | "personal", string>
+>;
+
+export function feedbackSentence(
+	feedback: FeedbackAfterReview | null | undefined,
+	destination: "work" | "personal",
+	withheldReason?: string,
+): string | undefined {
+	const outcome = feedback?.[destination];
+	if (outcome === undefined) {
+		return destination === "work" ? withheldReason : undefined;
+	}
+	if (outcome === "NO_FEEDBACK" && destination === "work" && withheldReason !== undefined) {
+		return withheldReason;
+	}
+	const words = definitionFor(FEEDBACK_WORDS, outcome, undefined);
+	if (words === undefined) {
+		return undefined;
+	}
+	if (typeof words !== "string") {
+		return words[destination];
+	}
+	// A reason shared by both destinations already follows the work sentence.
+	if (destination === "personal" && feedback?.work === outcome) {
+		return undefined;
+	}
+	return destination === "work" ? `${NOTHING_POSTED} ${words}` : words;
+}
+
 /**
  * Why the work got nothing from a review, given all of that review's feedback for the work. Undefined when something
  * was posted or can still be posted, and when the review has no feedback for the work.
@@ -215,8 +293,8 @@ export function nothingPostedSentence(
 	);
 	const [reason] = reasons;
 	return reasons.size === 1 && reason !== undefined
-		? `Nothing was posted on the work. ${reason === REASON_NOT_SHOWN ? "Hephaestus does not show the reason here." : reason}`
-		: "Nothing was posted on the work. The withheld feedback gives each reason that Hephaestus shows here.";
+		? `${NOTHING_POSTED} ${reason === REASON_NOT_SHOWN ? "Hephaestus does not show the reason here." : reason}`
+		: `${NOTHING_POSTED} The withheld feedback gives each reason that Hephaestus shows here.`;
 }
 
 function isWithholdingReason(value: string): value is WithholdingReason {
@@ -225,6 +303,7 @@ function isWithholdingReason(value: string): value is WithholdingReason {
 
 const WITHHOLDING_FAMILY_REASONS: Record<WithholdingFamily, WithholdingReason[]> = {
 	WORK_MOVED_ON: [],
+	RESULT_OUTDATED: [],
 	POLICY: [],
 	NOT_SHOWN: [],
 	ADMIN_CORRECTION: [],

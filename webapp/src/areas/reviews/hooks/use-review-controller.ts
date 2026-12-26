@@ -18,10 +18,13 @@ import {
 } from "@/areas/reviews/admin/practice-reviews/review-search";
 import { nothingPostedSentence } from "@/areas/reviews/vocabulary/withholding-defs";
 import { type PanelState, panelState } from "@/components/common/panel-state";
-import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
+import {
+	feedbackPending,
+	isActiveReview,
+} from "@/components/practice-vocabulary/review-status-defs";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
-import { retryQuery } from "@/runtime/tanstack-query/query-defaults";
+import { BACKGROUND_POLL_MS, retryQuery } from "@/runtime/tanstack-query/query-defaults";
 
 import { useInvalidateOnSettle } from "@/hooks/use-invalidate-on-settle";
 
@@ -48,10 +51,12 @@ export function useReviewController(workspaceSlug: string, reviewId: string): Re
 	const reviewQuery = useQuery({
 		...getReviewOptions({ path: { workspaceSlug, reviewId } }),
 		retry: retryQuery,
-		refetchInterval: (result) =>
-			result.state.data !== undefined && isMoving(result.state.data)
-				? ACTIVE_REVIEW_POLL_MS
-				: false,
+		refetchInterval: ({ state: { data } }) => {
+			if (data !== undefined && isMoving(data)) {
+				return ACTIVE_REVIEW_POLL_MS;
+			}
+			return feedbackPending(data?.feedbackAfterReview) ? BACKGROUND_POLL_MS : false;
+		},
 	});
 	const checksOptions = listReviewFeedbackChecksOptions({ path: { workspaceSlug, reviewId } });
 	const checksQuery = useQuery({ ...checksOptions, retry: retryQuery });

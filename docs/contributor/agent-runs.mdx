@@ -583,8 +583,8 @@ This section gives the mechanism for runs.
 - The model proxy checks again with the boundary `MODEL_DISPATCH` just before each request leaves for the provider, after every wait for capacity or budget (`ProxyRoutingService.dispatchRefusal`).
   A refused call answers `409` with the refusal `AUTHORITY_CHANGED` and the text of an ended attempt, so each runner stops as it does for a lost lease.
   A capability probe and a report draft carry no workspace authority, and skip the check.
-- `AgentRunAuthority` skips only a report draft. A run without a workspace carries an account stamp.
-  For an account stamp, the run's handler names the account (`AgentRunHandler.account`).
+- `AgentRunAuthority` skips only a report draft. An answer without a workspace carries an account stamp.
+  The run stores the account ID separately from its generation. The ID cannot change.
   The recheck then reads the account's current `authority_generation` without a lock (`AccountGenerations.active`).
   A different generation, or an account that is not active, refuses with `ACCOUNT_AUTHORITY_NARROWED`.
 - `authority_refused_total` counts each refusal by boundary and reason.
@@ -598,6 +598,10 @@ The server holds only answers and feedback (`ANSWER`, `FEEDBACK`).
 - The owner calls `AgentRuns.enqueueServer` with a `RunScope`.
   A workspace run stamps the workspace generation.
   An account run is an answer without a workspace. It stamps the account generation that the owner read at admission.
+  A personal model call can link only to a run of its payer.
+  The person export includes the kind, state and times of these runs.
+  An account cannot be deleted while a run names it.
+  Erasure ends its open runs, settles their calls, clears the links in the usage records and deletes the runs.
   Every server run has a deadline.
 - The owner calls `AgentRuns.claimServer` for one run that it chose.
   The claim leases that run only if no other run of its subject is leased.
@@ -613,6 +617,8 @@ The server holds only answers and feedback (`ANSWER`, `FEEDBACK`).
   Each of these writes names the runs that it changes, so an owner can make them under its lock.
   The owner thus deletes an ended server run with `retire`, and an erasure that names a server run in `forget` must hold its owner lock.
   The reaper and `AgentRunAuthority.require` call `AgentRunHandler.lock` first.
+- [Preparation for person erasure](./transactions.mdx) takes only the runs and their calls after the write fence closes.
+  It commits before the erasure deletes the Mentor attempts.
 - These paths serve only sandbox work and know no owner locks, so they skip server runs:
 
   | Path | Why it skips a server run |
@@ -653,11 +659,18 @@ Its deadline is that due time plus the execution window.
 The domain relink commits with these writes or all roll back.
 
 A conditional fence that loses to another reaper or a renewal throws `StaleRunException`.
-The reaper treats that transaction's rollback as an expected no-op, without a failure signal.
-Other failures keep their failure signal.
+If the same claim is still expired after rollback, the reaper records the failure and schedules a retry.
+If another writer moved the run, the lost fence gives no failure signal.
 At the kind's limit, or past its deadline, a run ends.
 A queued run that passes either [time limit](#clocks) ends in the same transaction as its domain row.
-A run whose take-back fails is skipped until the next tick, so it cannot hold back the runs behind it.
+After a failed take-back rolls back, a separate transaction records the first failure, count and next try on the run.
+The write checks the state, lease epoch, failure count and expiry again.
+Two replicas that read the same failure count can schedule only one retry.
+The first wait is 30 seconds. Each failure doubles the wait up to 15 minutes.
+Each replica skips that run until the database clock reaches `reap_retry_at`.
+A new claim, a requeue or an end clears the retry. These retries spend no claim attempts.
+After an hour, [the alert](/admin/alert-rules) gives the first failure time.
+The `agent.run.reaper.failed` record names the run and the next try.
 
 `agent.run.continued` and the `continued` reaper outcome count a committed continuation. The event also names `run.next_id`.
 Each take-back writes one event that names `run.id`, `run.epoch` and `subject.key` ([Log records](/admin/log-records#agent-run-and-outbox-events)).

@@ -182,124 +182,271 @@ class FollowService {
      * Publishes a private report as a new public issue, as one attempt of its outbox action ({@link
      * PublishReportAdapter}). The commenter needs write access on both repositories, read live; the reporter must have
      * allowed public; and the report needs a model draft. The command never overrides consent, security, the risk latch
-     * or abuse. Every attempt first looks for an earlier publication by its promotion marker, from the filing's first
-     * attempt on: a restore can lose the frozen recipient and the command, but not the issue on GitHub. A public issue
-     * found so is recorded, and none is created. The marker derives from the private issue that the promotion publishes
-     * ({@link ProductFeedbackFiling#promotionMarker}), so an issue found in the private destination is one that the
-     * filing does not know: a restore lost its publication and the reporter's move to private. The filing takes that
-     * issue and the reporter's choice, as the move did, so the command refuses. An issue that {@code /publish} created
-     * before this release carries the report's earlier marker, which only the public recipient is read for.
+     * or abuse.
+     *
+     * <p>Every attempt first looks for an earlier publication by its promotion marker, from the filing's first attempt
+     * on: a restore can lose the frozen recipient and the command, but not the issue on GitHub. A public issue found so
+     * is recorded, and none is created. When an earlier attempt may have created the issue and the read does not find
+     * it, nothing is written: the next attempt looks again, and the last one releases the command for a new {@code
+     * /publish}, which looks there first.
+     *
+     * <p>The marker derives from the private issue that the promotion publishes ({@link
+     * ProductFeedbackFiling#promotionMarker}), so an issue found in the private destination is one that the filing does
+     * not know: a restore lost its publication and the reporter's move to private. The filing takes that issue and the
+     * reporter's choice, as the move did, so the command refuses. An issue that {@code /publish} created before this
+     * release carries the report's earlier marker, which only the public recipient is read for.
+     *
+     * <p>The filing takes the public issue before the private one gets its comment and is closed ({@link #finish}).
+     * Pause holds back a new publication, but not that rest: until it ends, the reporter cannot make the issue private.
      */
     ActionResult publish(ActionAttempt attempt, UUID feedbackId) {
-        if (destinations.current().isPaused()) return new ActionResult.Defer(PAUSED_WAIT);
+        var open = transactions.execute(status -> openFollowUp(feedbackId));
+        if (open == null && destinations.current().isPaused()) return new ActionResult.Defer(PAUSED_WAIT);
+        return switch (open == null ? place(attempt, feedbackId) : open) {
+            case Ended ended -> ended.result();
+            case FollowUp followUp -> finish(attempt, feedbackId, followUp);
+        };
+    }
+
+    /** What an attempt does after it decided where the public issue is. */
+    private sealed interface Step {}
+
+    private record Ended(ActionResult result) implements Step {}
+
+    /**
+     * The report is public, and its private issue still needs the comment and the close.
+     *
+     * @param fenced this attempt already recorded that it writes
+     */
+    private record FollowUp(PrivateIssue issue, String text, String url, boolean fenced) implements Step {
+        static FollowUp of(PrivateIssue issue, String repository, long number, String url, boolean fenced) {
+            return new FollowUp(issue, "Published as " + repository + "#" + number + ".", url, fenced);
+        }
+    }
+
+    private record PrivateIssue(ProductFeedbackIssues.Repository repository, long number, String nodeId) {}
+
+    /** The rest of a publication that an earlier attempt recorded: the command stays open until it is written. */
+    private @Nullable FollowUp openFollowUp(UUID feedbackId) {
+        var filing = filings.findById(feedbackId).orElse(null);
+        if (filing == null
+                || filing.getState() != FilingState.FILED
+                || !filing.publicRoute()
+                || filing.getPublishRequestedBy() == null) return null;
+        Long repository = filing.getPredecessorRepositoryId();
+        String name = filing.getPredecessorRepository();
+        Long installation = filing.getPredecessorInstallationId();
+        Long number = filing.getPredecessorIssueNumber();
+        String node = filing.getPredecessorIssueNodeId();
+        if (repository == null || name == null || installation == null || number == null || node == null) return null;
+        return FollowUp.of(
+                // A comment and a close address the repository by its name and installation.
+                new PrivateIssue(
+                        new ProductFeedbackIssues.Repository(repository, "", name, installation, true), number, node),
+                Objects.requireNonNull(filing.getRepository()),
+                Objects.requireNonNull(filing.getIssueNumber()),
+                Objects.requireNonNull(filing.getIssueUrl()),
+                false);
+    }
+
+    /** Finds or creates the public issue and records it, or refuses the command with a comment on the private issue. */
+    private Step place(ActionAttempt attempt, UUID feedbackId) {
         boolean fenced = false;
         try {
-            var plan = transactions.execute(status -> plan(feedbackId));
-            if (plan == null) return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
+            var resolved = resolve(feedbackId);
+            var plan = transactions.execute(status -> plan(feedbackId, resolved));
+            if (plan == null) return new Ended(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
             var publicRepository = plan.publicRepository();
             String refusal = plan.refusal();
+            // Only a create follows a frozen recipient, so with a mark an earlier create may have reached GitHub.
+            // A mark without a frozen recipient is from a refusal's comment.
+            boolean mayExist = attempt.writeStarted() && plan.frozen();
             Promotion earlier = null;
             try {
                 earlier = findPromotion(feedbackId, plan.marker(), publicRepository, plan.since());
             } catch (PrivateDestinationUnreachable unreachable) {
                 // A refusal writes nothing public, so it needs no proof that the private destination holds no move.
-                if (refusal == null && attempt.attempt() < PublishReportAdapter.MAX_ATTEMPTS) throw unreachable;
+                if (mayExist || (refusal == null && attempt.attempt() < PublishReportAdapter.MAX_ATTEMPTS))
+                    throw unreachable;
                 if (refusal == null) refusal = PRIVATE_UNREACHABLE;
             }
+            if (earlier == null && mayExist)
+                return new Ended(new ActionResult.Reread(ActionExecutor.backoff(attempt.attempt())));
             if (earlier != null && earlier.madePrivate()) {
                 var moved = earlier;
                 if (!Boolean.TRUE.equals(transactions.execute(status -> link(feedbackId, plan, moved))))
-                    return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
+                    return new Ended(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
                 // The move withdrew public, so the next plan refuses. It first reads the publication marker of the
                 // linked issue: the restore can also have lost a publication of it.
-                if (refusal == null) return publish(attempt, feedbackId);
+                if (refusal == null) return place(attempt, feedbackId);
                 earlier = null;
             }
-            ProductFeedbackIssues.Issue issue = earlier == null ? null : earlier.issue();
-            boolean created = issue == null;
-            if (issue == null) {
-                if (refusal == null
-                        && (!MAY_PUBLISH.contains(
-                                        updates.permission(Objects.requireNonNull(publicRepository), plan.login()))
-                                || !MAY_PUBLISH.contains(updates.permission(plan.privateRepository(), plan.login())))) {
-                    refusal = "Only someone with write access to both repositories can publish this report.";
-                }
-                if (refusal != null || publicRepository == null) {
-                    if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
-                    fenced = true;
-                    comment(attempt, plan, Objects.requireNonNull(refusal));
-                    meters.promotion("refused");
-                    clearRequest(feedbackId);
-                    return new ActionResult.Done(null);
-                }
-                if (!plan.frozen()
-                        && !Boolean.TRUE.equals(transactions.execute(status -> freeze(feedbackId, publicRepository))))
-                    return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
-                String type = issues.issueTypes(publicRepository).contains(plan.type()) ? plan.type() : null;
-                var refused = new AtomicBoolean();
-                boolean begun = attempt.fence().beginWrite(() -> {
-                    // The same decision again, under the report's lock: GitHub answered several reads since the plan.
-                    var now = plan(feedbackId);
-                    refused.set(now == null || now.refusal() != null);
-                    return !refused.get();
-                });
-                // The next plan carries the refusal, so the maintainer gets the comment that says why.
-                if (refused.get()) return publish(attempt, feedbackId);
-                if (!begun) return new ActionResult.Abandoned();
+            if (earlier != null)
+                return record(feedbackId, plan, Objects.requireNonNull(publicRepository), earlier.issue(), false);
+            if (refusal == null
+                    && (!MAY_PUBLISH.contains(
+                                    updates.permission(Objects.requireNonNull(publicRepository), plan.login()))
+                            || !MAY_PUBLISH.contains(
+                                    updates.permission(plan.issue().repository(), plan.login())))) {
+                refusal = "Only someone with write access to both repositories can publish this report.";
+            }
+            if (refusal != null || publicRepository == null) {
+                // The read found no publication, so the mark of this comment must not read as one of a create. Both
+                // commit together: an attempt that lost its lease forgets nothing.
+                if (!attempt.fence().beginWrite(() -> {
+                    filings.lock(feedbackId).ifPresent(ProductFeedbackFiling::forgetPromotionRecipient);
+                    return true;
+                })) return new Ended(new ActionResult.Abandoned());
                 fenced = true;
-                issue = issues.create(publicRepository, plan.title(), plan.body(), type);
-            } else if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
+                comment(attempt, plan.issue(), Objects.requireNonNull(refusal));
+                meters.promotion("refused");
+                clearRequest(feedbackId);
+                return new Ended(new ActionResult.Done(null));
+            }
+            if (!plan.frozen()
+                    && !Boolean.TRUE.equals(transactions.execute(status -> freeze(feedbackId, publicRepository))))
+                return new Ended(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
+            String type = issues.issueTypes(publicRepository).contains(plan.type()) ? plan.type() : null;
+            var refused = new AtomicBoolean();
+            boolean begun = attempt.fence().beginWrite(() -> {
+                // The same decision again, under the report's lock: GitHub answered several reads since the plan.
+                var now = plan(feedbackId, resolved);
+                refused.set(now == null || now.refusal() != null);
+                return !refused.get();
+            });
+            // The next plan carries the refusal, so the maintainer gets the comment that says why.
+            if (refused.get()) return place(attempt, feedbackId);
+            if (!begun) return new Ended(new ActionResult.Abandoned());
             fenced = true;
-            var published = issue;
-            var recipient = Objects.requireNonNull(publicRepository);
-            comment(attempt, plan, "Published as " + recipient.fullName() + "#" + published.number() + ".");
-            updates.close(plan.privateRepository(), plan.privateNumber(), "completed");
-            transactions.executeWithoutResult(status -> filings.lock(feedbackId).ifPresent(filing -> {
-                Instant now = clock.instant();
-                filing.keepPredecessor();
-                filing.apply(FilingLifecycle.Event.ROUTE_CHANGED_ON_GITHUB);
-                filing.setRoute(FilingRoute.PUBLIC);
-                filing.setReason(FilingReason.NONE);
-                filing.setRepository(recipient.fullName());
-                filing.setRepositoryId(recipient.id());
-                filing.setRepositoryNodeId(recipient.nodeId());
-                filing.setInstallationId(recipient.installationId());
-                filing.setIssueNumber(published.number());
-                filing.setIssueNodeId(published.nodeId());
-                filing.setIssueUrl(published.url());
-                filing.setIssueOpen(true);
-                filing.setIssueStateReason(null);
-                // A recovered issue can predate this render. Never label the private copy as the new public issue.
-                filing.setIssueTitle(created ? plan.title() : null);
-                filing.setIssueText(created ? plan.shown() : null);
-                filing.setLastCommentId(null);
-                clear(filing);
-                filing.setFollowedAt(now);
-                filing.setUpdatedAt(now);
-                ProductFeedback report =
-                        feedback.findById(filing.getFeedbackId()).orElseThrow();
-                notify(filing, report, ProductFeedbackUpdatedEvent.Kind.PUBLISHED, published.url(), now);
-            }));
-            meters.promotion("published");
-            return new ActionResult.Done(published.url());
+            var created = issues.create(publicRepository, plan.title(), plan.body(), type);
+            return record(feedbackId, plan, publicRepository, created, true);
         } catch (ProductFeedbackIssues.Held held) {
-            // An earlier call of this attempt can have created the issue, so this is no proof that nothing was written.
-            return new ActionResult.Defer(FileIssueAdapter.HELD_WAIT);
+            // Each write here is the attempt's only one, so a held call proves that this attempt wrote nothing.
+            return new Ended(new ActionResult.NotWritten(FileIssueAdapter.HELD_WAIT));
         } catch (ProductFeedbackIssues.Limited limited) {
             // The executor waits until the limit ends. Before a write that spends no attempt.
+            if (!fenced) throw limited;
+            return new Ended(new ActionResult.NotWritten(ActionExecutor.waitAfter(limited, attempt.attempt())));
+        } catch (ProductFeedbackIssues.Refused refused) {
+            failed(feedbackId, refused);
+            // A refused read says nothing about what an earlier attempt wrote.
+            return new Ended(
+                    attempt.writeStarted() && !fenced
+                            ? new ActionResult.Reread(ActionExecutor.backoff(attempt.attempt()))
+                            : new ActionResult.Failed(ActionStopReason.REJECTED));
+        } catch (RuntimeException unclear) {
+            failed(feedbackId, unclear);
+            // GitHub may hold what this attempt wrote: the next one looks in the frozen recipient and does not create.
+            return new Ended(
+                    fenced || attempt.writeStarted()
+                            ? new ActionResult.Reread(ActionExecutor.backoff(attempt.attempt()))
+                            : new ActionResult.Retry(ActionExecutor.backoff(attempt.attempt())));
+        }
+    }
+
+    private void failed(UUID feedbackId, RuntimeException failure) {
+        meters.failed(failure);
+        meters.promotion("failed");
+        log.warn(
+                "Product feedback promotion failed: feedbackId={}, error={}",
+                feedbackId,
+                failure.getClass().getSimpleName());
+    }
+
+    /**
+     * The filing takes the public issue as soon as its place is known. The command stays open for {@link #finish}. A
+     * filing that changed meanwhile, or is erased, keeps what it has, and its private issue is left alone.
+     *
+     * @param created this attempt created the issue, so it knows what the issue shows
+     */
+    private Step record(
+            UUID feedbackId,
+            Plan plan,
+            ProductFeedbackIssues.Repository recipient,
+            ProductFeedbackIssues.Issue published,
+            boolean created) {
+        boolean recorded = Boolean.TRUE.equals(transactions.execute(status -> filings.lock(feedbackId)
+                .filter(filing -> isStill(filing, plan.issue()))
+                .map(filing -> {
+                    Instant now = clock.instant();
+                    filing.keepPredecessor();
+                    filing.apply(FilingLifecycle.Event.ROUTE_CHANGED_ON_GITHUB);
+                    filing.setRoute(FilingRoute.PUBLIC);
+                    filing.setReason(FilingReason.NONE);
+                    filing.setRepository(recipient.fullName());
+                    filing.setRepositoryId(recipient.id());
+                    filing.setRepositoryNodeId(recipient.nodeId());
+                    filing.setInstallationId(recipient.installationId());
+                    filing.setIssueNumber(published.number());
+                    filing.setIssueNodeId(published.nodeId());
+                    filing.setIssueUrl(published.url());
+                    filing.setIssueOpen(true);
+                    filing.setIssueStateReason(null);
+                    // A recovered issue can predate this render. Never label the private copy as the new public issue.
+                    filing.setIssueTitle(created ? plan.title() : null);
+                    filing.setIssueText(created ? plan.shown() : null);
+                    filing.setLastCommentId(null);
+                    filing.forgetPromotionRecipient();
+                    filing.setFollowedAt(now);
+                    filing.setUpdatedAt(now);
+                    ProductFeedback report =
+                            feedback.findById(filing.getFeedbackId()).orElseThrow();
+                    notify(filing, report, ProductFeedbackUpdatedEvent.Kind.PUBLISHED, published.url(), now);
+                    return true;
+                })
+                .orElse(false)));
+        if (!recorded) return new Ended(new ActionResult.Done(published.url()));
+        meters.promotion("published");
+        return FollowUp.of(plan.issue(), recipient.fullName(), published.number(), published.url(), created);
+    }
+
+    /**
+     * Comments on the private issue and closes it. The report is already public, so a refusal of either ends the
+     * command as done: the private issue then stays as it is, which {@code follow_up_refused} counts.
+     */
+    private ActionResult finish(ActionAttempt attempt, UUID feedbackId, FollowUp followUp) {
+        boolean fenced = followUp.fenced();
+        var issue = followUp.issue();
+        try {
+            if (!fenced && !attempt.fence().beginWrite()) return new ActionResult.Abandoned();
+            fenced = true;
+            boolean commented = accepted(feedbackId, () -> comment(attempt, issue, followUp.text()));
+            boolean closed = accepted(feedbackId, () -> updates.close(issue.repository(), issue.number(), "completed"));
+            if (!commented || !closed) meters.promotion("follow_up_refused");
+            clearRequest(feedbackId);
+            return new ActionResult.Done(followUp.url());
+        } catch (ProductFeedbackIssues.Held held) {
+            // An earlier call of this attempt can have written, so this is no proof that nothing was written.
+            return new ActionResult.Defer(FileIssueAdapter.HELD_WAIT);
+        } catch (ProductFeedbackIssues.Limited limited) {
+            // The executor waits until the limit ends.
             throw limited;
-        } catch (RuntimeException failed) {
-            meters.failed(failed);
-            meters.promotion("failed");
+        } catch (RuntimeException unclear) {
+            meters.failed(unclear);
             log.warn(
-                    "Product feedback promotion failed: feedbackId={}, error={}",
+                    "Product feedback publication not finished: feedbackId={}, error={}",
                     feedbackId,
-                    failed.getClass().getSimpleName());
-            // GitHub may hold what this attempt wrote: the next one looks in the frozen recipient before it writes.
+                    unclear.getClass().getSimpleName());
             return fenced || attempt.writeStarted()
                     ? new ActionResult.Reread(ActionExecutor.backoff(attempt.attempt()))
                     : new ActionResult.Retry(ActionExecutor.backoff(attempt.attempt()));
         }
+    }
+
+    private static boolean accepted(UUID feedbackId, Runnable write) {
+        try {
+            write.run();
+            return true;
+        } catch (ProductFeedbackIssues.Refused refused) {
+            log.warn("GitHub refused to change the private issue of a published report: feedbackId={}", feedbackId);
+            return false;
+        }
+    }
+
+    private static boolean isStill(ProductFeedbackFiling filing, PrivateIssue issue) {
+        return filing.getState() == FilingState.FILED
+                && !filing.publicRoute()
+                && issue.nodeId().equals(filing.getIssueNodeId());
     }
 
     /** Where a restore check found a published issue: the recipient that the attempt after the lift reads. */
@@ -310,20 +457,28 @@ class FollowService {
      * only located, since the comment and the close on the private issue may not have run. The recipient is frozen, so
      * the attempt after the lift finds the issue and writes only those two. A published issue that the reporter made
      * private again is located too: it is never the filing's own issue, which carries another marker, so the attempt
-     * after the lift finds it there, links it and refuses, as the reporter's move to private asks.
+     * after the lift finds it there, links it and refuses, as the reporter's move to private asks. A report that is
+     * already public needs only the comment and the close, so it is located without a read.
+     *
+     * @param mayHaveWritten an attempt before the restore may have written, so with a frozen recipient a read that finds
+     *     nothing does not prove that no public issue exists
      */
-    CheckResult checkPublish(UUID feedbackId, Instant requestedAt) {
+    CheckResult checkPublish(UUID feedbackId, Instant requestedAt, boolean mayHaveWritten) {
         var filing = transactions.execute(status -> filings.findById(feedbackId).orElse(null));
         // The attempt after the lift finds no report, or no filed issue to publish from, and writes nothing.
         if (filing == null || filing.getIssueNodeId() == null) return new CheckResult.Absent();
-        var frozen = frozenRecipient(filing);
+        if (filing.publicRoute() && filing.getPublishRequestedBy() != null) return new CheckResult.Located();
+        var frozen = filing.promotionRecipient();
         String current = destinations.current().getPublicRepository();
         var recipient = frozen != null ? frozen : currentRecipient(current);
         // An unreachable public destination may hold the issue.
         if (recipient == null && current != null) return new CheckResult.Unknown();
         var earlier =
                 findPromotion(feedbackId, filing.promotionMarker(), recipient, promotionSince(filing, requestedAt));
-        if (earlier == null) return new CheckResult.Absent();
+        if (earlier == null)
+            return mayHaveWritten && frozen != null
+                    ? new CheckResult.Unprovable(ActionStopReason.WRITE_UNCONFIRMED.name())
+                    : new CheckResult.Absent();
         return frozen != null || earlier.madePrivate()
                 ? new CheckResult.Located()
                 : new CheckResult.WithFollowUp(new CheckResult.Located(), new FoundRecipient(earlier.repository()));
@@ -384,13 +539,12 @@ class FollowService {
      * Records a publication that the reporter made private, which a restore lost, as {@link TransferIssueAdapter#ended}
      * did: the filing takes that issue and the reporter's withdrawal of public, and the issue that the command was given
      * on becomes its predecessor, within reach of erasure. The follow-up reads the linked issue from its start, and
-     * what the issue shows is not known. False when the filing changed meanwhile.
+     * what the issue shows is not known. The issue is the one that the frozen recipient stood for, so the recipient goes.
+     * False when the filing changed meanwhile.
      */
     private boolean link(UUID feedbackId, Plan plan, Promotion moved) {
         return filings.lock(feedbackId)
-                .filter(filing -> filing.getState() == FilingState.FILED
-                        && !filing.publicRoute()
-                        && plan.privateNodeId().equals(filing.getIssueNodeId()))
+                .filter(filing -> isStill(filing, plan.issue()))
                 .map(filing -> {
                     filing.keepPredecessor();
                     filing.setReason(FilingReason.OPTED_OUT);
@@ -405,6 +559,7 @@ class FollowService {
                     filing.setIssueTitle(null);
                     filing.setIssueText(null);
                     filing.setLastCommentId(null);
+                    filing.forgetPromotionRecipient();
                     filing.setUpdatedAt(clock.instant());
                     return true;
                 })
@@ -420,12 +575,12 @@ class FollowService {
      * Comments on the private issue once. The comment carries the command's marker, so an attempt after one whose write
      * may have reached GitHub looks for it before it comments again.
      */
-    private void comment(ActionAttempt attempt, Plan plan, String text) {
+    private void comment(ActionAttempt attempt, PrivateIssue issue, String text) {
         String marker = "<!-- hephaestus-publish:" + attempt.idempotencyKey() + " -->";
-        if (updates.states(List.of(plan.privateNodeId())).stream()
+        if (updates.states(List.of(issue.nodeId())).stream()
                 .flatMap(state -> state.comments().stream())
                 .anyMatch(comment -> comment.byApp() && comment.body().contains(marker))) return;
-        updates.comment(plan.privateRepository(), plan.privateNumber(), text + "\n\n" + marker);
+        updates.comment(issue.repository(), issue.number(), text + "\n\n" + marker);
     }
 
     /** Locks the report's filing, before the outbox locks its action to end it. */
@@ -436,12 +591,15 @@ class FollowService {
     /**
      * Ends the command with its action. A command that did not complete is released, so a later {@code /publish} can
      * ask again. The frozen recipient and the first command's date stay: an earlier attempt may have created the issue,
-     * so a later command looks for it there first, and an erasure finds it.
+     * so a later command looks for it there first, and an erasure finds it. A report that is already public keeps
+     * nothing of its command.
      */
     void publishEnded(UUID feedbackId, ActionState state) {
         if (state == ActionState.DONE) return;
-        transactions.executeWithoutResult(
-                status -> filings.lock(feedbackId).ifPresent(filing -> filing.setPublishRequestedBy(null)));
+        transactions.executeWithoutResult(status -> filings.lock(feedbackId).ifPresent(filing -> {
+            if (filing.publicRoute()) filing.endPublishRequest();
+            else filing.setPublishRequestedBy(null);
+        }));
     }
 
     /** False when the report is gone, so nothing is written for an erased report. */
@@ -458,23 +616,13 @@ class FollowService {
     }
 
     private void clearRequest(UUID feedbackId) {
-        transactions.executeWithoutResult(status -> filings.lock(feedbackId).ifPresent(FollowService::clear));
-    }
-
-    private static void clear(ProductFeedbackFiling filing) {
-        filing.setPublishRequestedBy(null);
-        filing.setPublishRequestedAt(null);
-        filing.setPromotionRepository(null);
-        filing.setPromotionRepositoryId(null);
-        filing.setPromotionInstallationId(null);
-        filing.setPromotionRepositoryNodeId(null);
+        transactions.executeWithoutResult(
+                status -> filings.lock(feedbackId).ifPresent(ProductFeedbackFiling::endPublishRequest));
     }
 
     private record Plan(
             String login,
-            ProductFeedbackIssues.Repository privateRepository,
-            long privateNumber,
-            String privateNodeId,
+            PrivateIssue issue,
             ProductFeedbackIssues.@Nullable Repository publicRepository,
             boolean frozen,
             @Nullable String refusal,
@@ -485,23 +633,45 @@ class FollowService {
             UUID marker,
             Instant since) {}
 
-    /** Decides what the command publishes where, with no GitHub write. Its action keeps it to one attempt at a time. */
-    private @Nullable Plan plan(UUID feedbackId) {
+    /** The public destination as GitHub answered before the plan; both are null when the filing names its recipient. */
+    private record Resolved(@Nullable String name, ProductFeedbackIssues.@Nullable Repository repository) {}
+
+    /** An admin changed the public destination between its read and the plan. */
+    private static final class DestinationChanged extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        DestinationChanged() {
+            super("The public destination changed");
+        }
+    }
+
+    /** Reads the public destination with no lock held, so a slow GitHub does not block the filing. */
+    private Resolved resolve(UUID feedbackId) {
+        var filing = transactions.execute(status -> filings.findById(feedbackId).orElse(null));
+        if (filing == null || filing.promotionRecipient() != null) return new Resolved(null, null);
+        String name = destinations.current().getPublicRepository();
+        return new Resolved(name, currentRecipient(name));
+    }
+
+    /** Decides what the command publishes where, with no GitHub call. Its action keeps it to one attempt at a time. */
+    private @Nullable Plan plan(UUID feedbackId, Resolved resolved) {
         ProductFeedbackFiling filing = filings.lock(feedbackId).orElse(null);
         String login = filing == null ? null : filing.getPublishRequestedBy();
         Instant requested = filing == null ? null : filing.getPublishRequestedAt();
         if (filing == null || login == null || requested == null) return null;
         if (filing.getState() != FilingState.FILED || filing.publicRoute()) {
-            clear(filing);
+            filing.endPublishRequest();
             return null;
         }
-        var privateRepository = new ProductFeedbackIssues.Repository(
-                Objects.requireNonNull(filing.getRepositoryId()),
-                Objects.requireNonNull(filing.getRepositoryNodeId()),
-                Objects.requireNonNull(filing.getRepository()),
-                Objects.requireNonNull(filing.getInstallationId()),
-                true);
-        long number = Objects.requireNonNull(filing.getIssueNumber());
+        var issue = new PrivateIssue(
+                new ProductFeedbackIssues.Repository(
+                        Objects.requireNonNull(filing.getRepositoryId()),
+                        Objects.requireNonNull(filing.getRepositoryNodeId()),
+                        Objects.requireNonNull(filing.getRepository()),
+                        Objects.requireNonNull(filing.getInstallationId()),
+                        true),
+                Objects.requireNonNull(filing.getIssueNumber()),
+                Objects.requireNonNull(filing.getIssueNodeId()));
         Instant since = promotionSince(filing, requested);
         Draft draft = filing.getDraftedAt() == null ? null : routing.read(filing.getDraft());
         boolean consentCurrent = filing.getConsentId() != null
@@ -511,10 +681,11 @@ class FollowService {
                         .isPresent();
         FilingReason refused =
                 RoutingGate.refusePromotion(filing.isAllowPublic() && consentCurrent, draft, filing.isRiskLatch());
-        var frozenRecipient = frozenRecipient(filing);
+        var frozenRecipient = filing.promotionRecipient();
         boolean frozen = frozenRecipient != null;
         String current = destinations.current().getPublicRepository();
-        var publicRepository = frozen ? frozenRecipient : currentRecipient(current);
+        if (!frozen && !Objects.equals(current, resolved.name())) throw new DestinationChanged();
+        var publicRepository = frozen ? frozenRecipient : resolved.repository();
         // A frozen recipient is always reconciled; after an absent result, one that is no longer the destination is
         // refused, never written to.
         if (refused == null
@@ -526,9 +697,7 @@ class FollowService {
         if (refused != null || draft == null || publicRepository == null)
             return new Plan(
                     login,
-                    privateRepository,
-                    number,
-                    Objects.requireNonNull(filing.getIssueNodeId()),
+                    issue,
                     publicRepository,
                     frozen,
                     refusalText(refused),
@@ -551,9 +720,7 @@ class FollowService {
                 routing.version());
         return new Plan(
                 login,
-                privateRepository,
-                number,
-                Objects.requireNonNull(filing.getIssueNodeId()),
+                issue,
                 publicRepository,
                 frozen,
                 null,
@@ -567,16 +734,6 @@ class FollowService {
 
     private ProductFeedbackIssues.@Nullable Repository currentRecipient(@Nullable String name) {
         return name == null ? null : issues.repository(name).orElse(null);
-    }
-
-    /** The repository an earlier attempt froze; reconciliation addresses it by ID, so a rename does not lose it. */
-    private static ProductFeedbackIssues.@Nullable Repository frozenRecipient(ProductFeedbackFiling filing) {
-        String name = filing.getPromotionRepository();
-        Long id = filing.getPromotionRepositoryId();
-        Long installation = filing.getPromotionInstallationId();
-        String node = filing.getPromotionRepositoryNodeId();
-        if (name == null || id == null || installation == null || node == null) return null;
-        return new ProductFeedbackIssues.Repository(id, node, name, installation, false);
     }
 
     private static final String PRIVATE_UNREACHABLE =

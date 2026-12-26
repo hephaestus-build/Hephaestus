@@ -37,7 +37,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewSilences;
 import de.tum.cit.aet.hephaestus.mentor.spi.SilenceReason;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
-import de.tum.cit.aet.hephaestus.practices.settings.PracticeSettingsFixtures;
+import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
@@ -239,6 +239,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
                 .id(UUID.randomUUID())
                 .workspaceId(target.event().workspaceId())
                 .reviewId(result.getReviewId())
+                .itemKind("scm.pull_request")
                 .itemId(target.event().itemId())
                 .developerId(Objects.requireNonNull(target.scenario().account().getId()))
                 .destination(FeedbackDestination.ON_WORK)

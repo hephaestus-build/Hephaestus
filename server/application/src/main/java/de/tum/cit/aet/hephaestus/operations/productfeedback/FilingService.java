@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.ProductFeedbackAudit;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
@@ -73,7 +74,7 @@ class FilingService {
     private final ApplicationEventPublisher events;
     private final TransactionTemplate transactions;
     private final ProductFeedbackMeters meters;
-    private final ProductFeedbackAudit audit;
+    private final AuditLog audit;
     private final FileIssueQueue fileIssues;
     private final Clock clock;
 
@@ -89,7 +90,7 @@ class FilingService {
             ApplicationEventPublisher events,
             TransactionTemplate transactions,
             ProductFeedbackMeters meters,
-            ProductFeedbackAudit audit,
+            AuditLog audit,
             FileIssueQueue fileIssues,
             Clock clock) {
         this.filings = filings;
@@ -348,7 +349,7 @@ class FilingService {
             }
             filed(filing, report, issue, now);
         } else if (ended.reason() == ActionStopReason.ABSENT || ended.reason() == ActionStopReason.WITHDRAWN) {
-            // Nothing is on GitHub: no earlier generation reached it, or the reporter's choice changed before the
+            // An admin's retry found no issue of an earlier generation, or the reporter's choice changed before the
             // create. The report takes the ordinary path again, from routing.
             filing.apply(FilingLifecycle.Event.FILING_REQUEUED);
             filing.setNextAttemptAt(now);
@@ -461,7 +462,7 @@ class FilingService {
             if (filing == null) return false;
             ProductFeedback report = feedback.findById(feedbackId).orElseThrow();
             if (report.isResolved()) return false;
-            if (!audit.recordFiledByAdmin(accountId, feedbackId))
+            if (!audit.adminAction(new AdminAction.FeedbackFiled(accountId, feedbackId)))
                 throw new IllegalStateException("The filing could not be audited");
             meters.step("file_saved", "ok");
             Instant now = clock.instant();

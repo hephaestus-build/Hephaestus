@@ -115,15 +115,15 @@ import de.tum.cit.aet.hephaestus.platform.runtime.AgentRuntimeWithoutCluster;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.PracticeQuestion;
-import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
-import de.tum.cit.aet.hephaestus.practices.PracticeReads;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
-import de.tum.cit.aet.hephaestus.practices.settings.PracticeSettingsFixtures;
+import de.tum.cit.aet.hephaestus.practices.practice.Practice;
+import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeQuestion;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.call.ReviewCallFixtures;
 import de.tum.cit.aet.hephaestus.reviews.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
@@ -284,6 +284,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.LazyInitializationBeanFactoryPostProcessor;
 import org.springframework.boot.convert.ApplicationConversionService;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
@@ -1884,6 +1885,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                     .id(UUID.randomUUID())
                                     .workspaceId(review.workspaceId())
                                     .reviewId(earlier)
+                                    .itemKind(review.item().kind().value())
                                     .itemId(review.item().itemId())
                                     .developerId(review.developerId())
                                     .destination(destination)
@@ -3723,6 +3725,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                     .toString(),
                             // A second application context on a CI runner beside the test's own: bound its heap.
                             "-Xmx768m",
+                            // The lost server must find the attempt folder that this test made, or it rebuilds one.
+                            "-Djava.io.tmpdir=" + System.getProperty("java.io.tmpdir"),
                             // It lives for seconds, too short for the optimizing compiler to pay off.
                             "-XX:TieredStopAtLevel=1",
                             "-cp",
@@ -3874,6 +3878,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         var conversion = new ApplicationConversionService();
                         application.getEnvironment().setConversionService(conversion);
                         application.getBeanFactory().setConversionService(conversion);
+                        // The child stages one result and renews its lease. It never serves a request.
+                        application.addBeanFactoryPostProcessor(new LazyInitializationBeanFactoryPostProcessor());
                     })
                     .withInitializer(new ConfigDataApplicationContextInitializer())
                     .withInitializer(application -> configuration
@@ -3883,7 +3889,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .withPropertyValues(
                             "spring.profiles.active=test",
                             "spring.config.import=classpath:application-test.yml",
-                            "spring.main.lazy-initialization=false",
+                            "spring.data.jpa.repositories.bootstrap-mode=lazy",
                             "spring.liquibase.enabled=false",
                             "spring.datasource.url=" + System.getenv("LOST_SERVER_JDBC_URL"),
                             "spring.datasource.username=" + System.getenv("LOST_SERVER_JDBC_USER"),
@@ -5446,6 +5452,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .id(UUID.randomUUID())
                     .workspaceId(owner.workspace().getId())
                     .reviewId(ownerReview)
+                    .itemKind(indexed.getKind().value())
                     .itemId(indexed.getId())
                     .developerId(Objects.requireNonNull(owner.account().getId()))
                     .destination(FeedbackDestination.ON_WORK)
@@ -6127,6 +6134,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 .id(UUID.randomUUID())
                 .workspaceId(review.workspaceId())
                 .reviewId(priorReview)
+                .itemKind(review.item().kind().value())
                 .itemId(review.item().itemId())
                 .developerId(review.developerId())
                 .destination(FeedbackDestination.CONVERSATION)

@@ -207,7 +207,8 @@ public final class ActionTestSupport {
                 null,
                 check.barrierHeldSince(),
                 token,
-                1);
+                1,
+                check.mayHaveWritten());
         var result = adapter.check(check);
         var owners = new AdapterOwners(Map.of(adapter.kind(), adapter));
         return () -> {
@@ -246,10 +247,21 @@ public final class ActionTestSupport {
                 null,
                 Instant.now(),
                 token,
-                1);
+                1,
+                false);
         return context.getBean(RestoreCheckStore.class)
                 .settle(claim, decision, () -> {}, owners(context))
                 .isPresent();
+    }
+
+    /** Ends one pending action as the barrier ends a kind that no provider can prove. */
+    public static void suppress(ApplicationContext context, UUID id) {
+        context.getBean(RestoreCheckStore.class).suppress(id, owners(context));
+    }
+
+    /** Ends one pending check as an instance admin who stops the checks of the barrier raised at {@code heldSince}. */
+    public static void stopCheck(ApplicationContext context, UUID id, Instant heldSince) {
+        context.getBean(RestoreCheckStore.class).stop(id, heldSince, owners(context));
     }
 
     /** A payload that names no variant. */

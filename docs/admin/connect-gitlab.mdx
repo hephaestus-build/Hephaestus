@@ -265,6 +265,13 @@ GitLab Community Edition and the Free tier have no group webhooks.
 If GitLab refuses the group webhook, Hephaestus registers one webhook on each monitored project instead.
 A project webhook needs the Maintainer role on the project, in every GitLab tier.
 
+After each new token, Hephaestus tries the group webhook again. A token that it rotates itself is also a new token.
+The project webhooks stay until the group webhook exists. Then Hephaestus removes them.
+
+If GitLab refuses the group webhook again, nothing changes.
+If this try does not finish, for example because GitLab does not answer, Hephaestus can wait for the next new token.
+To change from project webhooks to a group webhook, enter a token with the Owner role on the group.
+
 If the workspace already has a group webhook, that webhook stays until GitLab accepts a webhook on every monitored project.
 Until then, the page of the workspace names no project, because the group webhook can still serve all of them.
 The server log says which projects GitLab refused.

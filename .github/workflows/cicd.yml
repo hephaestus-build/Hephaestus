@@ -73,6 +73,8 @@ jobs:
       # The pull request's base when the run read it. A re-run replays the event, whose base may be old.
       pull-request-base: ${{ steps.opt_in.outputs.base }}
       tooling: ${{ steps.filter.outputs.tooling }}
+      # False for a pull request whose only paths of that scope are added or edited pending changesets.
+      tooling-tests: ${{ github.event_name != 'pull_request' || !steps.filter.outputs.tooling_count || steps.filter.outputs.tooling_count != steps.filter.outputs.pending-changesets_count }}
       alert-rules: ${{ steps.filter.outputs.alert-rules }}
       windows: ${{ steps.filter.outputs.windows != 'false' || steps.filter.outputs.windows-scripts != 'false' }}
       clean-install: ${{ steps.filter.outputs.clean-install }}
@@ -475,7 +477,7 @@ jobs:
               - 'server/application/src/main/resources/practices/default-catalog.json'
               - 'server/application/src/test/resources/agent/internal-feedback-terms.json'
               - 'server/application/src/main/resources/practices/guidance/**'
-              - 'server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/PracticeGuidanceRules.java'
+              - 'server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/version/PracticeGuidanceRules.java'
               - 'server/application/src/main/resources/contracts/source-use/**'
               - 'server/application/src/main/resources/security/content-security-policy.txt'
               - 'package.json'
@@ -652,6 +654,7 @@ jobs:
               - 'package.json'
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
+              # `pending-changesets` names the part of these that no tooling test reads.
               - '.changeset/**'
               # The docs build lists the migration guide and each migration note on its upgrade page, and
               # refuses a malformed one.
@@ -670,6 +673,9 @@ jobs:
               - 'security/scorecard-baseline.json'
               - 'project.code-workspace'
               - '.vscode/settings.json'
+            # Each path here is also a `tooling` path. A deleted or renamed changeset does not match, so it runs the tests.
+            pending-changesets:
+              - added|modified: '.changeset/!(README).md'
             # What decides the verdict of promtool: the rules, their cases, the script with the pinned image, and
             # the `yaml` package, which reads the rules and the cases for the script.
             alert-rules:
@@ -1647,6 +1653,7 @@ jobs:
       extension_changed: ${{ (needs.detect-changes.outputs.extension == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       application_server_changed: ${{ (needs.detect-changes.outputs.server == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       tooling_changed: ${{ (needs.detect-changes.outputs.tooling == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
+      tooling_tests_changed: ${{ (needs.detect-changes.outputs.tooling-tests != 'false' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       alert_rules_changed: ${{ (needs.detect-changes.outputs.alert-rules != 'false' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       evals_changed: ${{ (needs.detect-changes.outputs.evals == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       windows_changed: ${{ needs.detect-changes.outputs.light-tier != 'true' && needs.detect-changes.outputs.draft-tier != 'true' && (needs.detect-changes.outputs.windows != 'false' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}

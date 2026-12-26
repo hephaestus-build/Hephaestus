@@ -1,7 +1,12 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
@@ -37,13 +42,18 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentMatchers;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.availability.AvailabilityChangeEvent;
+import org.springframework.boot.availability.LivenessState;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -353,6 +363,139 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    @Test
+    void shouldLetAnotherClaimerTakeTheEventWhenTheOutcomeWriteStalls() throws Exception {
+        String unique = UUID.randomUUID().toString();
+        Workspace target = workspaces.save(WorkspaceTestFixtures.activeWorkspace("late-outcome-" + unique));
+        String subject = "github.fixture." + unique + ".issues";
+        var claimed = claimedFirst(target, subject);
+        var writing = new CountDownLatch(1);
+        var resume = new CountDownLatch(1);
+        // Stall before the transaction takes the row lock. Both renewal and the reaper skip a locked row.
+        var delayed = mock(ProviderEventStore.class, delegatesTo(store));
+        doAnswer(call -> {
+                    writing.countDown();
+                    assertThat(resume.await(20, TimeUnit.SECONDS)).isTrue();
+                    return store.complete(claimed.id(), claimed.leaseEpoch());
+                })
+                .when(delayed)
+                .complete(claimed.id(), claimed.leaseEpoch());
+        var registry = new SimpleMeterRegistry();
+        var consumer = consumer(
+                copyingHandler(target, unique),
+                subject,
+                registry,
+                delayed,
+                properties,
+                mock(ApplicationEventPublisher.class));
+        var tick = new CompletableFuture<Void>();
+        var handling = CompletableFuture.runAsync(() -> consumer.handle(claimed, tick::thenRun));
+        try {
+            ProviderEventStore.Claimed next;
+            try {
+                assertThat(writing.await(10, TimeUnit.SECONDS)).isTrue();
+                assertThat(copies(target, unique)).isOne();
+                advancePastOriginalLease(claimed, tick);
+                consumer.reap();
+                jdbc.update("UPDATE provider_event SET available_at='-infinity'::timestamptz WHERE id=?", claimed.id());
+                next = StoredEventHandling.claim(store, resolver, ProviderEventConsumer.LEASE)
+                        .orElseThrow();
+                assertThat(next.id()).isEqualTo(claimed.id());
+                assertThat(next.leaseEpoch()).isGreaterThan(claimed.leaseEpoch());
+            } finally {
+                resume.countDown();
+                handling.get(20, TimeUnit.SECONDS);
+            }
+            assertThat(registry.get(InboxMetricNames.EVENT_DROPPED)
+                            .tag("reason", "lease-lost")
+                            .counter()
+                            .count())
+                    .isOne();
+            assertThat(store.complete(next.id(), next.leaseEpoch())).isTrue();
+        } finally {
+            consumer.close();
+            registry.close();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRenewUntilAnInterruptedHandlerEndsEvenAfterTheStopGrace(boolean shutdown) throws Exception {
+        String unique = UUID.randomUUID().toString();
+        Workspace target = workspaces.save(WorkspaceTestFixtures.activeWorkspace("slow-stop-" + unique));
+        String subject = "github.fixture." + unique + ".issues";
+        var claimed = claimedFirst(target, subject);
+        var started = new CountDownLatch(1);
+        var interrupted = new CountDownLatch(1);
+        var finish = new CountDownLatch(1);
+        var handler = StoredEventHandling.handler(new EventTypeKey(IntegrationKind.GITHUB, "issues"), attempt -> {
+            started.countDown();
+            while (true) {
+                try {
+                    finish.await();
+                    return;
+                } catch (InterruptedException ignored) {
+                    interrupted.countDown();
+                }
+            }
+        });
+        var registry = new SimpleMeterRegistry();
+        var settings = shutdown
+                ? properties
+                : ProviderEventConsumerPropertiesFixture.withHandlerTimeout(Duration.ofSeconds(3));
+        var events = mock(ApplicationEventPublisher.class);
+        var consumer = consumer(handler, subject, registry, store, settings, events);
+        var tick = new CompletableFuture<Void>();
+        var handling = new FutureTask<>(() -> consumer.handle(claimed, tick::thenRun), true);
+        Thread claimer = Thread.ofPlatform().start(handling);
+        try {
+            try {
+                assertThat(started.await(10, TimeUnit.SECONDS)).isTrue();
+                if (shutdown) {
+                    consumer.stopping();
+                    claimer.interrupt();
+                }
+                assertThat(interrupted.await(10, TimeUnit.SECONDS)).isTrue();
+                // The grace uses a timed wait. Only the wait for the handler to end has no deadline.
+                await().atMost(Duration.ofSeconds(10)).until(() -> claimer.getState() == Thread.State.WAITING);
+                advancePastOriginalLease(claimed, tick);
+                assertThat(jdbc.queryForObject(
+                                "SELECT leased_until > clock_timestamp() FROM provider_event WHERE id=?",
+                                Boolean.class,
+                                claimed.id()))
+                        .isTrue();
+                // Only a timeout restarts the server: a server that stops ends the handler with its process.
+                verify(events, times(shutdown ? 0 : 1))
+                        .publishEvent(ArgumentMatchers.<AvailabilityChangeEvent<?>>argThat(
+                                event -> event.getState() == LivenessState.BROKEN));
+            } finally {
+                finish.countDown();
+                handling.get(20, TimeUnit.SECONDS);
+            }
+            assertThat(jdbc.queryForMap("SELECT state, attempt, failures FROM provider_event WHERE id=?", claimed.id()))
+                    .containsEntry("state", "QUEUED")
+                    .containsEntry("attempt", shutdown ? 0 : 1)
+                    .containsEntry("failures", shutdown ? 0 : 1);
+        } finally {
+            consumer.close();
+            // A stop gives the event back as due, and it would come before the event of the next test.
+            jdbc.update(
+                    "UPDATE provider_event SET available_at=clock_timestamp()+interval '1 hour' WHERE id=?",
+                    claimed.id());
+            registry.close();
+        }
+    }
+
+    private void advancePastOriginalLease(ProviderEventStore.Claimed claimed, CompletableFuture<Void> tick) {
+        // Run the next renewal, unless cancelled, with a minute left. Then only a renewed lease survives.
+        jdbc.update(
+                "UPDATE provider_event SET leased_until=clock_timestamp()+interval '1 minute' WHERE id=?",
+                claimed.id());
+        tick.complete(null);
+        jdbc.update(
+                "UPDATE provider_event SET leased_until=leased_until-interval '61 seconds' WHERE id=?", claimed.id());
+    }
+
     /** Stores an event before every other one of the test database and claims it. */
     private ProviderEventStore.Claimed claimedFirst(Workspace workspace, String subject) {
         long id = StoredEventHandling.stored(store, jdbc, workspace.getId(), subject);
@@ -379,7 +522,6 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
     private void captureCopy(EventAttempt attempt, Workspace target, String copy, String sha) {
         var commits = mock(CommitRepository.class);
         when(commits.findByShaAndRepositoryId(sha, 42L)).thenReturn(Optional.of(TestEntities.commit(42L, sha)));
-        when(commits.hasActivity(42L, 42L)).thenReturn(true);
         var persister = new CommitDetailsPersister(
                 commits,
                 transactions,
@@ -504,6 +646,16 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
 
     private ProviderEventConsumer consumer(
             ProviderEventHandler<?> handler, String subject, SimpleMeterRegistry registry) {
+        return consumer(handler, subject, registry, store, properties, mock(ApplicationEventPublisher.class));
+    }
+
+    private ProviderEventConsumer consumer(
+            ProviderEventHandler<?> handler,
+            String subject,
+            SimpleMeterRegistry registry,
+            ProviderEventStore store,
+            ProviderEventConsumerProperties properties,
+            ApplicationEventPublisher events) {
         var resolver = mock(ProviderEventHandlerResolver.class);
         when(resolver.dispatch(subject)).thenReturn(Optional.of(handler));
         when(resolver.claimableKeys()).thenAnswer(call -> this.resolver.claimableKeys());
@@ -518,7 +670,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                 mock(ConnectionActivityRecorder.class),
                 new ProviderEventNotifications(null),
                 properties,
-                mock(ApplicationEventPublisher.class),
+                events,
                 clock);
     }
 }

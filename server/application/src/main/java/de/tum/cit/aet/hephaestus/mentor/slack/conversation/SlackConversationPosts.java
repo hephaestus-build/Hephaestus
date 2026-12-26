@@ -24,7 +24,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /** What Hephaestus's Slack messages look like: answer blocks, notification text, feedback buttons and post metadata. */
@@ -36,6 +35,9 @@ public final class SlackConversationPosts {
     public static final String FEEDBACK_ACTION = "heph_feedback";
 
     static final String FAILED_REPLY = "Hephaestus could not finish this reply. Try again.";
+
+    /** Closes an answer to a message that also had a file. */
+    static final String FILE_NOT_READ = "Hephaestus does not read files. This answers only the text of your message.";
 
     /** The most Markdown characters that Slack renders in one message. */
     private static final int MAX_MARKDOWN_CHARS = 12_000;
@@ -118,12 +120,7 @@ public final class SlackConversationPosts {
         }
         LayoutBlock block = MarkdownBlock.builder().text(shown).build();
         if (!cut) return List.of(block);
-        return List.of(
-                block,
-                ContextBlock.builder()
-                        .elements(
-                                List.of(PlainTextObject.builder().text(CUT_LINE).build()))
-                        .build());
+        return List.of(block, contextLine(CUT_LINE));
     }
 
     /** At most {@code room} characters of {@code text}, up to a paragraph, line or word end where one is near. */
@@ -298,21 +295,26 @@ public final class SlackConversationPosts {
 
     /** The {@link #aiLabel} line, in Slack's small context text. Plain text, so a workspace name is never markup. */
     public static List<LayoutBlock> aiLabelBlocks(@Nullable String workspaceName) {
-        return List.of(ContextBlock.builder()
-                .elements(List.of(
-                        PlainTextObject.builder().text(aiLabel(workspaceName)).build()))
-                .build());
+        return List.of(contextLine(aiLabel(workspaceName)));
     }
 
     /**
-     * What closes an answer: the AI label on the first answer of a DM or thread, then in a thread the feedback buttons.
+     * What closes an answer: that Hephaestus did not read the file of the message, the AI label on the first answer of a
+     * DM or thread, then in a thread the feedback buttons.
      */
     static List<LayoutBlock> answerFooter(
-            UUID answerId, boolean firstAnswer, boolean inThread, @Nullable String workspaceName) {
-        return Stream.concat(
-                        (firstAnswer ? aiLabelBlocks(workspaceName) : List.<LayoutBlock>of()).stream(),
-                        (inThread ? feedbackButtons(answerId) : List.<LayoutBlock>of()).stream())
-                .toList();
+            UUID answerId, boolean withFile, boolean firstAnswer, boolean inThread, @Nullable String workspaceName) {
+        var footer = new ArrayList<LayoutBlock>();
+        if (withFile) footer.add(contextLine(FILE_NOT_READ));
+        if (firstAnswer) footer.addAll(aiLabelBlocks(workspaceName));
+        if (inThread) footer.addAll(feedbackButtons(answerId));
+        return List.copyOf(footer);
+    }
+
+    private static LayoutBlock contextLine(String text) {
+        return ContextBlock.builder()
+                .elements(List.of(PlainTextObject.builder().text(text).build()))
+                .build();
     }
 
     /** Helpful and Not helpful buttons that vote on Hephaestus's answer. */

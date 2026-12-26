@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAiChoiceExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
@@ -37,7 +36,7 @@ class AccountChoiceIntegrationTest extends BaseIntegrationTest {
     private AccountDirectory directory;
 
     @Autowired
-    private AccountAiChoiceExport exports;
+    private AccountDirectoryService exports;
 
     @Autowired
     private AccountRepository accounts;

@@ -70,6 +70,7 @@ public record ActionRequest(
         if (laneKey.isBlank() || laneKey.length() > 255 || idempotencyKey.isBlank() || idempotencyKey.length() > 255)
             throw new IllegalArgumentException("Lane and idempotency keys are 1 to 255 characters");
         if (deliveryKey.isBlank()) throw new IllegalArgumentException("An action needs a delivery key");
+        if (wanted == Wanted.NOT_SENT) throw new IllegalArgumentException("A request wants something at the provider");
         if (maxAttempts < 1) throw new IllegalArgumentException("An action needs at least one attempt");
         var scopeRule = kind.restoreScopeRule(wanted);
         if (!scopeRule.accepts(restoreScope))

@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.workspaces.onboarding;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
@@ -46,7 +46,7 @@ class WorkspaceOnboardingService {
     private final WorkspaceOnboardingLinks links;
     private final WorkspaceAiAvailability availability;
     private final MemberAiReadiness aiReadiness;
-    private final ConfigAuditPort audit;
+    private final AuditLog audit;
     private final WorkspaceSourceConnection connections;
     private final ReviewRepositoryScope reviewRepositories;
 

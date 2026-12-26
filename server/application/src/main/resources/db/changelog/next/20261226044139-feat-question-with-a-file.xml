@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798226100000-1" author="hephaestus">
+        <comment>Whether the Slack message of a question also had a file. Hephaestus answered no such message before, so false is true of every stored question. A constant default adds the column without a table rewrite. The previous release does not name the column, and its new rows get the default.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE public.conversation_turn ADD COLUMN with_file boolean DEFAULT false NOT NULL</sql>
+        <rollback>
+            <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE public.conversation_turn DROP COLUMN with_file</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

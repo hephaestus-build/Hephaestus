@@ -9,7 +9,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateLookup;
@@ -50,7 +50,7 @@ class LlmBudgetCapWriteTest extends BaseUnitTest {
     private LlmBudgetService llmBudgetService;
 
     @Mock
-    private ConfigAuditPort configAudit;
+    private AuditLog configAudit;
 
     @Mock
     private AgentRuns runs;

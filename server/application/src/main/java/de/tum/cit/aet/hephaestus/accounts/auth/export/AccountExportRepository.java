@@ -25,7 +25,7 @@ public interface AccountExportRepository extends JpaRepository<AccountExport, Lo
     @Query("SELECT e.status FROM AccountExport e WHERE e.id = :id AND e.accountId = :accountId")
     Optional<AccountExport.Status> findStatus(@Param("id") Long id, @Param("accountId") Long accountId);
 
-    /** Serializes duplicate deliveries without holding a lock on the account or the export during assembly. */
+    /** Serializes duplicate deliveries before the writer locks the account and the export. */
     @Query(
             value =
                     "SELECT pg_try_advisory_xact_lock(hashtext('account-export-generation'), hashtext(CAST(:id AS text)))",

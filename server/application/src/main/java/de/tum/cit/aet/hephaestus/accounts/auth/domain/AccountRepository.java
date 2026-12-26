@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.domain;
 
-import de.tum.cit.aet.hephaestus.accounts.audit.AuditAccounts;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditActorRefDTO;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.internal.AuditAccounts;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRestoreNotices;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.LockModeType;

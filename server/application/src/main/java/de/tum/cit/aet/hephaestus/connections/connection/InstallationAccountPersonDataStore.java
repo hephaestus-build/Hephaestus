@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.HoldsWorkspaceRows;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ProviderLogin;
@@ -33,7 +33,7 @@ import tools.jackson.databind.ObjectMapper;
  * the connection and its workspace, so a connection deleted before the step still names the workspace to erase.
  */
 @RequiredArgsConstructor
-final class InstallationAccountPersonDataStore implements PersonDataContributor, HoldsWorkspaceRows {
+final class InstallationAccountPersonDataStore implements PersonDataCatalog.Store, HoldsWorkspaceRows {
     private final ObjectMapper mapper;
     private final List<ProviderPersonLookup> people;
     private final IdentityProviderLookup providers;

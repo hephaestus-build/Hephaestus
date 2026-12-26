@@ -31,7 +31,8 @@ public class RestoreCheckStore {
             @Nullable String nativeRecipient,
             Instant barrierHeldSince,
             UUID token,
-            int checks) {}
+            int checks,
+            boolean mayHaveWritten) {}
 
     private final AgentActionRepository actions;
     private final RestoreBarrierRepository barrier;
@@ -125,7 +126,8 @@ public class RestoreCheckStore {
                         row.getNativeRecipient(),
                         row.getBarrierHeldSince(),
                         row.getToken(),
-                        row.getChecks()))
+                        row.getChecks(),
+                        row.getMayHaveWritten()))
                 .toList();
     }
 

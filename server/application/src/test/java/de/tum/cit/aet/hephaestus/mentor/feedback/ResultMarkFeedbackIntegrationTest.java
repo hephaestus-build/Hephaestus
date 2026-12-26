@@ -38,8 +38,7 @@ class ResultMarkFeedbackIntegrationTest extends AbstractFeedbackIntegrationTest 
         var parent = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
         var result = result();
         bind(parent, result);
-        feedbackMarks.marked(new ResultMarkChanged(
-                UUID.randomUUID(), workspace.getId(), result.getId(), ResultMarkKind.INCORRECT, false, AT));
+        marks.create(workspace.getId(), result.getId(), ResultMarkKind.INCORRECT, developerId, "Incorrect finding");
         var row = feedback.findById(parent.getId()).orElseThrow();
         assertThat(row.getState()).isEqualTo(FeedbackState.WITHHELD);
         assertThat(row.getStopReason()).isEqualTo(FeedbackStopReason.RESULT_MARKED_INCORRECT);
@@ -52,8 +51,7 @@ class ResultMarkFeedbackIntegrationTest extends AbstractFeedbackIntegrationTest 
         var result = result();
         bind(parent, result);
         var copy = summary(parent, FeedbackCopyState.WRITE_STARTED);
-        feedbackMarks.marked(new ResultMarkChanged(
-                UUID.randomUUID(), workspace.getId(), result.getId(), ResultMarkKind.INCORRECT, false, AT));
+        marks.create(workspace.getId(), result.getId(), ResultMarkKind.INCORRECT, developerId, "Incorrect finding");
         assertThat(feedback.findById(parent.getId()).orElseThrow().getState()).isEqualTo(FeedbackState.UNCONFIRMED);
         assertThat(copies.findById(copy.getId()).orElseThrow().getState()).isEqualTo(FeedbackCopyState.WRITE_STARTED);
         assertThat(sends.findById(parent.getId())).isEmpty();

@@ -249,6 +249,31 @@ public class ProductFeedbackFiling {
                 : IssueRenderer.promotionMarker(feedbackId, predecessorIssueNodeId);
     }
 
+    /** The repository an earlier attempt froze; reconciliation addresses it by ID, so a rename does not lose it. */
+    ProductFeedbackIssues.@Nullable Repository promotionRecipient() {
+        if (promotionRepository == null
+                || promotionRepositoryId == null
+                || promotionInstallationId == null
+                || promotionRepositoryNodeId == null) return null;
+        return new ProductFeedbackIssues.Repository(
+                promotionRepositoryId, promotionRepositoryNodeId, promotionRepository, promotionInstallationId, false);
+    }
+
+    /** Forgets the recipient, once the issue there is recorded or a complete read found none. */
+    void forgetPromotionRecipient() {
+        promotionRepository = null;
+        promotionRepositoryId = null;
+        promotionInstallationId = null;
+        promotionRepositoryNodeId = null;
+    }
+
+    /** The {@code /publish} command got its answer or is taken back. */
+    void endPublishRequest() {
+        publishRequestedBy = null;
+        publishRequestedAt = null;
+        forgetPromotionRecipient();
+    }
+
     /** The only way a state changes. An event the lifecycle does not allow from here throws and changes nothing. */
     void apply(FilingLifecycle.Event event) {
         state = FilingLifecycle.next(state, event)

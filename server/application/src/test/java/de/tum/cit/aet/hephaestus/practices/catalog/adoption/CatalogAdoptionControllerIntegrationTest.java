@@ -3,11 +3,10 @@ package de.tum.cit.aet.hephaestus.practices.catalog.adoption;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
-import de.tum.cit.aet.hephaestus.practices.GroupAttributes;
-import de.tum.cit.aet.hephaestus.practices.PracticeGroupService;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
-import de.tum.cit.aet.hephaestus.practices.curated.adoption.CatalogAdoptionController;
+import de.tum.cit.aet.hephaestus.practices.practice.GroupAttributes;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeGroupService;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;

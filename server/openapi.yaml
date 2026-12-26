@@ -4006,7 +4006,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: The instance settings changed after the policy was loaded
+          description: The policy changed after it was loaded
         "428":
           content:
             application/problem+json:
@@ -26539,6 +26539,7 @@ components:
       examples:
       - CREDENTIAL_UNREADABLE
       - PROVIDER_SUSPENDED
+      - PROVIDER_REFUSED
       - CREDENTIAL_REFUSED
       - CREDENTIAL_SHARED
       - CREDENTIAL_EXPIRING
@@ -28731,6 +28732,18 @@ components:
       required:
       - displayName
       - id
+    FeedbackAfterReview:
+      type: object
+      description: "What the reader can learn about feedback, even for a review with\
+        \ no feedback text."
+      properties:
+        personal:
+          $ref: "#/components/schemas/ReviewFeedbackOutcome"
+          description: "The reader's own feedback, on personal routes only"
+        work:
+          $ref: "#/components/schemas/ReviewFeedbackOutcome"
+      required:
+      - work
     FeedbackBasis:
       type: object
       properties:
@@ -29462,6 +29475,9 @@ components:
       - BACKFILL_QUIET
       - RESULT_MARKED_INCORRECT
       - REVIEWED_VERSION_CHANGED
+      - WORK_CHANGED
+      - PRACTICE_CHANGED
+      - WORK_AND_PRACTICE_CHANGED
       - SOURCE_BRANCH_MISSING
       - REVIEW_CANCELLED
       - EVIDENCE_NOT_PERMITTED
@@ -36401,6 +36417,10 @@ components:
         at:
           type: string
           format: date-time
+        feedbackAfterReview:
+          anyOf:
+          - $ref: "#/components/schemas/FeedbackAfterReview"
+          - type: "null"
         item:
           $ref: "#/components/schemas/ItemRef"
         progress:
@@ -36416,6 +36436,7 @@ components:
           - type: "null"
       required:
       - at
+      - feedbackAfterReview
       - item
       - progress
       - reviewId
@@ -38264,6 +38285,10 @@ components:
           format: date-time
         feedback:
           $ref: "#/components/schemas/ReviewFeedbackCounts"
+        feedbackAfterReview:
+          anyOf:
+          - $ref: "#/components/schemas/FeedbackAfterReview"
+          - type: "null"
         id:
           type: string
           format: uuid
@@ -38320,6 +38345,7 @@ components:
       - contentState
       - createdAt
       - feedback
+      - feedbackAfterReview
       - id
       - item
       - itemVersion
@@ -38843,6 +38869,10 @@ components:
           format: date-time
         feedback:
           $ref: "#/components/schemas/ReviewFeedbackCounts"
+        feedbackAfterReview:
+          anyOf:
+          - $ref: "#/components/schemas/FeedbackAfterReview"
+          - type: "null"
         generatedPaths:
           anyOf:
           - $ref: "#/components/schemas/GeneratedPathReview"
@@ -38929,6 +38959,7 @@ components:
       - coverage
       - createdAt
       - feedback
+      - feedbackAfterReview
       - generatedPaths
       - id
       - item
@@ -39204,6 +39235,25 @@ components:
       - textHidden
       - unverifiedHistory
       - withdrawn
+    ReviewFeedbackOutcome:
+      type: string
+      description: "Extensible enum: a client accepts a value that the examples do\
+        \ not name."
+      examples:
+      - FEEDBACK
+      - PENDING
+      - NO_FEEDBACK
+      - NOT_WRITTEN
+      - REVIEW_NOT_FINISHED
+      - NEWER_REVIEW
+      - WORK_CHANGED
+      - OBSERVATIONS_ONLY
+      - WORK_ONLY
+      - PERSON_ONLY
+      - NOTHING_TO_SAY
+      - NOT_ENABLED
+      - NO_LINKED_AUTHOR
+      - PERSON_NOT_ELIGIBLE
     ReviewFeedbackSort:
       type: string
       enum:
@@ -40210,6 +40260,8 @@ components:
         createdAt:
           type: string
           format: date-time
+        feedbackAfterReview:
+          $ref: "#/components/schemas/FeedbackAfterReview"
         id:
           type: string
           format: uuid
@@ -40825,6 +40877,10 @@ components:
           format: date-time
         feedback:
           $ref: "#/components/schemas/ReviewFeedbackCounts"
+        feedbackAfterReview:
+          anyOf:
+          - $ref: "#/components/schemas/FeedbackAfterReview"
+          - type: "null"
         id:
           type: string
           format: uuid
@@ -40901,6 +40957,7 @@ components:
       - coverage
       - createdAt
       - feedback
+      - feedbackAfterReview
       - id
       - item
       - itemVersion
@@ -41163,6 +41220,10 @@ components:
           $ref: "#/components/schemas/ReviewTraceFeedback"
           description: The feedback that rests on the results shown. It never says
             how a person reacted.
+        feedbackAfterReview:
+          anyOf:
+          - $ref: "#/components/schemas/FeedbackAfterReview"
+          - type: "null"
         item:
           $ref: "#/components/schemas/ItemRef"
         itemVersion:
@@ -41204,6 +41265,7 @@ components:
       - completedAt
       - createdAt
       - feedback
+      - feedbackAfterReview
       - item
       - itemVersion
       - model

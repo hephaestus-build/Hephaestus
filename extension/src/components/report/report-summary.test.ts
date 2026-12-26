@@ -144,6 +144,16 @@ describe("report summary", () => {
 		);
 	});
 
+	it("shows the writing failure even when the server labels the review complete", () => {
+		const complete = trace({
+			statusLabel: { code: "review.status.complete", text: "Complete" },
+			feedbackAfterReview: { work: "NOT_WRITTEN" },
+		});
+		expect(summarize(feedback(0), { trace: complete }).text).toContain(
+			"review complete, feedback not written",
+		);
+	});
+
 	// A partial review may have run to the end with a practice failed or withheld, so the line names
 	// its status and not a stop; a failed review still says it failed.
 	it("names a partial review on the line without saying it stopped, and a failed one as failed", () => {

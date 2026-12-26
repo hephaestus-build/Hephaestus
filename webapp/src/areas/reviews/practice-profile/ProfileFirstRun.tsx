@@ -1,6 +1,5 @@
 import { ArrowRightIcon, CircleSlashIcon, MessageSquareTextIcon, SparklesIcon } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
-import { definitionFor } from "@/components/common/status-def";
 
 import type { MemberReviewReadiness, ProfileReviewRef } from "@/api/types.gen";
 import { reviewEventPhrases } from "@/areas/reviews/vocabulary/review-event-defs";
@@ -8,6 +7,7 @@ import { InlineLink } from "@/components/common/InlineLink";
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
 import { ALL_PRACTICE_GROUPS_LEVEL } from "@/components/practice-vocabulary/practice-profile-address";
 import {
+	shownReviewStatusDef,
 	OWN_REVIEW_STATUS_DEFS,
 	reviewProgressWords,
 } from "@/components/practice-vocabulary/review-status-defs";
@@ -154,7 +154,7 @@ function firstReviewSentences(review: ProfileReviewRef): string {
 	if (state === "CONTINUING") {
 		return `${progress ?? ""}. It continues with the rest. A slow AI provider can take several attempts.`;
 	}
-	const status = definitionFor(OWN_REVIEW_STATUS_DEFS, state).description;
+	const status = shownReviewStatusDef(OWN_REVIEW_STATUS_DEFS, state).description;
 	return progress === undefined ? status : `${status} ${progress}.`;
 }
 
