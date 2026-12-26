@@ -49,8 +49,19 @@ class DerivedResultEraser {
      */
     int erase(long ws, ErasedWork work) {
         context.requireExcluded(ws);
+        return erase(ws, work, ResultErasureCause.WITHDRAWAL);
+    }
+
+    /** The age of the source says nothing about when its review started. Keep the answers on their own retention. */
+    void expire(long ws, ErasedWork work) {
+        erase(ws, work, ResultErasureCause.RETENTION);
+    }
+
+    private int erase(long ws, ErasedWork work, ResultErasureCause cause) {
         var reviews = stop(ws, work);
-        return erase(ws, resultIds(ws, work), ResultErasureCause.WITHDRAWAL)
+        var ids = rows.resultIds(ws, work.kinds(), work.everySource(), work.sourceIds(), work.person());
+        // A review can hold a staged copy before it stores its first result.
+        return erase(ws, ids, cause)
                 + copies.clear(
                         ws, reviews.stream().map(LockedReview::getId).toList(), ReviewStopReason.CANCELLED.name());
     }
@@ -70,16 +81,6 @@ class DerivedResultEraser {
         for (var resumed : rows.reviewsWithOpenJob(ws, ended.toArray(UUID[]::new)))
             termination.stopResumed(ws, resumed);
         return reviews;
-    }
-
-    /** The age of the source says nothing about when its review started. Keep the answers on their own retention. */
-    void expire(long ws, ErasedWork work) {
-        stop(ws, work);
-        erase(ws, resultIds(ws, work), ResultErasureCause.RETENTION);
-    }
-
-    private List<UUID> resultIds(long ws, ErasedWork work) {
-        return rows.resultIds(ws, work.kinds(), work.everySource(), work.sourceIds(), work.person());
     }
 
     /**

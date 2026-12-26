@@ -284,6 +284,48 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
     }
 
     @Test
+    void shouldClearOnlyCopiesOfTheExpiredThreadEvenWithoutResults() {
+        var running = reviewOfOldThread();
+        stage(running);
+        keepCopies(running);
+        var ended = admissions.pending(running.scenario(), Instant.now(), running.developerId());
+        keepCopies(ended);
+        finishJob(ended);
+        endReview(ended);
+        var other = running("chat.thread");
+        stage(other);
+        keepCopies(other);
+        assertThat(stagedQuotes(running)).isTrue();
+        assertThat(copies(ended)).isEqualTo(2);
+        assertThat(results(running) + results(ended)).isZero();
+
+        retention.purgeWorkspaceBefore(workspace, Instant.ofEpochSecond(1_700_000_001));
+
+        assertThat(stagedQuotes(running)).isFalse();
+        assertThat(member(running)).isEqualTo(tuple("WITHHELD", "CANCELLED"));
+        assertThat(copies(ended)).isZero();
+        assertThat(copies(running)).isEqualTo(2);
+        settle();
+        assertThat(copies(running)).isZero();
+        assertThat(stagedQuotes(other)).isTrue();
+        assertThat(copies(other)).isEqualTo(2);
+    }
+
+    private void finishJob(ReviewAdmissionData.Pending ended) {
+        RuntimeJobTestData.updateJobs(
+                jdbc,
+                "UPDATE review_job SET status='COMPLETED',completed_at=now(),processing_status='DONE' WHERE id=?",
+                ended.jobId());
+    }
+
+    private void endReview(ReviewAdmissionData.Pending ended) {
+        sql.sql("UPDATE review SET status='PARTIAL',stop_reason='EXECUTION_INCOMPLETE',completed_at=now()"
+                        + " WHERE id=:id")
+                .param("id", ended.review().getId())
+                .update();
+    }
+
+    @Test
     void shouldStopOnlyTheReviewsOfTheErasedThreadsAndOfTheErasedPerson() {
         var erasedThread = running("chat.thread");
         var keptThread = running("chat.thread");
@@ -309,10 +351,7 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         keepCopies(running);
         var ended = running(kind);
         keepCopies(ended);
-        RuntimeJobTestData.updateJobs(
-                jdbc,
-                "UPDATE review_job SET status='COMPLETED',completed_at=now(),processing_status='DONE' WHERE id=?",
-                ended.jobId());
+        finishJob(ended);
         var other = running(kind.equals("chat.thread") ? "scm.pull_request" : "chat.thread");
         stage(other);
         keepCopies(other);
@@ -384,10 +423,7 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
                 job,
                 resumed.scenario().practice().getSlug(),
                 resumed.jobId());
-        sql.sql("UPDATE review SET status='PARTIAL',stop_reason='EXECUTION_INCOMPLETE',completed_at=now()"
-                        + " WHERE id=:id")
-                .param("id", resumed.review().getId())
-                .update();
+        endReview(resumed);
 
         erase(ErasedWork.CODE, () -> {});
 
@@ -656,7 +692,7 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
                         1,
                         "a".repeat(64),
                         candidate,
-                        json.createObjectNode(),
+                        json.createObjectNode().put("quote", "a quote"),
                         null));
     }
 
