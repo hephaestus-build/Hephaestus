@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.ProjectTeams;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
@@ -56,15 +55,8 @@ class ReviewAuthority {
     private final ReviewSeals seals;
     private final ProjectTeams teams;
     private final WorkspaceQueries workspaces;
-    private final ActiveWorkspaceIds activeWorkspaces;
     private final TeamAiReviewCheck teamAi;
     private final ReviewAssignmentQuery assignments;
-
-    /** Team and work place claims already hold the workspace as active. A personal claim reads it without a lock. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public boolean waitingForWorkspace(ReviewScope scope, long workspace) {
-        return scope instanceof ReviewScope.Personal && !activeWorkspaces.isActive(workspace);
-    }
 
     /** Why the scope may not act on the review now, or empty when it may. MANDATORY. */
     @Transactional(propagation = Propagation.MANDATORY)

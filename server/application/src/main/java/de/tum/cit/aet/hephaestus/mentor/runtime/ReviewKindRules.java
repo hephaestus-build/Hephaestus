@@ -91,18 +91,16 @@ class ReviewKindRules implements MentorRequestKindRules {
     }
 
     /**
-     * The seal can come before the review's job ends, so the decision waits for the final results and status.
-     * A personal request also waits for an active workspace. Neither wait spends a claim or moves the deadline
-     * (24 hours after the seal for a person). Preparation checks again under the workspace lock.
+     * The seal can come before the review's job ends, and the job can still record results. The decision waits for the
+     * review to end, so it reads every result and the review's final status.
      */
     @Override
     public boolean waiting(MentorRequest request) {
         @Nullable SealedReviewRef review = sealed(request);
-        if (review == null) return false;
-        if (authority.waitingForWorkspace(request.owner(), review.workspaceId())) return true;
-        return onWork.status(review.workspaceId(), review.reviewId())
-                .filter(status -> !status.isTerminal())
-                .isPresent();
+        return review != null
+                && onWork.status(review.workspaceId(), review.reviewId())
+                        .filter(status -> !status.isTerminal())
+                        .isPresent();
     }
 
     /**

@@ -127,7 +127,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
                 }
                 continue;
             }
-            // Only a queued attempt moves out of the due listing. A lapsed lease stays due, but neither spends a claim.
+            // The request's input is not final yet, such as a sealed review whose job still runs: its queued attempt
+            // waits one recheck with no lease and no claim, so it leaves the due listings meanwhile.
             if (rules != null && rules.waiting(request)) {
                 var _ = attempts.postpone(account, due.getAttempt(), seconds(MentorAttempt.INPUT_RECHECK));
                 continue;

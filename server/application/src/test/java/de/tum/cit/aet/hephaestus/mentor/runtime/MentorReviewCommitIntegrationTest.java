@@ -43,6 +43,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKeyLock;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.workspaces.PersonalSpaceFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
@@ -355,7 +356,6 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                 UUID.fromString(String.valueOf(attemptOfReview(sealed.review()).get("id")));
 
         for (int pass = 0; pass <= MentorAttempt.MAX_CLAIMS; pass++) {
-            dueNow(waiting);
             assertThat(attempts.claim(seeds.account(), MentorRequest.Kind.REVIEW, WorkClass.BACKGROUND, 1, LEASE))
                     .isEmpty();
         }
@@ -365,7 +365,7 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         assertThat(intake.due(1_000)).doesNotContain(seeds.account());
 
         owner.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", seeds.workspace());
-        dueNow(waiting);
+        assertThat(intake.due(1_000)).contains(seeds.account());
         AttemptLease resumed = claim();
         assertThat(resumed.attemptId()).isEqualTo(waiting);
         assertThat(prepare(resumed)).isEqualTo(new PrepareResult.Prepared(route, List.of()));
@@ -381,6 +381,7 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         assertThat(admissions).isZero();
         lapse(paused);
 
+        assertThat(intake.due(1_000)).doesNotContain(seeds.account());
         assertThat(attempts.claim(seeds.account(), MentorRequest.Kind.REVIEW, WorkClass.BACKGROUND, 1, LEASE))
                 .isEmpty();
         assertThat(attempt(paused)).containsEntry("claims", 1);
@@ -388,10 +389,40 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                 .isZero();
 
         owner.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", seeds.workspace());
+        assertThat(intake.due(1_000)).contains(seeds.account());
         AttemptLease resumed = claim();
         assertThat(resumed.attemptId()).isEqualTo(paused.attemptId());
         assertThat(resumed.leaseEpoch()).isEqualTo(paused.leaseEpoch() + 1);
         assertThat(prepare(resumed)).isEqualTo(new PrepareResult.Prepared(route, List.of()));
+    }
+
+    @Test
+    void shouldClaimAnActiveReviewBeforeTwoOlderLapsedLeasesInAPausedWorkspace() {
+        AttemptLease first = leased();
+        AttemptLease second = leased();
+        owner.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", seeds.workspace());
+        lapse(first);
+        lapse(second);
+
+        long space = PersonalSpaceFixtures.insert(owner, seeds.account());
+        owner.update("UPDATE workspace SET practices_enabled = true WHERE id = ?", space);
+        var active = new MentorReviewFixture(owner, seeds.account(), space);
+        var review = active.sealed("MENTOR");
+        active.event(review, "now()");
+        assertThat(intake.admit(seeds.account(), 20)).isOne();
+
+        assertThat(claim().attemptId())
+                .isEqualTo(attemptOfReview(review.review()).get("id"));
+        assertThat(attempts.claim(seeds.account(), MentorRequest.Kind.REVIEW, WorkClass.BACKGROUND, 1, LEASE))
+                .isEmpty();
+        assertThat(attempt(first)).containsEntry("claims", 1);
+        assertThat(attempt(second)).containsEntry("claims", 1);
+
+        owner.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", seeds.workspace());
+        assertThat(List.of(claim().attemptId(), claim().attemptId()))
+                .containsExactlyInAnyOrder(first.attemptId(), second.attemptId());
+        assertThat(attempt(first)).containsEntry("claims", 2);
+        assertThat(attempt(second)).containsEntry("claims", 2);
     }
 
     /** V5: a commit under the lapsed lease's epoch and token writes nothing; the new holder then commits once. */

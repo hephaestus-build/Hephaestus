@@ -214,6 +214,35 @@ class MentorReviewSignalsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldListTheNextAccountWhileTheFirstWorkspaceIsPaused() {
+        admitted();
+        var next = MentorReviewFixture.member(owner, workspaces, accounts, identities, providers);
+        next.event(next.sealed("MENTOR"), "now()");
+        assertThat(intake.admit(next.account(), LIMIT)).isOne();
+
+        owner.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", seeds.workspace());
+        assertThat(intake.due(1)).containsExactly(next.account());
+
+        owner.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", seeds.workspace());
+        assertThat(intake.due(1)).containsExactly(account);
+    }
+
+    @Test
+    void shouldCountWaitingEventsAndAttemptsOnlyWhileTheWorkspaceIsActive() {
+        admitted();
+        owner.update("UPDATE mentor_attempt SET due_at = now() - interval '50 minutes' WHERE account_id = ?", account);
+        seeds.event(seeds.sealed("MENTOR"), "now() - interval '45 minutes'");
+        owner.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", seeds.workspace());
+
+        assertThat(oldest("event")).isZero();
+        assertThat(oldest("attempt")).isZero();
+
+        owner.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", seeds.workspace());
+        assertThat(oldest("event")).isCloseTo(45 * 60.0, within(STEP));
+        assertThat(oldest("attempt")).isCloseTo(50 * 60.0, within(STEP));
+    }
+
+    @Test
     void shouldReportZeroForBothStagesWhenNothingWaits() {
         waiting.sample();
 

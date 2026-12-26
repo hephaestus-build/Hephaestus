@@ -1,5 +1,6 @@
 ---
+"hephaestus": patch
 ---
 
-This completes the pending change to personal feedback after a person rejoins a workspace.
-The same release includes both changes.
+When your workspace is paused, personal feedback waits for it to resume.
+The request still expires 24 hours after the review was sealed.
