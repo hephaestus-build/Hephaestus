@@ -366,7 +366,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
 
     /** A merger or an assignee wrote nothing there, so the developer keeps the result and its feedback (#7709). */
     @ParameterizedTest
-    @ValueSource(strings = {"merger-login", "tool"})
+    @ValueSource(strings = {"merger-login", "tool", "pull_request"})
     void shouldKeepAResultAndFeedbackThatOnlyNameThePerson(String login) {
         recorded("{\"complete\":true,\"repositoryIds\":[],\"sourceJobIds\":[\"" + job + "\"]}");
         named(result);
