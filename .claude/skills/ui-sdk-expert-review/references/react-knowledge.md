@@ -1,4 +1,4 @@
-<!-- Source: https://github.com/vercel-labs/ui/blob/7213cd402c7b42982bacd6d87ee654f97788a92f/.agents/experts/react/knowledge.md (tag @ui-sdk/core@0.1.0-beta.25), Apache-2.0, Copyright 2026 Vercel, Inc. Unchanged below this line; see ../NOTICE.md. -->
+<!-- Source: https://github.com/vercel-labs/ui/blob/c6507be6c850ecf69147101ec01d8b8aeff181c6/.agents/experts/react/knowledge.md (tag @ui-sdk/core@0.1.0-beta.26), Apache-2.0, Copyright 2026 Vercel, Inc. Unchanged below this line; see ../NOTICE.md. -->
 
 # React expert: knowledge
 

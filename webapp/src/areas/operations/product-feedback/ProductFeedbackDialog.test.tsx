@@ -105,7 +105,10 @@ describe("product feedback dialog", () => {
 		const { props, rerender } = renderDialog();
 		await user.type(message(), "An idea");
 		rerender(<ProductFeedbackDialog {...props} view="minimized" />);
-		expect(screen.queryByRole("textbox", { name: "Your feedback" })).toBeNull();
+		// UI SDK removes a closed popup's content after focus is back on its trigger: a microtask later.
+		await waitFor(() =>
+			expect(screen.queryByRole("textbox", { name: "Your feedback" })).toBeNull(),
+		);
 		await user.click(screen.getByRole("button", { name: "Feedback draft" }));
 		expect(props.onViewChange).toHaveBeenLastCalledWith("open");
 		rerender(<ProductFeedbackDialog {...props} view="open" />);

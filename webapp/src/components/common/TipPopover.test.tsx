@@ -29,6 +29,8 @@ it("skips the hover delay for 500 ms after a tip closes, then restores the first
 	await act(async () => vi.advanceTimersByTimeAsync(0));
 	screen.getByRole("dialog", { name: "Second tip" });
 	fireEvent.keyDown(second, { key: "Escape" });
+	// UI SDK removes a closed popup's content after focus is back on its trigger: a microtask later.
+	await act(async () => vi.advanceTimersByTimeAsync(0));
 	expect(screen.queryByRole("dialog", { name: "Second tip" })).toBeNull();
 	fireEvent.mouseLeave(second);
 	await act(async () => vi.advanceTimersByTimeAsync(500));
