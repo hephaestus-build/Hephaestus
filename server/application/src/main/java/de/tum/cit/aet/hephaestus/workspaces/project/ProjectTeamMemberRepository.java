@@ -133,10 +133,10 @@ public interface ProjectTeamMemberRepository extends JpaRepository<ProjectTeamMe
     List<LockedMember> lockMembersOfTeam(@Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId);
 
     @Query(
-            value = "SELECT id FROM project_team_member WHERE team_id = :teamId AND workspace_id = :workspaceId"
+            value = "SELECT joined_at FROM project_team_member WHERE team_id = :teamId AND workspace_id = :workspaceId"
                     + " AND account_id = :accountId FOR SHARE",
             nativeQuery = true)
-    List<UUID> shareMember(
+    Optional<Instant> shareMember(
             @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("accountId") long accountId);
 
     /** Holds the team unchanged until the transaction ends; empty for a removed one. */

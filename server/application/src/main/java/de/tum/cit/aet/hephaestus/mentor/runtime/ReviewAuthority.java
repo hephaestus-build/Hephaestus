@@ -12,10 +12,15 @@ import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.ProjectTeams;
+import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -25,9 +30,10 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Whether a scope may still act on a sealed review: database only, and it denies by default. The personal scope needs
  * what the seal needed (ADR 0160): the account's write fence, an active account that did not choose No AI, a current,
- * visible membership, and the review still pinned to the mentor by this event's own job. Comments on the work do not
- * count: they govern only the copy on the work, which the feedback gate checks. It takes the fence, then the membership
- * row, both shared, so a leave, a hide or a change of the AI choice commits after the caller or refuses it.
+ * visible membership, and the review still pinned to the mentor by this event's own job. It holds the fence and the
+ * membership row shared, then asks whether the workspace still permits the review for this person. A leave since the
+ * review request ends that permission even if the person joined again. Comments on the work govern only the copy on
+ * the work, which the feedback gate checks.
  *
  * <p>The team scope needs the team to stand, the workspace's team mentor on, the team AI rule ({@link
  * TeamAiReviewCheck}, the review job's one read) permitting the review, and the review still pinned to the team
@@ -42,6 +48,8 @@ class ReviewAuthority {
     private final Removals removals;
     private final CommittedConsentQuery consents;
     private final AccountMembershipQuery memberships;
+    private final Members members;
+    private final ReviewSnapshotQuery reviews;
     private final ReviewSeals seals;
     private final ProjectTeams teams;
     private final WorkspaceQueries workspaces;
@@ -123,7 +131,7 @@ class ReviewAuthority {
             case ReviewScope.Personal(long account) ->
                 removals.holdForAccount(account, Removals.AccountWrite.CONTENT)
                         && consenting(account)
-                        && memberships.isActiveVisibleMember(workspace, account);
+                        && membershipRefusal(workspace, account, review).isEmpty();
             case ReviewScope.WorkPlace ignored -> !noAiChosen(workspace, review);
             case ReviewScope.Team ignored -> true;
         };
@@ -142,6 +150,17 @@ class ReviewAuthority {
         if (!seals.sealedFor(review, FeedbackProducer.MENTOR)) return Optional.of(Reason.EVENT_MISMATCH);
         if (!memberships.holdActiveVisibleMember(review.workspaceId(), account))
             return Optional.of(Reason.AUTHOR_NOT_MEMBER);
-        return Optional.empty();
+        return membershipRefusal(review.workspaceId(), account, review.reviewId());
+    }
+
+    private Optional<Reason> membershipRefusal(long workspace, long account, UUID review) {
+        var requestedAt = reviews.requestedAt(workspace, review).orElse(null);
+        if (requestedAt == null) return Optional.of(Reason.AUTHOR_NOT_MEMBER);
+        var work = new Members.Work(workspace, new Members.People(Set.of(account)), ServingUse.REVIEW, requestedAt);
+        return switch (members.mayServe(work)) {
+            case ServingAnswer.Go _ -> Optional.empty();
+            case ServingAnswer.PrivateEnd _ -> Optional.of(Reason.AUTHOR_NOT_CONSENTING);
+            case ServingAnswer.Ended _, ServingAnswer.Wait _ -> Optional.of(Reason.AUTHOR_NOT_MEMBER);
+        };
     }
 }

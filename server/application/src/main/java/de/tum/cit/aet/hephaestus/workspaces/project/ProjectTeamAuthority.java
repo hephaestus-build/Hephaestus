@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.workspaces.project.TeamDecisionRepository.Decis
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.ProjectTeams;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProjectTeamRecords;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -50,10 +51,21 @@ public class ProjectTeamAuthority implements ProjectTeams, ProjectTeamRecords {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean lockCurrentMember(long workspaceId, UUID teamId, long accountId) {
+        return holdMember(workspaceId, teamId, accountId).isPresent();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<Instant> lockCurrentMemberSince(long workspaceId, UUID teamId, long accountId) {
+        return holdMember(workspaceId, teamId, accountId);
+    }
+
+    private Optional<Instant> holdMember(long workspaceId, UUID teamId, long accountId) {
         // Three statements, in this order: a delete of the team waits at the first, or came before it.
         members.holdTeamKey(workspaceId, teamId);
-        if (members.shareMember(workspaceId, teamId, accountId).isEmpty()) return false;
-        return !members.holdStandingTeam(workspaceId, teamId).isEmpty() && isInWorkspace(workspaceId, accountId);
+        var joined = members.shareMember(workspaceId, teamId, accountId);
+        if (joined.isEmpty() || members.holdStandingTeam(workspaceId, teamId).isEmpty()) return Optional.empty();
+        return isInWorkspace(workspaceId, accountId) ? joined : Optional.empty();
     }
 
     @Override

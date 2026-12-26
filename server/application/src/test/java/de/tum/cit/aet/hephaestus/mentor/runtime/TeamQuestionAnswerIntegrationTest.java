@@ -440,6 +440,45 @@ class TeamQuestionAnswerIntegrationTest extends BaseIntegrationTest {
         assertThat(requestRow()).containsEntry("state", "FAILED").containsEntry("end_reason", "OWNER_UNAVAILABLE");
     }
 
+    @Test
+    void shouldEndTheQuestionWhenTheAskerRejoinsBeforeTheAnswer() {
+        ask(QUESTION);
+        gateway.reply(() -> {
+            rejoinTeam();
+            return reply(ANSWER, false, result);
+        });
+
+        assertThat(run()).isInstanceOf(CommitResult.Settled.class);
+
+        assertThat(requestRow()).containsEntry("state", "FAILED").containsEntry("end_reason", "OWNER_UNAVAILABLE");
+        assertThat(messageKinds()).containsExactly("MEMBER");
+    }
+
+    @Test
+    void shouldAnswerAQuestionAskedAfterTheMemberRejoined() {
+        rejoinTeam();
+        ask(QUESTION);
+        // The server clock can lag behind the database that dates the message and the join.
+        owner.update(
+                "UPDATE mentor_request SET opened_at = now() - interval '1 minute' WHERE team_id = ? AND kind = 'MESSAGE'",
+                team.teamId());
+        gateway.reply(() -> reply(ANSWER, false, result));
+
+        assertThat(run())
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+        assertThat(messageKinds()).containsExactly("MEMBER", "ANSWER");
+    }
+
+    private void rejoinTeam() {
+        owner.update("DELETE FROM project_team_member WHERE team_id = ? AND account_id = ?", team.teamId(), student);
+        owner.update(
+                "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
+                        + " VALUES (gen_random_uuid(), ?, ?, ?, clock_timestamp())",
+                workspace,
+                team.teamId(),
+                student);
+    }
+
     /** A question whose words are gone is not answered. */
     @Test
     void shouldEndAQuestionWhoseWordsAreGone() {
