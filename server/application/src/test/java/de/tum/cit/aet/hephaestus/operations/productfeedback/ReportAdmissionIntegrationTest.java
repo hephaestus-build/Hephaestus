@@ -6,10 +6,22 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.AccountDeletionAdmission;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionRepository;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPrice;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPriceRepository;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.PricingMode;
+import de.tum.cit.aet.hephaestus.aimodels.productfeedback.drafting.ProductFeedbackDrafts;
+import de.tum.cit.aet.hephaestus.aimodels.proxy.DraftCallFixture;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.drafting.ProductFeedbackDraftCalls;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.drafting.ProductFeedbackDraftCalls.Admission;
+import de.tum.cit.aet.hephaestus.aimodels.usage.BudgetFixtures;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackRequestDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -17,8 +29,11 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -28,6 +43,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
@@ -47,6 +63,7 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
     private static final String ERASURE_DELETED_THE_REPORTS = "DELETE FROM identity WHERE account_id";
     private static final String REMOVAL_HOLDS_THE_FILINGS = "FROM product_feedback_filing f JOIN product_feedback p";
     private static final String HOLDS_THE_FILING = "for no key update";
+    private static final String PURGE_DELETED_THE_REPORT = "delete from product_feedback where";
     private static final Map<String, Object> NOTHING = Map.of("reports", 0L, "filings", 0L, "choices", 0L);
     private static final Map<String, Object> ONLY_THE_CHOICE = Map.of("reports", 0L, "filings", 0L, "choices", 1L);
 
@@ -67,6 +84,21 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
 
     @Autowired
     private ProductFeedbackDraftCalls drafts;
+
+    @Autowired
+    private AgentRuns runs;
+
+    @Autowired
+    private LlmConnectionRepository connections;
+
+    @Autowired
+    private LlmModelRepository models;
+
+    @Autowired
+    private LlmModelPriceRepository prices;
+
+    @Autowired
+    private ApplicationContext beans;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -96,12 +128,14 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
     private JdbcTemplate jdbc;
 
     private @Nullable String previousPublic;
+    private @Nullable Long previousModel;
     private long author;
 
     @BeforeEach
     void setUp() {
         var destination = destination();
         previousPublic = destination.getPublicRepository();
+        previousModel = destination.getLlmModelId();
         destination.setPublicRepository("acme/feedback");
         destinations.save(destination);
         author = account();
@@ -113,6 +147,7 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
         jdbc.update("DELETE FROM product_feedback_consent WHERE account_id = ?", author);
         var destination = destination();
         destination.setPublicRepository(previousPublic);
+        destination.setLlmModelId(previousModel);
         destinations.save(destination);
     }
 
@@ -322,6 +357,72 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
         assertThat(met.secondWaited()).isTrue();
         assertThat(met.first()).isTrue();
         assertThat(met.second()).isEqualTo(Admission.INELIGIBLE);
+    }
+
+    /**
+     * The purge settles the open call of a draft, so it holds the installation budget until its end. There it changes
+     * the account of the admin, who is a member.
+     */
+    @Test
+    void shouldTakeTurnsWithAPurgeAndAChangeOfTheDestinationsWhenADraftIsAdmitted() {
+        long model = draftingModel();
+        Workspace workspace = workspaceOfAuthor();
+        UUID purged = openCall(send(workspace, false), model).get();
+        sentAMinuteAgo();
+        var call = openCall(send(null, false), model);
+
+        var met = meetings.meet(
+                Tx.stopping(() -> purge(workspace), PURGE_DELETED_THE_REPORT),
+                Tx.running(call),
+                Tx.running(() -> answer(() -> destinationSettings.update(
+                        new FilingDTOs.UpdateProductFeedbackDestinationsDTO(null, null, model, 50, false, false, false),
+                        author))));
+
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(met.third()).isEqualTo(HttpStatus.OK);
+        assertThat(callState(purged)).isEqualTo("SETTLED");
+        assertThat(callState(met.second())).isEqualTo("OPEN");
+    }
+
+    private @Nullable String callState(UUID call) {
+        return jdbc.queryForObject("SELECT call_state FROM llm_usage_event WHERE id = ?", String.class, call);
+    }
+
+    /** The first model call of the report's draft. A sandbox already holds the run. */
+    private Supplier<UUID> openCall(UUID report, long model) {
+        var draft = new ProductFeedbackDrafts.Subject(report, 1);
+        var claim = Objects.requireNonNull(transactions.execute(status -> runs.claimSubject(
+                                AgentRunRef.INSTANCE_SCOPE, draft.key(), Set.of(AgentRunKind.DRAFT_REPORT))
+                        .orElseThrow()))
+                .fence();
+        return () -> DraftCallFixture.open(beans, draft, claim, model);
+    }
+
+    /** A person can send one report a minute. */
+    private void sentAMinuteAgo() {
+        jdbc.update(
+                "UPDATE product_feedback SET submission_minute = submission_minute - interval '1 minute'"
+                        + " WHERE account_id = ?",
+                author);
+    }
+
+    /** With a price, so an open call has a bound that the budget counts. */
+    private long draftingModel() {
+        BudgetFixtures.installation(jdbc, null);
+        var connection = connections.save(LlmCatalogTestFixtures.connection("draft-" + UUID.randomUUID()));
+        var model =
+                models.save(LlmCatalogTestFixtures.model(connection, "draft-" + UUID.randomUUID(), "draft-upstream"));
+        var price = new LlmModelPrice();
+        price.setModel(model);
+        price.setPricingMode(PricingMode.PRICED);
+        price.setPer1mInputUsd(new BigDecimal("2"));
+        price.setPer1mOutputUsd(new BigDecimal("8"));
+        price.setEffectiveFrom(Instant.now());
+        prices.save(price);
+        var destination = destination();
+        destination.setLlmModelId(model.getId());
+        destinations.save(destination);
+        return Objects.requireNonNull(model.getId());
     }
 
     /** An admin can triage only a report that does not go to GitHub. */
