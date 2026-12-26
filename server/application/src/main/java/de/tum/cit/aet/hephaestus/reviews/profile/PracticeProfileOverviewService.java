@@ -102,7 +102,10 @@ public class PracticeProfileOverviewService {
                 latest.item(),
                 status,
                 progress.progress(ws, Map.of(review.getId(), status)).get(review.getId()),
-                feedback.afterReviews(ws, List.of(review.getId()), true).get(review.getId()));
+                status.isTerminal()
+                        ? feedback.afterReviews(ws, List.of(review.getId()), true)
+                                .get(review.getId())
+                        : null);
     }
 
     // Without a result the work itself must pass the source check.

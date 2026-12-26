@@ -139,6 +139,47 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         assertThat(decisions.afterReviews(ws, ids, false).get(reviewId)).isEqualTo(waiting);
     }
 
+    @Test
+    void shouldShowTheWritingFailureUntilThePersonalTextIsReady() {
+        var before = SecurityContextHolder.getContext();
+        try {
+            SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
+                    Long.toString(developerId), new String[0], "review-reader"));
+            long ws = workspace.getId();
+            var ids = List.of(reviewId);
+            var first = negativeResult();
+            store.prepareAll(ws, reviewId, List.of(withheld(first.getId(), FeedbackStopReason.COMPOSER_WITHHELD)));
+            assertThat(decisions.afterReviews(ws, ids, true).get(reviewId).personal())
+                    .isEqualTo(Outcome.WITHHELD);
+            store.prepareAll(
+                    ws, reviewId, List.of(withheld(supportingResult.getId(), FeedbackStopReason.NOT_COMPOSED)));
+            assertThat(decisions.afterReviews(ws, ids, true).get(reviewId).personal())
+                    .isEqualTo(Outcome.NOT_WRITTEN);
+            preparations.prepareRepair(ws, reviewId, conversation(supportingResult.getId()));
+            assertThat(decisions.afterReviews(ws, ids, true).get(reviewId).personal())
+                    .isEqualTo(Outcome.FEEDBACK);
+        } finally {
+            SecurityContextHolder.setContext(before);
+        }
+    }
+
+    @Test
+    void shouldShowWhenThePersonalTextIsNoLongerStored() {
+        var before = SecurityContextHolder.getContext();
+        try {
+            SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
+                    Long.toString(developerId), new String[0], "review-reader"));
+            record(reviewId, developerId, "FEEDBACK", null);
+            assertThat(decisions
+                            .afterReviews(workspace.getId(), List.of(reviewId), true)
+                            .get(reviewId)
+                            .personal())
+                    .isEqualTo(Outcome.NO_LONGER_STORED);
+        } finally {
+            SecurityContextHolder.setContext(before);
+        }
+    }
+
     private static final String REFUSES = "ck_test_refuses_review_feedback";
 
     @Autowired

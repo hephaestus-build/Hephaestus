@@ -46,6 +46,10 @@ class ReviewFeedbackRead {
         return result;
     }
 
+    /**
+     * A posted copy wins even after a later stop. For a person, a ready text also wins. After pending delivery,
+     * a writing failure takes precedence over other reasons to withhold a personal text.
+     */
     private static Outcome outcome(List<Fact> facts, boolean personal) {
         boolean pending = false;
         boolean stored = false;
@@ -81,6 +85,19 @@ class ReviewFeedbackRead {
     static Outcome reason(@Nullable String reason, boolean personal) {
         if (reason == null) return Outcome.NO_FEEDBACK;
         var silence = SilenceReason.valueOf(reason);
-        return Outcome.valueOf((personal ? silence : silence.onWork()).name());
+        return switch (personal ? silence : silence.onWork()) {
+            case NOTHING_TO_SAY -> Outcome.NOTHING_TO_SAY;
+            case REVIEW_NOT_FINISHED -> Outcome.REVIEW_NOT_FINISHED;
+            case NEWER_REVIEW -> Outcome.NEWER_REVIEW;
+            case WORK_CHANGED -> Outcome.WORK_CHANGED;
+            case OBSERVATIONS_ONLY -> Outcome.OBSERVATIONS_ONLY;
+            case WORK_ONLY -> Outcome.WORK_ONLY;
+            case PERSON_ONLY -> Outcome.PERSON_ONLY;
+            case NO_FEEDBACK -> Outcome.NO_FEEDBACK;
+            case NOT_ENABLED -> Outcome.NOT_ENABLED;
+            case NO_LINKED_AUTHOR -> Outcome.NO_LINKED_AUTHOR;
+            case PERSON_NOT_ELIGIBLE -> Outcome.PERSON_NOT_ELIGIBLE;
+            case NOT_WRITTEN -> Outcome.NOT_WRITTEN;
+        };
     }
 }
