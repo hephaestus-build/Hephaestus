@@ -342,8 +342,10 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(claim(installer, HttpStatus.OK).outcome())
                 .isEqualTo(GitHubInstallationClaimDTO.Outcome.WAITING_FOR_DELETION);
 
-        assertThat(lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(
-                        workspaces.findById(deleted.getId()).orElseThrow(), Set.of(), null)))
+        assertThat(lifecycle.purgeWorkspace(
+                        WorkspaceContext.fromWorkspace(
+                                workspaces.findById(deleted.getId()).orElseThrow(), Set.of(), null),
+                        ownerOf(deleted)))
                 .isTrue();
         assertThat(listed(admin)).satisfies(freed -> {
             assertThat(freed.waitsFor()).isEqualTo(GitHubInstallationWait.APPROVAL);

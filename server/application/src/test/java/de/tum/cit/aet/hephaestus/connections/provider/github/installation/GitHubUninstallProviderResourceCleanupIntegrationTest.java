@@ -11,6 +11,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -54,6 +56,8 @@ import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubClosedWorkspaceErasure;
+import de.tum.cit.aet.hephaestus.workspaces.Membership;
+import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -163,6 +167,12 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private AccountRepository accounts;
+
+    @Autowired
+    private MembershipService memberships;
 
     @Autowired
     private ClosedWorkspaceErasure closedWorkspaces;
@@ -316,7 +326,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
         Workspace workspace = installedWorkspace(installationId);
         binding.reportSuspension(installationId, true);
 
-        lifecycle.purgeWorkspace(context(workspace));
+        lifecycle.purgeWorkspace(context(workspace), owner(workspace));
 
         assertThat(jdbc.queryForList(
                         "SELECT old_value::text FROM config_audit_event"
@@ -346,7 +356,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
                     return outline.remove(call.<String>getArgument(2)) != null;
                 });
 
-        lifecycle.purgeWorkspace(context(workspace));
+        lifecycle.purgeWorkspace(context(workspace), owner(workspace));
 
         assertThat(during).isNotEmpty().noneMatch(state -> state.endsWith("workspace ACTIVE"));
         assertThat(workspaceStatus(workspace)).isEqualTo("PURGED");
@@ -393,8 +403,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
         Connection outlineConnection = outlineConnection(workspace, subscription);
         handle(installations, installationEvent("installation.deleted", installationId));
 
-        lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(
-                workspaceRepository.findById(workspace.getId()).orElseThrow(), Set.of(), null));
+        lifecycle.purgeWorkspace(context(workspace), owner(workspace));
 
         assertThat(workspaceStatus(workspace)).isEqualTo("PURGED");
         assertThat(jdbc.queryForObject(
@@ -785,6 +794,13 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
     private Instant scheduleErasure(Workspace workspace) {
         return Objects.requireNonNull(
                 lifecycle.scheduleErasure(context(workspace)).getEraseAfter());
+    }
+
+    /** A new person who owns the workspace. */
+    private long owner(Workspace workspace) {
+        long owner = Objects.requireNonNull(accounts.save(new Account("Owner")).getId());
+        memberships.createMembership(workspace, owner, Membership.WorkspaceRole.OWNER);
+        return owner;
     }
 
     private WorkspaceContext context(Workspace workspace) {

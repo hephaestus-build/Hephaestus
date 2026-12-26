@@ -1,19 +1,20 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
+import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceOwnerChangeAssurance;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
-import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspaces.exception.InsufficientWorkspacePermissionsException;
 import de.tum.cit.aet.hephaestus.workspaces.exception.LastOwnerRemovalException;
 import de.tum.cit.aet.hephaestus.workspaces.exception.OwnerRoleFollowsNoProviderException;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceHasOwnerException;
 import java.time.Clock;
-import java.util.EnumSet;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
@@ -25,7 +26,6 @@ import org.springframework.stereotype.Component;
 class MembershipDecisions {
     private final MembershipRepository memberships;
     private final AccountDirectory accounts;
-    private final WorkspaceAccessService access;
     private final Clock clock;
     // Only the server role changes roles over HTTP; the other roles never reach a gated change.
     private final ObjectProvider<WorkspaceOwnerChangeAssurance> ownerChangeAssurance;
@@ -73,13 +73,22 @@ class MembershipDecisions {
         };
     }
 
-    /** The person of this request. In another workspace than the one that they opened they manage no role. */
+    /**
+     * The person of this request, with the role that they hold now. Call it with the workspace that the transaction
+     * locked for update: a change of a role takes the same lock, so it waits until this one is stored. In another
+     * workspace than the one that they opened they manage no role.
+     */
     MembershipRequest.Actor actor(Workspace workspace) {
         var context = WorkspaceContextHolder.getContext();
-        var manages = EnumSet.noneOf(Membership.WorkspaceRole.class);
-        if (context != null && workspace.getId().equals(context.id()))
-            for (var role : Membership.WorkspaceRole.values()) if (access.canManageRole(role)) manages.add(role);
-        return new MembershipRequest.Actor(CurrentAccount.idOrNull(), manages);
+        var accountId = CurrentAccount.idOrNull();
+        if (context == null || !workspace.getId().equals(context.id()))
+            return new MembershipRequest.Actor(accountId, Set.of());
+        boolean instanceAdmin = SecurityUtils.isSuperAdmin();
+        var roles = Optional.ofNullable(accountId)
+                .flatMap(id -> memberships.findStandingRole(workspace.getId(), id))
+                .map(Set::of)
+                .orElseGet(() -> WorkspaceAdmission.elevatedRoles(workspace, instanceAdmin));
+        return new MembershipRequest.Actor(accountId, WorkspaceAdmission.managedRoles(roles, instanceAdmin));
     }
 
     MembershipRequest.Owners owners(long workspaceId) {

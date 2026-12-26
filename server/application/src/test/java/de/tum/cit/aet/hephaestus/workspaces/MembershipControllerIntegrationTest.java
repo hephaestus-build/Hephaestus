@@ -888,6 +888,42 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(updated.getRole()).isEqualTo(WorkspaceRole.ADMIN);
     }
 
+    /** An instance admin manages every role below OWNER, and needs no membership for it. */
+    @Test
+    void shouldLetAnInstanceAdminWithoutAMembershipChangeAndRemoveAMember() {
+        Workspace workspace = createWorkspace(
+                "elevated-space", "Elevated space", "elevated", AccountType.ORG, persistUser("elevated-owner"));
+        User target = persistUser("elevated-target");
+        ensureMembership(workspace, target, WorkspaceRole.MEMBER);
+        long targetId = accountId(target);
+        String token = "mock-jwt-admin-"
+                + Objects.requireNonNull(persistInstanceAdmin("Instance admin").getId());
+
+        webTestClient
+                .post()
+                .uri("/workspaces/{slug}/members/assign", workspace.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth(token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(new AssignRoleRequestDTO(Long.toString(targetId), WorkspaceRole.ADMIN))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        assertThat(workspaceMembershipRepository.findStandingRole(workspace.getId(), targetId))
+                .contains(WorkspaceRole.ADMIN);
+
+        webTestClient
+                .delete()
+                .uri("/workspaces/{slug}/members/{accountId}", workspace.getWorkspaceSlug(), targetId)
+                .headers(headers -> headers.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+        assertThat(workspaceMembershipRepository.findStandingRole(workspace.getId(), targetId))
+                .isEmpty();
+    }
+
     @Test
     @WithMentorUser
     void shouldKeepAPersonsRoleThroughProviderSyncUntilItFollowsTheProviderAgain() {

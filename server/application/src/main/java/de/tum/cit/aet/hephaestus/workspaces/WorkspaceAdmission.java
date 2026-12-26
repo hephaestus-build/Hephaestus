@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
+import java.util.EnumSet;
 import java.util.Optional;
 import java.util.Set;
 
@@ -48,6 +49,17 @@ public final class WorkspaceAdmission {
     public static boolean grants(Set<WorkspaceRole> roles, boolean instanceAdmin, WorkspaceRole required) {
         return roles.stream().anyMatch(role -> role.isAtLeast(required))
                 || (!roles.isEmpty() && instanceAdmin && required != WorkspaceRole.OWNER);
+    }
+
+    /**
+     * The roles that someone with these roles can give, change or take away: all of them for an owner, every role except
+     * OWNER for whoever reaches ADMIN, and none for the others.
+     */
+    static Set<WorkspaceRole> managedRoles(Set<WorkspaceRole> roles, boolean instanceAdmin) {
+        if (grants(roles, instanceAdmin, WorkspaceRole.OWNER)) return EnumSet.allOf(WorkspaceRole.class);
+        if (grants(roles, instanceAdmin, WorkspaceRole.ADMIN))
+            return EnumSet.complementOf(EnumSet.of(WorkspaceRole.OWNER));
+        return Set.of();
     }
 
     /**
