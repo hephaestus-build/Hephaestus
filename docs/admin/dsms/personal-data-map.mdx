@@ -400,6 +400,7 @@ A new store must have both export and erasure. Shared provider metadata has an e
 The inbox and replay-attribution stores also erase current matches of the frozen identity scope.
 Arrivals and retention do not invalidate their preview. Resume repeats them after an earlier receipt.
 Each pass covers deliveries stored before its inbox step. New deliveries remain admissible during erasure.
+
 For a personal context grant in Slack, the export includes a selected grant only if it still belongs to the account.
 Erasure also removes grants that belong to the account when the step runs. It repeats this check on each pass.
 
