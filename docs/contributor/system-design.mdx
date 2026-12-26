@@ -514,7 +514,7 @@ The stopped projects are not part of the configuration. The module Workspaces st
 The service stores the encrypted credential and requests activation in the same transaction.
 `ConnectionLifecycle` owns the transition, audit record and events.
 Suspension retains the credential.
-A disconnect ends access and records the work that remains at the provider. Each module then erases its local data in a separate transaction.
+A disconnect ends access and records the work that remains at the provider. Each owner of the local data then erases it in a separate transaction.
 A verified reinstall can reuse the row with a new lifecycle generation.
 
 ### Apollon snapshot indexer

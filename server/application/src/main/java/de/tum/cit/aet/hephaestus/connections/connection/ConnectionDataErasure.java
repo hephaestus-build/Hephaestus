@@ -8,8 +8,8 @@ import java.util.Set;
 import org.springframework.modulith.NamedInterface;
 
 /**
- * Erases one module's rows after a connection ends. Each call joins the transaction that Connections opens for that
- * module. A retry starts with the first owner, so an owner must also succeed when its rows are already gone.
+ * Erases one owner's rows after a connection ends. Each call joins the transaction that Connections opens for that
+ * owner. A retry starts with the first owner, so an owner must also succeed when its rows are already gone.
  *
  * <p>For a workspace purge or a restore, the caller owns the transaction. All owners must then take their source
  * locks before the first context fence (see the lock order in {@code docs/contributor/transactions.mdx}).

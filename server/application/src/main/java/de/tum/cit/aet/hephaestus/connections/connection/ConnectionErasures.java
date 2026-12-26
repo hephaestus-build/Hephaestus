@@ -33,8 +33,8 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Erases the local data of a connection that ended, and records the end and the erasure. Each module erases its own rows
- * ({@link ConnectionDataErasure}); this class owns the order.
+ * Erases the local data of a connection that ended, and records the end and the erasure. Each owner of the data
+ * ({@link ConnectionDataErasure}) erases its rows; this class owns the order.
  */
 @Component
 @RequiredArgsConstructor
