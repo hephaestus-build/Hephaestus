@@ -1718,6 +1718,40 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                         new ListedCopy(workspace.getId(), now, CopyHandler.DELETE_FAILED));
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepTheConfirmedDeleteAcrossPassesInEitherOrder(boolean deleteFirst) {
+        Asked plain = answered(main, null);
+        UUID request = previewId();
+        personData.requestErasure(request, administrator, false, false);
+        if (!deleteFirst) slack.add(new SlackReplyDeletion.Outcome.NotDeletable("message_not_found"));
+        personData.run(request);
+        answerDeletes(request);
+        replyDeletions.remove(request);
+        assertThat(jdbc.queryForList(
+                        "SELECT outcome FROM person_data_reply_deletion WHERE request_id=?", String.class, request))
+                .containsExactly(deleteFirst ? "DELETED" : "NOT_CONFIRMED_GONE");
+
+        // Only the request keeps the earlier outcome after retention removes the ended action.
+        jdbc.update("DELETE FROM agent_action WHERE idempotency_key=? AND ended_at IS NOT NULL", postKey(plain));
+        String now = postedReply("D0RELINKED", plain) + SlackReplyDeletion.DM_UNRECORDED;
+        jdbc.update("""
+                INSERT INTO person_data_reply_deletion(id, request_id, workspace_id, locator, created_at)
+                VALUES (?, ?, ?, ?, now())
+                """, UUID.randomUUID(), request, workspace.getId(), now);
+        if (deleteFirst) slack.add(new SlackReplyDeletion.Outcome.NotDeletable("message_not_found"));
+        replyDeletions.remove(request);
+        answerDeletes(request);
+        replyDeletions.remove(request);
+
+        assertThat(deleted).containsExactly(postedReply(CHANNEL, plain) + SlackReplyDeletion.DM_UNRECORDED, now);
+        assertThat(jdbc.queryForList(
+                        "SELECT outcome FROM person_data_reply_deletion WHERE request_id=?", String.class, request))
+                .containsExactly("DELETED", "DELETED");
+        personData.run(request);
+        assertComplete(request);
+    }
+
     /** The request names one reply in two DMs. Slack deleted it by the first locator, so the second one needs no delete. */
     @Test
     void shouldAnswerBothLocatorsOfAReplyWithOneConfirmedDelete() {

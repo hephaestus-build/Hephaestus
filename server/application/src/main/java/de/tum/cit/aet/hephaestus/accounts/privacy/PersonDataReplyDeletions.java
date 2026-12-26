@@ -130,23 +130,19 @@ class PersonDataReplyDeletions implements ErasureReplyRecord {
                                     rs.getTimestamp(4).toInstant()));
                 },
                 request);
-        var deleted = new LinkedHashSet<ExternalDelivery>();
-        open.forEach((workspace, replies) -> {
-            var outcomes = slack.remove(workspace, replies, LIMIT);
-            for (var reply : replies) {
-                var outcome = outcomes.get(reply.id());
-                if (outcome == null) continue;
-                if (outcome == ErasureReplyOutcome.DELETED)
-                    deleted.add(message(new ExternalDelivery(workspace, reply.locator())));
-                jdbc.update(
+        open.forEach((workspace, replies) -> slack.remove(workspace, replies, LIMIT)
+                .forEach((reply, outcome) -> jdbc.update(
                         "UPDATE person_data_reply_deletion SET outcome=? WHERE id=? AND outcome IS NULL",
                         outcome.name(),
-                        reply.id());
-            }
-        });
-        // A reply with no recorded DM can have two locators. Only a confirmed delete answers an earlier miss.
+                        reply)));
+        // A reply with no recorded DM can have two locators. Either pass can supply the confirmed delete.
+        var results = recorded(request).values();
+        var deleted = new LinkedHashSet<ExternalDelivery>();
+        for (var reply : results)
+            if (reply.outcome() == ErasureReplyOutcome.DELETED)
+                deleted.add(message(new ExternalDelivery(reply.workspaceId(), reply.locator())));
         if (deleted.isEmpty()) return;
-        for (var earlier : recorded(request).values()) {
+        for (var earlier : results) {
             if (earlier.outcome() != ErasureReplyOutcome.NOT_CONFIRMED_GONE
                     || !earlier.locator().endsWith(SlackReplyDeletion.DM_UNRECORDED)
                     || !deleted.contains(message(new ExternalDelivery(earlier.workspaceId(), earlier.locator()))))
