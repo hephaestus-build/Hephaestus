@@ -92,6 +92,9 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
             }
 
             @Override
+            public void holdOwner(ActionRef action) {}
+
+            @Override
             public ActionVariants variants() {
                 return ActionVariants.one(ActionTestSupport.Untyped.class);
             }

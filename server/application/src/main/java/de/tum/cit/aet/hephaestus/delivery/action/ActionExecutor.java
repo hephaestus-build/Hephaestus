@@ -97,6 +97,7 @@ public class ActionExecutor implements SmartLifecycle {
     private final Map<ActionKind, ActionAdapter> adapters = new EnumMap<>(ActionKind.class);
     private final MeterRegistry meters;
     private final ActionAdmission admission;
+    private final ActionOwners owners;
     private final Duration lease;
 
     /** One permit per attempt in flight; an attempt returns it when it ends or its lease runs out. */
@@ -137,6 +138,7 @@ public class ActionExecutor implements SmartLifecycle {
         for (ActionKind kind : ActionKind.values())
             if (!this.adapters.containsKey(kind)) throw new IllegalStateException("No adapter carries out " + kind);
         admission = ActionAdmission.of(adapters);
+        owners = new AdapterOwners(this.adapters);
         // Alerts read a failed end, an uncertain end and a failed record. A counter that first appears at 1 shows no
         // increase to Prometheus, so each of these series exists at 0 from the start.
         for (ActionKind kind : ActionKind.values()) {
@@ -160,7 +162,7 @@ public class ActionExecutor implements SmartLifecycle {
         if (!running) return List.of();
         for (UUID id : store.findStale(SLOTS * 4, admission)) {
             try {
-                store.endStale(id, admission, this::ended).ifPresent(this::recordEnd);
+                store.endStale(id, admission, owners).ifPresent(this::recordEnd);
             } catch (RuntimeException failed) {
                 // The action stays stale and is ended again on the next run; the others go on.
                 log.atWarn()
@@ -407,7 +409,7 @@ public class ActionExecutor implements SmartLifecycle {
         }
         Optional<ActionStore.Settled> settled;
         try {
-            settled = store.settle(claim, result, this::ended);
+            settled = store.settle(claim, result, owners);
         } catch (RuntimeException failed) {
             // Nothing recorded: the lease runs out, and the next attempt reads back or ends the action.
             event(log.atWarn(), "action.record.failed", claim.id(), claim.workspaceId(), claim.kind())
@@ -466,11 +468,6 @@ public class ActionExecutor implements SmartLifecycle {
             case ActionResult.Uncertain uncertain -> false;
             case ActionResult.Abandoned abandoned -> false;
         };
-    }
-
-    /** Hands an action that ended to its adapter, in the transaction that ended it. */
-    private void ended(ActionEnded ended) {
-        Objects.requireNonNull(adapters.get(ended.kind())).ended(ended);
     }
 
     /** A result or an end that the database refused, such as a domain row whose end failed. */

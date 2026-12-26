@@ -2794,7 +2794,8 @@ Before the first send, the copy goes out in that send, with the same deadline.
 A send that already ended leaves no deadline, so the removal of the mark posts the copy after the same checks.
 While a send runs, the end of that send restores the copy, and a new send posts only the missing copy.
 When the other copies missed their deadline or failed, the copy joins them, so the next retry posts them together.
-A retry is refused while a read did not find one of the copies.
+A retry is refused when a read did not find a new comment of the feedback.
+An edit that a read did not find does not refuse the retry of the other copies.
 
 When newer feedback for the same person and work was queued, the removal posts nothing.
 Feedback that has no post yet then ends as replaced, also when a withdrawal ends.

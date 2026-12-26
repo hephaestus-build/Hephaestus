@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
@@ -106,6 +107,10 @@ class SlackJoinAdapter implements ActionAdapter {
         // The channel stays locked until the join's start commits, so its setup cannot change in between.
         return channels.findForUpdate(workspace, join.channelId()).isPresent() && wanted(workspace, join);
     }
+
+    /** The end of a join changes no channel. The next sync reads the membership. */
+    @Override
+    public void holdOwner(ActionRef action) {}
 
     @Override
     public ActionResult execute(ActionAttempt attempt) {
