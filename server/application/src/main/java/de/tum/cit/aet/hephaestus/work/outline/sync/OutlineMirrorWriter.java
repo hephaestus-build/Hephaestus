@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
@@ -59,7 +59,7 @@ public class OutlineMirrorWriter {
      * @throws ObjectOptimisticLockingFailureException if the write lost the race twice, or could not take the lock twice
      */
     public @Nullable OutlineDocumentSnapshot upsertDocument(
-            Grant grant,
+            DocumentGrant grant,
             String documentId,
             @Nullable Instant sourceUpdatedAt,
             Consumer<OutlineDocument> mutator,
@@ -76,7 +76,7 @@ public class OutlineMirrorWriter {
      * @throws ObjectOptimisticLockingFailureException if the write lost the race twice
      */
     public @Nullable OutlineDocumentSnapshot updateDocument(
-            Grant grant,
+            DocumentGrant grant,
             String documentId,
             @Nullable Instant sourceUpdatedAt,
             Consumer<OutlineDocument> mutator,
@@ -87,7 +87,7 @@ public class OutlineMirrorWriter {
 
     /** Update a registered collection's bookkeeping. See {@link OutlineMirrorTransactions#updateCollection}. */
     public void updateCollection(
-            Grant grant,
+            DocumentGrant grant,
             String collectionId,
             String purpose,
             Consumer<OutlineCollection> mutator,
@@ -143,12 +143,12 @@ public class OutlineMirrorWriter {
                 collectionId);
     }
 
-    public boolean evictBodies(Grant grant, List<Long> ids) {
+    public boolean evictBodies(DocumentGrant grant, List<Long> ids) {
         return transactions.evictBodies(grant, ids);
     }
 
     /** The staleness drop. See {@link OutlineMirrorTransactions#dropStaleTombstones}. */
-    public long dropStaleTombstones(Grant grant, Instant cutoff, EventAttempt attempt) {
+    public long dropStaleTombstones(DocumentGrant grant, Instant cutoff, EventAttempt attempt) {
         return transactions.dropStaleTombstones(grant, cutoff, attempt);
     }
 

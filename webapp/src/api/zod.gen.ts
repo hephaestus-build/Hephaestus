@@ -1493,6 +1493,10 @@ export const zFileNote = z.object({
 	path: z.string(),
 });
 
+export const zFileSavedProductFeedback = z.object({
+	reportIds: z.array(z.uuid()).min(1).max(500),
+});
+
 export const zFilingReportRoute = z.enum(["PUBLIC", "PRIVATE", "ADMINS"]);
 
 export const zFilingReportState = z.enum([
@@ -3608,6 +3612,7 @@ export const zPracticeGroup = z.object({
 	color: z.string().nullable(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	description: z.string().nullable(),
+	etag: z.string(),
 	feedbackMode: zFeedbackModeAssignment,
 	icon: z.string().nullable(),
 	id: z.string().regex(/^[1-9][0-9]*$/),
@@ -3801,6 +3806,7 @@ export const zChangePracticeStateRequest = z.object({
  */
 export const zPracticeDraft = z.object({
 	current: z.boolean(),
+	etag: z.string(),
 	groupSlug: z.string().optional(),
 	kind: z.string(),
 	name: z.string(),
@@ -4001,6 +4007,7 @@ export const zProductFeedbackDestinations = z.object({
 	privateRepository: z.string().optional(),
 	publicCheck: zFilingRepositoryCheck,
 	publicRepository: z.string().optional(),
+	reportIdsToMove: z.array(z.uuid()),
 	reportsToMove: z.int(),
 	snapshotAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 });
@@ -6304,6 +6311,7 @@ export const zCreatePracticeRequest = z.object({
  */
 export const zPracticeProposal = z.object({
 	definition: zPracticeDefinition,
+	etag: z.string(),
 	expectedVersionId: z.string(),
 	groupSlug: z.string().optional(),
 	kind: z.string(),
@@ -6352,6 +6360,7 @@ export const zPractice = z.object({
 	catalogOrigin: zCatalogOrigin,
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	currentVersion: zPracticeVersion,
+	etag: z.string(),
 	feedbackMode: zFeedbackModeAssignment,
 	groupSlug: z.string().nullable(),
 	id: z.string().regex(/^[1-9][0-9]*$/),
@@ -6615,16 +6624,6 @@ export const zSetPracticeStateRequest = z.object({
 
 export const zSetReviewScheduleEnabledRequest = z.object({
 	enabled: z.boolean().optional(),
-});
-
-export const zSetTeamProjectWorkEndRequest = z.object({
-	confirm: z.boolean().optional(),
-	endsOn: z.iso.date().pipe(z.coerce.date()),
-});
-
-export const zSetTeamWorkRetentionRequest = z.object({
-	confirm: z.boolean().optional(),
-	defaultProjectEndsOn: z.iso.date().pipe(z.coerce.date()),
 });
 
 export const zSeverity = z.enum(["CRITICAL", "MAJOR", "MINOR", "TRIVIAL"]);
@@ -7534,6 +7533,25 @@ export const zTeamWorkRetention = z.object({
 	earliestStoredEnd: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	keepAfterProjectEnd: z.string(),
 	keepUntil: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+});
+
+/**
+ * The submitted work that the change ends earlier than planned, with the values from the retention-shortens answer.
+ */
+export const zTeamWorkShortening = z.object({
+	keepUntil: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	versionsEndedNow: z.int(),
+	versionsShortened: z.int(),
+});
+
+export const zSetTeamProjectWorkEndRequest = z.object({
+	confirm: zTeamWorkShortening.optional(),
+	endsOn: z.iso.date().pipe(z.coerce.date()),
+});
+
+export const zSetTeamWorkRetentionRequest = z.object({
+	confirm: zTeamWorkShortening.optional(),
+	defaultProjectEndsOn: z.iso.date().pipe(z.coerce.date()),
 });
 
 export const zTimeBucketSize = z.enum(["DAY", "WEEK", "MONTH"]);
@@ -9261,7 +9279,6 @@ export const zWorkspaceOnboarding = z.object({
 	links: z.array(zWorkspaceOnboardingLink),
 	needsSetup: z.boolean(),
 	workspaceName: z.string(),
-	workspaceSetupOpen: z.boolean().optional(),
 });
 
 export const zWorkspaceOnboardingSettings = z.object({
@@ -9346,6 +9363,10 @@ export const zReviewSettings = z.object({
 export const zUpdateReviewSettingsRequest = z.object({
 	generatedPaths: z.record(z.string(), z.array(z.string())).optional(),
 	reviewScope: zWorkspaceReviewScope.optional(),
+});
+
+export const zWorkspaceSetup = z.object({
+	open: z.boolean().optional(),
 });
 
 /**

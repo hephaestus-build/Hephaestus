@@ -1,9 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.rules;
 
-import static de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.Notice.DATA_WAITS;
-import static de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.Notice.ENDED;
-import static de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.Notice.REMOVAL_AT_PROVIDER_DUE;
-import static de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.Notice.REMOVED_AT_PROVIDER;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -77,21 +73,13 @@ class ConnectionLifeTest {
 
     static Stream<Arguments> endings() {
         return Stream.of(
-                arguments(
-                        new Ending.Disconnected(NOW),
-                        new End.Finish(true, true, NOW, List.of(DATA_WAITS, REMOVAL_AT_PROVIDER_DUE, ENDED))),
-                arguments(
-                        new Ending.DisconnectedBeforeRestore(DATE),
-                        new End.Finish(true, true, DATE, List.of(DATA_WAITS, REMOVAL_AT_PROVIDER_DUE, ENDED))),
-                arguments(
-                        new Ending.CredentialRefused(DATE),
-                        new End.Finish(false, false, DATE, List.of(DATA_WAITS, ENDED))),
-                arguments(
-                        new Ending.RemovedAtProvider(),
-                        new End.Finish(true, false, null, List.of(REMOVED_AT_PROVIDER, ENDED))),
-                arguments(new Ending.Erased(), new End.Finish(true, false, null, List.of(ENDED))),
-                arguments(new Ending.ReaderDisconnected(), new End.Finish(false, false, null, List.of(ENDED))),
-                arguments(new Ending.Replaced(), new End.Finish(false, false, null, List.of(ENDED))));
+                arguments(new Ending.Disconnected(NOW), new End.Finish(true, true, NOW, false)),
+                arguments(new Ending.DisconnectedBeforeRestore(DATE), new End.Finish(true, true, DATE, false)),
+                arguments(new Ending.CredentialRefused(DATE), new End.Finish(false, false, DATE, false)),
+                arguments(new Ending.RemovedAtProvider(), new End.Finish(true, false, null, true)),
+                arguments(new Ending.Erased(), new End.Finish(true, false, null, false)),
+                arguments(new Ending.ReaderDisconnected(), new End.Finish(false, false, null, false)),
+                arguments(new Ending.Replaced(), new End.Finish(false, false, null, false)));
     }
 
     @Test

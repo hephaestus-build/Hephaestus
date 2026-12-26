@@ -136,6 +136,8 @@ tags:
 - description: "Workspace-scoped \"bring your own\" AI provider connections, models\
     \ and settings"
   name: Workspace LLM
+- description: What an admin still has to set up in a workspace
+  name: Workspace Setup
 - name: account-public-activity
 - name: catalog-admin
 - name: failed-event
@@ -3182,6 +3184,12 @@ paths:
   /admin/product-feedback/file-saved:
     post:
       operationId: fileAllSavedProductFeedback
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FileSavedProductFeedback"
+        required: true
       responses:
         "200":
           content:
@@ -3201,7 +3209,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: Send every report that is saved for admins to GitHub as private issues
+      summary: Send the listed saved reports to GitHub as private issues
       tags:
       - product-feedback-destinations
   /admin/product-feedback/needs-action:
@@ -11323,9 +11331,10 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "The change would end submitted work earlier than planned and\
-            \ was sent without confirm (problem type retention-shortens), or another\
-            \ change got in the way (concurrent-modification)"
+          description: "The change would end submitted work earlier than planned,\
+            \ and confirm is absent or differs from the current values, which the\
+            \ answer carries (problem type retention-shortens), or another change\
+            \ got in the way (concurrent-modification)"
         "4XX":
           content:
             application/problem+json:
@@ -11480,9 +11489,10 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "The change would end submitted work earlier than planned and\
-            \ was sent without confirm (problem type retention-shortens), or another\
-            \ change got in the way (concurrent-modification)"
+          description: "The change would end submitted work earlier than planned,\
+            \ and confirm is absent or differs from the current values, which the\
+            \ answer carries (problem type retention-shortens), or another change\
+            \ got in the way (concurrent-modification)"
         "4XX":
           content:
             application/problem+json:
@@ -16824,6 +16834,11 @@ paths:
         required: true
         schema:
           type: string
+      - in: header
+        name: If-Match
+        required: false
+        schema:
+          type: string
       responses:
         "204":
           description: The draft practice is deleted
@@ -17111,6 +17126,11 @@ paths:
       - in: path
         name: groupSlug
         required: true
+        schema:
+          type: string
+      - in: header
+        name: If-Match
+        required: false
         schema:
           type: string
       responses:
@@ -21556,6 +21576,11 @@ paths:
         required: true
         schema:
           type: string
+      - in: header
+        name: If-Match
+        required: false
+        schema:
+          type: string
       responses:
         "204":
           description: Practice deleted
@@ -22815,6 +22840,48 @@ paths:
       summary: List the observations of a review of your team project
       tags:
       - Team reviews
+  /workspaces/{workspaceSlug}/setup:
+    get:
+      operationId: getWorkspaceSetup
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceSetup"
+          description: "Whether the setup is open, for an admin or owner"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace does not exist, or the account is not a member\
+            \ of it"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Whether the workspace's own setup is still open
+      tags:
+      - Workspace Setup
   /workspaces/{workspaceSlug}/slack/channels:
     get:
       operationId: listSlackChannels
@@ -29690,6 +29757,19 @@ components:
       - body
       - kind
       - path
+    FileSavedProductFeedback:
+      type: object
+      properties:
+        reportIds:
+          type: array
+          description: saved reports to file on GitHub
+          items:
+            type: string
+            format: uuid
+          maxItems: 500
+          minItems: 1
+      required:
+      - reportIds
     FilingReportRoute:
       type: string
       enum:
@@ -34427,6 +34507,9 @@ components:
           format: date-time
         currentVersion:
           $ref: "#/components/schemas/PracticeVersion"
+        etag:
+          type: string
+          description: Strong entity tag to send in If-Match for deletion
         feedbackMode:
           $ref: "#/components/schemas/FeedbackModeAssignment"
         groupSlug:
@@ -34470,6 +34553,7 @@ components:
       - catalogOrigin
       - createdAt
       - currentVersion
+      - etag
       - feedbackMode
       - groupSlug
       - id
@@ -34628,6 +34712,9 @@ components:
           type: boolean
           description: whether the version is the practice's current one. A version
             proposed for a practice in use is not
+        etag:
+          type: string
+          description: Strong entity tag to send in If-Match for deletion
         groupSlug:
           type: string
         kind:
@@ -34651,6 +34738,7 @@ components:
             $ref: "#/components/schemas/PracticeFileProblem"
       required:
       - current
+      - etag
       - kind
       - name
       - slug
@@ -34752,6 +34840,9 @@ components:
           type:
           - string
           - "null"
+        etag:
+          type: string
+          description: Strong entity tag to send in If-Match for deletion
         feedbackMode:
           $ref: "#/components/schemas/FeedbackModeAssignment"
         icon:
@@ -34780,6 +34871,7 @@ components:
       - color
       - createdAt
       - description
+      - etag
       - feedbackMode
       - icon
       - id
@@ -35271,6 +35363,9 @@ components:
       properties:
         definition:
           $ref: "#/components/schemas/PracticeDefinition"
+        etag:
+          type: string
+          description: Strong entity tag to send in If-Match for deletion
         expectedVersionId:
           type: string
         groupSlug:
@@ -35298,6 +35393,7 @@ components:
           format: int32
       required:
       - definition
+      - etag
       - expectedVersionId
       - kind
       - slug
@@ -36283,6 +36379,13 @@ components:
           $ref: "#/components/schemas/FilingRepositoryCheck"
         publicRepository:
           type: string
+        reportIdsToMove:
+          type: array
+          description: "the next batch of saved reports to file on GitHub, oldest\
+            \ first"
+          items:
+            type: string
+            format: uuid
         reportsToMove:
           type: integer
           format: int64
@@ -36299,6 +36402,7 @@ components:
       - paused
       - privateCheck
       - publicCheck
+      - reportIdsToMove
       - reportsToMove
     ProductFeedbackKind:
       type: string
@@ -42338,10 +42442,13 @@ components:
       type: object
       properties:
         confirm:
-          type: boolean
-          description: Set to true to apply a change that ends the project's submitted
-            work earlier than planned. Such a change cannot be undone; without it
-            the request answers 409 retention-shortens.
+          $ref: "#/components/schemas/TeamWorkShortening"
+          description: "Confirms a change that ends the project's submitted work earlier\
+            \ than planned, which cannot be undone. Omit it from the first request.\
+            \ To accept the change, send the three values from the 409 retention-shortens\
+            \ answer. If the change still ends work earlier and they differ from the\
+            \ current values, the request answers 409 again with the current ones.\
+            \ If the change ends no work earlier, a complete confirm is ignored."
         endsOn:
           type: string
           format: date
@@ -42352,10 +42459,13 @@ components:
       type: object
       properties:
         confirm:
-          type: boolean
-          description: Set to true to apply a change that ends submitted work earlier
-            than planned. Such a change cannot be undone; without it the request answers
-            409 retention-shortens.
+          $ref: "#/components/schemas/TeamWorkShortening"
+          description: "Confirms a change that ends submitted work earlier than planned,\
+            \ which cannot be undone. Omit it from the first request. To accept the\
+            \ change, send the three values from the 409 retention-shortens answer.\
+            \ If the change still ends work earlier and they differ from the current\
+            \ values, the request answers 409 again with the current ones. If the\
+            \ change ends no work earlier, a complete confirm is ignored."
         defaultProjectEndsOn:
           type: string
           format: date
@@ -43766,6 +43876,27 @@ components:
             \ end is set. A version never ends later than 365 days after it was submitted."
       required:
       - keepAfterProjectEnd
+    TeamWorkShortening:
+      type: object
+      description: "The submitted work that the change ends earlier than planned,\
+        \ with the values from the retention-shortens answer."
+      properties:
+        keepUntil:
+          type: string
+          format: date-time
+          description: The new end of these versions.
+        versionsEndedNow:
+          type: integer
+          format: int64
+          description: How many of them end at once.
+        versionsShortened:
+          type: integer
+          format: int64
+          description: How many submitted versions end earlier than planned.
+      required:
+      - keepUntil
+      - versionsEndedNow
+      - versionsShortened
     TimeBucketSize:
       type: string
       enum:
@@ -46050,11 +46181,6 @@ components:
           type: boolean
         workspaceName:
           type: string
-        workspaceSetupOpen:
-          type: boolean
-          description: Whether the workspace lacks an active GitHub or GitLab connection
-            or a repository in review scope. Present only for workspace admins and
-            owners.
       required:
       - aiOptions
       - enabled
@@ -46229,6 +46355,14 @@ components:
       - people
       - repositories
       - selectedRepositories
+    WorkspaceSetup:
+      type: object
+      properties:
+        open:
+          type: boolean
+          description: Whether the workspace lacks an active GitHub or GitLab connection
+            or a repository in review scope. Present only for workspace admins and
+            owners.
     WorkspaceSlackPreferences:
       type: object
       description: One workspace's Slack preferences of the signed-in person.

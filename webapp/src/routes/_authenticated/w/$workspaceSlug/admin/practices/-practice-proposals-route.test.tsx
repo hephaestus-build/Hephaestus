@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import { beforeAll, expect, it } from "vitest";
+import { beforeAll, expect, it, vi } from "vitest";
 
 import type { PracticeProposal } from "@/api/types.gen";
 import { definitionOf } from "@/areas/practices/admin/practice-editor/fixtures";
@@ -13,6 +13,7 @@ const path = "/w/acme/admin/practices";
 beforeAll(async () => loadRouteCode(path), ROUTE_RENDER_WAIT.timeout);
 
 const proposal: PracticeProposal = {
+	etag: '"first"',
 	slug: "explain-the-change",
 	kind: "scm.pull_request",
 	state: "ACTIVE",
@@ -186,6 +187,67 @@ it("deletes a draft only after the admin confirms", async () => {
 	await screen.findByText("No drafts to review.", {}, ROUTE_RENDER_WAIT);
 	expect(writes).toStrictEqual([{ deleted: "explain-the-change" }]);
 	expect(document.activeElement).toBe(screen.getByRole("button", { name: "Review drafts" }));
+});
+
+it("reads the groups again after deleting a draft", async () => {
+	const writes = await review(savedDraft);
+	const readGroups = vi.fn<(after: unknown[]) => void>();
+	server.use(
+		http.get("*/workspaces/acme/practice-groups", () => {
+			readGroups([...writes]);
+			return HttpResponse.json([]);
+		}),
+	);
+	await answerDelete("Delete draft");
+	await waitFor(() => expect(readGroups).toHaveBeenCalledWith([{ deleted: savedDraft.slug }]));
+});
+
+function changeDraftBeforeDelete() {
+	const tags: (string | null)[] = [];
+	const updated = {
+		...savedDraft,
+		etag: '"second"',
+		versionNumber: 6,
+		versionId: "506",
+		expectedVersionId: "506",
+	};
+	server.use(
+		http.get("*/workspaces/acme/practice-drafts/proposals", () =>
+			HttpResponse.json(tags.length === 1 ? [updated] : []),
+		),
+		http.delete("*/workspaces/acme/practice-drafts/explain-the-change", ({ request }) => {
+			tags.push(request.headers.get("If-Match"));
+			return tags.length === 1
+				? HttpResponse.json(
+						{ status: 412 },
+						{ status: 412, headers: { "Content-Type": "application/problem+json" } },
+					)
+				: new HttpResponse(null, { status: 204 });
+		}),
+	);
+	return { tags, updated };
+}
+
+it("reads a changed draft again and waits for a new confirmation", async () => {
+	await review(savedDraft);
+	const { tags, updated } = changeDraftBeforeDelete();
+	fireEvent.click(screen.getByRole("button", { name: "Delete draft" }));
+	fireEvent.click(
+		within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete draft" }),
+	);
+	const changed = await screen.findByRole(
+		"alertdialog",
+		{ name: "This draft changed" },
+		ROUTE_RENDER_WAIT,
+	);
+	fireEvent.click(within(changed).getByRole("button", { name: "Close" }));
+	fireEvent.click(
+		await screen.findByRole("button", { name: /Review version 6/u }, ROUTE_RENDER_WAIT),
+	);
+	expect(tags).toStrictEqual([savedDraft.etag]);
+	await answerDelete("Delete draft");
+	await screen.findByText("No drafts to review.", {}, ROUTE_RENDER_WAIT);
+	expect(tags).toStrictEqual([savedDraft.etag, updated.etag]);
 });
 
 it("says why a draft was not deleted and keeps it in the list", async () => {

@@ -24,7 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubWebhookProperties;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSecretToken;
@@ -57,7 +57,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLin
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -92,7 +92,7 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
     private static final String PROJECT = OWNER + "/sample";
 
     @Autowired
-    private GitLabInstance gitLabInstance;
+    private GitLabCalls gitLabInstance;
 
     @Autowired
     private GitLabSyncProperties gitLabProperties;

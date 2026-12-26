@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import {
 	getMemberOnboardingOptions,
 	getOwnPracticeProfileOverviewOptions,
+	getWorkspaceSetupOptions,
 } from "@/api/@tanstack/react-query.gen";
 import { firstRunLinks } from "@/areas/reviews/practice-profile/first-run-links";
 import { firstRunContent } from "@/areas/reviews/practice-profile/ProfileFirstRun";
@@ -16,10 +17,11 @@ import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { useWorkProvider } from "@/lib/work-provider-context";
 
 /**
- * Get started for the reader in one workspace, from the member onboarding read and, where practices
- * are on, the Practice profile's overview: the one model that the sidebar button, the narrow entry and the
- * Get started page show. `here` is the address the reader is on, which the AI choice page and the
- * example lead back to. It never reads the feedback cards, because reading them delivers them.
+ * Get started for the reader in one workspace, from the member onboarding read, where practices are
+ * on the Practice profile's overview, and for an admin the workspace's setup: the one model that the
+ * sidebar button, the narrow entry and the Get started page show. `here` is the address the reader is
+ * on, which the AI choice page and the example lead back to. It never reads the feedback cards,
+ * because reading them delivers them.
  */
 export function useGetStartedState(workspaceSlug: string, here: string): GetStartedState {
 	const workspace = useActiveWorkspaceSlug().workspaces.find(
@@ -27,7 +29,7 @@ export function useGetStartedState(workspaceSlug: string, here: string): GetStar
 	);
 	const practicesEnabled = workspace?.practicesEnabled === true;
 	const workspaceName = workspace?.displayName ?? workspaceSlug;
-	// From the reader's own membership: an admin read here would ask an admin for a passkey step-up.
+	// From the reader's own membership: a read of an admin page would ask an admin for a passkey step-up.
 	const { isAdmin } = useWorkspaceAccess();
 	const provider = useWorkProvider();
 	// The workspace layout holds this read already.
@@ -36,6 +38,10 @@ export function useGetStartedState(workspaceSlug: string, here: string): GetStar
 	const overview = useQuery({
 		...getOwnPracticeProfileOverviewOptions({ path: { workspaceSlug } }),
 		enabled: practicesEnabled,
+	});
+	const setup = useQuery({
+		...getWorkspaceSetupOptions({ path: { workspaceSlug } }),
+		enabled: isAdmin,
 	});
 	const readiness = overview.data?.reviewReadiness ?? null;
 	const facts = overview.data === undefined ? undefined : reviewFromOverview(overview.data);
@@ -49,6 +55,7 @@ export function useGetStartedState(workspaceSlug: string, here: string): GetStar
 		isAdmin,
 		workspaceProvider: workspace?.providerType,
 		onboarding: { state: queryLoadState(onboarding), data: onboarding.data },
+		workspaceSetup: isAdmin ? { state: queryLoadState(setup), open: setup.data?.open } : undefined,
 		review: practicesEnabled
 			? {
 					state: queryLoadState(overview),

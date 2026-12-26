@@ -92,7 +92,8 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
                 former.getId(),
                 IntegrationKind.OUTLINE,
                 ConnectionState.DISCONNECTED,
-                former.getProviderAccountId());
+                former.getProviderAccountId(),
+                former.getLifecycleGeneration());
         assertThat(syncConnections.findForSync(mine.getId(), former.getId())).contains(source);
         assertThat(source.toRef())
                 .isEqualTo(new WorkspaceConnectionRef(

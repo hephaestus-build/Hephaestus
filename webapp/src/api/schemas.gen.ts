@@ -6080,6 +6080,23 @@ export const FileNoteSchema = {
 	required: ["body", "kind", "path"],
 } as const;
 
+export const FileSavedProductFeedbackSchema = {
+	type: "object",
+	properties: {
+		reportIds: {
+			type: "array",
+			description: "saved reports to file on GitHub",
+			items: {
+				type: "string",
+				format: "uuid",
+			},
+			maxItems: 500,
+			minItems: 1,
+		},
+	},
+	required: ["reportIds"],
+} as const;
+
 export const FilingReportRouteSchema = {
 	type: "string",
 	enum: ["PUBLIC", "PRIVATE", "ADMINS"],
@@ -11610,6 +11627,10 @@ export const PracticeSchema = {
 		currentVersion: {
 			$ref: "#/components/schemas/PracticeVersion",
 		},
+		etag: {
+			type: "string",
+			description: "Strong entity tag to send in If-Match for deletion",
+		},
 		feedbackMode: {
 			$ref: "#/components/schemas/FeedbackModeAssignment",
 		},
@@ -11663,6 +11684,7 @@ export const PracticeSchema = {
 		"catalogOrigin",
 		"createdAt",
 		"currentVersion",
+		"etag",
 		"feedbackMode",
 		"groupSlug",
 		"id",
@@ -11887,6 +11909,10 @@ export const PracticeDraftSchema = {
 			description:
 				"whether the version is the practice's current one. A version proposed for a practice in use is not",
 		},
+		etag: {
+			type: "string",
+			description: "Strong entity tag to send in If-Match for deletion",
+		},
 		groupSlug: {
 			type: "string",
 		},
@@ -11917,7 +11943,17 @@ export const PracticeDraftSchema = {
 			},
 		},
 	},
-	required: ["current", "kind", "name", "slug", "state", "versionId", "versionNumber", "warnings"],
+	required: [
+		"current",
+		"etag",
+		"kind",
+		"name",
+		"slug",
+		"state",
+		"versionId",
+		"versionNumber",
+		"warnings",
+	],
 } as const;
 
 export const PracticeFileCheckSchema = {
@@ -12033,6 +12069,10 @@ export const PracticeGroupSchema = {
 		description: {
 			type: ["string", "null"],
 		},
+		etag: {
+			type: "string",
+			description: "Strong entity tag to send in If-Match for deletion",
+		},
 		feedbackMode: {
 			$ref: "#/components/schemas/FeedbackModeAssignment",
 		},
@@ -12066,6 +12106,7 @@ export const PracticeGroupSchema = {
 		"color",
 		"createdAt",
 		"description",
+		"etag",
 		"feedbackMode",
 		"icon",
 		"id",
@@ -12692,6 +12733,10 @@ export const PracticeProposalSchema = {
 		definition: {
 			$ref: "#/components/schemas/PracticeDefinition",
 		},
+		etag: {
+			type: "string",
+			description: "Strong entity tag to send in If-Match for deletion",
+		},
 		expectedVersionId: {
 			type: "string",
 		},
@@ -12728,6 +12773,7 @@ export const PracticeProposalSchema = {
 	},
 	required: [
 		"definition",
+		"etag",
 		"expectedVersionId",
 		"kind",
 		"slug",
@@ -13943,6 +13989,14 @@ export const ProductFeedbackDestinationsSchema = {
 		publicRepository: {
 			type: "string",
 		},
+		reportIdsToMove: {
+			type: "array",
+			description: "the next batch of saved reports to file on GitHub, oldest first",
+			items: {
+				type: "string",
+				format: "uuid",
+			},
+		},
 		reportsToMove: {
 			type: "integer",
 			format: "int64",
@@ -13962,6 +14016,7 @@ export const ProductFeedbackDestinationsSchema = {
 		"paused",
 		"privateCheck",
 		"publicCheck",
+		"reportIdsToMove",
 		"reportsToMove",
 	],
 } as const;
@@ -21376,9 +21431,9 @@ export const SetTeamProjectWorkEndRequestSchema = {
 	type: "object",
 	properties: {
 		confirm: {
-			type: "boolean",
+			$ref: "#/components/schemas/TeamWorkShortening",
 			description:
-				"Set to true to apply a change that ends the project's submitted work earlier than planned. Such a change cannot be undone; without it the request answers 409 retention-shortens.",
+				"Confirms a change that ends the project's submitted work earlier than planned, which cannot be undone. Omit it from the first request. To accept the change, send the three values from the 409 retention-shortens answer. If the change still ends work earlier and they differ from the current values, the request answers 409 again with the current ones. If the change ends no work earlier, a complete confirm is ignored.",
 		},
 		endsOn: {
 			type: "string",
@@ -21393,9 +21448,9 @@ export const SetTeamWorkRetentionRequestSchema = {
 	type: "object",
 	properties: {
 		confirm: {
-			type: "boolean",
+			$ref: "#/components/schemas/TeamWorkShortening",
 			description:
-				"Set to true to apply a change that ends submitted work earlier than planned. Such a change cannot be undone; without it the request answers 409 retention-shortens.",
+				"Confirms a change that ends submitted work earlier than planned, which cannot be undone. Omit it from the first request. To accept the change, send the three values from the 409 retention-shortens answer. If the change still ends work earlier and they differ from the current values, the request answers 409 again with the current ones. If the change ends no work earlier, a complete confirm is ignored.",
 		},
 		defaultProjectEndsOn: {
 			type: "string",
@@ -23011,6 +23066,30 @@ export const TeamWorkRetentionSchema = {
 		},
 	},
 	required: ["keepAfterProjectEnd"],
+} as const;
+
+export const TeamWorkShorteningSchema = {
+	type: "object",
+	description:
+		"The submitted work that the change ends earlier than planned, with the values from the retention-shortens answer.",
+	properties: {
+		keepUntil: {
+			type: "string",
+			format: "date-time",
+			description: "The new end of these versions.",
+		},
+		versionsEndedNow: {
+			type: "integer",
+			format: "int64",
+			description: "How many of them end at once.",
+		},
+		versionsShortened: {
+			type: "integer",
+			format: "int64",
+			description: "How many submitted versions end earlier than planned.",
+		},
+	},
+	required: ["keepUntil", "versionsEndedNow", "versionsShortened"],
 } as const;
 
 export const TimeBucketSizeSchema = {
@@ -25676,11 +25755,6 @@ export const WorkspaceOnboardingSchema = {
 		workspaceName: {
 			type: "string",
 		},
-		workspaceSetupOpen: {
-			type: "boolean",
-			description:
-				"Whether the workspace lacks an active GitHub or GitLab connection or a repository in review scope. Present only for workspace admins and owners.",
-		},
 	},
 	required: ["aiOptions", "enabled", "getStartedHidden", "links", "needsSetup", "workspaceName"],
 } as const;
@@ -25886,6 +25960,17 @@ export const WorkspaceReviewScopeSchema = {
 		},
 	},
 	required: ["accountIds", "people", "repositories", "selectedRepositories"],
+} as const;
+
+export const WorkspaceSetupSchema = {
+	type: "object",
+	properties: {
+		open: {
+			type: "boolean",
+			description:
+				"Whether the workspace lacks an active GitHub or GitLab connection or a repository in review scope. Present only for workspace admins and owners.",
+		},
+	},
 } as const;
 
 export const WorkspaceSlackPreferencesSchema = {

@@ -12,8 +12,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSource;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentServers;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.DocumentServer;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentContentSource;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
@@ -52,12 +52,12 @@ import tools.jackson.databind.json.JsonMapper;
 class DocumentItemSourceTest extends BaseUnitTest {
     private final OutlineDocumentRepository documents = mock(OutlineDocumentRepository.class);
     private final OutlineDocumentProjector projection = mock(OutlineDocumentProjector.class);
-    private final OutlineSources connections = mock(OutlineSources.class);
+    private final DocumentServers activeServers = mock(DocumentServers.class);
     private final OutlineDocumentPermission permission = mock(OutlineDocumentPermission.class);
     private final ItemRef item = new ItemRef(7L, 41L, DocumentEvents.DOCUMENT, 19L, null, null);
     private final OutlineDocument document = new OutlineDocument();
-    private final OutlineSource connection =
-            new OutlineSource(21L, 7L, true, "https://wiki.example.com", "https://wiki.example.com", "team-a");
+    private final DocumentServer connection =
+            new DocumentServer(21L, 7L, true, "https://wiki.example.com", "https://wiki.example.com", "team-a");
     private DocumentItemSource source;
 
     @BeforeEach
@@ -67,13 +67,13 @@ class DocumentItemSourceTest extends BaseUnitTest {
                 projection,
                 new DocumentContentSource(JsonMapper.builder().build(), Clock.systemUTC()),
                 JsonMapper.builder().build(),
-                connections,
+                activeServers,
                 permission);
     }
 
     private void readyDocument() {
-        when(connections.find(7L, 21L)).thenReturn(Optional.of(connection));
-        when(connections.findActive(7L)).thenReturn(List.of(connection));
+        when(activeServers.findActive(7L, 21L)).thenReturn(Optional.of(connection));
+        when(activeServers.findActive(7L)).thenReturn(List.of(connection));
         document.setId(19L);
         document.setWorkspaceId(7L);
         document.setConnectionId(21L);
@@ -133,7 +133,7 @@ class DocumentItemSourceTest extends BaseUnitTest {
     void shouldReadNoDocumentOfAnOutlineThatIsNoLongerConnected() {
         readyDocument();
         var pinned = source.pin(item, null);
-        when(connections.findActive(7L)).thenReturn(List.of());
+        when(activeServers.findActive(7L)).thenReturn(List.of());
         when(documents.existsByWorkspaceIdAndId(7L, 19L)).thenReturn(true);
         clearInvocations(documents);
         assertThat(source.capture(pinned, request()).files()).isEmpty();
@@ -197,7 +197,7 @@ class DocumentItemSourceTest extends BaseUnitTest {
     @Test
     void shouldSayADocumentOfADisconnectedOutlineIsNotVisible() {
         readyDocument();
-        when(connections.find(7L, 21L)).thenReturn(Optional.empty());
+        when(activeServers.findActive(7L, 21L)).thenReturn(Optional.empty());
         assertCode(item, ItemCaptureCode.ITEM_NOT_VISIBLE);
     }
 
@@ -258,7 +258,7 @@ class DocumentItemSourceTest extends BaseUnitTest {
         var pinned = source.pin(item, null);
         var captured = source.capture(pinned, request());
         document.setTitle("New title after capture");
-        clearInvocations(documents, projection, connections, permission);
+        clearInvocations(documents, projection, activeServers, permission);
         var record = source.record(pinned, captured.files());
         assertThat(record.path("title").asString()).isEqualTo("Document");
         assertThat(record.has("createdAt")).isTrue();
@@ -269,7 +269,7 @@ class DocumentItemSourceTest extends BaseUnitTest {
                 .isEqualTo(JsonMapper.builder()
                         .build()
                         .readTree(Objects.requireNonNull(captured.files().get(DocumentContentSource.METADATA_KEY))));
-        verifyNoInteractions(documents, projection, connections, permission);
+        verifyNoInteractions(documents, projection, activeServers, permission);
         assertThatThrownBy(() -> source.record(pinned, Map.of()))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,

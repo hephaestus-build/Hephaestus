@@ -75,8 +75,9 @@ public class TeamProjectWorkEndController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "409",
-            description = "The change would end submitted work earlier than planned and was sent without confirm"
-                    + " (problem type retention-shortens), or another change got in the way (concurrent-modification)",
+            description = "The change would end submitted work earlier than planned, and confirm is absent or differs"
+                    + " from the current values, which the answer carries (problem type retention-shortens), or another"
+                    + " change got in the way (concurrent-modification)",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "503",
@@ -87,7 +88,7 @@ public class TeamProjectWorkEndController {
             WorkspaceContext workspace,
             @PathVariable UUID teamProjectId,
             @Valid @RequestBody SetTeamProjectWorkEndRequestDTO request) {
-        return workEnds.set(workspace.id(), teamProjectId, request.endsOn(), Boolean.TRUE.equals(request.confirm()));
+        return workEnds.set(workspace.id(), teamProjectId, request.endsOn(), request.confirm());
     }
 
     @DeleteMapping

@@ -33,6 +33,7 @@
 			"contract": "PracticeTrials",
 			"kind": "port",
 			"calls": [
+				"trialTags(workspaceId: long, practiceIds: Set<Long>): Map<Long, String>",
 				"tried(workspaceId: long, versionIds: Set<Long>, readerId: long): Map<Long, PracticeTrials.Tried>"
 			]
 		},

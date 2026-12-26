@@ -5,6 +5,7 @@
 
 This release moves almost every server class to a new package.
 The migration Job changes the class names in the saved deliveries of the `event_publication` table by itself. You run no SQL.
+It also converts each unfinished request to read what the server missed during a connection problem.
 
 The server is down from phase 1 until phase 3 is ready. Plan the window from these parts:
 

@@ -12,6 +12,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
@@ -19,7 +20,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorde
 import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
@@ -70,7 +70,7 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
     private static final long WORKSPACE = 42L;
     private static final long CONNECTION = 7L;
     private static final String SERVER_URL = "https://outline.example.test";
-    private static final Grant REF = new Grant(
+    private static final DocumentGrant REF = new DocumentGrant(
             WORKSPACE, "team-1", SERVER_URL, new ConnectionFencingToken(CONNECTION, IntegrationKind.OUTLINE, 3L, 7L));
 
     /** Real ids captured live — the "Engineering Docs" collection and the two fixture-capture documents. */

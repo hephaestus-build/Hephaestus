@@ -11,7 +11,7 @@ import type {
 } from "../../types.gen.js";
 
 /**
- * Send every report that is saved for admins to GitHub as private issues
+ * Send the listed saved reports to GitHub as private issues
  */
 export const fileAllSavedProductFeedbackMutation = (
 	options?: Partial<Options<FileAllSavedProductFeedbackData>>,

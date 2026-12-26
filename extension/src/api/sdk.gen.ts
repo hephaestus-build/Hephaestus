@@ -815,6 +815,9 @@ import type {
 	GetWorkspacePublicActivitySettingsErrors,
 	GetWorkspacePublicActivitySettingsResponses,
 	GetWorkspaceResponses,
+	GetWorkspaceSetupData,
+	GetWorkspaceSetupErrors,
+	GetWorkspaceSetupResponses,
 	GetWorkspaceSupportResourcesData,
 	GetWorkspaceSupportResourcesErrors,
 	GetWorkspaceSupportResourcesResponses,
@@ -3361,16 +3364,16 @@ export const updateProductFeedbackDestinations = <ThrowOnError extends boolean =
 	});
 
 /**
- * Send every report that is saved for admins to GitHub as private issues
+ * Send the listed saved reports to GitHub as private issues
  */
 export const fileAllSavedProductFeedback = <ThrowOnError extends boolean = false>(
-	options?: Options<FileAllSavedProductFeedbackData, ThrowOnError>,
+	options: Options<FileAllSavedProductFeedbackData, ThrowOnError>,
 ): RequestResult<
 	FileAllSavedProductFeedbackResponses,
 	FileAllSavedProductFeedbackErrors,
 	ThrowOnError
 > =>
-	(options?.client ?? client).post<
+	(options.client ?? client).post<
 		FileAllSavedProductFeedbackResponses,
 		FileAllSavedProductFeedbackErrors,
 		ThrowOnError
@@ -3384,6 +3387,10 @@ export const fileAllSavedProductFeedback = <ThrowOnError extends boolean = false
 		],
 		url: "/admin/product-feedback/file-saved",
 		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**
@@ -12436,6 +12443,26 @@ export const listTeamReviewResults = <ThrowOnError extends boolean = false>(
 		url: "/workspaces/{workspaceSlug}/reviews/{reviewId}/results",
 		...options,
 	});
+
+/**
+ * Whether the workspace's own setup is still open
+ */
+export const getWorkspaceSetup = <ThrowOnError extends boolean = false>(
+	options: Options<GetWorkspaceSetupData, ThrowOnError>,
+): RequestResult<GetWorkspaceSetupResponses, GetWorkspaceSetupErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetWorkspaceSetupResponses, GetWorkspaceSetupErrors, ThrowOnError>(
+		{
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
+			url: "/workspaces/{workspaceSlug}/setup",
+			...options,
+		},
+	);
 
 /**
  * List the workspace's allow-listed Slack channels with their consent state

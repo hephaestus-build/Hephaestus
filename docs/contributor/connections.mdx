@@ -28,7 +28,7 @@ Active Connections and Event Handling appear twice: at the border for the other 
 | Provider Calls | Provider Adapter | Work, Delivery, Mentor |
 | Connections API | Connection | The web app |
 | Connection Events | Connection | Work, Delivery, Mentor, Reviews |
-| Active Connections | Connection | Work, Delivery, Mentor, Event Inbox |
+| Active Connections | Connection | Work, Delivery, Mentor, Reviews, Event Inbox |
 | Data Erasure | Work, Mentor, Reviews | Connection |
 | Event Handling | Work, Mentor, Provider Adapter | Event Inbox |
 | Provider API | The provider | Provider Adapter |
@@ -56,15 +56,37 @@ Each part has its own package in the server:
 | Webhook Receiver | Refuses a request that does not come from the provider, before anything is stored | `connections.webhook` |
 | Event Inbox | Stores an event at most once for each workspace that gets it, and an event about a GitHub installation once without a workspace. If a handler fails, it can hand the event on again. It does not store an event that nothing reads. | `connections.inbox` |
 
-The package `connections.rules` holds decisions that need no database and no provider. `ConnectionLife` decides how a connection starts and ends, and Connection reads and writes the rows.
+The package `connections.rules` holds decisions that need no database and no provider. `ConnectionLife` decides how a connection starts and ends, and `Upkeep` decides when to look at a token or a webhook again. Connection reads and writes the rows.
 
 Some interfaces need more than their name:
 
 - **Provider Calls.** Work reads pull requests, Delivery posts a comment, and the Mentor answers in Slack. The caller never sees the secret.
-- **Active Connections.** For GitHub and GitLab, `ActiveConnections` gives one value: the tool, the account, the address, since when, the problems, and the numbers that a write compares. It never holds a credential. `RecordedConnections` is a separate question. It also finds ended connections, for example for an export or an erasure.
+  `GitLabCalls` also gives Work the server address as the operator configured it.
+- **Active Connections.** For GitHub and GitLab, `ActiveConnections` gives the tool, account, address, start time, problems and numbers that a write compares.
+  For Outline, `ActiveConnections.DocumentServers` identifies the active source of the local documents.
+  `ActiveConnections.DocumentRequests` gives Work the team, address and connection number for a call.
+  Work gives this grant to `OutlineContentClient`. Only the adapter reads the key for the call.
+  `RecordedConnections` also finds ended connections.
+  Its `DocumentHistory` identifies the servers that documents came from, for export and erasure, even when the operator disables Outline.
 - **Stored Credentials.** The adapter asks for the credential when it makes a call. The answer can also be that the connection has ended.
 - **Access Changes.** The adapter reports that a provider refuses our access, accepts it again, or has removed our app. The GitHub adapter also reports that an account installed our app, and whether the account may get a new workspace.
-- **Connection Events.** Connection publishes an event and the other modules listen. When GitHub, GitLab or Outline is connected, Work starts the first sync.
+- **Connection Events.** Other modules hear three facts.
+  - Access began or works again (`ConnectionAccessRestoredEvent`). Work starts the first sync of GitHub, GitLab or Outline, or reads what it missed during a gap.
+    When GitHub ends the suspension of the App, Work starts such a sync again, and Reviews releases the reviews that waited.
+    A new credential refreshes the status page. It starts a sync only if it ends a gap, after the check of the webhooks.
+  - The connection ended (`ConnectionLifecycleEvent.Deactivated`). Work closes its sync job in the same transaction.
+    If the workspace lost access to the work of the tool, Reviews stops its open reviews in that transaction too.
+    The Mentor tells running conversations to check their access and removes personal Slack grants when Slack data waits for erasure.
+  - An admin needs to act, or the problem ended (`ConnectionProblemChangedEvent`). Delivery selects the admins who subscribed before the transaction commits.
+    It checks the problem again before it sends an email.
+
+The transaction that announces a fact also stores the requests for the sync and for each email in `event_publication`.
+If the server could not run the sync, or a stop interrupted it, the request stays open for the next delivery.
+It closes without a sync if the workspace is paused, the provider suspends the access, or the connection ended. After ten attempts, nothing retries it.
+A retry reads the current connection. A later connect has a different lifecycle generation.
+Activation checks, credential replacement and provider cleanup stay inside Connections.
+See [how the server retries](./ingest-durability.mdx).
+
 - **Event Handling.** The inbox hands a pull request to Work. The adapter names the resources of a delivery. Work and Mentor use `StoredEvents` to end events about a resource. Only Connections reads the webhook headers. The Outline adapter checks that the active subscription still uses the stored route before it gives the event to Work. [Stored events](./ingest-durability.mdx) lists the fields. The event that our GitHub App was installed, suspended or removed goes to the adapter.
 - **Data Erasure.** Connection decides when to erase the data of an ended connection.
   Each module implements `ConnectionDataErasure` and returns `ErasureProgress` after each batch.
@@ -83,7 +105,7 @@ Some interfaces need more than their name:
 
 - **An interface of the adapter.** Through Webhook Paths, each provider names its webhook addresses, and the server opens only these webhook addresses without a sign-in.
 - **Public address.** The provider adapters and the cleanup ask Connection [whether they can change a webhook or token](./provider-resource-cleanup.mdx#stop-provider-changes-at-another-address).
-- **The rules.** Connection asks `ConnectionLife` through Life of a Connection. It is plain code inside this module.
+- **The rules.** Connection asks `ConnectionLife` through Life of a Connection. It asks `Upkeep` through Token and Webhook Care. Both are plain code inside this module.
 - **The questions of the cleanup about a token.** Before the cleanup revokes an access token, it asks Connection through Token Holders whether the token is still stored and whether another connection needs it.
 - **Slack events that do not wait.** The Mentor decides about Slack events in the transaction that receives them, through `ProviderEventAdmission`. It can handle the event there.
 - **Endpoints of the other parts.** The admin pages read the failed events from the Event Inbox. Each adapter also has an endpoint of its own, for example the check of a GitLab token.

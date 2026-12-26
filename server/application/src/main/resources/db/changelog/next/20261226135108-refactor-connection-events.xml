@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798247627000-1" author="hephaestus">
+        <preConditions onFail="HALT" onError="HALT">
+            <columnExists tableName="event_publication" columnName="listener_id"/>
+            <columnExists tableName="event_publication" columnName="event_type"/>
+            <columnExists tableName="event_publication" columnName="serialized_event"/>
+            <columnExists tableName="event_publication" columnName="publication_date"/>
+            <columnExists tableName="event_publication" columnName="completion_date"/>
+            <columnExists tableName="event_publication" columnName="id"/>
+            <columnExists tableName="connection" columnName="id"/>
+            <columnExists tableName="connection" columnName="workspace_id"/>
+            <columnExists tableName="connection" columnName="state"/>
+            <columnExists tableName="connection" columnName="lifecycle_generation"/>
+            <columnExists tableName="connection" columnName="activated_at"/>
+        </preConditions>
+        <comment>Work now has one listener for both kinds of gap. Use the publication time for the end of the gap. A later activation has its own read, so never assign its generation to an older event. Only the comparison of shared tokens can wait for an old end. It reads the current holders and needs neither new field.</comment>
+        <sql><![CDATA[
+WITH waiting AS (
+    SELECT p.id, p.serialized_event::jsonb AS fact, p.publication_date
+    FROM public.event_publication p
+    WHERE p.completion_date IS NULL
+      AND p.event_type IN ('de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooksRestoredEvent',
+                           'de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestoredEvent')
+      AND p.listener_id = 'de.tum.cit.aet.hephaestus.work.sync.api.WebhookGapSync.on(' || p.event_type || ')'
+)
+UPDATE public.event_publication p
+SET listener_id = 'de.tum.cit.aet.hephaestus.work.sync.api.ConnectionSync.on(de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestoredEvent)',
+    event_type = 'de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestoredEvent',
+    serialized_event = (w.fact || jsonb_build_object('initial', false, 'readAfter', w.publication_date,
+        'generation', COALESCE(c.lifecycle_generation, -1)))::text
+FROM waiting w
+LEFT JOIN public.connection c ON c.id = (w.fact ->> 'connectionId')::bigint
+    AND c.workspace_id = (w.fact ->> 'workspaceId')::bigint
+    AND c.state = 'ACTIVE' AND (c.activated_at IS NULL OR c.activated_at <= w.publication_date)
+WHERE p.id = w.id;
+
+UPDATE public.event_publication
+SET serialized_event = (jsonb_build_object('generation', -1, 'accessEnded', false) || serialized_event::jsonb)::text
+WHERE completion_date IS NULL
+  AND event_type = 'de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent$Deactivated'
+  AND listener_id = 'de.tum.cit.aet.hephaestus.connections.connection.SharedTokenChecks.on(' || event_type || ')';
+
+UPDATE public.event_publication
+SET serialized_event = (serialized_event::jsonb || jsonb_build_object('replacedAt', publication_date))::text
+WHERE completion_date IS NULL
+  AND event_type = 'de.tum.cit.aet.hephaestus.connections.connection.ConnectionCredentialsReplacedEvent'
+  AND listener_id = 'de.tum.cit.aet.hephaestus.connections.connection.ConnectionUpkeep.onCredentialsReplaced(' || event_type || ')'
+  AND serialized_event::jsonb ->> 'endedProblem' IS NOT NULL;
+        ]]></sql>
+        <rollback><stop>Restore the database backup from before the connection events upgrade. The two kinds of gap now have the same stored form.</stop></rollback>
+    </changeSet>
+</databaseChangeLog>

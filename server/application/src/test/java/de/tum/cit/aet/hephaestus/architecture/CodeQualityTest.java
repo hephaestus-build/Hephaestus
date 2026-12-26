@@ -58,7 +58,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
             9,
             // Main's sync contract moved across the Workspaces/Work boundary one to one; cycle cut B8b. The debt is
             // SyncTargetProvider, a composite of about 30 methods that this port serves.
-            "de.tum.cit.aet.hephaestus.workspaces.spi.RepositorySyncScope",
+            "de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope",
             31);
 
     // Exact counts with the default methods, for published interfaces that are wide only because of them.
@@ -478,6 +478,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "EvidenceCaptures", // Exists on every server, but only the agent runtime, which has AgentSandboxes,
                     // starts a capture.
                     "PracticeService", // Only deletion needs PracticeDeletion, which exists on the server role.
+                    "PracticeDeletionTags", // Only draft tags need PracticeTrials, which exists on the server role.
                     "ResultQueriesImpl", // Persistence slices load this repository fragment without the
                     // capture-role ResultFreshness bean, required only by source-filtered reads.
                     "ConnectionPurgeContributor", // Exists wherever workspaces are purged;

@@ -6,9 +6,9 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.GroupFa
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -27,7 +27,7 @@ class GitLabRouteHold {
     private final ActiveConnections sources;
     private final WorkspaceLookup workspaces;
     private final WorkspaceScopeFilter workspaceScopeFilter;
-    private final GitLabInstance gitLabInstance;
+    private final GitLabCalls gitLabInstance;
 
     /**
      * Why the held connection is not the active GitLab connection of group {@code groupId}. A hook names no path, because

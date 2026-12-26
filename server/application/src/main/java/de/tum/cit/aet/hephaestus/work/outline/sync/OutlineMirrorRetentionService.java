@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventResources;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
@@ -85,7 +85,7 @@ public class OutlineMirrorRetentionService {
      * @return whether the row is now a tombstone
      */
     public boolean tombstone(
-            Grant grant,
+            DocumentGrant grant,
             String documentId,
             Instant now,
             @Nullable Map<String, OutlineDocumentSnapshot> existing,
@@ -151,7 +151,7 @@ public class OutlineMirrorRetentionService {
      * large over-cap mirror would blow past Postgres's 65 535 bind-parameter ceiling long before the
      * planner gave up on it.
      */
-    public void enforceSizeCap(Grant grant) {
+    public void enforceSizeCap(DocumentGrant grant) {
         long workspaceId = grant.workspaceId();
         long capBytes = (long) properties.cache().maxSizeMb() * 1024L * 1024L;
         long remaining = documentRepository.sumBodySizeByWorkspaceId(workspaceId);

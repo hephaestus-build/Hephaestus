@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataErasure;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ErasureProgress;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Kept;
@@ -27,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ConnectionResultErasure implements ConnectionDataErasure {
     private final DerivedResultEraser eraser;
+    private final ConnectionQueries.Removed removed;
 
     @Override
     public boolean covers(IntegrationKind kind) {
@@ -60,10 +62,11 @@ public class ConnectionResultErasure implements ConnectionDataErasure {
      * later, or not at all. A connection that another one of the same tool replaces keeps its reviews, because the
      * workspace keeps the access.
      */
-    @EventListener({ConnectionLifecycleEvent.Removed.class, ConnectionLifecycleEvent.RemovedAtProvider.class})
+    @EventListener
     @Transactional(propagation = Propagation.MANDATORY)
-    public void onAccessEnded(ConnectionLifecycleEvent event) {
-        if (covers(event.kind())) eraser.stop(event.workspaceId(), reviewedWork(event.kind()));
+    public void onAccessEnded(ConnectionLifecycleEvent.Deactivated event) {
+        if (event.accessEnded() && covers(event.kind()) && removed.isCurrent(event))
+            eraser.stop(event.workspaceId(), reviewedWork(event.kind()));
     }
 
     private static ErasedWork reviewedWork(IntegrationKind kind) {

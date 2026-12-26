@@ -1,8 +1,11 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -61,6 +64,21 @@ class TrialReviewsService implements TrialReviews {
     @Override
     public List<TrialRun> runs(long workspaceId, Set<Long> versionIds) {
         return versionIds.isEmpty() ? List.of() : reviews.findTrialRuns(workspaceId, versionIds);
+    }
+
+    @Override
+    public Map<Long, String> trialTags(long workspaceId, Set<Long> practiceIds) {
+        if (practiceIds.isEmpty()) return Map.of();
+        var digests = new HashMap<Long, CanonicalDigest>();
+        for (var trial : reviews.findTrialStates(workspaceId, practiceIds)) {
+            digests.computeIfAbsent(trial.practiceId(), ignored -> new CanonicalDigest())
+                    .add(trial.reviewId().toString())
+                    .add(trial.status().name())
+                    .add(trial.practiceStatus().name());
+        }
+        var tags = new HashMap<Long, String>();
+        digests.forEach((id, digest) -> tags.put(id, digest.hex()));
+        return tags;
     }
 
     @Override

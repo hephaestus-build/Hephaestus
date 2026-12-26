@@ -11,6 +11,8 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamMessageSourceKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamPlacePosts;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamPost;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamPostResult;
+import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
+import de.tum.cit.aet.hephaestus.practices.practice.CatalogOriginPresenter;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeService;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
@@ -48,6 +50,9 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 class TeamMessageLockOrderIntegrationTest extends AbstractTeamDiscussionStorageIntegrationTest {
 
     private static final String KEY = "hashtextextended('team-redaction', 0)";
+
+    @Autowired
+    private CatalogOriginPresenter presenter;
 
     @Autowired
     private DataSource dataSource;
@@ -185,7 +190,8 @@ class TeamMessageLockOrderIntegrationTest extends AbstractTeamDiscussionStorageI
                 holder.commit();
             }));
 
-            practiceService.deletePractice(ctx, practice.getSlug());
+            var read = presenter.present(ctx.id(), practiceService.getPractice(ctx, practice.getSlug()));
+            practiceService.deletePractice(ctx, practice.getSlug(), EntityTagPrecondition.parse(read.etag()));
             releasing.get(10, TimeUnit.SECONDS);
         }
         assertRedacted(answer);

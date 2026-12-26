@@ -1,8 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.client;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
 import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletionCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineCollectionModel;
@@ -22,53 +21,53 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
 class GrantedOutlineContent implements OutlineContentClient, OutlineDeletionCheck {
-    private final OutlineAccess access;
     private final OutlineKeys keys;
     private final OutlineApiClient client;
     private final OutlineLimits limits;
 
     @Override
-    public List<OutlineCollectionModel> listCollections(Grant grant, PageReader pages) {
+    public List<OutlineCollectionModel> listCollections(DocumentGrant grant, PageReader pages) {
         return read(grant, key -> client.listCollections(grant.serverUrl(), key, pages));
     }
 
     @Override
-    public List<OutlineCollectionModel> listCollections(Grant grant, int maxPages) {
+    public List<OutlineCollectionModel> listCollections(DocumentGrant grant, int maxPages) {
         return read(grant, key -> client.listCollections(grant.serverUrl(), key, maxPages));
     }
 
     @Override
-    public List<OutlineNavigationNode> listCollectionDocuments(Grant grant, String collectionId) {
+    public List<OutlineNavigationNode> listCollectionDocuments(DocumentGrant grant, String collectionId) {
         return read(grant, key -> client.listCollectionDocuments(grant.serverUrl(), key, collectionId));
     }
 
     @Override
-    public List<OutlineDocumentModel> listDocuments(Grant grant, String collectionId, PageReader pages) {
+    public List<OutlineDocumentModel> listDocuments(DocumentGrant grant, String collectionId, PageReader pages) {
         return read(grant, key -> client.listDocuments(grant.serverUrl(), key, collectionId, pages));
     }
 
     @Override
-    public Optional<OutlineDocumentModel> getDocumentInfo(Grant grant, String documentId) {
+    public Optional<OutlineDocumentModel> getDocumentInfo(DocumentGrant grant, String documentId) {
         return read(grant, key -> client.getDocumentInfo(grant.serverUrl(), key, documentId));
     }
 
     @Override
-    public Optional<OutlineDocumentModel> findReadableDocument(Grant grant, String documentId) {
+    public Optional<OutlineDocumentModel> findReadableDocument(DocumentGrant grant, String documentId) {
         return read(grant, key -> client.findReadableDocument(grant.serverUrl(), key, documentId));
     }
 
     @Override
-    public boolean isCollectionDeleted(Grant grant, String collectionId) {
+    public boolean isCollectionDeleted(DocumentGrant grant, String collectionId) {
         return read(grant, key -> client.isCollectionDeleted(grant.serverUrl(), key, collectionId));
     }
 
     @Override
-    public List<OutlineDocumentModel> listArchivedDocuments(Grant grant, String collectionId, PageReader pages) {
+    public List<OutlineDocumentModel> listArchivedDocuments(
+            DocumentGrant grant, String collectionId, PageReader pages) {
         return read(grant, key -> client.listArchivedDocuments(grant.serverUrl(), key, collectionId, pages));
     }
 
     @Override
-    public @Nullable String exportDocument(Grant grant, String documentId) {
+    public @Nullable String exportDocument(DocumentGrant grant, String documentId) {
         return read(grant, key -> client.exportDocument(grant.serverUrl(), key, documentId));
     }
 
@@ -77,8 +76,8 @@ class GrantedOutlineContent implements OutlineContentClient, OutlineDeletionChec
         return limits.latest(serverUrl);
     }
 
-    private <T extends @Nullable Object> T read(Grant grant, Function<String, T> request) {
-        return grant.call(access, () -> {
+    private <T extends @Nullable Object> T read(DocumentGrant grant, Function<String, T> request) {
+        return OutlineKeys.Attempt.call(keys, grant, () -> {
             var key = keys.keyOf(grant)
                     .orElseThrow(() ->
                             new EntityNotFoundException("Outline connection", Long.toString(grant.workspaceId())));

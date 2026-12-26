@@ -72,7 +72,9 @@ class StoreCredentialTest extends BaseUnitTest {
         assertThat(entry.getValue())
                 .extracting("eventType", "fromState", "toState", "actorAccountId")
                 .containsExactly("CREDENTIAL_REPLACED", "ACTIVE", "ACTIVE", 42L);
-        verify(events).publishEvent(new ConnectionCredentialsReplacedEvent(11L, 7L, IntegrationKind.GITLAB, null));
+        verify(events)
+                .publishEvent(new ConnectionCredentialsReplacedEvent(11L, 7L, IntegrationKind.GITLAB, null, null));
+        verify(events).publishEvent(connection.accessRestored(false, null));
     }
 
     @ParameterizedTest
@@ -86,7 +88,10 @@ class StoreCredentialTest extends BaseUnitTest {
 
         credentials.store(connection, TOKEN, BY_AN_ADMIN);
 
-        verify(events).publishEvent(new ConnectionCredentialsReplacedEvent(11L, 7L, IntegrationKind.GITLAB, problem));
+        verify(events)
+                .publishEvent(new ConnectionCredentialsReplacedEvent(
+                        11L, 7L, IntegrationKind.GITLAB, problem, Instant.EPOCH));
+        verify(events).publishEvent(connection.accessRestored(false, null));
     }
 
     /** A renewal of a working token, a first token and the token of a connect start no sync of their own. */
@@ -104,7 +109,7 @@ class StoreCredentialTest extends BaseUnitTest {
         credentials.store(ended, TOKEN, BY_AN_ADMIN);
 
         verify(events, times(3))
-                .publishEvent(new ConnectionCredentialsReplacedEvent(11L, 7L, IntegrationKind.GITLAB, null));
+                .publishEvent(new ConnectionCredentialsReplacedEvent(11L, 7L, IntegrationKind.GITLAB, null, null));
     }
 
     /** The registry can still hold an event of the last release, which named no problem. */
@@ -114,7 +119,7 @@ class StoreCredentialTest extends BaseUnitTest {
                         .readValue(
                                 "{\"connectionId\":11,\"workspaceId\":7,\"kind\":\"GITLAB\"}",
                                 ConnectionCredentialsReplacedEvent.class))
-                .isEqualTo(new ConnectionCredentialsReplacedEvent(11L, 7L, IntegrationKind.GITLAB, null));
+                .isEqualTo(new ConnectionCredentialsReplacedEvent(11L, 7L, IntegrationKind.GITLAB, null, null));
     }
 
     @Test
@@ -258,6 +263,7 @@ class StoreCredentialTest extends BaseUnitTest {
         var connection =
                 new Connection(7L, IntegrationKind.OUTLINE, new OutlineConfig("https://outline.example.test", "team"));
         ReflectionTestUtils.setField(connection, "id", 11L);
+        ReflectionTestUtils.setField(connection, "updatedAt", Instant.EPOCH);
 
         credentials.store(connection, new BearerToken("ol_api_key", null), BY_AN_ADMIN);
 
@@ -289,6 +295,7 @@ class StoreCredentialTest extends BaseUnitTest {
         var connection = new Connection(7L, IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.com", 42L, null));
         ConnectionFixtures.reachState(connection, state);
         ReflectionTestUtils.setField(connection, "id", 11L);
+        ReflectionTestUtils.setField(connection, "updatedAt", Instant.EPOCH);
         return connection;
     }
 }

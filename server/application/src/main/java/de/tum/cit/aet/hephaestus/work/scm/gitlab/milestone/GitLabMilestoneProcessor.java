@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone;
 
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
@@ -52,7 +52,7 @@ public class GitLabMilestoneProcessor extends BaseGitLabProcessor {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabMilestoneProcessor.class);
 
-    private final GitLabInstance gitLabInstance;
+    private final GitLabCalls gitLabInstance;
     private final MilestoneRepository milestoneRepository;
     private final IssueRepository issueRepository;
     private final ApplicationEventPublisher eventPublisher;
@@ -61,7 +61,7 @@ public class GitLabMilestoneProcessor extends BaseGitLabProcessor {
             GitLabUserService gitLabUserService,
             UserRepository userRepository,
             LabelRepository labelRepository,
-            GitLabInstance gitLabInstance,
+            GitLabCalls gitLabInstance,
             MilestoneRepository milestoneRepository,
             IssueRepository issueRepository,
             ApplicationEventPublisher eventPublisher) {

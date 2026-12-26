@@ -28,6 +28,11 @@ class PracticeTrialsAdapter implements PracticeTrials, DraftErasure {
     }
 
     @Override
+    public Map<Long, String> trialTags(long workspaceId, Set<Long> practiceIds) {
+        return trials.trialTags(workspaceId, practiceIds);
+    }
+
+    @Override
     public void deleteAll(long workspaceId, long practiceId) {
         trials.deleteAll(workspaceId, practiceId);
     }

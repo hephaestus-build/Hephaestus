@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabScopeSync;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.backfill.GitLabHistoricalBackfillService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabInitializationService;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
@@ -22,10 +23,15 @@ public class GitLabIntegrationSyncRunner implements IntegrationSyncRunner {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabIntegrationSyncRunner.class);
 
+    private final GitLabInitializationService firstRead;
     private final GitLabScopeSync scopeSync;
     private final GitLabHistoricalBackfillService backfillService;
 
-    public GitLabIntegrationSyncRunner(GitLabScopeSync scopeSync, GitLabHistoricalBackfillService backfillService) {
+    public GitLabIntegrationSyncRunner(
+            GitLabInitializationService firstRead,
+            GitLabScopeSync scopeSync,
+            GitLabHistoricalBackfillService backfillService) {
+        this.firstRead = firstRead;
         this.scopeSync = scopeSync;
         this.backfillService = backfillService;
     }
@@ -48,7 +54,8 @@ public class GitLabIntegrationSyncRunner implements IntegrationSyncRunner {
     public void reconcile(WorkspaceConnectionRef ref, SyncExecutionHandle handle, SyncJobType type) {
         // The scope sync reports a cancel where a checkpoint consumed it; one that arrived after the last stopped
         // nothing.
-        scopeSync.syncWorkspaceNow(ref.workspaceId(), handle, type);
+        if (type == SyncJobType.INITIAL) firstRead.syncNewConnection(ref.workspaceId(), handle);
+        else scopeSync.syncWorkspaceNow(ref.workspaceId(), handle, type);
     }
 
     /**

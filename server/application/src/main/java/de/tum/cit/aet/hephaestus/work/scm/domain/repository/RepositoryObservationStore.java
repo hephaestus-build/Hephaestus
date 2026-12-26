@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.repository;
 
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.Credential;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.Observations;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.PublicProofs;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReadersRead;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.RepositoryReads;
 import de.tum.cit.aet.hephaestus.workspaces.event.AgentContextChangedEvent;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.Credential;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.Observations;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.PublicProofs;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.ReadersRead;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.RepositoryReads;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Instant;

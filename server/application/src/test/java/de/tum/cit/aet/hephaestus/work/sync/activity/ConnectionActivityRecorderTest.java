@@ -14,6 +14,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestoredEvent;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.sync.SyncStateChangedEvent;
@@ -128,7 +130,14 @@ class ConnectionActivityRecorderTest extends BaseUnitTest {
         recorder.recordEventProcessed(WORKSPACE_ID, IntegrationKind.GITHUB, "push");
         verify(connections, times(1)).findActiveId(WORKSPACE_ID, IntegrationKind.GITHUB);
 
-        recorder.invalidate(WORKSPACE_ID, IntegrationKind.GITHUB);
+        var ended =
+                new ConnectionLifecycleEvent.Deactivated(CONNECTION_ID, WORKSPACE_ID, IntegrationKind.GITHUB, 2, true);
+        var active = new ConnectionAccessRestoredEvent(
+                OTHER_CONNECTION_ID, WORKSPACE_ID, IntegrationKind.GITHUB, 1, true, clock.instant());
+        recorder.onDeactivated(ended);
+        recorder.onActivated(active);
+        recorder.onActivated(active);
+        recorder.onDeactivated(ended);
         stubActiveConnection(WORKSPACE_ID, IntegrationKind.GITHUB, OTHER_CONNECTION_ID);
         clock.advance(Duration.ofSeconds(16)); // past the throttle window so the write isn't swallowed
 

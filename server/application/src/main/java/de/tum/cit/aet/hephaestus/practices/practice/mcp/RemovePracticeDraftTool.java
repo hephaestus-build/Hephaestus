@@ -6,9 +6,10 @@ import de.tum.cit.aet.hephaestus.accounts.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
+import de.tum.cit.aet.hephaestus.platform.errors.PreconditionFailedException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeDraftController;
-import de.tum.cit.aet.hephaestus.practices.practice.PracticeDraftService;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeService;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import io.modelcontextprotocol.spec.McpSchema;
@@ -25,8 +26,8 @@ import tools.jackson.databind.json.JsonMapper;
 class RemovePracticeDraftTool implements McpTool {
 
     private static final String INPUT_SCHEMA = """
-            {"type": "object", "required": ["slug"], "additionalProperties": false,
-             "properties": {"slug": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"}}}
+            {"type": "object", "required": ["slug", "etag"], "additionalProperties": false,
+             "properties": {"etag": {"type": "string", "description": "The etag from list_practice_proposals"}, "slug": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"}}}
             """;
 
     private static final String OUTPUT_SCHEMA = """
@@ -34,19 +35,20 @@ class RemovePracticeDraftTool implements McpTool {
              "properties": {"removed": {"type": "string", "description": "The slug of the removed draft practice"}}}
             """;
 
-    private final PracticeDraftService drafts;
+    private final PracticeService practices;
     private final McpSchema.Tool definition;
 
-    RemovePracticeDraftTool(PracticeDraftService drafts, JsonMapper jsonMapper) {
-        this.drafts = drafts;
+    RemovePracticeDraftTool(PracticeService practices, JsonMapper jsonMapper) {
+        this.practices = practices;
         this.definition = McpTools.writeTool(
                 jsonMapper,
                 new McpTools.Text(
                         "remove_practice_draft",
                         "Remove a draft practice",
-                        "Deletes a draft practice and its trials. A draft has no observation, so nothing else is"
-                                + " lost. A practice in use is refused: remove it with remove_practice. Undo it with"
-                                + " save_practice_draft and the same files."),
+                        "Deletes a draft practice and its trials. Pass the slug and etag from list_practice_proposals."
+                                + " If the draft changed, read it again before you decide whether to delete it."
+                                + " Use remove_practice for a practice in use. You can create a draft again with"
+                                + " save_practice_draft and the same files. This does not restore its trials."),
                 INPUT_SCHEMA,
                 OUTPUT_SCHEMA,
                 McpTools.Effect.REMOVES);
@@ -62,7 +64,14 @@ class RemovePracticeDraftTool implements McpTool {
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "PRACTICE_DEFINITION")
     public McpSchema.CallToolResult call(Map<String, Object> arguments) {
         String slug = McpTools.requiredString(arguments, "slug");
-        drafts.delete(WorkspaceContextHolder.getContext(), slug);
+        try {
+            practices.deleteDraft(WorkspaceContextHolder.getContext(), slug, McpProjections.deletionTag(arguments));
+        } catch (PreconditionFailedException changed) {
+            changed.getBody()
+                    .setDetail(
+                            "The practice changed. Read it again with list_practice_proposals before you decide whether to delete it.");
+            throw changed;
+        }
         return McpTools.result(new Result(slug));
     }
 

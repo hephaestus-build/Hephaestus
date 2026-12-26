@@ -55,11 +55,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredTeamWork;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredWorkspacePurges;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestrictedRowRepair;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentServers;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
@@ -76,6 +76,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestReadiness;
 import de.tum.cit.aet.hephaestus.work.submission.TeamProjectWorkEndService;
 import de.tum.cit.aet.hephaestus.work.submission.TeamWorkRetentionService;
+import de.tum.cit.aet.hephaestus.work.submission.dto.TeamWorkShorteningDTO;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -1885,8 +1886,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 jdbc.queryForObject("SELECT coalesce(max(id), 0) FROM privacy_journal", Long.class));
         var retention = beans.getBean(TeamWorkRetentionService.class);
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
-        retention.set(teamWorkspaceId, today.minusMonths(6).plusDays(5), true);
-        retention.set(teamWorkspaceId, today.minusMonths(6).plusDays(20), true);
+        LocalDate shorter = today.minusMonths(6).plusDays(5);
+        retention.set(teamWorkspaceId, shorter, oneVersionShortened(shorter));
+        retention.set(teamWorkspaceId, today.minusMonths(6).plusDays(20), null);
         Instant liveEnd = expiresAt(backupVersion);
         LocalDate liveDefaultProjectEnd = defaultProjectEnd(teamWorkspaceId);
         assertThat(liveEnd).as("the first set shortened the version").isBefore(backupEnd);
@@ -1983,7 +1985,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         retentionLogger.addAppender(appender);
         journalLogger.addAppender(appender);
         try {
-            beans.getBean(TeamWorkRetentionService.class).set(teamWorkspaceId, date, true);
+            beans.getBean(TeamWorkRetentionService.class).set(teamWorkspaceId, date, oneVersionShortened(date));
         } finally {
             retentionLogger.detachAppender(appender);
             journalLogger.detachAppender(appender);
@@ -2059,7 +2061,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         UUID t = teamOf(ofT);
         long mark = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT coalesce(max(id), 0) FROM privacy_journal", Long.class));
-        beans.getBean(TeamProjectWorkEndService.class).set(teamWorkspaceId, t, endsOn, true);
+        beans.getBean(TeamProjectWorkEndService.class).set(teamWorkspaceId, t, endsOn, oneVersionShortened(endsOn));
         Instant liveEnd = expiresAt(ofT);
         assertThat(liveEnd).isEqualTo(TeamWorkRetentionService.keepUntil(endsOn, Period.ofMonths(6)));
         String facts = String.join(
@@ -2508,6 +2510,11 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 SELECT GREATEST((SELECT last_value FROM public.account_id_seq),
                                 (SELECT COALESCE(max(id), 0) FROM public.account)) + 10000
                 """, Long.class));
+    }
+
+    /** The confirmation of an end that shortens one version and does not end it at once. */
+    private static TeamWorkShorteningDTO oneVersionShortened(LocalDate endsOn) {
+        return new TeamWorkShorteningDTO(1L, 0L, TeamWorkRetentionService.keepUntil(endsOn, Period.ofMonths(6)));
     }
 
     /** A new version with a note in a new team of the workspace, written as a submission writes it. */
@@ -3082,7 +3089,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         }
 
         long workspaceId = Objects.requireNonNull(workspace.getId());
-        var outlineSources = beans.getBean(OutlineSources.class);
+        var outlineSources = beans.getBean(DocumentServers.class);
         OutlineDocument row = documents
                 .findByWorkspaceIdAndIdForProjection(
                         workspaceId, outlineSources.findActive(workspaceId).getFirst(), documentId)

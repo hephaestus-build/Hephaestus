@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDataSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
+import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
@@ -120,16 +121,11 @@ public class GitHubDataSyncTrigger implements WorkspaceDataSyncTrigger {
                 handle -> dataSyncServiceProvider.getObject().syncAllRepositories(workspaceId, handle));
     }
 
-    /**
-     * Runs the first sync of a connection, or of one that GitHub released from a suspension, as one {@code INITIAL} job.
-     * The repositories of an App installation come from GitHub, because no event names all of them.
-     */
-    public void syncNewConnection(long workspaceId) {
-        sources.findActive(workspaceId, kind())
-                .filter(source -> InstallationFacts.installationOf(source).isPresent())
-                .ifPresentOrElse(
-                        source -> syncInstallation(workspaceId, source, SyncJobType.INITIAL, true),
-                        () -> syncAllRepositories(workspaceId));
+    /** A first read must discover the installation's monitors before it syncs them. */
+    public void syncNewConnection(long workspaceId, SyncExecutionHandle handle) {
+        var installation = sources.findActive(workspaceId, kind()).flatMap(InstallationFacts::installationOf);
+        if (installation.isPresent()) syncInstallation(workspaceId, installation.get(), true, handle);
+        else dataSyncServiceProvider.getObject().syncAllRepositories(workspaceId, handle);
     }
 
     /**
@@ -142,7 +138,15 @@ public class GitHubDataSyncTrigger implements WorkspaceDataSyncTrigger {
         sources.findActive(workspaceId, kind())
                 .filter(source -> InstallationFacts.installationOf(source).isPresent())
                 .ifPresentOrElse(
-                        source -> syncInstallation(workspaceId, source, SyncJobType.RECONCILIATION, fullSync),
+                        source -> runLifecycleJob(
+                                workspaceId,
+                                source,
+                                SyncJobType.RECONCILIATION,
+                                handle -> syncInstallation(
+                                        workspaceId,
+                                        InstallationFacts.installationOf(source).orElseThrow(),
+                                        fullSync,
+                                        handle)),
                         () -> WorkspaceDataSyncTrigger.super.syncOnStartup(workspaceId, fullSync));
     }
 
@@ -151,19 +155,14 @@ public class GitHubDataSyncTrigger implements WorkspaceDataSyncTrigger {
      * the installation no longer covers. The monitor transaction commits before the sync starts, so the sync and the
      * scope consumer see the reconciled monitors.
      */
-    private void syncInstallation(long workspaceId, ActiveConnection source, SyncJobType type, boolean fullSync) {
-        long installationId = InstallationFacts.installationOf(source).orElseThrow();
-        runLifecycleJob(workspaceId, source, type, handle -> {
-            if (!repositoryMonitorServiceProvider
-                    .getObject()
-                    .ensureAllInstallationRepositoriesCovered(installationId, null, true)) {
-                handle.reportWarnings(SyncProgress.of(SyncPhase.REPOSITORIES, "Repository discovery did not finish."));
-                return;
-            }
-            if (fullSync) {
-                dataSyncServiceProvider.getObject().syncAllRepositories(workspaceId, handle);
-            }
-        });
+    private void syncInstallation(long workspaceId, long installationId, boolean fullSync, SyncExecutionHandle handle) {
+        if (!repositoryMonitorServiceProvider
+                .getObject()
+                .ensureAllInstallationRepositoriesCovered(installationId, null, true)) {
+            handle.reportWarnings(SyncProgress.of(SyncPhase.REPOSITORIES, "Repository discovery did not finish."));
+            return;
+        }
+        if (fullSync) dataSyncServiceProvider.getObject().syncAllRepositories(workspaceId, handle);
     }
 
     /** GitHub answers no request of a suspended installation. The end of the suspension starts a sync of its own. */

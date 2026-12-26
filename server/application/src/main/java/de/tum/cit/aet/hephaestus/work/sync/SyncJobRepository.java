@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.sync;
 
 import de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrier;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +42,15 @@ public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
     /** The one-active-job guard's read: present result means the connection already has a job in flight. */
     Optional<SyncJob> findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
             long workspaceId, long connectionId, Collection<SyncJobStatus> statuses);
+
+    /** Whether a later read of this connection reached its end. One that failed or was cancelled covers nothing. */
+    @Query("""
+        SELECT COUNT(j) > 0 FROM SyncJob j
+        WHERE j.workspaceId = :workspaceId AND j.connectionId = :connectionId AND j.type = :type
+          AND j.createdAt >= :since AND j.status IN :successful
+        """)
+    boolean hasReadSince(
+            long workspaceId, long connectionId, SyncJobType type, Instant since, Collection<SyncJobStatus> successful);
 
     /** Most recent job that has actually finished — the source for connection health derivation. */
     Optional<SyncJob> findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByFinishedAtDesc(

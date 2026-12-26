@@ -9,9 +9,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.function.Supplier;
@@ -27,17 +26,18 @@ class OutlineKeyObservationTest extends BaseUnitTest {
 
     private static final String SERVER_URL = "https://wiki.example.com";
     private static final String KEY = "ol_api_secret";
-    private static final Grant GRANT =
-            new Grant(42L, "team", SERVER_URL, new ConnectionFencingToken(71L, IntegrationKind.OUTLINE, 2L, 3L));
+    private static final DocumentGrant GRANT = new DocumentGrant(
+            42L, "team", SERVER_URL, new ConnectionFencingToken(71L, IntegrationKind.OUTLINE, 2L, 3L));
 
-    private final OutlineAccess access = mock(OutlineAccess.class);
+    private final OutlineKeys access = mock(OutlineKeys.class);
 
     @ParameterizedTest
     @CsvSource({"401, authentication_required", "403, user_suspended"})
     void shouldReportARefusedKey(int status, String error) {
         var client = clientAnswering(status, "{\"ok\":false,\"error\":\"" + error + "\"}");
 
-        assertThatThrownBy(() -> GRANT.call(access, () -> client.listCollections(SERVER_URL, KEY, Supplier::get)))
+        assertThatThrownBy(() -> OutlineKeys.Attempt.call(
+                        access, GRANT, () -> client.listCollections(SERVER_URL, KEY, Supplier::get)))
                 .isInstanceOf(OutlineApiException.class);
 
         verify(access).observeKey(eq(GRANT), any(), eq(true));
@@ -47,7 +47,8 @@ class OutlineKeyObservationTest extends BaseUnitTest {
     void shouldReportARefusalOfASubscriptionRemoval() {
         var client = clientAnswering(401, "{\"ok\":false}");
 
-        assertThatThrownBy(() -> GRANT.call(access, () -> client.deleteWebhookSubscription(SERVER_URL, KEY, "sub-1")))
+        assertThatThrownBy(() -> OutlineKeys.Attempt.call(
+                        access, GRANT, () -> client.deleteWebhookSubscription(SERVER_URL, KEY, "sub-1")))
                 .isInstanceOf(OutlineApiException.class);
 
         verify(access).observeKey(eq(GRANT), any(), eq(true));
@@ -57,7 +58,7 @@ class OutlineKeyObservationTest extends BaseUnitTest {
     void shouldReportAnAcceptedKey() {
         var client = clientAnswering(200, "{\"data\":[]}");
 
-        GRANT.call(access, () -> client.listCollections(SERVER_URL, KEY, Supplier::get));
+        OutlineKeys.Attempt.call(access, GRANT, () -> client.listCollections(SERVER_URL, KEY, Supplier::get));
 
         verify(access).observeKey(eq(GRANT), any(), eq(false));
     }
@@ -67,7 +68,8 @@ class OutlineKeyObservationTest extends BaseUnitTest {
     void shouldSayNothingAboutTheKeyForAnotherFailure(int status, String error) {
         var client = clientAnswering(status, "{\"ok\":false,\"error\":\"" + error + "\"}");
 
-        assertThatThrownBy(() -> GRANT.call(access, () -> client.listCollections(SERVER_URL, KEY, Supplier::get)))
+        assertThatThrownBy(() -> OutlineKeys.Attempt.call(
+                        access, GRANT, () -> client.listCollections(SERVER_URL, KEY, Supplier::get)))
                 .isInstanceOf(RuntimeException.class);
 
         verify(access, never()).observeKey(any(), any(), anyBoolean());

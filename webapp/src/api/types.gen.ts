@@ -3137,6 +3137,13 @@ export type FileNote = {
 	path: string;
 };
 
+export type FileSavedProductFeedback = {
+	/**
+	 * saved reports to file on GitHub
+	 */
+	reportIds: Array<string>;
+};
+
 export type FilingReportRoute = "PUBLIC" | "PRIVATE" | "ADMINS";
 
 export type FilingReportState =
@@ -6176,6 +6183,10 @@ export type Practice = {
 	catalogOrigin: CatalogOrigin;
 	createdAt: Date;
 	currentVersion: PracticeVersion;
+	/**
+	 * Strong entity tag to send in If-Match for deletion
+	 */
+	etag: string;
 	feedbackMode: FeedbackModeAssignment;
 	groupSlug: string | null;
 	id: string;
@@ -6257,6 +6268,10 @@ export type PracticeDraft = {
 	 * whether the version is the practice's current one. A version proposed for a practice in use is not
 	 */
 	current: boolean;
+	/**
+	 * Strong entity tag to send in If-Match for deletion
+	 */
+	etag: string;
 	groupSlug?: string;
 	kind: string;
 	name: string;
@@ -6339,6 +6354,10 @@ export type PracticeGroup = {
 	color: string | null;
 	createdAt: Date;
 	description: string | null;
+	/**
+	 * Strong entity tag to send in If-Match for deletion
+	 */
+	etag: string;
 	feedbackMode: FeedbackModeAssignment;
 	icon: string | null;
 	id: string;
@@ -6531,6 +6550,10 @@ export type PracticeProfileOverview = {
  */
 export type PracticeProposal = {
 	definition: PracticeDefinition;
+	/**
+	 * Strong entity tag to send in If-Match for deletion
+	 */
+	etag: string;
 	expectedVersionId: string;
 	groupSlug?: string;
 	kind: string;
@@ -6992,6 +7015,10 @@ export type ProductFeedbackDestinations = {
 	privateRepository?: string;
 	publicCheck: FilingRepositoryCheck;
 	publicRepository?: string;
+	/**
+	 * the next batch of saved reports to file on GitHub, oldest first
+	 */
+	reportIdsToMove: Array<string>;
 	/**
 	 * saved reports that the private repository can take now; 0 without one or while paused
 	 */
@@ -9650,9 +9677,9 @@ export type SetReviewScheduleEnabledRequest = {
 
 export type SetTeamProjectWorkEndRequest = {
 	/**
-	 * Set to true to apply a change that ends the project's submitted work earlier than planned. Such a change cannot be undone; without it the request answers 409 retention-shortens.
+	 * Confirms a change that ends the project's submitted work earlier than planned, which cannot be undone. Omit it from the first request. To accept the change, send the three values from the 409 retention-shortens answer. If the change still ends work earlier and they differ from the current values, the request answers 409 again with the current ones. If the change ends no work earlier, a complete confirm is ignored.
 	 */
-	confirm?: boolean;
+	confirm?: TeamWorkShortening;
 	/**
 	 * The day the team project's work ends.
 	 */
@@ -9661,9 +9688,9 @@ export type SetTeamProjectWorkEndRequest = {
 
 export type SetTeamWorkRetentionRequest = {
 	/**
-	 * Set to true to apply a change that ends submitted work earlier than planned. Such a change cannot be undone; without it the request answers 409 retention-shortens.
+	 * Confirms a change that ends submitted work earlier than planned, which cannot be undone. Omit it from the first request. To accept the change, send the three values from the 409 retention-shortens answer. If the change still ends work earlier and they differ from the current values, the request answers 409 again with the current ones. If the change ends no work earlier, a complete confirm is ignored.
 	 */
-	confirm?: boolean;
+	confirm?: TeamWorkShortening;
 	/**
 	 * The default project end: the last day of the workspace's project work.
 	 */
@@ -10688,6 +10715,24 @@ export type TeamWorkRetention = {
 	 * When the work ends: the start of the day after the default project end plus the keep period, in UTC. Absent while no default project end is set. A version never ends later than 365 days after it was submitted.
 	 */
 	keepUntil?: Date;
+};
+
+/**
+ * The submitted work that the change ends earlier than planned, with the values from the retention-shortens answer.
+ */
+export type TeamWorkShortening = {
+	/**
+	 * The new end of these versions.
+	 */
+	keepUntil: Date;
+	/**
+	 * How many of them end at once.
+	 */
+	versionsEndedNow: number;
+	/**
+	 * How many submitted versions end earlier than planned.
+	 */
+	versionsShortened: number;
 };
 
 export type TimeBucketSize = "DAY" | "WEEK" | "MONTH";
@@ -12298,10 +12343,6 @@ export type WorkspaceOnboarding = {
 	links: Array<WorkspaceOnboardingLink>;
 	needsSetup: boolean;
 	workspaceName: string;
-	/**
-	 * Whether the workspace lacks an active GitHub or GitLab connection or a repository in review scope. Present only for workspace admins and owners.
-	 */
-	workspaceSetupOpen?: boolean;
 };
 
 export type WorkspaceOnboardingLink = {
@@ -12396,6 +12437,13 @@ export type WorkspaceReviewScope = {
 	people: ReviewScopeMode;
 	repositories: ReviewScopeMode;
 	selectedRepositories: Array<ReviewScopeRepository>;
+};
+
+export type WorkspaceSetup = {
+	/**
+	 * Whether the workspace lacks an active GitHub or GitLab connection or a repository in review scope. Present only for workspace admins and owners.
+	 */
+	open?: boolean;
 };
 
 /**
@@ -15197,7 +15245,7 @@ export type UpdateProductFeedbackDestinationsResponse =
 	UpdateProductFeedbackDestinationsResponses[keyof UpdateProductFeedbackDestinationsResponses];
 
 export type FileAllSavedProductFeedbackData = {
-	body?: never;
+	body: FileSavedProductFeedback;
 	path?: never;
 	query?: never;
 	url: "/admin/product-feedback/file-saved";
@@ -22129,7 +22177,7 @@ export type SetTeamProjectWorkEndErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * The change would end submitted work earlier than planned and was sent without confirm (problem type retention-shortens), or another change got in the way (concurrent-modification)
+	 * The change would end submitted work earlier than planned, and confirm is absent or differs from the current values, which the answer carries (problem type retention-shortens), or another change got in the way (concurrent-modification)
 	 */
 	409: ProblemDetail;
 	/**
@@ -22265,7 +22313,7 @@ export type SetTeamWorkRetentionErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * The change would end submitted work earlier than planned and was sent without confirm (problem type retention-shortens), or another change got in the way (concurrent-modification)
+	 * The change would end submitted work earlier than planned, and confirm is absent or differs from the current values, which the answer carries (problem type retention-shortens), or another change got in the way (concurrent-modification)
 	 */
 	409: ProblemDetail;
 	/**
@@ -26456,6 +26504,9 @@ export type DismissPracticeProposalResponse =
 
 export type DeletePracticeDraftData = {
 	body?: never;
+	headers?: {
+		"If-Match"?: string;
+	};
 	path: {
 		/**
 		 * Workspace slug
@@ -26709,6 +26760,9 @@ export type GetOwnGroupStandingsResponse =
 
 export type DeletePracticeGroupData = {
 	body?: never;
+	headers?: {
+		"If-Match"?: string;
+	};
 	path: {
 		/**
 		 * Workspace slug
@@ -29908,6 +29962,9 @@ export type GetPracticeWorkspaceOverviewResponse =
 
 export type DeletePracticeData = {
 	body?: never;
+	headers?: {
+		"If-Match"?: string;
+	};
 	path: {
 		/**
 		 * Workspace slug
@@ -30969,6 +31026,45 @@ export type ListTeamReviewResultsResponses = {
 
 export type ListTeamReviewResultsResponse =
 	ListTeamReviewResultsResponses[keyof ListTeamReviewResultsResponses];
+
+export type GetWorkspaceSetupData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/setup";
+};
+
+export type GetWorkspaceSetupErrors = {
+	/**
+	 * The workspace does not exist, or the account is not a member of it
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetWorkspaceSetupError = GetWorkspaceSetupErrors[keyof GetWorkspaceSetupErrors];
+
+export type GetWorkspaceSetupResponses = {
+	/**
+	 * Whether the setup is open, for an admin or owner
+	 */
+	200: WorkspaceSetup;
+};
+
+export type GetWorkspaceSetupResponse =
+	GetWorkspaceSetupResponses[keyof GetWorkspaceSetupResponses];
 
 export type ListSlackChannelsData = {
 	body?: never;
