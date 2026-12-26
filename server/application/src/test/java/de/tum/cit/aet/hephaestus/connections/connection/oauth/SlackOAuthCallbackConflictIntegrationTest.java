@@ -52,15 +52,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 
-@TestPropertySource(
-        properties = {
-            "hephaestus.integration.slack.enabled=true",
-            "hephaestus.integration.slack.signing-secret=test-signing-secret",
-        })
 class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static final String GENERIC_CONFLICT = "This Slack workspace is already connected to another workspace in"

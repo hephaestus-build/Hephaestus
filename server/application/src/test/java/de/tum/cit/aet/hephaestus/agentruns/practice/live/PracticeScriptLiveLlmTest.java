@@ -29,14 +29,14 @@ import de.tum.cit.aet.hephaestus.aimodels.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEvent;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
-import de.tum.cit.aet.hephaestus.practices.PracticeReads;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.practice.Practice;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.reviews.handler.PracticeCatalogInjector;
@@ -123,6 +123,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -135,6 +136,9 @@ import tools.jackson.databind.node.ObjectNode;
 // Enable the worker role for the gateway and proxy, but keep the agent off so no poller claims the fixture job.
 @LiveLlmTest
 class PracticeScriptLiveLlmTest extends AbstractWorkspaceIntegrationTest {
+    @Autowired
+    private JdbcTemplate jdbc;
+
     @Autowired
     private ItemIndexService itemWriter;
 
@@ -592,7 +596,7 @@ class PracticeScriptLiveLlmTest extends AbstractWorkspaceIntegrationTest {
                 .getId());
         var capturedWork = LiveWorkRecords.capturedPullRequest(
                 pullRequestId, Objects.requireNonNull(repository.getId()), 1, head, TITLE, BODY, SOURCE_BRANCH);
-        @Nullable Instant admittedAt = job.getAvailableAt();
+        @Nullable Instant admittedAt = RuntimeJobTestData.availableAt(jdbc, job);
         byte[] record = Objects.requireNonNull(
                 transactions.execute(status -> LiveWorkRecords.staged(PullRequestContentSource.workRecord(
                         pullRequests.findById(pullRequestId).orElseThrow(), capturedWork, admittedAt))));

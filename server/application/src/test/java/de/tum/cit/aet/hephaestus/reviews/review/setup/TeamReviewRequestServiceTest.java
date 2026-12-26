@@ -7,7 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestRejected;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.spi.SetupReviewRequest;
@@ -45,7 +45,7 @@ class TeamReviewRequestServiceTest {
     private final TeamItems teamItems = mock(TeamItems.class);
     private final ProjectTeamMembership memberships = mock(ProjectTeamMembership.class);
     private final TeamAiPermission teamAi = mock(TeamAiPermission.class);
-    private final AccountDirectory accounts = mock(AccountDirectory.class);
+    private final People accounts = mock(People.class);
     private final ReviewRequestTransactions transactions = mock(ReviewRequestTransactions.class);
     private final SetupReviewRequests requests = mock(SetupReviewRequests.class);
 
@@ -62,8 +62,8 @@ class TeamReviewRequestServiceTest {
         when(transactions.read(any())).thenAnswer(call -> ((Supplier<Object>) call.getArgument(0)).get());
         when(teamAi.permitsTeamWork(WORKSPACE)).thenReturn(true);
         when(accounts.find(ACCOUNT))
-                .thenReturn(Optional.of(
-                        new AccountDirectory.AccountView(ACCOUNT, Account.Status.ACTIVE, "Alice", null, null, true)));
+                .thenReturn(
+                        Optional.of(new People.AccountView(ACCOUNT, Account.Status.ACTIVE, "Alice", null, null, true)));
         when(memberships.isCurrentMember(WORKSPACE, team, ACCOUNT)).thenReturn(true);
         when(versions.itemsOf(WORKSPACE, List.of(version))).thenReturn(Map.of(version, TEAM_ITEM));
         when(teamItems.teamOf(WORKSPACE, TEAM_ITEM)).thenReturn(Optional.of(team));

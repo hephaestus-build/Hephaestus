@@ -109,6 +109,8 @@ public class WorkspaceScopedTables {
             // Singleton instance-wide operator settings (silent-mode brake); no tenant
             // dimension exists
             "instance_settings",
+            // Whether workspaces of this instance may publish their activity page; one row for the instance
+            "public_activity_policy",
             // How far the next webhook redelivery run reads back in the delivery list of the instance's one GitHub
             // App; no tenant dimension exists
             "github_webhook_redelivery_position",

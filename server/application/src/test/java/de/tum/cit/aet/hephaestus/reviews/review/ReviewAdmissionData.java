@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
@@ -190,8 +190,8 @@ public class ReviewAdmissionData {
                         scenario.item().getId())));
         jdbc.sql(
                         "INSERT INTO"
-                                + " review_job(id,review_id,workspace_id,status,run_id,processing_status,trace_id,input,config_snapshot,submitted_at,started_at)"
-                                + " VALUES(:id,:review,:ws,'RUNNING',:run,'PENDING',:trace,CAST(:input AS jsonb),'{}'::jsonb,:at,:at)")
+                                + " review_job(id,review_id,workspace_id,status,run_id,attempt,processing_status,trace_id,input,config_snapshot,submitted_at,started_at)"
+                                + " VALUES(:id,:review,:ws,'RUNNING',:run,(SELECT lease_epoch-1 FROM agent_run WHERE id=:run),'PENDING',:trace,CAST(:input AS jsonb),'{}'::jsonb,:at,:at)")
                 .param("id", job)
                 .param("run", RuntimeJobTestData.insertRun(jdbc, review.getWorkspaceId(), review.getId(), "RUNNING", 0))
                 .param("review", review.getId())
@@ -317,8 +317,9 @@ public class ReviewAdmissionData {
         UUID run =
                 RuntimeJobTestData.insertRun(jdbc, workspaceId, pending.review().getId(), "RUNNING", attempt);
         jdbc.sql(
-                        "UPDATE review_job SET status='RUNNING',completed_at=NULL,cancellation_reason=NULL,run_id=:run WHERE workspace_id=:ws AND id=:id")
+                        "UPDATE review_job SET status='RUNNING',completed_at=NULL,cancellation_reason=NULL,run_id=:run,attempt=:attempt WHERE workspace_id=:ws AND id=:id")
                 .param("run", run)
+                .param("attempt", attempt)
                 .param("ws", workspaceId)
                 .param("id", pending.jobId())
                 .update();

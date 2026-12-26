@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.audit;
 
-import de.tum.cit.aet.hephaestus.accounts.audit.AuditAccounts;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditActorRefDTO;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.internal.AuditAccounts;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.TimeIdCursor;

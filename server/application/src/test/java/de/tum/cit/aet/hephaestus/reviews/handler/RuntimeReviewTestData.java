@@ -1,12 +1,13 @@
 package de.tum.cit.aet.hephaestus.reviews.handler;
 
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeQuestion;
-import de.tum.cit.aet.hephaestus.practices.ReviewOn;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeQuestion;
+import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobInput;
+import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
@@ -23,7 +24,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
-import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
 
 public final class RuntimeReviewTestData {
@@ -97,6 +97,7 @@ public final class RuntimeReviewTestData {
                 REVIEW, 1, ITEM, kind, assignment.version(), ReviewOrigin.REQUEST, 1, List.of(assignment.practice()));
     }
 
+    /** A job that its first attempt took. */
     public static ReviewJob job() {
         var job = new ReviewJob();
         job.setId(UUID.randomUUID());
@@ -106,8 +107,6 @@ public final class RuntimeReviewTestData {
         job.setInput(new ReviewJobInput(2, List.of(new ReviewAssignmentId(REVIEW, 31, 2))));
         job.setConfigSnapshot(new JsonMapper().createObjectNode());
         job.prePersist();
-        // A load reads when the job's run is next offered; a fresh run is offered at once.
-        ReflectionTestUtils.setField(job, "availableAt", job.getSubmittedAt());
-        return job;
+        return RuntimeJobTestData.attempt(job, 0);
     }
 }

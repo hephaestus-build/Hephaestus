@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
@@ -42,7 +42,7 @@ public class GitLabStoppedProjectService {
 
     private final ConnectionLocks locks;
     private final ActiveGitLabStops stops;
-    private final ConfigAuditPort audit;
+    private final AuditLog audit;
     private final ScmItemQueryRepository items;
     private final UnusedRepositories unusedRepositories;
     private final ApplicationEventPublisher eventPublisher;

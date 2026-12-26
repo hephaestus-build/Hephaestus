@@ -5,9 +5,9 @@ import { EmptyState } from "@/components/common/EmptyState";
 import { InlineLink } from "@/components/common/InlineLink";
 import type { PanelState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { definitionFor } from "@/components/common/status-def";
 import { Section } from "@/components/layout/Section";
 import {
+	shownReviewStatusDef,
 	OWN_REVIEW_STATUS_DEFS,
 	type ReviewStatus,
 } from "@/components/practice-vocabulary/review-status-defs";
@@ -249,7 +249,7 @@ function ReviewState({
 			return (
 				<div className="flex flex-wrap items-center gap-2">
 					<span className="text-muted-foreground">Review</span>
-					<ReviewStatusBadge def={definitionFor(OWN_REVIEW_STATUS_DEFS, review.status)} />
+					<ReviewStatusBadge def={shownReviewStatusDef(OWN_REVIEW_STATUS_DEFS, review.status)} />
 					{review.open !== undefined && (
 						<InlineLink render={reviewLink(review.open.reviewId)}>
 							{review.open.isNewest ? "Open the review" : "Open the earlier review"}

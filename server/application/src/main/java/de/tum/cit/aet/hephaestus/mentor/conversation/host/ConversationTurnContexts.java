@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.host;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.agentruns.conversation.turn.ConversationTurnAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelStarts;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.FeedbackWritingGuide;
@@ -162,7 +162,7 @@ public class ConversationTurnContexts {
                         new IllegalStateException("Conversation turn " + turn.turnId() + " has no admitted model"));
         Access access = access(turn);
         boolean full = access == Access.FULL;
-        ZoneId zone = full ? situations.zone(turn) : AccountDirectory.DEFAULT_TIME_ZONE;
+        ZoneId zone = full ? situations.zone(turn) : People.DEFAULT_TIME_ZONE;
         ConversationContextPathBuilder.TurnContext path = paths.forTurn(turn.workspaceId(), turn.turnId(), zone);
         var sources = new ArrayList<ConversationBasis.Source>();
         Map<String, byte[]> built = build(turn, path.questionEntryId(), zone, access, sources);
@@ -330,7 +330,7 @@ public class ConversationTurnContexts {
         return found.map(item -> new Fetched(
                 mapper.writerWithDefaultPrettyPrinter()
                         .writeValueAsString(ContextTimes.local(
-                                item, everySurface ? situations.zone(turn) : AccountDirectory.DEFAULT_TIME_ZONE)),
+                                item, everySurface ? situations.zone(turn) : People.DEFAULT_TIME_ZONE)),
                 List.copyOf(sources.named())));
     }
 
@@ -399,7 +399,7 @@ public class ConversationTurnContexts {
     public List<SearchHit> search(TurnAttempt turn, ConversationSearch.SearchQuery query) {
         UUID main =
                 conversations.require(turn.workspaceId(), turn.conversationId()).rootId();
-        ZoneId zone = hasFullAccess(turn) ? situations.zone(turn) : AccountDirectory.DEFAULT_TIME_ZONE;
+        ZoneId zone = hasFullAccess(turn) ? situations.zone(turn) : People.DEFAULT_TIME_ZONE;
         return searches.searchForTurn(turn.workspaceId(), turn.turnId(), query).stream()
                 .map(hit -> new SearchHit(
                         hit.entryId(),

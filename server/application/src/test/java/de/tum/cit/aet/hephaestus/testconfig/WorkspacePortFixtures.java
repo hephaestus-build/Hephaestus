@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.testconfig;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipByLink;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
@@ -38,7 +38,7 @@ public final class WorkspacePortFixtures {
                 mock(WorkspaceRepository.class),
                 mock(MembershipService.class),
                 mock(MembershipByLink.class),
-                mock(ConfigAuditPort.class));
+                mock(AuditLog.class));
     }
 
     public static WorkspaceCommands commands(WorkspaceRepository repository) {

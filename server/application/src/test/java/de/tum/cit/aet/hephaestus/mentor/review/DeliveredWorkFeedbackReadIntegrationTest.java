@@ -9,10 +9,10 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.delivery.review.dto.DeliveredFeedbackPracticeDTO;
 import de.tum.cit.aet.hephaestus.delivery.review.dto.DeliveredWorkFeedbackItemDTO;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.practice.Practice;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
@@ -191,8 +191,8 @@ class DeliveredWorkFeedbackReadIntegrationTest extends BaseIntegrationTest {
         var id = UUID.randomUUID();
         var at = Timestamp.from(AT.plusSeconds(100L + index));
         jdbc.sql("""
-            INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,created_at,delivered_at)
-            VALUES(:id,:ws,:review,:item,:developer,'ON_WORK','DELIVERED','Recorded feedback.',:at,:at)
+            INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,delivered_at)
+            VALUES(:id,:ws,:review,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:developer,'ON_WORK','DELIVERED','Recorded feedback.',:at,:at)
             """)
                 .param("id", id)
                 .param("ws", scenario.workspace().getId())

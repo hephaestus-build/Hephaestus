@@ -151,52 +151,6 @@ class WorkspaceAccessServiceTest {
     }
 
     @Test
-    void canManageRole_AsOwner_CanManageAllRoles() {
-        // Given: User is OWNER
-        WorkspaceContext context =
-                new WorkspaceContext(1L, "test", "Test", AccountType.ORG, 123L, Set.of(WorkspaceRole.OWNER));
-        WorkspaceContextHolder.setContext(context);
-
-        // When & Then: OWNER can manage all roles
-        assertThat(accessService.canManageRole(WorkspaceRole.MEMBER)).isTrue();
-        assertThat(accessService.canManageRole(WorkspaceRole.ADMIN)).isTrue();
-        assertThat(accessService.canManageRole(WorkspaceRole.OWNER)).isTrue();
-    }
-
-    @Test
-    void canManageRole_AsAdmin_CannotManageOwner() {
-        // Given: User is ADMIN
-        WorkspaceContext context =
-                new WorkspaceContext(1L, "test", "Test", AccountType.ORG, 123L, Set.of(WorkspaceRole.ADMIN));
-        WorkspaceContextHolder.setContext(context);
-
-        // When & Then: ADMIN can manage MEMBER and ADMIN, but not OWNER
-        assertThat(accessService.canManageRole(WorkspaceRole.MEMBER)).isTrue();
-        assertThat(accessService.canManageRole(WorkspaceRole.ADMIN)).isTrue();
-        assertThat(accessService.canManageRole(WorkspaceRole.OWNER)).isFalse();
-    }
-
-    @Test
-    void canManageRole_AsMember_CannotManageAnyRole() {
-        // Given: User is MEMBER
-        WorkspaceContext context =
-                new WorkspaceContext(1L, "test", "Test", AccountType.ORG, 123L, Set.of(WorkspaceRole.MEMBER));
-        WorkspaceContextHolder.setContext(context);
-
-        // When & Then: MEMBER cannot manage any roles
-        assertThat(accessService.canManageRole(WorkspaceRole.MEMBER)).isFalse();
-        assertThat(accessService.canManageRole(WorkspaceRole.ADMIN)).isFalse();
-        assertThat(accessService.canManageRole(WorkspaceRole.OWNER)).isFalse();
-    }
-
-    @Test
-    void canManageRole_WithNoContext_ReturnsFalse() {
-        // Given: No context
-        // When & Then
-        assertThat(accessService.canManageRole(WorkspaceRole.MEMBER)).isFalse();
-    }
-
-    @Test
     void hasPermission_IsAliasForHasRole() {
         WorkspaceContext context =
                 new WorkspaceContext(1L, "test", "Test", AccountType.ORG, 123L, Set.of(WorkspaceRole.ADMIN));
@@ -262,23 +216,6 @@ class WorkspaceAccessServiceTest {
         assertThat(accessService.hasRole(WorkspaceRole.MEMBER)).isTrue();
         assertThat(accessService.hasRole(WorkspaceRole.ADMIN)).isTrue();
         assertThat(accessService.hasRole(WorkspaceRole.OWNER)).isTrue();
-    }
-
-    @Test
-    void canManageRole_WithSuperAdminAndMembership_CanManageAdminAndMember() {
-        // Given: Global admin user with MEMBER workspace role
-        SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
-                "admin-123", new String[] {"app_admin"}, "super-admin-token"));
-
-        WorkspaceContext context = new WorkspaceContext(
-                1L, "test", "Test", AccountType.ORG, 123L, Set.of(WorkspaceRole.MEMBER) // Has workspace membership
-                );
-        WorkspaceContextHolder.setContext(context);
-
-        // When & Then: Global admin with membership can manage ADMIN and MEMBER roles but not OWNER
-        assertThat(accessService.canManageRole(WorkspaceRole.MEMBER)).isTrue();
-        assertThat(accessService.canManageRole(WorkspaceRole.ADMIN)).isTrue();
-        assertThat(accessService.canManageRole(WorkspaceRole.OWNER)).isFalse();
     }
 
     @Test

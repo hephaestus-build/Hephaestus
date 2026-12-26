@@ -4,6 +4,8 @@
  * downloads overlap. `setup-release-security-tools` installs both tools first, with
  * `grype-database: separate`.
  */
+import { appendFile } from "node:fs/promises";
+
 import { requiredEnv } from "./lib/env.ts";
 import { run } from "./lib/process.ts";
 import { downloadGrypeDatabase } from "./setup-release-security-tools.ts";
@@ -16,7 +18,10 @@ async function downloadJavaIndex(): Promise<void> {
 		console.warn(
 			`::warning::Trivy's Java index did not download early, so the scan downloads it: ${String(error)}`,
 		);
+		return;
 	}
+	// Only a read-only index can serve two platform scans at once.
+	await appendFile(requiredEnv(process.env, "GITHUB_ENV"), "TRIVY_SKIP_JAVA_DB_UPDATE=true\n");
 }
 
 if (import.meta.main) {

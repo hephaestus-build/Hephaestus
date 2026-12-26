@@ -717,7 +717,6 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
                     commitOpt.get().getId(), repository.getId(), List.of(dto.number()));
         }
 
-        // Publish CommitCreated event for newly created merge commits
         if (isNew && commitOpt.isPresent()) {
             eventPublisher.publishEvent(new ScmDomainEvent.CommitCreated(
                     ScmEventPayload.CommitData.from(commitOpt.get()), EventContext.from(context)));

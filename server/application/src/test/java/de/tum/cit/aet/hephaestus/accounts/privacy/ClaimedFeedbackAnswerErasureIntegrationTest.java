@@ -32,11 +32,17 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.ConversationFeedbackRows;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelErasure;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackRetentionPurger;
+import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackRetentionSweeper;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ConnectionResultErasure;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.testconfig.ConversationReceipts;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
@@ -63,6 +69,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -131,6 +138,15 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
 
     @Autowired
     private SlackRetentionPurger retention;
+
+    @Autowired
+    private SlackRetentionSweeper sweeper;
+
+    @Autowired
+    private MeetingTransactions meetings;
+
+    @Autowired
+    private ResultMarkService marks;
 
     @Autowired
     private ConversationContextLocks context;
@@ -475,13 +491,79 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
         assertNoEntryHoldsTheWordsAndTheQuestionsStay();
     }
 
-    @Test
-    void shouldKeepTheThreadAndItsFeedbackWhenTheAnswerCannotBeErased() {
+    private ClaimedInAChannel claimedInActiveChannel() {
         var claimed = claimedInAChannel();
         long ws = workspace.getId();
         var slack = new SlackThreadTestSupport(jdbc);
         slack.seedChannel(ws, "T1", claimed.channel(), "ACTIVE");
         slack.seedMessage(ws, "T1", claimed.channel(), "1700000000.000001", null, "Message");
+        return claimed;
+    }
+
+    @Test
+    void shouldRetryOnlyTheWorkspaceWhoseThreadCouldNotBeErased() {
+        var claimed = claimedInActiveChannel();
+        long other = createWorkspace("other", "Other", "other-org", AccountType.ORG, persistUser("other-owner"))
+                .getId();
+        var slack = new SlackThreadTestSupport(jdbc);
+        String ts = "1700000000.000001";
+        slack.seedThread(other, "C-OTHER", ts, ts, 1, "{}");
+        slack.seedMessage(other, "T2", "C-OTHER", ts, null, "Message");
+
+        // Refuse the last delete, after the results, feedback and messages.
+        try (var _ = new RefusingTrigger("slack_thread", "DELETE", "id", claimed.thread())) {
+            assertThat(sweeper.sweepNow()).isOne();
+            assertClaimedRows(claimed, true);
+            assertThat(jdbc.queryForList("SELECT id FROM slack_thread WHERE workspace_id=?", Long.class, other))
+                    .isEmpty();
+            assertThat(jdbc.queryForList("SELECT id FROM slack_message WHERE workspace_id=?", Long.class, other))
+                    .isEmpty();
+        }
+
+        assertThat(sweeper.sweepNow()).isOne();
+        assertThreadRows(claimed, false);
+        assertThat(answers(claimed.turn())).hasSize(1).allSatisfy(this::assertKept);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldLeaveNoMarkWhenAResultIsMarkedBesideChannelErasure(boolean eraserFirst) {
+        var claimed = claimedInActiveChannel();
+        long ws = workspace.getId();
+        var erase = Tx.stopping(
+                () -> {
+                    channels.erase(ws, claimed.channel(), Instant.now());
+                    return true;
+                },
+                "ORDER BY v.id FOR UPDATE");
+        var mark = Tx.stopping(
+                () -> {
+                    try {
+                        marks.create(
+                                ws, claimed.result(), ResultMarkKind.INCORRECT, teammate, "The thread says otherwise.");
+                        return true;
+                    } catch (EntityNotFoundException gone) {
+                        assertThat(gone).hasMessageContaining("result");
+                        return false;
+                    }
+                },
+                "insert into result_mark (");
+
+        var outcome = eraserFirst
+                ? meetings.meet(erase, Tx.running(mark.work()))
+                : meetings.meet(mark, Tx.running(erase.work()));
+
+        assertThat(outcome.secondWaited()).isTrue();
+        assertThat(eraserFirst ? outcome.second() : outcome.first()).isEqualTo(!eraserFirst);
+        assertClaimedRows(claimed, false);
+        assertThat(jdbc.queryForList("SELECT id FROM result_mark WHERE result_id=?", UUID.class, claimed.result()))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldKeepTheThreadAndItsFeedbackWhenTheAnswerCannotBeErased() {
+        var claimed = claimedInActiveChannel();
+        long ws = workspace.getId();
         var removal = new TransactionTemplate(Objects.requireNonNull(transactions.getTransactionManager()));
         removal.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         transactions.executeWithoutResult(holder -> {
@@ -508,6 +590,10 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
                         workspace.getId(),
                         claimed.channel()))
                 .isEqualTo(kept ? "ACTIVE" : "REVOKED");
+        assertThreadRows(claimed, kept);
+    }
+
+    private void assertThreadRows(ClaimedInAChannel claimed, boolean kept) {
         assertThat(jdbc.queryForList(
                         "SELECT id FROM slack_message WHERE workspace_id=? AND slack_channel_id=?",
                         Long.class,
@@ -587,8 +673,8 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
         long source = SOURCE.incrementAndGet();
         String channel = "C-PAIR-" + source;
         long thread = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO slack_thread(workspace_id,slack_channel_id,slack_thread_ts)"
-                        + " VALUES (?,?,'1700000000.000001') RETURNING id",
+                "INSERT INTO slack_thread(workspace_id,slack_channel_id,slack_thread_ts,last_ts)"
+                        + " VALUES (?,?,'1700000000.000001','1700000000.000001') RETURNING id",
                 Long.class,
                 workspace.getId(),
                 channel));

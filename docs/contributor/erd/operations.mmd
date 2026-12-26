@@ -16,7 +16,6 @@ erDiagram
         TIMESTAMPTZ silent_mode_changed_at
         BIGINT version "NOT NULL"
         BIGINT silent_mode_changed_by_account_id FK
-        BOOLEAN public_activity_allowed
         BOOLEAN public_usage_allowed
         JSONB public_usage_withdrawn "NOT NULL"
         VARCHAR(200) operator_name
@@ -25,7 +24,6 @@ erDiagram
         VARCHAR(4000) support_resources
         TIMESTAMPTZ restore_point
         TIMESTAMPTZ restored_at
-        TIMESTAMPTZ review_history_since
         VARCHAR(512) public_address
         TIMESTAMPTZ public_address_confirmed_at
         BOOLEAN provider_changes_held "NOT NULL"

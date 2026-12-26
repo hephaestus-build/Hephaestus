@@ -18,16 +18,16 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackServic
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.dto.PracticePageCleanWorkDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.dto.PracticePageFeedbackDTO;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.PracticeGuidance;
-import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
-import de.tum.cit.aet.hephaestus.practices.PracticeReads;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
+import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeGuidance;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
@@ -899,12 +899,14 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
     private UUID practicePageFeedback(Result bound, boolean delivered) {
         var id = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,created_at,"
-                        + "delivered_at) VALUES(?,?,?,?,?,'PRACTICE_PAGE',?,'Keep each change focused.',?,?)",
+                "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,"
+                        + "delivered_at) VALUES(?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'PRACTICE_PAGE',?,'Keep each change focused.',?,?)",
                 id,
                 bound.getWorkspaceId(),
                 bound.getReviewId(),
                 bound.getItemId(),
+                bound.getItemId(),
+                bound.getWorkspaceId(),
                 bound.getDeveloperId(),
                 delivered ? "DELIVERED" : "READY",
                 Timestamp.from(bound.getRecordedAt()),
@@ -957,9 +959,9 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
     private void producedByJob(Result result) {
         var job = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO review_job(id,review_id,workspace_id,status,run_id,processing_status,trace_id,input,"
+                "INSERT INTO review_job(id,review_id,workspace_id,status,run_id,attempt,processing_status,trace_id,input,"
                         + "config_snapshot,submitted_at,completed_at)"
-                        + " VALUES(?,?,?,'COMPLETED',?,'NONE',?,'{}'::jsonb,'{}'::jsonb,now(),now())",
+                        + " VALUES(?,?,?,'COMPLETED',?,1,'NONE',?,'{}'::jsonb,'{}'::jsonb,now(),now())",
                 job,
                 result.getReviewId(),
                 result.getWorkspaceId(),

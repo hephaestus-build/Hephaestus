@@ -2,18 +2,22 @@ package de.tum.cit.aet.hephaestus.accounts.auth.export;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountConversationExport;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountFeedbackExport;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.ExportRunner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Current;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.mentor.adapter.FeedbackExportAdapter;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRunRows;
+import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationExportAdapter;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -69,13 +73,13 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
     private PracticeModelTestFixtures modelFixtures;
 
     @Autowired
-    private AccountFeedbackExport feedbackExport;
+    private FeedbackExportAdapter feedbackExport;
 
     @Autowired
-    private AccountConversationExport conversations;
+    private ConversationExportAdapter conversations;
 
     @Autowired
-    private ExportBundleAssembler assembler;
+    private ExportRunner runner;
 
     @Autowired
     private ExportGenerationWorker worker;
@@ -163,7 +167,7 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
         var received = received();
 
         assertThat(received)
-                .extracting(AccountFeedbackExport.Received::feedbackId)
+                .extracting(FeedbackExportAdapter.Received::feedbackId)
                 .containsExactly(derived, own);
         assertThat(received.getFirst()).satisfies(row -> {
             assertThat(row.erasurePending()).isTrue();
@@ -176,11 +180,11 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
             assertThat(row.erasurePending()).isFalse();
             assertThat(row.body()).isEqualTo(OWN);
             assertThat(row.pieces())
-                    .extracting(AccountFeedbackExport.Piece::body)
+                    .extracting(FeedbackExportAdapter.Piece::body)
                     .containsExactly("The teammate's own piece.");
         });
         assertThat(feedbackExport.responses(teammate))
-                .extracting(AccountFeedbackExport.Response::feedbackId, AccountFeedbackExport.Response::comment)
+                .extracting(FeedbackExportAdapter.Response::feedbackId, FeedbackExportAdapter.Response::comment)
                 .as("the teammate's responses are the teammate's own words")
                 .containsExactly(tuple(derived, RESPONSE), tuple(own, "Done."));
         assertThat(mapper.writeValueAsString(received)).doesNotContain(DERIVED, PIECE);
@@ -198,7 +202,7 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
                     assertThat(row.erasurePending()).isFalse();
                     assertThat(row.body()).isEqualTo(DERIVED);
                     assertThat(row.pieces())
-                            .extracting(AccountFeedbackExport.Piece::body)
+                            .extracting(FeedbackExportAdapter.Piece::body)
                             .containsExactly(PIECE);
                 });
     }
@@ -414,7 +418,7 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
         fail(request);
 
         assertThat(conversations.messages(teammate))
-                .extracting(AccountConversationExport.Message::text)
+                .extracting(ConversationExportAdapter.Message::text)
                 .containsExactly("How do I pin my images?", "Thanks.");
         long fresh = readyExport(teammate);
         assertThat(payload(fresh, teammate)).contains("Thanks.").doesNotContain(DERIVED, PIECE);
@@ -428,20 +432,14 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
         UUID request = preview.request().getId();
         var read = new CompletableFuture<Integer>();
         var publish = new CompletableFuture<Void>();
-        AccountFeedbackExport pausing = new AccountFeedbackExport() {
-            @Override
-            public List<Received> received(long accountId) {
-                var rows = feedbackExport.received(accountId);
-                read.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
-                publish.join();
-                return rows;
-            }
-
-            @Override
-            public List<Response> responses(long accountId) {
-                return feedbackExport.responses(accountId);
-            }
-        };
+        var pausing = mock(ExportRunner.class);
+        var current = new Current(teammate);
+        when(pausing.render(current, null)).thenAnswer(call -> {
+            var file = runner.render(current, null);
+            read.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+            publish.join();
+            return file;
+        });
 
         var generation = CompletableFuture.runAsync(() -> worker(pausing).generate(exportId, teammate));
         CompletableFuture<Void> admission;
@@ -517,12 +515,14 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
     private UUID delivered(Result result, String body, Instant deliveredAt) {
         UUID id = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,"
-                        + "created_at,delivered_at) VALUES (?,?,?,?,?,'ON_WORK','DELIVERED',?,?,?)",
+                "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,"
+                        + "created_at,delivered_at) VALUES (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'ON_WORK','DELIVERED',?,?,?)",
                 id,
                 result.getWorkspaceId(),
                 result.getReviewId(),
                 result.getItemId(),
+                result.getItemId(),
+                result.getWorkspaceId(),
                 teammate,
                 body,
                 Timestamp.from(AT),
@@ -572,20 +572,11 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
         });
     }
 
-    private ExportGenerationWorker worker(AccountFeedbackExport feedback) {
+    private ExportGenerationWorker worker(ExportRunner exportsRunner) {
         return new ExportGenerationWorker(
                 exports,
                 accountRepository,
-                assembler,
-                new ErasableExportSources(
-                        conversations,
-                        accountId -> List.of(),
-                        feedback,
-                        ignored -> null,
-                        ignored -> List.of(),
-                        ignored -> List.of(),
-                        ignored -> List.of(),
-                        ignored -> List.of()),
+                exportsRunner,
                 mapper,
                 writer,
                 new PrivacyJobMetrics(new SimpleMeterRegistry()),
@@ -601,7 +592,7 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
     }
 
     /** What the export holds, read in a transaction, as the worker reads it under the owner's fence. */
-    private List<AccountFeedbackExport.Received> received() {
+    private List<FeedbackExportAdapter.Received> received() {
         return Objects.requireNonNull(
                 new TransactionTemplate(transactionManager).execute(status -> feedbackExport.received(teammate)));
     }

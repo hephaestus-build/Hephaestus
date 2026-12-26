@@ -7,7 +7,7 @@ import static de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException.
 import static de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException.Reason.UNSUPPORTED_KIND;
 import static de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException.Reason.WORKSPACE_UNAVAILABLE;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
@@ -70,7 +70,7 @@ class CapturedWorkService implements MemberCaptures {
     private final WorkspaceQueries workspaces;
     private final WorkspaceLocks workspaceLocks;
     private final WorkspaceMemberships members;
-    private final AccountDirectory accounts;
+    private final People accounts;
     private final PrivateReviewGate reviews;
     private final PersonDataCopyFence copies;
     private final Removals removals;
@@ -261,9 +261,7 @@ class CapturedWorkService implements MemberCaptures {
                         .findById(workspaceId)
                         .filter(WorkspaceQueries.ReviewWorkspace::active)
                         .isPresent()
-                && accounts.find(accountId)
-                        .filter(AccountDirectory.AccountView::active)
-                        .isPresent()
+                && accounts.find(accountId).filter(People.AccountView::active).isPresent()
                 && members.activeRole(workspaceId, accountId).isPresent();
         if (!member) throw new TeamSubmissionRefusedException(WORKSPACE_UNAVAILABLE);
         return accountId;

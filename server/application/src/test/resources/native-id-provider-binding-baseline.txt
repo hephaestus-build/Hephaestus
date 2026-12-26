@@ -11,9 +11,6 @@ src/main/java/de/tum/cit/aet/hephaestus/work/activity/ActivityLedgerRepository.j
 # src/main/java/de/tum/cit/aet/hephaestus/reviews/adapter/EvidenceFolderPersonDataCatalog.java:237 i.subject=k.subject
 src/main/java/de/tum/cit/aet/hephaestus/reviews/adapter/EvidenceFolderPersonDataCatalog.java | i.subject=k.subject | abc62509fbf1a13256c677118a18bbefb088356d1a0a613729322d567138d0fb
 
-# src/main/java/de/tum/cit/aet/hephaestus/reviews/adapter/EvidenceReceipts.java:402 s.provider_user_key=
-src/main/java/de/tum/cit/aet/hephaestus/reviews/adapter/EvidenceReceipts.java | s.provider_user_key= | 6011cad1e87fcd6b03c65851bf7741e0ceaf470bd33951c0fc7a3b399bcd8b4f
-
 # src/main/java/de/tum/cit/aet/hephaestus/accounts/privacy/CorePrivacyPersonDataCatalog.java:100 p.subject =
 src/main/java/de/tum/cit/aet/hephaestus/accounts/privacy/CorePrivacyPersonDataCatalog.java | p.subject = | 0f932495754b2b4c78cf91cf0f4cd77f601a9074c7b3d4df3f28d8e6b369e301
 
@@ -35,8 +32,8 @@ src/main/java/de/tum/cit/aet/hephaestus/work/scm/domain/item/ScmItemQueryReposit
 # src/main/java/de/tum/cit/aet/hephaestus/work/scm/domain/item/ScmItemQueryRepository.java:127 m.native_id=r.native_id
 src/main/java/de/tum/cit/aet/hephaestus/work/scm/domain/item/ScmItemQueryRepository.java | m.native_id=r.native_id | 4bc80d913120d8ec10617a22ce41b8e0be63a4b86a958eb65c2e8ea8dfa74a50
 
-# src/main/java/de/tum/cit/aet/hephaestus/mentor/slack/adapter/IntegrationSlackPersonDataCatalog.java:56 i.subject=
-src/main/java/de/tum/cit/aet/hephaestus/mentor/slack/adapter/IntegrationSlackPersonDataCatalog.java | i.subject= | 88f231a49ffc6968bc84acba82bae5ab584b4531d7d3f76ec21fab34fc770eb4
+# src/main/java/de/tum/cit/aet/hephaestus/mentor/slack/adapter/IntegrationSlackPersonDataCatalog.java:50 i.subject=
+src/main/java/de/tum/cit/aet/hephaestus/mentor/slack/adapter/IntegrationSlackPersonDataCatalog.java | i.subject= | fb19e679abe062f9c2e714d7daffaa355b0e0db2da908cc54b4fb8d07dfc72af
 
 # src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java:113 rtm.native_id in
 # MonitoredRepositoryScope.NATIVE_RTM_SOURCE_PROVIDER binds the provider in the same condition.

@@ -441,8 +441,8 @@ public class EvidenceReceipts {
         return controls.query(
                 """
                 SELECT DISTINCT p.type,p.server_url,s.provider_user_key,NULLIF(s.provider_team_id,'')
-                FROM identity_restriction s JOIN identity_provider p ON p.id=s.provider_id
-                WHERE s.kind='ERASED' AND s.provider_user_key=ANY(?) AND p.type=ANY(?)
+                FROM person_view s JOIN identity_provider_view p ON s.provider_id=p.id
+                WHERE s.refuses_records AND s.provider_user_key=ANY(?) AND p.type=ANY(?)
                 """,
                 (rs, row) -> new PersonCopyIdentity(
                         Objects.requireNonNull(rs.getString(1)), Objects.requireNonNull(rs.getString(2)),

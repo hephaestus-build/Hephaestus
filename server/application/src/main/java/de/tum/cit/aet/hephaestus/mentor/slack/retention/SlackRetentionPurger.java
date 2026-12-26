@@ -1,14 +1,13 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.retention;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
+import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
-import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Instant;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -28,8 +27,7 @@ public class SlackRetentionPurger {
 
     private final SlackMessageRepository slackMessageRepository;
     private final SlackThreadRepository slackThreadRepository;
-    private final WorkspaceLocks workspaces;
-    private final SlackMonitoredChannelRepository channels;
+    private final SlackChannelLocks channelLocks;
     private final ConversationContextLocks context;
     private final List<ItemErasure> modules;
 
@@ -43,10 +41,11 @@ public class SlackRetentionPurger {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public long purgeWorkspaceBefore(long workspaceId, Instant cutoff) {
-        // A review request locks the workspace. Ingestion shares the channel until it advances last_ts.
-        workspaces.holdForErasure(List.of(workspaceId));
-        channels.lockByWorkspaceId(workspaceId);
         String cutoffTs = SlackTs.ofInstant(cutoff);
+        if (!slackThreadRepository.existsByWorkspaceIdAndLastTsLessThan(workspaceId, cutoffTs)) return 0;
+
+        // A review request locks the workspace. Ingestion shares the channel until it advances last_ts.
+        channelLocks.holdAll(workspaceId);
         List<Long> agedThreadIds = slackThreadRepository.findAgedThreadIds(workspaceId, cutoffTs);
 
         if (agedThreadIds.isEmpty()) return 0;

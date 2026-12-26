@@ -1,24 +1,25 @@
 package de.tum.cit.aet.hephaestus.mentor.plan;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMentoringPlanExport;
 import de.tum.cit.aet.hephaestus.mentor.plan.MentoringPlanPersonMilestoneRepository.Changed;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class MentoringPlanExportAdapter implements AccountMentoringPlanExport {
+public class MentoringPlanExportAdapter {
     private final MentoringPlanPersonMilestoneRepository changes;
     private final WorkspaceSummaryQuery workspaces;
 
     // ExportGenerationWorker binds the owner before this read.
-    @Override
     public List<Milestone> milestones(long accountId) {
         var own = changes.findOwnEverywhere(accountId);
         var named =
@@ -34,4 +35,17 @@ class MentoringPlanExportAdapter implements AccountMentoringPlanExport {
                         change.doneAt()))
                 .toList();
     }
+
+    /**
+     * One milestone that the owner changed.
+     *
+     * @param milestone the key of the milestone in the plan
+     */
+    public record Milestone(
+            String workspace,
+            UUID planId,
+            String milestone,
+            int daysLater,
+            boolean leftOut,
+            @Nullable Instant doneAt) {}
 }

@@ -33,13 +33,13 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
-import de.tum.cit.aet.hephaestus.practices.PracticeReads;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.ReviewOn;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.context.ItemEvidenceCapture;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
@@ -2178,6 +2178,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 .id(UUID.randomUUID())
                 .workspaceId(workspaceId)
                 .reviewId(result.getReviewId())
+                .itemKind(item.kind().value())
                 .itemId(item.itemId())
                 .developerId(Objects.requireNonNull(scenario.account().getId()))
                 .destination(FeedbackDestination.ON_WORK)
@@ -2555,6 +2556,91 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                         ScmItemEvents.PULL_REQUEST.value(),
                         Objects.requireNonNull(pull.sourceId())))
                 .isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"GITHUB, false", "GITHUB, true", "GITLAB, false", "GITLAB, true"})
+    void shouldEndTheResultsOfTheParentAndReviewOnlyRecentProgressWhenASyncFindsAClosedChild(
+            IdentityProviderType type, boolean old) {
+        var setup = progressFixture(type, 110);
+        var item = setup.item();
+        var at = Instant.now();
+        var version = sources.pin(item, null).version();
+        var current = resultData.result(setup.scenario(), ResultOutcome.MET, at, at, version.value());
+        var child = issues.findById(setup.child().getId()).orElseThrow();
+        child.setClosedAt(Instant.now().minus(Duration.ofHours(old ? 7 : 1)));
+        child.setUpdatedAt(Instant.now().minus(Duration.ofHours(old ? 1 : 7)));
+        issues.saveAndFlush(child);
+
+        changeChildState(child.getId(), Issue.State.CLOSED, foundBySync(setup.fixture(), type), type);
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT state = 'EXPIRED' FROM item_event WHERE workspace_id=? AND item_id=? AND name=?",
+                        Boolean.class,
+                        item.workspaceId(),
+                        item.itemId(),
+                        ScmItemEvents.ISSUE_UPDATED.value()))
+                .isEqualTo(old);
+        var ended = results.findById(current.getId()).orElseThrow();
+        assertThat(ended.getEndedAt()).isNotNull();
+        assertThat(ended.getEndReason()).isEqualTo(ResultEndReason.WORK_CHANGED);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"GITHUB, false", "GITHUB, true", "GITLAB, false", "GITLAB, true"})
+    void shouldMeasureALinkedIssueByItsOwnUpdateWhenASyncReportsIt(IdentityProviderType type, boolean old) {
+        var fixture = fixture(type);
+        var issue = progressIssue(fixture, 121, null);
+        var pull = recordedPullRequest(fixture);
+        transactions.executeWithoutResult(ignored -> {
+            var linked = issues.findById(issue.getId()).orElseThrow();
+            linked.setUpdatedAt(Instant.now().minus(Duration.ofHours(old ? 7 : 1)));
+            var parent = pulls.findById(Objects.requireNonNull(pull.sourceId())).orElseThrow();
+            parent.setUpdatedAt(Instant.now().minus(Duration.ofHours(old ? 1 : 7)));
+            parent.replaceClosingIssues(Set.of(linked));
+            pulls.saveAndFlush(parent);
+            publisher.publishEvent(new ScmDomainEvent.IssueUpdated(
+                    ScmEventPayload.IssueData.from(linked), Set.of("title"), foundBySync(fixture, type)));
+        });
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT state = 'EXPIRED' FROM item_event WHERE workspace_id=? AND item_id=? AND name=?",
+                        Boolean.class,
+                        pull.workspaceId(),
+                        pull.itemId(),
+                        ScmItemEvents.PULL_REQUEST_LINKED_ISSUE_UPDATED.value()))
+                .isEqualTo(old);
+    }
+
+    /** The parent's own update says the opposite each time, so it cannot give the answer. */
+    @ParameterizedTest
+    @CsvSource({"GITHUB, 1, true", "GITLAB, 1, true", "GITHUB, 7, false", "GITLAB, 7, false"})
+    void shouldMeasureSubIssueProgressOnlyByTheTimeOfItsReaderWhenASyncReportsIt(
+            IdentityProviderType type, int parentUpdatedHoursAgo, boolean expired) {
+        var setup = progressFixture(type, 130);
+        transactions.executeWithoutResult(ignored -> {
+            var parent = issues.findById(Objects.requireNonNull(setup.item().sourceId()))
+                    .orElseThrow();
+            parent.setUpdatedAt(Instant.now().minus(Duration.ofHours(parentUpdatedHoursAgo)));
+            issues.saveAndFlush(parent);
+            publisher.publishEvent(new ScmDomainEvent.IssueUpdated(
+                    ScmEventPayload.IssueData.from(parent),
+                    Set.of(ScmItemEvents.ISSUE_PROGRESS_FIELD),
+                    expired ? null : Instant.now(),
+                    foundBySync(setup.fixture(), type)));
+        });
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT state = 'EXPIRED' FROM item_event WHERE workspace_id=? AND item_id=? AND name=?",
+                        Boolean.class,
+                        setup.item().workspaceId(),
+                        setup.item().itemId(),
+                        ScmItemEvents.ISSUE_UPDATED.value()))
+                .isEqualTo(expired);
+    }
+
+    private static EventContext foundBySync(Fixture fixture, IdentityProviderType type) {
+        return EventContext.forSync(fixture.workspace().getId(), null, type, Instant.now());
     }
 
     private ProgressFixture progressFixture(IdentityProviderType type, int number) {

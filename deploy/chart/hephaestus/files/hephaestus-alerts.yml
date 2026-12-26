@@ -63,6 +63,14 @@ groups:
         annotations:
           summary: At least two workspaces share one {{ $labels.kind }} token, so Hephaestus does not renew it
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusConnectionProviderRefused
+        expr: max by (namespace, kind) (integration_connection_problems{job="hephaestus",problem="provider_refused"}) > 0
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: The Hephaestus app of at least one workspace gets no token from {{ $labels.kind }}
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusProviderChangesStopped
         expr: max(instance_provider_changes_stopped{job="hephaestus"}) > 0
         for: 1h
@@ -92,7 +100,7 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: Product feedback stopped filing to GitHub; the reports wait in Needs action
+          summary: Product feedback stopped filing to GitHub, or GitHub did not confirm an issue; the reports wait in Needs action
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # A server that fails before its first scrape shows the counter first at a nonzero value, so increase() has no
       # earlier sample. The second operand counts a series that is new in the window, as for tenancy violations.
@@ -893,6 +901,13 @@ groups:
           severity: warning
         annotations:
           summary: The run reaper keeps failing to take back an expired run, so its work waits
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusAgentRunEndDelayed
+        expr: min(agent_run_reaper_first_failure_timestamp_seconds{job="hephaestus"} > 0) <= time() - 3600
+        labels:
+          severity: warning
+        annotations:
+          summary: 'A run still waits after an hour. Find agent.run.reaper.failed for Unix time {{ printf "%.0f" $value }}'
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusAgentSandboxReaperFailing
         expr: sum(increase(agent_sandbox_reaper_failure_total{job="hephaestus"}[10m])) >= 10

@@ -10,8 +10,8 @@ work.activity.overview.OpenWorkService#requestedTeams -> WorkItemQueryRepository
 work.activity.overview.OpenWorkService#reviewers -> WorkItemQueryRepository#findRequestedReviewers | HELD the pull requests come from a query over the workspace's readable repositories
 work.activity.overview.OpenWorkService#reviewers -> WorkItemQueryRepository#findStandingReviews | HELD the pull requests come from a query over the workspace's readable repositories
 work.scm.activity.ActivityScmFactsAdapter#organizationTeams -> TeamRepository#findAllByOrganizationIdAndProviderId | HELD the caller passes the organization of the workspace's own team scope
-work.scm.activity.ActivityScmFactsAdapter#reviewThread -> PullRequestReviewThreadRepository#findById | NO_REQUEST a provider event names the thread
 work.scm.context.IssueDetailSource#describe -> IssueCommentRepository#findRecentByIssueIdWithAuthor | HELD the conversation query over the workspace returned the work
+work.scm.context.IssueDetailSource#describe -> IssueRepository#countChildrenByParentIssueId | HELD the conversation query over the workspace returned the work
 work.scm.context.MergeReadinessContentSource#describe -> IssueCommentRepository#findRecentByIssueIdWithAuthor | HELD the conversation query over the workspace returned the work
 work.scm.context.MergeReadinessContentSource#describe -> PullRequestReviewRepository#findRecentByPullRequestIdWithAuthor | HELD the conversation query over the workspace returned the work
 work.scm.domain.capture.GeneralReviewCommentContentSource#capture -> PullRequestRepository#findById | HELD the capture holds an item of the workspace that the source access admitted
@@ -71,6 +71,7 @@ work.scm.domain.issue.DeletedIssues#findIssues -> IssueRepository#findIssuesToPr
 work.scm.domain.issue.DeletedIssues#findPullRequests -> IssueRepository#findPullRequestsToProve | NO_REQUEST the deletion sweep of a sync names the repository
 work.scm.domain.issue.IssueWriter#write -> IssueRepository#findByRepositoryIdAndNumber | NO_REQUEST a sync or webhook writes the row that the provider named
 work.scm.domain.issue.IssueWriter#write -> IssueRepository#upsertCore | NO_REQUEST a sync or webhook writes the row that the provider named
+work.scm.domain.item.DeliveredCommentLookupService#findForIssue -> ScmItemSourceQuery#issueItems | HELD the issue comes from an admitted workspace item or from the provider event, including a deletion
 work.scm.domain.item.EvidenceAdapter#stored -> IssueRepository#findByIdWithAuthorAndRepository | CHECKED the adapter checks that the workspace monitors the repository of the row before it returns a place
 work.scm.domain.item.EvidenceAdapter#stored -> PullRequestRepository#findByIdWithAuthorAndRepository | CHECKED the adapter checks that the workspace monitors the repository of the row before it returns a place
 work.scm.domain.item.EvidenceAdapter#stored -> PullRequestReviewRepository#findById | CHECKED the adapter checks that the workspace monitors the repository of the row before it returns a place

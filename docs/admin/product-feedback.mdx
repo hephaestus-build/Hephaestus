@@ -169,7 +169,9 @@ They can resolve and reopen a report that waits for an admin. This does not repl
 
 Automatic retries use backoff, with up to five attempts before manual action.
 While [silent mode](./instance-admin#silent-mode) holds a report, no filing attempt counts toward this limit. See [Troubleshooting](#troubleshooting).
-After an uncertain GitHub response, the next attempt first looks for the issue by its marker. It writes again only when that issue is not there.
+
+After an uncertain GitHub response, each later attempt only looks for the issue by its marker. It does not write again.
+If no attempt finds the issue, the report waits in **Needs action**. **Retry** looks once more, and files again only when the issue is not there.
 Do not create another report or clear its state to bypass that check.
 
 Every report that is not on GitHub stays saved in the console: no destination, or filing stopped.
@@ -206,10 +208,14 @@ It cannot override the reporter’s choice, security, the risk latch, or abuse.
 
 GitHub cannot transfer a private issue to a public repository.
 The app creates a public issue from the redacted draft, then closes the private issue with the public link.
-If GitHub's answer to the new issue is lost, the app looks for that issue in the public repository before it creates one again.
+
+If GitHub's answer to the new issue is lost, the app looks for that issue in the public repository.
+It does not create a second one.
+If it does not find the issue, the command stops. A new `/publish` looks again, and creates the issue only when it is not there.
+
 The public issue contains no link back to the private one.
 The server checks commands every five minutes.
-During **Pause**, commands wait until you resume.
+During **Pause**, a new command waits until you resume. If the report is already public, its command still finishes.
 
 ## Handle erasure
 
@@ -224,6 +230,15 @@ It first reconciles any uncertain create, including a create with no known issue
 If no private repository is available, cleanup scrubs and closes the public issue where it is.
 The [personal-data map](./dsms/personal-data-map.mdx) owns the store and export inventory.
 
+A report that was published more than once has more than one private issue.
+Cleanup follows the markers in their bodies from the first issue to the last, and replaces their text too.
+
+If one of them has no marker any more or is gone, a manual step names that marker.
+Cleanup then cannot find the issues between that one and the last one.
+If cleanup ends before it can finish this search, a manual step names the marker of the first issue.
+In both cases, the report can have more private issues that no step names.
+They normally have the same title as its other issues.
+
 The app cannot delete an issue or its edit history.
 So each issue that cleanup scrubs becomes a manual step: its edit history still shows the erased text.
 Cleanup that has not finished after 30 days also becomes a manual step, and the app stops its own attempts.
@@ -231,14 +246,25 @@ For each manual step, Hephaestus lists the step in **Needs action** with the iss
 It also sends the admin email if email delivery is set up.
 
 If the app never learned the issue number, the step shows the repository and a marker instead.
+A report also gets such a step if cleanup could not find one of its private issues.
 The app remembers the number before the scrub removes the marker, but a restore can lose the number that it remembered.
 So find the issue from the locator:
 
 1. Open the repository of the step and the private repository.
+   If you replaced the private repository, also open the earlier one.
    In each, list the issues that the Hephaestus app opened.
-   Keep the issues that changed after the erasure date of the step.
-2. Open each issue whose body contains the marker, and each issue titled “Erased at the reporter’s request”.
-3. For an erased issue, open its edit history. If an earlier revision contains the marker, it is the issue of the step.
+2. Look for an issue whose body contains the marker. It is the issue of the step.
+3. If there is none, open each issue titled “Erased at the reporter’s request”.
+   Skip an issue that did not change after the erasure date of the step.
+   Open the edit history. If an earlier revision contains the marker, it is the issue of the step.
+
+Then look for more issues of the same report, also if you found no issue with the marker:
+
+1. Open the issues of the other steps with the same erasure date. They can belong to the same report.
+   The timeline of an erased issue shows its earlier title.
+2. Note the titles of these issues and of the issue that you found.
+3. In the private repository, look for open and closed issues with one of these titles.
+4. If such an issue still shows the report's text, finish it as described below.
 
 If no issue matches, the step has no issue in these repositories. Confirm the step.
 
@@ -291,7 +317,7 @@ To resume new filing, turn off **Pause** after you correct the cause.
 | Many private routes | Read the route split by reason. The gate can be strict or reports can contain detected personal data. | Inspect synthetic evaluation results before you change the model. Keep privacy checks in place. |
 | Public report waits longer than five minutes | The hold is a minimum. Drafts, filing pace, rate limits, or reconciliation can delay it. | Check server health, model availability, and **Needs action**. |
 | Report says that silent mode is on | [Silent mode](./instance-admin#silent-mode) holds every write to GitHub. The report waits and needs no **Retry**. | Turn off silent mode. Reports then file at the usual pace. A waiting `/publish` command or move can take up to five more minutes. |
-| GitHub write stopped | `DESTINATION_UNAVAILABLE` or `GITHUB_REFUSED` explains the stop. | Turn on **Pause** if privacy is in doubt. Correct app access or the refusal, then select **Retry**. |
+| GitHub write stopped | `DESTINATION_UNAVAILABLE` or `GITHUB_REFUSED` explains the stop. `DESTINATION_UNAVAILABLE` also covers an issue that GitHub did not confirm. | Turn on **Pause** if privacy is in doubt. Correct app access or the refusal, then select **Retry**. |
 | `/publish` does nothing | **Pause**, missing reporter permission, insufficient repository access, or a safety condition blocks it. | Resume only when safe. Check the app’s response and both repository permissions. |
 | No admin email | No verified subscribed admin or no usable relay exists. | Read the saved report in the console. Restore email delivery and subscriptions. |
 | No reporter email | The account lacks a verified address, delivery is unavailable, or updates are off. | Use **Your reports** for status. Private comments do not generate reporter emails. |

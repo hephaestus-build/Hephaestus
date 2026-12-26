@@ -89,6 +89,37 @@ values. An unknown note count cannot skip discussion sync.
 The commit, line and file counts are an exception. If one of them fails, the others are stored only when the row
 has known counts for the same head and target. Otherwise all of them are unknown until a read carries all four.
 
+### A sync reads all commits of a GitHub pull request
+
+A clone has only the commits that a branch or a tag reaches.
+GitHub names the pull requests of a commit only while they are open or merged.
+So a GitHub sync also asks for the commit list of a pull request (`GitHubPullRequestCommitSyncService`).
+
+- `commits_read_head` holds the head for which the whole list was read, stored and linked.
+  All commits of the pull request are known while this is still its head.
+- The list holds the commits that the target does not have. So another head or another target empties the column.
+  A move of the row to another repository also empties it, because the commits stay in the first one.
+  Each of these changes also empties `commits_unlisted_head`.
+- The sync writes it in the transaction that stores the list.
+  It writes nothing if GitHub gave fewer commits than it counts.
+  It also writes nothing if the head or the target changed during the read.
+- GitHub lists at most 250 commits. If it counts more, `commits_unlisted_head` holds the head.
+  The sync stores nothing from that list, and does not ask again for that head and target.
+
+After a complete pass, the sync reads the list of each pull request whose list is not read.
+A pull request counts if it changed since the last sync, or in the last `hephaestus.sync.timeframe-days` days.
+An older one counts if an event started a review of it in this workspace.
+A review that began without an event of the pull request does not count.
+
+A critical rate limit stops the reads, and so do three failed calls in a row. This does not fail the sync.
+A later sync reads the lists that are left, while their pull requests still count.
+Another pull request waits for its next change. Until then its commits are not known as complete.
+
+The sync stores a new commit from the list without its text, and does not publish `CommitCreated` for it.
+It links an author or committer who is a stored user.
+The author and commit enrichment runs later in the same sync. It brings the other people and the text.
+A later capture fills in the stored commit without publishing `CommitCreated`.
+
 ### A provider limits requests
 
 For ordinary GitLab GraphQL requests, each server remembers the retry deadline for the endpoint and credential.
@@ -118,9 +149,16 @@ Thus, the scheduled sync, a manual sync, the backfills and the push fetches stop
 A GitLab run that sees the refusal stops before its next repository.
 
 A GitHub refusal is an HTTP 401 on a REST or GraphQL call made with the stored personal access token (`GitHubCredentials.refused`).
-A 403 refuses one call, not the token, and an installation token has no stored copy, so neither records a problem.
+A 403 refuses one call, not the token, and an installation token has no stored copy, so neither records `CREDENTIAL_REFUSED`.
 `ConnectionProblemService.observeCredential` ignores a refusal of a token that was already replaced.
 `ConnectionProblemService` logs the change once, and `workspace.sync.paused` counts each paused sync.
+
+GitHub also answers 403 when an App installation gets no token.
+If the answer names no limit, `GitHubAppTokenService` reads the installation to learn why.
+A suspended installation gives `InstallationSuspendedException`, and GitHub sends an event that suspends the workspace.
+Any other one gives `InstallationRefusedException`, and the connection reports `PROVIDER_REFUSED`.
+This problem does not stop the sync, because only the next request for a token can end it.
+It ends with a new token, or when that request finds that the installation is suspended.
 
 A replaced credential clears the problem.
 For each tool, a new credential in place of a refused or unreadable one also starts a `RECONCILIATION` job, if the workspace is active.
@@ -515,19 +553,14 @@ A lifecycle event has one identity, its source key.
   A force-push back to an earlier head is a new move.
 - A ready, draft or reopen is the change and the moment that the provider dates.
 - A close or a merge is the stored `closedAt` or `mergedAt`, which the webhook and the sync store alike.
-- An edit of a comment is its `updated_at` and its text, so two edits in one second are two edits.
-- A dismissal is the `updated_at` that the review stores for it.
-  GitLab can dismiss a renewed approval of one review again.
-- A thread resolution is its `resolvedAt`.
 - A GitLab comment that starts a discussion on a diff line is one review.
   An edit of the comment, a redelivery and each later sync report the same review.
   Its activity entry keeps its time key, which is the stored `submittedAt`.
 
 The unique key on item, name and source key absorbs a second report of the same event, whatever version the work has by then.
 The unique key on item, name and version still absorbs a second event of the same name for the same work.
-The activity entry of the event uses the same source key, so each path adds one entry.
-The activity entry of a close or a merge keeps its time key, which is the stored `closedAt` or `mergedAt`.
-That key identifies the same moment on every path, and it matches the entries recorded before source keys existed.
+The activity entry of a close or a merge has a time key instead, which is the stored `closedAt` or `mergedAt`.
+That key identifies the same moment on every path.
 A sync reports a close or a merge only when it stores one, so a sync that reads a closed issue again adds nothing.
 
 When an issue changes, a pull request or merge request that closes it can get a linked issue event.

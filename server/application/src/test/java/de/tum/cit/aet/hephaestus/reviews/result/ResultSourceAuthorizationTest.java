@@ -18,7 +18,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
@@ -30,12 +30,12 @@ import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
-import de.tum.cit.aet.hephaestus.reviews.review.ProductItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCopiedIdentityRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCustody;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -73,11 +73,11 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
     final ProductItemQuery items = mock(ProductItemQuery.class);
     final Removals removals = mock(Removals.class);
     final PersonIdentityResolver people = mock(PersonIdentityResolver.class);
-    final AccountDirectory accounts = mock(AccountDirectory.class);
+    final People accounts = mock(People.class);
     final ItemSourceAccess source = mock(ItemSourceAccess.class);
     final ClasspathSourceCatalogRegistry catalog = mock(ClasspathSourceCatalogRegistry.class);
     final ProblemRepository problems = mock(ProblemRepository.class);
-    final ProductItemRepository itemRows = mock(ProductItemRepository.class);
+    final WorkItems itemRows = mock(WorkItems.class);
     final JsonMapper json = new JsonMapper();
     final SourceUsePurpose purpose = SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
     final ItemRef item = new ItemRef(1, 2, new ItemKind("scm.pull_request"), 3L, null, null);
@@ -179,13 +179,13 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
                 .thenReturn(List.of(new PersonIdentityResolver.Provider(8, "GITHUB", "https://github.com")));
         when(people.accountFor(new PersonIdentity(8, "native-7", null))).thenReturn(Optional.of(7L));
         when(accounts.find(7))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        7, Account.Status.UNCLAIMED, "Person", AiChoice.CLOUD, null, true)));
+                .thenReturn(Optional.of(
+                        new People.AccountView(7, Account.Status.UNCLAIMED, "Person", AiChoice.CLOUD, null, true)));
         assertThat(authorization.authorized(result.facts(), receipt(List.of(copy)), purpose))
                 .isTrue();
         when(accounts.find(7))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        7, Account.Status.UNCLAIMED, "Person", AiChoice.NO_AI, null, true)));
+                .thenReturn(Optional.of(
+                        new People.AccountView(7, Account.Status.UNCLAIMED, "Person", AiChoice.NO_AI, null, true)));
         assertThat(authorization.authorized(result.facts(), receipt(List.of(copy)), purpose))
                 .isTrue();
         when(removals.isRemoved(8, "native-7", null)).thenReturn(true);
@@ -383,7 +383,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
 
     private void account(long id, Account.Status status, @Nullable AiChoice choice) {
         when(accounts.find(id))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(id, status, "Person", choice, null, true)));
+                .thenReturn(Optional.of(new People.AccountView(id, status, "Person", choice, null, true)));
     }
 
     @Test
@@ -410,13 +410,13 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
         assertThat(authorization.authorized(result.facts(), receipt(List.of(copy)), purpose))
                 .isFalse();
         when(accounts.find(7))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        7, Account.Status.DELETING, "Person", AiChoice.CLOUD, null, true)));
+                .thenReturn(Optional.of(
+                        new People.AccountView(7, Account.Status.DELETING, "Person", AiChoice.CLOUD, null, true)));
         assertThat(authorization.authorized(result.facts(), receipt(List.of(copy)), purpose))
                 .isFalse();
         when(accounts.find(7))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        7, Account.Status.ACTIVE, "Person", AiChoice.CLOUD, null, true)));
+                .thenReturn(Optional.of(
+                        new People.AccountView(7, Account.Status.ACTIVE, "Person", AiChoice.CLOUD, null, true)));
         assertThat(authorization.authorized(result.facts(), receipt(List.of(copy)), purpose))
                 .isTrue();
         when(removals.removedAccounts(Set.of(7L))).thenReturn(Set.of(7L));
@@ -509,8 +509,8 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
                 .build();
         when(results.findByIdAndWorkspaceId(history.getId(), 1)).thenReturn(Optional.of(history));
         when(accounts.find(7))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        7, Account.Status.ACTIVE, "Person", AiChoice.CLOUD, null, true)));
+                .thenReturn(Optional.of(
+                        new People.AccountView(7, Account.Status.ACTIVE, "Person", AiChoice.CLOUD, null, true)));
         when(source.permits(item, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW)).thenReturn(true);
         assertThat(authorization.permitsHistory(1, history.getId(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .isTrue();
@@ -540,13 +540,13 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
                 .isFalse();
         when(removals.removedAccounts(Set.of(7L))).thenReturn(Set.of());
         when(accounts.find(7))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        7, Account.Status.ACTIVE, "Person", AiChoice.NO_AI, null, true)));
+                .thenReturn(Optional.of(
+                        new People.AccountView(7, Account.Status.ACTIVE, "Person", AiChoice.NO_AI, null, true)));
         assertThat(authorization.permitsHistory(1, history.getId(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .isFalse();
         when(accounts.find(7))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        7, Account.Status.ACTIVE, "Person", AiChoice.CLOUD, null, true)));
+                .thenReturn(Optional.of(
+                        new People.AccountView(7, Account.Status.ACTIVE, "Person", AiChoice.CLOUD, null, true)));
         when(removals.held(Removals.Held.REVIEW_JOB, Set.of(job))).thenReturn(Set.of(job));
         assertThat(authorization.permitsHistory(1, history.getId(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .isFalse();
@@ -566,8 +566,8 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
                 .build();
         when(results.findByIdAndWorkspaceId(history.getId(), 1)).thenReturn(Optional.of(history));
         when(accounts.find(7))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        7, Account.Status.ACTIVE, "Person", AiChoice.CLOUD, null, true)));
+                .thenReturn(Optional.of(
+                        new People.AccountView(7, Account.Status.ACTIVE, "Person", AiChoice.CLOUD, null, true)));
         when(source.permits(item, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW)).thenReturn(true);
         when(assignments.findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(1, job, history.getPracticeId(), 2))
                 .thenReturn(Optional.of(ReviewItem.builder()
@@ -636,8 +636,8 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
                 .thenReturn(List.of(new PersonIdentityResolver.Provider(8, "GITHUB", "https://github.com")));
         when(people.accountFor(new PersonIdentity(8, "native-7", null))).thenReturn(Optional.of(7L));
         when(accounts.find(7))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        7, Account.Status.ACTIVE, "Person", AiChoice.CLOUD, null, true)));
+                .thenReturn(Optional.of(
+                        new People.AccountView(7, Account.Status.ACTIVE, "Person", AiChoice.CLOUD, null, true)));
         assertThat(authorization.permitsHistory(1, history.getId(), purpose)).isTrue();
         assertThat(authorization.permits(1, history.getId(), purpose)).isFalse();
         when(removals.isRemoved(8, "native-7", null)).thenReturn(true);
@@ -677,13 +677,13 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
         when(custody.find(1, List.of(job))).thenReturn(receipt(List.of()));
 
         when(accounts.find(7))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        7, Account.Status.ACTIVE, "Person", AiChoice.CLOUD, null, true)));
+                .thenReturn(Optional.of(
+                        new People.AccountView(7, Account.Status.ACTIVE, "Person", AiChoice.CLOUD, null, true)));
         assertThat(authorization.permitsHistory(1, history.getId(), purpose)).isTrue();
         for (var refusing : List.of(
-                new AccountDirectory.AccountView(7, Account.Status.BLOCKED, "Person", AiChoice.CLOUD, null, true),
-                new AccountDirectory.AccountView(7, Account.Status.ACTIVE, "Person", AiChoice.NO_AI, null, true),
-                new AccountDirectory.AccountView(7, Account.Status.DELETING, "Person", AiChoice.CLOUD, null, true))) {
+                new People.AccountView(7, Account.Status.BLOCKED, "Person", AiChoice.CLOUD, null, true),
+                new People.AccountView(7, Account.Status.ACTIVE, "Person", AiChoice.NO_AI, null, true),
+                new People.AccountView(7, Account.Status.DELETING, "Person", AiChoice.CLOUD, null, true))) {
             when(accounts.find(7)).thenReturn(Optional.of(refusing));
             assertThat(authorization.permitsHistory(1, history.getId(), purpose))
                     .isFalse();
@@ -774,23 +774,22 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
         var current = resultBuilder(result).developerId(7L).build();
         var proof = receipt(List.of());
         when(accounts.find(7))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        7, Account.Status.ACTIVE, "Person", AiChoice.CLOUD, null, true)));
+                .thenReturn(Optional.of(
+                        new People.AccountView(7, Account.Status.ACTIVE, "Person", AiChoice.CLOUD, null, true)));
         assertThat(authorization.authorized(current.facts(), proof, purpose)).isTrue();
         when(accounts.find(7))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        7, Account.Status.ACTIVE, "Person", AiChoice.NO_AI, null, true)));
+                .thenReturn(Optional.of(
+                        new People.AccountView(7, Account.Status.ACTIVE, "Person", AiChoice.NO_AI, null, true)));
         assertThat(authorization.authorized(current.facts(), proof, purpose)).isFalse();
         for (var status : List.of(Account.Status.BLOCKED, Account.Status.DELETING, Account.Status.DELETED)) {
             when(accounts.find(7))
-                    .thenReturn(Optional.of(
-                            new AccountDirectory.AccountView(7, status, "Person", AiChoice.CLOUD, null, true)));
+                    .thenReturn(Optional.of(new People.AccountView(7, status, "Person", AiChoice.CLOUD, null, true)));
             assertThat(authorization.authorized(current.facts(), proof, purpose))
                     .isFalse();
         }
         when(accounts.find(7))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        7, Account.Status.ACTIVE, "Person", AiChoice.CLOUD, null, true)));
+                .thenReturn(Optional.of(
+                        new People.AccountView(7, Account.Status.ACTIVE, "Person", AiChoice.CLOUD, null, true)));
         when(removals.removedAccounts(Set.of(7L))).thenReturn(Set.of(7L));
         assertThat(authorization.authorized(current.facts(), proof, purpose)).isFalse();
     }
@@ -806,8 +805,8 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
                 .thenReturn(List.of(new PersonIdentityResolver.Provider(8, "GITHUB", "https://github.com")));
         when(people.accountFor(new PersonIdentity(8, "native-7", null))).thenReturn(Optional.of(7L));
         when(accounts.find(7))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        7, Account.Status.ACTIVE, "Person", AiChoice.NO_AI, null, true)));
+                .thenReturn(Optional.of(
+                        new People.AccountView(7, Account.Status.ACTIVE, "Person", AiChoice.NO_AI, null, true)));
         var current = resultBuilder(result).reviewId(job).developerId(7L).build();
         var history = resultBuilder(result)
                 .id(UUID.randomUUID())
@@ -863,8 +862,8 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
                 .developerId(7L)
                 .build();
         when(accounts.find(7))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        7, Account.Status.ACTIVE, "Person", AiChoice.CLOUD, null, true)));
+                .thenReturn(Optional.of(
+                        new People.AccountView(7, Account.Status.ACTIVE, "Person", AiChoice.CLOUD, null, true)));
         when(results.findByIdAndWorkspaceId(history.getId(), 1)).thenReturn(Optional.of(history));
         // The source alone decides: it refuses every AI read of the item and permits only the human standing.
         when(source.permits(item, purpose)).thenReturn(false);
@@ -1080,8 +1079,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
                     .thenReturn(Optional.of(accountId));
             Mockito.lenient()
                     .when(accounts.find(accountId))
-                    .thenReturn(Optional.of(
-                            new AccountDirectory.AccountView(accountId, status, "Person", choice, null, true)));
+                    .thenReturn(Optional.of(new People.AccountView(accountId, status, "Person", choice, null, true)));
         }
     }
 

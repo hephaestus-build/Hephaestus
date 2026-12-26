@@ -2,21 +2,25 @@ package de.tum.cit.aet.hephaestus.accounts.auth.export;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.adapter.RowSweepAdmission;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountConversationExport;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountFeedbackExport;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.ExportRunner;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Current;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationDeletions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction;
+import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationExportAdapter;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackOutcomes;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
@@ -69,13 +73,10 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest {
     private ExportGenerationWorker worker;
 
     @Autowired
-    private ExportBundleAssembler assembler;
+    private ExportRunner runner;
 
     @Autowired
-    private AccountConversationExport conversations;
-
-    @Autowired
-    private AccountFeedbackExport feedback;
+    private ConversationExportAdapter conversations;
 
     @Autowired
     private ConversationRedaction redaction;
@@ -180,7 +181,7 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest {
         var selection = new PersonDataSelection(List.of(
                 new PersonDataSelection.RowKey(Map.of("id", question.toString())),
                 new PersonDataSelection.RowKey(Map.of("id", answer.toString()))));
-        assertThat(store.export(selection, new PersonScope(owner, List.of(), List.of())))
+        assertThat(PersonDataBundles.records(store, selection, new PersonScope(owner, List.of(), List.of())))
                 .isEmpty();
     }
 
@@ -194,12 +195,14 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest {
         long exportId = seedExport(owner);
         var read = new CompletableFuture<Integer>();
         var publish = new CompletableFuture<Void>();
-        AccountConversationExport pausing = accountId -> {
-            var messages = conversations.messages(accountId);
+        var pausing = mock(ExportRunner.class);
+        var request = new Current(owner);
+        when(pausing.render(request, null)).thenAnswer(call -> {
+            var file = runner.render(request, null);
             read.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
             publish.join();
-            return messages;
-        };
+            return file;
+        });
 
         var generation = CompletableFuture.runAsync(() -> worker(pausing).generate(exportId, owner));
         CompletableFuture<Void> erasure;
@@ -231,7 +234,7 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest {
         var erasure = HeldTransaction.holdIn(
                 new TransactionTemplate(transactionManager), jdbc, () -> redaction.redact(List.of(answer)));
         long exportId = seedExport(owner);
-        var generation = CompletableFuture.runAsync(() -> worker(conversations).generate(exportId, owner));
+        var generation = CompletableFuture.runAsync(() -> worker.generate(exportId, owner));
         erasure.commitAfter(generation, () -> assertThat(generation).isNotDone());
         generation.get(30, TimeUnit.SECONDS);
 
@@ -369,12 +372,14 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest {
         var result = data.result(scenario, ResultOutcome.NOT_MET, AT);
         UUID derived = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,created_at,"
-                        + "delivered_at) VALUES (?,?,?,?,?,'ON_WORK','DELIVERED',?,?,?)",
+                "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,"
+                        + "delivered_at) VALUES (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'ON_WORK','DELIVERED',?,?,?)",
                 derived,
                 result.getWorkspaceId(),
                 result.getReviewId(),
                 result.getItemId(),
+                result.getItemId(),
+                result.getWorkspaceId(),
                 developer,
                 "Feedback derived from the erased person's review.",
                 Timestamp.from(AT),
@@ -401,12 +406,14 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest {
         var result = data.result(scenario, ResultOutcome.NOT_MET, AT);
         UUID feedback = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,created_at,"
-                        + "delivered_at) VALUES (?,?,?,?,?,'ON_WORK','DELIVERED','Kept feedback.',?,?)",
+                "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,"
+                        + "delivered_at) VALUES (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'ON_WORK','DELIVERED','Kept feedback.',?,?)",
                 feedback,
                 result.getWorkspaceId(),
                 result.getReviewId(),
                 result.getItemId(),
+                result.getItemId(),
+                result.getWorkspaceId(),
                 developer,
                 Timestamp.from(AT),
                 Timestamp.from(AT));
@@ -439,12 +446,14 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest {
         var result = data.result(scenario, ResultOutcome.NOT_MET, AT);
         UUID withdrawn = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,created_at,"
-                        + "delivered_at) VALUES (?,?,?,?,?,'ON_WORK','DELIVERED',?,?,?)",
+                "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,"
+                        + "delivered_at) VALUES (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'ON_WORK','DELIVERED',?,?,?)",
                 withdrawn,
                 result.getWorkspaceId(),
                 result.getReviewId(),
                 result.getItemId(),
+                result.getItemId(),
+                result.getWorkspaceId(),
                 developer,
                 "Feedback that turned out to be wrong.",
                 Timestamp.from(AT),
@@ -623,12 +632,14 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest {
     private UUID deliveredFeedback(Result result, long developer, String state, @Nullable UUID replaces, String body) {
         UUID id = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,created_at,"
-                        + "delivered_at,replaces_id,composition) VALUES (?,?,?,?,?,'ON_WORK',?,?,?,?,?,CAST(? AS jsonb))",
+                "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,"
+                        + "delivered_at,replaces_id,composition) VALUES (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'ON_WORK',?,?,?,?,?,CAST(? AS jsonb))",
                 id,
                 result.getWorkspaceId(),
                 result.getReviewId(),
                 result.getItemId(),
+                result.getItemId(),
+                result.getWorkspaceId(),
                 developer,
                 state,
                 body,
@@ -708,20 +719,11 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest {
         });
     }
 
-    private ExportGenerationWorker worker(AccountConversationExport messages) {
+    private ExportGenerationWorker worker(ExportRunner exportsRunner) {
         return new ExportGenerationWorker(
                 repository,
                 accounts,
-                assembler,
-                new ErasableExportSources(
-                        messages,
-                        accountId -> List.of(),
-                        feedback,
-                        ignored -> null,
-                        ignored -> List.of(),
-                        ignored -> List.of(),
-                        ignored -> List.of(),
-                        ignored -> List.of()),
+                exportsRunner,
                 objectMapper,
                 writer,
                 new PrivacyJobMetrics(new SimpleMeterRegistry()),

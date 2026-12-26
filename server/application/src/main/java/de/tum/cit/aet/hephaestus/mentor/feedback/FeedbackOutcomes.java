@@ -58,15 +58,18 @@ public class FeedbackOutcomes {
     private final MeterRegistry registry;
     private final FeedbackRepository feedback;
     private final FeedbackReviews reviews;
+    private final CommandAnswers answers;
 
     /**
      * Registers every settled state and every first delivery at zero. A series that first appears with a count has no
      * earlier sample, so {@code increase()} would miss it after each start.
      */
-    public FeedbackOutcomes(MeterRegistry registry, FeedbackRepository feedback, FeedbackReviews reviews) {
+    public FeedbackOutcomes(
+            MeterRegistry registry, FeedbackRepository feedback, FeedbackReviews reviews, CommandAnswers answers) {
         this.registry = registry;
         this.feedback = feedback;
         this.reviews = reviews;
+        this.answers = answers;
         for (FeedbackDestination destination : FeedbackDestination.values()) {
             for (FeedbackState state : SETTLED) {
                 if (state != FeedbackState.WITHHELD) settled(destination, state, null);
@@ -156,10 +159,10 @@ public class FeedbackOutcomes {
         if (!counts.isEmpty()) afterCommit(() -> counts.forEach(Runnable::run));
     }
 
-    /** Nothing follows on the work, so the review tells the person who asked for it by a comment there. */
+    /** Nothing may follow on the work, so a comment that asked for the review may get its answer. */
     private void reportWithheld(Feedback row, FeedbackState state) {
         if (state == FeedbackState.WITHHELD && row.getDestination() == FeedbackDestination.ON_WORK)
-            reviews.settledOnWork(row.getWorkspaceId(), row.getReviewId());
+            answers.decidedOnWork(row.getWorkspaceId(), row.getReviewId());
     }
 
     private static void logSettled(Feedback row, FeedbackState state, @Nullable FeedbackStopReason reason) {

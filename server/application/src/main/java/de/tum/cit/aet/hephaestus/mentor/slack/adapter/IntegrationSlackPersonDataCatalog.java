@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.LiveJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
@@ -30,15 +29,10 @@ import tools.jackson.databind.ObjectMapper;
     "slack_message",
     "slack_participant_consent",
     "slack_channel_consent_event",
-    "slack_monitored_channel",
-    "slack_personal_context_grant"
+    "slack_monitored_channel"
 })
-@ErasesColumns({
-    "slack_message.author_slack_user_id",
-    "slack_participant_consent.slack_user_id",
-    "slack_personal_context_grant.slack_user_id"
-})
-public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog {
+@ErasesColumns({"slack_message.author_slack_user_id", "slack_participant_consent.slack_user_id"})
+public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.MentorStores {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final IdentityProviderLookup providers;
@@ -53,21 +47,11 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog {
                         mapper,
                         "slack_message",
                         "slack_message",
-                        "t.author_account_id = :account OR EXISTS (SELECT 1 FROM jsonb_to_recordset(CAST(:identities AS jsonb)) AS i(\"providerId\" bigint,subject text,\"teamId\" text) JOIN identity_provider p ON p.id=i.\"providerId\" WHERE p.type='SLACK' AND p.server_url='https://slack.com' AND i.subject=t.author_slack_user_id AND i.\"teamId\"=t.slack_team_id)",
+                        "t.author_account_id = :account OR EXISTS (SELECT 1 FROM jsonb_to_recordset(CAST(:identities AS jsonb)) AS i(\"providerId\" bigint,subject text,\"teamId\" text) JOIN identity_provider_view p ON p.id=i.\"providerId\" WHERE p.type='SLACK' AND p.server_url='https://slack.com' AND i.subject=t.author_slack_user_id AND i.\"teamId\"=t.slack_team_id)",
                         "id,workspace_id,slack_team_id,slack_channel_id,slack_ts,slack_thread_ts,author_slack_user_id,text,edited_at,deleted_at,ingested_at,author_account_id",
                         "id",
                         "",
                         -60),
-                new LiveJdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "slack_personal_context_grant",
-                        "slack_personal_context_grant",
-                        "t.account_id = :account",
-                        "id,workspace_id,account_id,connection_id,team_id,slack_user_id,generation,terms_version,granted_at,revoked_at",
-                        "id",
-                        "",
-                        -45),
                 participantConsent(),
                 new JdbcPersonDataStore(
                         jdbc,

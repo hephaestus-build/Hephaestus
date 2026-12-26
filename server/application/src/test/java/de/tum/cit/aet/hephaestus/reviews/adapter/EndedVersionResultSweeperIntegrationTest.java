@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -540,10 +540,11 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
     private UUID job(long workspaceId, UUID review, String processing) {
         UUID job = UUID.randomUUID();
         UUID run = RuntimeJobTestData.insertRun(jdbc, workspaceId, review, "FAILED", 0);
-        jdbc.sql("INSERT INTO review_job(id, review_id, workspace_id, run_id, status, processing_status, trace_id,"
-                        + " input, config_snapshot, submitted_at, completed_at, output, capture) VALUES (:id, :review,"
-                        + " :ws, :run, 'FAILED', :processing, :trace, '{}'::jsonb, '{}'::jsonb, now(), now(),"
-                        + " '{\"rawOutput\":\"a quote\"}'::jsonb, '{}'::jsonb)")
+        jdbc.sql(
+                        "INSERT INTO review_job(id, review_id, workspace_id, run_id, attempt, status, processing_status, trace_id,"
+                                + " input, config_snapshot, submitted_at, completed_at, output, capture) VALUES (:id, :review,"
+                                + " :ws, :run,(SELECT lease_epoch-1 FROM agent_run WHERE id=:run), 'FAILED', :processing, :trace, '{}'::jsonb, '{}'::jsonb, now(), now(),"
+                                + " '{\"rawOutput\":\"a quote\"}'::jsonb, '{}'::jsonb)")
                 .param("id", job)
                 .param("run", run)
                 .param("review", review)

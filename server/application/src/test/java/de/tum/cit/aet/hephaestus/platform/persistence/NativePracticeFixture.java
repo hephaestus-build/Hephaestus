@@ -55,6 +55,12 @@ final class NativePracticeFixture {
         seed(database, "feedback-parent.sql");
     }
 
+    /** The receipt migration runs before feedback keeps its item's kind and tool. */
+    static void seedBeforeItemOrigins(TestDatabase database) {
+        seedResultParent(database);
+        seed(database, "feedback-before-item-origins.sql");
+    }
+
     private static void seed(TestDatabase database, String file) {
         new ResourceDatabasePopulator(new ClassPathResource("db/practice-native/" + file))
                 .execute(new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));

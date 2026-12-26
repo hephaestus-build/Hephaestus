@@ -1,7 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
+import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewAttemptNumber;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
@@ -31,7 +32,6 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
 import org.hibernate.annotations.ColumnDefault;
-import org.hibernate.annotations.Formula;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
@@ -138,29 +138,16 @@ public class ReviewJob {
     private @Nullable UUID handedOffRunId;
 
     /**
-     * The job's attempt number, from 0: the attempt that runs or ran last ({@link ReviewRunKind#attempt} of its run's
-     * epoch), or, while the job waits, the number its next claim takes.
+     * The attempt of the last claim that took this job, from 0; -1 before the first ({@link ReviewRunKind#attempt} of
+     * the claim's epoch). A new job says -1, and {@link ReviewJobRepository#lockForClaim} is the only writer after that.
+     * A job that waits keeps the number of the attempt that no longer holds it, so the number alone never says who may
+     * write: {@link #isHeldBy} does.
      */
     @RawObservationAccess.Metadata
     @Setter(AccessLevel.NONE)
-    @Formula("(SELECT " + ReviewRunKind.ATTEMPT_OF_RUN + " FROM agent_run r WHERE r.id = run_id)")
-    private int attempt;
-
-    /** The attempts that spent a retry; the run's requeues that its holder did not charge spent none. */
-    @Setter(AccessLevel.NONE)
-    @Formula("(SELECT r.attempt FROM agent_run r WHERE r.id = run_id)")
-    private int spentAttempts;
-
-    /** When the run is next offered to a claim. */
-    @RawObservationAccess.Metadata
-    @Setter(AccessLevel.NONE)
-    @Formula("(SELECT r.available_at FROM agent_run r WHERE r.id = run_id)")
-    private Instant availableAt;
-
-    /** Why the run waits beyond a retry's backoff, as {@link AgentRunHold} names it; its run holds it. */
-    @Setter(AccessLevel.NONE)
-    @Formula("(SELECT r.hold_reason FROM agent_run r WHERE r.id = run_id)")
-    private @Nullable String holdReason;
+    @ColumnDefault("-1")
+    @Column(name = "attempt", nullable = false, updatable = false)
+    private int attempt = -1;
 
     @RawObservationAccess.Metadata
     @Enumerated(EnumType.STRING)
@@ -289,9 +276,36 @@ public class ReviewJob {
         }
     }
 
-    /** The attempts that spent a retry. */
-    public int spentAttempts() {
-        return spentAttempts;
+    /**
+     * Whether the claim that runs {@code attempt} on this run holds the job: a holder may write for the job only while
+     * this is true. It speaks about the job, not about the lease: the claim's lease may have expired, or its run may
+     * have ended in a transaction that is not committed. Where a write needs a live lease, ask {@code AgentRuns} for it,
+     * after the job.
+     */
+    public boolean isHeldBy(UUID runId, int attempt) {
+        return isHeldBy(attempt) && this.runId.equals(runId);
+    }
+
+    /** {@link #isHeldBy(UUID, int)} for the claim itself. */
+    public boolean isHeldBy(AgentRunFence claim) {
+        return isHeldBy(claim.runId(), ReviewAttemptNumber.ofEpoch(claim.epoch()));
+    }
+
+    /**
+     * {@link #isHeldBy(UUID, int)} for a caller that knows no run. The runs of a job continue one count of claims, so
+     * two attempts of a job never have the same number.
+     */
+    public boolean isHeldBy(int attempt) {
+        return status == ReviewJobStatus.RUNNING && this.attempt == attempt;
+    }
+
+    /**
+     * Whether the job ended under the claim that ran {@code attempt} on this run, for what the attempt still releases or
+     * reads after its end. Never true while the job waits: its next attempt then owns it.
+     */
+    public boolean endedUnder(UUID runId, int attempt) {
+        boolean ended = status != ReviewJobStatus.QUEUED && status != ReviewJobStatus.RUNNING;
+        return ended && this.attempt == attempt && this.runId.equals(runId);
     }
 
     /** Keeps an attempt's report in place of the earlier report, outcome and measurement's end. */

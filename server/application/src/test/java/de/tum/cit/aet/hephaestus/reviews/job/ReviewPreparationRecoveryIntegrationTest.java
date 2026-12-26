@@ -146,7 +146,7 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOf(StaleRunException.class);
         var queued = jobs.findById(job.getId()).orElseThrow();
         assertThat(queued.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(queued.spentAttempts()).isEqualTo(1);
+        assertThat(RuntimeJobTestData.spent(jdbc, queued)).isEqualTo(1);
         assertThat(jdbc.queryForObject(
                         "SELECT content FROM review_attempt_input WHERE job_id=? AND attempt=0",
                         byte[].class,
@@ -164,6 +164,7 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                     "UPDATE review_job SET status='RUNNING',started_at=clock_timestamp() WHERE id=? AND workspace_id=?",
                     job.getId(),
                     job.getWorkspaceId());
+            RuntimeJobTestData.claimed(jdbc, job);
             return claimed;
         }));
         assertThat(next.fence().epoch()).isEqualTo(abandoned.epoch() + 1);
@@ -219,7 +220,7 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
 
         var queued = jobs.findById(job.getId()).orElseThrow();
         assertThat(queued.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(queued.spentAttempts())
+        assertThat(RuntimeJobTestData.spent(jdbc, queued))
                 .as("the original baseline still proves progress")
                 .isZero();
         assertThat(Objects.requireNonNull(queued.getCapture())

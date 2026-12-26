@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -33,20 +34,24 @@ import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewcomment.GitHub
 import de.tum.cit.aet.hephaestus.work.spi.BackfillStateProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
+import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import reactor.core.publisher.Mono;
@@ -72,10 +77,23 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private GitHubCalls gitHub;
 
+    @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private RepositoryToMonitorRepository monitors;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
     private final GitHubGraphQlClientProvider clients = mock(GitHubGraphQlClientProvider.class);
     private final GitHubBackfillRepair repair = mock(GitHubBackfillRepair.class);
 
     private GitHubHistoricalBackfillService service() {
+        return service(mock(GitHubPullRequestProcessor.class));
+    }
+
+    private GitHubHistoricalBackfillService service(GitHubPullRequestProcessor pullRequests) {
         return new GitHubHistoricalBackfillService(
                 mock(SyncTargetProvider.class),
                 mock(BackfillStateProvider.class),
@@ -84,7 +102,7 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
                 clients,
                 application.getBean(GitHubIssueProcessor.class),
                 mock(GitHubIssueCommentProcessor.class),
-                mock(GitHubPullRequestProcessor.class),
+                pullRequests,
                 mock(GitHubClosingIssueClient.class),
                 mock(GitHubPullRequestReviewProcessor.class),
                 mock(GitHubPullRequestReviewSyncService.class),
@@ -103,16 +121,7 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
     void shouldKeepATiedWebhookWriteThatCommittedDuringTheBackfillRequest(boolean writeDuringRequest) {
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("backfill-" + UUID.randomUUID()));
         var provider = IdentityProviderFixtures.gitHub(providers);
-        var repository = new Repository();
-        repository.setNativeId(Integer.toUnsignedLong(UUID.randomUUID().hashCode()));
-        repository.setProviderId(Objects.requireNonNull(provider.getId()));
-        repository.setName("project");
-        repository.setNameWithOwner(workspace.getAccountLogin() + "/project");
-        repository.setHtmlUrl("https://github.com/" + repository.getNameWithOwner());
-        repository.setVisibility(Repository.Visibility.PUBLIC);
-        repository.setCreatedAt(VERSION);
-        repository.setUpdatedAt(VERSION);
-        repository.setPushedAt(VERSION);
+        var repository = repository(workspace.getAccountLogin());
         var savedRepository = repositories.saveAndFlush(repository);
         var issue = new Issue();
         issue.setNativeId(repository.getNativeId());
@@ -165,5 +174,89 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
         var actual = issues.findById(stored.getId()).orElseThrow();
         assertThat(actual.getTitle()).isEqualTo(writeDuringRequest ? "Webhook title" : "Provider title");
         assertThat(actual.getUpdatedAt()).isEqualTo(VERSION);
+    }
+
+    @Test
+    void shouldExpireOldWorkAndKeepRecentWorkWhenTheBackfillFindsIt() {
+        long installation = Integer.toUnsignedLong(UUID.randomUUID().hashCode());
+        var workspace = WorkspaceTestFixtures.persistInstallationWorkspace(
+                workspaces,
+                connections,
+                WorkspaceTestFixtures.installationWorkspace(installation, "backfill-" + UUID.randomUUID()),
+                installation);
+        var repository = repositories.saveAndFlush(repository(workspace.getAccountLogin()));
+        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                workspace, repository.getNameWithOwner(), repository.getNativeId()));
+        var target = SyncTargetTestBuilder.syncTarget()
+                .id(repository.getId())
+                .scopeId(workspace.getId())
+                .repositoryNameWithOwner(repository.getNameWithOwner())
+                .build();
+        when(repair.findRepository(target)).thenReturn(Optional.of(repository));
+        var old = Instant.now().minus(Duration.ofDays(90)).truncatedTo(ChronoUnit.SECONDS);
+        var recent = Instant.now().minus(Duration.ofHours(1)).truncatedTo(ChronoUnit.SECONDS);
+        var requests = new AtomicInteger();
+        var client = ScriptedGitHub.answering(
+                GitHubCallsFixture.ofToken(gitHub, "test").graphQl(Duration.ofSeconds(30)),
+                request -> Mono.fromSupplier(() -> ClientResponse.create(HttpStatus.OK)
+                        .header("Content-Type", MediaType.APPLICATION_JSON_VALUE)
+                        .body(
+                                requests.getAndIncrement() == 0
+                                        ? found("issues", repository, 0, old, recent, "")
+                                        : found("pullRequests", repository, 2, old, recent, """
+                                                ,"headRefName":"topic","baseRefName":"main",
+                                                "headRefOid":"%s","baseRefOid":"%s"
+                                                """.formatted(
+                                                        "b".repeat(40), "a".repeat(40))))
+                        .build()));
+        when(clients.forScope(eq(workspace.getId()), any())).thenReturn(client);
+
+        assertThat(service(application.getBean(GitHubPullRequestProcessor.class))
+                        .backfillRepository(target, 1, BackfillPageObserver.NOOP))
+                .isTrue();
+
+        assertThat(jdbc.queryForList("""
+                        SELECT w.number || ' ' || e.name || ' ' || (e.state = 'EXPIRED') FROM item_event e
+                        JOIN item i ON i.workspace_id = e.workspace_id AND i.id = e.item_id
+                        JOIN issue w ON w.id = i.source_id
+                        WHERE e.workspace_id = ?
+                        """, String.class, workspace.getId()))
+                .containsExactlyInAnyOrder(
+                        "1 scm.issue.opened true",
+                        "2 scm.issue.opened false",
+                        "3 scm.pull_request.opened true",
+                        "4 scm.pull_request.opened false");
+    }
+
+    private Repository repository(String owner) {
+        var repository = new Repository();
+        repository.setNativeId(Integer.toUnsignedLong(UUID.randomUUID().hashCode()));
+        repository.setProviderId(Objects.requireNonNull(
+                IdentityProviderFixtures.gitHub(providers).getId()));
+        repository.setName("project");
+        repository.setNameWithOwner(owner + "/project");
+        repository.setHtmlUrl("https://github.com/" + repository.getNameWithOwner());
+        repository.setVisibility(Repository.Visibility.PUBLIC);
+        repository.setCreatedAt(VERSION);
+        repository.setUpdatedAt(VERSION);
+        repository.setPushedAt(VERSION);
+        return repository;
+    }
+
+    /** One page with an old and a recent open entry, numbered after {@code before}. */
+    private static String found(
+            String connection, Repository repository, int before, Instant old, Instant recent, String more) {
+        String node = """
+                {"id":"N_%1$d","fullDatabaseId":"%1$d","number":%2$d,"title":"Found work","body":"Words",
+                 "state":"OPEN","url":"https://github.com/example/project/issues/%2$d",
+                 "createdAt":"%3$s","updatedAt":"%3$s"%4$s}
+                """;
+        long id = repository.getNativeId() * 10 + before;
+        return """
+                {"data":{"repository":{"%s":{"totalCount":2,"nodes":[%s,%s],"pageInfo":{"hasNextPage":false}}}}}
+                """.formatted(
+                        connection,
+                        node.formatted(id + 1, before + 1, old, more),
+                        node.formatted(id + 2, before + 2, recent, more));
     }
 }

@@ -293,7 +293,10 @@ If you edit an earlier message and the new text uses such words, you get the sam
 You normally get it once for each message, also when Hephaestus handles the message late.
 If the original message was in your conversation, the edited text replaces it.
 Hephaestus can read that text when it answers a later question.
-Hephaestus does not read or answer a direct message that has a file.
+
+Hephaestus does not read files.
+If your direct message has text and a file, Hephaestus answers the text and says that it did not read the file.
+If your message has only a file, Hephaestus replies with what you can ask instead.
 
 A reply longer than Slack can show ends with a note, and the full answer is in Hephaestus.
 If an answer does not fully reach Slack, the app shows *Not fully delivered to Slack. The full answer is here.* under it.
@@ -310,6 +313,7 @@ If you edit a message in Slack, Hephaestus stores the new text and the app marks
 Hephaestus does not answer the edited message again.
 
 If you delete a message in Slack, Hephaestus erases it too, and stops any answer to it.
+The same happens if you remove all the words of a message and keep only its file.
 If the answer is already in Slack and less than 24 hours old, Hephaestus deletes it there too. An older answer stays.
 The age counts when Hephaestus erases your message.
 Hephaestus tries for about a day if Slack cannot be reached.

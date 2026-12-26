@@ -1,5 +1,5 @@
 /**
- * THE PART THAT A REWRITE OF THE SERVER REPLACES. Everything else in this tree knows HTTP only.
+ * THE PART THAT A REWRITE OF THE SERVER REPLACES. Everything else in this tree reaches the server only from outside.
  *
  * It writes the states that no request can prepare: a team workspace with members and synchronized work, and the output
  * of a finished practice review, which a sandbox and a model make. It also searches the database for a text, because a
@@ -186,6 +186,96 @@ export async function teamWorkspace(
 		people.push({ id: nativeUser, username: person.name });
 	}
 	return { id, slug, connectionId, repositoryId, project, projectId: native, providerId, people };
+}
+
+/**
+ * The messages of one kind that the workspace has, in every state. `tried` says that a try has ended. A
+ * message that waits after its write began stays EXECUTING, and only its next time tells it from a running try.
+ */
+export async function sendsOf(
+	workspace: Pick<TeamWorkspace, "id">,
+	kind: "DELIVER_FEEDBACK" | "RETRACT_FEEDBACK" | "SLACK_NOTICE",
+): Promise<{ state: string; tried: boolean }[]> {
+	const sends = await query(
+		`SELECT state, lease_epoch > 0 AND (state <> 'EXECUTING' OR next_attempt_at > updated_at) AS tried
+			FROM agent_action WHERE workspace_id = $1 AND kind = $2`,
+		[workspace.id, kind],
+	);
+	return sends.map(({ state, tried }) => ({ state: String(state), tried: tried === true }));
+}
+
+/** Lets the time pass that the messages of the workspace wait for: until the next try, or the end of a lost one. */
+export async function waitIsOver(workspace: Pick<TeamWorkspace, "id">): Promise<void> {
+	await query(
+		`UPDATE agent_action SET next_attempt_at = now(),
+			leased_until = CASE WHEN leased_until IS NOT NULL THEN now() END
+		WHERE workspace_id = $1 AND state IN ('ADMITTED', 'EXECUTING')`,
+		[workspace.id],
+	);
+}
+
+/**
+ * Backs up the rows of the workspace. The returned function puts them back, as a restore of the database does. Tables
+ * without a workspace keep their rows.
+ */
+export async function backUp(workspace: Pick<TeamWorkspace, "id">): Promise<() => Promise<void>> {
+	const tables = await query(
+		`SELECT c.oid::regclass::text AS name,
+			string_agg(quote_ident(a.attname), ', ') FILTER (WHERE a.attgenerated = '') AS columns
+		FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+		WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition AND c.relnamespace = 'public'::regnamespace
+		GROUP BY c.oid HAVING bool_or(a.attname = 'workspace_id')`,
+	);
+	// The rows stay text, because a number of JavaScript cannot hold every number of the database.
+	const rows = await query(
+		tables
+			.map(
+				({ name }) =>
+					`SELECT '${String(name)}' AS name, jsonb_agg(r)::text AS rows FROM ${String(name)} r WHERE workspace_id = $1`,
+			)
+			.join(" UNION ALL "),
+		[workspace.id],
+	);
+	return async () => {
+		const client = new Client();
+		await client.connect();
+		try {
+			await client.query("BEGIN");
+			// A restore writes rows without the triggers and the foreign keys.
+			await client.query("SET LOCAL session_replication_role = replica");
+			for (const { name, columns } of tables) {
+				await client.query(`DELETE FROM ${String(name)} WHERE workspace_id = $1`, [workspace.id]);
+				const backup = rows.find((row) => row.name === name)?.rows;
+				if (typeof backup === "string") {
+					await client.query(
+						`INSERT INTO ${String(name)} (${String(columns)}) OVERRIDING SYSTEM VALUE
+						SELECT ${String(columns)} FROM jsonb_populate_recordset(NULL::${String(name)}, $1::jsonb)`,
+						[backup],
+					);
+				}
+			}
+			await client.query("COMMIT");
+		} finally {
+			await client.end();
+		}
+	};
+}
+
+/**
+ * A restore of long ago has ended, so an instance admin can hold all messages again. No message of another test waits,
+ * because the check of one would ask for a merge request that is gone.
+ */
+export async function restoredLongAgo(): Promise<void> {
+	await query("DELETE FROM agent_action WHERE state IN ('ADMITTED', 'EXECUTING')");
+	await query(
+		`INSERT INTO restore_barrier (id, held_since, lifted_at, lift_counts)
+		VALUES (1, '2026-01-01T00:00:00Z', '2026-01-01T00:01:00Z', '{}'::jsonb)`,
+	);
+}
+
+/** Nothing was ever restored. */
+export async function neverRestored(): Promise<void> {
+	await query("DELETE FROM restore_barrier");
 }
 
 /** GitLab refused the webhook of the workspace before, so a new token makes the server ask for it again. */
@@ -440,9 +530,9 @@ export async function finishReview(
 	const feedback = async (destination: string, state: string, body: string) => {
 		const id = randomUUID();
 		await query(
-			`INSERT INTO feedback (id, workspace_id, review_id, item_id, person_account_id, destination, state, body,
+			`INSERT INTO feedback (id, workspace_id, review_id, item_id, item_kind, person_account_id, destination, state, body,
 				created_at, delivered_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7::text, $8, now(), CASE WHEN $7::text = 'DELIVERED' THEN now() END)`,
+			VALUES ($1, $2, $3, $4, (SELECT kind FROM item WHERE id=$4 AND workspace_id=$2), $5, $6, $7::text, $8, now(), CASE WHEN $7::text = 'DELIVERED' THEN now() END)`,
 			[
 				id,
 				workspace,

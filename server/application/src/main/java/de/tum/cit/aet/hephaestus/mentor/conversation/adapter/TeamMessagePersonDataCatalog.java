@@ -27,7 +27,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @PersonDataStores("team_message")
-public class TeamMessagePersonDataCatalog implements PersonDataCatalog {
+public class TeamMessagePersonDataCatalog implements PersonDataCatalog.MentorStores {
 
     private static final String PREDICATE = "t.author_account_id=:account";
 

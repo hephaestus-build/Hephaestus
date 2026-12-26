@@ -2,6 +2,9 @@ package de.tum.cit.aet.hephaestus.mentor.composer;
 
 import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.mentor.handler.PublicationContextRefusedException;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
@@ -15,6 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.reviews.handler.AdmissionConflictException;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.ArrayList;
@@ -45,6 +49,7 @@ public class CompositionClosing {
 
     private final CompositionAdmissions compositionAdmissions;
     private final AgentCapacityProperties agentCapacity;
+    private final AgentRuns runs;
     private final MeterRegistry meters;
     private final FeedbackRepair repairs;
     private final CompositionToolTrace toolTrace;
@@ -53,12 +58,14 @@ public class CompositionClosing {
     public CompositionClosing(
             CompositionAdmissions compositionAdmissions,
             AgentCapacityProperties agentCapacity,
+            AgentRuns runs,
             MeterRegistry meters,
             FeedbackRepair repairs,
             CompositionToolTrace toolTrace,
             CompositionPlans plans) {
         this.compositionAdmissions = compositionAdmissions;
         this.agentCapacity = agentCapacity;
+        this.runs = runs;
         this.meters = meters;
         this.repairs = repairs;
         this.toolTrace = toolTrace;
@@ -98,9 +105,15 @@ public class CompositionClosing {
     private record Withholding(
             CompositionPlans.Plan plan, FeedbackDestination destination, Stop stop, List<FeedbackPackage> batches) {}
 
-    /** Whether this is the review's last attempt: a passing cause then withholds instead of handing the run on. */
-    public boolean lastAttempt(ReviewJob job) {
-        return job.spentAttempts() >= agentCapacity.reviewRetries();
+    /**
+     * Whether this is the review's last attempt: a passing cause then withholds instead of handing the run on.
+     *
+     * @throws StaleRunException when the attempt's run is gone, because the job moved to a new run
+     */
+    public boolean lastAttempt(ResultAdmissionService.AdmissionIdentity attempt) {
+        var fence = new AgentRunFence(attempt.runId(), attempt.workspaceId(), ReviewRunKind.epoch(attempt.attempt()));
+        var run = runs.facts(fence.run()).orElseThrow(() -> new StaleRunException(fence));
+        return run.spentAttempts() >= agentCapacity.reviewRetries();
     }
 
     /**
@@ -128,8 +141,8 @@ public class CompositionClosing {
 
     private @Nullable CompositionStop close(
             ReviewJob job, Routes projected, Routes unfiltered, Map<FeedbackDestination, CompositionStop> stops) {
-        boolean last = lastAttempt(job);
         var plan = projected.plan();
+        boolean last = lastAttempt(plan.identity());
         var destinations = new LinkedHashSet<>(projected.open().keySet());
         destinations.addAll(unfiltered.open().keySet());
         destinations.addAll(projected.plan().state().nothingNew().keySet());

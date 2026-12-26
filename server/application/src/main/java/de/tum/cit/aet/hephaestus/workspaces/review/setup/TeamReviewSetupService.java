@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.workspaces.review.setup;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.review.TeamReviewSetupPracticeRemoval;
@@ -42,7 +42,7 @@ public class TeamReviewSetupService implements TeamReviewSetupPracticeRemoval {
     private final ProjectTeamMembership teams;
     private final WorkspaceLocks workspaceLocks;
     private final WorkspaceQueries workspaces;
-    private final ConfigAuditPort audit;
+    private final AuditLog audit;
     private final TeamReviewSetupPractices practices;
 
     /** The setup that the request key names, new or from an earlier call with the same team and set of practices. */

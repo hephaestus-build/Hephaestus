@@ -5,7 +5,7 @@ page_type: explanation
 ---
 
 This page shows the target for the module, not the code on main today.
-Main has the module `practices`. Its package `catalog` has the name of one part, but not yet its full content. The other two packages are not on main. The work is in [#7487](https://github.com/hephaestus-build/Hephaestus/issues/7487).
+Main has the module `practices` with one package for each of the three parts. Not all the interfaces between the parts are on main. The work is in [#7487](https://github.com/hephaestus-build/Hephaestus/issues/7487).
 
 - Practices keeps what a team values: each practice with its question, its text for people, and its group.
 - It decides which practices are in use, and what a changed text means for old results.
@@ -48,11 +48,11 @@ The catalog belongs to the instance. The other two parts belong to a workspace.
 | --- | --- | --- |
 | Practices API | An admin writes a practice and puts it in use. An admin takes a group from the catalog, and later sees what is new in it. | **Yes** |
 | Practice Versions | A review stores the version that it asked. Weeks later the Mentor shows the result with the name that the practice had then. | **Changes** ([#7522](https://github.com/hephaestus-build/Hephaestus/issues/7522)) |
-| Draft Erasure | An admin deletes a draft that was tried. Reviews deletes the trials, and then the draft goes. | **Changes** ([#7532](https://github.com/hephaestus-build/Hephaestus/issues/7532)). `calibration` does it today |
+| Draft Erasure | An admin deletes a draft that was tried. Reviews deletes the trials, and then the draft goes. | **Changes** ([#7532](https://github.com/hephaestus-build/Hephaestus/issues/7532)). `DraftErasure` has the call, and `calibration` answers it today |
 | Workspace Events | Somebody creates a workspace, and it starts with the practices of the catalog. | **Yes** |
 | Evidence | An admin writes "review when a pull request is merged". Version refuses a moment that this kind of work does not have. | **Changes** ([#7561](https://github.com/hephaestus-build/Hephaestus/issues/7561)) |
-| Saved Versions | An admin corrects a typing error in the text for people. The question is the same, so the old results still count. | **Changes.** Practice and Catalog are not separate parts today |
-| Practice Changes | An admin accepts an update from the catalog. It takes the same lock as every other change of a practice. | **Changes.** Practice and Catalog are not separate parts today |
+| Saved Versions | An admin corrects a typing error in the text for people. The question is the same, so the old results still count. | **Changes.** The parts call each other directly today |
+| Practice Changes | An admin accepts an update from the catalog. It takes the same lock as every other change of a practice. | **Changes.** The parts call each other directly today |
 
 ## Two cases, step by step
 
@@ -74,6 +74,7 @@ These steps describe the target.
 
 ## What still changes
 
+- The parts use each other directly, also against the picture. Practice calls Catalog to show where a practice comes from and to reset it. Version reads the row of a practice, and the practices that Hephaestus ships ([#7487](https://github.com/hephaestus-build/Hephaestus/issues/7487)).
 - Reviews and the Mentor read rows and classes of Practices directly. They get values instead ([#7522](https://github.com/hephaestus-build/Hephaestus/issues/7522)).
 - Settings of practices are in Workspaces. They go to Practices ([#7529](https://github.com/hephaestus-build/Hephaestus/issues/7529)).
 

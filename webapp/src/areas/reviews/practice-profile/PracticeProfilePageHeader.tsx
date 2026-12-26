@@ -17,6 +17,7 @@ import {
 	REVIEWS_LEVEL,
 } from "@/components/practice-vocabulary/practice-profile-address";
 import {
+	COMPLETED_WITHOUT_TEXT,
 	isActiveReview,
 	OWN_REVIEW_STATUS_DEFS,
 	reviewProgressWords,
@@ -174,6 +175,7 @@ function LatestReviewChip({ review, attempt }: LatestReviewChipProps) {
 			OWN_REVIEW_STATUS_DEFS,
 			attempt.status ?? "RUNNING",
 			attempt.progress,
+			attempt.feedbackAfterReview,
 		);
 		const progress = reviewProgressWords(attempt.progress);
 		return (
@@ -205,17 +207,23 @@ function LatestReviewChip({ review, attempt }: LatestReviewChipProps) {
 	const { label } = review.item;
 	const running = review.status !== null && isActiveReview(review.status);
 	const progress = running ? reviewProgressWords(review.progress) : undefined;
-	const runningDef =
+	const statusDef =
 		review.status === null
 			? RUNNING
-			: shownReviewStatusDef(OWN_REVIEW_STATUS_DEFS, review.status, review.progress);
+			: shownReviewStatusDef(
+					OWN_REVIEW_STATUS_DEFS,
+					review.status,
+					review.progress,
+					review.feedbackAfterReview,
+				);
 	const stopped = review.status === "FAILED" || review.status === "CANCELLED";
-	const Icon = running ? runningDef.icon : HistoryIcon;
-	const iconTone = running ? statusToneClass(runningDef.badgeVariant) : "text-muted-foreground";
+	const showStatus = running || statusDef === COMPLETED_WITHOUT_TEXT;
+	const Icon = showStatus ? statusDef.icon : HistoryIcon;
+	const iconTone = showStatus ? statusToneClass(statusDef.badgeVariant) : "text-muted-foreground";
 
-	const words = running ? (
+	const words = showStatus ? (
 		<>
-			<span className="font-semibold">Review {runningDef.label.toLowerCase()}</span>
+			<span className="font-semibold">Review {statusDef.label.toLowerCase()}</span>
 			{progress !== undefined && (
 				<>
 					<ClauseDot />

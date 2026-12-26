@@ -1,11 +1,17 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { BUDGET_SECONDS, affected, annotation, estimate } from "./affected-integration-tests.ts";
+import {
+	BUDGET_SECONDS,
+	REPOSITORY_CHECK,
+	affected,
+	annotation,
+	estimate,
+} from "./affected-integration-tests.ts";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
 import type { Durations } from "./lib/integration-durations.ts";
 
@@ -42,7 +48,7 @@ void test("a changed main class selects the integration classes of its package, 
 			classes: ["de.tum.reviews.review.ReviewCommandSettlementIntegrationTest"],
 			leftOut: [],
 			repository: false,
-			seconds: 52,
+			seconds: 12 * 0.81 + 40,
 		},
 	);
 });
@@ -98,8 +104,23 @@ void test("classes of one test context pay its boot once, and an unrecorded clas
 			],
 			durations,
 		),
-		12 + 20 + 40 + 30,
+		(12 + 20) * 0.81 + 40 + 30,
 	);
+});
+
+void test("the single JVM can fit a package whose recorded work exceeds the budget", () => {
+	const name = "de.tum.reviews.review.ReviewCommandSettlementIntegrationTest";
+	const result = affected(
+		[main("reviews/review/ReviewCommandListener.java")],
+		testFiles,
+		new Map(),
+		{
+			...durations,
+			seconds: { [name]: 1000 },
+		},
+	);
+	assert.deepEqual(result.classes, [name]);
+	assert.equal(result.seconds, 850);
 });
 
 void test("a changed repository selects the database tests, and a class that only has the name does not", () => {
@@ -109,6 +130,39 @@ void test("a changed repository selects the database tests, and a class that onl
 	assert.equal(changes(lineage), true);
 	assert.equal(changes(main("work/scm/domain/repository/Repository.java")), false);
 	assert.equal(changes(main("accounts/auth/CookieRequestRepository.java")), false);
+});
+
+void test("a changed repository of any package selects the check of every repository, also above the time budget", () => {
+	assert.ok(existsSync(REPOSITORY_CHECK), "the class moved: change REPOSITORY_CHECK too");
+	const check =
+		"de.tum.cit.aet.hephaestus.platform.tenancy.RepositoryMethodsTenancyIntegrationTest";
+	const repository = main("wide/ItemRepository.java");
+	const wide = Array.from({ length: BUDGET_SECONDS / 30 + 1 }, (_, index) =>
+		tests(`wide/Wide${index}IntegrationTest.java`),
+	);
+	const select = (changed: string[], files: string[]) =>
+		affected(
+			changed,
+			[...files, REPOSITORY_CHECK],
+			new Map([[repository, "interface ItemRepository {}"]]),
+			durations,
+		);
+	assert.deepEqual(select([repository], []).classes, [check]);
+	assert.deepEqual(select([main("wide/Item.java")], []).classes, []);
+
+	const exact = select([repository], wide.slice(1));
+	assert.equal(exact.classes.length, wide.length, "the check pushes out no class");
+	assert.equal(annotation(exact), undefined);
+
+	const [first = ""] = wide;
+	const some = select([repository, first], wide);
+	assert.deepEqual(some.classes, [check, "de.tum.wide.Wide0IntegrationTest"]);
+	assert.equal(some.leftOut.length, wide.length - 1);
+
+	const all = select([repository, ...wide], wide);
+	assert.deepEqual(all.classes, [check]);
+	assert.equal(all.leftOut.length, wide.length);
+	assert.match(annotation(all) ?? "", /runs 1 of them\. The merge group runs the other 31,/u);
 });
 
 void test("a changed fragment selects the database tests only when a repository extends it", () => {
@@ -254,7 +308,7 @@ void test("above the time budget only the classes that the change touches run, a
 	assert.deepEqual(own.classes, ["de.tum.wide.Wide3IntegrationTest"]);
 	assert.equal(own.leftOut.length, wide.length - 1);
 	assert.ok(!own.leftOut.includes("de.tum.wide.Wide3IntegrationTest"));
-	assert.match(annotation(own) ?? "", /^::warning .*adds or changes \(1\)/u);
+	assert.match(annotation(own) ?? "", /^::warning .*runs 1 of them\. /u);
 
 	const all = select(wide);
 	assert.deepEqual(all.classes, [], "the changed classes alone are above the budget");
