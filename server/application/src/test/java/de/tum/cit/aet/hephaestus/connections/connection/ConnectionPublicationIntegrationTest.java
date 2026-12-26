@@ -4,19 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
-import de.tum.cit.aet.hephaestus.work.sync.api.ConnectionSync;
+import de.tum.cit.aet.hephaestus.testconfig.WaitingConnectionReads;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.time.Instant;
 import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.modulith.events.core.EventSerializer;
-import org.springframework.test.util.AopTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -37,10 +34,7 @@ class ConnectionPublicationIntegrationTest extends AbstractWorkspaceIntegrationT
     private ConnectionRepository connections;
 
     @Autowired
-    private EventSerializer serializer;
-
-    @Autowired
-    private ConnectionSync sync;
+    private WaitingConnectionReads reads;
 
     @Test
     void shouldStoreTheFirstReadWithTheConnectionAndResumeItOnceAfterAStop() {
@@ -49,14 +43,14 @@ class ConnectionPublicationIntegrationTest extends AbstractWorkspaceIntegrationT
                 .getId();
         transactions.executeWithoutResult(tx -> {
             connect(workspace, name);
-            assertThat(waiting(workspace)).hasSize(1);
+            assertThat(reads.of(workspace)).hasSize(1);
             tx.setRollbackOnly();
         });
-        assertThat(waiting(workspace)).isEmpty();
+        assertThat(reads.of(workspace)).isEmpty();
         assertThat(connections.findActive(workspace, IntegrationKind.GITHUB)).isEmpty();
         transactions.executeWithoutResult(tx -> connect(workspace, name));
         var active = connections.findActive(workspace, IntegrationKind.GITHUB).orElseThrow();
-        var fact = stored(workspace);
+        var fact = reads.of(workspace).getFirst();
         assertThat(fact)
                 .isEqualTo(new ConnectionAccessRestoredEvent(
                         active.getId(),
@@ -67,9 +61,9 @@ class ConnectionPublicationIntegrationTest extends AbstractWorkspaceIntegrationT
                         active.getActivatedAt()));
         assertThat(jobs(workspace)).isEmpty();
 
-        read(fact);
+        reads.start(fact);
         assertThat(jobs(workspace)).containsExactly("INITIAL");
-        read(fact);
+        reads.start(fact);
         assertThat(jobs(workspace)).containsExactly("INITIAL");
     }
 
@@ -79,11 +73,11 @@ class ConnectionPublicationIntegrationTest extends AbstractWorkspaceIntegrationT
         long workspace = createWorkspace(name, name, name, AccountType.ORG, persistUser(name))
                 .getId();
         transactions.executeWithoutResult(tx -> connect(workspace, name));
-        read(stored(workspace));
+        reads.start(reads.of(workspace).getFirst());
         var active = connections.findActive(workspace, IntegrationKind.GITHUB).orElseThrow();
         var gap = active.accessRestored(false, Instant.now());
-        read(gap);
-        read(gap);
+        reads.start(gap);
+        reads.start(gap);
         assertThat(jobs(workspace)).containsExactly("INITIAL", "RECONCILIATION");
 
         var late = active.accessRestored(false, Instant.now());
@@ -93,34 +87,12 @@ class ConnectionPublicationIntegrationTest extends AbstractWorkspaceIntegrationT
             stored.end();
             stored.connect(Instant.now());
         });
-        read(late);
+        reads.start(late);
         assertThat(jobs(workspace)).containsExactly("INITIAL", "RECONCILIATION");
     }
 
     private void connect(long workspace, String name) {
         provision.withToken(workspace, new GitHubPatConfig(null), name, "token", "connect-" + name);
-    }
-
-    /** Calls the listener itself, because its proxy gives the work to the executor that drops it. */
-    private void read(ConnectionAccessRestoredEvent fact) {
-        ConnectionSync listener = AopTestUtils.getUltimateTargetObject(sync);
-        listener.on(fact);
-    }
-
-    private ConnectionAccessRestoredEvent stored(long workspace) {
-        return serializer.deserialize(
-                Objects.requireNonNull(jdbc.queryForObject(
-                        "SELECT serialized_event FROM event_publication WHERE id = ?",
-                        String.class,
-                        waiting(workspace).getFirst())),
-                ConnectionAccessRestoredEvent.class);
-    }
-
-    private List<@Nullable UUID> waiting(long workspace) {
-        return jdbc.queryForList("""
-                SELECT id FROM event_publication WHERE event_type = ? AND completion_date IS NULL
-                AND (serialized_event::jsonb ->> 'workspaceId')::bigint = ?
-                """, UUID.class, ConnectionAccessRestoredEvent.class.getName(), workspace);
     }
 
     private List<@Nullable String> jobs(long workspace) {

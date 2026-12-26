@@ -105,7 +105,7 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
     /** The webhooks deliver again. A new credential since the check changes nothing about that, but a reconnect does. */
     @Transactional
     public void reportRestoredAccess(ConnectionFencingToken token, long workspaceId) {
-        connections.acquireLifecycleLock(token.connectionId(), workspaceId);
+        connections.findAndLockLifecycleConnection(token.connectionId(), workspaceId);
         connections
                 .findByIdAndWorkspaceId(token.connectionId(), workspaceId)
                 .filter(row -> row.getState() == ConnectionState.ACTIVE
@@ -119,7 +119,7 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
      */
     @Transactional
     public void reportRestoredAccess(ConnectionCredentialsReplacedEvent event) {
-        connections.acquireLifecycleLock(event.connectionId(), event.workspaceId());
+        connections.findAndLockLifecycleConnection(event.connectionId(), event.workspaceId());
         connections
                 .findByIdAndWorkspaceId(event.connectionId(), event.workspaceId())
                 .filter(row -> row.getState() == ConnectionState.ACTIVE)

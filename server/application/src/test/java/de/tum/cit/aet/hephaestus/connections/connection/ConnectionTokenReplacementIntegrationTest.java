@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAp
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.WaitingConnectionReads;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -64,6 +65,9 @@ class ConnectionTokenReplacementIntegrationTest extends AbstractWorkspaceIntegra
 
     @Autowired
     private ConnectionProblemRecorder problems;
+
+    @Autowired
+    private WaitingConnectionReads reads;
 
     @BeforeEach
     void setUpAdminIdentity() {
@@ -128,10 +132,11 @@ class ConnectionTokenReplacementIntegrationTest extends AbstractWorkspaceIntegra
         long connectionId = scmConnection(workspace).getId();
 
         replaceToken(workspace, "ghp_second_token").expectStatus().isNoContent().expectBody(Void.class);
-        assertThat(syncsOfTheServer(connectionId)).isEmpty();
+        assertThat(reads.afterAGap(workspace.getId())).isEmpty();
 
         problems.report(connectionId, workspace.getId(), ConnectionProblemType.CREDENTIAL_REFUSED, false);
         replaceToken(workspace, "ghp_third_token").expectStatus().isNoContent().expectBody(Void.class);
+        assertThat(reads.afterAGap(workspace.getId())).isNotEmpty().allSatisfy(reads::start);
         assertThat(syncsOfTheServer(connectionId)).containsExactly("RECONCILIATION");
     }
 

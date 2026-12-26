@@ -237,7 +237,7 @@ class GitHubDataSyncTriggerTest extends BaseUnitTest {
         activeConnection(app());
         when(monitorService.ensureAllInstallationRepositoriesCovered(INSTALLATION_ID, null, true))
                 .thenReturn(true);
-        startupTrigger(optionalProvider(syncJobService)).syncNewConnection(WORKSPACE_ID, handle);
+        startupTrigger(absentProvider()).syncNewConnection(WORKSPACE_ID, handle);
 
         InOrder order = inOrder(monitorService, dataSyncService);
         order.verify(monitorService).ensureAllInstallationRepositoriesCovered(INSTALLATION_ID, null, true);
@@ -247,7 +247,7 @@ class GitHubDataSyncTriggerTest extends BaseUnitTest {
     @Test
     void shouldSyncOnlyTheMonitoredRepositoriesOfANewToken() {
         activeConnection(gitHubToken(CONNECTION_ID, "https://github.com"));
-        startupTrigger(optionalProvider(syncJobService)).syncNewConnection(WORKSPACE_ID, handle);
+        startupTrigger(absentProvider()).syncNewConnection(WORKSPACE_ID, handle);
 
         verify(dataSyncService).syncAllRepositories(WORKSPACE_ID, handle);
         verifyNoInteractions(monitorService);
