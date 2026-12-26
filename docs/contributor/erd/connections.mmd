@@ -40,6 +40,8 @@ erDiagram
         TIMESTAMPTZ erase_after
         JSONB problems "NOT NULL"
         VARCHAR(64) token_digest
+        BIGINT repository_access_generation "NOT NULL"
+        TIMESTAMPTZ repository_access_changed_at
     }
 
     ConnectionAudit {

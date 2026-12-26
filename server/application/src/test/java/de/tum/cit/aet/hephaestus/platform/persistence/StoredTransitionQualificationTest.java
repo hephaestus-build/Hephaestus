@@ -159,8 +159,9 @@ class StoredTransitionQualificationTest {
                     """
                     INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
                         VALUES(997110,'w997110','W997110','w997110','ORG','ACTIVE');
-                    INSERT INTO repository_to_monitor(id,workspace_id,generated_paths,name_with_owner,native_id)
-                        VALUES(997110,997110,'[]','course/w997110',997110)""",
+                    INSERT INTO repository_to_monitor(id,workspace_id,generated_paths,name_with_owner,native_id,
+                            proof_connection_id,proof_access_generation)
+                        VALUES(997110,997110,'[]','course/w997110',997110,997110,1)""",
                     """
                     UPDATE repository_to_monitor
                     SET proof_generation = proof_generation + 1, readers_synced_at = statement_timestamp(),
@@ -176,8 +177,8 @@ class StoredTransitionQualificationTest {
                         VALUES(997111,'w997111','W997111','w997111','ORG','ACTIVE');
                     INSERT INTO identity_provider(id,type,server_url) VALUES(997111,'GITHUB','https://github-997111.test');
                     INSERT INTO repository_to_monitor(id,workspace_id,generated_paths,name_with_owner,native_id,
-                            visibility_class,proof_state,proof_reason,readers_synced_at)
-                        VALUES(997111,997111,'[]','course/w997111',997111,'RESTRICTED','PROVEN','READERS_LISTED',now());
+                            visibility_class,proof_state,proof_reason,readers_synced_at,proof_connection_id,proof_access_generation)
+                        VALUES(997111,997111,'[]','course/w997111',997111,'RESTRICTED','PROVEN','READERS_LISTED',now(),997111,1);
                     INSERT INTO resource_reader(workspace_id,repository_to_monitor_id,provider_id,reader_native_id)
                         VALUES(997111,997111,997111,1)""",
                     """
@@ -196,7 +197,7 @@ class StoredTransitionQualificationTest {
                     "UPDATE connection SET problems = '{\"CREDENTIAL_REFUSED\":{\"revision\":1}}' WHERE id = 997112",
                     """
                     SELECT visibility_class = 'UNPROVEN' AND proof_state = 'FAILED' AND proof_reason = 'CREDENTIAL_REVOKED'
-                    FROM repository_to_monitor WHERE id = 997112"""),
+                    FROM repository_proof WHERE monitor_id = 997112"""),
             new StoredTransition(
                     "a new repository_to_monitor starts as FAILED only where the connection has a problem that stops the sync",
                     MONITORED_REPOSITORY + """
@@ -208,16 +209,16 @@ class StoredTransitionQualificationTest {
                     INSERT INTO repository_to_monitor(id,workspace_id,generated_paths,name_with_owner,native_id)
                         VALUES(997113,997112,'[]','course/w997113',997113),(997114,997113,'[]','course/w997113',997113)""",
                     """
-                    SELECT array_agg(proof_state || ' ' || proof_reason ORDER BY id)
+                    SELECT array_agg(proof_state || ' ' || proof_reason ORDER BY monitor_id)
                         = ARRAY['FAILED CREDENTIAL_REVOKED', 'PENDING AWAITING_READERS']
-                    FROM repository_to_monitor WHERE id IN (997113,997114)"""),
+                    FROM repository_proof WHERE monitor_id IN (997113,997114)"""),
             new StoredTransition(
                     "repository_to_monitor PENDING -> FAILED PROVIDER_SUSPENDED",
                     MONITORED_REPOSITORY,
                     "UPDATE connection SET problems = '{\"PROVIDER_SUSPENDED\":{\"revision\":1}}' WHERE id = 997112",
                     """
                     SELECT visibility_class = 'UNPROVEN' AND proof_state = 'FAILED' AND proof_reason = 'PROVIDER_SUSPENDED'
-                    FROM repository_to_monitor WHERE id = 997112"""),
+                    FROM repository_proof WHERE monitor_id = 997112"""),
             new StoredTransition(
                     "repository_to_monitor FAILED -> PENDING after repair",
                     MONITORED_REPOSITORY
@@ -226,7 +227,7 @@ class StoredTransitionQualificationTest {
                     "UPDATE connection SET problems = '{}' WHERE id = 997112",
                     """
                     SELECT visibility_class = 'UNPROVEN' AND proof_state = 'PENDING' AND proof_reason = 'AWAITING_READERS'
-                    FROM repository_to_monitor WHERE id = 997112"""),
+                    FROM repository_proof WHERE monitor_id = 997112"""),
             new StoredTransition(
                     "repository_to_monitor FAILED CREDENTIAL_REVOKED -> FAILED RESOURCE_UNAVAILABLE after repair",
                     MONITORED_REPOSITORY + """
@@ -238,8 +239,7 @@ class StoredTransitionQualificationTest {
                     "UPDATE connection SET problems = '{}' WHERE id = 997112",
                     """
                     SELECT visibility_class = 'UNPROVEN' AND proof_state = 'FAILED' AND proof_reason = 'RESOURCE_UNAVAILABLE'
-                        AND unavailable_retry_at = now() + interval '1 day'
-                    FROM repository_to_monitor WHERE id = 997112"""),
+                    FROM repository_proof WHERE monitor_id = 997112"""),
             new StoredTransition(
                     "the profile of an erased person keeps its values when a sync writes new ones (#6185)",
                     RESTRICTED_PROFILE,

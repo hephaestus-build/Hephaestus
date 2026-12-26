@@ -258,6 +258,10 @@ A transaction that holds a later lock and needs an earlier one asks without wait
 - **The account row, by a departure.** A sync admits only the people whose keys it holds.
   To end the membership of a person that it does not hold, it share-locks the account row with `SKIP LOCKED`, and keeps that lock until it commits.
   It skips that departure if the row is busy or the person is being erased.
+- **The monitors of a workspace, by a change of its connection.** `RepositoryProofCleanup` takes the monitors after the connection row, in the order of the native ID and then the ID.
+  It is the first listener of the change, so it takes them before the reviews and the sandboxes of the workspace.
+  A store of a repository answer shares the connection row before it takes its monitor.
+  An edit of generated paths, a recheck and a removal of a reader take the monitors in the same order.
 - **The repository row, by an index run.** A transaction that indexes a repository claims the repository row and its monitors without a wait (`ScmItemSourceQuery#claimMonitoringWorkspaces`).
   A removal that starts later waits for it, and then removes what it indexed.
   If a removal runs already, the claim fails and the caller tries again.

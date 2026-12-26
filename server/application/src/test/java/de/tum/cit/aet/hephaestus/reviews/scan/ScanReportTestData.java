@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.scan;
 
+import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
+
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
@@ -122,8 +124,8 @@ public class ScanReportTestData {
         var monitor = monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                 workspace, repository.getNameWithOwner(), repository.getNativeId()));
         jdbc.sql(
-                        "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now()"
-                                + " WHERE id=:id")
+                        "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                                + WITH_CURRENT_ACCESS + " WHERE id=:id")
                 .param("id", monitor.getId())
                 .update();
     }

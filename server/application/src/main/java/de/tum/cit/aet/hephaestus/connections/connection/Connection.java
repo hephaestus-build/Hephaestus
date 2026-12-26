@@ -151,6 +151,19 @@ public class Connection {
     @ColumnDefault("1")
     private long authorizationGeneration;
 
+    /**
+     * Counts the changes of the access that a GitHub or GitLab connection reads repositories with: its credential, its
+     * start and end, its server, and a problem that stops its sync. A database trigger raises it in the write that
+     * makes the change. Other modules read it in the view {@code workspace_source_provider}.
+     */
+    @Column(name = "repository_access_generation", nullable = false, insertable = false, updatable = false)
+    @ColumnDefault("1")
+    private long repositoryAccessGeneration;
+
+    /** The time of the last such change. It is null if none came since the upgrade that added the column. */
+    @Column(name = "repository_access_changed_at", insertable = false, updatable = false)
+    private @Nullable Instant repositoryAccessChangedAt;
+
     // The lifecycle generation whose provider resources were captured for removal.
     @Column(name = "provider_resource_cleanup_recorded_for_generation")
     private @Nullable Long providerResourceCleanupsRecordedForGeneration;

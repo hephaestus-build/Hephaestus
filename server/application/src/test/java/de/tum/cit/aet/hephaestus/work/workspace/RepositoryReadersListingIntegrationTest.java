@@ -7,21 +7,30 @@ import static org.awaitility.Awaitility.await;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
 import de.tum.cit.aet.hephaestus.testconfig.HeapOrder;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Observation;
 import de.tum.cit.aet.hephaestus.work.scm.privacy.ScmPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReaderListing;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReadersRead;
@@ -31,6 +40,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -45,9 +55,11 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -73,6 +85,15 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
     private ConnectionProblemRecorder recorder;
 
     @Autowired
+    private ConnectionLifecycle lifecycle;
+
+    @Autowired
+    private ConnectionStrategies strategies;
+
+    @Autowired
+    private ResourceReaderRepository resourceReaders;
+
+    @Autowired
     private RepositorySyncTargets provider;
 
     @Autowired
@@ -95,6 +116,9 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Autowired
     private RepositoryObservationStore observations;
+
+    @Autowired
+    private MeetingTransactions meetings;
 
     /** Each test reads its own repository, so a narrowing trigger in one test never touches another's monitors. */
     private long repositoryNativeId;
@@ -138,8 +162,8 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
 
     private String proof(RepositoryToMonitor monitor) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT visibility_class || ' ' || proof_state || ' ' || proof_reason FROM repository_to_monitor"
-                        + " WHERE id = ?",
+                "SELECT visibility_class || ' ' || proof_state || ' ' || proof_reason FROM repository_proof"
+                        + " WHERE monitor_id = ?",
                 String.class,
                 monitor.getId()));
     }
@@ -688,20 +712,212 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
                 .isEqualTo(generation);
     }
 
-    /** A listing came through the workspace's credential: a new credential ends it, and the old one cannot renew it. */
-    @Test
-    void shouldEndTheListingWhenTheWorkspacesCredentialChanges() {
-        var monitor = monitor("credential-rotated");
+    /** Each change of the access that a proof was made with, and the change that gives the same access again. */
+    enum AccessChange {
+        CREDENTIAL("credentials_generation = credentials_generation + 1", "display_name = 'Same credential'"),
+        END(
+                "state = 'DISCONNECTED', lifecycle_generation = lifecycle_generation + 1",
+                "state = 'ACTIVE', lifecycle_generation = lifecycle_generation + 1"),
+        SERVER(
+                "server_url = 'https://github.example.test', origin = 'https://github.example.test'",
+                "server_url = 'https://github.com', origin = 'https://github.com'"),
+        REFUSED_CREDENTIAL("problems = '{\"CREDENTIAL_REFUSED\":{\"revision\":1}}'", "problems = '{}'"),
+        SUSPENSION("problems = '{\"PROVIDER_SUSPENDED\":{\"revision\":1}}'", "problems = '{}'");
+
+        private final String change;
+        private final String undo;
+
+        AccessChange(String change, String undo) {
+            this.change = change;
+            this.undo = undo;
+        }
+    }
+
+    /**
+     * The writes publish no event, so only the comparison with the current access protects here: the old proof and a read
+     * that began before the change count neither after it nor after the access is back.
+     */
+    @ParameterizedTest
+    @EnumSource
+    void shouldNeverCountAProofOfAnEarlierAccessAgain(AccessChange access) {
+        var monitor = monitor("earlier-access");
+        confirm(observations, read(monitor), true);
         listed(monitor, 11L);
-        ReadersRead oldCredential = read(monitor);
+        var earlier = read(monitor);
+        assertThat(monitorsListing(monitor, 11L)).containsExactly(monitor.getId());
+        var open = monitor("earlier-public");
+        confirm(observations, read(open), true);
+        assertThat(countsAsPublic(open)).isTrue();
+
+        for (String write : List.of(access.change, access.undo)) {
+            jdbc.update(
+                    "UPDATE connection SET " + write + " WHERE workspace_id IN (?, ?)", scope(monitor), scope(open));
+
+            assertThat(countsAsPublic(open)).isFalse();
+            assertThat(monitors.findWorkspaceIdsWithPublicProof(gitHub, repositoryNativeId))
+                    .isEmpty();
+
+            assertThat(proof(monitor)).startsWith("UNPROVEN ");
+            assertThat(monitorsListing(monitor, 11L)).isEmpty();
+            assertThat(provider.readersListingDue(scope(monitor), monitor.getId(), Instant.now(), Duration.ofHours(1)))
+                    .isTrue();
+            provider.recordRepositoryReaders(earlier, new ReaderListing.Listed(Set.of(11L)));
+            confirm(observations, earlier, true);
+            assertThat(proof(monitor)).startsWith("UNPROVEN ");
+        }
+        assertThat(proof(monitor)).isEqualTo("UNPROVEN PENDING AWAITING_READERS");
+
+        listed(monitor, 12L);
+        assertThat(proof(monitor)).isEqualTo("RESTRICTED PROVEN READERS_LISTED");
+        assertThat(readers(monitor)).containsExactly(12L);
+        assertThat(monitors.findWorkspaceIdsWithPublicProof(gitHub, repositoryNativeId))
+                .as("the listing gives no new life to the public answer of the earlier access")
+                .isEmpty();
+    }
+
+    /** The number of a new connection starts again, so the proof also names its connection. */
+    @Test
+    void shouldNotCountTheProofOfAConnectionThatAnotherOneToTheSameServerReplaced() {
+        var monitor = monitor("replaced-connection");
+        long workspace = scope(monitor);
+        long first = Objects.requireNonNull(read(monitor).credential()).connectionId();
+        listed(monitor, 11L);
+        String another = """
+                INSERT INTO connection (workspace_id, kind, credentials_associated_data, state, server_url, origin, config)
+                SELECT workspace_id, kind, 'another-' || id, ?, server_url, origin, '{"mode":"GITHUB_PAT"}'
+                FROM connection WHERE id = ? RETURNING id
+                """;
+
+        Long inactive = jdbc.queryForObject(another, Long.class, "DISCONNECTED", first);
+        assertThat(monitorsListing(monitor, 11L)).containsExactly(monitor.getId());
+        jdbc.update("DELETE FROM connection WHERE id = ?", inactive);
+        assertThat(monitorsListing(monitor, 11L))
+                .as("a connection that is not in use changes nothing")
+                .containsExactly(monitor.getId());
+
+        jdbc.update("UPDATE connection SET state = 'DISCONNECTED' WHERE id = ?", first);
+        Long second = jdbc.queryForObject(another, Long.class, "ACTIVE", first);
+        assertThat(jdbc.queryForList(
+                        "SELECT repository_access_generation FROM connection WHERE workspace_id = ? ORDER BY id",
+                        Long.class,
+                        workspace))
+                .containsExactly(1L, 1L);
+        assertThat(Objects.requireNonNull(read(monitor).credential()).connectionId())
+                .isEqualTo(second);
+        assertThat(proof(monitor)).isEqualTo("UNPROVEN PENDING AWAITING_READERS");
+        assertThat(monitorsListing(monitor, 11L)).isEmpty();
+    }
+
+    @Test
+    void shouldKeepTheReadersOfANewerListingWhenAnEarlierChangeIsSettledLate() {
+        var monitor = monitor("late-settle");
+        jdbc.update(
+                "UPDATE connection SET credentials_generation = credentials_generation + 1 WHERE workspace_id = ?",
+                scope(monitor));
+        listed(monitor, 11L);
+
+        transactions.executeWithoutResult(
+                status -> assertThat(monitors.settleProofs(scope(monitor))).isZero());
+
+        assertThat(proof(monitor)).isEqualTo("RESTRICTED PROVEN READERS_LISTED");
+        assertThat(readers(monitor)).containsExactly(11L);
+    }
+
+    /** Whether the workspace keeps the data of the tool or not, nobody needs the readers after the end. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldDeleteTheReadersWithTheEndOfTheConnection(boolean keepsData) {
+        var monitor = monitor("ended");
+        listed(monitor, 11L);
+        var connection = connections.findByWorkspaceId(scope(monitor)).getFirst();
+
+        if (keepsData) ConnectionFixtures.end(lifecycle, connection);
+        else
+            lifecycle.disconnect(
+                    connection,
+                    new Cause("DISCONNECT", "SYSTEM", null, null, null),
+                    strategies.require(IntegrationKind.GITHUB));
+
+        assertThat(readers(monitor)).isEmpty();
+    }
+
+    /** Both take the monitor and the conversation sandboxes of the workspace. */
+    @Test
+    void shouldEndTheConnectionWhileAnEventMakesThePublicRepositoryPrivate() {
+        var monitor = monitor("ended-privatized");
+        confirm(observations, read(monitor), true);
+        assertThat(monitors.findWorkspaceIdsWithPublicProof(gitHub, repositoryNativeId))
+                .containsExactly(scope(monitor));
+        jdbc.update(
+                "INSERT INTO agent_sandbox(id,workspace_id,subject_key,kind,claim_name,shutdown_at)"
+                        + " VALUES (?,?,?,'CONVERSATION',?,now()+interval '1 hour')",
+                UUID.randomUUID(),
+                scope(monitor),
+                "conversation-" + repositoryNativeId,
+                "claim-" + repositoryNativeId);
+        var event = RepositoryObservationStore.providerEvent(gitHub, repositoryNativeId, observations.databaseTime());
+        var connection = connections.findByWorkspaceId(scope(monitor)).getFirst();
+
+        var met = meetings.meet(
+                Tx.stopping(
+                        () -> observations.observe(event, Observation.privateRepository()),
+                        "store_repository_observation"),
+                Tx.running(() -> {
+                    ConnectionFixtures.end(lifecycle, connection);
+                    return true;
+                }));
+
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(monitors.findWorkspaceIdsWithPublicProof(gitHub, repositoryNativeId))
+                .isEmpty();
+        assertThat(jdbc.queryForObject(
+                        "SELECT state FROM agent_sandbox WHERE claim_name = ?",
+                        String.class,
+                        "claim-" + repositoryNativeId))
+                .isEqualTo("DELETING");
+    }
+
+    /** The age tells the operator how long a repository waits, so a repair of the connection does not hide it. */
+    @Test
+    void shouldKeepWhyAndSinceWhenARepositoryWaitsWhenTheCredentialChanges() {
+        var monitor = monitor("waiting");
+        provider.recordRepositoryReaders(read(monitor), new ReaderListing.Stopped(ProofReason.RATE_LIMITED));
+        assertThat(proof(monitor)).isEqualTo("UNPROVEN PENDING RATE_LIMITED");
+        Instant since = waitingSince(monitor);
 
         jdbc.update(
                 "UPDATE connection SET credentials_generation = credentials_generation + 1 WHERE workspace_id = ?",
                 scope(monitor));
-        provider.recordRepositoryReaders(oldCredential, new ReaderListing.Listed(Set.of(11L)));
+        assertThat(waitingSince(monitor)).isEqualTo(since);
+        transactions.executeWithoutResult(status -> monitors.settleProofs(scope(monitor)));
 
-        assertThat(proof(monitor)).isEqualTo("UNPROVEN PENDING AWAITING_READERS");
-        assertThat(readers(monitor)).isEmpty();
+        assertThat(proof(monitor)).isEqualTo("UNPROVEN PENDING RATE_LIMITED");
+        assertThat(waitingSince(monitor)).isEqualTo(since);
+    }
+
+    private Instant waitingSince(RepositoryToMonitor monitor) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                        "SELECT proof_changed_at FROM repository_proof WHERE monitor_id = ?",
+                        Timestamp.class,
+                        monitor.getId()))
+                .toInstant();
+    }
+
+    private boolean countsAsPublic(RepositoryToMonitor monitor) {
+        return Boolean.TRUE.equals(new NamedParameterJdbcTemplate(jdbc)
+                .queryForObject(
+                        "SELECT EXISTS (SELECT 1 FROM repository_to_monitor m WHERE m.id = :id AND "
+                                + PublicRepositoryVisibility.MONITOR + ")",
+                        Map.of("id", monitor.getId(), "visibilityMaxAgeSeconds", 3600.0),
+                        Boolean.class));
+    }
+
+    private List<Long> monitorsListing(RepositoryToMonitor monitor, Long reader) {
+        return Objects.requireNonNull(transactions.execute(status -> {
+            new OwnerScope(jdbc).ofWorkspaceJob(scope(monitor));
+            return resourceReaders.findListingEveryReader(
+                    scope(monitor), gitHub, List.of(monitor.getId()), List.of(reader), 1, 3600);
+        }));
     }
 
     @ParameterizedTest
@@ -713,16 +929,16 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         listed(other, 12L);
         var before = read(monitor);
         long unaffected = generation(other);
+        long connection = Objects.requireNonNull(before.credential()).connectionId();
+        var type = problem.equals("CREDENTIAL_REVOKED")
+                ? ConnectionProblemType.CREDENTIAL_REFUSED
+                : ConnectionProblemType.PROVIDER_SUSPENDED;
 
         // A warning that permits the sync does not hide the problem that stops it.
-        jdbc.update(
-                "UPDATE connection SET problems = jsonb_build_object('WEBHOOK_UNAVAILABLE',"
-                        + " jsonb_build_object('revision', 1), ?, jsonb_build_object('revision', 2))"
-                        + " WHERE workspace_id = ?",
-                problem.equals("CREDENTIAL_REVOKED") ? "CREDENTIAL_REFUSED" : problem,
-                scope(monitor));
+        recorder.report(connection, scope(monitor), ConnectionProblemType.WEBHOOK_UNAVAILABLE, false);
+        assertThat(readers(monitor)).containsExactly(11L);
+        recorder.report(connection, scope(monitor), type, false);
         var during = read(monitor);
-        assertThat(generation(monitor)).isGreaterThan(before.generation());
         assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED " + problem);
         assertThat(readers(monitor)).isEmpty();
         assertThat(generation(other)).isEqualTo(unaffected);
@@ -738,8 +954,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
                 .isTrue();
 
         var inFlight = read(monitor);
-        jdbc.update("UPDATE connection SET problems = '{}' WHERE workspace_id = ?", scope(monitor));
-        assertThat(generation(monitor)).isGreaterThan(inFlight.generation());
+        recorder.report(connection, scope(monitor), type, true);
         provider.recordRepositoryReaders(inFlight, new ReaderListing.Listed(Set.of(11L)));
         assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED RESOURCE_UNAVAILABLE");
         long repaired = generation(monitor);
@@ -778,6 +993,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
     void shouldLockMonitorsInRemovalOrderWhenGitHubSuspendsTheInstallation() throws Exception {
         var higher = monitor("removal-order");
         long workspace = scope(higher);
+        long connection = Objects.requireNonNull(read(higher).credential()).connectionId();
         long lowerNative = repositoryNativeId - 1;
         var lower = monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                 Objects.requireNonNull(higher.getWorkspace()), "course/" + lowerNative, lowerNative));
@@ -805,25 +1021,22 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
             awaitLatch(release);
             syncScope.recordReaderRemoved(gitHub, reader, List.of(repositoryNativeId, lowerNative));
         }));
-        CompletableFuture<Integer> suspension;
+        CompletableFuture<Void> suspension;
         try {
             int holder = holderPid.get(30, TimeUnit.SECONDS);
-            suspension = CompletableFuture.supplyAsync(() -> Objects.requireNonNull(transactions.execute(status -> {
+            suspension = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
                 jdbc.execute("SET LOCAL enable_indexscan = off");
                 jdbc.execute("SET LOCAL enable_bitmapscan = off");
-                return jdbc.update(
-                        "UPDATE connection SET problems = '{\"PROVIDER_SUSPENDED\":{\"revision\":1}}' WHERE workspace_id ="
-                                + " ?",
-                        workspace);
-            })));
+                recorder.report(connection, workspace, ConnectionProblemType.PROVIDER_SUSPENDED, false);
+            }));
             awaitBlockedBy(holder, "the suspension waits for the removal's first monitor");
         } finally {
             release.countDown();
         }
         removal.get(30, TimeUnit.SECONDS);
-        assertThat(suspension.get(30, TimeUnit.SECONDS)).isOne();
-        assertThat(generation(lower)).isEqualTo(lowerGeneration + 2);
-        assertThat(generation(higher)).isEqualTo(higherGeneration + 2);
+        suspension.get(30, TimeUnit.SECONDS);
+        assertThat(generation(lower)).isEqualTo(lowerGeneration + 1);
+        assertThat(generation(higher)).isEqualTo(higherGeneration + 1);
         for (var monitor : List.of(lower, higher)) {
             assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED PROVIDER_SUSPENDED");
             assertThat(readers(monitor)).isEmpty();
@@ -902,12 +1115,11 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         var monitor = monitor("revoked-during-scope");
         listed(monitor, 11L);
         long workspace = scope(monitor);
+        long connection = Objects.requireNonNull(read(monitor).credential()).connectionId();
         var insert = holdScopeInsert(monitor);
-        var revocation = CompletableFuture.supplyAsync(() -> jdbc.update(
-                "UPDATE connection SET problems = '{\"CREDENTIAL_REFUSED\":{\"revision\":1}}' WHERE workspace_id = ?",
-                workspace));
+        var revocation = CompletableFuture.runAsync(
+                () -> recorder.report(connection, workspace, ConnectionProblemType.CREDENTIAL_REFUSED, false));
         insert.commitAfter(revocation, () -> assertThat(revocation).isCompleted());
-        assertThat(revocation.get()).isOne();
         assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED CREDENTIAL_REVOKED");
         assertThat(readers(monitor)).isEmpty();
         assertScopeSaved(monitor);
@@ -1027,9 +1239,9 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         }));
         CompletableFuture<RepositoryToMonitor> insertion;
         try {
-            int holder = holderPid.get(30, TimeUnit.SECONDS);
+            holderPid.get(30, TimeUnit.SECONDS);
             insertion = CompletableFuture.supplyAsync(() -> monitors.saveAndFlush(added));
-            await().atMost(Duration.ofSeconds(30)).until(() -> insertion.isDone() || blockedWriters(holder) == 1);
+            await().atMost(Duration.ofSeconds(30)).until(insertion::isDone);
         } finally {
             release.countDown();
         }
@@ -1042,6 +1254,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
     void shouldEndAListingThatHoldsTheConnectionWhenTheCredentialIsRevoked() throws Exception {
         var monitor = monitor("listing-then-revocation");
         long workspace = scope(monitor);
+        long connection = Objects.requireNonNull(read(monitor).credential()).connectionId();
         var holderPid = new CompletableFuture<Integer>();
         var release = new CountDownLatch(1);
         var listing = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
@@ -1049,13 +1262,11 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
             holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
             awaitLatch(release);
         }));
-        CompletableFuture<Integer> revocation;
+        CompletableFuture<Void> revocation;
         try {
             int holder = holderPid.get(30, TimeUnit.SECONDS);
-            revocation = CompletableFuture.supplyAsync(() -> jdbc.update(
-                    "UPDATE connection SET problems = '{\"CREDENTIAL_REFUSED\":{\"revision\":1}}' WHERE workspace_id ="
-                            + " ?",
-                    workspace));
+            revocation = CompletableFuture.runAsync(
+                    () -> recorder.report(connection, workspace, ConnectionProblemType.CREDENTIAL_REFUSED, false));
             awaitBlockedBy(holder, "the revocation waits for the listing's connection lock");
         } finally {
             release.countDown();

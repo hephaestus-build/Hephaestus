@@ -179,6 +179,13 @@ class StoredRefusalDatabaseTest {
                     "UPDATE repository_to_monitor SET proof_state='PROVEN',proof_reason='RATE_LIMITED' WHERE id=978120",
                     "ck_repository_to_monitor_readers_proof"),
             new Refusal(
+                    "a proof of repository access without the access that gave it",
+                    MONITORED_REPOSITORY,
+                    """
+                    UPDATE repository_to_monitor
+                    SET visibility_class='RESTRICTED',proof_state='PROVEN',proof_reason='READERS_LISTED' WHERE id=978120""",
+                    "ck_repository_to_monitor_proof_key"),
+            new Refusal(
                     "a reader of a repository that another workspace monitors",
                     MONITORED_REPOSITORY
                             + "INSERT INTO identity_provider(id,type,server_url)"
