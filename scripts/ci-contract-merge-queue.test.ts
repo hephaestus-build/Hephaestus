@@ -400,7 +400,6 @@ void describe("ci-contract: merge-queue", () => {
 		assert.equal(evaluateTierOutput(recorded, "merge_group", {}), "false");
 		assert.deepEqual(guarded.toSorted(), [
 			"extension-e2e",
-			"restarts-e2e",
 			"server-database",
 			...Array.from({ length: committedShards() }, (_, index) => `server-integration-${index + 1}`),
 			"webapp-e2e",
@@ -548,12 +547,7 @@ void describe("ci-contract: merge-queue", () => {
 		}
 		for (const [file, input, queue, fast] of [
 			[".github/workflows/ci-build.yml", "queue_tier", ["server-database"], ["server-api"]],
-			[
-				".github/workflows/ci-browser-tests.yml",
-				"queue_tier",
-				["webapp-e2e", "extension-e2e", "restarts-e2e"],
-				[],
-			],
+			[".github/workflows/ci-browser-tests.yml", "queue_tier", ["webapp-e2e", "extension-e2e"], []],
 			[
 				".github/workflows/ci-tests.yml",
 				"full_integration",

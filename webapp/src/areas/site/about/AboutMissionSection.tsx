@@ -2,7 +2,7 @@ export function AboutMissionSection() {
 	return (
 		<div className="space-y-10">
 			<section aria-labelledby="about-research-heading" className="space-y-3">
-				<h2 id="about-research-heading" className="text-2xl font-bold tracking-tight sm:text-3xl">
+				<h2 id="about-research-heading" className="type-display text-2xl sm:text-3xl">
 					The research question
 				</h2>
 				<p className="text-muted-foreground">
@@ -13,7 +13,7 @@ export function AboutMissionSection() {
 				</p>
 			</section>
 			<section aria-labelledby="about-design-heading" className="space-y-3">
-				<h2 id="about-design-heading" className="text-2xl font-bold tracking-tight sm:text-3xl">
+				<h2 id="about-design-heading" className="type-display text-2xl sm:text-3xl">
 					Why it is built this way
 				</h2>
 				<ul className="list-disc space-y-3 ps-5 text-muted-foreground">
@@ -37,7 +37,7 @@ export function AboutMissionSection() {
 				</ul>
 			</section>
 			<section aria-labelledby="about-evidence-heading" className="space-y-3">
-				<h2 id="about-evidence-heading" className="text-2xl font-bold tracking-tight sm:text-3xl">
+				<h2 id="about-evidence-heading" className="type-display text-2xl sm:text-3xl">
 					What is measured, and what is not evidence yet
 				</h2>
 				<p className="text-muted-foreground">The project keeps three questions apart:</p>

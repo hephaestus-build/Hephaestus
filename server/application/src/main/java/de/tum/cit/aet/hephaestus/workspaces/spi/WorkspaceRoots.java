@@ -17,15 +17,6 @@ public interface WorkspaceRoots {
      */
     Workspace beginConnection(long workspaceId);
 
-    /**
-     * @return whether the status changed
-     * @throws de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolationException if the workspace is purged
-     */
-    boolean suspend(long workspaceId);
-
-    /** Clears the provider pause. Returns whether the workspace became active. */
-    boolean resume(long workspaceId);
-
     void selectRepositories(long workspaceId, RepositorySelection selection);
 
     void renameAccount(long workspaceId, String accountLogin);

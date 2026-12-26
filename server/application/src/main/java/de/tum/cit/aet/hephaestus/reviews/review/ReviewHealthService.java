@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Code;
@@ -18,8 +20,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewDispatchHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewHoldReason;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackModeQuery;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;

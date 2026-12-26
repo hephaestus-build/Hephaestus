@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelPools;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentProgress;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart.SourceWait;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -67,9 +68,9 @@ class ReviewPoolAdmissionSourceTest extends BaseUnitTest {
         lenient().when(progress.endedPracticeCounts(any())).thenReturn(Map.of());
         when(jobs.findByRunIdAndWorkspaceId(run.id(), run.workspaceId())).thenReturn(Optional.of(refused));
         lenient()
-                .when(starts.waitsForSource(
+                .when(starts.sourceWait(
                         refused.getWorkspaceId(), refused.getInput().itemId()))
-                .thenReturn(true);
+                .thenReturn(SourceWait.REFUSED);
     }
 
     @ParameterizedTest
@@ -138,7 +139,7 @@ class ReviewPoolAdmissionSourceTest extends BaseUnitTest {
     /** The claim decides with its own reason, and the runs behind it still get their sandboxes. */
     @Test
     void shouldStartTheSandboxWhenTheSourceCannotBeAsked() {
-        when(starts.waitsForSource(refused.getWorkspaceId(), refused.getInput().itemId()))
+        when(starts.sourceWait(refused.getWorkspaceId(), refused.getInput().itemId()))
                 .thenThrow(new IllegalStateException("fixture"));
 
         assertThat(admission

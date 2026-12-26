@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAuthClient;
@@ -391,6 +392,30 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
                 .as("A is still a member")
                 .isTrue();
         assertThat(current(theirs, dm)).as("B's stamp").isTrue();
+    }
+
+    /** The suspension of the GitHub App stops no answer, and the suspension by an admin still does. */
+    @Test
+    void shouldAnswerWhileGitHubSuspendsTheAppUntilAnAdminSuspendsTheWorkspace() {
+        ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
+        var github =
+                new Connection(workspaceId(), IntegrationKind.GITHUB, new GitHubAppConfig(System.nanoTime(), null));
+        ConnectionFixtures.reachState(github, ConnectionState.ACTIVE);
+        long githubId = Objects.requireNonNull(connections.saveAndFlush(github).getId());
+        recorder.report(githubId, workspaceId(), ConnectionProblemType.PROVIDER_SUSPENDED, false);
+
+        assertThat(current(stamp, dm)).isTrue();
+        assertThat(capture(actor, binding, dm)).isPresent();
+
+        lifecycle.suspendWorkspace(workspace.getWorkspaceSlug());
+        assertThat(capture(actor, binding, dm)).isEmpty();
+        recorder.report(githubId, workspaceId(), ConnectionProblemType.PROVIDER_SUSPENDED, true);
+        assertThat(capture(actor, binding, dm))
+                .as("the suspension by the admin lasts")
+                .isEmpty();
+
+        lifecycle.resumeWorkspace(workspace.getWorkspaceSlug());
+        assertThat(capture(actor, binding, dm)).isPresent();
     }
 
     /** A suspension advances the binding generation, so a resume revives no Slack stamp. */

@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewInvocationFence;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCustody;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
@@ -23,8 +25,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.WithheldItem;
 import de.tum.cit.aet.hephaestus.work.evidence.ElementAnchor;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackModeQuery;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -95,6 +95,15 @@ public class ResultAdmissionWriter {
                     || !c.itemVersion().equals(assignment.version().value())
                     || !Objects.equals(c.developerId(), assignment.developerId()))
                 throw conflict("The candidate does not match its frozen assignment.");
+            if (assignment.practice().checksMembers()) {
+                var item = assignment.item();
+                if (review.getKind() != ReviewKind.SCAN
+                        || item.workspaceId() != ws
+                        || item.itemId() != c.itemId()
+                        || !Long.valueOf(review.getItemId()).equals(item.parentId())
+                        || !assignment.practice().scans(item.kind()))
+                    throw conflict("The file is outside the pinned scan.");
+            }
             var currentReason = assessment.reason(c.developerId());
             if (currentReason != null) {
                 if (member.getState() != ReviewItemState.LISTED && member.getState() != ReviewItemState.STAGED)

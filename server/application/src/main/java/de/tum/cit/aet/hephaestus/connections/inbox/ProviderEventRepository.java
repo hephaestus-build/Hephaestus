@@ -28,23 +28,28 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
     /** True for an event {@code e} that waits for the resume of its workspace, row {@code w} of workspace_standing. */
     String WAITS_FOR_RESUME = "(w.paused AND NOT (" + ONLY_REMOVES + "))";
 
-    /** Each workspace and provider with an active connection whose credential the provider refuses. */
-    String REFUSED_CREDENTIALS = """
+    /**
+     * Each workspace and provider with an active connection whose credential the provider refuses, or whose access it
+     * suspends.
+     */
+    String REFUSED_CONNECTIONS = """
             SELECT c.workspace_id || ':' || lower(c.kind) FROM connection c
-            WHERE c.state = 'ACTIVE' AND c.problems -> 'CREDENTIAL_REFUSED' IS NOT NULL""";
+            WHERE c.state = 'ACTIVE'
+              AND (c.problems -> 'CREDENTIAL_REFUSED' IS NOT NULL OR c.problems -> 'PROVIDER_SUSPENDED' IS NOT NULL)""";
 
     /**
-     * True for an event {@code e} that failed under a refused credential and still waits for a credential that works. It
-     * never holds a later event of its scope. The claim ends the wait.
+     * True for an event {@code e} that failed while the provider refused the credential or suspended the access, and
+     * still waits for the provider to accept requests. It never holds a later event of its scope. The claim ends the
+     * wait.
      */
     String WAITS_FOR_CREDENTIAL =
             "(e.credential_wait_started_at IS NOT NULL AND e.workspace_id || ':' || e.provider IN ("
-                    + REFUSED_CREDENTIALS + "))";
+                    + REFUSED_CONNECTIONS + "))";
 
     /** {@link #WAITS_FOR_CREDENTIAL} for an older event {@code o} of the scope. */
     String OLDER_WAITS_FOR_CREDENTIAL =
             "(o.credential_wait_started_at IS NOT NULL AND o.workspace_id || ':' || o.provider IN ("
-                    + REFUSED_CREDENTIALS + "))";
+                    + REFUSED_CONNECTIONS + "))";
 
     /** A claimed event as the claim returns it. */
     interface ClaimedRow {
@@ -393,14 +398,14 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
             """, nativeQuery = true)
     int release(@Param("id") long id, @Param("epoch") int epoch);
 
-    /** Changes nothing when the provider accepts the credential, or when the event only removes. */
+    /** Changes nothing when the provider accepts requests of the connection, or when the event only removes. */
     @WorkspaceAgnostic("The event id and its lease epoch identify the claimed row")
     @Modifying
     @Query(value = """
             UPDATE provider_event e SET state = 'QUEUED', leased_until = NULL, attempt = attempt - 1,
                    transient_since = NULL, lock_wait_started_at = NULL, credential_wait_started_at = clock_timestamp()
             WHERE id = :id AND state = 'LEASED' AND lease_epoch = :epoch
-              AND e.workspace_id || ':' || e.provider IN (""" + REFUSED_CREDENTIALS + """
+              AND e.workspace_id || ':' || e.provider IN (""" + REFUSED_CONNECTIONS + """
               ) AND NOT\s""" + ONLY_REMOVES, nativeQuery = true)
     int waitForCredential(@Param("id") long id, @Param("epoch") int epoch);
 

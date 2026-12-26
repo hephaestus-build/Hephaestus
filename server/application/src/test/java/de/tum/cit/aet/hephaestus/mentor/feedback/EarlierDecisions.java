@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecision;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import java.time.Clock;
 import java.util.UUID;
 import org.springframework.context.ApplicationContext;

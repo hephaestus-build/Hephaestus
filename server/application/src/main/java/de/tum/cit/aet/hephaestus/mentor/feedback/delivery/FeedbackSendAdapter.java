@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.delivery;
 
-import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreFollowUp;
+import de.tum.cit.aet.hephaestus.delivery.action.ToolActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRestoreCheck;
@@ -29,8 +30,9 @@ public record FeedbackSendAdapter(
         FeedbackSendService sender,
         FeedbackSendTransactions transactions,
         FeedbackRepository feedback,
+        ActiveConnections sources,
         @Nullable FeedbackRestoreCheck restore)
-        implements ActionAdapter, RestoreFollowUp {
+        implements ToolActionAdapter, RestoreFollowUp {
 
     /** The send actions of this kind: the key of an action names its send, and the service decodes it by name. */
     @Override
@@ -59,6 +61,11 @@ public record FeedbackSendAdapter(
     }
 
     @Override
+    public boolean toolPaused(@Nullable Long workspaceId, JsonNode payload) {
+        return sources.providerSuspended(Objects.requireNonNull(workspaceId));
+    }
+
+    @Override
     public ActionResult execute(ActionAttempt attempt) {
         return sender.send(attempt);
     }
@@ -66,7 +73,7 @@ public record FeedbackSendAdapter(
     @Override
     public CheckResult check(ActionCheck check) {
         var reader = restore;
-        return reader == null ? ActionAdapter.super.check(check) : reader.check(check);
+        return reader == null ? ToolActionAdapter.super.check(check) : reader.check(check);
     }
 
     @Override

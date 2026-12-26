@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.practices.practice.settings;
 
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsRepository.StoredDefaults;
 import de.tum.cit.aet.hephaestus.practices.spi.WorkspaceReviewDefaults;
 import de.tum.cit.aet.hephaestus.practices.spi.WorkspaceReviewDefaultsProvider;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;

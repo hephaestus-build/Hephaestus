@@ -11,8 +11,8 @@ export function StepMarker({ icon: Icon, done }: { icon: LucideIcon; done: boole
 		<span
 			aria-hidden="true"
 			className={cn(
-				"inline-flex size-7 shrink-0 items-center justify-center rounded-md transition-colors [&_svg]:size-4",
-				done ? "bg-highlight text-highlight-foreground" : "bg-highlight/10 text-highlight",
+				"inline-flex size-7 shrink-0 items-center justify-center rounded-full transition-colors [&_svg]:size-4",
+				done ? "bg-primary text-primary-foreground" : "bg-warm text-warm-foreground",
 			)}
 		>
 			{done ? <CheckIcon /> : <Icon />}

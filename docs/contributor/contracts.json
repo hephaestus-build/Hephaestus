@@ -8,6 +8,14 @@
 		},
 		{
 			"module": "Practices",
+			"contract": "FeedbackModeQuery",
+			"kind": "call",
+			"calls": [
+				"effectivePlaces(workspaceId: long, practiceIds: List<Long>): Map<Long, FeedbackPlaces>"
+			]
+		},
+		{
+			"module": "Practices",
 			"contract": "PracticeDeletion",
 			"kind": "port",
 			"calls": ["beforePracticeDeletion(workspaceId: long, practiceId: long): void"]
@@ -88,6 +96,12 @@
 		},
 		{
 			"module": "Work",
+			"contract": "SubmittedTeamItems",
+			"kind": "call",
+			"calls": ["ofTeam(workspaceId: long, teamId: UUID, versionIds: Set<UUID>): Map<UUID, Long>"]
+		},
+		{
+			"module": "Work",
 			"contract": "WorkItems",
 			"kind": "call",
 			"calls": [
@@ -103,6 +117,31 @@
 		}
 	],
 	"values": [
+		{
+			"module": "Practices",
+			"value": "FeedbackDestination",
+			"parts": ["ON_WORK", "PRACTICE_PAGE", "CONVERSATION"]
+		},
+		{
+			"module": "Practices",
+			"value": "FeedbackMode",
+			"parts": ["OFF", "ON_REQUEST", "AUTOMATIC"]
+		},
+		{
+			"module": "Practices",
+			"value": "FeedbackModeSource",
+			"parts": ["PRACTICE", "GROUP", "WORKSPACE", "INSTANCE"]
+		},
+		{
+			"module": "Practices",
+			"value": "FeedbackPlaces",
+			"parts": [
+				"mode: FeedbackMode",
+				"destinations: Set<FeedbackDestination>",
+				"onlyOnRequest: boolean",
+				"stopped: boolean"
+			]
+		},
 		{
 			"module": "Practices",
 			"value": "PracticeLevel",

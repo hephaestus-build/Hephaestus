@@ -17,7 +17,7 @@ const OWN_ACTION = "./workflow-actions/.github/actions/upload-artifact-retry";
  */
 const REPORTS = [
 	"ci-browser-tests.yml: Upload diagnostics (extension-e2e-results)",
-	"ci-browser-tests.yml: Upload diagnostics (restarts-e2e-results)",
+	"ci-browser-tests.yml: Upload the diagnostics of the restarts (restarts-e2e-results)",
 	"ci-browser-tests.yml: Upload diagnostics (webapp-e2e-results)",
 	`ci-build.yml: Retain full database test reports (database-test-reports-\${{ github.run_attempt }})`,
 	"ci-build.yml: Keep the patch of the generated files (generated-files)",

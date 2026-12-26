@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.composer;
 
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.ReasoningEffort;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.TimeUnit;

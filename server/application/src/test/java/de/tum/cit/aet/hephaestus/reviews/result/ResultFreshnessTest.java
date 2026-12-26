@@ -182,6 +182,7 @@ class ResultFreshnessTest {
                 List.of(),
                 List.of(),
                 List.of(),
+                List.of(),
                 new JsonMapper(),
                 List.of(reader),
                 ScanScopesFixtures.repositories(),

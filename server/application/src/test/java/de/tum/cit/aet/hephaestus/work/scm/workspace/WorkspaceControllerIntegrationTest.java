@@ -1435,7 +1435,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Test
     @WithAdminUser
-    void shouldRefuseToResumeAWorkspaceThatGitHubKeepsSuspended() {
+    void shouldResumeAWorkspaceWhileGitHubSuspendsTheApp() {
         User owner = persistUser("github-suspended-owner");
         Workspace workspace =
                 createWorkspace("github-suspended", "GitHub suspended", "github-suspended", AccountType.ORG, owner);
@@ -1455,13 +1455,11 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .bodyValue(new UpdateWorkspaceStatusRequestDTO(Workspace.WorkspaceStatus.ACTIVE))
                 .exchange()
                 .expectStatus()
-                .isEqualTo(HttpStatus.CONFLICT)
-                .expectBody()
-                .jsonPath("$.detail")
-                .value(detail -> assertThat(detail).asString().startsWith("GitHub has suspended the Hephaestus app"));
+                .isOk()
+                .expectBody(Void.class);
 
         assertThat(workspaceRepository.findById(workspace.getId()).orElseThrow().getStatus())
-                .isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
+                .isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
     }
 
     @Test

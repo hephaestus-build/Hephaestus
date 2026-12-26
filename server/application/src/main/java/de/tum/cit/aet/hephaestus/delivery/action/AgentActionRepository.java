@@ -839,8 +839,14 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
      * Lets the action wait for its next attempt, or for its restore check, which is then due now. With its write mark it
      * stays executing until the lease runs out, because an admitted action has no mark. A check takes it only after the
      * lease, so that lease ends now.
+     *
+     * <p>Only the head of a lane is claimed, so a wait that moves the expiry moves it for the head and for each admitted
+     * action of the lane, except one that has already expired. The head can expire during its attempt. The new expiry
+     * leaves at least one more wait after the next attempt, because each claim comes a little after it is due. {@code
+     * SKIP LOCKED} keeps this transaction, which holds the head, from waiting for another writer of the lane; the next
+     * wait then moves the action that it left out.
      */
-    @WorkspaceAgnostic("Settles one locked action by its id and epoch")
+    @WorkspaceAgnostic("Settles one locked action by its id and epoch, and moves the expiry of its lane")
     @Query(value = """
             WITH ended AS (
               UPDATE agent_action
@@ -851,10 +857,26 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
                      attempts = CASE WHEN :#{#p.counts()} THEN attempts ELSE attempts - 1 END,
                      next_attempt_at = clock.now + make_interval(secs => :#{#p.after()}),
                      check_after = CASE WHEN :#{#p.toCheck()} THEN clock.now ELSE check_after END,
+                     expires_at = CASE WHEN :#{#p.movesExpiry()} AND expires_at > clock.now
+                       THEN GREATEST(expires_at, clock.now + make_interval(secs => :#{#p.after()}))
+                         + make_interval(secs => :#{#p.after()}) ELSE expires_at END,
                      updated_at = clock.now
                 FROM (SELECT clock_timestamp() AS now) clock
                WHERE id = :id AND lease_epoch = :epoch AND state = 'EXECUTING'
-              RETURNING id, workspace_id, kind, idempotency_key, wanted, state, stop_reason, readback_ref)
+              RETURNING id, workspace_id, kind, idempotency_key, wanted, state, stop_reason, readback_ref),
+            moved AS (
+              UPDATE agent_action follower
+                 SET expires_at = GREATEST(follower.expires_at, clock_timestamp() + make_interval(secs => :#{#p.after()}))
+                       + make_interval(secs => :#{#p.after()}),
+                     updated_at = clock_timestamp()
+                FROM (SELECT waiting.id FROM agent_action head
+                        JOIN agent_action waiting ON waiting.lane_key = head.lane_key AND waiting.id <> head.id
+                         AND waiting.workspace_id IS NOT DISTINCT FROM head.workspace_id
+                       WHERE :#{#p.movesExpiry()} AND head.id = :id AND head.lease_epoch = :epoch
+                         AND head.state = 'EXECUTING' AND waiting.state = 'ADMITTED'
+                         AND waiting.expires_at > clock_timestamp()
+                         FOR NO KEY UPDATE OF waiting SKIP LOCKED) valid
+               WHERE follower.id = valid.id)
             """ + ENDED, nativeQuery = true)
     Optional<SettledRow> pause(@Param("id") UUID id, @Param("epoch") long epoch, @Param("p") Pause pause);
 
@@ -863,8 +885,9 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
      *
      * @param after the seconds until the next attempt
      * @param toCheck whether its restore check decides first
+     * @param movesExpiry whether the wait moves its expiry and that of the other admitted actions of its lane
      */
-    record Pause(long after, boolean keepsMark, boolean counts, String seen, boolean toCheck) {}
+    record Pause(long after, boolean keepsMark, boolean counts, String seen, boolean toCheck, boolean movesExpiry) {}
 
     /**
      * Up to {@code limit} actions that can no longer run: expired before they started or before a lost lease wrote

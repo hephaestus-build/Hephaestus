@@ -143,6 +143,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     WebTestClient.ResponseSpec start(String token, Map<String, String> body) {
         return http.post()
                 .uri(root())
+                .header("Idempotency-Key", UUID.randomUUID().toString())
                 .headers(h -> h.setBearerAuth(token))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(body)
@@ -155,6 +156,21 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                 scenario.practice().getSlug(),
                 "itemId",
                 scenario.item().getId().toString());
+    }
+
+    @Test
+    void shouldRejectAMissingOrMalformedTrialKey() {
+        for (String key : List.of("", "invalid")) {
+            var post =
+                    http.post().uri(root()).headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario)));
+            if (!key.isEmpty()) post.header("Idempotency-Key", key);
+            post.contentType(MediaType.APPLICATION_JSON)
+                    .bodyValue(trialOfScenario())
+                    .exchange()
+                    .expectStatus()
+                    .isBadRequest()
+                    .expectBody(Void.class);
+        }
     }
 
     @Test

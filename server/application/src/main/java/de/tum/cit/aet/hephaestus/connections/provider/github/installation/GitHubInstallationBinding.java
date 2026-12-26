@@ -205,7 +205,7 @@ public class GitHubInstallationBinding {
 
     /**
      * GitHub reported whether it suspends the installation. An installation without an active connection changes
-     * nothing. The workspace is locked first, as every change of a connection does, because it follows the report.
+     * nothing. The workspace is locked first, as every change of a connection does.
      */
     @Transactional
     public void reportSuspension(long installationId, boolean suspended) {

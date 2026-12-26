@@ -9,12 +9,12 @@ const faqItems = [
 	{
 		key: "ai-mentor",
 		q: "What does an AI mentor do?",
-		a: "It can give you feedback alongside the people who already mentor you, on the practices your team chose, such as writing clear issues or testing a change. When a review finds a problem it can point to in your work, it can suggest a next step. You can ask about the feedback in a conversation, and you decide what to do with it.",
+		a: "You can tell Hephaestus what you want to get better at. In the app, you can weigh a decision, rehearse a conversation and come back later to discuss how it went. You choose which workspace can use your goal in private answers.",
 	},
 	{
 		key: "audiences",
 		q: "Who is Hephaestus for?",
-		a: "Developers who want feedback on their own work and someone to ask why. Team leads, mentors and educators can use a workspace where a workspace admin chooses the practices. Operators can run Hephaestus on one Linux host or a Kubernetes cluster with the Helm chart.",
+		a: "People learning through software projects, from students working on their first team project to experienced developers taking on a new role. Team leads, mentors and educators can use a workspace where a workspace admin chooses the practices. Operators can run Hephaestus on one Linux host or a Kubernetes cluster with the Helm chart.",
 	},
 	{
 		key: "practice-feedback",
@@ -29,7 +29,7 @@ const faqItems = [
 	{
 		key: "feedback-location",
 		q: "Where does feedback appear?",
-		a: "It can appear on the work itself, on your Practice profile, or in a conversation with Hephaestus. A copy on the work appears only while a workspace admin keeps Post on the work on. Admins choose which repositories are connected. You can carry on the conversation in the web app or, when Slack is connected, in a direct message.",
+		a: "It can appear on the work itself, on your Practice profile, or in a conversation with Hephaestus. A copy on the work appears only while a workspace admin keeps Post on the work on. Admins choose which repositories are connected. Ask about your own work in the app. In Slack, you can ask about your team’s practices.",
 	},
 	{
 		key: "who-sees-feedback",
@@ -39,7 +39,7 @@ const faqItems = [
 	{
 		key: "conversation",
 		q: "What can I ask Hephaestus?",
-		a: "Why a suggestion matters, or for an example. You can also add context Hephaestus missed, or disagree. Hephaestus draws on your recent project activity, the feedback you have received, and selected Outline documents. Hephaestus can use new messages in monitored Slack channels, and you can turn off use of your channel messages. Hephaestus answers when your workspace has a model that fits your AI choice.",
+		a: "Try “What could go wrong if we release today?” or “Play a customer in a hurry so I can practice explaining the delay.” You can also ask why a suggestion matters or add context Hephaestus missed. Hephaestus draws on your recent project activity, the feedback you have received, and selected Outline documents. Hephaestus can use new messages in monitored Slack channels, and you can turn off use of your channel messages. Hephaestus answers when your workspace has a model that fits your AI choice.",
 	},
 	{
 		key: "project-data",
@@ -68,15 +68,11 @@ export function LandingFaqSection() {
 		<section id="faq" aria-labelledby="landing-faq-heading" className="w-full py-10 sm:py-14">
 			<div className="mx-auto grid w-full max-w-6xl gap-10 px-4 md:px-6 lg:grid-cols-[0.7fr_1.3fr] lg:gap-16">
 				<div>
-					<h2
-						id="landing-faq-heading"
-						className="text-3xl font-bold tracking-tight text-balance sm:text-4xl"
-					>
+					<h2 id="landing-faq-heading" className="type-display text-3xl text-balance sm:text-4xl">
 						Frequently asked questions
 					</h2>
 					<p className="mt-4 max-w-md text-muted-foreground">
-						What Hephaestus looks at, where the feedback lands, and what it does with your project
-						data.
+						How to work with Hephaestus, what it can see and who can see your work.
 					</p>
 				</div>
 

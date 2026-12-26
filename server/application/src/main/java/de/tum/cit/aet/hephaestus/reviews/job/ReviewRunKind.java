@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.job;
 
 import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
@@ -136,14 +135,6 @@ public class ReviewRunKind implements WorkspaceRunHandler {
                 new Members.Work(run.workspaceId(), audience, ServingUse.STARTED_REVIEW, review.getRequestedAt()));
     }
 
-    /** The band of a review's model calls: scheduled and backfilled reviews wait behind the ones that work or a person started. */
-    public static AgentRunBand band(ReviewOrigin origin) {
-        return switch (origin) {
-            case SCHEDULE, BACKFILL -> AgentRunBand.BACKGROUND;
-            case EVENT, REQUEST, TRIAL -> AgentRunBand.BATCH;
-        };
-    }
-
     /** The claim epoch of a review attempt ({@link ReviewAttemptNumber}). */
     public static int epoch(int attempt) {
         return ReviewAttemptNumber.toEpoch(attempt);
@@ -165,6 +156,11 @@ public class ReviewRunKind implements WorkspaceRunHandler {
      */
     public boolean composes(ReviewJob job) {
         return job.isLegacyProducer() && assignments.kindAndOrigin(job).origin() != ReviewOrigin.TRIAL;
+    }
+
+    /** Whether the provider paused the tool of the work, so an attempt could not read it. */
+    public boolean toolPaused(ReviewJob job) {
+        return reviewStart.sourceWait(job.getWorkspaceId(), job.getInput().itemId()) == ReviewStart.SourceWait.PAUSED;
     }
 
     /** The subject of a review's runs: one review runs one attempt at a time. */

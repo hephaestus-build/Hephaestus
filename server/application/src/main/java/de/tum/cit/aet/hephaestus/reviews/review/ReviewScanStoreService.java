@@ -193,12 +193,18 @@ public class ReviewScanStoreService implements ReviewScanStore {
             throw new IllegalStateException("A completed listing is immutable.");
         if (members.stream().map(m -> m.item().itemId()).distinct().count() != members.size())
             throw new IllegalArgumentException("A listing contains duplicate files.");
+        if (!practice.checksMembers()) throw new IllegalArgumentException("Only a member practice lists files.");
+        var kind = snapshots.scanItemKind(workspaceId, practice);
+        var indexed = writer.findAll(
+                workspaceId, members.stream().map(m -> m.item().itemId()).toList());
         for (var member : members.stream()
                 .sorted(Comparator.comparingLong(m -> m.item().itemId()))
                 .toList()) {
             if (member.item().workspaceId() != workspaceId
+                    || !member.item().kind().value().equals("scm.file")
+                    || !member.item().equals(indexed.get(member.item().itemId()))
                     || !Long.valueOf(review.getItemId()).equals(member.item().parentId())
-                    || !member.item().kind().value().equals("scm.file"))
+                    || !member.item().kind().value().equals(kind))
                 throw new IllegalArgumentException("The listed file belongs to another repository.");
             var existing = items.findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
                     workspaceId, reviewId, practiceId, member.item().itemId());

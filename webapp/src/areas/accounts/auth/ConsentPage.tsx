@@ -170,7 +170,7 @@ export function ConsentPage({ state, onSignOut, onReload }: ConsentPageProps) {
 					<HephaestusLogo markClassName="size-7" wordmarkClassName="text-lg" />
 
 					<header className="space-y-4">
-						<h1 className="text-2xl font-semibold tracking-tight break-words">Get set up</h1>
+						<h1 className="type-display text-3xl break-words">Get set up</h1>
 						<HephaestusSays
 							intro="I am Hephaestus. I review your work as it happens and give you feedback on the engineering practices of this workspace. Ask me about any of it."
 							narration={narration}

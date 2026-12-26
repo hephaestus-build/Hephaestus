@@ -212,6 +212,8 @@ The server log has one `integration.event.credential_wait` record for each such 
 When the provider accepts a credential again, Hephaestus handles the waiting events. You do not replay them.
 If the connection ends, they do not wait longer.
 
+If someone suspends the GitHub App, an event that needs GitHub waits in the same way until the suspension ends. `HephaestusConnectionCredentialRefused` does not fire for a suspension.
+
 Hephaestus only updates its stored data from an event that it handles more than 6 hours after its arrival.
 It starts no review from it, and it does not follow a `/hephaestus review` command.
 It neither answers nor stores a Slack direct message of that age.

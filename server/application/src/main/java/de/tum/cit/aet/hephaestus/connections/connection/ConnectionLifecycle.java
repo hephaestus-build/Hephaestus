@@ -143,9 +143,9 @@ public class ConnectionLifecycle implements ProviderUninstalls {
      * begun and stops both. It refuses every later write of the sync and every later result of the reviews.
      *
      * <p>This is the first of two steps, and no erasure of another module can fail it. It ends the access, prepares the
-     * removal at a provider from the stored credentials and makes the erasure due. {@link ConnectionDataSweeper} then erases
-     * in a second transaction, and again after a failure. Both the erasure and the removal run only after this commits,
-     * so a rolled-back disconnect erases nothing and never touches the provider.
+     * removal at a provider from the stored credentials and makes the erasure due. {@link ConnectionDataSweeper} then runs
+     * one owner of the data per transaction and retries after a failure. Both the erasure and the removal run only after
+     * this commits, so a rolled-back disconnect erases nothing and never touches the provider.
      *
      * <p>A connection that ended before and whose data waits for its date becomes due now. A repeat changes nothing.
      *

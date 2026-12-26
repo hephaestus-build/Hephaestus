@@ -3,15 +3,12 @@ package de.tum.cit.aet.hephaestus.work.scm.github.workspace;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
-import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.context.event.EventListener;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -20,9 +17,8 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * How the workspace of a GitHub connection follows its state. The activation of a stored token or an App installation
- * starts one {@code INITIAL} job after the commit. The workspace pauses while GitHub suspends the installation, and the
- * end of that pause starts one {@code INITIAL} job too. For an App installation, the job first adds the monitors of its
+ * Starts one {@code INITIAL} job after the commit when a stored token or an App installation becomes active, and when
+ * GitHub ends the suspension of an installation. For an App installation, the job first adds the monitors of its
  * repositories.
  *
  * <p>A sync that does not start or fails costs freshness only: the scheduled reconciliation repairs it.
@@ -35,19 +31,16 @@ public class GitHubConnectionStateListener {
 
     private final ActiveConnections sources;
     private final WorkspaceSummaryQuery workspaces;
-    private final WorkspaceRoots workspaceRoots;
     private final GitHubDataSyncTrigger dataSyncTrigger;
     private final AsyncTaskExecutor monitoringExecutor;
 
     public GitHubConnectionStateListener(
             ActiveConnections sources,
             WorkspaceSummaryQuery workspaces,
-            WorkspaceRoots workspaceRoots,
             GitHubDataSyncTrigger dataSyncTrigger,
             @Qualifier("monitoringExecutor") AsyncTaskExecutor monitoringExecutor) {
         this.sources = sources;
         this.workspaces = workspaces;
-        this.workspaceRoots = workspaceRoots;
         this.dataSyncTrigger = dataSyncTrigger;
         this.monitoringExecutor = monitoringExecutor;
     }
@@ -58,25 +51,12 @@ public class GitHubConnectionStateListener {
         if (event.kind() == IntegrationKind.GITHUB) startSync(event.workspaceId(), event.connectionId());
     }
 
-    /** An admin's own pause stays when GitHub's ends, and a workspace that stays paused gets no sync. */
-    @EventListener
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void onSuspensionReported(ConnectionLifecycleEvent.SuspensionReported event) {
-        if (event.kind() != IntegrationKind.GITHUB) return;
-        if (event.suspended()) {
-            if (workspaceRoots.suspend(event.workspaceId())) {
-                log.info(
-                        "Suspended workspace while GitHub suspends its installation: workspaceId={}, connectionId={}",
-                        event.workspaceId(),
-                        event.connectionId());
-            }
-        } else if (workspaceRoots.resume(event.workspaceId())) {
-            log.info(
-                    "Resumed workspace after GitHub ended the suspension: workspaceId={}, connectionId={}",
-                    event.workspaceId(),
-                    event.connectionId());
-            TransactionCallbacks.afterCommit(() -> startSync(event.workspaceId(), event.connectionId()));
-        }
+    /** A workspace that an admin suspended gets its sync when the admin resumes it. */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onSuspensionChanged(ConnectionLifecycleEvent.SuspensionChanged event) {
+        if (event.kind() == IntegrationKind.GITHUB && !event.suspended())
+            startSync(event.workspaceId(), event.connectionId());
     }
 
     private void startSync(long workspaceId, long connectionId) {
