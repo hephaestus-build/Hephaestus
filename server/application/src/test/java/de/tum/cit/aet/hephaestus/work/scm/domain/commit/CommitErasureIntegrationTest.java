@@ -339,6 +339,22 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(textOf(commit)).isEqualTo("Headline Body");
     }
 
+    /** An empty email is nobody's, so it is no evidence that the commit is also another person's. */
+    @ParameterizedTest
+    @EnumSource(
+            value = Place.class,
+            names = {"AUTHOR", "COMMITTER"})
+    void shouldRemoveTheErasedPersonFromACommitWhoseOtherPersonAlsoHasNoEmail(Place named) {
+        jdbc.update("UPDATE \"user\" SET email = '' WHERE id = ?", other);
+        long commit = commit(repository, "a", null);
+        jdbc.update("UPDATE git_commit SET author_email = '', committer_email = '' WHERE id = ?", commit);
+        link(commit, named == Place.AUTHOR ? Place.COMMITTER : Place.AUTHOR, other);
+
+        mark(commit, named == Place.AUTHOR, named == Place.COMMITTER);
+
+        assertThat(marksOf(commit)).isEqualTo(named == Place.AUTHOR ? "true true false" : "false false true");
+    }
+
     /** A sync can link the other person while the erasure waits for the commit. */
     @Test
     void shouldLeaveACommitThatAnotherTransactionLinkedWhileTheErasureWaited() throws Exception {

@@ -98,7 +98,8 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
     /**
      * Adds a question for each email of an unlinked author that no question asked about, behind the questions that wait.
      * An earlier question that ended with an account is asked again: the account's other commits are linked, and only the
-     * provider can say so for a new one. No account, or no answer, is final.
+     * provider can say so for a new one. No account, or no answer, is final. A commit whose author has no link can keep the
+     * email for another person whom it links. Its question is asked again only with a newer commit.
      */
     @WorkspaceAgnostic("Bound to repositories that an active connection monitors; the queue spans shared commit rows")
     @Modifying
@@ -111,7 +112,7 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
               AND c.author_id IS NULL AND c.author_email IS NOT NULL AND c.author_email <> ''
             GROUP BY c.repository_id, c.author_email
         ), asked AS (
-            SELECT q.id, q.repository_id, q.state,
+            SELECT q.id, q.repository_id, q.state, q.commit_id,
                    CASE q.source WHEN 'AUTHOR' THEN gc.author_email
                                  WHEN 'COMMITTER' THEN gc.committer_email
                                  ELSE cc.email END AS email
@@ -122,7 +123,15 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
         ), added AS MATERIALIZED (
             SELECT u.* FROM unlinked u
             WHERE NOT EXISTS (SELECT 1 FROM asked a
-                              WHERE a.repository_id = u.repository_id AND a.email = u.email AND a.state <> 'RESOLVED')
+                              WHERE a.repository_id = u.repository_id AND a.email = u.email
+                                AND (a.state <> 'RESOLVED' OR (a.commit_id = u.commit_id AND EXISTS (
+                                  SELECT 1 FROM git_commit kept
+                                  WHERE kept.id = u.commit_id
+                                    AND ((kept.committer_id IS NOT NULL
+                                          AND lower(kept.committer_email) = lower(u.email))
+                                      OR EXISTS (SELECT 1 FROM commit_contributor linked
+                                                 WHERE linked.commit_id = kept.id AND linked.user_id IS NOT NULL
+                                                   AND lower(linked.email) = lower(u.email)))))))
         ), ended AS MATERIALIZED (
             SELECT q.id FROM commit_identity_resolution q
             WHERE q.id IN (SELECT a.id FROM asked a JOIN added n ON n.repository_id = a.repository_id AND n.email = a.email)
@@ -159,7 +168,7 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
             @Param("limit") int limit,
             @Param("includeDeferred") boolean includeDeferred);
 
-    /** The emails of a repository that the provider said no account owns, or that a commit keeps for another person. An erased email has none left. */
+    /** The emails of a repository that the provider said no account owns. An erased email has none left. */
     @WorkspaceAgnostic("Bound to one repository; the queue spans shared commit rows")
     @Query(value = """
         SELECT CASE q.source WHEN 'AUTHOR' THEN gc.author_email
@@ -195,13 +204,6 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
         ) ORDER BY id FOR NO KEY UPDATE
         """, nativeQuery = true)
     List<Long> lockCommitsWithEmail(@Param("repositoryId") long repositoryId, @Param("email") String email);
-
-    @WorkspaceAgnostic("Keyed read of one shared commit row, bound to one repository")
-    @Query(
-            value = "SELECT EXISTS (SELECT 1 FROM (" + COMMITS_WITH_EMAIL + ") kept WHERE kept.id = :commitId)",
-            nativeQuery = true)
-    boolean holdsEmail(
-            @Param("commitId") long commitId, @Param("repositoryId") long repositoryId, @Param("email") String email);
 
     @WorkspaceAgnostic("Keyed read of one row of the shared repair queue")
     @Query(value = "SELECT commit_id FROM commit_identity_resolution WHERE id = :id", nativeQuery = true)

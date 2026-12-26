@@ -1602,6 +1602,36 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(EMAIL);
     }
 
+    @Test
+    void shouldAskAboutANewCommitWhenAnEarlierOneKeepsTheEmailForAnotherPerson() throws Exception {
+        asksAboutNewAuthors = true;
+        Repository repository = repository();
+        User other = user("other");
+        jdbc.update("UPDATE \"user\" SET email = ? WHERE id = ?", EMAIL, id(other));
+        long kept = commit(repository, null, null, EMAIL);
+        contributor(kept, other, EMAIL);
+        var asked = new AtomicInteger();
+        provider = question -> {
+            asked.incrementAndGet();
+            return new Answer.Erased();
+        };
+        run(50);
+        long later = commit(repository, null, null, EMAIL);
+
+        run(50);
+        run(50);
+        int settled = asked.get();
+        run(50);
+
+        assertThat(jdbc.queryForMap("SELECT author_email, message, author_erased FROM git_commit WHERE id = ?", later))
+                .containsEntry("author_email", null)
+                .containsEntry("message", "")
+                .containsEntry("author_erased", true);
+        assertThat(jdbc.queryForObject("SELECT author_email FROM git_commit WHERE id = ?", String.class, kept))
+                .isEqualTo(EMAIL);
+        assertThat(asked).as("no run asks again when nothing is new").hasValue(settled);
+    }
+
     /** An erasure takes all questions of a commit in the order of their ids. */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})

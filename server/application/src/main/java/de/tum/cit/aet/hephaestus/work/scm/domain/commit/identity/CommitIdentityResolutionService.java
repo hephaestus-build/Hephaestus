@@ -46,7 +46,7 @@ public class CommitIdentityResolutionService {
         return switch (answer) {
             case Answer.Account account -> applyAccount(resolutionId, repositoryId, providerId, email, account);
             case Answer.NoAccount ignored -> applyNoAccount(resolutionId, repositoryId, email);
-            case Answer.Erased ignored -> applyErased(resolutionId, repositoryId, providerId, email);
+            case Answer.Erased ignored -> applyErased(resolutionId, providerId, email);
         };
     }
 
@@ -69,16 +69,14 @@ public class CommitIdentityResolutionService {
         return result;
     }
 
-    private Result applyErased(long resolutionId, long repositoryId, long providerId, String email) {
+    private Result applyErased(long resolutionId, long providerId, String email) {
         var commitId = resolutions.findCommitId(resolutionId);
         if (commitId.isEmpty()) return SKIPPED;
         // The removal locks each question of the commit, so also this one.
         int cleared = erasure.removeEmailFrom(commitId.get(), providerId, email);
         // The removal can take the question along, if it points at a contributor row.
         if (resolutions.lockById(resolutionId).isEmpty()) return new Result("skipped", cleared);
-        // A commit can keep the email for another person. A resolved question would be asked again on each run.
-        var state = resolutions.holdsEmail(commitId.get(), repositoryId, email) ? State.NO_ACCOUNT : State.RESOLVED;
-        return finish(resolutionId, state, "erased", cleared);
+        return finish(resolutionId, State.RESOLVED, "erased", cleared);
     }
 
     /** Locks all that a correction of this email changes. {@code false} when another attempt finished the question. */

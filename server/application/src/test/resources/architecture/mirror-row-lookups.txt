@@ -61,7 +61,6 @@ work.scm.domain.commit.identity.CommitIdentityResolutionJob#queueUnlinkedAuthors
 work.scm.domain.commit.identity.CommitIdentityResolutionJob#queueUnlinkedAuthors -> CommitIdentityResolutionRepository#queueUnlinkedAuthors | NO_REQUEST a scheduled job resolves the authors of every stored commit
 work.scm.domain.commit.identity.CommitIdentityResolutionJob#run -> CommitIdentityResolutionRepository#findPendingRepositories | NO_REQUEST a scheduled job resolves the authors of every stored commit
 work.scm.domain.commit.identity.CommitIdentityResolutionService#applyErased -> CommitIdentityResolutionRepository#findCommitId | NO_REQUEST a scheduled job resolves the authors of every stored commit
-work.scm.domain.commit.identity.CommitIdentityResolutionService#applyErased -> CommitIdentityResolutionRepository#holdsEmail | NO_REQUEST a scheduled job resolves the authors of every stored commit
 work.scm.domain.commit.identity.CommitIdentityResolutionService#applyErased -> CommitIdentityResolutionRepository#lockById | NO_REQUEST a scheduled job resolves the authors of every stored commit
 work.scm.domain.commit.identity.CommitIdentityResolutionService#endErased -> CommitIdentityResolutionRepository#lockById | NO_REQUEST a scheduled job resolves the authors of every stored commit
 work.scm.domain.commit.identity.CommitIdentityResolutionService#finish -> CommitIdentityResolutionRepository#finish | NO_REQUEST a scheduled job resolves the authors of every stored commit

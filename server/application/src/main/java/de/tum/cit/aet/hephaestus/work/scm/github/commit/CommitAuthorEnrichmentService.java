@@ -185,9 +185,7 @@ public class CommitAuthorEnrichmentService {
                 unresolvedCommitterEmails.size());
 
         // Phase 2: First pass — try resolving by email using existing DB users. GitHub said that no account owns
-        // some emails, and a commit keeps some for another person than the erased one that GitHub named. A stored email
-        // must
-        // not link them again, so only GitHub's own answer in phase 4 can.
+        // some emails: a stored email must not link them again, so only GitHub's own answer in phase 4 can.
         Set<@Nullable String> noAccount = new HashSet<>(identityResolutions.findNoAccountEmails(repositoryId));
         int enrichedByEmail = enrichByEmail(
                 repositoryId,
