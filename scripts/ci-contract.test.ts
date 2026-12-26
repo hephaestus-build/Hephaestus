@@ -1270,6 +1270,59 @@ void test("Workflow lint asks for the Scorecard image only when the pin or its c
 	);
 });
 
+// A forged entry would answer for a pin that nobody read, so no run with unmerged code may write one that others read.
+void test("only main writes the action metadata that Workflow lint restores", async () => {
+	const cache = /^actions\/cache(?:\/(?<verb>\w+))?@/u;
+	const uses: { file: string; verb: string | undefined; step: Record<string, unknown> }[] = [];
+	for (const [file, source] of await workflowSources()) {
+		for (const definition of Object.values(
+			asRecord(asRecord(parseDocument(source).toJS(), file).jobs, `${file} jobs`),
+		)) {
+			const { steps } = asRecord(definition, `${file} job`);
+			for (const item of Array.isArray(steps) ? steps : []) {
+				const entry = asRecord(item, `${file} step`);
+				const match = cache.exec(String(entry.uses));
+				if (match !== null && JSON.stringify(entry.with).includes("action-metadata")) {
+					uses.push({ file, verb: match.groups?.verb, step: entry });
+				}
+			}
+		}
+	}
+	const writer = ".github/workflows/cache-action-metadata.yml";
+	assert.deepEqual(uses.map(({ file, verb }) => `${file} ${String(verb)}`).toSorted(), [
+		`${writer} restore`,
+		`${writer} save`,
+		".github/workflows/cicd.yml restore",
+	]);
+	const save = uses.find(({ verb }) => verb === "save")?.step;
+	const inputs = asRecord(save?.with, "saved entry");
+	for (const { verb, step: entry } of uses) {
+		const { path: directory, key, "restore-keys": older } = asRecord(entry.with, "cache inputs");
+		// An older entry of the same version holds each pin that did not change since.
+		const version = /^action-metadata-v\d+-(?=\$\{\{)/u.exec(String(key))?.[0];
+		assert.ok(version !== undefined, "the key names its version");
+		assert.equal(older, verb === "restore" ? version : undefined);
+		assert.deepEqual({ path: directory, key }, inputs);
+		assert.equal(entry["continue-on-error"], true, "a cache fault leads to a download");
+	}
+	assert.match(
+		String(save?.if),
+		/^github\.ref == format\('refs\/heads\/\{0\}', github\.event\.repository\.default_branch\) && /u,
+	);
+	const workflow = parseDocument(await readFile(writer, "utf8"));
+	assert.deepEqual(mapping(workflow.get("on")), {
+		push: { branches: ["main"], paths: [".github/workflows/**", ".github/actions/**"] },
+		workflow_dispatch: null,
+	});
+	const cicd = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
+	for (const check of [
+		namedStep(workflow, ["jobs", "metadata"], "Read the metadata of every pinned action"),
+		namedStep(cicd, ["jobs", "workflow-lint"], "Validate workflows with GitHub's parser"),
+	]) {
+		assert.equal(check.getIn(["env", "ACTION_METADATA_DIRECTORY"]), inputs.path);
+	}
+});
+
 void test("the focused stable task selects every architecture ratchet and requires an explicit version", async () => {
 	const build = await readFile("server/application/build.gradle.kts", "utf8");
 	const task = build.slice(

@@ -1417,12 +1417,26 @@ jobs:
         with:
           tool: shellcheck
 
+      # Only cache-action-metadata.yml on main writes this entry, and GitHub keeps the cache of a pull
+      # request away from a merge group. What the entry does not hold, the next step downloads.
+      - name: Restore the pinned action metadata
+        if: needs.detect-changes.outputs.should_skip != 'true'
+        continue-on-error: true
+        env:
+          SEGMENT_DOWNLOAD_TIMEOUT_MINS: "1"
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/action-metadata
+          key: action-metadata-v1-${{ hashFiles('.github/workflows/**', '.github/actions/**') }}
+          restore-keys: action-metadata-v1-
+
       # GitHub's own parser validates every workflow and action, and the scripts of those Actionlint
       # cannot read. docs/contributor/ci-cd.mdx § Workflow validation says which check owns what.
       - name: Validate workflows with GitHub's parser
         id: native
         if: needs.detect-changes.outputs.should_skip != 'true'
         env:
+          ACTION_METADATA_DIRECTORY: ${{ runner.temp }}/action-metadata
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/check-workflows.ts
 
