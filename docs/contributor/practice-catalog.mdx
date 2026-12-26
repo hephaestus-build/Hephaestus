@@ -54,6 +54,10 @@ The [review pipeline](./practice-review-pipeline.mdx#select-a-review) owns what 
 
 ## Workspace adoption lifecycle
 
+The adoption preview tag covers the inherited feedback mode, its source and the choice to show a copy on the work.
+The tag for a group includes the tag for each practice.
+If the tag changes, request a new preview before adoption.
+
 Adoption copies the selected instance definition into a new workspace practice version.
 The workspace retains the exact catalog base used for comparison.
 Later catalog changes are proposals rather than implicit changes to a local practice.
@@ -65,6 +69,10 @@ Reset replaces local customization with the current catalog definition.
 
 Include and exclude control whether workspaces can adopt an entry.
 Neither action rewrites existing workspace definitions or past results.
+
+To set the order of practice groups, send all group slugs in order to `PUT /workspaces/{workspaceSlug}/practice-groups/order`.
+To edit one group, use `PATCH /workspaces/{workspaceSlug}/practice-groups/{groupSlug}`.
+The slugs `order` and `reorder` are valid for both operations.
 
 ## Release behavior
 
