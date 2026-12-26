@@ -238,6 +238,8 @@ const destinations = {
 	publicCheck: "INSTALLED",
 	privateCheck: "UNSET",
 	draftsToday: 4,
+	reportsToMove: 0,
+	reportIdsToMove: [],
 	needsAction: 0,
 } satisfies Wire<ProductFeedbackDestinations>;
 

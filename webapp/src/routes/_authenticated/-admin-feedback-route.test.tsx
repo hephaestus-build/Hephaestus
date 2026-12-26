@@ -99,6 +99,8 @@ const destinations = {
 	publicCheck: "INSTALLED",
 	privateCheck: "UNSET",
 	draftsToday: 4,
+	reportsToMove: 0,
+	reportIdsToMove: [],
 	needsAction: 1,
 } satisfies Wire<ProductFeedbackDestinations>;
 
@@ -162,35 +164,47 @@ beforeEach(() => {
 describe("instance product feedback destinations", () => {
 	it("moves the reports that the dialog counts", async () => {
 		const sent: unknown[] = [];
-		let content: Wire<FeedbackItem>[] = [{ ...bugReport, canFile: true }, resolvedNote];
+		const first = Array.from(
+			{ length: 500 },
+			(_, index) => `f1f1f1f1-0000-0000-0001-${String(index).padStart(12, "0")}`,
+		);
+		let reportIdsToMove = first;
+		let reportsToMove = 501;
+		mockReports();
 		server.use(
-			http.get("*/admin/product-feedback", () =>
-				HttpResponse.json({ content, page: 0, size: 20, totalElements: 22, totalPages: 2 }),
+			http.get("*/admin/product-feedback/destinations", () =>
+				HttpResponse.json({
+					...destinations,
+					reportIdsToMove,
+					reportsToMove,
+				}),
 			),
 			http.post("*/admin/product-feedback/file-saved", async ({ request }) => {
 				sent.push(await request.json());
-				return HttpResponse.json({ moved: 1 });
+				reportIdsToMove = [bugReport.id];
+				reportsToMove = 1;
+				return HttpResponse.json({ moved: 499 });
 			}),
 		);
 		const client = testQueryClient({ staleTime: QUERY_STALE_TIME_MS });
 		renderRouteAt("/admin/feedback", client);
 		const user = userEvent.setup();
 		await screen.findByText(
-			"1 report on this page can move to the private repository.",
+			"501 reports can move to the private repository.",
 			undefined,
 			ROUTE_RENDER_WAIT,
 		);
 		await user.click(screen.getByRole("button", { name: "Move to GitHub" }));
 		const dialog = within(await screen.findByRole("alertdialog"));
-		content = [
-			{ ...report("f1f1f1f1-0000-0000-0000-000000000013", "Another report"), canFile: true },
-			...content,
-		];
+		reportIdsToMove = [bugReport.id, ...first.slice(1)];
+		reportsToMove = 500;
 		await client.refetchQueries({ type: "active" });
-		await screen.findByText("Another report");
-		dialog.getByText("Move 1 report to GitHub?");
+		await screen.findByText("500 reports can move to the private repository.");
+		dialog.getByText("Move 500 reports to GitHub?");
 		await user.click(dialog.getByRole("button", { name: "Move to GitHub" }));
-		await waitFor(() => expect(sent).toStrictEqual([{ reportIds: [bugReport.id] }]));
+		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+		await screen.findByText("1 report can move to the private repository.");
+		expect(sent).toStrictEqual([{ reportIds: first }]);
 	});
 
 	it("files a saved report on GitHub and says when this instance cannot send email", async () => {

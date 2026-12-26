@@ -1,11 +1,11 @@
-import { expect, fn, screen, userEvent, within } from "storybook/test";
+import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { AdminProductFeedbackMoveReports } from "./AdminProductFeedbackMoveReports";
 
 const meta = preview.meta({
 	component: AdminProductFeedbackMoveReports,
-	args: { reportIds: ["a", "b", "c"], moving: false, onMove: fn() },
+	args: { count: 3, reportIds: ["a", "b", "c"], moving: false, onMove: fn() },
 	tags: ["autodocs"],
 });
 
@@ -15,12 +15,13 @@ export const Waiting = meta.story({
 		await expect(args.onMove).not.toHaveBeenCalled();
 		const confirm = within(await screen.findByRole("alertdialog"));
 		await userEvent.click(confirm.getByRole("button", { name: "Move to GitHub" }));
+		await waitFor(async () => expect(screen.queryByRole("alertdialog")).toBeNull());
 		await expect(args.onMove).toHaveBeenCalledOnce();
 		await expect(args.onMove).toHaveBeenCalledWith(args.reportIds);
 	},
 });
 
-export const OneReport = meta.story({ args: { reportIds: ["a"] } });
+export const OneReport = meta.story({ args: { count: 1, reportIds: ["a"] } });
 
 export const Moving = meta.story({
 	args: { moving: true },
@@ -33,7 +34,7 @@ export const Moving = meta.story({
 });
 
 export const NothingToMove = meta.story({
-	args: { reportIds: [] },
+	args: { count: 0, reportIds: [] },
 	play: async ({ canvasElement }) => {
 		await expect(canvasElement).toHaveTextContent("");
 	},

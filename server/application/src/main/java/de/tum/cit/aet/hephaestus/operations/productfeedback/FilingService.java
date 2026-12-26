@@ -488,6 +488,7 @@ class FilingService {
         }));
     }
 
+    /** Files each listed report that is still saved. A repeated call files only what is left. */
     int fileAllSaved(List<UUID> reportIds, long accountId) {
         int moved = 0;
         for (UUID id : new LinkedHashSet<>(reportIds)) {

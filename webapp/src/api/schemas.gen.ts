@@ -6088,7 +6088,7 @@ export const FileSavedProductFeedbackSchema = {
 	properties: {
 		reportIds: {
 			type: "array",
-			description: "saved reports that the admin selected for filing",
+			description: "saved reports to file on GitHub",
 			items: {
 				type: "string",
 				format: "uuid",
@@ -14016,6 +14016,20 @@ export const ProductFeedbackDestinationsSchema = {
 		publicRepository: {
 			type: "string",
 		},
+		reportIdsToMove: {
+			type: "array",
+			description: "the next batch of saved reports to file on GitHub, oldest first",
+			items: {
+				type: "string",
+				format: "uuid",
+			},
+		},
+		reportsToMove: {
+			type: "integer",
+			format: "int64",
+			description:
+				"saved reports that the private repository can take now; 0 without one or while paused",
+		},
 		snapshotAt: {
 			type: "string",
 			format: "date-time",
@@ -14029,6 +14043,8 @@ export const ProductFeedbackDestinationsSchema = {
 		"paused",
 		"privateCheck",
 		"publicCheck",
+		"reportIdsToMove",
+		"reportsToMove",
 	],
 } as const;
 

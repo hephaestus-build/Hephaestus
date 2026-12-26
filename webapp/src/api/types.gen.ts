@@ -3139,7 +3139,7 @@ export type FileNote = {
 
 export type FileSavedProductFeedback = {
 	/**
-	 * saved reports that the admin selected for filing
+	 * saved reports to file on GitHub
 	 */
 	reportIds: Array<string>;
 };
@@ -7030,6 +7030,14 @@ export type ProductFeedbackDestinations = {
 	privateRepository?: string;
 	publicCheck: FilingRepositoryCheck;
 	publicRepository?: string;
+	/**
+	 * the next batch of saved reports to file on GitHub, oldest first
+	 */
+	reportIdsToMove: Array<string>;
+	/**
+	 * saved reports that the private repository can take now; 0 without one or while paused
+	 */
+	reportsToMove: number;
 	snapshotAt?: Date;
 };
 

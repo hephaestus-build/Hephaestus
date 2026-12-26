@@ -317,11 +317,8 @@ function AdminProductFeedbackPage() {
 				</div>
 
 				<AdminProductFeedbackMoveReports
-					reportIds={
-						state.status === "ready"
-							? state.items.filter((item) => item.canFile).map((item) => item.id)
-							: []
-					}
+					count={destinationsQuery.data?.reportsToMove ?? 0}
+					reportIds={destinationsQuery.data?.reportIdsToMove ?? []}
 					moving={fileAll.isPending}
 					onMove={(reportIds) => fileAll.mutate({ body: { reportIds } })}
 				/>

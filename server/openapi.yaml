@@ -29689,7 +29689,7 @@ components:
       properties:
         reportIds:
           type: array
-          description: saved reports that the admin selected for filing
+          description: saved reports to file on GitHub
           items:
             type: string
             format: uuid
@@ -36334,6 +36334,18 @@ components:
           $ref: "#/components/schemas/FilingRepositoryCheck"
         publicRepository:
           type: string
+        reportIdsToMove:
+          type: array
+          description: "the next batch of saved reports to file on GitHub, oldest\
+            \ first"
+          items:
+            type: string
+            format: uuid
+        reportsToMove:
+          type: integer
+          format: int64
+          description: saved reports that the private repository can take now; 0 without
+            one or while paused
         snapshotAt:
           type: string
           format: date-time
@@ -36345,6 +36357,8 @@ components:
       - paused
       - privateCheck
       - publicCheck
+      - reportIdsToMove
+      - reportsToMove
     ProductFeedbackKind:
       type: string
       enum:

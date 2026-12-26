@@ -1903,8 +1903,22 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     @Test
     void shouldMoveTheListedReports() {
         UUID listed = savedReport(false);
-        UUID other = savedReport(false);
+        UUID resolved = savedReport(false);
+        jdbc.update("UPDATE product_feedback SET resolved_at = now() WHERE id = ?", resolved);
+        webTestClient
+                .get()
+                .uri("/admin/product-feedback/destinations")
+                .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + admin.getId()))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.reportsToMove")
+                .isEqualTo(1)
+                .jsonPath("$.reportIdsToMove")
+                .isEqualTo(List.of(listed.toString()));
 
+        UUID other = savedReport(false);
         webTestClient
                 .post()
                 .uri("/admin/product-feedback/file-saved")
@@ -1956,6 +1970,19 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         ProductFeedbackDestination destination = destination();
         destination.setPaused(true);
         destinationRows.save(destination);
+
+        webTestClient
+                .get()
+                .uri("/admin/product-feedback/destinations")
+                .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + admin.getId()))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.reportsToMove")
+                .isEqualTo(0)
+                .jsonPath("$.reportIdsToMove")
+                .isEqualTo(List.of());
 
         assertThat(filing.fileAllSaved(List.of(id), Objects.requireNonNull(admin.getId())))
                 .isZero();

@@ -144,6 +144,8 @@ final class FilingDTOs {
      *
      * @param llmModelId the instance model that drafts issues, or null for none (reports then go private undrafted)
      * @param draftsToday drafts made since midnight UTC, against {@code dailyDraftLimit}
+     * @param reportsToMove saved reports that the private repository can take now; 0 without one or while paused
+     * @param reportIdsToMove the next batch of saved reports to file on GitHub, oldest first
      * @param oldestWaitingSince the oldest report not yet on GitHub or saved for the admins
      */
     record ProductFeedbackDestinationsDTO(
@@ -156,6 +158,8 @@ final class FilingDTOs {
             @NonNull RepositoryCheck publicCheck,
             @NonNull RepositoryCheck privateCheck,
             @Schema(requiredMode = RequiredMode.REQUIRED) long draftsToday,
+            @Schema(requiredMode = RequiredMode.REQUIRED) long reportsToMove,
+            @NonNull List<UUID> reportIdsToMove,
             @Schema(requiredMode = RequiredMode.REQUIRED) long needsAction,
             @Nullable Instant lastFiledAt,
             @Nullable Instant oldestWaitingSince,
@@ -223,7 +227,7 @@ final class FilingDTOs {
             @NonNull List<ProductFeedbackNeedsActionDTO> items,
             @NonNull List<ProductFeedbackCleanupActionDTO> cleanups) {}
 
-    /** @param reportIds saved reports that the admin selected for filing */
+    /** @param reportIds saved reports to file on GitHub */
     record FileSavedProductFeedbackDTO(
             @NotNull @Size(min = 1, max = FilingService.MOVE_BATCH) @NonNull
             List<@NotNull UUID> reportIds) {}
