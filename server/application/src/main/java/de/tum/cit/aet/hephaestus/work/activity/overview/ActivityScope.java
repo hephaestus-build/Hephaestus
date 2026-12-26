@@ -34,12 +34,14 @@ public record ActivityScope(
         return new ActivityScope(workspaceId, Set.of(), Set.of(), repositoryIds, true, withoutAccount);
     }
 
-    ActivityScope withoutAccount(WithoutAccount mode) {
-        return new ActivityScope(workspaceId, actorIds, teamIds, repositoryIds, publicOnly, mode);
-    }
-
     ActivityScope of(Set<Long> actors) {
         return new ActivityScope(workspaceId, actors, teamIds, repositoryIds, publicOnly, withoutAccount);
+    }
+
+    /** The kinds that the reader of this scope sees, as {@code activity_event} stores them. */
+    public String[] storedEventTypes() {
+        return (publicOnly ? ActivityKind.publicStoredEventTypes() : ActivityKind.storedEventTypes())
+                .toArray(String[]::new);
     }
 
     boolean inTeams() {
