@@ -243,15 +243,16 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
     }
 
     @Test
-    void shouldFollowTheNamedRepositoriesOfAConnectedGitHubWorkspace() {
+    void shouldHoldNoOwnerWhileTheGitHubBootstrapWaitsForAnErasureAndThenFollowTheNamedRepositories() throws Exception {
         databaseTestUtils.cleanDatabase();
-        gitHubProviderId();
         long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
         String login = "pat-" + UUID.randomUUID();
         var repository = new SelectedRepository(4711L, login + "/course");
+        var service =
+                gitHubService(login, context.getBean(ErasedScmPeople.class), nativeId, login, List.of(repository));
 
-        gitHubService(login, context.getBean(ErasedScmPeople.class), nativeId, login, List.of(repository))
-                .reconcile();
+        assertOwnerFreeWhileWaiting(
+                new PersonIdentity(gitHubProviderId(), Long.toString(nativeId), null), service::reconcile);
 
         assertThat(workspaces.findAllByAccountLoginIgnoreCase(login))
                 .singleElement()
@@ -269,19 +270,6 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                                     created.getId()))
                             .containsExactly(repository.nativeId());
                 });
-    }
-
-    @Test
-    void shouldHoldNoOwnerWhileTheGitHubBootstrapWaitsForAnErasure() throws Exception {
-        databaseTestUtils.cleanDatabase();
-        long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
-        String login = "pat-" + UUID.randomUUID();
-        var service = gitHubService(login, context.getBean(ErasedScmPeople.class), nativeId, login);
-
-        assertOwnerFreeWhileWaiting(
-                new PersonIdentity(gitHubProviderId(), Long.toString(nativeId), null), service::reconcile);
-
-        assertThat(workspaces.findAllByAccountLoginIgnoreCase(login)).hasSize(1);
     }
 
     @Test

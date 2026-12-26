@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceProvisioningService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProvisioningHook;
@@ -20,11 +19,6 @@ import org.springframework.stereotype.Component;
 public class GitLabDefaultWorkspace implements WorkspaceProvisioningHook {
     private final Settings settings;
     private final WorkspaceProvisioningService workspaces;
-
-    @Override
-    public IntegrationKind kind() {
-        return IntegrationKind.GITLAB;
-    }
 
     @Override
     public void reconcile() {

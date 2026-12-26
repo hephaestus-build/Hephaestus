@@ -548,10 +548,5 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         public void reconcile() {
             transactions.executeWithoutResult(status -> connection.run());
         }
-
-        @Override
-        public IntegrationKind kind() {
-            return kind;
-        }
     }
 }

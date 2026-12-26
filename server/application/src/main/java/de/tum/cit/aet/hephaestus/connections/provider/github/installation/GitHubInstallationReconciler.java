@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.installation;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.platform.http.WebClientConnectors;
@@ -37,11 +36,6 @@ import org.springframework.stereotype.Service;
 @Service
 @ConditionalOnServerRole
 public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
-
-    @Override
-    public IntegrationKind kind() {
-        return IntegrationKind.GITHUB;
-    }
 
     @Override
     public void reconcile() {
