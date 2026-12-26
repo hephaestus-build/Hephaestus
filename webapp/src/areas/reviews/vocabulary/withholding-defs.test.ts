@@ -41,6 +41,10 @@ describe("why a review posted nothing on the work", () => {
 });
 
 describe("feedback after a review", () => {
+	it("makes no claim about a new outcome from a newer server", () => {
+		expect(feedbackSentence({ work: "LATER_OUTCOME" }, "work")).toBeUndefined();
+	});
+
 	it("keeps one reason for staff, only while the comment has not been posted", () => {
 		const reason = nothingPostedSentence([withheld("WORK_COPY_OFF")]);
 		expect(feedbackSentence({ work: "NO_FEEDBACK" }, "work", reason)).toBe(reason);

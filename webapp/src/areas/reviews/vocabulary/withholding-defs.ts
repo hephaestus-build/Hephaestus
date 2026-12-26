@@ -5,7 +5,8 @@ import {
 	EyeOffIcon,
 	VolumeOffIcon,
 } from "lucide-react";
-import type { FeedbackAfterReview, ReviewFeedback, ReviewFeedbackOutcome } from "@/api/types.gen";
+import type { ReviewFeedbackOutcomeSchema } from "@/api/schemas.gen";
+import type { FeedbackAfterReview, ReviewFeedback } from "@/api/types.gen";
 import { definitionFor, type StatusDefs } from "@/components/common/status-def";
 
 export type WithholdingReason = NonNullable<ReviewFeedback["stopReason"]>;
@@ -230,7 +231,10 @@ const FEEDBACK_WORDS = {
 	PERSON_NOT_ELIGIBLE: "You could not receive personal feedback at the time of this review.",
 	WITHHELD: "Hephaestus withheld your personal feedback.",
 	NO_LONGER_STORED: "What Hephaestus recorded for you is no longer stored.",
-} satisfies Record<ReviewFeedbackOutcome, string | Record<"work" | "personal", string>>;
+} satisfies Record<
+	(typeof ReviewFeedbackOutcomeSchema.examples)[number],
+	string | Record<"work" | "personal", string>
+>;
 
 export function feedbackSentence(
 	feedback: FeedbackAfterReview | null | undefined,
