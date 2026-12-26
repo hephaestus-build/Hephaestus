@@ -14,7 +14,9 @@ import org.hibernate.type.format.jackson.Jackson3JsonFormatMapper;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 @Tag("database")
@@ -70,7 +72,37 @@ class OpenItemReviewMigrationTest {
                     repeat('a', 64), now(), now())
                 """, writing);
 
+        jdbc.update("""
+                UPDATE review_item SET staged_attempt = 1, staged_payload = '{"candidate":{}}'
+                WHERE workspace_id = 992101 AND review_id = ? AND state = 'STAGED'
+                """, trial);
+
+        // The deferred scope check allows only the reviewed item at commit. Exercise the decision over
+        // several memberships before that check, then roll back to the rows that an upgrade can see.
+        var statement = PracticeMigrationFixture.statement(CHANGELOG, 1);
+        new TransactionTemplate(new DataSourceTransactionManager(source)).executeWithoutResult(transaction -> {
+            transaction.setRollbackOnly();
+            jdbc.update("""
+                    INSERT INTO review_item(review_id, workspace_id, practice_id, item_id, item_version, state, reason)
+                    VALUES (?, 992101, 992401, 3, 'v1', 'LISTED', NULL),
+                           (?, 992101, 992121, 5, 'v1', 'WITHHELD', 'NOT_RUN'),
+                           (?, 992101, 992121, 3, 'v1', 'WITHHELD', 'SOURCES_MOVED')
+                    """, trial, queued, queued);
+            jdbc.execute(statement);
+            assertThat(jdbc.queryForList("""
+                    SELECT status || '/' || coalesce(reason, '-') FROM review_practice
+                    WHERE workspace_id = 992101 AND ((review_id = ? AND practice_id = 992401)
+                        OR (review_id = ? AND practice_id = 992121))
+                    """, String.class, trial, queued))
+                    .containsExactlyInAnyOrder("DONE/-", "WITHHELD/SOURCES_MOVED");
+        });
+
         PostgreSQLTestContainer.migrateDatabase(database, "prod");
+
+        assertThat(jdbc.queryForList("""
+                SELECT state FROM review_item WHERE workspace_id = 992101 AND review_id = ? AND practice_id = 992121
+                  AND staged_attempt IS NULL AND staged_payload IS NULL
+                """, String.class, trial)).containsExactly("WITHHELD");
 
         assertThat(jdbc.queryForList("""
                 SELECT f.state FROM review_feedback f JOIN review r ON r.id = f.review_id
