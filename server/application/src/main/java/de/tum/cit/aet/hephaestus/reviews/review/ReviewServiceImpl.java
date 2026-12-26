@@ -368,7 +368,10 @@ public class ReviewServiceImpl implements ReviewService {
                         && r.requestedById() == null)
                 || (r.kind() == ReviewKind.TRIAL) != (r.origin() == ReviewOrigin.TRIAL)
                 || (r.kind() == ReviewKind.TRIAL
-                        && (r.practiceIds().size() != 1 || r.requestKey() != null || r.commentAnswer() != null))
+                        && (r.practiceIds().size() != 1
+                                || r.requestKey() == null
+                                || r.requestDigest() == null
+                                || r.commentAnswer() != null))
                 || (r.origin() != ReviewOrigin.TRIAL && r.practiceVersionId() != null)
                 || ((r.origin() == ReviewOrigin.SCHEDULE || r.origin() == ReviewOrigin.BACKFILL)
                         && r.batchId() == null))

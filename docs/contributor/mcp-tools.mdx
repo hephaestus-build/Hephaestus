@@ -61,6 +61,7 @@ The tool runs on the request thread, so the workspace context and the authentica
    It validates the DTO as the handler validates its body, so the tool accepts what the handler accepts.
    Give it a mapper from `McpTools.withNulls`: the application's mapper leaves null values out.
    If a field of the handler has a name that a client can confuse with another id, give the parameter a clear name and map it to the field in `call`.
+   `try_practice` takes the required HTTP header `Idempotency-Key` as `requestKey`. Use the same UUID for retries.
    `try_practice` takes `submittedVersionId` for the handler's `versionId`, because a client confused it with `practiceVersionId`.
 9. **Put the handler's audit annotation on `call`**, the same `@Audited` or `@AuditExempt`.
    The service writes the config audit row, and `ConfigAuditActor` adds the client's grant to it.

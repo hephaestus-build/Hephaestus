@@ -5,6 +5,7 @@
  * `NAMES` or `NAMES_NOTHING` has it.
  */
 import { strict as assert } from "node:assert";
+import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 
 import { asArray, asRecord, asString } from "../lib/json.ts";
@@ -163,10 +164,15 @@ void test("an AI client stays in its workspace", async (t) => {
 		await endTrial(people.owner, place, values.trial);
 	}
 	const trial = asRecord(
-		await inBoth.admin.json("POST", `${other.place}/practice-trials`, {
-			practiceSlug: other.values.practice,
-			itemId: other.values.item,
-		}),
+		await inBoth.admin.json(
+			"POST",
+			`${other.place}/practice-trials`,
+			{
+				practiceSlug: other.values.practice,
+				itemId: other.values.item,
+			},
+			{ "idempotency-key": randomUUID() },
+		),
 		"trial",
 	);
 	const tools = await theirs.tools();

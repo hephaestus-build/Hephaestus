@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -15,8 +16,14 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class TrialReviewsService implements TrialReviews {
     private final ReviewRepository reviews;
+    private final ReviewRequestAdmission admission;
     private final ReviewPracticeRepository practices;
     private final ReviewItemRepository items;
+
+    @Override
+    public Optional<UUID> replay(long workspaceId, UUID key, String digest) {
+        return admission.replay(workspaceId, key, digest, ReviewKind.TRIAL);
+    }
 
     @Override
     public Optional<Trial> find(long workspaceId, UUID reviewId) {

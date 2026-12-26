@@ -13,7 +13,7 @@ import type {
 /**
  * Try a practice on one item
  *
- * Runs the practice on the item as a review does, but records no observation and sends no feedback. The trial counts against the workspace's AI budget.
+ * Runs the practice on the item as a review does, but records no observation and sends no feedback. The trial counts against the workspace's AI budget. Retry with the same Idempotency-Key to read the same trial. Use a new UUID for a new trial.
  */
 export const startPracticeTrialMutation = (
 	options?: Partial<Options<StartPracticeTrialData>>,

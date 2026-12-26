@@ -1652,14 +1652,18 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var admin = persistUser("trial-admin-" + UUID.randomUUID());
         ensureMembership(work.workspace(), admin, Membership.WorkspaceRole.ADMIN);
         long account = accountId(admin);
-        UUID trial = reviews.request(ReviewRequest.builder()
+        var request = ReviewRequest.builder()
+                .requestKey(UUID.randomUUID())
+                .requestDigest("d".repeat(64))
                 .workspaceId(workspace)
                 .itemId(work.item().itemId())
                 .kind(ReviewKind.TRIAL)
                 .origin(ReviewOrigin.TRIAL)
                 .requestedById(account)
                 .practiceIds(List.of(practice.getId()))
-                .build());
+                .build();
+        UUID trial = reviews.request(request);
+        assertThat(reviews.request(request)).isEqualTo(trial);
         sandbox.prepare(() -> {
             readTrial(work, trial, account).expectStatus().isOk().expectBody(Void.class);
             jdbc.update(
@@ -1671,6 +1675,9 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         runtime.settle(trial);
 
         assertThat(reviewRow(trial)).containsEntry("status", "COMPLETE").containsEntry("stop_reason", null);
+        assertThat(reviews.request(request)).isEqualTo(trial);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM review_job WHERE review_id = ?", Long.class, trial))
+                .isOne();
         assertThat(membership(trial, practice)).containsEntry("state", "TRIED");
         readTrial(work, trial, account).expectStatus().isForbidden().expectBody(Void.class);
         assertNoResultAndNoFeedback(work, trial);
