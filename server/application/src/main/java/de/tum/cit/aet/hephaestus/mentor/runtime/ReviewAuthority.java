@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.ProjectTeams;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
@@ -32,8 +33,9 @@ import org.springframework.transaction.annotation.Transactional;
  * what the seal needed (ADR 0160): the account's write fence, an active account that did not choose No AI, a current,
  * visible membership, and the review still pinned to the mentor by this event's own job. It holds the fence and the
  * membership row shared, then asks whether the workspace still permits the review for this person. A leave since the
- * review request ends that permission even if the person joined again. A pause keeps the request open because
- * {@link MentorAttempts} requires an active workspace to prepare the attempt, call the model or store the result.
+ * review request ends that permission even if the person joined again. A pause allows intake to open the request
+ * with the same deadline, 24 hours after the seal. {@link MentorAttempts} requires an active workspace to prepare
+ * the attempt, call the model or store the result.
  * Comments on the work govern only the copy on the work, which the feedback gate checks.
  *
  * <p>The team scope needs the team to stand, the workspace's team mentor on, the team AI rule ({@link
@@ -54,8 +56,15 @@ class ReviewAuthority {
     private final ReviewSeals seals;
     private final ProjectTeams teams;
     private final WorkspaceQueries workspaces;
+    private final ActiveWorkspaceIds activeWorkspaces;
     private final TeamAiReviewCheck teamAi;
     private final ReviewAssignmentQuery assignments;
+
+    /** Team and work place claims already hold the workspace as active. A personal claim reads it without a lock. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean waitingForWorkspace(ReviewScope scope, long workspace) {
+        return scope instanceof ReviewScope.Personal && !activeWorkspaces.isActive(workspace);
+    }
 
     /** Why the scope may not act on the review now, or empty when it may. MANDATORY. */
     @Transactional(propagation = Propagation.MANDATORY)

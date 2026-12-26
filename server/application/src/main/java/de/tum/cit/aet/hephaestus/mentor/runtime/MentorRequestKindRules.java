@@ -46,8 +46,8 @@ interface MentorRequestKindRules {
     void holdSources(long account, UUID request);
 
     /**
-     * Whether the request's input is not final yet, so no attempt may call. The claim then leaves the attempt queued: it
-     * takes no lease and spends no claim, and the request's deadline still bounds the wait.
+     * Whether the request must wait before the runner can take a lease. The wait spends no claim and ends at the
+     * latest when the request reaches its deadline.
      */
     default boolean waiting(MentorRequest request) {
         return false;

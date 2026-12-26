@@ -345,20 +345,53 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldOpenDuringAPauseAndPrepareOnlyAfterTheWorkspaceResumes() {
+        var sealed = seeds.sealed("MENTOR");
+        seeds.receipt(sealed.job(), List.of());
+        seeds.handoff(sealed.job());
+        seeds.event(sealed, "now()");
         owner.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", seeds.workspace());
-        AttemptLease paused = leased();
+        assertThat(intake.admit(seeds.account(), 20)).isOne();
+        UUID waiting =
+                UUID.fromString(String.valueOf(attemptOfReview(sealed.review()).get("id")));
 
-        assertThat(prepare(paused)).isEqualTo(new PrepareResult.Lost());
-        assertThat(admissions).isZero();
-        assertThat(attempt(paused)).containsEntry("route_model_id", null);
+        for (int pass = 0; pass <= MentorAttempt.MAX_CLAIMS; pass++) {
+            dueNow(waiting);
+            assertThat(attempts.claim(seeds.account(), MentorRequest.Kind.REVIEW, WorkClass.BACKGROUND, 1, LEASE))
+                    .isEmpty();
+        }
+        assertThat(attempts.control(seeds.account(), MentorRequest.Kind.REVIEW, 20))
+                .isZero();
+        assertThat(attemptRow(waiting)).containsEntry("state", "QUEUED").containsEntry("claims", 0);
+        assertThat(intake.due(1_000)).doesNotContain(seeds.account());
 
-        lapse(paused);
         owner.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", seeds.workspace());
+        dueNow(waiting);
         AttemptLease resumed = claim();
-        assertThat(resumed.requestId()).isEqualTo(paused.requestId());
+        assertThat(resumed.attemptId()).isEqualTo(waiting);
         assertThat(prepare(resumed)).isEqualTo(new PrepareResult.Prepared(route, List.of()));
         assertThat(commit(resumed, SILENT))
                 .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+    }
+
+    @Test
+    void shouldReclaimALapsedLeaseOnlyAfterTheWorkspaceResumes() {
+        AttemptLease paused = leased();
+        owner.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", seeds.workspace());
+        assertThat(prepare(paused)).isEqualTo(new PrepareResult.Lost());
+        assertThat(admissions).isZero();
+        lapse(paused);
+
+        assertThat(attempts.claim(seeds.account(), MentorRequest.Kind.REVIEW, WorkClass.BACKGROUND, 1, LEASE))
+                .isEmpty();
+        assertThat(attempt(paused)).containsEntry("claims", 1);
+        assertThat(attempts.control(seeds.account(), MentorRequest.Kind.REVIEW, 20))
+                .isZero();
+
+        owner.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", seeds.workspace());
+        AttemptLease resumed = claim();
+        assertThat(resumed.attemptId()).isEqualTo(paused.attemptId());
+        assertThat(resumed.leaseEpoch()).isEqualTo(paused.leaseEpoch() + 1);
+        assertThat(prepare(resumed)).isEqualTo(new PrepareResult.Prepared(route, List.of()));
     }
 
     /** V5: a commit under the lapsed lease's epoch and token writes nothing; the new holder then commits once. */
