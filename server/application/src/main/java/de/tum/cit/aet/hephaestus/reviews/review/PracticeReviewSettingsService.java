@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.workspaces.review.PracticeReviewSnapshot;
 import de.tum.cit.aet.hephaestus.workspaces.review.StalePracticeReviewSettingsException;
 import de.tum.cit.aet.hephaestus.workspaces.review.UpdatePracticeReviewSettingsRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.review.dto.WorkspaceReviewScopeDTO;
-import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeReviewField;
 import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeReviewPolicy;
 import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
@@ -73,7 +72,7 @@ public class PracticeReviewSettingsService {
         PracticeReviewSnapshot before =
                 PracticeReviewSnapshot.of(settings, beforeScope, coverageService.generatedPaths(workspace));
         // Reset-to-inherit first, then the value patch, so a field can be reset and re-set in one request.
-        settings = settings.reset(req.reset()).applyPatch(req.deliverToMerged(), req.cooldownMinutes());
+        settings = settings.reset(req.reset()).applyPatch(req.cooldownMinutes());
         workspace = workspace.withReviewSettings(settings);
         if (req.reset() != null && req.reset().contains(PracticeReviewField.REVIEW_SCOPE)) {
             workspace = coverageService.replace(workspace, WorkspaceReviewScope.ALL);
@@ -85,16 +84,11 @@ public class PracticeReviewSettingsService {
         if (req.generatedPaths() != null) {
             coverageService.patchGeneratedPaths(workspace, req.generatedPaths());
         }
-        settings = workspace.reviewSettings().applyRollout(null, null, req.deliveryStatus());
+        settings = workspace.reviewSettings();
+        PracticeReviewSnapshot after = PracticeReviewSnapshot.of(
+                settings, coverageService.scope(workspace), coverageService.generatedPaths(workspace));
+        settings = workspaceCommands.saveReviewPolicy(workspace.id(), settings);
         workspace = workspace.withReviewSettings(settings);
-        var afterScope = coverageService.scope(workspace);
-        PracticeReviewSnapshot after =
-                PracticeReviewSnapshot.of(settings, afterScope, coverageService.generatedPaths(workspace));
-        boolean paused = !before.deliveryStatus().equals(after.deliveryStatus())
-                && settings.deliveryStatus() == PracticeDeliveryStatus.PAUSED;
-        settings = workspaceCommands.saveReviewPolicy(workspace.id(), settings, paused);
-        workspace = workspace.withReviewSettings(settings);
-        if (paused) after = PracticeReviewSnapshot.of(settings, afterScope, coverageService.generatedPaths(workspace));
         configAudit.record(ConfigAuditEntry.updated(
                 ConfigAuditEntityType.PRACTICE_REVIEW_SETTINGS,
                 workspaceContext.id(),
@@ -125,12 +119,9 @@ public class PracticeReviewSettingsService {
         int recentVolume = recentVolume(workspace);
         return new PracticeReviewSettingsDTO(
                 EntityTagPrecondition.format(Long.toString(s.configVersion())),
-                s.resolveDeliverToMerged(reviewProperties.deliverToMerged()),
                 s.resolveCooldownMinutes(reviewProperties.cooldownMinutes()),
-                s.deliverToMerged(),
                 s.cooldownMinutes(),
                 coverageService.wireScope(workspace),
-                s.deliveryStatus(),
                 coverageService.summary(workspace, recentVolume),
                 coverageService.generatedPaths(workspace));
     }

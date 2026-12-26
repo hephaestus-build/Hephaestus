@@ -15,11 +15,11 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
@@ -98,6 +98,7 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.Outcome;
 import de.tum.cit.aet.hephaestus.mentor.runtime.PrepareResult;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewDecision;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewOutcome;
+import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackRepair;
@@ -521,7 +522,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     private WorkspaceLifecycleService lifecycle;
 
     @Autowired
-    private AccountDirectory accounts;
+    private People accounts;
 
     @Autowired
     private FeedbackProducerProperties producers;
@@ -7066,6 +7067,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         // A workspace with no stored default posts no work copy, and an override cannot widen that, so the
         // scenario stores an Automatic default with work copies on and lets the practice override pick the mode.
         PracticeSettingsFixtures.automaticWithWorkCopy(workspace.getId());
+        FeedbackSettingsFixtures.pauses(workspace.getId(), 0);
         jdbc.update(
                 "UPDATE practice SET feedback_mode=? WHERE workspace_id=? AND id=?",
                 mode.name(),

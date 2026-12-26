@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.platform.counts.PeopleCount;
-import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeDeliveryStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import java.util.List;

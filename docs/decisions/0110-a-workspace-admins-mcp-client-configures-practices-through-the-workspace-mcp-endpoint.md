@@ -32,8 +32,9 @@ The HTTP surface that an admin uses today, all of it on `@WorkspaceScopedControl
 | Practice groups | `PracticeGroupController` (`/practice-groups`) | CRUD, feedback mode, reorder, reset | admin | `PRACTICE_GROUP` |
 | Catalog adoption | `CatalogAdoptionController` (`/practice-catalog/adoption`) | list, preview, adopt practice, adopt group | admin | `PRACTICE_DEFINITION` |
 | Catalog updates | `PracticeReleaseController` (`/practices/releases`) | list, get, accept, decline | admin | `PRACTICE_DEFINITION` |
-| Review settings | `PracticeReviewSettingsController` (`/practices/review-settings`) | get, scope preview, update (`If-Match`): review scope, delivery `ACTIVE`/`PAUSED`, cooldown, deliver to merged | admin | `PRACTICE_REVIEW_SETTINGS` |
+| Review settings | `PracticeReviewSettingsController` (`/practices/review-settings`) | get, scope preview, update (`If-Match`): review scope, cooldown | admin | `PRACTICE_REVIEW_SETTINGS` |
 | Practice settings | `PracticeSettingsController` (`/practice-settings`) | get, update (`If-Match`): default feedback mode and its switch for the copy on the work (*[Update — 2026-12-25](#update--2026-12-25-the-default-feedback-mode-has-its-own-settings)*) | admin | `PRACTICE_REVIEW_SETTINGS` |
+| Feedback settings | `FeedbackSettingsController` (`/feedback-settings`) | get, update (`If-Match`): delivery `ACTIVE`/`PAUSED` (*[Update — 2026-12-25](#update--2026-12-25-sending-feedback-has-its-own-settings)*) | admin | `PRACTICE_REVIEW_SETTINGS` |
 | Items | `ItemController` (`/practices/items`) | list (the review scope editor reads repositories here) | admin | none |
 | Reviews | `ReviewRequestController`, `ReviewSummaryController`, `ReviewOverviewController` | request (member), list, get, queue, cancel | admin, request: member | request and cancel: `@AuditExempt`, the review row records the requester |
 | Members | `MembershipController` (`/members`) | list, assign role, hide, remove | admin for writes | `WORKSPACE_ROLE` |
@@ -144,8 +145,9 @@ Every tool runs under the workspace of its endpoint and maps to one existing ser
 | `preview_practice_reset` | `PracticeReleaseController.get` | the catalog definition that a reset restores, and the `resetEtag` that the reset names |
 | `export_practice` | `PracticeFileController.download` | the practice's current version as the files of its folder ([practice files](/user/practice-files)) |
 | `check_practice_files` | `PracticeFileController.check` | for a folder that the client sends, whether it is valid, its name, kind and group, and each problem's file, line, column, code and message. It saves nothing and calls no model |
-| `get_review_settings` | `PracticeReviewSettingsController.get` | review scope (modes, repository ids and branches, account ids), delivery status, cooldown, deliver to merged, scope counts, `etag` |
+| `get_review_settings` | `PracticeReviewSettingsController.get` | review scope (modes, repository ids and branches, account ids), cooldown, scope counts, `etag` |
 | `get_practice_settings` | `PracticeSettingsController.getPracticeSettings` | default feedback mode, the workspace's own value or null, whether the default lets a copy appear on the work, `etag` (*[Update — 2026-12-25](#update--2026-12-25-the-default-feedback-mode-has-its-own-settings)*) |
+| `get_feedback_settings` | `FeedbackSettingsController.getFeedbackSettings` | delivery status, `etag` (*[Update — 2026-12-25](#update--2026-12-25-sending-feedback-has-its-own-settings)*) |
 | `list_repositories` | `ItemController.list` for repository items | repository item id, provider, `owner/name` built from the structured fields, removed at |
 | `list_members` | `MembershipController.listMembers` | account id, provider login, role, review selected, in pages of 50 (*[Update — 2026-11-30](#update--2026-11-30-a-list-tool-fits-a-clients-tool-output)*) |
 | `check_practice_setup` (with the review tools) | review settings, practice definitions and the model assignments for reviews | for each practice, its [setup gaps](../contributor/practice-feedback-language.mdx#practices): no model assigned for a slot and tier, reviewed by people or nobody, an empty review scope (these stop reviews); feedback mode Off, delivery paused (these stop feedback) (not built yet, see *[Update — 2026-12-09](#update--2026-12-09-a-client-lists-drafts-and-puts-one-in-use)*) |
@@ -172,7 +174,7 @@ Every tool runs under the workspace of its endpoint and maps to one existing ser
 | `move_practice_to_group` | `PracticeGroupPlacementController.bind` | admin | the same tool with the earlier group |
 | `set_review_scope` | `PracticeReviewSettingsController.update` | admin | the same tool with the scope that `get_review_settings` returned |
 | `set_default_feedback_mode` | `PracticeSettingsController.updatePracticeSettings` | admin | the same tool with the earlier `defaultFeedbackModeOverride` from `get_practice_settings`, which is null when the workspace inherits |
-| `set_feedback_delivery` | `PracticeReviewSettingsController.update`, `deliveryStatus` | admin | `PAUSED` and `ACTIVE` reverse each other |
+| `set_feedback_delivery` | `FeedbackSettingsController.updateFeedbackSettings` | admin | `PAUSED` and `ACTIVE` reverse each other |
 | `put_practice_in_use` | `PracticeDraftController.activate` | admin | `set_practice_state` with STOPPED. A practice in use cannot become a draft again (*[Update — 2026-12-09](#update--2026-12-09-a-client-lists-drafts-and-puts-one-in-use)*) |
 | `set_team_review_setup` | `TeamReviewSetupController.offer` | admin | `set_team_review_setup` with the earlier `practiceSlugs` from `list_team_projects`, or `remove_team_review_setup` when the team had no setup (*[Update — 2026-12-17](#update--2026-12-17-a-client-lists-team-projects-and-sets-a-teams-review-setup)*) |
 | `remove_team_review_setup` | `TeamReviewSetupController.withdraw` | admin | `set_team_review_setup` with the earlier `practiceSlugs` from `list_team_projects` |
@@ -787,3 +789,20 @@ They have their own route, `/practice-settings`, with their own `ETag` and `If-M
 
 **Confirmation.** `McpWriteToolsIntegrationTest` fails when `set_default_feedback_mode` ignores an old `etag`.
 `PracticeSettingsControllerIntegrationTest` fails when a change of the review settings refuses a change of the practice settings.
+
+## Update — 2026-12-25: sending feedback has its own settings
+
+**What was wrong.** One record held the review scope and the pause of sending.
+An admin who paused feedback and an admin who changed the scope at the same time refused each other.
+
+**The change.** The delivery status is now a feedback setting.
+It has its own route, `/feedback-settings`, with its own `ETag` and `If-Match`.
+
+- **One new tool.** `get_feedback_settings` returns the delivery status and its `etag`. It needs the same role and scope as `get_review_settings`, which no longer returns the status.
+- **`set_feedback_delivery` keeps its name.** It returns the feedback settings, and compares the `etag` of `get_feedback_settings`.
+- **No copy in the old place.** The old route and `get_review_settings` do not repeat the status.
+- **One settings history.** Changes keep the type `PRACTICE_REVIEW_SETTINGS`, so earlier and later changes are in one list.
+- **Post feedback after merge is gone.** Merged or closed work gets no new feedback on the work, so `deliverToMerged` is in no route and no tool.
+
+**Confirmation.** `McpWriteToolsIntegrationTest` fails when `set_feedback_delivery` ignores an old `etag`.
+`FeedbackSettingsControllerIntegrationTest` fails when a change of the review settings refuses a change of the feedback settings.

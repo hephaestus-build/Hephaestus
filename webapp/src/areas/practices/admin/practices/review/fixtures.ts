@@ -1,5 +1,6 @@
 import type {
 	AccountRef,
+	FeedbackSettings,
 	PracticeReviewSettings,
 	PracticeSettings,
 	ReviewBatch,
@@ -14,9 +15,6 @@ export function reviewSettings(
 		generatedPaths: {},
 		cooldownMinutes: 30,
 		cooldownMinutesOverride: null,
-		deliverToMerged: true,
-		deliverToMergedOverride: null,
-		deliveryStatus: "ACTIVE",
 		reviewScope: {
 			people: "ALL",
 			repositories: "ALL",
@@ -43,6 +41,10 @@ export function practiceSettings(overrides: Partial<PracticeSettings> = {}): Pra
 		workCopyEnabled: false,
 		...overrides,
 	};
+}
+
+export function feedbackSettings(overrides: Partial<FeedbackSettings> = {}): FeedbackSettings {
+	return { etag: '"0"', deliveryStatus: "ACTIVE", ...overrides };
 }
 
 export const adaAccount: AccountRef = {

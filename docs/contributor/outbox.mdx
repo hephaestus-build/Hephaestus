@@ -331,6 +331,7 @@ A new send withdraws only the sends of that feedback.
 A correction waits for proof of its own feedback's uncertain write. It can remove feedback while another write on the same target waits for proof.
 **Check delivery** is available in the feedback drawer when a queued removal or readback still waits for proof of its own write. The check replaces that send and runs ahead of pending posts and edits. After proof, the removal is queued again.
 While a send runs, `queue` refuses a new send with 409. A caller that sees a running send leaves the correction to it.
+`queue` also refuses a `RETRACT` with 409 while a `POST` waits. Any other new send takes the place of a send that waits to start. The queue locks the waiting send before it decides, so no attempt can take that send until the change commits.
 
 When a send ends, its `ended` hook decides, under the feedback's lock, whether the send owes a correction, and queues it.
 So a decision or a mark that commits while the send runs is never lost.
@@ -444,7 +445,7 @@ A check only reads.
 An adapter can return data for its `RestoreFollowUp` to apply in the settle transaction.
 The settle holds the owner's row, matches the check token and locks the action. It then applies that data, before the end hook.
 An incomplete check cannot return follow-up data.
-Only a complete read may return `Absent`.
+A check returns `Absent` only after a complete read, or when the action has nothing left to write.
 Any exception counts as `Unknown`: the check runs again after 1 minute, doubling to 15 minutes.
 `Unprovable` ends the action at once with `RESTORE_UNPROVEN` and records its reason.
 
@@ -495,6 +496,7 @@ A partly found copy sends its remaining parts after the lift.
 When a lost post matches the lane but has a different key, adoption can replace an unstarted action with an edit.
 A started action still needs readback.
 A thread resolution checks the state of its provider thread.
+If a newer request replaced it, or its note is gone, its check ends `ABSENT` without a read. The attempt after the lift looks for work again and writes only what the request still asks.
 
 A row that this build cannot decode gets `NOT_DECODED` and does not hold the lift.
 A later release that can decode such a row runs it without a check, so its write can repeat.

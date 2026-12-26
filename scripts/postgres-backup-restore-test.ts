@@ -270,24 +270,43 @@ try {
 	}
 	const restoredPolicy = sql(
 		target,
-		`SELECT practice_delivery_status || ':' || practice_rollout_revision || ':' || practice_review_event_enabled || ':' || practice_review_request_enabled || ':' || ${conversationBindingsEnabled} FROM workspace WHERE slug = 'restore-probe'`,
+		`SELECT delivery_status || ':' || pause_count || ':' || practice_review_event_enabled || ':' || practice_review_request_enabled || ':' || ${conversationBindingsEnabled} FROM workspace JOIN feedback_settings ON workspace_id = workspace.id WHERE slug = 'restore-probe'`,
 	);
 	if (restoredPolicy !== "PAUSED:1:false:false:false") {
 		throw new Error(`restored workspace did not pause all feedback paths: ${restoredPolicy}`);
 	}
-	// A backup of an earlier release has no such columns: the lockdown runs on it, and again after the migration.
+	// A backup of an earlier release has another shape: the lockdown runs on it, and again after the migration.
 	sql(
 		target,
 		`ALTER TABLE instance_settings DROP COLUMN public_address, DROP COLUMN public_address_confirmed_at, DROP COLUMN provider_changes_held;
-		DELETE FROM databasechangelog WHERE id = '1797938765492-1'`,
+		DROP FUNCTION workspace_feedback_sending(bigint);
+		DROP TABLE feedback_settings;
+		ALTER TABLE workspace
+			ADD COLUMN practice_delivery_status varchar(16) DEFAULT 'ACTIVE' NOT NULL,
+			ADD COLUMN practice_rollout_revision bigint DEFAULT 0 NOT NULL,
+			ADD COLUMN practice_deliver_to_merged boolean;
+		DELETE FROM databasechangelog WHERE id IN ('1797938765492-1', '1798238920000-1')`,
 	);
 	sql(target, "UPDATE instance_settings SET silent_mode_engaged = FALSE WHERE id = 1");
 	lockDown();
 	if (sql(target, "SELECT silent_mode_engaged FROM instance_settings WHERE id = 1") !== "t") {
 		throw new Error("the lockdown did not engage Silent Mode without the provider changes column");
 	}
+	const earlierPause =
+		"SELECT practice_delivery_status || ':' || practice_rollout_revision FROM workspace WHERE slug = 'restore-probe'";
+	if (sql(target, earlierPause) !== "PAUSED:1") {
+		throw new Error("the lockdown did not pause the feedback of a backup of an earlier release");
+	}
 	migrate(targetPort, credentials.DATABASE_OWNER_PASSWORD);
+	const pause =
+		"SELECT delivery_status || ':' || pause_count FROM feedback_settings JOIN workspace ON id = workspace_id WHERE slug = 'restore-probe'";
+	if (sql(target, pause) !== "PAUSED:1") {
+		throw new Error("the migration did not keep the pause of the lockdown");
+	}
 	lockDown();
+	if (sql(target, pause) !== "PAUSED:2") {
+		throw new Error("the lockdown after the migration did not pause the feedback");
+	}
 	if (
 		sql(
 			target,

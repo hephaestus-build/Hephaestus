@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.InstanceRoleQuery;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
 import java.util.Optional;
@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class StandingWorkspaceAccessAdapter implements StandingWorkspaceAccess {
 
-    private final InstanceRoleQuery instanceRoles;
+    private final People instanceRoles;
     private final WorkspaceRepository workspaces;
     private final MembershipRepository memberships;
 

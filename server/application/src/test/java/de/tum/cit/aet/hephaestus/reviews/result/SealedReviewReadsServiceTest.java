@@ -8,10 +8,13 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
+import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.SealedTeamResult;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -24,8 +27,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /** An erasure that completes between a read's statements, which an integration test cannot place. */
 class SealedReviewReadsServiceTest extends BaseUnitTest {
@@ -33,6 +39,7 @@ class SealedReviewReadsServiceTest extends BaseUnitTest {
     private static final long ACCOUNT = 11L;
     private static final long ITEM = 13L;
     private static final long TEAM_ITEM = 17L;
+    private static final long PRACTICE_VERSION = 19L;
 
     private final UUID review = UUID.randomUUID();
     private final UUID team = UUID.randomUUID();
@@ -44,6 +51,7 @@ class SealedReviewReadsServiceTest extends BaseUnitTest {
     private final SubmittedVersions versions = mock(SubmittedVersions.class);
     private final Removals removals = mock(Removals.class);
     private final SourceSuppressions sources = mock(SourceSuppressions.class);
+    private final PracticeVersions practices = mock(PracticeVersions.class);
     private final SealedReviewReadsService reads = new SealedReviewReadsService(
             results,
             proof,
@@ -52,7 +60,8 @@ class SealedReviewReadsServiceTest extends BaseUnitTest {
             mock(SubmittedSnapshots.class),
             removals,
             sources,
-            mock(ProblemRepository.class));
+            mock(ProblemRepository.class),
+            practices);
 
     @BeforeEach
     void everyOtherCheckPasses() {
@@ -74,6 +83,7 @@ class SealedReviewReadsServiceTest extends BaseUnitTest {
                 .thenReturn(Map.of(new SubmittedVersions.Ref(TEAM_ITEM, version), SubmittedVersions.State.AVAILABLE));
         lenient().when(result.getRecordedAt()).thenReturn(Instant.EPOCH);
         var candidate = mock(ResultCandidate.class);
+        lenient().when(candidate.practiceVersionId()).thenReturn(PRACTICE_VERSION);
         lenient().when(candidate.evidence()).thenReturn(mock(ResultEvidence.class));
         lenient()
                 .when(proof.snapshots(eq(WORKSPACE), any()))
@@ -90,6 +100,22 @@ class SealedReviewReadsServiceTest extends BaseUnitTest {
         assertThat(reads.forTeam(WORKSPACE, team, review))
                 .extracting(found -> found.result().id())
                 .containsExactly(row);
+    }
+
+    /** The review keeps the name it was made with; a version from before names gives the practice's slug. */
+    @ParameterizedTest
+    @CsvSource({"Plan a fallback,Plan a fallback", ",clear-labels"})
+    void shouldNameThePracticeAsTheVersionThatMadeTheResultDid(@Nullable String title, String expected) {
+        lenient().when(results.findStoredIds(WORKSPACE, List.of(row))).thenReturn(List.of(row));
+        when(practices.versions(WORKSPACE, Set.of(PRACTICE_VERSION)))
+                .thenReturn(Map.of(
+                        PRACTICE_VERSION,
+                        new VersionFacts(
+                                PRACTICE_VERSION, 5, "clear-labels", 1, title, "v6:0", null, null, null, Map.of())));
+
+        assertThat(reads.forTeam(WORKSPACE, team, review))
+                .extracting(SealedTeamResult::practiceName)
+                .containsExactly(expected);
     }
 
     @Test

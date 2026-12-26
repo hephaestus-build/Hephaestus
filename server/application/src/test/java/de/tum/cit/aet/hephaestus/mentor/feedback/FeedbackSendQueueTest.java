@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionRevisions;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import java.util.UUID;
@@ -26,6 +27,7 @@ class FeedbackSendQueueTest {
     private final WorkCopyGenerationRepository generations = mock(WorkCopyGenerationRepository.class);
     private final FeedbackSendQueue queue = new FeedbackSendQueue(
             actions,
+            mock(ActionRevisions.class),
             new ObjectMapper(),
             mock(FeedbackRepository.class),
             mock(FeedbackCopyRepository.class),

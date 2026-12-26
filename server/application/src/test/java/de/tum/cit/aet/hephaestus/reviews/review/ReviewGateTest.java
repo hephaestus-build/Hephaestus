@@ -35,7 +35,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeDeliveryStatus;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
@@ -284,21 +283,6 @@ class ReviewGateTest {
         assertThat(gate.evaluate(
                         WorkspacePortFixtures.reviewWorkspace(workspace),
                         snapshot(Map.of("state", "closed")),
-                        ReviewOrigin.REQUEST,
-                        Set.of(),
-                        Set.of(),
-                        List.of()))
-                .isInstanceOf(GateDecision.Run.class);
-    }
-
-    @Test
-    void feedbackPauseDoesNotStopResultCapture() {
-        workspace.getReviewSettings().setDeliveryStatus(PracticeDeliveryStatus.PAUSED);
-        when(practices.inUseForKind(1L, new ItemKind("scm.pull_request")))
-                .thenReturn(List.of(practice(1, DefinitionTestFixtures.definition())));
-        assertThat(gate.evaluate(
-                        WorkspacePortFixtures.reviewWorkspace(workspace),
-                        snapshot(Map.of()),
                         ReviewOrigin.REQUEST,
                         Set.of(),
                         Set.of(),

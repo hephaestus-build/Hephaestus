@@ -197,6 +197,7 @@ class TeamSealPostTest {
     private static SealedTeamResult at(SealedTeamResult row, Place... places) {
         return new SealedTeamResult(
                 row.result(),
+                row.practiceName(),
                 row.teamItemId(),
                 row.versionId(),
                 row.recordedAt(),
@@ -244,6 +245,7 @@ class TeamSealPostTest {
                         new PreviousTeamReview(UUID.randomUUID(), earlier.recordedAt(), List.of(earlier)),
                         List.of(),
                         Set.of(),
-                        List.of()));
+                        List.of(),
+                        new TeamSealReply.MemberNames(Set.of(), Set.of())));
     }
 }

@@ -70,37 +70,33 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
         var own = data.scenario().workspace().getId();
         var other = data.scenario().workspace().getId();
         long beforeVersion = version(own);
-        long beforeRevision = revision(own);
         long otherVersion = version(other);
         var transaction = new TransactionTemplate(transactions);
         transaction.executeWithoutResult(status -> {
             var snapshot = queries.findByIdForUpdate(own).orElseThrow();
-            var changed = snapshot.reviewSettings().applyPatch(null, 27);
+            var changed = snapshot.reviewSettings().applyPatch(27);
             assertThat(version(own)).isEqualTo(beforeVersion);
             assertThat(queries.findById(own).orElseThrow().reviewSettings()).isEqualTo(snapshot.reviewSettings());
-            var saved = commands.saveReviewPolicy(own, changed, false);
+            var saved = commands.saveReviewPolicy(own, changed);
             assertThat(saved.configVersion()).isEqualTo(beforeVersion + 1);
-            assertThat(saved.rolloutRevision()).isEqualTo(beforeRevision);
         });
         assertThat(queries.findById(own).orElseThrow().reviewSettings().cooldownMinutes())
                 .isEqualTo(27);
         assertThat(version(own)).isEqualTo(beforeVersion + 1);
-        assertThat(revision(own)).isEqualTo(beforeRevision);
         assertThat(version(other)).isEqualTo(otherVersion);
     }
 
     @Test
-    void shouldRollBackThePolicyAndBothCountersWithTheCaller() {
+    void shouldRollBackThePolicyAndItsVersionWithTheCaller() {
         var own = data.scenario().workspace().getId();
         var before = queries.findById(own).orElseThrow().reviewSettings();
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             var snapshot = queries.findByIdForUpdate(own).orElseThrow();
-            commands.saveReviewPolicy(own, snapshot.reviewSettings().applyPatch(true, 37), true);
+            commands.saveReviewPolicy(own, snapshot.reviewSettings().applyPatch(37));
             status.setRollbackOnly();
         });
         assertThat(queries.findById(own).orElseThrow().reviewSettings()).isEqualTo(before);
         assertThat(version(own)).isEqualTo(before.configVersion());
-        assertThat(revision(own)).isEqualTo(before.rolloutRevision());
     }
 
     @Test
@@ -293,13 +289,6 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
 
     private long version(long workspaceId) {
         return jdbc.sql("SELECT practice_config_version FROM workspace WHERE id = :workspace")
-                .param("workspace", workspaceId)
-                .query(Long.class)
-                .single();
-    }
-
-    private long revision(long workspaceId) {
-        return jdbc.sql("SELECT practice_rollout_revision FROM workspace WHERE id = :workspace")
                 .param("workspace", workspaceId)
                 .query(Long.class)
                 .single();

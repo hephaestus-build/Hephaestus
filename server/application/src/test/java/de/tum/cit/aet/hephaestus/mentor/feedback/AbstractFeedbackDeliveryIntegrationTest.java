@@ -253,12 +253,12 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         }
 
         public void send(long workspaceId, UUID feedbackId) {
-            ActionTestSupport.runLane(
-                    executor,
-                    jdbc,
-                    executionLane(feedbackId),
-                    new FeedbackSendAdapter(
-                            ActionKind.DELIVER_FEEDBACK, service, transactions, feedback, sourceConnections, null));
+            ActionTestSupport.runLane(executor, jdbc, executionLane(feedbackId), adapter());
+        }
+
+        FeedbackSendAdapter adapter() {
+            return new FeedbackSendAdapter(
+                    ActionKind.DELIVER_FEEDBACK, service, transactions, feedback, sourceConnections, null);
         }
     }
 

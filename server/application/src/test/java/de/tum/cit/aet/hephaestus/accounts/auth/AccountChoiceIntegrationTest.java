@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiPreferences;
 import java.sql.Timestamp;
@@ -25,8 +26,12 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class AccountChoiceIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private People accountReads;
+
     @Autowired
     private AccountDirectory directory;
 
@@ -55,6 +60,28 @@ class AccountChoiceIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Test
+    void shouldReadTheCurrentRoleEvenWhenTheAccountIsCached(@Autowired TransactionTemplate transactions) {
+        transactions.executeWithoutResult(status -> {
+            var admin = new Account("Workspace owner");
+            admin.setAppRole(Account.AppRole.APP_ADMIN);
+            var id = Objects.requireNonNull(accounts.saveAndFlush(admin).getId());
+            var member = Objects.requireNonNull(
+                    accounts.saveAndFlush(new Account("Member")).getId());
+            var one = accountReads.find(id).orElseThrow();
+            var group = accountReads.findAll(List.of(id, member));
+            assertThat(group).containsOnlyKeys(id, member).containsEntry(id, one);
+            assertThat(one.active()).isTrue();
+            assertThat(accountReads.activeInstanceAdmin(id)).contains(true);
+            assertThat(accountReads.activeInstanceAdmin(member)).contains(false);
+
+            jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", id);
+            assertThat(admin.getStatus()).isEqualTo(Account.Status.ACTIVE);
+            assertThat(accountReads.activeInstanceAdmin(id)).isEmpty();
+            status.setRollbackOnly();
+        });
+    }
+
+    @Test
     void shouldUseOneChoiceAndDeliverySettingWhenTwoScmIdentitiesAndSlackResolveTheSameAccount() {
         var account = accounts.saveAndFlush(new Account("Choice developer"));
         long accountId = Objects.requireNonNull(account.getId());
@@ -71,7 +98,7 @@ class AccountChoiceIntegrationTest extends BaseIntegrationTest {
             assertThat(aiPreferences.forDeveloper(developerId).permitsAi()).isFalse();
             assertThat(preferences.practiceFeedbackDeliveryEnabled(developerId)).isFalse();
         }
-        var saved = directory.find(accountId).orElseThrow();
+        var saved = accountReads.find(accountId).orElseThrow();
         assertThat(saved.aiChoice()).isEqualTo(AiChoice.NO_AI);
         assertThat(saved.aiChoiceAt()).isNotNull();
         assertThat(Objects.requireNonNull(exports.choice(accountId)).wordingVersion())
@@ -81,8 +108,8 @@ class AccountChoiceIntegrationTest extends BaseIntegrationTest {
         assertThat(aiPreferences.forDeveloper(accountId).choice()).isEqualTo(AiChoice.IN_HOUSE_ONLY);
         assertThat(preferences.practiceFeedbackDeliveryEnabled(accountId)).isTrue();
         directory.setAiChoice(accountId, null, "2026-12-23");
-        assertThat(directory.find(accountId).orElseThrow().aiChoice()).isNull();
-        assertThat(directory.find(accountId).orElseThrow().aiChoiceAt()).isNull();
+        assertThat(accountReads.find(accountId).orElseThrow().aiChoice()).isNull();
+        assertThat(accountReads.find(accountId).orElseThrow().aiChoiceAt()).isNull();
         assertThat(exports.choice(accountId)).isNull();
     }
 
@@ -125,7 +152,7 @@ class AccountChoiceIntegrationTest extends BaseIntegrationTest {
 
         Instant first = ahead.plus(1, ChronoUnit.MICROS);
         Instant last = ahead.plus(2, ChronoUnit.MICROS);
-        assertThat(directory.find(account).orElseThrow().aiChoiceAt()).isEqualTo(last);
+        assertThat(accountReads.find(account).orElseThrow().aiChoiceAt()).isEqualTo(last);
         assertThat(jdbc.queryForList("""
                 SELECT refs->>'decidedAt' FROM privacy_journal
                 WHERE kind = 'AI_CHOICE_NARROWED' AND (refs->>'accountId')::bigint = ? ORDER BY id
