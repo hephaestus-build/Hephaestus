@@ -397,6 +397,44 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldKeepTheFileIdentitySeparateFromTheWordsOfTheResult() {
+        recorded("{\"complete\":true,\"sourceJobIds\":[]}");
+        named(result);
+        var other = anotherDevelopersResult();
+        named(other);
+        // Model the item columns of two file results in this fixture of stored history.
+        asOwnerOfHistory(() -> {
+            for (var row : List.of(result, other)) {
+                jdbc.update(
+                        "UPDATE result SET item_kind='scm.file', item_path='docs/guide.md' WHERE id=?", row.getId());
+                jdbc.update(
+                        "UPDATE review_item SET item_kind='scm.file', item_path='docs/guide.md' WHERE result_id=?",
+                        row.getId());
+            }
+            jdbc.update("UPDATE result SET summary='Read the guide before merging.' WHERE id=?", other.getId());
+        });
+        var own = export(account());
+        for (String store : List.of("result", "review_item")) {
+            assertThat(own.get(store))
+                    .filteredOn(row -> row.has("item_kind"))
+                    .singleElement()
+                    .satisfies(row -> {
+                        assertThat(row.path("item_kind").asString()).isEqualTo("scm.file");
+                        assertThat(row.path("item_path").asString()).isEqualTo("docs/guide.md");
+                    });
+        }
+        var person = mirrored("guide", "Erika Muster");
+        assertThat(export(person).get("result")).singleElement().satisfies(row -> {
+            assertThat(row.propertyNames()).containsExactlyInAnyOrder("id", "workspace_id");
+            assertThat(row.path("id").asString()).isEqualTo(other.getId().toString());
+        });
+        erase(person);
+        assertThat(resultIsKept()).isTrue();
+        assertThat(count("SELECT count(*) FROM result WHERE id=?", other.getId()))
+                .isZero();
+    }
+
+    @Test
     void shouldDeleteAResultThatNamesThePersonAndAlsoCopiedTheirWords() {
         recorded("{\"complete\":true,\"sourceJobIds\":[]}");
         named(result);

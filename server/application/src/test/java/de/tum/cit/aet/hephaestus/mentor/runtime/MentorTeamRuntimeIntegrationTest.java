@@ -826,13 +826,15 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
         // A review's audience never changes after insert, so it is written as the review is.
         owner.update(
                 """
-                INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, ordered_at, version_kind,
+                INSERT INTO review(id, workspace_id, item_id,item_kind, kind, item_version, origin, ordered_at, version_kind,
                     audience, audience_team_id, feedback_producer)
-                VALUES (?, ?, ?, 'ITEM', 'test:1', 'REQUEST', now(), 'ITEM_REVISION', ?, ?, ?)
+                VALUES (?, ?, ?,(SELECT kind FROM item WHERE id=? AND workspace_id=?), 'ITEM', 'test:1', 'REQUEST', now(), 'ITEM_REVISION', ?, ?, ?)
                 """,
                 review,
                 in,
                 item,
+                item,
+                in,
                 of == null ? "PERSONAL" : "TEAM",
                 of == null ? null : of.teamId(),
                 of == null ? null : "TEAM");

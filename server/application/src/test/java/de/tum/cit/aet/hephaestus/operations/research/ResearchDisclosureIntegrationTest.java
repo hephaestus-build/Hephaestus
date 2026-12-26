@@ -705,12 +705,16 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         copyPracticeAssignment(own, prior.getPracticeId(), Objects.requireNonNull(prior.getPracticeVersionId()));
         jdbc.update(
                 "INSERT INTO"
-                        + " review_item(workspace_id,review_id,practice_id,item_id,item_version,state,result_id,detail)"
-                        + " VALUES (?,?,?,?,?,'REUSED',?,jsonb_build_object('developerId',CAST(? AS bigint)))",
+                        + " review_item(workspace_id,review_id,practice_id,item_id,item_kind,item_path,item_version,state,result_id,detail)"
+                        + " VALUES (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),?,'REUSED',?,jsonb_build_object('developerId',CAST(? AS bigint)))",
                 own.getWorkspaceId(),
                 own.getReviewId(),
                 prior.getPracticeId(),
                 prior.getItemId(),
+                prior.getItemId(),
+                own.getWorkspaceId(),
+                prior.getItemId(),
+                own.getWorkspaceId(),
                 prior.getItemVersion(),
                 prior.getId(),
                 prior.getDeveloperId());

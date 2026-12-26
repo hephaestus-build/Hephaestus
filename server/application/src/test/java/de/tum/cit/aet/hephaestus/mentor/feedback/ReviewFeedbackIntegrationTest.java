@@ -811,12 +811,14 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     private UUID anotherReview() {
         UUID review = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, status, ordered_at,"
+                "INSERT INTO review(id, workspace_id, item_id,item_kind, kind, item_version, origin, status, ordered_at,"
                         + " version_kind, audience)"
-                        + " VALUES (?, ?, ?, 'ITEM', 'v2', 'REQUEST', 'RUNNING', now(), 'ITEM_REVISION', 'PERSONAL')",
+                        + " VALUES (?, ?, ?,(SELECT kind FROM item WHERE id=? AND workspace_id=?), 'ITEM', 'v2', 'REQUEST', 'RUNNING', now(), 'ITEM_REVISION', 'PERSONAL')",
                 review,
                 workspace.getId(),
-                itemId);
+                itemId,
+                itemId,
+                workspace.getId());
         return review;
     }
 

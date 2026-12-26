@@ -1023,9 +1023,9 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(MentorDispatchFence.Admission.SENT);
 
         owner.update(
-                "INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, ordered_at, version_kind,"
+                "INSERT INTO review(id, workspace_id, item_id,item_kind, kind, item_version, origin, ordered_at, version_kind,"
                         + " audience, status, completed_at, sealed_at)"
-                        + " SELECT gen_random_uuid(), r.workspace_id, r.item_id, 'ITEM', 'v2', 'REQUEST',"
+                        + " SELECT gen_random_uuid(), r.workspace_id, r.item_id,r.item_kind, 'ITEM', 'v2', 'REQUEST',"
                         + " r.ordered_at + interval '1 minute', 'ITEM_REVISION', 'PERSONAL', 'COMPLETE', now(), now()"
                         + " FROM review r WHERE r.id = ?",
                 request(lease).get("review_id"));
@@ -1114,9 +1114,9 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         prepare(lease);
         UUID review = (UUID) Objects.requireNonNull(request(lease).get("review_id"));
         owner.update(
-                "INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, ordered_at, version_kind,"
+                "INSERT INTO review(id, workspace_id, item_id,item_kind, kind, item_version, origin, ordered_at, version_kind,"
                         + " audience, status, completed_at, sealed_at)"
-                        + " SELECT gen_random_uuid(), r.workspace_id, r.item_id, 'ITEM', 'v2', 'REQUEST',"
+                        + " SELECT gen_random_uuid(), r.workspace_id, r.item_id,r.item_kind, 'ITEM', 'v2', 'REQUEST',"
                         + " r.ordered_at + interval '1 minute', 'ITEM_REVISION', 'PERSONAL', 'COMPLETE', now(), now()"
                         + " FROM review r WHERE r.id = ?",
                 review);
@@ -1779,9 +1779,9 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
 
         if (why.equals("superseded")) {
             owner.update(
-                    "INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, ordered_at, version_kind,"
+                    "INSERT INTO review(id, workspace_id, item_id,item_kind, kind, item_version, origin, ordered_at, version_kind,"
                             + " audience, status, completed_at, sealed_at)"
-                            + " SELECT gen_random_uuid(), r.workspace_id, r.item_id, 'ITEM', 'v2', 'REQUEST',"
+                            + " SELECT gen_random_uuid(), r.workspace_id, r.item_id,r.item_kind, 'ITEM', 'v2', 'REQUEST',"
                             + " r.ordered_at + interval '1 minute', 'ITEM_REVISION', 'PERSONAL', 'COMPLETE', now(),"
                             + " now() FROM review r WHERE r.id = ?",
                     sealed.review());

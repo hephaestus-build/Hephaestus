@@ -15,12 +15,12 @@ VALUES(978005,978001,978004,1,
    "reads":{"contract":"3.0.0","sources":[{"source":"scm.pull-request.core","need":"COMPLETE"}]},
    "reviewedBy":{"by":"HEPHAESTUS","humanReason":null,"limits":[]},"script":null,"scan":null,
    "lineNotes":false,"guidance":{"whyItMatters":null,"whatGoodLooksLike":null,"goingWell":null,"visual":null,"guide":null}}');
-INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,version_kind,audience)
-VALUES('00000000-0000-0000-0000-000000978011',978001,978006,'ITEM','native-v1','REQUEST','QUEUED',now(),
+INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,version_kind,audience)
+VALUES('00000000-0000-0000-0000-000000978011',978001,978006,'scm.pull_request','ITEM','native-v1','REQUEST','QUEUED',now(),
        'ITEM_REVISION','PERSONAL');
 INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level)
 VALUES('00000000-0000-0000-0000-000000978011',978001,978004,978005,'READY','ITEM');
-INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_version)
-VALUES('00000000-0000-0000-0000-000000978011',978001,978004,978006,'native-v1');
+INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_version)
+VALUES('00000000-0000-0000-0000-000000978011',978001,978004,978006,'scm.pull_request','native-v1');
 UPDATE practice_version SET identity_key='local/978001/978004', comparability_class=review_digest WHERE id=978005;
 COMMIT;

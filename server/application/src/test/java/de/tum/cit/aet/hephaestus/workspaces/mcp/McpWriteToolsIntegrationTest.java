@@ -298,11 +298,20 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 Long.class,
                 workspace.getId());
         var id = UUID.randomUUID();
-        jdbc.update("""
-                INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,requested_by_id,status,ordered_at,
+        jdbc.update(
+                """
+                INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,requested_by_id,status,ordered_at,
                     completed_at,version_kind,audience)
-                VALUES (?,?,?,'TRIAL','v1','TRIAL',?,?,now(),CASE WHEN ? THEN NULL ELSE now() END,'ITEM_REVISION','OPERATIONAL')
-                """, id, workspace.getId(), item, requester, running ? "RUNNING" : "COMPLETE", running);
+                VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'TRIAL','v1','TRIAL',?,?,now(),CASE WHEN ? THEN NULL ELSE now() END,'ITEM_REVISION','OPERATIONAL')
+                """,
+                id,
+                workspace.getId(),
+                item,
+                item,
+                workspace.getId(),
+                requester,
+                running ? "RUNNING" : "COMPLETE",
+                running);
         jdbc.update("""
                 INSERT INTO review_practice(review_id,practice_id,workspace_id,practice_version_id,status,level)
                 SELECT ?,practice_id,workspace_id,id,'DONE','ITEM' FROM practice_version WHERE workspace_id=? AND id=?
@@ -496,10 +505,20 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 null,
                 new HostCoverage(true, null, 1, 0, 0, List.of()),
                 List.of(problem));
-        jdbc.update("""
-                INSERT INTO review_item(workspace_id,review_id,practice_id,item_id,item_version,state,detail)
-                VALUES (?,?,?,?,'v1','TRIED',jsonb_build_object('developerId',CAST(? AS bigint)))
-                """, workspace.getId(), trial, row.practice(), row.item(), accountId);
+        jdbc.update(
+                """
+                INSERT INTO review_item(workspace_id,review_id,practice_id,item_id,item_kind,item_path,item_version,state,detail)
+                VALUES (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),'v1','TRIED',jsonb_build_object('developerId',CAST(? AS bigint)))
+                """,
+                workspace.getId(),
+                trial,
+                row.practice(),
+                row.item(),
+                row.item(),
+                workspace.getId(),
+                row.item(),
+                workspace.getId(),
+                accountId);
         jdbc.update(
                 "UPDATE review SET status = 'COMPLETE', completed_at = now(), report = CAST(? AS jsonb) WHERE workspace_id = ? AND id = ?",
                 JSON.writeValueAsString(TrialReport.empty().with(finding)),

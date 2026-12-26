@@ -611,7 +611,17 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 scan.getId(),
                 null,
                 20,
-                new ScanMembershipQueries.ItemFilter(null, null, null, null, null));
+                new ScanMembershipQueries.ItemFilter(
+                        null, null, null, null, scenario.file().getPath()));
+        assertThat(reportItems
+                        .items(
+                                scan.getWorkspaceId(),
+                                scan.getId(),
+                                null,
+                                20,
+                                new ScanMembershipQueries.ItemFilter(null, null, null, null, "absent-file.java"))
+                        .content())
+                .isEmpty();
         assertThat(removed.content())
                 .singleElement()
                 .isInstanceOfSatisfying(
@@ -978,6 +988,8 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                     .reviewId(scan.getId())
                     .practiceId(scenario.owner().practice().getId())
                     .itemId(created.getId())
+                    .itemKind(created.getKind().value())
+                    .itemPath(created.getPath())
                     .itemVersion("file-version-two")
                     .build());
             jdbc.sql("UPDATE review_practice SET items_listed=2 WHERE workspace_id=:ws AND review_id=:review AND"
@@ -1309,6 +1321,8 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                     .reviewId(current.getId())
                     .practiceId(practice)
                     .itemId(file.getId())
+                    .itemKind(file.getKind().value())
+                    .itemPath(file.getPath())
                     .itemVersion(ScanReportTestData.version())
                     .build());
         }
@@ -1989,6 +2003,8 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
 
     /** The scan's member for {@code itemId}, created when the scan has none yet. */
     private ReviewItem member(Review scan, long itemId) {
+        var workItem =
+                items.findByIdAndWorkspaceId(itemId, scan.getWorkspaceId()).orElseThrow();
         return membership
                 .findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
                         scan.getWorkspaceId(),
@@ -2000,6 +2016,8 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                         .reviewId(scan.getId())
                         .practiceId(scenario.owner().practice().getId())
                         .itemId(itemId)
+                        .itemKind(workItem.getKind().value())
+                        .itemPath(workItem.getPath())
                         .itemVersion(ScanReportTestData.version())
                         .detail(json.createObjectNode().putNull("developerId"))
                         .build()));

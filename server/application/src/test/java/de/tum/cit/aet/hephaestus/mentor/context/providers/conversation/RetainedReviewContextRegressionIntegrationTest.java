@@ -58,6 +58,7 @@ class RetainedReviewContextRegressionIntegrationTest extends BaseIntegrationTest
                 .id(reviewId)
                 .workspaceId(scenario.workspace().getId())
                 .itemId(scenario.item().getId())
+                .itemKind(scenario.item().getKind().value())
                 .kind(ReviewKind.ITEM)
                 .origin(ReviewOrigin.REQUEST)
                 .versionKind(ReviewVersionKind.ITEM_REVISION)

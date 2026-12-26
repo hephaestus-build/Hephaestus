@@ -278,8 +278,8 @@ class PracticeProfileOverviewIntegrationTest extends BaseIntegrationTest {
                 .param("version", scenario.practice().getCurrentVersion().getId())
                 .update();
         jdbc.sql("""
-            INSERT INTO review_item(workspace_id,review_id,practice_id,item_id,item_version,state,reason,detail)
-            VALUES(:ws,:review,:practice,:item,:version,'WITHHELD','OUTSIDE_REVIEW_SCOPE',jsonb_build_object('developerId',:reader))
+            INSERT INTO review_item(workspace_id,review_id,practice_id,item_id,item_kind,item_path,item_version,state,reason,detail)
+            VALUES(:ws,:review,:practice,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),(SELECT path FROM item WHERE id=:item AND workspace_id=:ws),:version,'WITHHELD','OUTSIDE_REVIEW_SCOPE',jsonb_build_object('developerId',:reader))
             """)
                 .param("ws", ws)
                 .param("review", result.getReviewId())

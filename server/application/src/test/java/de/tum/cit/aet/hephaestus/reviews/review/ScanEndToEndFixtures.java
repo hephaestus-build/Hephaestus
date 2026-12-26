@@ -562,7 +562,8 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
                       INSERT INTO result SELECT n.* FROM copied c
                       JOIN result r ON r.id = c.source_result AND r.workspace_id = c.workspace_id
                       CROSS JOIN LATERAL jsonb_populate_record(r, jsonb_build_object('id', c.result_id,
-                        'item_id', c.item_id, 'evidence', replace(r.evidence::text, c.source_path, c.path)::jsonb)) n
+                        'item_id', c.item_id, 'item_path', c.path,
+                        'evidence', replace(r.evidence::text, c.source_path, c.path)::jsonb)) n
                     ), problems AS (
                       INSERT INTO problem SELECT n.* FROM copied c
                       JOIN problem p ON p.result_id = c.source_result AND p.workspace_id = c.workspace_id
@@ -575,7 +576,7 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
                     JOIN review_item m ON m.review_id = c.review_id AND m.item_id = c.source_item
                       AND m.workspace_id = c.workspace_id
                     CROSS JOIN LATERAL jsonb_populate_record(m,
-                      jsonb_build_object('item_id', c.item_id, 'result_id', c.result_id)) n
+                      jsonb_build_object('item_id', c.item_id, 'item_path', c.path, 'result_id', c.result_id)) n
                     """, count, scan.workspaceId(), scan.id(), path, problems);
         });
         // Only the owner of a table may analyze it.

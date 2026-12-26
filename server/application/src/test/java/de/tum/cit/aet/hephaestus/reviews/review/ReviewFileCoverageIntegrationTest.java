@@ -259,6 +259,8 @@ class ReviewFileCoverageIntegrationTest extends BaseIntegrationTest {
                 .reviewId(scan.getId())
                 .practiceId(Objects.requireNonNull(repositoryPractice.getId()))
                 .itemId(Objects.requireNonNull(scenario.repository().getId()))
+                .itemKind(scenario.repository().getKind().value())
+                .itemPath(scenario.repository().getPath())
                 .itemVersion(scan.getItemVersion())
                 .detail(json.createObjectNode().putNull("developerId"))
                 .build());
@@ -594,11 +596,15 @@ class ReviewFileCoverageIntegrationTest extends BaseIntegrationTest {
     }
 
     private void pair(Review scan, long itemId) {
+        var workItem =
+                items.findByIdAndWorkspaceId(itemId, scan.getWorkspaceId()).orElseThrow();
         members.saveAndFlush(ReviewItem.builder()
                 .workspaceId(scan.getWorkspaceId())
                 .reviewId(scan.getId())
                 .practiceId(scenario.owner().practice().getId())
                 .itemId(itemId)
+                .itemKind(workItem.getKind().value())
+                .itemPath(workItem.getPath())
                 .itemVersion(ScanReportTestData.version())
                 .detail(json.createObjectNode().putNull("developerId"))
                 .build());
@@ -637,8 +643,8 @@ class ReviewFileCoverageIntegrationTest extends BaseIntegrationTest {
                 .param("last", count - 1)
                 .update();
         jdbc.sql("""
-            INSERT INTO review_item(review_id, workspace_id, practice_id, item_id, item_version, state, detail)
-            SELECT :review, :ws, :practice, i.id, :version, 'LISTED', '{"developerId":null}'::jsonb
+            INSERT INTO review_item(review_id, workspace_id, practice_id, item_id,item_kind,item_path, item_version, state, detail)
+            SELECT :review, :ws, :practice, i.id,i.kind,i.path, :version, 'LISTED', '{"developerId":null}'::jsonb
             FROM item i WHERE i.workspace_id = :ws AND i.parent_id = :repository AND i.path LIKE 'gen/%'
             """)
                 .param("review", scan.getId())

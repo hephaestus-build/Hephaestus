@@ -1870,12 +1870,14 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 // An earlier review of the same work left private feedback and an unposted copy for the same developer.
                 UUID earlier = UUID.randomUUID();
                 jdbc.update(
-                        "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,"
-                                + "version_kind,audience) VALUES(?,?,?,'ITEM',?,'REQUEST','RUNNING',now(),now(),"
+                        "INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,created_at,"
+                                + "version_kind,audience) VALUES(?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'ITEM',?,'REQUEST','RUNNING',now(),now(),"
                                 + "'ITEM_REVISION','PERSONAL')",
                         earlier,
                         review.workspaceId(),
                         review.item().itemId(),
+                        review.item().itemId(),
+                        review.workspaceId(),
                         review.itemVersion());
                 var now = Instant.now();
                 var hidden = new ArrayList<UUID>();
@@ -5444,11 +5446,13 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             indexed = items.saveAndFlush(indexed);
             UUID ownerReview = UUID.randomUUID();
             jdbc.update(
-                    "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,version_kind,"
-                            + "audience) VALUES(?,?,?,'ITEM',?,'REQUEST','RUNNING',now(),now(),'ITEM_REVISION','PERSONAL')",
+                    "INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,created_at,version_kind,"
+                            + "audience) VALUES(?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'ITEM',?,'REQUEST','RUNNING',now(),now(),'ITEM_REVISION','PERSONAL')",
                     ownerReview,
                     owner.workspace().getId(),
                     indexed.getId(),
+                    indexed.getId(),
+                    owner.workspace().getId(),
                     observing.itemVersion());
             var row = feedback.saveAndFlush(Feedback.builder()
                     .id(UUID.randomUUID())

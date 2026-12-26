@@ -248,12 +248,14 @@ class TeamAiReviewCheckIntegrationTest extends BaseIntegrationTest {
     private UUID review(long item, String kind, String versionKind, String audience, @Nullable UUID team) {
         UUID id = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, ordered_at, version_kind,"
+                "INSERT INTO review(id, workspace_id, item_id,item_kind, kind, item_version, origin, ordered_at, version_kind,"
                         + " audience, audience_team_id, budget_usd)"
-                        + " VALUES (?, ?, ?, ?, 'v1', 'REQUEST', now(), ?, ?, ?, ?)",
+                        + " VALUES (?, ?, ?,(SELECT kind FROM item WHERE id=? AND workspace_id=?), ?, 'v1', 'REQUEST', now(), ?, ?, ?, ?)",
                 id,
                 workspace,
                 item,
+                item,
+                workspace,
                 kind,
                 versionKind,
                 audience,

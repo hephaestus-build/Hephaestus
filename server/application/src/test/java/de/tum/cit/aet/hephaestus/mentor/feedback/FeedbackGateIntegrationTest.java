@@ -722,12 +722,14 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         var cancelledReview = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO"
-                        + " review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,"
-                        + "completed_at,stop_reason,version_kind,audience) VALUES (?,?,?,'ITEM','v1','REQUEST','CANCELLED',?,?,?,"
+                        + " review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,created_at,"
+                        + "completed_at,stop_reason,version_kind,audience) VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'ITEM','v1','REQUEST','CANCELLED',?,?,?,"
                         + "'CANCELLED_BY_ADMIN','ITEM_REVISION','PERSONAL')",
                 cancelledReview,
                 workspace.getId(),
                 itemId,
+                itemId,
+                workspace.getId(),
                 Timestamp.from(AT),
                 Timestamp.from(AT),
                 Timestamp.from(AT));
@@ -750,11 +752,13 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         var foreignReview = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO"
-                        + " review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
-                        + " VALUES (?,?,?,'ITEM','v1','REQUEST','RUNNING',?,?,'ITEM_REVISION','PERSONAL')",
+                        + " review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
+                        + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'ITEM','v1','REQUEST','RUNNING',?,?,'ITEM_REVISION','PERSONAL')",
                 foreignReview,
                 elsewhere.getId(),
                 foreignItem,
+                foreignItem,
+                elsewhere.getId(),
                 Timestamp.from(AT),
                 Timestamp.from(AT));
         var foreign = feedback.saveAndFlush(copyOf(
@@ -1322,12 +1326,14 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     private Feedback readyOnWorkAdmittedAt(long rolloutRevision, Set<UUID> permitted) {
         reviewId = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,"
-                        + "rollout_revision,version_kind,audience) VALUES (?,?,?,'ITEM','v1','REQUEST','RUNNING',?,?,?,"
+                "INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,created_at,"
+                        + "rollout_revision,version_kind,audience) VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'ITEM','v1','REQUEST','RUNNING',?,?,?,"
                         + "'ITEM_REVISION','PERSONAL')",
                 reviewId,
                 workspace.getId(),
                 itemId,
+                itemId,
+                workspace.getId(),
                 Timestamp.from(AT),
                 Timestamp.from(AT),
                 rolloutRevision);
