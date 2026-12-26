@@ -388,6 +388,20 @@ case "$1" in
     echo "digest=leaf-of-$SCAN_PLATFORM-$IMAGE_REPOSITORY@$BUILT_DIGEST" >> "$GITHUB_OUTPUT" ;;
   scripts/scan-built-image.ts)
     shift; echo "$*" >> "$CALL_LOG"
+    echo "scan $1 on $2"
+    if [ "$1 $2" = "$KILLED" ]; then
+      worker=$PPID
+      kill -KILL "$worker"
+      exit 0
+    fi
+    if [ "$EXPECT_OVERLAP" = true ] && [ "$1" = server ]; then
+      [ "$TRIVY_CACHE_BACKEND" = memory ] || exit 97
+      for i in {1..100}; do
+        [ "$(grep -c '^server ' "$CALL_LOG")" = 2 ] && break
+        sleep 0.02
+      done
+      [ "$(grep -c '^server ' "$CALL_LOG")" = 2 ] || exit 98
+    fi
     [ "$1 $2" != "$REFUSED" ] ;;
   *) exit 99 ;;
 esac
@@ -410,6 +424,9 @@ esac
 					RUNNER_TEMP: directory,
 					CALL_LOG: calls,
 					REFUSED: "none",
+					KILLED: "none",
+					TRIVY_SKIP_JAVA_DB_UPDATE: "true",
+					EXPECT_OVERLAP: "false",
 					GITHUB_EVENT_NAME: "merge_group",
 					REGISTRY: "ghcr.io",
 					IMAGE_NAMES: String(publication.getIn(["env", "IMAGE_NAMES"])),
@@ -429,14 +446,34 @@ esac
 				return `${image} ${platform} leaf-of-${platform}-${subject}@${digest} ${subject} reports`;
 			}),
 		);
-		const passed = scan();
+		const passed = scan({ EXPECT_OVERLAP: "true" });
 		assert.equal(passed.status, 0, passed.stderr);
-		assert.deepEqual(passed.calls, every);
+		assert.deepEqual(passed.calls.toSorted(), every.toSorted());
 
-		const refused = scan({ REFUSED: "server linux/amd64" });
-		assert.equal(refused.status, 1);
-		assert.deepEqual(refused.calls, every, "a refusal does not hide the result of another image");
-		assert.match(refused.stdout, /::error::.*: server \(linux\/amd64\)/u);
+		for (const platform of ["linux/amd64", "linux/arm64"]) {
+			const block = passed.stdout.split(`::group::Scan ${platform}\n`)[1]?.split("::endgroup::")[0];
+			assert.equal(block, `scan server on ${platform}\nscan agent on ${platform}\n`);
+			const refused = scan({ REFUSED: `server ${platform}` });
+			assert.equal(refused.status, 1);
+			assert.deepEqual(refused.calls.toSorted(), every.toSorted());
+			assert.ok(
+				refused.stdout.includes(
+					`::error::The vulnerability scan or policy failed for: server (${platform})`,
+				),
+			);
+		}
+		// Kill the platform shell that owns the scan. Even a push must fail if that worker never
+		// reports a verdict, while the other platform must still finish.
+		const killed = scan({ KILLED: "server linux/arm64", GITHUB_EVENT_NAME: "push" });
+		assert.equal(killed.status, 1);
+		assert.match(
+			killed.stdout,
+			/::group::Scan linux\/arm64\n::error::Image scan failed for linux\/arm64\nscan server on linux\/arm64\n::endgroup::/u,
+		);
+		assert.deepEqual(killed.calls.toSorted(), every.slice(0, 3).toSorted());
+		const fallback = scan({ TRIVY_SKIP_JAVA_DB_UPDATE: "", REFUSED: "server linux/amd64" });
+		assert.equal(fallback.status, 1);
+		assert.deepEqual(fallback.calls, every, "a late Java index download serializes the platforms");
 		// ADR 0174: a push to main reports a refusal and judges no change.
 		const pushed = scan({ REFUSED: "server linux/amd64", GITHUB_EVENT_NAME: "push" });
 		assert.equal(pushed.status, 0, pushed.stderr);
@@ -454,7 +491,12 @@ esac
 				0,
 			);
 		}
-		assert.notEqual(scan({ PLATFORMS: "[]" }).status, 0);
+		for (const platforms of ["[]", "false", '["linux/amd64","linux/amd64"]', '["linux/386"]']) {
+			assert.notEqual(scan({ PLATFORMS: platforms }).status, 0);
+		}
+		const single = scan({ PLATFORMS: '["linux/amd64"]' });
+		assert.equal(single.status, 0, single.stderr);
+		assert.deepEqual(single.calls, every.slice(0, 2));
 	},
 );
 
