@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventInterceptor;
 import de.tum.cit.aet.hephaestus.connections.inbox.UnprovenDeliveryException;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -104,7 +104,7 @@ public class GitLabEventInterceptor implements ProviderEventInterceptor {
     private final RepositoryRepository repositoryRepository;
     private final GitLabTeamSyncService teamSyncService;
     private final GitLabUserService userService;
-    private final GitLabInstance gitLabInstance;
+    private final GitLabCalls gitLabInstance;
     private final ObjectMapper objectMapper;
     private final TransactionTemplate transaction;
     private final GitLabProjectAdmission projectAdmission;
@@ -117,7 +117,7 @@ public class GitLabEventInterceptor implements ProviderEventInterceptor {
             RepositoryRepository repositoryRepository,
             GitLabTeamSyncService teamSyncService,
             GitLabUserService userService,
-            GitLabInstance gitLabInstance,
+            GitLabCalls gitLabInstance,
             ObjectMapper objectMapper,
             PlatformTransactionManager transactionManager,
             GitLabProjectAdmission projectAdmission,

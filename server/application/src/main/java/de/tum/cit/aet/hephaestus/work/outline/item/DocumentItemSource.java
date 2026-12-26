@@ -2,9 +2,8 @@ package de.tum.cit.aet.hephaestus.work.outline.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentServers;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSource;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentContentSource;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
@@ -53,7 +52,7 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
     private final OutlineDocumentProjector projection;
     private final DocumentContentSource content;
     private final ObjectMapper mapper;
-    private final OutlineSources connections;
+    private final DocumentServers activeServers;
     private final OutlineDocumentPermission permission;
 
     public DocumentItemSource(
@@ -61,13 +60,13 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
             OutlineDocumentProjector projection,
             DocumentContentSource content,
             ObjectMapper mapper,
-            OutlineSources connections,
+            DocumentServers activeServers,
             OutlineDocumentPermission permission) {
         this.documents = documents;
         this.projection = projection;
         this.content = content;
         this.mapper = mapper;
-        this.connections = connections;
+        this.activeServers = activeServers;
         this.permission = permission;
     }
 
@@ -159,8 +158,7 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
         long sourceId = requireStored(item);
         if (documents
                 .findAccess(item.workspaceId(), sourceId)
-                .flatMap(access -> connections.find(item.workspaceId(), access.connectionId()))
-                .filter(OutlineSource::active)
+                .flatMap(access -> activeServers.findActive(item.workspaceId(), access.connectionId()))
                 .isEmpty()) throw notAvailable();
         return state(documents.existsByWorkspaceIdAndIdAndArchivedAtIsNotNull(item.workspaceId(), sourceId));
     }
@@ -180,7 +178,7 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
     }
 
     private Optional<OutlineDocument> readable(long workspaceId, long documentId) {
-        return connections.findActive(workspaceId).stream()
+        return activeServers.findActive(workspaceId).stream()
                 .flatMap(source ->
                         documents.findByWorkspaceIdAndIdForProjection(workspaceId, source, documentId).stream())
                 .findFirst();
@@ -191,9 +189,8 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
         // Erasure and a failed export both leave a live document without content: neither says the document is gone.
         if (hash == null)
             throw new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "Document content is unavailable");
-        var connection = connections
-                .find(item.workspaceId(), doc.getConnectionId())
-                .filter(OutlineSource::active)
+        var connection = activeServers
+                .findActive(item.workspaceId(), doc.getConnectionId())
                 .orElseThrow(() -> new ItemCaptureException(
                         ItemCaptureCode.ITEM_NOT_VISIBLE, "Outline is not connected for this document"));
         var roles = permission.identities(item.workspaceId(), doc.getId()).stream()

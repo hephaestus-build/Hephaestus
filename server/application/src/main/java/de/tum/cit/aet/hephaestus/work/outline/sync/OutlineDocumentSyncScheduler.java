@@ -1,12 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentRequests;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
@@ -45,19 +43,16 @@ public class OutlineDocumentSyncScheduler {
 
     private static final Logger log = LoggerFactory.getLogger(OutlineDocumentSyncScheduler.class);
 
-    private final ConnectionQueries queries;
-    private final OutlineAccess access;
+    private final DocumentRequests access;
     private final OutlineDocumentSyncService syncService;
     private final OutlineCollectionRepository collectionRepository;
     private final SyncJobService syncJobService;
 
     public OutlineDocumentSyncScheduler(
-            ConnectionQueries queries,
-            OutlineAccess access,
+            DocumentRequests access,
             OutlineDocumentSyncService syncService,
             OutlineCollectionRepository collectionRepository,
             SyncJobService syncJobService) {
-        this.queries = queries;
         this.access = access;
         this.syncService = syncService;
         this.collectionRepository = collectionRepository;
@@ -104,8 +99,7 @@ public class OutlineDocumentSyncScheduler {
      */
     @WorkspaceAgnostic("Fleet fan-out: enumerates every workspace with an ACTIVE Outline connection")
     public int syncAllNow() {
-        List<Long> workspaceIds =
-                queries.findWorkspaceIdsByKindAndState(IntegrationKind.OUTLINE, ConnectionState.ACTIVE);
+        List<Long> workspaceIds = access.findActiveWorkspaceIds();
         for (Long workspaceId : workspaceIds) {
             try {
                 runReconcileJob(workspaceId, SyncJobTrigger.SCHEDULED, (grant, handle) -> {
@@ -133,7 +127,7 @@ public class OutlineDocumentSyncScheduler {
      * skipped — the running job IS the record of this pass.
      */
     private void runReconcileJob(
-            long workspaceId, SyncJobTrigger trigger, BiConsumer<Grant, SyncExecutionHandle> body) {
+            long workspaceId, SyncJobTrigger trigger, BiConsumer<DocumentGrant, SyncExecutionHandle> body) {
         var grant = access.findActive(workspaceId).orElse(null);
         if (grant == null) return;
         try {
@@ -160,7 +154,7 @@ public class OutlineDocumentSyncScheduler {
      * tenancy bypass, so {@code WorkspaceStatementInspector} stays armed for the whole call (see the class
      * javadoc — these are the paths fed by vendor-supplied ids).
      */
-    public void syncWorkspaceNow(Grant grant, EventAttempt attempt) {
+    public void syncWorkspaceNow(DocumentGrant grant, EventAttempt attempt) {
         syncService.syncWorkspace(grant, attempt);
     }
 
@@ -168,7 +162,7 @@ public class OutlineDocumentSyncScheduler {
      * The same pass for a job, which waits for a short limit itself. It threads the job's
      * {@link SyncExecutionHandle}, so the job sees per-collection progress and can cancel cooperatively — the
      * shape the manual-trigger {@code OutlineIntegrationSyncRunner} uses. Workspace-scoped, no bypass — see
-     * {@link #syncWorkspaceNow(Grant, EventAttempt)}.
+     * {@link #syncWorkspaceNow(DocumentGrant, EventAttempt)}.
      *
      * <p>{@code type} is forwarded rather than dropped, exactly as the SCM schedulers do: it decides whether
      * a clean enumeration ends by tombstoning that collection's vanished documents. An {@code INITIAL} pass
@@ -184,18 +178,22 @@ public class OutlineDocumentSyncScheduler {
     }
 
     /** Targeted single-collection sync; workspace-scoped, no bypass — see {@link #syncWorkspaceNow}. */
-    public void syncCollectionNow(Grant grant, String collectionId) {
+    public void syncCollectionNow(DocumentGrant grant, String collectionId) {
         syncService.syncCollection(grant, collectionId);
     }
 
     /** Webhook targeted document refresh; workspace-scoped, no bypass — see {@link #syncWorkspaceNow}. */
     public void refreshDocumentNow(
-            Grant grant, String eventName, String documentId, OutlineDocumentNotice notice, EventAttempt attempt) {
+            DocumentGrant grant,
+            String eventName,
+            String documentId,
+            OutlineDocumentNotice notice,
+            EventAttempt attempt) {
         syncService.refreshDocument(grant, eventName, documentId, notice, attempt);
     }
 
     /** Webhook collection-event catalog refresh; workspace-scoped, no bypass — see {@link #syncWorkspaceNow}. */
-    public void refreshCollectionCatalogNow(Grant grant, EventAttempt attempt) {
+    public void refreshCollectionCatalogNow(DocumentGrant grant, EventAttempt attempt) {
         syncService.refreshCollectionCatalog(grant, attempt);
     }
 }

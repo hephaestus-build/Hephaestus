@@ -34,7 +34,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.WebhookDeliveryAuthority
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.UnprovenDeliveryException;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
@@ -144,7 +144,7 @@ class GitLabEventInterceptorTest {
                 .when(projectAdmission.beginRepositoryReads(any()))
                 .thenReturn(new RepositoryReads(WORKSPACE_ID, PROVIDER_ID, Instant.EPOCH, Map.of()));
         lenient().when(projectAdmission.held(any())).thenReturn(true);
-        GitLabInstance instance = mock(GitLabInstance.class);
+        GitLabCalls instance = mock(GitLabCalls.class);
         when(instance.defaultServerUrl()).thenReturn(ORIGIN + "/");
         PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
         var routeHold = new GitLabRouteHold(locks, sources, workspaces, scopeFilter, instance);
@@ -770,7 +770,7 @@ class GitLabEventInterceptorTest {
             when(userService.fetchCanonicalUsers(WORKSPACE_ID, List.of(9L))).thenReturn(Map.of(9L, canonical));
             UserRepository users = mock(UserRepository.class);
             when(users.tryAcquireLoginLock("alice", PROVIDER_ID)).thenReturn(true);
-            GitLabInstance instance = mock(GitLabInstance.class);
+            GitLabCalls instance = mock(GitLabCalls.class);
             when(instance.defaultServerUrl()).thenReturn(ORIGIN);
             GitLabUserService realUsers =
                     new GitLabUserService(users, mock(ErasedScmPeople.class), instance, mock(), mock(), mock());

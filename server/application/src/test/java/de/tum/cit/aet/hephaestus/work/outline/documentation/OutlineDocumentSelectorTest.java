@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSource;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentServers;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.DocumentServer;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
@@ -22,7 +22,7 @@ class OutlineDocumentSelectorTest extends BaseUnitTest {
     private OutlineDocumentRepository documentRepository;
 
     @Mock
-    private OutlineSources sources;
+    private DocumentServers sources;
 
     private OutlineDocumentSelector selector;
 
@@ -47,7 +47,7 @@ class OutlineDocumentSelectorTest extends BaseUnitTest {
     @Test
     void delegatesTrimmedQueryAndClampsTheLimit() {
         OutlineDocument hit = new OutlineDocument();
-        var source = new OutlineSource(
+        var source = new DocumentServer(
                 7L, WORKSPACE_ID, true, "https://wiki.example.com", "https://wiki.example.com", "team");
         when(sources.findActive(WORKSPACE_ID)).thenReturn(List.of(source));
         when(documentRepository.searchByRelevance(

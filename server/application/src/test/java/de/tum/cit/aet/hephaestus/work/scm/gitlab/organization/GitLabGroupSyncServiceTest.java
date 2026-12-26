@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -104,7 +105,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
                 responseHandler,
                 groupProcessor,
                 projectProcessor,
-                () -> "https://gitlab.com",
+                GitLabCallsFixture.at("https://gitlab.com"),
                 gitLabProperties,
                 identityProviders,
                 projectAdmission,

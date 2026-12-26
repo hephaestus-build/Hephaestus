@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.outline.webhook;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineChanges;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
@@ -38,7 +38,7 @@ public class OutlineMirrorChanges implements OutlineChanges {
     }
 
     @Override
-    public void refresh(OutlineAccess.Grant grant, JsonNode root, EventAttempt attempt) {
+    public void refresh(DocumentGrant grant, JsonNode root, EventAttempt attempt) {
         Delivery delivery = parse(root);
         String event = delivery.event();
         OutlineEventType type = OutlineEventType.of(event).orElse(null);

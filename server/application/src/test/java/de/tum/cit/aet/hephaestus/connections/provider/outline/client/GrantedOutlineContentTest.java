@@ -10,11 +10,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -32,14 +31,12 @@ import reactor.core.publisher.Mono;
 /** Another module names the grant. Which key goes to Outline is decided here. */
 class GrantedOutlineContentTest extends BaseUnitTest {
     private static final String SERVER = "https://wiki.example.com";
-    private static final Grant GRANT =
-            new Grant(42L, "team", SERVER, new ConnectionFencingToken(71L, IntegrationKind.OUTLINE, 2L, 3L));
+    private static final DocumentGrant GRANT =
+            new DocumentGrant(42L, "team", SERVER, new ConnectionFencingToken(71L, IntegrationKind.OUTLINE, 2L, 3L));
 
-    private final OutlineAccess access = mock(OutlineAccess.class);
     private final OutlineKeys keys = mock(OutlineKeys.class);
     private final List<String> sent = new ArrayList<>();
     private final OutlineContentClient content = new GrantedOutlineContent(
-            access,
             keys,
             OutlineClientFixture.client(
                     request -> {
@@ -59,12 +56,12 @@ class GrantedOutlineContentTest extends BaseUnitTest {
         content.listDocuments(GRANT, "col-1", Supplier::get);
 
         assertThat(sent).containsExactly("Bearer stored");
-        verify(access).observeKey(eq(GRANT), any(), eq(false));
+        verify(keys).observeKey(eq(GRANT), any(), eq(false));
     }
 
     @Test
     void shouldSendNothingForAGrantThatIsNoLongerCurrent() {
-        doThrow(new ConnectionEndedException(GRANT.workspaceId())).when(access).requireCurrent(GRANT);
+        doThrow(new ConnectionEndedException(GRANT.workspaceId())).when(keys).requireCurrent(GRANT);
 
         assertThatThrownBy(() -> content.exportDocument(GRANT, "doc-1")).isInstanceOf(ConnectionEndedException.class);
 
