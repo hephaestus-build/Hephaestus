@@ -598,7 +598,6 @@ public class FeedbackGate {
                 }
                 var validity = ResultValidity.decide(
                         Objects.requireNonNull(sources.get(result.getId())),
-                        result.getEndReason(),
                         version.get().reviewDigest(),
                         practice.get().current().reviewDigest());
                 switch (validity) {

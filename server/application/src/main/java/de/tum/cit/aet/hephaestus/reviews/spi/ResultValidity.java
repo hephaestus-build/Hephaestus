@@ -21,11 +21,8 @@ public sealed interface ResultValidity {
     }
 
     /** A known change is decisive even if the work cannot be checked now. */
-    static ResultValidity decide(
-            ResultValidity work, @Nullable ResultEndReason ended, String pinnedDigest, String currentDigest) {
-        boolean practiceChanged = !pinnedDigest.equals(currentDigest);
-        if (ended != null) return new Old(ended, practiceChanged);
-        if (!practiceChanged) return work;
+    static ResultValidity decide(ResultValidity work, String pinnedDigest, String currentDigest) {
+        if (pinnedDigest.equals(currentDigest)) return work;
         return new Old(work instanceof Old old ? old.reason() : null, true);
     }
 

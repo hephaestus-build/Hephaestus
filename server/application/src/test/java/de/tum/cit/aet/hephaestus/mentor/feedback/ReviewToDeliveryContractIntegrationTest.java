@@ -4801,6 +4801,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             compositionAdmissions.publishPackage(review.identity(), composition(response, SUMMARY, context));
             var feedbackId = FeedbackIds.onWork(review.workspaceId(), review.reviewId(), review.developerId());
             var pull = pullRequests.findById(review.pullRequestId()).orElseThrow();
+            // Pinning the stored version fails before the provider can confirm a moved head.
             pull.setHeadRefOid("d".repeat(40));
             pullRequests.saveAndFlush(pull);
 
@@ -4811,13 +4812,14 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThat(feedback.findByIdAndWorkspaceId(feedbackId, review.workspaceId()))
                     .hasValueSatisfying(row -> {
                         assertThat(row.getState()).isEqualTo(FeedbackState.WITHHELD);
-                        assertThat(row.getStopReason()).isEqualTo(FeedbackStopReason.WORK_CHANGED);
+                        assertThat(row.getStopReason()).isEqualTo(FeedbackStopReason.REVIEWED_VERSION_CHANGED);
                         assertThat(row.getDeliveredAt()).isNull();
                     });
             assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(review.workspaceId(), feedbackId))
                     .singleElement()
                     .satisfies(copy -> {
                         assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WITHHELD);
+                        assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.REVIEWED_VERSION_CHANGED);
                         assertThat(copy.getWriteStartedAt()).isNull();
                         assertThat(copy.getExternalRef()).isNull();
                     });
