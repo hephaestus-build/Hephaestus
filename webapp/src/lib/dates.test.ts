@@ -10,6 +10,7 @@ import {
 	formatDateTime,
 	formatShortDay,
 	formatWeekdayDay,
+	formatZonedDayTime,
 	type Wire,
 } from "./dates";
 
@@ -114,6 +115,21 @@ describe("formatDayRange", () => {
 		[new Date(2025, 8, 28), new Date(2026, 8, 27), "28 September 2025 – 27 September 2026"],
 	])("writes %s to %s once per shared month and year", (from, to, expected) => {
 		expect(formatDayRange(from, to)).toBe(expected);
+	});
+});
+
+describe("formatZonedDayTime", () => {
+	it("writes the moment on the clock of the given zone, not the reader's", () => {
+		const moment = new Date("2026-12-07T08:00:00Z");
+		expect(formatZonedDayTime(moment, "Europe/Berlin")).toBe("Monday, 7 December 2026 at 09:00");
+		expect(formatZonedDayTime(moment, "America/New_York")).toBe("Monday, 7 December 2026 at 03:00");
+	});
+
+	it("shows the time a server moved past a missing hour as it is", () => {
+		// 29 March 2026, 02:30 does not exist in Berlin; the server sends the next valid minute.
+		expect(formatZonedDayTime(new Date("2026-03-29T01:00:00Z"), "Europe/Berlin")).toBe(
+			"Sunday, 29 March 2026 at 03:00",
+		);
 	});
 });
 
