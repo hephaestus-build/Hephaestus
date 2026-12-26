@@ -157,7 +157,8 @@ The drill uses two stand-ins in the pod network, and it runs the product's own p
 ## Promises
 
 `scripts/promises/` proves from outside what Hephaestus promises to the people who use it.
-Except for `state.ts`, it reaches the server only from outside: through the API, the webhooks, and one stand-in for GitLab, Slack, the model provider and the mail server.
+Except for `state.ts`, it reaches the server only through the API, the webhooks and one stand-in.
+The stand-in answers for GitLab, Slack, the model provider and the mail server.
 The test in `restarts/` also starts and stops the server.
 Thus, a test stays valid when a module of the server is written again.
 
