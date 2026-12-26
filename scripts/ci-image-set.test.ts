@@ -9,7 +9,6 @@ import { isMap, isSeq, parseDocument } from "yaml";
 import { pathFilters } from "./check-affected.ts";
 import {
 	bashRunsRunnerSteps,
-	databaseChecksRun,
 	expandExpressions,
 	jobRuns,
 	jobsOf,
@@ -604,9 +603,8 @@ for (const event of ["pull_request", "merge_group"]) {
 				{
 					package: result.packaged,
 					generatedApi: buildJob("server-api"),
-					databaseMigrations:
-						job("Build") && databaseChecksRun(build, "RUN_DATABASE_TESTS", event, inputs),
-					postgresDrills: job("Build") && databaseChecksRun(build, "RUN_DRILLS", event, inputs),
+					databaseMigrations: buildJob("server-database"),
+					postgresDrills: buildJob("postgres-drill"),
 					seededUpgrade: job("Database-upgrade"),
 					startup: job("Server-image"),
 					builtImages: result.built,
