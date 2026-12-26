@@ -105,6 +105,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.WithheldItem;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.TeamItems;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusal;
@@ -124,6 +126,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -179,6 +182,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     private CompositionAdmissions answers;
     private PracticeResultStaging staging;
     private ResultCorrections corrections;
+    private final ReviewSnapshotQuery reviewRows = mock(ReviewSnapshotQuery.class);
 
     @BeforeEach
     void setup() {
@@ -222,7 +226,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 receipts,
                 history,
                 composition);
-        corrections = new ResultCorrections(service, staging, jobs, receipts, mapper, manager);
+        corrections = new ResultCorrections(service, staging, jobs, receipts, reviewRows, mapper, manager);
         lenient().when(jobs.databaseClock()).thenAnswer(call -> Instant.now());
         lenient().when(members.endedPractices(anyLong(), any(), any())).thenReturn(Set.of(31L));
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
@@ -784,9 +788,36 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 });
     }
 
+    private void reviewOf(String kind) {
+        when(reviewRows.audienceFacts(1, job.getReviewId()))
+                .thenReturn(Optional.of(new ReviewSnapshotQuery.AudienceFacts(
+                        ReviewKind.ITEM,
+                        ReviewOrigin.REQUEST,
+                        new ItemRef(1, 5, new ItemKind(kind), 20L, null, null),
+                        null)));
+    }
+
+    /** Each pass over a team's work can use one, and a pass that sends an earlier candidate again takes no other. */
+    @Test
+    void shouldGrantAPracticeOfATeamsWorkACorrectionForEachPassAndNoMore() {
+        recordCorrectionsOnTheJob();
+        reviewOf("team.board");
+        when(output.check(eq(job), any()))
+                .thenReturn(List.of(new ReviewOutputService.Refused(
+                        CandidateRefusal.CITATION_ELEMENT_UNRESOLVED, "they cross [12:8] lines 8-9")));
+
+        assertThat(Stream.of("first", "first", "second", "second", "first", "third", "fourth", "third", "second")
+                        .map(summary ->
+                                corrections.check(identity(), checked(summary)).correctable()))
+                .containsExactly(true, true, true, true, true, true, false, true, true);
+
+        verify(jobs, times(3)).recordCorrection(eq(job.getId()), eq(1L), eq(0), eq(LEASE), any());
+    }
+
     @Test
     void shouldGrantOneCorrectionPerPracticeAndAnswerARepeatOfTheSameCandidateAsTheGrantDid() {
         recordCorrectionsOnTheJob();
+        reviewOf("scm.pull_request");
         var request = checked("Every interactive element has a visible text label");
         var other = checked("The Borrow button has a visible text label");
         when(output.check(eq(job), any()))

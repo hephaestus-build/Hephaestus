@@ -1086,8 +1086,8 @@ async function runReview(): Promise<void> {
 		 * runner that the watchdog stops still names its stuck calls.
 		 */
 		open?: OpenSession[];
-		/** The practices whose session had its one correction, each with the admission refusal codes it answered. */
-		corrections?: Record<string, string[]>;
+		/** Each correction that a practice's sessions had, in order, as the admission refusal codes that it answered. */
+		corrections?: Record<string, string[][]>;
 		/** Each practice of a team's work: the outcome of each pass, and which one was kept. */
 		reviewPasses: ReviewPassesTrace[];
 	} = {
@@ -2339,7 +2339,7 @@ async function runReview(): Promise<void> {
 		return question;
 	}
 
-	/** The practices whose kept result admission answered a check for: each gets at most one correction. */
+	/** The practices whose kept result admission answered a check for: each pass gets at most one correction. */
 	const checkedPractices = new Set<string>();
 	/** The practices whose check is in flight, so a second submission does not check again meanwhile. */
 	const checkingPractices = new Set<string>();
@@ -2401,7 +2401,10 @@ async function runReview(): Promise<void> {
 			return null;
 		}
 		const codes = [...new Set(check.refusals.map((refused) => refused.reason))];
-		runnerDebug.corrections = { ...runnerDebug.corrections, [slug]: codes };
+		runnerDebug.corrections = {
+			...runnerDebug.corrections,
+			[slug]: [...(runnerDebug.corrections?.[slug] ?? []), codes],
+		};
 		diagnose("practice.corrected_once", { practice: practiceAt(slug), refused: codes.length });
 		return correctionText(check.refusals, questionsOf(slug) !== undefined);
 	}
