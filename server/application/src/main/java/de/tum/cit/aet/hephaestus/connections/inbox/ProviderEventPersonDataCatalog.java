@@ -20,7 +20,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 @PersonDataStores({"provider_event", "provider_event_replay"})
 @ErasesColumns("provider_event.subject")
-public class ProviderEventPersonDataCatalog implements PersonDataCatalog {
+public class ProviderEventPersonDataCatalog implements PersonDataCatalog.ConnectionStores {
     // Scan live inbox matches after source erasure, before the final conversation copy scrub records its receipt.
     private static final int INBOX_ERASURE_ORDER = Integer.MAX_VALUE - 1;
 

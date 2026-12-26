@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.aimodels.config;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.agentruns.config.ModelAssignmentLimits;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModel;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
@@ -36,7 +36,7 @@ public class ModelAssignmentService {
     private final LlmModelRepository llmModelRepository;
     private final WorkspaceLlmModelRepository workspaceLlmModelRepository;
     private final LlmModelResolver llmModelResolver;
-    private final ConfigAuditPort configAudit;
+    private final AuditLog configAudit;
 
     @Transactional(readOnly = true)
     public List<WorkspaceModelAssignment> getBindings(WorkspaceContext workspaceContext) {

@@ -24,4 +24,10 @@ public interface ConnectionProblemRecorder {
      * @param askedAt when the call began
      */
     void observeCredential(long workspaceId, ConnectionFencingToken fencingToken, Instant askedAt, boolean refused);
+
+    /**
+     * Whether the provider refuses an App installation a token for a reason other than a suspension. It changes nothing
+     * when no active connection uses the installation.
+     */
+    void observeInstallation(long installationId, boolean refused);
 }

@@ -9,6 +9,8 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
+import de.tum.cit.aet.hephaestus.reviews.context.AttemptInputs;
+import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptInputRepository;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -18,14 +20,18 @@ import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.micrometer.tracing.Tracer;
-import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -38,6 +44,9 @@ class ReviewJobTerminalStorageIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReviewJobRepository jobs;
+
+    @Autowired
+    private ReviewAttemptInputRepository inputs;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -190,43 +199,225 @@ class ReviewJobTerminalStorageIntegrationTest extends BaseIntegrationTest {
         assertThat(jobs.findById(job.getId()).orElseThrow().getStatus()).isEqualTo(ReviewJobStatus.RUNNING);
     }
 
-    @Test
-    void shouldRefuseATerminalWriteFromAnEarlierAttemptOfTheSameWorker() {
-        var job = running("runtime-terminal-stale");
-        int stale = job.getAttempt();
-        // The run was requeued and the same worker claimed the job again.
-        RuntimeJobTestData.reclaim(jdbc, job);
+    /** Each write that an attempt makes while it holds the job, by the run and the number of its claim. */
+    enum HolderWrite {
+        END {
+            @Override
+            int write(ReviewJobRepository jobs, ReviewAttemptInputRepository inputs, ReviewJob held, UUID next) {
+                return jobs.transitionStatusOwnedBy(
+                        held.getId(), ReviewJobStatus.FAILED, AT, "failed", held.getRunId(), held.getAttempt());
+            }
+        },
+        REFUSE {
+            @Override
+            int write(ReviewJobRepository jobs, ReviewAttemptInputRepository inputs, ReviewJob held, UUID next) {
+                return jobs.transitionToRefused(
+                        held.getId(),
+                        held.getRunId(),
+                        held.getAttempt(),
+                        AT,
+                        RefusalOutcome.PROVIDER_UNAVAILABLE,
+                        null);
+            }
+        },
+        END_UNCONFIRMED {
+            @Override
+            int write(ReviewJobRepository jobs, ReviewAttemptInputRepository inputs, ReviewJob held, UUID next) {
+                return jobs.failCompositionUnconfirmed(
+                        held.getId(),
+                        held.getRunId(),
+                        held.getAttempt(),
+                        ReviewJobStatus.RUNNING,
+                        AT,
+                        RefusalOutcome.PROVIDER_UNAVAILABLE);
+            }
+        },
+        START_EXECUTION {
+            @Override
+            int write(ReviewJobRepository jobs, ReviewAttemptInputRepository inputs, ReviewJob held, UUID next) {
+                return jobs.markExecutionStarted(held.getId(), held.getRunId(), held.getAttempt(), AT);
+            }
+        },
+        REQUEUE {
+            @Override
+            int write(ReviewJobRepository jobs, ReviewAttemptInputRepository inputs, ReviewJob held, UUID next) {
+                return jobs.requeueRunning(held.getId(), held.getRunId(), held.getAttempt());
+            }
+        },
+        CONTINUE {
+            @Override
+            int write(ReviewJobRepository jobs, ReviewAttemptInputRepository inputs, ReviewJob held, UUID next) {
+                return jobs.queueOnNextRun(held.getId(), held.getRunId(), held.getAttempt(), next);
+            }
+        },
+        HAND_OFF {
+            @Override
+            int write(ReviewJobRepository jobs, ReviewAttemptInputRepository inputs, ReviewJob held, UUID next) {
+                return jobs.handOffToRun(held.getId(), held.getRunId(), held.getAttempt(), next);
+            }
+        },
+        CAPTURE {
+            @Override
+            int write(ReviewJobRepository jobs, ReviewAttemptInputRepository inputs, ReviewJob held, UUID next) {
+                return jobs.updateCapture(
+                        held.getId(),
+                        held.getWorkspaceId(),
+                        held.getRunId(),
+                        held.getAttempt(),
+                        new JsonMapper().createObjectNode().put("image", "late"));
+            }
+        },
+        COMPOSITION_CLAIM {
+            @Override
+            int write(ReviewJobRepository jobs, ReviewAttemptInputRepository inputs, ReviewJob held, UUID next) {
+                return jobs.saveCompositionClaim(
+                        held.getId(), held.getWorkspaceId(), held.getRunId(), held.getAttempt(), "{}");
+            }
+        },
+        DIAGNOSIS {
+            @Override
+            int write(ReviewJobRepository jobs, ReviewAttemptInputRepository inputs, ReviewJob held, UUID next) {
+                return jobs.recordDiagnosis(
+                        held.getId(),
+                        held.getWorkspaceId(),
+                        held.getAttempt(),
+                        held.getRunId(),
+                        RunnerEnd.PROGRAM_FAILURE_KEY,
+                        "{}");
+            }
+        },
+        CORRECTION {
+            @Override
+            int write(ReviewJobRepository jobs, ReviewAttemptInputRepository inputs, ReviewJob held, UUID next) {
+                return jobs.recordCorrection(
+                        held.getId(), held.getWorkspaceId(), held.getAttempt(), held.getRunId(), "{}");
+            }
+        },
+        INPUT_FILE {
+            @Override
+            int write(ReviewJobRepository jobs, ReviewAttemptInputRepository inputs, ReviewJob held, UUID next) {
+                return inputs.record(
+                        held.getWorkspaceId(),
+                        held.getId(),
+                        held.getAttempt(),
+                        new AttemptInputs.RecordedFile("context/late.md", "a".repeat(64), "644"),
+                        new byte[] {1});
+            }
+        };
 
-        assertThat(transactions.<Integer>execute(status -> jobs.transitionStatusOwnedBy(
-                        job.getId(), ReviewJobStatus.FAILED, Instant.now(), "failed", job.getRunId(), stale)))
+        private static final Instant AT = Instant.parse("2026-12-01T00:00:00Z");
+
+        /**
+         * @param held the job as its attempt loaded it
+         * @param next the run that a continued job goes on in
+         * @return the rows written
+         */
+        abstract int write(ReviewJobRepository jobs, ReviewAttemptInputRepository inputs, ReviewJob held, UUID next);
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void shouldWriteForTheAttemptThatHoldsTheJobAndNothingForOneThatLostIt(HolderWrite write) {
+        var held =
+                admitted("holder-write-" + write.name().toLowerCase(Locale.ROOT).replace("_", "-"));
+        UUID next = RuntimeJobTestData.insertRun(jdbc, held.getWorkspaceId(), held.getReviewId(), "QUEUED", 1);
+        transactions.executeWithoutResult(status -> {
+            assertThat(write.write(jobs, inputs, held, next)).isEqualTo(1);
+            status.setRollbackOnly();
+        });
+
+        RuntimeJobTestData.updateJobs(
+                jdbc, "UPDATE review_job SET status='QUEUED', started_at=NULL WHERE id=?", held.getId());
+        assertThat(jobs.findById(held.getId()).orElseThrow().getAttempt())
+                .as("the waiting job keeps the number of the attempt that lost it")
+                .isEqualTo(held.getAttempt());
+        assertWritesNothing(write, held, next);
+
+        RuntimeJobTestData.updateJobs(
+                jdbc, "UPDATE review_job SET status='RUNNING', started_at=now() WHERE id=?", held.getId());
+        assertThat(jobs.findById(held.getId()).orElseThrow().getAttempt()).isEqualTo(held.getAttempt() + 1);
+        assertWritesNothing(write, held, next);
+    }
+
+    private void assertWritesNothing(HolderWrite write, ReviewJob held, UUID next) {
+        var before = stored(held);
+        assertThat(transactions.<Integer>execute(status -> write.write(jobs, inputs, held, next)))
                 .isZero();
-        var stored = jobs.findById(job.getId()).orElseThrow();
+        assertThat(stored(held)).isEqualTo(before);
+    }
+
+    /** The write waits for the row that the claim holds, then decides on what the claim left there. */
+    @ParameterizedTest
+    @EnumSource(mode = EnumSource.Mode.EXCLUDE, names = "INPUT_FILE") // An insert waits for no row.
+    void shouldWriteNothingWhenANewClaimTakesTheJobAtTheSameMoment(HolderWrite write) throws Exception {
+        var held =
+                admitted("holder-race-" + write.name().toLowerCase(Locale.ROOT).replace("_", "-"));
+        UUID next = RuntimeJobTestData.insertRun(jdbc, held.getWorkspaceId(), held.getReviewId(), "QUEUED", 1);
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            var late = transactions.execute(claim -> {
+                RuntimeJobTestData.reclaim(jdbc, jobs.findById(held.getId()).orElseThrow());
+                var writing = executor.submit(
+                        () -> transactions.<Integer>execute(status -> write.write(jobs, inputs, held, next)));
+                awaitBlockedByThisTransaction();
+                return writing;
+            });
+
+            assertThat(late.get(30, TimeUnit.SECONDS)).isZero();
+        }
+        var stored = jobs.findById(held.getId()).orElseThrow();
         assertThat(stored.getStatus()).isEqualTo(ReviewJobStatus.RUNNING);
-        assertThat(stored.getAttempt()).isEqualTo(stale + 1);
+        assertThat(stored.getRunId()).isEqualTo(held.getRunId());
+        assertThat(stored.getAttempt()).isEqualTo(held.getAttempt() + 1);
+        assertThat(stored.getCapture()).isNull();
+        assertThat(stored.getExecutionStartedAt()).isNull();
     }
 
+    /** The captured files go only once no attempt reads them, also when a claim takes the job before the write. */
     @Test
-    void shouldStartTheSandboxOnlyForTheAttemptTheLedgerRuns() {
-        var job = running("runtime-start-requeued");
-        int stale = job.getAttempt();
-        // The run was requeued and the same worker claimed the job again; the requeue cleared the start.
-        RuntimeJobTestData.reclaim(jdbc, job);
-        jdbc.update("UPDATE review_job SET execution_started_at = NULL WHERE id = ?", job.getId());
+    void shouldKeepTheListOfCapturedFilesWhileAnAttemptRuns() {
+        var held = admitted("holder-inventory");
+        jdbc.update("""
+                UPDATE review_job SET capture='{"manifest":{"files":["a"],"citableTexts":["b"]}}'::jsonb WHERE id=?
+                """, held.getId());
 
-        assertThat(transactions.<Integer>execute(
-                        status -> jobs.markExecutionStarted(job.getId(), job.getRunId(), stale, Instant.now())))
+        assertThat(jobs.expireCaptureInventory(held.getId(), held.getWorkspaceId(), held.getAttempt(), held.getRunId()))
                 .isZero();
-        assertThat(executionStartedAt(job)).isNull();
 
-        assertThat(transactions.<Integer>execute(
-                        status -> jobs.markExecutionStarted(job.getId(), job.getRunId(), stale + 1, Instant.now())))
+        RuntimeJobTestData.updateJobs(
+                jdbc,
+                "UPDATE review_job SET status='CANCELLED', completed_at=now(), cancellation_reason='REPLACED' WHERE id=?",
+                held.getId());
+        assertThat(jobs.expireCaptureInventory(held.getId(), held.getWorkspaceId(), held.getAttempt(), held.getRunId()))
                 .isEqualTo(1);
-        assertThat(executionStartedAt(job)).isNotNull();
     }
 
-    private @Nullable Timestamp executionStartedAt(ReviewJob job) {
-        return jdbc.queryForObject(
-                "SELECT execution_started_at FROM review_job WHERE id = ?", Timestamp.class, job.getId());
+    private ReviewJob admitted(String slug) {
+        var job = running(slug);
+        job.setAdmissionAttempt(job.getAttempt());
+        job.setAdmissionDigest("a".repeat(64));
+        return jobs.saveAndFlush(job);
+    }
+
+    /** The job's row and its recorded input files. */
+    private List<@Nullable String> stored(ReviewJob job) {
+        return jdbc.query(
+                "SELECT to_jsonb(j)::text FROM review_job j WHERE j.id=?"
+                        + " UNION ALL SELECT path FROM review_attempt_input WHERE job_id=?",
+                (row, index) -> row.getString(1),
+                job.getId(),
+                job.getId());
+    }
+
+    private void awaitBlockedByThisTransaction() {
+        Integer holder = jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class);
+        Awaitility.await().pollInSameThread().atMost(30, TimeUnit.SECONDS).until(() -> {
+            jdbc.execute("SELECT pg_stat_clear_snapshot()");
+            return Boolean.TRUE.equals(jdbc.queryForObject(
+                    "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE CAST(? AS integer) ="
+                            + " ANY(pg_blocking_pids(pid)))",
+                    Boolean.class,
+                    holder));
+        });
     }
 
     @Test

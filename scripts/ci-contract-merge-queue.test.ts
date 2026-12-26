@@ -710,6 +710,17 @@ void describe("ci-contract: merge-queue", () => {
 			/env\.INTEGRATION_SHARD/u,
 			"The shard's selector reaches the task as an environment value",
 		);
+		assert.equal(environment.get("HEPHAESTUS_SPLIT_INTEGRATION"), "true");
+		assert.equal(
+			namedStep(workflow, jobPath, "Upload test results").getIn(["with", "path"]),
+			"server/application/build/test-results/integrationTest/**/TEST-*.xml",
+		);
+		const summary = namedStep(workflow, jobPath, "List the shard's classes");
+		assert.equal(summary.get("continue-on-error"), undefined);
+		assert.equal(
+			summary.get("run"),
+			'node scripts/integration-test-durations.ts summary "$SHARD" server/application/build/test-results/integrationTest',
+		);
 		const steps = workflow.getIn([...jobPath, "steps"]);
 		assert.ok(isSeq(steps));
 		const postgres = steps.items.find(
@@ -724,6 +735,20 @@ void describe("ci-contract: merge-queue", () => {
 		// A broken hand-off would rebuild the Dockerfile in every shard and still pass.
 		const property = "hephaestus.test.postgres-image";
 		const gradle = await readFile("server/application/build.gradle.kts", "utf8");
+		// At startup, each server deletes attempt folders that its database does not know.
+		const profile = parseDocument(
+			await readFile("server/application/src/test/resources/application-test.yml", "utf8"),
+		);
+		assert.equal(
+			profile.getIn(["hephaestus", "fabric", "root"]),
+			`\${java.io.tmpdir}/hephaestus-test-git-repos`,
+			"Attempt folders must stay in the test JVM's temporary directory",
+		);
+		assert.match(
+			gradle,
+			/val scratch = temporaryDir\s+systemProperty\("java\.io\.tmpdir", scratch\.absolutePath\)/u,
+			"Each integration part must use its Gradle task's temporary directory",
+		);
 		assert.match(gradle, /providers\.environmentVariable\("HEPHAESTUS_TEST_POSTGRES_IMAGE"\)/u);
 		assert.ok(gradle.includes(`systemProperty("${property}", testPostgresImage.get())`));
 		const container = await readFile(
@@ -1091,7 +1116,10 @@ void describe("ci-contract: merge-queue", () => {
 					paginate: async (_method: unknown, parameters: unknown) => {
 						listed.push(parameters);
 						return [
-							{ name: "Server tests / Integration (1 of 8)", conclusion: "success" },
+							{
+								name: `Server tests / Integration (1 of ${committedShards()})`,
+								conclusion: "success",
+							},
 							...(conclusion === undefined ? [] : [{ name, conclusion }]),
 						];
 					},

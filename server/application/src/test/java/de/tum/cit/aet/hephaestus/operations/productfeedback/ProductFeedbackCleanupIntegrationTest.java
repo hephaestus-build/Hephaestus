@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -15,7 +16,10 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingJavaMailSender;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationSubscriptionService;
@@ -27,6 +31,8 @@ import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import jakarta.mail.Message;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.InternetAddress;
@@ -38,9 +44,14 @@ import java.sql.Connection;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import javax.sql.DataSource;
@@ -48,6 +59,8 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -55,6 +68,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
  * An erased report's GitHub issue: the app scrubs what it can, then hands the rest to a maintainer with an email and a
@@ -80,6 +94,12 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
 
     @Autowired
     private FeedbackAccountErasureAdapter erasure;
+
+    @Autowired
+    private FeedbackWorkspacePurgeAdapter workspacePurge;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
 
     @Autowired
     private AccountRepository accounts;
@@ -118,6 +138,11 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
     private ProductFeedbackRepository reports;
 
     private final List<UUID> createdCleanups = new ArrayList<>();
+    /** The markers of every record that a scrub can add, which the test removes again. */
+    private final Set<UUID> createdMarkers = new HashSet<>();
+    /** The issues of the private repository by the marker in their body, which an edit removes. */
+    private final Map<String, ProductFeedbackIssues.Issue> privateIssues = Collections.synchronizedMap(new HashMap<>());
+
     private Account admin;
 
     @BeforeEach
@@ -125,10 +150,23 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         mail.failWith(null);
         mail.sent().clear();
         admin = account(Account.AppRole.APP_ADMIN);
+        when(issues.findByMarker(eq(PRIVATE_REPOSITORY), anyString(), any()))
+                .thenAnswer(read -> Optional.ofNullable(privateIssues.get(read.<String>getArgument(1))));
+        doAnswer(edit -> {
+                    long number = edit.getArgument(1);
+                    privateIssues.values().removeIf(issue -> issue.number() == number);
+                    return null;
+                })
+                .when(updates)
+                .edit(eq(PRIVATE_REPOSITORY), anyLong(), anyString(), anyString());
     }
 
     @AfterEach
     void tearDown() {
+        cleanups.findAll().stream()
+                .filter(row -> createdMarkers.contains(row.getMarker()))
+                .map(ProductFeedbackCleanup::getId)
+                .forEach(createdCleanups::add);
         cleanups.deleteAllById(createdCleanups);
         for (UUID id : createdCleanups)
             jdbc.update("DELETE FROM agent_action WHERE idempotency_key = ?", "cleanup:" + id);
@@ -308,8 +346,9 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
                 .isEmpty();
     }
 
-    @Test
-    void shouldHandAScrubThatKeepsFailingAfterAWriteToAMaintainerAfterThirtyDays() {
+    @ParameterizedTest(name = "an attempt runs after the thirty days: {0}")
+    @ValueSource(booleans = {true, false})
+    void shouldHandAScrubThatKeepsFailingAfterAWriteToAMaintainerAfterThirtyDays(boolean attemptRuns) {
         ProductFeedbackCleanup record = record(false, 12L, "I_12", Instant.now());
         doThrow(new ProductFeedbackIssues.Unknown("read timed out", null))
                 .when(updates)
@@ -321,13 +360,372 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         jdbc.update(
                 "UPDATE product_feedback_cleanup SET created_at = now() - interval '31 days' WHERE id = ?",
                 record.getId());
+        if (!attemptRuns)
+            jdbc.update(
+                    "UPDATE agent_action SET expires_at = now() - interval '1 day' WHERE idempotency_key = ?",
+                    "cleanup:" + record.getId());
         ActionTestSupport.due(jdbc, "cleanup:" + record.getId());
         executor.runDue(); // a reread waits as an executing action, which a drain does not count
         sweep();
 
-        assertThat(cleanups.findById(record.getId()).orElseThrow().getManualStep())
+        assertThat(recordsOf(record.getMarker()))
+                .singleElement()
+                .extracting(ProductFeedbackCleanup::getManualStep)
                 .isEqualTo(ProductFeedbackCleanup.ManualStep.UNFINISHED);
         assertThat(sentTo(admin)).hasSize(1);
+    }
+
+    @Test
+    void shouldHandAScrubThatGitHubRefusesToAMaintainerAsOneStep() {
+        ProductFeedbackCleanup record = record(false, 12L, "I_12", Instant.now());
+        doThrow(new ProductFeedbackIssues.Refused("The issue is locked."))
+                .when(updates)
+                .edit(eq(PRIVATE_REPOSITORY), eq(12L), anyString(), anyString());
+
+        sweep();
+
+        assertThat(recordsOf(record.getMarker()))
+                .singleElement()
+                .extracting(ProductFeedbackCleanup::getManualStep)
+                .isEqualTo(ProductFeedbackCleanup.ManualStep.UNFINISHED);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2, 3, 4})
+    void shouldScrubEveryPrivateIssueOfAReportHoweverOftenItWasPublished(int publications) {
+        Account reporter = account(Account.AppRole.USER);
+        UUID report = published(reporter, null, publications);
+
+        erasure.eraseAccount(Objects.requireNonNull(reporter.getId()));
+        sweep();
+
+        assertEveryIssueScrubbedOnce(report, publications);
+        assertThat(sentTo(admin)).hasSize(1);
+    }
+
+    @Test
+    void shouldScrubEveryPrivateIssueOfAReportWhenItsWorkspaceIsErased() {
+        long workspace = workspaces
+                .save(WorkspaceTestFixtures.activeWorkspace("erased-" + UUID.randomUUID()))
+                .getId();
+        UUID report = published(account(Account.AppRole.USER), workspace, 2);
+
+        workspacePurge.deleteWorkspaceData(workspace);
+        sweep();
+
+        assertEveryIssueScrubbedOnce(report, 2);
+        workspaces.deleteById(workspace);
+    }
+
+    @Test
+    void shouldKeepOneRecordForAReportThatWasNeverPublished() {
+        Account reporter = account(Account.AppRole.USER);
+        UUID report = filedPrivateReport(reporter);
+        createdMarkers.add(report);
+
+        erasure.eraseAccount(Objects.requireNonNull(reporter.getId()));
+        sweep();
+
+        assertThat(recordsOf(report)).singleElement().satisfies(row -> {
+            assertThat(row.getIssueNumber()).isEqualTo(12L);
+            assertThat(row.getManualStep()).isEqualTo(ProductFeedbackCleanup.ManualStep.EDIT_HISTORY);
+        });
+    }
+
+    @Test
+    void shouldFindThePrivateIssueOfAPublicationThatCarriesTheEarlierMarker() {
+        Account reporter = account(Account.AppRole.USER);
+        UUID report = published(reporter, null, 3);
+        // The first publication ran before each publication got its own marker.
+        privateIssues.remove(promotionOf(report, 101));
+        onGitHub(IssueRenderer.earlierPromotionMarker(report), 102);
+
+        erasure.eraseAccount(Objects.requireNonNull(reporter.getId()));
+        sweep();
+
+        assertEveryIssueScrubbedOnce(report, 3);
+    }
+
+    @Test
+    void shouldSearchWhenARecordOfAnEarlierReleaseNamesThePublicIssueByTheReportsMarker() {
+        Account reporter = account(Account.AppRole.USER);
+        UUID report = published(reporter, null, 2);
+        erasure.eraseAccount(Objects.requireNonNull(reporter.getId()));
+        UUID own = recordOf(report, 102);
+        cleanups.save(new ProductFeedbackCleanup(
+                PUBLIC_REPOSITORY.fullName(),
+                PUBLIC_REPOSITORY.id(),
+                PUBLIC_REPOSITORY.installationId(),
+                report,
+                202L,
+                true,
+                Instant.now(),
+                Instant.now()));
+
+        cleanup.clean(attemptWithoutLease(own), own);
+
+        assertThat(recordsOf(report))
+                .extracting(ProductFeedbackCleanup::getIssueNumber)
+                .contains(101L);
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {101, 102})
+    void shouldAskAMaintainerForTheFirstIssueThatNoReadFinds(long gone) {
+        Account reporter = account(Account.AppRole.USER);
+        UUID report = published(reporter, null, 3);
+        UUID missing = gone == 101 ? report : IssueRenderer.promotionMarker(report, "I_101");
+        privateIssues.remove(missing.toString());
+
+        erasure.eraseAccount(Objects.requireNonNull(reporter.getId()));
+        sweep();
+
+        assertThat(recordsOf(report))
+                .filteredOn(row -> row.getManualStep() == ProductFeedbackCleanup.ManualStep.UNFINISHED)
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.getMarker()).isEqualTo(missing);
+                    assertThat(row.getIssueNumber()).isNull();
+                    assertThat(row.getRepository()).isEqualTo(PRIVATE_REPOSITORY.fullName());
+                    assertThat(row.isPublicIssue()).isFalse();
+                });
+        // Every issue that the app knows is scrubbed all the same.
+        verify(updates).edit(PRIVATE_REPOSITORY, 103L, CleanupService.ERASED, CleanupService.ERASED + ".");
+        verify(updates, times(gone == 101 ? 0 : 1)).edit(eq(PRIVATE_REPOSITORY), eq(101L), anyString(), anyString());
+        assertThat(sentTo(admin)).hasSize(1);
+    }
+
+    @Test
+    void shouldEndTheSearchWhenAnIssueComesBack() {
+        Account reporter = account(Account.AppRole.USER);
+        UUID report = published(reporter, null, 3);
+        onGitHub(IssueRenderer.promotionMarker(report, "I_101"), 101);
+
+        erasure.eraseAccount(Objects.requireNonNull(reporter.getId()));
+        sweep();
+
+        verify(updates).edit(PRIVATE_REPOSITORY, 101L, CleanupService.ERASED, CleanupService.ERASED + ".");
+        assertThat(recordsOf(report))
+                .filteredOn(row -> row.getManualStep() == ProductFeedbackCleanup.ManualStep.UNFINISHED)
+                .extracting(ProductFeedbackCleanup::getMarker)
+                .containsExactly(IssueRenderer.promotionMarker(report, "I_101"));
+    }
+
+    @Test
+    void shouldSearchOnceWhenTheAttemptEndsBeforeItsFirstWriteAndRunsAgain() {
+        Account reporter = account(Account.AppRole.USER);
+        UUID report = published(reporter, null, 2);
+        erasure.eraseAccount(Objects.requireNonNull(reporter.getId()));
+        UUID own = recordOf(report, 102);
+
+        assertThat(cleanup.clean(attemptWithoutLease(own), own)).isEqualTo(new ActionResult.Abandoned());
+
+        verify(updates, never()).edit(any(), anyLong(), anyString(), anyString());
+        assertThat(recordsOf(report))
+                .extracting(ProductFeedbackCleanup::getIssueNumber)
+                .containsExactlyInAnyOrder(101L, 102L, 202L);
+        // The scrub of the first issue can run before the next attempt, and removes the marker of that issue.
+        privateIssues.remove(report.toString());
+
+        sweep();
+
+        assertEveryIssueScrubbedOnce(report, 2);
+    }
+
+    @Test
+    void shouldKeepTheEarlierIssuesOnceWhenAnotherAttemptRunsDuringTheSearch() {
+        Account reporter = account(Account.AppRole.USER);
+        UUID report = published(reporter, null, 2);
+        erasure.eraseAccount(Objects.requireNonNull(reporter.getId()));
+        UUID own = recordOf(report, 102);
+        var first = Objects.requireNonNull(privateIssues.get(report.toString()));
+        when(issues.findByMarker(eq(PRIVATE_REPOSITORY), eq(report.toString()), any()))
+                .thenAnswer(read -> {
+                    cleanup.clean(attemptWithoutLease(own), own);
+                    return Optional.empty();
+                })
+                .thenReturn(Optional.of(first));
+
+        cleanup.clean(attemptWithoutLease(own), own);
+
+        assertThat(recordsOf(report))
+                .extracting(ProductFeedbackCleanup::getIssueNumber)
+                .containsExactlyInAnyOrder(101L, 102L, 202L);
+    }
+
+    @Test
+    void shouldAskForNothingWhenAnotherAttemptFinishedTheScrubDuringTheSearch() {
+        ProductFeedbackCleanup record = record(false, 12L, "I_12", Instant.now());
+        when(issues.findByMarker(eq(PRIVATE_REPOSITORY), eq(record.getMarker().toString()), any()))
+                .thenAnswer(read -> {
+                    jdbc.update(
+                            "UPDATE product_feedback_cleanup SET manual_since = now(), manual_step = 'EDIT_HISTORY'"
+                                    + " WHERE id = ?",
+                            record.getId());
+                    return Optional.empty();
+                });
+
+        cleanup.clean(attemptWithoutLease(record.getId()), record.getId());
+
+        assertThat(recordsOf(record.getMarker())).hasSize(1);
+    }
+
+    @Test
+    void shouldNotSearchAgainAfterTheEditRemovedTheMarker() {
+        Account reporter = account(Account.AppRole.USER);
+        UUID report = published(reporter, null, 1);
+        doThrow(new ProductFeedbackIssues.Unknown("read timed out", null))
+                .doNothing()
+                .when(updates)
+                .close(PRIVATE_REPOSITORY, 101L, "not_planned");
+        erasure.eraseAccount(Objects.requireNonNull(reporter.getId()));
+        UUID own = recordOf(report, 101);
+        sweep();
+        assertThat(privateIssues).doesNotContainKey(report.toString());
+        assertThat(cleanups.findById(own).orElseThrow().getManualStep()).isNull();
+
+        ActionTestSupport.due(jdbc, "cleanup:" + own);
+        executor.runDue(); // a reread waits as an executing action, which a drain does not count
+        sweep();
+
+        verify(updates, times(2)).close(PRIVATE_REPOSITORY, 101L, "not_planned");
+        assertThat(recordsOf(report))
+                .hasSize(2)
+                .extracting(ProductFeedbackCleanup::getManualStep)
+                .containsOnly(ProductFeedbackCleanup.ManualStep.EDIT_HISTORY);
+    }
+
+    @Test
+    void shouldWriteNothingUntilTheSearchReadsEveryIssue() {
+        Account reporter = account(Account.AppRole.USER);
+        UUID report = published(reporter, null, 3);
+        // The first read of the search answers; the second one does not.
+        when(issues.findByMarker(eq(PRIVATE_REPOSITORY), eq(promotionOf(report, 101)), any()))
+                .thenThrow(new ProductFeedbackIssues.Unknown("read timed out", null));
+        erasure.eraseAccount(Objects.requireNonNull(reporter.getId()));
+        UUID own = recordOf(report, 103);
+
+        sweep();
+
+        verify(updates, never()).edit(eq(PRIVATE_REPOSITORY), anyLong(), anyString(), anyString());
+        assertThat(recordsOf(report))
+                .filteredOn(row -> !row.isPublicIssue())
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.getId()).isEqualTo(own);
+                    assertThat(row.getManualStep()).isNull();
+                });
+
+        // Without a complete read for thirty days, a maintainer gets the issue and the marker of the first one.
+        jdbc.update("UPDATE product_feedback_cleanup SET created_at = now() - interval '31 days' WHERE id = ?", own);
+        sweep();
+
+        assertThat(recordsOf(report))
+                .filteredOn(row -> !row.isPublicIssue())
+                .hasSize(2)
+                .allSatisfy(row -> {
+                    assertThat(row.getMarker()).isEqualTo(report);
+                    assertThat(row.getManualStep()).isEqualTo(ProductFeedbackCleanup.ManualStep.UNFINISHED);
+                })
+                .extracting(ProductFeedbackCleanup::getIssueNumber)
+                .containsExactlyInAnyOrder(103L, null);
+    }
+
+    /**
+     * A report that is public now, after {@code publications} of them. The private issues are #101 and up: a move to
+     * private after a publication created each next one, and it keeps the marker of that publication. The filing names
+     * the last of them and the public issue.
+     */
+    private UUID published(Account reporter, @Nullable Long workspace, int publications) {
+        var receipt = feedbackService.add(
+                new FeedbackRequestDTO(ProductFeedback.Kind.BUG, "published-report-content", null, null),
+                Objects.requireNonNull(reporter.getId()),
+                workspace,
+                false);
+        UUID report = receipt.id();
+        onGitHub(report, 101);
+        for (int number = 102; number <= 100 + publications; number++)
+            onGitHub(IssueRenderer.promotionMarker(report, "I_" + (number - 1)), number);
+        ProductFeedbackFiling filing = filings.findById(report).orElseThrow();
+        ReflectionTestUtils.setField(filing, "state", FilingState.FILED);
+        filing.setRepository(PRIVATE_REPOSITORY.fullName());
+        filing.setRepositoryId(PRIVATE_REPOSITORY.id());
+        filing.setInstallationId(PRIVATE_REPOSITORY.installationId());
+        filing.setIssueNumber(100L + publications);
+        filing.setIssueNodeId("I_" + (100 + publications));
+        filing.keepPredecessor();
+        filing.setRoute(FilingRoute.PUBLIC);
+        filing.setRepository(PUBLIC_REPOSITORY.fullName());
+        filing.setRepositoryId(PUBLIC_REPOSITORY.id());
+        filing.setIssueNumber(200L + publications);
+        filing.setIssueNodeId("I_" + (200 + publications));
+        filing.setFirstAttemptAt(Instant.now().minusSeconds(600));
+        filings.save(filing);
+        createdMarkers.add(filing.issueMarker());
+        return report;
+    }
+
+    /** Puts an issue with the marker in the private repository. */
+    private void onGitHub(UUID marker, long number) {
+        privateIssues.put(
+                marker.toString(),
+                new ProductFeedbackIssues.Issue(
+                        number, "I_" + number, "https://github.com/acme/feedback-private/issues/" + number));
+        createdMarkers.add(marker);
+    }
+
+    private static String promotionOf(UUID report, long privateIssue) {
+        return IssueRenderer.promotionMarker(report, "I_" + privateIssue).toString();
+    }
+
+    /** The cleanup records of the report's issues, which carry the report's marker or that of a publication. */
+    private List<ProductFeedbackCleanup> recordsOf(UUID report) {
+        assertThat(createdMarkers).contains(report);
+        return cleanups.findAll().stream()
+                .filter(row -> createdMarkers.contains(row.getMarker()))
+                .toList();
+    }
+
+    private UUID recordOf(UUID report, long number) {
+        return recordsOf(report).stream()
+                .filter(row -> Objects.equals(row.getIssueNumber(), number))
+                .map(ProductFeedbackCleanup::getId)
+                .findFirst()
+                .orElseThrow();
+    }
+
+    /** Each issue has one record, was edited once, and waits only for its edit history. */
+    private void assertEveryIssueScrubbedOnce(UUID report, int publications) {
+        var numbers = new ArrayList<Long>(List.of(200L + publications));
+        for (long number = 101; number <= 100 + publications; number++) {
+            numbers.add(number);
+            verify(updates).edit(PRIVATE_REPOSITORY, number, CleanupService.ERASED, CleanupService.ERASED + ".");
+            verify(updates).close(PRIVATE_REPOSITORY, number, "not_planned");
+        }
+        verify(updates, times(numbers.size())).edit(any(), anyLong(), anyString(), anyString());
+        assertThat(recordsOf(report))
+                .allSatisfy(row ->
+                        assertThat(row.getManualStep()).isEqualTo(ProductFeedbackCleanup.ManualStep.EDIT_HISTORY))
+                .extracting(ProductFeedbackCleanup::getIssueNumber)
+                .containsExactlyInAnyOrderElementsOf(numbers);
+    }
+
+    /** An attempt that loses its lease just before its first write. */
+    private static ActionAttempt attemptWithoutLease(UUID recordId) {
+        return new ActionAttempt(
+                UUID.randomUUID(),
+                null,
+                ActionKind.CLEANUP_ISSUE,
+                "cleanup:" + recordId,
+                "cleanup:" + recordId,
+                JsonNodeFactory.instance.objectNode(),
+                1,
+                1,
+                false,
+                false,
+                null,
+                proof -> false,
+                null);
     }
 
     @Test
@@ -790,6 +1188,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         filing.setIssueNodeId("I_12");
         filing.setFirstAttemptAt(Instant.now().minusSeconds(600));
         filings.save(filing);
+        onGitHub(receipt.id(), 12);
         return receipt.id();
     }
 
@@ -874,6 +1273,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
                 createdAt.minusSeconds(60),
                 createdAt);
         record.setIssueNodeId(nodeId);
+        if (!publicIssue && issueNumber != null) onGitHub(record.getMarker(), issueNumber);
         record = cleanups.save(record);
         queue.cleanup(record.getId(), Duration.ZERO, createdAt.plus(CleanupService.MANUAL_AFTER));
         createdCleanups.add(record.getId());

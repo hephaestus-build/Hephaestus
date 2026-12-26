@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemLineageRecorded;
 import de.tum.cit.aet.hephaestus.reviews.result.ThreadEvidence;
@@ -11,6 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkChanged;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import java.time.Clock;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -36,6 +38,7 @@ class FeedbackThreadResolver {
     static final String LANE = "feedback-thread:";
 
     private final FeedbackThreadResolutionRepository resolutions;
+    private final FeedbackBasisRepository basis;
     private final ThreadEvidence results;
     private final FeedbackThreadEvidence evidence;
     private final ItemIndexService itemLocks;
@@ -52,16 +55,13 @@ class FeedbackThreadResolver {
 
     @ApplicationModuleListener
     public void marked(ResultMarkChanged mark) {
-        if (mark.kind() == ResultMarkKind.INCORRECT)
-            decide(mark.workspaceId(), mark.resultId(), mark.removed() ? null : mark.resultId());
+        if (mark.kind() == ResultMarkKind.INCORRECT) decide(mark.workspaceId(), mark.resultId(), mark);
     }
 
     /**
-     * Decides for every thread of the developer on the result's item. {@code withdrawnProof} is a result that a person
-     * just marked incorrect: a resolved thread whose problems that result proved gone, and that lost its proof with it,
-     * reopens. A mark on a result that the note itself rests on reopens nothing: the note is retracted instead.
+     * A mark on the proof can reopen a resolved thread. A mark on the note itself retracts the note instead.
      */
-    private void decide(long workspaceId, UUID resultId, @Nullable UUID withdrawnProof) {
+    private void decide(long workspaceId, UUID resultId, @Nullable ResultMarkChanged mark) {
         var owner = results.owner(workspaceId, resultId).orElse(null);
         if (owner == null || owner.developerId() == null) return;
         long developerId = owner.developerId();
@@ -69,14 +69,17 @@ class FeedbackThreadResolver {
         // The item lock is the seal's: standing is read and acted on while no newer lineage of the item can commit, and
         // while no other decision for the item runs, also for a thread that has no row yet.
         itemLocks.lock(workspaceId, itemId);
+        // A publication can wait behind a later mark or removal, also while it waits for the item.
+        if (mark != null && basis.hasIncorrectResults(workspaceId, List.of(resultId)) == mark.removed()) return;
         for (var thread : resolutions.findOwnedThreads(workspaceId, itemId, developerId)) {
             if (resolutions.humanControlled(workspaceId, itemId, thread.getThreadRef())) continue;
             var cited = evidence.cited(workspaceId, thread.getReviewId(), thread.getFeedbackId(), thread.getPosition());
             var verdict = evidence.standing(workspaceId, cited).verdict();
             if (verdict == FeedbackThreadEvidence.Verdict.GONE) ask(workspaceId, itemId, developerId, thread, true);
             else if (verdict == FeedbackThreadEvidence.Verdict.PRESENT
-                    || (withdrawnProof != null
-                            && evidence.proved(workspaceId, withdrawnProof, thread.getFeedbackId(), cited)))
+                    || (mark != null
+                            && !mark.removed()
+                            && evidence.proved(workspaceId, resultId, thread.getFeedbackId(), cited)))
                 ask(workspaceId, itemId, developerId, thread, false);
             else withdrawUnstarted(workspaceId, itemId, thread);
         }

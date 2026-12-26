@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.InstanceReplayAudit;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import org.jspecify.annotations.Nullable;
@@ -18,9 +19,9 @@ import org.springframework.web.server.ResponseStatusException;
 public class FailedEventReplayService {
 
     private final ProviderEventStore store;
-    private final InstanceReplayAudit audit;
+    private final AuditLog audit;
 
-    public FailedEventReplayService(ProviderEventStore store, InstanceReplayAudit audit) {
+    public FailedEventReplayService(ProviderEventStore store, AuditLog audit) {
         this.store = store;
         this.audit = audit;
     }
@@ -34,7 +35,7 @@ public class FailedEventReplayService {
     @WorkspaceAgnostic("Instance replay selects only unassigned installation rows, never workspace data")
     public FailedEventDTO replayInstallation(Long id, Long actorId) {
         FailedEventDTO replayed = replay(null, id, actorId);
-        if (!audit.record(actorId, id)) {
+        if (!audit.adminAction(new AdminAction.EventReplayed(actorId, id))) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "The replay could not be recorded.");
         }
         return replayed;

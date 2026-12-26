@@ -6,7 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
@@ -869,8 +871,8 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         return practices.contributors().stream()
                 .collect(Collectors.toMap(
                         PersonDataContributor::store,
-                        store -> Objects.requireNonNull(
-                                transactions.execute(status -> store.export(store.select(person), person)))));
+                        store -> Objects.requireNonNull(transactions.execute(
+                                status -> PersonDataBundles.records(store, store.select(person), person)))));
     }
 
     private boolean resultIsKept() {
@@ -987,6 +989,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         return practices.contributors().stream()
                 .filter(candidate -> candidate.store().equals(store))
                 .findFirst()
+                .map(PersonDataCatalog.Store.class::cast)
                 .orElseThrow()
                 .export(Objects.requireNonNull(frozen.get(store)), person);
     }

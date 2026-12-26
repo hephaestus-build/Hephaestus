@@ -94,8 +94,8 @@ final class RunnerEnd {
     }
 
     /** The queued job's failure message, with its last attempt's crash when one was recorded. */
-    static String retriesExhausted(ReviewJob job) {
-        String why = describeProgramFailure(job.getCapture(), job.spentAttempts() - 1);
+    static String retriesExhausted(ReviewJob job, int spentAttempts) {
+        String why = describeProgramFailure(job.getCapture(), spentAttempts - 1);
         return why == null ? ReviewRunKind.RETRIES_EXHAUSTED : ReviewRunKind.RETRIES_EXHAUSTED + " " + why;
     }
 

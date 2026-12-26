@@ -168,6 +168,7 @@ class ReviewCompositionGatewayReplicasIntegrationTest extends BaseIntegrationTes
                             ReviewRunKind.subject(saved.getReviewId()),
                             Set.of(AgentRunKind.REVIEW)))
                     .isPresent();
+            RuntimeJobTestData.claimed(jdbc, saved);
             RuntimeJobTestData.leaseUntil(jdbc, saved, Instant.now().plus(RuntimeJobTestData.LEASE));
             ReviewJobFixtures.withStatus(saved, ReviewJobStatus.RUNNING);
             saved.setStartedAt(Instant.now());
@@ -216,7 +217,7 @@ class ReviewCompositionGatewayReplicasIntegrationTest extends BaseIntegrationTes
             var unchanged = jobs.findById(job.getId()).orElseThrow();
             assertThat(unchanged.getStatus()).isEqualTo(ReviewJobStatus.RUNNING);
             assertThat(unchanged.getRunId()).isEqualTo(fence.runId());
-            assertThat(unchanged.spentAttempts()).isEqualTo(job.spentAttempts());
+            assertThat(RuntimeJobTestData.spent(jdbc, unchanged)).isZero();
             assertThat(Objects.requireNonNull(unchanged.getCapture())
                             .path("compositionClaim")
                             .path("snapshot")
@@ -276,7 +277,7 @@ class ReviewCompositionGatewayReplicasIntegrationTest extends BaseIntegrationTes
             var unchanged = jobs.findById(job.getId()).orElseThrow();
             assertThat(unchanged.getStatus()).isEqualTo(ReviewJobStatus.RUNNING);
             assertThat(unchanged.getRunId()).isEqualTo(fence.runId());
-            assertThat(unchanged.spentAttempts()).isEqualTo(job.spentAttempts());
+            assertThat(RuntimeJobTestData.spent(jdbc, unchanged)).isZero();
             assertThat(unchanged.getCapture()).isEqualTo(recorded);
             assertThat(RuntimeJobTestData.fence(jdbc, unchanged)).isEqualTo(fence);
 
@@ -312,6 +313,7 @@ class ReviewCompositionGatewayReplicasIntegrationTest extends BaseIntegrationTes
                             ReviewRunKind.subject(job.getReviewId()),
                             Set.of(AgentRunKind.REVIEW_COMPOSE))
                     .orElseThrow();
+            RuntimeJobTestData.claimed(jdbc, job);
             RuntimeJobTestData.leaseUntil(jdbc, job, Instant.now().plus(RuntimeJobTestData.LEASE));
             ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
             jobs.saveAndFlush(job);
@@ -366,7 +368,7 @@ class ReviewCompositionGatewayReplicasIntegrationTest extends BaseIntegrationTes
                 SandboxReviewClaims.terminal(beans),
                 beans.getBean(ProviderOutages.class),
                 runs,
-                new ReviewCompositionClaim(jobs, transactions, mapper, beans.getBean(ClusterLock.class)),
+                new ReviewCompositionClaim(jobs, runs, transactions, mapper, beans.getBean(ClusterLock.class)),
                 new SimpleMeterRegistry(),
                 Tracer.NOOP);
     }

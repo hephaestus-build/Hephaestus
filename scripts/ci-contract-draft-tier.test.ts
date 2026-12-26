@@ -9,6 +9,7 @@ import { type Document, isMap } from "yaml";
 
 import {
 	type Completion,
+	numberedIntegrationJobs,
 	bashRunsRunnerSteps,
 	expandExpressions,
 	jobRuns,
@@ -482,10 +483,7 @@ const READY_ONLY = [
  * the merged result, so a same-repository pull request leaves them to it. `ci:full`, a failed read and a
  * ready fork pull request run them.
  */
-const FULL_INTEGRATION = [
-	"Build / Database migrations",
-	...Array.from({ length: 8 }, (_, index) => `Server tests / Integration (${index + 1} of 8)`),
-];
+const FULL_INTEGRATION = ["Build / Database migrations", ...numberedIntegrationJobs];
 
 /** What `ci:full` adds to a ready pull request: the queue tier's browser suites and drills. */
 const QUEUE_ONLY = [

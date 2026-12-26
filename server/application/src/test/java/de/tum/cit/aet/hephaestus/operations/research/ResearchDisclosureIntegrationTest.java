@@ -5,12 +5,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction.Days;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.consent.ConsentService;
 import de.tum.cit.aet.hephaestus.accounts.auth.consent.ResearchConsentTestSupport;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchDisclosureAudit;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchDisclosureAudit.Days;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchParticipationQuery;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
@@ -127,7 +128,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
     ResearchDisclosureSubjectRepository subjects;
 
     @Autowired
-    ResearchDisclosureAudit audit;
+    AuditLog audit;
 
     @Autowired
     RecoveredResearchPeriods periods;
@@ -610,7 +611,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         LocalDate day = LocalDate.ofInstant(at, ZoneOffset.UTC);
         Days reserved = new Days(day, day);
         var unaudited = new ResearchDisclosureRecorder(
-                disclosures, subjects, consent, mock(ResearchDisclosureAudit.class), journal, ANY_FLOOR, periods);
+                disclosures, subjects, consent, mock(AuditLog.class), journal, ANY_FLOOR, periods);
 
         assertThatThrownBy(() -> reserve(unaudited, workspace, reserved, administrator))
                 .isInstanceOf(ResponseStatusException.class)
@@ -881,7 +882,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         var scope = new PersonScope(participant, List.of(), List.of());
         var preview = journalStore.select(scope);
-        assertThat(journalStore.export(preview, scope))
+        assertThat(PersonDataBundles.records(journalStore, preview, scope))
                 .extracting(entry -> entry.path("entry_id").asString())
                 .contains(dataset.toString());
 
@@ -889,13 +890,13 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
             recorder.close(dataset, ResearchDisclosure.Closure.DESTROYED, participant, Instant.now());
             status.setRollbackOnly();
         });
-        assertThat(journalStore.export(preview, scope))
+        assertThat(PersonDataBundles.records(journalStore, preview, scope))
                 .extracting(entry -> entry.path("entry_id").asString())
                 .contains(dataset.toString());
 
         committed(() -> recorder.close(dataset, ResearchDisclosure.Closure.DESTROYED, participant, Instant.now()));
 
-        assertThat(journalStore.export(preview, scope))
+        assertThat(PersonDataBundles.records(journalStore, preview, scope))
                 .extracting(entry -> entry.path("entry_id").asString())
                 .doesNotContain(dataset.toString());
         assertThat(jdbc.queryForObject(
