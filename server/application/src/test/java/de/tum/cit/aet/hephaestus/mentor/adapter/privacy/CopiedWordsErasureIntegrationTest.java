@@ -461,7 +461,11 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         UUID other = feedback();
         record(other, List.of(identity().named()), List.of(result.getId()));
 
-        erase(mirrored("merger-login", "Erika Muster"));
+        var person = mirrored("tool", "Erika Muster");
+        assertThat(export(person).get("feedback"))
+                .extracting(row -> row.path("id").asString())
+                .containsExactly(repeating.toString());
+        erase(person);
 
         assertThat(resultIsKept()).isTrue();
         assertThat(feedbackIsKept(repeating)).isFalse();
