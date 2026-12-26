@@ -608,17 +608,23 @@ Leave on one login provider that you know, so that an instance admin can sign in
 
 Do this after step 10 of [Recover the live installation](#recover-the-live-installation), because workspace admins and members need the public address.
 If you left out closing the public pages in step 6, skip this section.
-If no workspace published a public activity page, do only step 2, and only if the pages were allowed before.
-Otherwise, a workspace that publishes later finds that its page stays private.
-Keep this order, so that no page names a person who objected:
+If no workspace published a public activity page, do only steps 1 and 2. Do step 2 only if the pages were allowed before.
+Without step 2, a workspace that publishes later finds that its page stays private.
+Keep this order, so that a page opens only after the admins hid each person again:
 
 1. Tell the admins of each workspace the recovery point.
    Ask them to [hide again each person](/user/activity#hide-a-person-from-workspace-activity) whom they hid after it, also each contributor without an account who objected.
    The restored audit log does not show these changes.
 2. After the admins confirm step 1, [allow public activity pages](./public-activity#allow-the-pages) as an instance admin.
 3. Ask an admin of each workspace to [publish the page again](/user/publish-public-activity#publish-the-page).
-   **Allow search engines** and **Show contributors without an account** are off, and the admin turns them on again if necessary.
-4. Tell the members that they choose again. A notice in each workspace with a public page asks each person who chose to show before.
+   **Allow search engines** and **Show contributors without an account** are off. The admin can turn on **Allow search engines** again.
+
+   The restored database does not know who first signed in after the recovery point, or that they chose to hide.
+   Thus, **Show contributors without an account** would name them.
+   Keep it off until each of these people signed in again, or an admin hid them.
+   If you cannot find out who they are, keep it off.
+4. Tell the members that they choose again. A notice in each workspace with a public page asks each member who chose to show before.
+   A person who is no member chooses in **User settings**.
    Until they select **Show me**, the page does not name them.
 
 ### Restore a backup of an earlier release
