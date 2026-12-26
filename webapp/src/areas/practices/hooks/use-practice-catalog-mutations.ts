@@ -5,7 +5,6 @@ import {
 	createPracticeGroupMutation,
 	deletePracticeGroupMutation,
 	deletePracticeMutation,
-	getFeedbackModeRollupQueryKey,
 	getPracticeGroupQueryKey,
 	getPracticeGuidanceQueryKey,
 	getPracticeQueryKey,
@@ -39,6 +38,7 @@ import {
 	upsertPractice,
 } from "@/areas/practices/hooks/practice-catalog-cache";
 import { refreshPracticeGuidance } from "@/areas/practices/hooks/practice-guidance-cache";
+import { refreshPracticeCatalog } from "@/areas/practices/hooks/refresh-practice-catalog";
 import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
@@ -68,8 +68,9 @@ export function usePracticeCatalogMutations(workspaceSlug: string) {
 	const groupsQueryKey = listPracticeGroupsQueryKey({ path: { workspaceSlug } });
 	const practicesQueryKey = listPracticesQueryKey({ path: { workspaceSlug } });
 	const adoptionCatalogQueryKey = listAdoptablePracticesQueryKey({ path: { workspaceSlug } });
-	const groupMutationKey = ["practice-catalog", workspaceSlug, "groups"] as const;
-	const practiceMutationKey = ["practice-catalog", workspaceSlug, "practices"] as const;
+	const catalogKey = ["practice-catalog", workspaceSlug] as const;
+	const groupMutationKey = [...catalogKey, "groups"] as const;
+	const practiceMutationKey = [...catalogKey, "practices"] as const;
 	const structuralScope = practiceCatalogStructureScope(workspaceSlug);
 	const practiceQueryKey = (practiceSlug: string) =>
 		getPracticeQueryKey({ path: { workspaceSlug, practiceSlug } });
@@ -90,21 +91,9 @@ export function usePracticeCatalogMutations(workspaceSlug: string) {
 		);
 	};
 
-	const invalidateFeedbackModeRollup = () => {
-		void queryClient.invalidateQueries({
-			queryKey: getFeedbackModeRollupQueryKey({ path: { workspaceSlug } }),
-		});
-	};
-	const invalidateGroupsAfterLastWrite = () => {
-		if (queryClient.isMutating({ mutationKey: groupMutationKey }) === 1) {
-			void queryClient.invalidateQueries({ queryKey: groupsQueryKey });
-			invalidateFeedbackModeRollup();
-		}
-	};
-	const invalidatePracticesAfterLastWrite = () => {
-		if (queryClient.isMutating({ mutationKey: practiceMutationKey }) === 1) {
-			void queryClient.invalidateQueries({ queryKey: practicesQueryKey });
-			invalidateFeedbackModeRollup();
+	const refreshAfterLastWrite = async () => {
+		if (queryClient.isMutating({ mutationKey: catalogKey }) === 1) {
+			await refreshPracticeCatalog(queryClient, workspaceSlug);
 		}
 	};
 
@@ -127,7 +116,7 @@ export function usePracticeCatalogMutations(workspaceSlug: string) {
 					: "We could not create the group. Try again.",
 			);
 		},
-		onSettled: invalidateGroupsAfterLastWrite,
+		onSettled: refreshAfterLastWrite,
 	});
 
 	const updateGroup = useMutation({
@@ -144,7 +133,7 @@ export function usePracticeCatalogMutations(workspaceSlug: string) {
 				upsertGroup(groups, updated),
 			);
 		},
-		onSettled: invalidateGroupsAfterLastWrite,
+		onSettled: refreshAfterLastWrite,
 	});
 
 	const deleteGroup = useMutation({
@@ -183,13 +172,12 @@ export function usePracticeCatalogMutations(workspaceSlug: string) {
 			});
 			toast.success("Group deleted");
 		},
-		onError: () => toast.error("We could not delete the group. Try again."),
-		onSettled: () => {
-			invalidateGroupsAfterLastWrite();
-			if (queryClient.isMutating({ mutationKey: practiceMutationKey }) === 0) {
-				void queryClient.invalidateQueries({ queryKey: practicesQueryKey });
+		onError: (error) => {
+			if (problemStatusOf(error) !== 412) {
+				toast.error("We could not delete the group. Try again.");
 			}
 		},
+		onSettled: refreshAfterLastWrite,
 	});
 
 	const reorderGroups = useMutation({
@@ -220,7 +208,7 @@ export function usePracticeCatalogMutations(workspaceSlug: string) {
 				applyPositions(groups, order),
 			);
 		},
-		onSettled: invalidateGroupsAfterLastWrite,
+		onSettled: refreshAfterLastWrite,
 	});
 
 	/** Reset requires the group read's ETag and the exact catalog version the reader compared. */
@@ -236,7 +224,7 @@ export function usePracticeCatalogMutations(workspaceSlug: string) {
 			});
 			toast.success("Group reset to the catalog");
 		},
-		onSettled: invalidateGroupsAfterLastWrite,
+		onSettled: refreshAfterLastWrite,
 	});
 
 	const resetPractice = useMutation({
@@ -259,7 +247,7 @@ export function usePracticeCatalogMutations(workspaceSlug: string) {
 				description: `Saved as version ${reset.currentVersion.number}.`,
 			});
 		},
-		onSettled: invalidatePracticesAfterLastWrite,
+		onSettled: refreshAfterLastWrite,
 	});
 
 	const place = useMutation({
@@ -301,7 +289,7 @@ export function usePracticeCatalogMutations(workspaceSlug: string) {
 				updated.map(({ slug, groupSlug, position }) => ({ slug, groupSlug, position })),
 			);
 		},
-		onSettled: invalidatePracticesAfterLastWrite,
+		onSettled: refreshAfterLastWrite,
 	});
 
 	const deletePractice = useMutation({
@@ -330,6 +318,9 @@ export function usePracticeCatalogMutations(workspaceSlug: string) {
 			toast.success("Practice deleted");
 		},
 		onError: (error) => {
+			if (problemStatusOf(error) === 412) {
+				return;
+			}
 			if (problemStatusOf(error) === 409) {
 				toast.error("We could not delete the practice", {
 					description: problemDetailOf(error),
@@ -338,7 +329,7 @@ export function usePracticeCatalogMutations(workspaceSlug: string) {
 			}
 			toast.error("We could not delete the practice. Try again.");
 		},
-		onSettled: invalidatePracticesAfterLastWrite,
+		onSettled: refreshAfterLastWrite,
 	});
 
 	/** Stop keeps its refusal in the dialog that asked for it. Resume has no dialog, so it uses a toast. */
@@ -363,7 +354,7 @@ export function usePracticeCatalogMutations(workspaceSlug: string) {
 				toast.error("We could not resume the practice", { description: problemDetailOf(error) });
 			}
 		},
-		onSettled: invalidatePracticesAfterLastWrite,
+		onSettled: refreshAfterLastWrite,
 	});
 
 	const { data: practices = [] } = useQuery({

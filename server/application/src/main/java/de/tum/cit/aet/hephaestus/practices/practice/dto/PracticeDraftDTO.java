@@ -14,6 +14,11 @@ import org.jspecify.annotations.Nullable;
  * @param warnings what the save changed in the folder, such as a group that the workspace lacks
  */
 public record PracticeDraftDTO(
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "Strong entity tag to send in If-Match for deletion")
+        String etag,
+
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String slug,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String name,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String kind,

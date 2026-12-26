@@ -1,9 +1,12 @@
 package de.tum.cit.aet.hephaestus.practices.practice.mcp;
 
+import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
+import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.FeedbackModeAssignmentDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeDTO;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import java.util.List;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -13,6 +16,12 @@ import org.jspecify.annotations.Nullable;
 public final class McpProjections {
 
     private McpProjections() {}
+
+    static EntityTagPrecondition deletionTag(Map<String, Object> arguments) {
+        String tag = McpTools.requiredString(arguments, "etag");
+        return EntityTagPrecondition.parse(
+                tag.startsWith("\"") || tag.startsWith("W/") ? tag : EntityTagPrecondition.format(tag));
+    }
 
     record FeedbackMode(
             @Nullable String override,
@@ -33,6 +42,7 @@ public final class McpProjections {
     /** One workspace practice with its full definition, as {@code get_practice} and every tool that changes one return it. */
     public record Practice(
             String slug,
+            String etag,
             @Nullable String name,
             String kind,
             @Nullable String groupSlug,
@@ -52,6 +62,7 @@ public final class McpProjections {
             var version = practice.currentVersion();
             return new Practice(
                     practice.slug(),
+                    practice.etag(),
                     version.name(),
                     practice.kind(),
                     practice.groupSlug(),
@@ -78,9 +89,9 @@ public final class McpProjections {
 
     public static final String PRACTICE_SCHEMA = """
             {"type": "object", "additionalProperties": false,
-             "required": ["slug", "name", "kind", "groupSlug", "state", "versionNumber", "expectedVersionId", "feedbackMode", "catalogState", "localEdits", "definition", "proposedVersionId"],
+             "required": ["slug", "etag", "name", "kind", "groupSlug", "state", "versionNumber", "expectedVersionId", "feedbackMode", "catalogState", "localEdits", "definition", "proposedVersionId"],
              "properties": {
-               "slug": {"type": "string"}, "name": {"type": ["string", "null"]}, "kind": {"type": "string"},
+               "etag": {"type": "string"}, "slug": {"type": "string"}, "name": {"type": ["string", "null"]}, "kind": {"type": "string"},
                "groupSlug": {"type": ["string", "null"]},
                "state": {"type": "string", "description": "ACTIVE, or STOPPED when an admin stopped it: no review starts and no feedback is sent. set_practice_state changes it"},
                "versionNumber": {"type": "integer"},

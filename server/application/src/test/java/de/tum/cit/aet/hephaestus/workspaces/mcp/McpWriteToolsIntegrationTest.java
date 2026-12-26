@@ -631,6 +631,17 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON);
     }
 
+    private JsonNode assertOnlyTagChanged(JsonNode live) {
+        var current = structured(call(
+                writeToken, "get_practice", Map.of("slug", live.path("slug").asString())));
+        var tag = current.path("etag").asString();
+        assertThat(tag).isNotBlank().isNotEqualTo(live.path("etag").asString());
+        var expected = (ObjectNode) live.deepCopy();
+        expected.put("etag", tag);
+        assertThat(current).isEqualTo(expected);
+        return current;
+    }
+
     @Test
     void shouldSaveTheWholeCriteriaEditBesideTheCurrentVersion() {
         var live =
@@ -648,8 +659,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .isNotEqualTo(live.path("expectedVersionId").asString());
         assertThat(structured(call(writeToken, "update_practice", args)).path("proposedVersionId"))
                 .isEqualTo(saved.path("proposedVersionId"));
-        assertThat(structured(call(writeToken, "get_practice", Map.of("slug", "mcp-live"))))
-                .isEqualTo(live);
+        assertOnlyTagChanged(live);
         assertThat(jdbc.queryForObject(
                         "SELECT definition->>'criteria' FROM practice_version WHERE workspace_id=? AND id=? AND tried",
                         String.class,
@@ -672,8 +682,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                     "update_practice",
                     Map.of("slug", slug, "expectedVersionId", expected, "definition", edit)));
             assertThat(saved.path("proposedVersionId").asString()).isNotBlank().isNotEqualTo(expected);
-            assertThat(structured(call(writeToken, "get_practice", Map.of("slug", slug))))
-                    .isEqualTo(live);
+            live = assertOnlyTagChanged(live);
         }
         why.put("whyItMatters", DefinitionTestFixtures.definition().guidance().whyItMatters());
         why.put("whatGoodLooksLike", "The first sentence names the reason.");
@@ -711,8 +720,22 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(changed.path("definition").path("criteria"))
                 .isEqualTo(practice.path("definition").path("criteria"));
 
-        JsonNode removed = structured(call(writeToken, "remove_practice", Map.of("slug", "mcp-written")));
+        assertThat(text(call(writeToken, "remove_practice", Map.of("slug", "mcp-written"))))
+                .contains("etag");
+        var old = call(
+                writeToken,
+                "remove_practice",
+                Map.of("slug", "mcp-written", "etag", practice.path("etag").asString()));
+        assertProblem(old, 412, URI.create("about:blank"));
+        assertThat(text(old)).contains("get_practice");
+        var remove = Map.<String, Object>of(
+                "slug", "mcp-written", "etag", changed.path("etag").asString());
+        JsonNode removed = structured(call(writeToken, "remove_practice", remove));
         assertThat(removed.path("removed").asString()).isEqualTo("mcp-written");
+        assertThat(problem(call(writeToken, "remove_practice", remove))
+                        .path("status")
+                        .asInt())
+                .isEqualTo(404);
 
         UUID grant = grantOf(writeToken);
         assertThat(jdbc.queryForList(
@@ -743,7 +766,20 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(hidden.path("isError").asBoolean()).isTrue();
         assertThat(text(hidden)).contains("list_practice_proposals").doesNotContain("Reload the page");
 
-        JsonNode removed = structured(call(writeToken, "remove_practice_draft", Map.of("slug", "mcp-draft")));
+        assertThat(text(call(writeToken, "remove_practice_draft", Map.of("slug", "mcp-draft"))))
+                .contains("etag");
+        var old = call(writeToken, "remove_practice_draft", Map.of("slug", "mcp-draft", "etag", "old"));
+        assertProblem(old, 412, URI.create("about:blank"));
+        assertThat(text(old)).contains("list_practice_proposals");
+        var listedDraft = proposal(draft.path("versionId").asString());
+        assertThat(listedDraft.path("etag")).isEqualTo(draft.path("etag"));
+        var remove = Map.<String, Object>of(
+                "slug", "mcp-draft", "etag", listedDraft.path("etag").asString());
+        JsonNode removed = structured(call(writeToken, "remove_practice_draft", remove));
+        assertThat(problem(call(writeToken, "remove_practice_draft", remove))
+                        .path("status")
+                        .asInt())
+                .isEqualTo(404);
         assertThat(removed.path("removed").asString()).isEqualTo("mcp-draft");
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM practice WHERE workspace_id = ? AND slug = 'mcp-draft'",
@@ -803,7 +839,10 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .last()
                 .isEqualTo("UPDATED");
 
-        JsonNode kept = call(writeToken, "remove_practice", Map.of("slug", "mcp-listed"));
+        JsonNode kept = call(
+                writeToken,
+                "remove_practice",
+                Map.of("slug", "mcp-listed", "etag", practice.path("etag").asString()));
         assertThat(text(kept)).contains("set_practice_state");
         assertProblem(kept, 409, ProblemType.PRACTICE_HAS_REVIEW_HISTORY.uri());
         assertThat(practiceState(workspace, "mcp-listed")).isEqualTo("ACTIVE");
@@ -842,6 +881,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         JsonNode row = proposal(proposed);
         assertThat(row.propertyNames())
                 .containsExactlyInAnyOrder(
+                        "etag",
                         "slug",
                         "name",
                         "kind",
@@ -1301,7 +1341,11 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
             structured(call(
                     writeToken,
                     "remove_practice",
-                    Map.of("slug", practice.path("slug").asString())));
+                    Map.of(
+                            "slug",
+                            practice.path("slug").asString(),
+                            "etag",
+                            practice.path("etag").asString())));
         }
         JsonNode listed = structured(call(writeToken, "list_practices", Map.of()));
         for (JsonNode practice : adopted.path("added")) {

@@ -1,7 +1,9 @@
-import { fireEvent, act, screen, waitFor, within } from "@testing-library/react";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, renderHook, act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { assert, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { usePracticeFeedbackModeMutations } from "@/areas/practices/hooks/use-practice-feedback-mode-mutations";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 
 import type { CatalogGroupAdoptionPreview } from "@/api/types.gen";
@@ -30,6 +32,121 @@ beforeAll(async () => loadRouteCode("/w/acme/admin/practices"), ROUTE_RENDER_WAI
 
 beforeEach(() => {
 	server.use(...practiceSetupHandlers());
+});
+
+async function confirmDeletion(name: string, subject: "practice" | "group") {
+	fireEvent.click(
+		await screen.findByRole("button", { name: `More actions for ${name}` }, ROUTE_RENDER_WAIT),
+	);
+	const action = `Delete ${subject}`;
+	fireEvent.click(await screen.findByRole("menuitem", { name: action }));
+	const dialog = await screen.findByRole("alertdialog", { name: `${action} “${name}”?` });
+	fireEvent.click(within(dialog).getByRole("button", { name: action }));
+}
+
+async function groupedPractice() {
+	const delivery = wireGroup("delivery", "Delivery", { etag: '"first"' });
+	const practice = wirePractice({
+		slug: "small-changes",
+		groupSlug: "delivery",
+		definition: definitionOf({ name: "Small changes" }),
+	});
+	const tags: (string | null)[] = [];
+	server.use(
+		...practicesHandlers([practice]),
+		http.get("*/workspaces/acme/practice-groups", () => HttpResponse.json([delivery])),
+		http.patch("*/workspaces/acme/practices/small-changes/group", () => {
+			delivery.etag = '"moved"';
+			practice.groupSlug = null;
+			return HttpResponse.json([practice]);
+		}),
+		http.patch("*/workspaces/acme/practices/small-changes/feedback-mode", () => {
+			delivery.etag = '"mode"';
+			return HttpResponse.json(practice);
+		}),
+		http.delete("*/workspaces/acme/practice-groups/delivery", ({ request }) => {
+			tags.push(request.headers.get("If-Match"));
+			return new HttpResponse(null, { status: 204 });
+		}),
+	);
+	const client = renderRouteAt("/w/acme/admin/practices");
+	const actions = await screen.findByRole(
+		"button",
+		{ name: "More actions for Small changes" },
+		ROUTE_RENDER_WAIT,
+	);
+	return { client, actions, delivery, practice, tags };
+}
+
+describe("deleting from the practice catalog", () => {
+	it("uses the new group tag after moving a practice", async () => {
+		const { client, actions, delivery, tags } = await groupedPractice();
+		fireEvent.click(actions);
+		fireEvent.click(await screen.findByRole("menuitemradio", { name: "Unassigned" }));
+		await waitFor(() => {
+			expect(delivery.etag).toBe('"moved"');
+			expect(client.isMutating()).toBe(0);
+		});
+		await confirmDeletion("Delivery", "group");
+		await waitFor(() => expect(tags).toStrictEqual(['"moved"']));
+	});
+
+	it("uses the new group tag after changing a practice feedback mode", async () => {
+		const { client, practice, tags } = await groupedPractice();
+		const { result } = renderHook(() => usePracticeFeedbackModeMutations("acme"), {
+			wrapper: ({ children }) => (
+				<QueryClientProvider client={client}>{children}</QueryClientProvider>
+			),
+		});
+		await act(async () => {
+			await result.current.setPracticeFeedbackMode.mutateAsync({
+				path: { workspaceSlug: "acme", practiceSlug: practice.slug },
+				body: { feedbackMode: "OFF", workCopyEnabled: null },
+			});
+		});
+		await confirmDeletion("Delivery", "group");
+		await waitFor(() => expect(tags).toStrictEqual(['"mode"']));
+	});
+
+	it.each([
+		{ subject: "practice", name: "Small changes", endpoint: "practices/small-changes" },
+		{ subject: "group", name: "Delivery", endpoint: "practice-groups/delivery" },
+	] as const)(
+		"waits for confirmation after the $subject changed",
+		async ({ subject, name, endpoint }) => {
+			const group = wireGroup("delivery", "Delivery", { etag: '"first"' });
+			const practice = {
+				...wirePractice({
+					slug: "small-changes",
+					definition: definitionOf({ name: "Small changes" }),
+				}),
+				etag: '"first"',
+			};
+			const tags: (string | null)[] = [];
+			const response = vi
+				.fn<() => Response>()
+				.mockReturnValueOnce(HttpResponse.json({ status: 412 }, { status: 412 }))
+				.mockReturnValue(new HttpResponse(null, { status: 204 }));
+			server.use(
+				...practicesHandlers([practice]),
+				http.get("*/workspaces/acme/practice-groups", () => HttpResponse.json([group])),
+				http.delete(`*/workspaces/acme/${endpoint}`, ({ request }) => {
+					tags.push(request.headers.get("If-Match"));
+					group.etag = '"second"';
+					practice.etag = '"second"';
+					return response();
+				}),
+			);
+			renderRouteAt("/w/acme/admin/practices");
+			await confirmDeletion(name, subject);
+			const dialog = await screen.findByRole("alertdialog", { name: `This ${subject} changed` });
+			fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+			await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+			expect(tags).toStrictEqual(['"first"']);
+			await confirmDeletion(name, subject);
+			await waitFor(() => expect(tags).toStrictEqual(['"first"', '"second"']));
+		},
+	);
 });
 
 describe("practice catalog route", () => {
