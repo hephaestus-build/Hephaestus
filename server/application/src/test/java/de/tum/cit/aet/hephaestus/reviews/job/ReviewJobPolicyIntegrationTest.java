@@ -401,6 +401,13 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(waiting.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
         assertThat(waiting.getCancellationReason()).isNull();
         assertThat(RuntimeJobTestData.spent(jdbc, waiting)).isOne();
+        assertThat(jdbc.queryForObject(
+                        "SELECT available_at BETWEEN now() + interval '30 seconds' AND now() + interval '1 minute'"
+                                + " FROM agent_run WHERE id=?",
+                        Boolean.class,
+                        job.getRunId()))
+                .as("back after a minute")
+                .isTrue();
 
         jdbc.update(
                 "UPDATE agent_run SET attempt=?, available_at=now() WHERE id=?",
@@ -1346,7 +1353,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var sources = mock(SourceSuppressions.class);
         var sourceReads = new AtomicInteger();
         when(sources.cause(anyLong(), any(), anyLong()))
-                .thenAnswer(ignored -> sourceReads.incrementAndGet() == 97 && suppressAtBinding
+                .thenAnswer(ignored -> sourceReads.incrementAndGet() == 3 && suppressAtBinding
                         ? SourceSuppression.PERSON_RESTRICTED
                         : SourceSuppression.NONE);
         var realPolicy = new ReviewMemberAiPolicy(
@@ -1391,7 +1398,9 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         }
 
         verify(assignments, times(1)).load(any(ReviewJob.class));
-        assertThat(sourceReads.get()).isEqualTo(suppressAtBinding ? 97 : 128);
+        assertThat(sourceReads.get())
+                .as("one read of the shared work for each check, not one for each practice")
+                .isEqualTo(suppressAtBinding ? 3 : 4);
         verify(routing, times(suppressAtBinding ? 1 : 2)).routeForPeople(anyLong(), any(), any());
         if (suppressAtBinding) {
             var cancelled = jobs.findById(job.getId()).orElseThrow();
@@ -3169,7 +3178,9 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     private ReviewJob claimWithSourceSuppression(SourceSuppression cause) {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
         var assignments = mock(ReviewJobAssignments.class);
-        when(assignments.load(any())).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
+        var assigned = List.of(RuntimeReviewTestData.assignment(null, null));
+        when(assignments.load(any())).thenReturn(assigned);
+        when(assignments.load(anyLong(), any(), any())).thenReturn(assigned);
         var sources = mock(SourceSuppressions.class);
         when(sources.cause(anyLong(), any(), anyLong())).thenReturn(cause);
         var realPolicy = new ReviewMemberAiPolicy(

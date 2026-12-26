@@ -166,8 +166,9 @@ public class ReviewStartService implements ReviewStart {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void endForHiddenPeople(long workspaceId, UUID reviewId) {
+    public boolean endForHiddenPeople(long workspaceId, UUID reviewId) {
         var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();
+        if (review.getStatus().isTerminal() || review.isCancelRequested()) return false;
         var listed =
                 memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspaceId, reviewId).stream()
                         .filter(member -> member.getState() == ReviewItemState.LISTED)
@@ -182,6 +183,7 @@ public class ReviewStartService implements ReviewStart {
                 ReviewWithholdings.ROLE_UNAVAILABLE,
                 "The person whose work this practice reads is not reviewed in this workspace.",
                 clock.instant());
+        return true;
     }
 
     private ReviewStopReason end(

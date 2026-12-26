@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.ReviewJobCall;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobStateConflictException;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy.TeamAiRuleUnreadable;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Later;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.May;
@@ -39,11 +40,12 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.jspecify.annotations.Nullable;
-import org.springframework.dao.PessimisticLockingFailureException;
-import org.springframework.dao.QueryTimeoutException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionTimedOutException;
+import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -53,6 +55,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 @ConditionalOnServerRole
 class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCallBilling, AttemptCallFence {
+    private static final Logger log = LoggerFactory.getLogger(ReviewAttemptCalls.class);
+
     /** How long one send may hold its rows and its connection before the request leaves. */
     private static final Duration SEND_TIMEOUT = Duration.ofSeconds(2);
 
@@ -203,9 +207,14 @@ class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCa
             });
         } catch (StaleRunException ended) {
             return Sent.ENDED;
-        } catch (PessimisticLockingFailureException | QueryTimeoutException | TransactionTimedOutException busy) {
+        } catch (DataAccessException | TransactionException | TeamAiRuleUnreadable unread) {
             // The request may have left already, and a second one would be paid twice.
-            if (left.get()) throw busy;
+            if (left.get()) throw unread;
+            // No answer, for example without a free connection or after the time limit: the call asks again.
+            log.warn(
+                    "A review's model call asks again, because its last check failed: runId={}, failure={}",
+                    run,
+                    unread.getClass().getSimpleName());
             return Sent.BUSY;
         }
     }

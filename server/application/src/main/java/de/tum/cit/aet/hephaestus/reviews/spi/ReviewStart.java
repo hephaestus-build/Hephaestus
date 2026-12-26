@@ -64,9 +64,10 @@ public interface ReviewStart {
      * with {@code READINESS_REFUSED}. The caller asked {@link #endIfUnwanted} first and must cancel the job in the same
      * commit.
      *
-     * @throws IllegalStateException when the review started, or lists no practice
+     * @return false, and nothing changes, when the review has ended or its cancellation was requested
+     * @throws IllegalStateException when the review started and has not ended, or lists no practice
      */
-    void endForHiddenPeople(long workspaceId, UUID reviewId);
+    boolean endForHiddenPeople(long workspaceId, UUID reviewId);
 
     /** Why a review of the item waits for its tool now, or null when it need not wait. */
     @Nullable

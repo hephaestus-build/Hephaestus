@@ -28,6 +28,7 @@ import io.micrometer.tracing.Span;
 import io.micrometer.tracing.Tracer;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.Serial;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -381,6 +382,19 @@ class LlmProxyService {
         }
     }
 
+    /** The fence of a call failed before the request left. */
+    private static final class FenceFailed extends RuntimeException {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        private final RuntimeException failure;
+
+        FenceFailed(RuntimeException failure) {
+            super(failure);
+            this.failure = failure;
+        }
+    }
+
     /** Sent by {@link #forwardWithinScanBudget} when the call must wait in line again. */
     private static final class AskAgain extends ResponseEntity<Void> {
         AskAgain() {
@@ -708,6 +722,16 @@ class LlmProxyService {
                     }
                     return refusals.of(HttpStatus.CONFLICT, ProxyRefusal.ATTEMPT_ENDED, ProxyAttempt.ATTEMPT_ENDED);
                 }
+                if (e instanceof FenceFailed failed) {
+                    // No byte left, so the provider's health takes no failure from it and the row keeps no cost bound.
+                    permit.released();
+                    row.notSent();
+                    log.warn(
+                            "The last check before a model request failed for principal {}: reason={}",
+                            routing.principalDescription(),
+                            failed.failure.getClass().getSimpleName());
+                    return ResponseEntity.status(502).body("The server could not check whether this call may go.");
+                }
                 if (rechecking) {
                     // The retry failed before it left, so the provider's health takes no failure from it.
                     permit.released();
@@ -1025,6 +1049,8 @@ class LlmProxyService {
         AtomicBoolean answered = new AtomicBoolean();
         AtomicBoolean cancelledFirst = new AtomicBoolean();
         AtomicReference<ProxyRoutingService.@Nullable ModelRequestRefused> sendRefused = new AtomicReference<>();
+        AtomicBoolean handedOff = new AtomicBoolean();
+        AtomicReference<@Nullable FenceFailed> fenceFailed = new AtomicReference<>();
         var admit = exchange.admitSend();
         var sending = admit == null
                 ? request.bodyValue(outgoingBody)
@@ -1034,12 +1060,15 @@ class LlmProxyService {
                             // synchronously on emission. The database check runs off the transport event loop.
                             Thread.ofVirtual().name("model-send").start(() -> {
                                 try {
-                                    admit.accept(() ->
-                                            sink.success(output.bufferFactory().wrap(outgoingBody)));
+                                    admit.accept(() -> {
+                                        handedOff.set(true);
+                                        sink.success(output.bufferFactory().wrap(outgoingBody));
+                                    });
                                 } catch (RuntimeException failure) {
                                     // A pooled connection can report its close before the request-body error.
                                     if (failure instanceof ProxyRoutingService.ModelRequestRefused refused)
                                         sendRefused.set(refused);
+                                    else if (!handedOff.get()) fenceFailed.set(new FenceFailed(failure));
                                     sink.error(failure);
                                 }
                             });
@@ -1086,6 +1115,8 @@ class LlmProxyService {
                     ProxyStreamingUtils.forward(parts, limit, response, capture == null ? tap : both(tap, capture));
             var refused = sendRefused.get();
             if (refused != null) throw new ProxyRoutingService.ModelRequestRefused(refused.busy());
+            var failed = fenceFailed.get();
+            if (failed != null) throw failed;
             completed = !cancelled.get()
                     && (result.streamOutcome() == null || result.streamOutcome() == StreamOutcome.COMPLETED);
             return cancelled.get() && !result.streamed() ? null : result;
@@ -1094,6 +1125,8 @@ class LlmProxyService {
             if (refused != null && !(failure instanceof ProxyRoutingService.ModelRequestRefused)) {
                 throw new ProxyRoutingService.ModelRequestRefused(refused.busy(), failure);
             }
+            var failed = fenceFailed.get();
+            if (failed != null) throw failed;
             if (failure instanceof IllegalStateException && cancelledFirst.get()) return null;
             throw failure;
         } finally {

@@ -46,6 +46,8 @@ import de.tum.cit.aet.hephaestus.aimodels.proxy.SandboxModelProxy;
 import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceCaptures;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts;
@@ -166,6 +168,9 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
     private WorkspaceRepository workspaces;
 
     @Autowired
+    private PracticeVersionService versions;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -189,13 +194,18 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void leaseTheReview() {
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("gateway-" + UUID.randomUUID()));
+        var kind = new ItemKind("scm.pull_request");
+        var definition = DefinitionTestFixtures.withAbout(
+                DefinitionTestFixtures.definition(kind, "Practice", "Check.", null), null);
+        var practice = versions.create(
+                new PracticeVersionService.NewPractice(workspace.getId(), "practice", kind, definition, null, 0, null));
         job = Objects.requireNonNull(transactions.execute(status -> {
             var created = new ReviewJob();
             RuntimeJobTestData.initialize(created, workspace.getId());
             ReviewJobFixtures.withStatus(created, ReviewJobStatus.QUEUED);
             created.setConfigSnapshot(configuration());
             created.prePersist();
-            var saved = jobs.saveAndFlush(RuntimeJobTestData.persistParent(jdbc, created));
+            var saved = jobs.saveAndFlush(RuntimeJobTestData.persistParent(jdbc, created, List.of(practice)));
             jdbc.update(
                     "UPDATE agent_run SET concurrency_key=? WHERE id=?",
                     ReviewRunKind.subject(saved.getReviewId()),

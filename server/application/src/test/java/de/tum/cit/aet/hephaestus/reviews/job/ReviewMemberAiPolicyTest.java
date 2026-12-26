@@ -283,6 +283,7 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
         var assignments = mock(ReviewJobAssignments.class);
         var job = RuntimeReviewTestData.job();
         var assigned = List.of(RuntimeReviewTestData.assignment(null, null));
+        when(routing.allowsInReview(1L, null, model)).thenReturn(true);
         when(preferences.forDeveloper(REQUESTER)).thenReturn(new MemberAiPreferences.Decision(AiChoice.IN_HOUSE_ONLY));
         var policy = privateReview(routing, preferences, mock(Removals.class), assignments, true);
 

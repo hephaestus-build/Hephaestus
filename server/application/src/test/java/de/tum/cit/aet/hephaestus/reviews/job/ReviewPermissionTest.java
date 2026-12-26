@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -14,6 +15,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
+import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.ReviewedPerson;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Later;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.May;
@@ -48,13 +50,14 @@ class ReviewPermissionTest extends BaseUnitTest {
     private static final Set<DataHandlingTier> EVERY = EnumSet.allOf(DataHandlingTier.class);
 
     private final ReviewJobRepository jobs = mock(ReviewJobRepository.class);
+    private final ReviewJobAssignments assignments = mock(ReviewJobAssignments.class);
     private final ReviewMemberAiPolicy policy = mock(ReviewMemberAiPolicy.class);
     private final Members members = mock(Members.class);
     private final AttemptCopyReceipts receipts = mock(AttemptCopyReceipts.class);
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final ReviewJob job = RuntimeReviewTestData.job();
     private final ReviewPermission permission =
-            new ReviewPermission(jobs, mock(ReviewJobAssignments.class), policy, members, receipts, meters);
+            new ReviewPermission(jobs, assignments, policy, members, receipts, meters);
 
     @BeforeEach
     void anOpenReview() {
@@ -72,6 +75,15 @@ class ReviewPermissionTest extends BaseUnitTest {
         reviews(false, false, ReviewAudience.PERSONAL, SHOWN);
     }
 
+    /** Nothing says any more whose words the review reads. */
+    @Test
+    void shouldEndAReviewWhoseWorkIsNoLongerThere() {
+        when(assignments.load(anyLong(), any(), any()))
+                .thenThrow(new JobPreparationException(
+                        JobPreparationException.Reason.INPUT_CONTRACT_INVALID, "unavailable"));
+        assertThat(permission.ask(job.run())).isEqualTo(new Never(Why.GONE, null));
+    }
+
     @Test
     void shouldNotStartAReviewWhoseEveryPersonIsHidden() {
         reviews(false, false, ReviewAudience.PERSONAL, HIDDEN);
@@ -79,9 +91,13 @@ class ReviewPermissionTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldStartAReviewOfAHiddenPersonAndOfOneWhoIsNot() {
+    void shouldStartAReviewOfAHiddenPersonAndOfOneWhoIsNotOnTheModelsOfBoth() {
         reviews(false, false, ReviewAudience.PERSONAL, HIDDEN, SHOWN);
-        assertThat(permission.ask(job.run())).isEqualTo(new May(EVERY));
+        var both = Set.of(DataHandlingTier.IN_HOUSE);
+        doReturn(new ServingAnswer.Go(both))
+                .when(members)
+                .mayServe(argThat(work -> work.use() == ServingUse.STARTED_REVIEW));
+        assertThat(permission.ask(job.run())).isEqualTo(new May(both));
     }
 
     @Test

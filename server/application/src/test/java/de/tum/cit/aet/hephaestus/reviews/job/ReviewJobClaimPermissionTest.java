@@ -146,6 +146,7 @@ class ReviewJobClaimPermissionTest extends BaseUnitTest {
 
     @Test
     void shouldEndAReviewOfHiddenPeopleBeforeItSpendsAnything() {
+        when(starts.endForHiddenPeople(job.getWorkspaceId(), job.getReviewId())).thenReturn(true);
         when(permission.askBeforeClaim(job.run())).thenReturn(new Never(Why.HIDDEN, EndReason.NOT_REVIEWED));
 
         assertThat(claims.claimLeased(fence)).isEmpty();

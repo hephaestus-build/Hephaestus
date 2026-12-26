@@ -1,17 +1,26 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallFence;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.CallAttempt;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.CallSource;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.reviews.call.ReviewCallFixtures;
+import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Decision;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Later;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.May;
@@ -21,28 +30,33 @@ import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrati
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
-import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
+import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.EndReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
+import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import org.hibernate.SessionFactory;
+import org.hibernate.engine.spi.SessionImplementor;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -67,9 +81,6 @@ class ReviewPermissionIntegrationTest extends AbstractResultAdmissionIntegration
     private ReviewMemberAiPolicy policy;
 
     @Autowired
-    private ReviewStart starts;
-
-    @Autowired
     private ReviewJobRepository jobs;
 
     @Autowired
@@ -79,7 +90,7 @@ class ReviewPermissionIntegrationTest extends AbstractResultAdmissionIntegration
     private MeetingTransactions meetings;
 
     @Autowired
-    private SqlReadMeasurement reads;
+    private SqlStatementCounter statements;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -92,6 +103,9 @@ class ReviewPermissionIntegrationTest extends AbstractResultAdmissionIntegration
 
     @Autowired
     private ApplicationContext context;
+
+    @Autowired
+    private EntityManager entities;
 
     private ReviewIntegrationData.Scenario scenario;
     private long workspace;
@@ -148,6 +162,30 @@ class ReviewPermissionIntegrationTest extends AbstractResultAdmissionIntegration
         assertEndedForAHiddenPerson(pending);
     }
 
+    /** The review's own end did not reach the job, as after a restart. The job may not stay first in every poll. */
+    @ParameterizedTest
+    @CsvSource({
+        "'status=''CANCELLED'',stop_reason=''CANCELLED_BY_ADMIN'',completed_at=now()', REVIEW_ENDED",
+        "cancel_requested=true, CANCELLED_BY_REQUESTER"
+    })
+    void shouldCancelTheJobOfAHiddenPersonWithTheStopThatItsReviewAlreadyHas(String stopped, String expected) {
+        var pending = review(author);
+        queue(pending);
+        hide(author);
+        var id = pending.review().getId();
+        jdbc.update("UPDATE review SET " + stopped + " WHERE id=?", id);
+        String state = "SELECT concat_ws('/',status,stop_reason,cancel_requested,completed_at) FROM review WHERE id=?";
+        var before = jdbc.queryForObject(state, String.class, id);
+
+        claim(pending);
+
+        var job = jobs.findById(pending.jobId()).orElseThrow();
+        assertThat(job.getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
+        assertThat(job.getCancellationReason()).isEqualTo(ReviewJobCancellationReason.valueOf(expected));
+        assertThat(RuntimeJobTestData.runState(jdbc, job)).isEqualTo("ENDED");
+        assertThat(jdbc.queryForObject(state, String.class, id)).isEqualTo(before);
+    }
+
     private void assertEndedForAHiddenPerson(ReviewAdmissionData.Pending pending) {
         var id = pending.review().getId();
         assertThat(jdbc.queryForObject("SELECT status||'/'||stop_reason FROM review WHERE id=?", String.class, id))
@@ -168,9 +206,9 @@ class ReviewPermissionIntegrationTest extends AbstractResultAdmissionIntegration
     void shouldKeepAReviewQueuedWithItsRetriesWhileTheWorkspaceIsPaused() {
         var pending = review(author);
         queue(pending);
-        jdbc.update("UPDATE workspace SET status='SUSPENDED' WHERE id=?", workspace);
 
-        claim(pending);
+        // Between the offer of the run and its claim.
+        claim(pending, () -> jdbc.update("UPDATE workspace SET status='SUSPENDED' WHERE id=?", workspace));
 
         var job = jobs.findById(pending.jobId()).orElseThrow();
         assertThat(job.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
@@ -245,7 +283,7 @@ class ReviewPermissionIntegrationTest extends AbstractResultAdmissionIntegration
     void shouldReadTheHeldAnswerOnTheConnectionOfItsCallerAndWithoutAReadForEachPractice() {
         var pending = review(author);
         var run = run(pending);
-        var one = reads.measure(() -> permission.askHeld(run));
+        var one = measured(() -> permission.askHeld(run));
         assigned(pending, author);
         assigned(pending, author);
 
@@ -255,7 +293,7 @@ class ReviewPermissionIntegrationTest extends AbstractResultAdmissionIntegration
         boolean enabled = statistics.isStatisticsEnabled();
         statistics.setStatisticsEnabled(true);
         try {
-            var three = reads.measure(() -> {
+            var three = measured(() -> {
                 long before = statistics.getSessionOpenCount();
                 var answer = permission.askHeld(run);
                 assertThat(statistics.getSessionOpenCount())
@@ -264,12 +302,40 @@ class ReviewPermissionIntegrationTest extends AbstractResultAdmissionIntegration
                 return answer;
             });
             assertThat(three.value()).isInstanceOf(May.class);
-            assertThat(three.cost().statements())
-                    .as("%s", three.sql())
-                    .isEqualTo(one.cost().statements());
+            assertThat(three.statements()).as("%s", three.sql()).isEqualTo(one.statements());
         } finally {
             statistics.setStatisticsEnabled(enabled);
         }
+    }
+
+    /** Between two statements, the time limit of a send ends as an exception of its own, not as a refused statement. */
+    @Test
+    void shouldAskAgainWhenTheTimeOfASendRunsOutBetweenTwoStatements() {
+        var run = run(review(author));
+        var job = jobs.findByRunIdAndWorkspaceId(run.id(), workspace).orElseThrow();
+        var slow = mock(ReviewPermission.class);
+        when(slow.askHeld(run)).thenAnswer(_ -> {
+            var answer = permission.askHeld(run);
+            entities.unwrap(SessionImplementor.class).getJdbcCoordinator().setTransactionTimeOut(0);
+            return answer;
+        });
+        var fence = (AttemptCallFence) ReviewCallFixtures.calls(
+                jobs,
+                slow,
+                mock(RunModelRoutes.class),
+                mock(ReviewJobLifecycleService.class),
+                mock(AttemptCopyReceipts.class),
+                mock(ReviewRunKind.class),
+                context.getBean(PlatformTransactionManager.class));
+        var sent = new AtomicBoolean();
+
+        var answer = fence.send(
+                new CallAttempt(CallSource.REVIEW, job.getId(), job.getAttempt(), run.id(), workspace),
+                new ModelTarget(UsageFundingSource.WORKSPACE, 1L, 2L, workspace),
+                () -> sent.set(true));
+
+        assertThat(answer).isEqualTo(AttemptCallFence.Sent.BUSY);
+        assertThat(sent).isFalse();
     }
 
     /** A running review of the scenario's work whose job froze a cloud model. */
@@ -304,7 +370,10 @@ class ReviewPermissionIntegrationTest extends AbstractResultAdmissionIntegration
                 workspace,
                 "another-" + UUID.randomUUID().toString().substring(0, 8),
                 scenario.item().getKind(),
-                DefinitionTestFixtures.definition(),
+                // A practice about nobody in particular is the one whose assignment names nobody.
+                developer == null
+                        ? DefinitionTestFixtures.withAbout(DefinitionTestFixtures.definition(), null)
+                        : DefinitionTestFixtures.definition(),
                 null,
                 1,
                 author));
@@ -324,11 +393,25 @@ class ReviewPermissionIntegrationTest extends AbstractResultAdmissionIntegration
     }
 
     private void claim(ReviewAdmissionData.Pending pending) {
+        claim(pending, () -> {});
+    }
+
+    private void claim(ReviewAdmissionData.Pending pending, Runnable afterTheOffer) {
         var claims = SandboxReviewClaims.claimService(context, policy, permission);
-        var claimed = transactions.execute(status -> agentRuns
-                .claimSubject(workspace, ReviewRunKind.subject(pending.review().getId()), Set.of(AgentRunKind.REVIEW))
-                .flatMap(lease -> claims.claimLeased(lease.fence())));
+        String subject = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT concurrency_key FROM agent_run WHERE id=?",
+                String.class,
+                run(pending).id()));
+        var claimed = transactions.execute(status -> {
+            var lease = agentRuns.claimSubject(workspace, subject, Set.of(AgentRunKind.REVIEW));
+            afterTheOffer.run();
+            return claims.claimLeased(lease.orElseThrow().fence());
+        });
         assertThat(claimed).isEmpty();
+    }
+
+    private <T> SqlStatementCounter.Measurement<T> measured(Supplier<T> work) {
+        return Objects.requireNonNull(transactions.execute(status -> statements.measure(work)));
     }
 
     private AgentRunRef run(ReviewAdmissionData.Pending pending) {

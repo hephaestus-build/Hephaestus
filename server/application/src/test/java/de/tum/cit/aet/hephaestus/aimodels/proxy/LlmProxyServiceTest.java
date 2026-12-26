@@ -1065,11 +1065,34 @@ class LlmProxyServiceTest extends BaseUnitTest {
             assertThat(upstream.getRequestCount()).isZero();
         }
 
+        /** Nothing left, so the provider did not fail and billed nothing. */
+        @Test
+        void shouldLeaveTheProviderHealthyAndTheRowUnbilledWhenAFenceFails() throws Exception {
+            var answer = reviewWithFence(_ -> {
+                throw new IllegalStateException("the last check cannot be read");
+            });
+
+            assertThat(answer.getStatusCode().value()).isEqualTo(502);
+            assertThat(answer.getHeaders().getFirst(LlmProxyService.UNANSWERED_HEADER))
+                    .isNull();
+            assertThat(upstream.getRequestCount()).isZero();
+            assertThat(streamingBreakers
+                            .circuitBreaker("llm-connection-INSTANCE-7")
+                            .getMetrics()
+                            .getNumberOfFailedCalls())
+                    .isZero();
+            verify(callLedger).complete(any(), eq(CALL), eq(LlmUsageRecorder.CallUsage.NONE), any());
+        }
+
         /** A review's call whose fence refuses the send. */
-        private ResponseEntity<?> refusedReview() {
-            fenceOfEachSend(handoff -> {
+        private ResponseEntity<?> refusedReview() throws Exception {
+            return reviewWithFence(_ -> {
                 throw new ProxyRoutingService.ModelRequestRefused(false);
             });
+        }
+
+        private ResponseEntity<?> reviewWithFence(Consumer<Runnable> fence) throws Exception {
+            fenceOfEachSend(fence);
             ProxyRouting routing = streamingRouting();
             authenticate(routing);
             stubCredential(

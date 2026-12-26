@@ -80,6 +80,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
 import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.call.ReviewCallFixtures;
@@ -265,6 +266,8 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private PracticeVersionService versions;
 
+    private final List<Practice> practices = new ArrayList<>();
+
     @BeforeEach
     void setUp() {
         SecurityContextHolder.clearContext();
@@ -278,16 +281,14 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 Mockito.mock(ProxyAccounting.class));
         User owner = persistUser("proxy-owner");
         workspace = createWorkspace("proxy-ws", "Proxy Workspace", "proxy-org", AccountType.ORG, owner);
+        practices.clear();
         for (String slug : List.of(PRACTICE, "test-coverage")) {
             var kind = new ItemKind("scm.pull_request");
-            versions.create(new PracticeVersionService.NewPractice(
-                    workspace.getId(),
-                    slug,
-                    kind,
-                    DefinitionTestFixtures.definition(kind, slug, "Review the work.", null),
-                    null,
-                    0,
-                    null));
+            // About no role, so that an assignment of it can also name nobody.
+            var definition = DefinitionTestFixtures.withAbout(
+                    DefinitionTestFixtures.definition(kind, slug, "Review the work.", null), null);
+            practices.add(versions.create(
+                    new PracticeVersionService.NewPractice(workspace.getId(), slug, kind, definition, null, 0, null)));
         }
     }
 
@@ -1962,10 +1963,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
             upstream.start();
             upstream.enqueue(json("{\"choices\":[]}"));
             ReviewJob job = reviewJob(upstream.url("/v1").toString());
-            UUID review = job.getReviewId();
-            job.setInput(new ReviewJobInput(
-                    1, List.of(new ReviewAssignmentId(review, 7, 1), new ReviewAssignmentId(review, 3, 1))));
-            jobRepository.saveAndFlush(job);
+            long second = job.getInput().assignments().getLast().practiceId();
             var capacity = LlmCallPermitsTestFixtures.admitting();
             var queued = new AtomicReference<LlmCallPermits.@Nullable Caller>();
             doAnswer(wait -> {
@@ -1975,7 +1973,10 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     .when(capacity)
                     .acquire(anyLong(), any(), any(), any(), any());
 
-            assertThat(callChat(proxyService(guardedClient(), capOf("100"), capacity), job, practiceHeader("3")))
+            assertThat(callChat(
+                            proxyService(guardedClient(), capOf("100"), capacity),
+                            job,
+                            practiceHeader(Long.toString(second))))
                     .isEqualTo(200);
 
             assertThat(Objects.requireNonNull(queued.get()).sessionRank()).isEqualTo(1);
@@ -2285,7 +2286,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         RuntimeJobTestData.initialize(job, workspace.getId());
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
         job.setConfigSnapshot(snapshot.toJson(objectMapper));
-        return jobRepository.saveAndFlush(RuntimeJobTestData.persistParent(jdbc, job));
+        return jobRepository.saveAndFlush(RuntimeJobTestData.persistParent(jdbc, job, practices));
     }
 
     /** Makes the job's review one of the work of a new member. */
@@ -2293,28 +2294,10 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         User member = persistUser("reviewed-" + UUID.randomUUID());
         ensureMembership(workspace, member, Membership.WorkspaceRole.MEMBER);
         long person = accountId(member);
-        long practice = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM practice WHERE workspace_id = ? AND slug = ?",
-                Long.class,
-                workspace.getId(),
-                PRACTICE));
         jdbc.update(
-                "INSERT INTO review_practice(review_id, workspace_id, practice_id, practice_version_id, status, level)"
-                        + " SELECT ?, workspace_id, id, current_version_id, 'READY', 'ITEM' FROM practice WHERE id = ?",
-                job.getReviewId(),
-                practice);
-        jdbc.update(
-                "INSERT INTO review_item(review_id, workspace_id, practice_id, item_id, item_version, detail)"
-                        + " SELECT id, workspace_id, ?, item_id, item_version, jsonb_build_object('developerId', ?::bigint)"
-                        + " FROM review WHERE id = ?",
-                practice,
+                "UPDATE review_item SET detail = jsonb_build_object('developerId', ?::bigint) WHERE review_id = ?",
                 person,
                 job.getReviewId());
-        jdbc.update(
-                "UPDATE review_job SET input = jsonb_set(input, '{assignments,0,practiceId}', to_jsonb(?::bigint))"
-                        + " WHERE id = ?",
-                practice,
-                job.getId());
         return person;
     }
 

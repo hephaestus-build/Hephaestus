@@ -198,7 +198,9 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
     void shouldRefuseACallToAKindOfModelThatTheAnswerDoesNotAllow() {
         var job = reviewJob();
         when(permission.ask(run(job))).thenReturn(MAY);
-        when(routing.kindOf(1L, model)).thenReturn(Optional.of(DataHandlingTier.CLOUD), Optional.empty());
+        when(routing.kindOf(1L, model))
+                .thenReturn(Optional.of(DataHandlingTier.CLOUD))
+                .thenReturn(Optional.empty());
 
         assertThat(policy.refusal(request(UsageSourceType.REVIEW_JOB))).isEqualTo(ProxyRefusal.AI_CHOICE);
         assertThat(policy.refusal(request(UsageSourceType.REVIEW_JOB)))

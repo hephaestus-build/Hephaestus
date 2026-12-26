@@ -311,16 +311,15 @@ public class ReviewJobClaimService {
         if (may instanceof Never never && why != Why.HIDDEN) return new NotServed(never.cause());
 
         // Before retries, budget, model and pool: a review that a newer update replaced, or that is provably obsolete,
-        // ends
-        // here, so its claim spends no sandbox, capture or model call. It holds no row of a person or of the workspace
-        // yet, because the end of a review waits for the write fence of each person.
+        // ends here, so its claim spends no sandbox, capture or model call. It holds no row of a person or of the
+        // workspace yet, because the end of a review waits for the write fence of each person.
         ReviewStopReason ended = reviewStart.endIfUnwanted(job.getWorkspaceId(), job.getReviewId());
         if (ended != null) {
             var reason = ReviewJobCancellationReason.forEndedReview(ended);
             return cancelEnded(job, reason, "Its review ended before it started: " + ended.name() + ".");
         }
         if (why == Why.HIDDEN) {
-            reviewStart.endForHiddenPeople(job.getWorkspaceId(), job.getReviewId());
+            if (!reviewStart.endForHiddenPeople(job.getWorkspaceId(), job.getReviewId())) return cancelWithParent(job);
             return cancelEnded(
                     job, ReviewJobCancellationReason.REVIEW_ENDED, "Nobody whose work it reads is reviewed any more.");
         }

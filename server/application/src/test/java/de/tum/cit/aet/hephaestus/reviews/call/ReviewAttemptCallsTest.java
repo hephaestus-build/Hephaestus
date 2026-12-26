@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -24,6 +25,7 @@ import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Later;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.May;
@@ -44,6 +46,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.CannotAcquireLockException;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.PlatformTransactionManager;
 
 /** The last question before a review's request to its model leaves. */
@@ -61,6 +64,7 @@ class ReviewAttemptCallsTest extends BaseUnitTest {
     private final ModelTarget model = new ModelTarget(UsageFundingSource.WORKSPACE, 1L, 2L, run.workspaceId());
     private final CallAttempt attempt =
             new CallAttempt(CallSource.REVIEW, job.getId(), ATTEMPT, run.id(), run.workspaceId());
+    private final PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
     private final AtomicInteger sent = new AtomicInteger();
     private final ReviewAttemptCalls calls = new ReviewAttemptCalls(
             jobs,
@@ -71,7 +75,7 @@ class ReviewAttemptCallsTest extends BaseUnitTest {
             mock(ReviewJobLifecycleService.class),
             receipts,
             mock(ReviewRunKind.class),
-            mock(PlatformTransactionManager.class));
+            manager);
 
     @BeforeEach
     void aCallThatMayGo() {
@@ -114,18 +118,27 @@ class ReviewAttemptCallsTest extends BaseUnitTest {
     @Test
     void shouldSendNothingForAnAttemptThatNoLongerHoldsTheRun() {
         doThrow(new StaleRunException(FENCE)).when(runs).requireCurrent(any());
-        assertThat(send()).isEqualTo(Sent.ENDED);
+        assertThat(send()).as("the run has a new claim").isEqualTo(Sent.ENDED);
 
+        doNothing().when(runs).requireCurrent(any());
         when(jobs.findCall(job.getId(), run.workspaceId()))
                 .thenReturn(Optional.of(RuntimeJobTestData.call(RuntimeJobTestData.attempt(job, ATTEMPT + 1))));
-        assertThat(send()).isEqualTo(Sent.ENDED);
+        assertThat(send()).as("the job has a new attempt").isEqualTo(Sent.ENDED);
         assertThat(sent).hasValue(0);
     }
 
+    /** A check that could not be read is no answer, and no failure of the provider. */
     @Test
-    void shouldAskAgainAfterATimeoutBeforeTheRequestLeft() {
+    void shouldAskAgainWhenACheckFailedBeforeTheRequestLeft() {
         doThrow(new CannotAcquireLockException("timeout")).when(runs).requireCurrent(any());
-        assertThat(send()).isEqualTo(Sent.BUSY);
+        assertThat(send()).as("a lock").isEqualTo(Sent.BUSY);
+
+        when(permission.askHeld(run))
+                .thenThrow(new ReviewMemberAiPolicy.TeamAiRuleUnreadable(new IllegalStateException("unread")));
+        assertThat(send()).as("the team AI rule").isEqualTo(Sent.BUSY);
+
+        when(manager.getTransaction(any())).thenThrow(new CannotCreateTransactionException("no connection"));
+        assertThat(send()).as("a connection").isEqualTo(Sent.BUSY);
         assertThat(sent).hasValue(0);
     }
 

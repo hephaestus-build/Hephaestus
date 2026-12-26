@@ -255,11 +255,13 @@ public class ReviewMemberAiPolicy {
                 .collect(Collectors.toSet());
         if (!removals.removedAccounts(developers).isEmpty()) return ReviewJobCancellationReason.PERSON_DATA_ERASED;
         ReviewJobCancellationReason cause = null;
-        for (var assignment : loaded) {
-            var source = assignment.item().sourceId();
+        // The practices of one job share their work, so each source is asked once.
+        var items =
+                loaded.stream().map(ReviewAssignmentSnapshot::item).distinct().toList();
+        for (var item : items) {
+            var source = item.sourceId();
             if (source == null) continue;
-            switch (sourceSuppressions.cause(
-                    workspaceId, assignment.item().kind().value(), source)) {
+            switch (sourceSuppressions.cause(workspaceId, item.kind().value(), source)) {
                 case NONE -> {}
                 case PERSON_RESTRICTED -> {
                     return ReviewJobCancellationReason.PERSON_DATA_ERASED;

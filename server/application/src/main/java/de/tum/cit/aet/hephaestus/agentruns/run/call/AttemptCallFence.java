@@ -15,7 +15,7 @@ public interface AttemptCallFence extends CallOwner {
 
     enum Sent {
         SENT,
-        /** A writer holds a lock that the fence needs. Nothing was sent, and the call may ask again. */
+        /** The fence has no answer now, as when a writer holds a lock. Nothing was sent, and the call may ask again. */
         BUSY,
         /** The attempt may no longer call. Nothing was sent. */
         ENDED

@@ -4,8 +4,10 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.RunOwner;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
+import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.ReviewedPerson;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
@@ -78,7 +80,10 @@ public class ReviewPermission {
     }
 
     public enum Why {
-        /** The run drives no review job, or an erasure removed the member who asked for the private review. */
+        /**
+         * The run drives no review job, the work of the job is no longer there, or an erasure removed the member who asked
+         * for the private review.
+         */
         GONE,
         /** The review reads the work or the words of a person who is being removed or was removed. */
         ERASED,
@@ -160,7 +165,13 @@ public class ReviewPermission {
         if (job == null) return new Never(Why.GONE, null);
         // A job under erasure is refused before its assignments are read: erasure can remove its review first.
         if (reads.jobHeld().test(job.id())) return new Never(Why.ERASED, null);
-        var assigned = assignments.load(job.workspaceId(), job.reviewId(), job.input());
+        List<ReviewAssignmentSnapshot> assigned;
+        try {
+            assigned = assignments.load(job.workspaceId(), job.reviewId(), job.input());
+        } catch (JobPreparationException unavailable) {
+            // The work or a practice of the job is no longer there, so nothing says any more whose words it reads.
+            return new Never(Why.GONE, null);
+        }
         var suppressed = policy.suppressedAssignment(job.workspaceId(), job.reviewId(), assigned);
         if (suppressed != null)
             return new Never(
