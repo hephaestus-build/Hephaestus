@@ -25,8 +25,10 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart.SourceWait;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,6 +42,7 @@ import tools.jackson.databind.json.JsonMapper;
 class ReviewJobSourceHoldTest extends BaseUnitTest {
     private final ReviewJobRepository jobs = mock(ReviewJobRepository.class);
     private final ReviewMemberAiPolicy policy = mock(ReviewMemberAiPolicy.class);
+    private final ReviewPermission permission = mock(ReviewPermission.class);
     private final ReviewJobAssignments assignments = mock(ReviewJobAssignments.class);
     private final ReviewStart starts = mock(ReviewStart.class);
     private final RunModelBudgets budgets = mock(RunModelBudgets.class);
@@ -52,6 +55,7 @@ class ReviewJobSourceHoldTest extends BaseUnitTest {
     private final ReviewJobClaimService claims = new ReviewJobClaimService(
             jobs,
             policy,
+            permission,
             mock(ReviewMethodVerifier.class),
             assignments,
             new JsonMapper(),
@@ -72,7 +76,9 @@ class ReviewJobSourceHoldTest extends BaseUnitTest {
         when(jobs.lockParentForQueuedClaim(job.getRunId())).thenReturn(Optional.of(job.getReviewId()));
         when(jobs.lockQueuedByRun(fence)).thenReturn(Optional.of(job));
         when(assignments.load(job)).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
-        when(policy.permitsReview(eq(job), any())).thenReturn(true);
+        var may = new ReviewPermission.May(EnumSet.allOf(DataHandlingTier.class));
+        when(permission.askBeforeClaim(job.run())).thenReturn(may);
+        lenient().when(permission.askHeld(job.run())).thenReturn(may);
         lenient().when(policy.route(eq(job), any())).thenReturn(Optional.of(mock(ModelRoute.class)));
         lenient().when(budgets.verdict(anyLong(), any())).thenReturn(LlmBudgetBlockReason.NONE);
         var model = mock(FrozenRunModel.class);

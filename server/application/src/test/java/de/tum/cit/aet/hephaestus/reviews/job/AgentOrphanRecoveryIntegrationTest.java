@@ -1586,7 +1586,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
      */
     private ReviewJobClaimService reviewClaims() {
         var policy = mock(ReviewMemberAiPolicy.class);
-        when(policy.permitsReview(any(), any())).thenReturn(true);
+        SandboxReviewClaims.answering(policy, true);
         when(policy.route(any(), any()))
                 .thenReturn(Optional.of(new ModelRoute(
                         requireNonNull(workspace.getId()),
@@ -1602,6 +1602,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         return new ReviewJobClaimService(
                 jobRepository,
                 policy,
+                SandboxReviewClaims.permission(context, policy, assignments),
                 mock(ReviewMethodVerifier.class),
                 assignments,
                 context.getBean(JsonMapper.class),

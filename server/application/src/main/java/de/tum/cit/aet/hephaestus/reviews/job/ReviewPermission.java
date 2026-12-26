@@ -111,13 +111,18 @@ public class ReviewPermission {
      */
     Decision askBeforeClaim(AgentRunRef run) {
         return timed(
-                "plain",
-                () -> decide(
-                        run,
-                        new Reads(
-                                members::mayServe,
-                                policy::isJobHeld,
-                                (workspace, review) -> !policy.refusesTeamWork(workspace, review))));
+                "plain", () -> decide(run, new Reads(members::mayServe, policy::isJobHeld, this::teamPermittedApart)));
+    }
+
+    /** A read in a transaction of its own. Also a connection that it could not get is no answer. */
+    private boolean teamPermittedApart(long workspaceId, UUID reviewId) {
+        try {
+            return !policy.refusesTeamWork(workspaceId, reviewId);
+        } catch (ReviewMemberAiPolicy.TeamAiRuleUnreadable unreadable) {
+            throw unreadable;
+        } catch (RuntimeException failure) {
+            throw new ReviewMemberAiPolicy.TeamAiRuleUnreadable(failure);
+        }
     }
 
     /**

@@ -1,0 +1,349 @@
+package de.tum.cit.aet.hephaestus.reviews.job;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
+import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
+import de.tum.cit.aet.hephaestus.aimodels.config.FrozenModel;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Decision;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Later;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.May;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Never;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Why;
+import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
+import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
+import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.EndReason;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
+import jakarta.persistence.EntityManagerFactory;
+import java.time.Instant;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import org.hibernate.SessionFactory;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
+
+/** The rule that says whether a review may start or go on, over the rows that it reads and beside their writers. */
+class ReviewPermissionIntegrationTest extends AbstractResultAdmissionIntegrationTest {
+    /** The last lock of the held answer. */
+    private static final String LAST_LOCK = "ORDER BY account_id FOR SHARE SKIP LOCKED";
+
+    @Autowired
+    private ReviewIntegrationData data;
+
+    @Autowired
+    private ReviewAdmissionData admissions;
+
+    @Autowired
+    private PracticeVersionService versions;
+
+    @Autowired
+    private ReviewPermission permission;
+
+    @Autowired
+    private ReviewMemberAiPolicy policy;
+
+    @Autowired
+    private ReviewStart starts;
+
+    @Autowired
+    private ReviewJobRepository jobs;
+
+    @Autowired
+    private AgentRuns agentRuns;
+
+    @Autowired
+    private MeetingTransactions meetings;
+
+    @Autowired
+    private SqlReadMeasurement reads;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private JsonMapper json;
+
+    @Autowired
+    private ApplicationContext context;
+
+    private ReviewIntegrationData.Scenario scenario;
+    private long workspace;
+    private long author;
+
+    @BeforeEach
+    void setUp() {
+        // The claim offers the next run of every workspace, so no run of another test may wait.
+        databaseTestUtils.cleanDatabase();
+        scenario = data.scenario();
+        workspace = Objects.requireNonNull(scenario.workspace().getId());
+        author = Objects.requireNonNull(scenario.account().getId());
+    }
+
+    @Test
+    void shouldFollowTheChoiceThatThePersonMakesWhileTheReviewRuns() {
+        var run = run(review(author));
+
+        choose(AiChoice.IN_HOUSE_ONLY);
+        assertThat(permission.ask(run)).isEqualTo(new May(Set.of(DataHandlingTier.IN_HOUSE)));
+        assertThat(held(run)).isEqualTo(new May(Set.of(DataHandlingTier.IN_HOUSE)));
+
+        choose(AiChoice.NO_AI);
+        assertThat(permission.ask(run)).isEqualTo(new Never(Why.AI_CHOICE, null));
+        assertThat(held(run)).isEqualTo(new Never(Why.AI_CHOICE, null));
+    }
+
+    @Test
+    void shouldStartAReviewUntilEveryPersonOfItIsHidden() {
+        long other = Objects.requireNonNull(data.member(workspace).getId());
+        var pending = review(author);
+        assigned(pending, other);
+        queue(pending);
+        var run = run(pending);
+
+        hide(author);
+        assertThat(permission.ask(run)).as("one of two").isInstanceOf(May.class);
+        hide(other);
+        assertThat(permission.ask(run)).as("both").isEqualTo(new Never(Why.HIDDEN, EndReason.NOT_REVIEWED));
+        assertThat(held(run)).isEqualTo(new Never(Why.HIDDEN, EndReason.NOT_REVIEWED));
+        assigned(pending, null);
+        assertThat(permission.ask(run)).as("one names nobody").isInstanceOf(May.class);
+    }
+
+    /** The rows say what admission says of a hidden person after a run, so the same practices are owed. */
+    @Test
+    void shouldEndAQueuedReviewOfAHiddenPersonWithTheReasonsOfAnAdmission() {
+        var pending = review(author);
+        queue(pending);
+        hide(author);
+
+        claim(pending);
+
+        assertEndedForAHiddenPerson(pending);
+    }
+
+    private void assertEndedForAHiddenPerson(ReviewAdmissionData.Pending pending) {
+        var id = pending.review().getId();
+        assertThat(jdbc.queryForObject("SELECT status||'/'||stop_reason FROM review WHERE id=?", String.class, id))
+                .isEqualTo("PARTIAL/READINESS_REFUSED");
+        assertThat(jdbc.queryForList("SELECT state||'/'||reason FROM review_item WHERE review_id=?", String.class, id))
+                .containsExactly("WITHHELD/ROLE_UNAVAILABLE");
+        assertThat(jdbc.queryForList(
+                        "SELECT status||'/'||reason FROM review_practice WHERE review_id=?", String.class, id))
+                .containsExactly("WITHHELD/ROLE_UNAVAILABLE");
+        assertThat(jdbc.queryForObject(
+                        "SELECT status||'/'||cancellation_reason FROM review_job WHERE id=?",
+                        String.class,
+                        pending.jobId()))
+                .isEqualTo("CANCELLED/REVIEW_ENDED");
+    }
+
+    @Test
+    void shouldKeepAReviewQueuedWithItsRetriesWhileTheWorkspaceIsPaused() {
+        var pending = review(author);
+        queue(pending);
+        jdbc.update("UPDATE workspace SET status='SUSPENDED' WHERE id=?", workspace);
+
+        claim(pending);
+
+        var job = jobs.findById(pending.jobId()).orElseThrow();
+        assertThat(job.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
+        assertThat(RuntimeJobTestData.runState(jdbc, job)).isEqualTo("QUEUED");
+        assertThat(RuntimeJobTestData.spent(jdbc, job)).isZero();
+    }
+
+    /** Each row that the answer rests on: a writer of it comes after the caller, or the caller asks again. */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "SELECT 1 FROM workspace WHERE id = %1$d FOR UPDATE",
+                "SELECT 1 FROM account WHERE id = %2$d FOR UPDATE",
+                "SELECT 1 FROM membership WHERE workspace_id = %1$d AND account_id = %2$d FOR UPDATE",
+                "SELECT 1 FROM review WHERE workspace_id = %1$d FOR UPDATE",
+                "SELECT 1 FROM review_job WHERE workspace_id = %1$d FOR UPDATE"
+            })
+    void shouldHoldEachRowOfItsAnswerAndWaitForNone(String change) {
+        var run = run(review(author));
+        String sql = change.formatted(workspace, author);
+        Tx<Boolean> writer = Tx.stopping(
+                () -> transactions.execute(status -> {
+                    jdbc.queryForList(sql);
+                    return true;
+                }),
+                sql);
+
+        var heldFirst = meetings.meet(Tx.stopping(() -> held(run), LAST_LOCK), Tx.running(writer.work()));
+        assertThat(heldFirst.first()).isInstanceOf(May.class);
+        assertThat(heldFirst.secondWaited()).as("the writer waits").isTrue();
+
+        var writerFirst = meetings.meet(writer, Tx.running(() -> held(run)));
+        assertThat(writerFirst.secondWaited())
+                .as("the caller waits for nothing")
+                .isFalse();
+        assertThat(writerFirst.second()).isEqualTo(new Later(WaitReason.BUSY));
+    }
+
+    /**
+     * The end of a review waits for the write fence of its person. A claim that held the rows of the person by then
+     * would stop a writer that has the account and needs the membership or the workspace.
+     */
+    @Test
+    void shouldEndAReviewAtItsClaimBesideAWriterOfThePersonsRows() {
+        var pending = new AtomicReference<ReviewAdmissionData.Pending>();
+        meetings.meetInBothOrders(
+                () -> {
+                    var fresh = review(author);
+                    queue(fresh);
+                    hide(author);
+                    pending.set(fresh);
+                },
+                Tx.stopping(
+                        () -> {
+                            claim(pending.get());
+                            return true;
+                        },
+                        "update review_item set"),
+                Tx.stopping(
+                        () -> transactions.execute(status -> {
+                            jdbc.queryForList("SELECT 1 FROM account WHERE id = ? FOR UPDATE", author);
+                            jdbc.queryForList("SELECT 1 FROM membership WHERE account_id = ? FOR UPDATE", author);
+                            jdbc.queryForList("SELECT 1 FROM workspace WHERE id = ? FOR UPDATE", workspace);
+                            return true;
+                        }),
+                        "FROM account WHERE id = ? FOR UPDATE"));
+        assertEndedForAHiddenPerson(pending.get());
+    }
+
+    /** A second connection inside the send would let the sends use up the pool and wait for each other. */
+    @Test
+    void shouldReadTheHeldAnswerOnTheConnectionOfItsCallerAndWithoutAReadForEachPractice() {
+        var pending = review(author);
+        var run = run(pending);
+        var one = reads.measure(() -> permission.askHeld(run));
+        assigned(pending, author);
+        assigned(pending, author);
+
+        var statistics = context.getBean(EntityManagerFactory.class)
+                .unwrap(SessionFactory.class)
+                .getStatistics();
+        boolean enabled = statistics.isStatisticsEnabled();
+        statistics.setStatisticsEnabled(true);
+        try {
+            var three = reads.measure(() -> {
+                long before = statistics.getSessionOpenCount();
+                var answer = permission.askHeld(run);
+                assertThat(statistics.getSessionOpenCount())
+                        .as("sessions of its own")
+                        .isEqualTo(before);
+                return answer;
+            });
+            assertThat(three.value()).isInstanceOf(May.class);
+            assertThat(three.cost().statements())
+                    .as("%s", three.sql())
+                    .isEqualTo(one.cost().statements());
+        } finally {
+            statistics.setStatisticsEnabled(enabled);
+        }
+    }
+
+    /** A running review of the scenario's work whose job froze a cloud model. */
+    private ReviewAdmissionData.Pending review(@Nullable Long developer) {
+        var pending = admissions.pending(scenario, Instant.now(), developer);
+        var snapshot = new ConfigSnapshot(
+                ConfigSnapshot.SCHEMA_VERSION,
+                new FrozenModel(
+                        LlmApiProtocol.OPENAI_RESPONSES,
+                        "https://models.example/v1",
+                        "model-1",
+                        UsageFundingSource.WORKSPACE,
+                        1L,
+                        2L,
+                        workspace,
+                        DataHandlingTier.CLOUD,
+                        null,
+                        null,
+                        false),
+                16000,
+                1000,
+                600);
+        jdbc.update(
+                "UPDATE review_job SET config_snapshot=CAST(? AS jsonb) WHERE id=?",
+                json.writeValueAsString(snapshot.toJson(json)),
+                pending.jobId());
+        return pending;
+    }
+
+    private void assigned(ReviewAdmissionData.Pending pending, @Nullable Long developer) {
+        var practice = versions.create(new PracticeVersionService.NewPractice(
+                workspace,
+                "another-" + UUID.randomUUID().toString().substring(0, 8),
+                scenario.item().getKind(),
+                DefinitionTestFixtures.definition(),
+                null,
+                1,
+                author));
+        admissions.assigned(
+                new ReviewAdmissionData.Pending(scenario, pending.review(), pending.jobId(), developer), practice);
+    }
+
+    /** As the review was before its first claim. */
+    private void queue(ReviewAdmissionData.Pending pending) {
+        jdbc.update(
+                "UPDATE review SET status='QUEUED' WHERE id=?", pending.review().getId());
+        jdbc.update(
+                "UPDATE review_practice SET status='QUEUED' WHERE review_id=?",
+                pending.review().getId());
+        RuntimeJobTestData.updateJobs(
+                jdbc, "UPDATE review_job SET status='QUEUED', started_at=NULL WHERE id=?", pending.jobId());
+    }
+
+    private void claim(ReviewAdmissionData.Pending pending) {
+        var claims = SandboxReviewClaims.claimService(context, policy, permission);
+        var claimed = transactions.execute(status -> agentRuns
+                .claimSubject(workspace, ReviewRunKind.subject(pending.review().getId()), Set.of(AgentRunKind.REVIEW))
+                .flatMap(lease -> claims.claimLeased(lease.fence())));
+        assertThat(claimed).isEmpty();
+    }
+
+    private AgentRunRef run(ReviewAdmissionData.Pending pending) {
+        return jobs.findById(pending.jobId()).orElseThrow().run();
+    }
+
+    private Decision held(AgentRunRef run) {
+        return Objects.requireNonNull(transactions.execute(status -> permission.askHeld(run)));
+    }
+
+    private void choose(AiChoice choice) {
+        jdbc.update("UPDATE account SET ai_choice=?, ai_choice_at=now() WHERE id=?", choice.name(), author);
+    }
+
+    private void hide(long account) {
+        jdbc.update("UPDATE membership SET hidden=true WHERE workspace_id=? AND account_id=?", workspace, account);
+    }
+}

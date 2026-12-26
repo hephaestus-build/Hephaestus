@@ -43,6 +43,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.call.CallSource;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.ComposeRunGateway;
@@ -155,6 +156,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxRuns;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
+import de.tum.cit.aet.hephaestus.reviews.job.SandboxReviewClaims;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmissionRequestDTO;
@@ -189,7 +191,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewHandoff;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
-import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.testconfig.AfterCommitCheckpoint;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
@@ -930,17 +931,17 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     /** What Reviews answer the model gateway before each call, with every other rule permitting it. */
     private AttemptCallScope reviewCalls() {
         var policy = mock(ReviewMemberAiPolicy.class);
-        when(policy.allows(any(), any())).thenReturn(true);
-        var teamAi = mock(TeamAiReviewCheck.class);
-        when(teamAi.permits(anyLong(), any())).thenReturn(true);
+        SandboxReviewClaims.answering(policy, true);
+        var routes = mock(RunModelRoutes.class);
+        when(routes.kindOf(anyLong(), any())).thenReturn(Optional.of(DataHandlingTier.IN_HOUSE));
         return ReviewCallFixtures.calls(
                 jobs,
-                policy,
-                teamAi,
+                SandboxReviewClaims.permission(context, policy, context.getBean(ReviewJobAssignments.class)),
+                routes,
                 mock(ReviewJobLifecycleService.class),
                 context.getBean(AttemptCopyReceipts.class),
                 reviewRuns,
-                transactions);
+                Objects.requireNonNull(transactions.getTransactionManager()));
     }
 
     private static CallAttempt call(ResultAdmissionService.AdmissionIdentity identity) {
@@ -6925,7 +6926,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     /* A developer who allows AI reviews, or not, bound to the model that the review's job froze. */
     private static ReviewMemberAiPolicy composingPolicy(boolean permits) {
         var policy = mock(ReviewMemberAiPolicy.class);
-        when(policy.permitsReview(any(), any())).thenReturn(permits);
+        SandboxReviewClaims.answering(policy, permits);
         when(policy.route(any(), any()))
                 .thenReturn(Optional.of(new ModelRoute(
                         0L, 0L, UsageFundingSource.WORKSPACE, DataHandlingTier.UNDECLARED, ModelTarget.NONE)));

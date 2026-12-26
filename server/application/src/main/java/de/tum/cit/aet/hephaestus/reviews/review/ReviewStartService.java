@@ -109,9 +109,7 @@ public class ReviewStartService implements ReviewStart {
                 .orElse(null);
     }
 
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public @Nullable ReviewStopReason endBeforeStart(long workspaceId, UUID reviewId) {
+    private @Nullable ReviewStopReason endBeforeStart(long workspaceId, UUID reviewId) {
         var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();
         if (review.getStatus() != ReviewStatus.QUEUED
                 || review.getChecks().has("startedAt")

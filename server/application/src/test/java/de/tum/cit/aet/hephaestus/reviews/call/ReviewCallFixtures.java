@@ -12,22 +12,21 @@ import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallLimits;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallScope;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.CallOwner;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.GatewayAttempts;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanBudget;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /** Reviews' real answers to the model proxy, over a proxy test's own mocks. */
 public final class ReviewCallFixtures {
@@ -42,8 +41,8 @@ public final class ReviewCallFixtures {
                 jobs,
                 runs,
                 mock(ReviewSnapshotQuery.class),
-                mock(ReviewMemberAiPolicy.class),
-                mock(TeamAiReviewCheck.class),
+                mock(ReviewPermission.class),
+                mock(RunModelRoutes.class),
                 mock(ReviewJobLifecycleService.class),
                 mock(AttemptCopyReceipts.class),
                 mock(ReviewRunKind.class),
@@ -55,8 +54,8 @@ public final class ReviewCallFixtures {
                 jobs,
                 runs,
                 reviews,
-                mock(ReviewMemberAiPolicy.class),
-                mock(TeamAiReviewCheck.class),
+                mock(ReviewPermission.class),
+                mock(RunModelRoutes.class),
                 mock(ReviewJobLifecycleService.class),
                 mock(AttemptCopyReceipts.class),
                 mock(ReviewRunKind.class),
@@ -65,36 +64,36 @@ public final class ReviewCallFixtures {
 
     public static CallOwner calls(
             ReviewJobRepository jobs,
-            ReviewMemberAiPolicy members,
-            TeamAiReviewCheck teamAi,
+            ReviewPermission permission,
+            RunModelRoutes routes,
             ReviewJobLifecycleService lifecycle,
             AttemptCopyReceipts receipts,
             ReviewRunKind reviewRuns) {
-        return calls(jobs, members, teamAi, lifecycle, receipts, reviewRuns, transactions());
+        return calls(jobs, permission, routes, lifecycle, receipts, reviewRuns, transactions());
     }
 
     public static AttemptCallScope calls(
             ReviewJobRepository jobs,
-            ReviewMemberAiPolicy members,
-            TeamAiReviewCheck teamAi,
+            ReviewPermission permission,
+            RunModelRoutes routes,
             ReviewJobLifecycleService lifecycle,
             AttemptCopyReceipts receipts,
             ReviewRunKind reviewRuns,
-            TransactionTemplate transactions) {
+            PlatformTransactionManager transactions) {
         return new ReviewAttemptCalls(
                 jobs,
                 mock(AgentRuns.class),
                 mock(ReviewSnapshotQuery.class),
-                members,
-                teamAi,
+                permission,
+                routes,
                 lifecycle,
                 receipts,
                 reviewRuns,
                 transactions);
     }
 
-    private static TransactionTemplate transactions() {
-        return new TransactionTemplate(mock(PlatformTransactionManager.class));
+    private static PlatformTransactionManager transactions() {
+        return mock(PlatformTransactionManager.class);
     }
 
     /** @param leaseRow the lease row as the database holds it: one call at a time, whichever replica asks */

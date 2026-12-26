@@ -249,7 +249,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         // The claim offers the next run of every workspace, so no run of another test may wait.
         databaseTestUtils.cleanDatabase();
         workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("tier-" + UUID.randomUUID()));
-        doReturn(true).when(policy).permitsReview(any(), any());
+        SandboxReviewClaims.answering(policy, true);
         when(policy.route(any(), any())).thenAnswer(invocation -> {
             ReviewJob selected = invocation.getArgument(0);
             var snapshot = ConfigSnapshot.fromJson(selected.getConfigSnapshot(), mapper);
@@ -290,7 +290,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     void shouldCancelATeamJobThatNoTeamAiRulePermitsBeforeEveryOtherRefusal() {
         var job = queuedOf(binding(DataHandlingTier.IN_HOUSE), "team.item", false);
         defaultTeamRule();
-        doReturn(false).when(policy).permitsReview(any(), any());
+        SandboxReviewClaims.answering(policy, false);
         jdbc.update("UPDATE agent_run SET attempt=? WHERE id=?", runs().reviewRetries() + 2, job.getRunId());
 
         assertThat(claimLeased(job, teamClaims(true))).isEmpty();
@@ -355,7 +355,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseATeamAudienceJobForTheTeamRuleBeforeItsDevelopersChoice() {
         var job = queuedOf(binding(DataHandlingTier.IN_HOUSE), "scm.pull_request", true);
         defaultTeamRule();
-        doReturn(false).when(policy).permitsReview(any(), any());
+        SandboxReviewClaims.answering(policy, false);
 
         assertThat(claimLeased(job, teamClaims(false))).isEmpty();
 
@@ -676,17 +676,16 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
         UUID run = Objects.requireNonNull(job.getRunId());
         jdbc.update("UPDATE agent_run SET attempt=? WHERE id=?", runs().reviewRetries() - 1, run);
-        doReturn(true).when(policy).allows(any(), any());
-        var teamAi = mock(TeamAiReviewCheck.class);
-        when(teamAi.permits(anyLong(), any())).thenReturn(true);
+        var routes = mock(RunModelRoutes.class);
+        when(routes.kindOf(anyLong(), any())).thenReturn(Optional.of(DataHandlingTier.IN_HOUSE));
         var calls = ReviewCallFixtures.calls(
                 jobs,
-                policy,
-                teamAi,
+                SandboxReviewClaims.permission(context, policy, mock(ReviewJobAssignments.class)),
+                routes,
                 mock(ReviewJobLifecycleService.class),
                 context.getBean(AttemptCopyReceipts.class),
                 reviewRuns,
-                transactions);
+                Objects.requireNonNull(transactions.getTransactionManager()));
         var model = new ModelTarget(UsageFundingSource.WORKSPACE, 1L, 1L, job.getWorkspaceId());
         writerWhoRefusesAi();
 
@@ -1364,6 +1363,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var claims = new ReviewJobClaimService(
                 jobs,
                 realPolicy,
+                SandboxReviewClaims.permission(context, realPolicy, assignments),
                 methods,
                 assignments,
                 mapper,
@@ -1638,6 +1638,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         return new ReviewJobClaimService(
                 repository,
                 policy,
+                SandboxReviewClaims.permission(context, policy, assignments),
                 methods,
                 assignments,
                 mapper,
@@ -1660,6 +1661,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         return new ReviewJobClaimService(
                 jobs,
                 policy,
+                SandboxReviewClaims.permission(context, policy, assignments),
                 methods,
                 assignments,
                 mapper,
@@ -1762,6 +1764,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var claims = new ReviewJobClaimService(
                 jobs,
                 policy,
+                SandboxReviewClaims.permission(context, policy, assignments),
                 methods,
                 assignments,
                 mapper,
@@ -2652,6 +2655,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var claims = new ReviewJobClaimService(
                 jobs,
                 policy,
+                SandboxReviewClaims.permission(context, policy, snapshots),
                 methods,
                 snapshots,
                 mapper,
@@ -2719,6 +2723,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var claims = new ReviewJobClaimService(
                 jobs,
                 policy,
+                SandboxReviewClaims.permission(context, policy, snapshots),
                 methods,
                 snapshots,
                 mapper,
@@ -2760,6 +2765,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var claims = new ReviewJobClaimService(
                 jobs,
                 policy,
+                SandboxReviewClaims.permission(context, policy, snapshots),
                 methods,
                 snapshots,
                 mapper,
@@ -2791,6 +2797,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var claims = new ReviewJobClaimService(
                 jobs,
                 policy,
+                SandboxReviewClaims.permission(context, policy, assignmentSnapshots),
                 methods,
                 assignmentSnapshots,
                 mapper,
@@ -2867,7 +2874,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldCancelAQueuedJobWhoseRequesterLeftTheWorkspaceBeforeAnyModelIsAsked() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
-        doReturn(true).when(policy).requesterLeft(any(ReviewJob.class));
+        doReturn(true).when(policy).requesterLeft(anyLong(), any());
 
         assertThat(claimLeased(job)).isEmpty();
 
@@ -3123,6 +3130,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var claims = new ReviewJobClaimService(
                 jobs,
                 policy,
+                SandboxReviewClaims.permission(context, policy, assignmentSnapshots),
                 methods,
                 assignmentSnapshots,
                 mapper,
@@ -3185,6 +3193,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var claims = new ReviewJobClaimService(
                 jobs,
                 realPolicy,
+                SandboxReviewClaims.permission(context, realPolicy, assignments),
                 methods,
                 assignments,
                 mapper,
@@ -3212,6 +3221,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var claims = new ReviewJobClaimService(
                 jobs,
                 policy,
+                SandboxReviewClaims.permission(context, policy, assignments),
                 methods,
                 assignments,
                 mapper,
@@ -3290,19 +3300,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var model = ConfigSnapshot.fromJson(stored.getConfigSnapshot(), mapper).model();
         assertThat(model.modelId())
                 .isEqualTo(Objects.requireNonNull(cloud.getInstanceModel()).getId());
-        // The model proxy and the result admission ask the same question again, and get the same answer.
-        var frozen =
-                new ModelTarget(model.connectionScope(), model.connectionId(), model.modelId(), model.workspaceId());
-        assertThat(realPolicy.allows(RuntimeJobTestData.call(stored), frozen)).isTrue();
+        // The result admission asks about the person again, and gets the same answer.
         assertThat(realPolicy.allowsPerson(stored, authorId)).isTrue();
-
-        // A choice that changes while the review runs stops its next model call.
-        var changed = accounts.findById(authorId).orElseThrow();
-        changed.setAiChoice(AiChoice.IN_HOUSE_ONLY);
-        changed.setAiChoiceAt(Instant.now());
-        accounts.saveAndFlush(changed);
-
-        assertThat(realPolicy.allows(RuntimeJobTestData.call(stored), frozen)).isFalse();
     }
 
     /** The workspace replaces its In-house model by a cloud one while the review waits. */
@@ -3381,6 +3380,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 new ReviewJobClaimService(
                         jobs,
                         realPolicy,
+                        SandboxReviewClaims.permission(context, realPolicy, assignments),
                         methods,
                         assignments,
                         mapper,

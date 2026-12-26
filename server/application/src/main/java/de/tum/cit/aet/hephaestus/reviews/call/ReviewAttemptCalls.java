@@ -144,8 +144,8 @@ class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCa
             case May(var models) -> serves(models, job, model) ? null : Refusal.AI_CHOICE;
             // The dispatch recheck of the run ends it for a pause.
             case Later _ -> null;
-            case Never(var why, _) ->
-                switch (why) {
+            case Never never ->
+                switch (never.why()) {
                     case TEAM_AI -> Refusal.TEAM_AI_NOT_PERMITTED;
                     // The dispatch recheck ends the run with this cause.
                     case NOT_SERVED -> null;

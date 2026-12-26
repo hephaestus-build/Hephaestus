@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.job;
 import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHandler;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunLease;
@@ -205,7 +206,7 @@ public class ReviewRunKind implements RunOwner {
             jobs.transitionStatusOwnedBy(
                     job.getId(), ReviewJobStatus.FAILED, Instant.now(), LOST_AT_LIMIT, lost.runId(), job.getAttempt());
             log.info("Review attempt lost its lease at the retry limit, so the review fails: jobId={}", job.getId());
-            return new End();
+            return new AgentRunHandler.End();
         }
         jobs.requeueRunning(job.getId(), lost.runId(), job.getAttempt());
         reviewStart.requeue(job.getWorkspaceId(), job.getReviewId());
@@ -432,7 +433,8 @@ public class ReviewRunKind implements RunOwner {
     @Transactional(propagation = Propagation.MANDATORY)
     public LossOutcome continueOverdueComposition(AgentRunFence fence) {
         var job = jobs.lockByRun(fence.runId(), fence.workspaceId()).orElse(null);
-        if (job == null || !job.isHeldBy(fence) || !ResultAdmissionService.isAdmitted(job)) return new End();
+        if (job == null || !job.isHeldBy(fence) || !ResultAdmissionService.isAdmitted(job))
+            return new AgentRunHandler.End();
         var next = runs.continueOverdue(
                 fence, AgentRuns.backoff(spentAttempts(job) + 1), null, ReviewCompositionBasis.RETENTION);
         if (jobs.queueOnNextRun(job.getId(), fence.runId(), job.getAttempt(), next.id()) == 0)

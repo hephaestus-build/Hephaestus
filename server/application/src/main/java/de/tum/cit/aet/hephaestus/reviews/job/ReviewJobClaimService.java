@@ -119,7 +119,7 @@ public class ReviewJobClaimService {
     /** The run's model pool takes no other measuring review now, so the run waits for its next pull. */
     record PoolWait(UUID runId, long poolId) implements ClaimAttempt {}
 
-    /** The workspace or a person of the review ended it for good, with a cause that every reader may learn. */
+    /** The workspace or a person of the review ended it for good. The cause is what every reader may learn, or null. */
     record NotServed(ServingAnswer.@Nullable EndReason cause) implements ClaimAttempt {}
 
     enum ClaimOutcome implements ClaimAttempt {
@@ -256,12 +256,10 @@ public class ReviewJobClaimService {
         // The claim holds the review and job. Reuse its frozen assignments, but read every policy live.
         var assigned = assignments.load(job);
         ReviewPermission.Decision may = mayStart(job);
-        if (may instanceof Never(var why, _)) {
-            if (why == Why.UNATTRIBUTED) return cancelUnattributed(job);
-            if (why == Why.ERASED) return cancelErased(job);
-            if (why == Why.REQUESTER_LEFT) return cancelLeft(job);
-            if (why == Why.GONE) return cancelErased(job);
-        }
+        Why why = may instanceof Never never ? never.why() : null;
+        if (why == Why.UNATTRIBUTED) return cancelUnattributed(job);
+        if (why == Why.ERASED) return cancelErased(job);
+        if (why == Why.REQUESTER_LEFT) return cancelLeft(job);
 
         // A trial or a review handed to another producer has no composition to resume after a lost lease.
         if (ResultAdmissionService.isAdmitted(job) && !reviewRuns.composes(job)) {
@@ -296,7 +294,7 @@ public class ReviewJobClaimService {
             jobRepository.save(job);
             return new TerminalClaim(job, ReviewJobStatus.FAILED);
         }
-        if (may instanceof Never(var why, _) && why == Why.TEAM_AI) {
+        if (why == Why.TEAM_AI) {
             if (composing) return claimToWithhold(job, fence, assigned, CompositionStop.TEAM_AI_NOT_PERMITTED);
             job.cancel(
                     ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED, TeamAiPermission.NOT_PERMITTED, Instant.now());
@@ -307,17 +305,17 @@ public class ReviewJobClaimService {
 
         // One gate and one metric for each choice that keeps the models from the work. What staff see of the job
         // must not tell In-house from No AI, because the choice is private (ADR 0125 decision 1).
-        if ((may instanceof Never(var why, _) && why == Why.AI_CHOICE)
-                || memberAiPolicy.choiceExcludesEveryReadyModel(job, assigned)) {
+        if (why == Why.AI_CHOICE || memberAiPolicy.choiceExcludesEveryReadyModel(job, assigned)) {
             if (composing) return claimToWithhold(job, fence, assigned, CompositionStop.NO_AI);
             return refuseMemberAi(job);
         }
 
         // The workspace is paused or closing: the review waits, and no claim takes it before the workspace is back.
         if (may instanceof Later) return ClaimOutcome.WAITS;
-        if (may instanceof Never(var why, var cause) && why == Why.NOT_SERVED) return new NotServed(cause);
+        if (may instanceof Never never && why != Why.HIDDEN) return new NotServed(never.cause());
 
-        // Before retries, budget, model and pool: a review that a newer update replaced, or that is provably obsolete, ends
+        // Before retries, budget, model and pool: a review that a newer update replaced, or that is provably obsolete,
+        // ends
         // here, so its claim spends no sandbox, capture or model call. It holds no row of a person or of the workspace
         // yet, because the end of a review waits for the write fence of each person.
         ReviewStopReason ended = reviewStart.endIfUnwanted(job.getWorkspaceId(), job.getReviewId());
@@ -325,7 +323,7 @@ public class ReviewJobClaimService {
             var reason = ReviewJobCancellationReason.forEndedReview(ended);
             return cancelEnded(job, reason, "Its review ended before it started: " + ended.name() + ".");
         }
-        if (may instanceof Never(var why, _) && why == Why.HIDDEN) {
+        if (why == Why.HIDDEN) {
             reviewStart.endForHiddenPeople(job.getWorkspaceId(), job.getReviewId());
             return cancelEnded(
                     job, ReviewJobCancellationReason.REVIEW_ENDED, "Nobody whose work it reads is reviewed any more.");
