@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.connection;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceProvisioningService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProvisioningHook;
@@ -26,7 +27,8 @@ public class GitHubDefaultWorkspace implements WorkspaceProvisioningHook {
         if (!settings.initDefault()) return;
         String login = Objects.requireNonNull(settings.defaults().login()).trim();
         String token = Objects.requireNonNull(settings.defaults().token());
-        workspaces.startFirst(kind(), login, token, settings.defaults().repositoriesToMonitor());
+        workspaces.startFirst(
+                IntegrationKind.GITHUB, login, token, settings.defaults().repositoriesToMonitor());
     }
 
     @ConfigurationProperties(prefix = "hephaestus.workspace")

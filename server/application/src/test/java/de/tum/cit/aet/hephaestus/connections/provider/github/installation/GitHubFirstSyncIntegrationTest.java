@@ -352,10 +352,8 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldSyncOnceWhenTheServerStartConnectsAWorkspaceWithAGitHubToken() throws Exception {
         Workspace workspace = workspace();
 
-        startServer(new TokenBootstrap(
-                IntegrationKind.GITHUB,
-                () -> connect.withToken(
-                        workspace.getId(), new GitHubPatConfig(null), login, "token", "bootstrap-" + login)));
+        startServer(new TokenBootstrap(() ->
+                connect.withToken(workspace.getId(), new GitHubPatConfig(null), login, "token", "bootstrap-" + login)));
 
         assertJobs(workspace.getId(), INITIAL);
         verify(dataSync).syncAllRepositories(eq(workspace.getId()), any());
@@ -366,14 +364,8 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldInitializeOnceWhenTheServerStartConnectsAWorkspaceWithAGitLabToken() throws Exception {
         Workspace workspace = workspace();
 
-        startServer(new TokenBootstrap(
-                IntegrationKind.GITLAB,
-                () -> connect.withToken(
-                        workspace.getId(),
-                        new GitLabConfig(GITLAB, accountId, null),
-                        login,
-                        "token",
-                        "bootstrap-" + login)));
+        startServer(new TokenBootstrap(() -> connect.withToken(
+                workspace.getId(), new GitLabConfig(GITLAB, accountId, null), login, "token", "bootstrap-" + login)));
 
         assertJobs(workspace.getId(), INITIAL);
         verify(gitLabInitialization).syncNewConnection(eq(workspace.getId()), any());
@@ -536,11 +528,9 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     /** The bootstrap by a configured token, which connects the workspace in its own transaction. */
     private final class TokenBootstrap implements WorkspaceProvisioningHook {
-        private final IntegrationKind kind;
         private final Runnable connection;
 
-        private TokenBootstrap(IntegrationKind kind, Runnable connection) {
-            this.kind = kind;
+        private TokenBootstrap(Runnable connection) {
             this.connection = connection;
         }
 

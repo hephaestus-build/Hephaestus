@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceProvisioningService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProvisioningHook;
@@ -25,7 +26,8 @@ public class GitLabDefaultWorkspace implements WorkspaceProvisioningHook {
         if (!settings.initGitlabDefault()) return;
         String login = Objects.requireNonNull(settings.gitlabDefault().login()).trim();
         String token = Objects.requireNonNull(settings.gitlabDefault().token());
-        workspaces.startGroup(kind(), login, token, settings.gitlabDefault().serverUrl());
+        workspaces.startGroup(
+                IntegrationKind.GITLAB, login, token, settings.gitlabDefault().serverUrl());
     }
 
     @ConfigurationProperties(prefix = "hephaestus.workspace")
