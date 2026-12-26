@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.commit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
@@ -24,6 +25,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.LongStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -277,6 +279,30 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(1);
         assertThat(emailsOf(unlinked)).doesNotContain(ERASED);
         assertThat(emailsOf(wronglyLinked)).doesNotContain(ERASED);
+    }
+
+    /** The other person has the email on their profile, but the commit links them under another one. */
+    @Test
+    void shouldRemoveTheEmailFromACommitThatLinksItsOtherOwnerOnlyUnderAnotherEmail() {
+        jdbc.update("UPDATE \"user\" SET email = ? WHERE id = ?", ERASED, other);
+        long commit = commit(repository, "a", Place.AUTHOR);
+        link(commit, Place.COMMITTER, other);
+
+        erasure.removeEmail(provider, ERASED);
+
+        assertThat(emailsOf(commit)).containsOnly(OTHER);
+        assertThat(jdbc.queryForObject("SELECT committer_id FROM git_commit WHERE id = ?", Long.class, commit))
+                .isEqualTo(other);
+    }
+
+    /** An erasure step locks all commits of a person at once. A statement takes 65,535 parameters. */
+    @Test
+    void shouldLockMoreCommitsThanAStatementTakesParameters() {
+        var many = LongStream.rangeClosed(1, 70_000).map(id -> -id).boxed().toList();
+
+        assertThatCode(() -> new TransactionTemplate(transactionManager)
+                        .executeWithoutResult(status -> erasure.lockForMarks(many)))
+                .doesNotThrowAnyException();
     }
 
     /** GitHub can also name the erased account on the commit itself: it finds the account by the email. */

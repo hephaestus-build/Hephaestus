@@ -70,8 +70,9 @@ public class CommitEmailErasure {
     /** Locks the questions of these commits and then the commits, each in the order of their ids, as a correction does. */
     public void lock(List<Long> commitIds) {
         if (commitIds.isEmpty()) return;
-        erasures.lockQuestions(commitIds);
-        erasures.lockCommits(commitIds);
+        var ids = commitIds.toArray(Long[]::new);
+        erasures.lockQuestions(ids);
+        erasures.lockCommits(ids);
     }
 
     private int lockAndRemove(long providerId, String email, List<Long> commitIds, ToIntFunction<List<Long>> removal) {

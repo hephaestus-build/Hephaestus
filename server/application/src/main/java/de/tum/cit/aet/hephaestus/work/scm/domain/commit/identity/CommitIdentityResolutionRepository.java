@@ -159,7 +159,7 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
             @Param("limit") int limit,
             @Param("includeDeferred") boolean includeDeferred);
 
-    /** The emails of a repository that the provider said no account owns. An erased email has none left. */
+    /** The emails of a repository that the provider said no account owns, or that a commit keeps for another person. An erased email has none left. */
     @WorkspaceAgnostic("Bound to one repository; the queue spans shared commit rows")
     @Query(value = """
         SELECT CASE q.source WHEN 'AUTHOR' THEN gc.author_email

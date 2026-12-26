@@ -57,8 +57,8 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
     /**
      * Removes the erased people whom the provider names on a commit: the message and the file list of an author or a
      * co-author, and the link and email of the author and the committer. The commit's triggers remove what a mark stands
-     * for. An author or committer stays if the role links another person who has the commit's email on their profile:
-     * the provider names an account by the email, and the email is also theirs.
+     * for. An author or committer stays if their email is on the commit beside the link of another person who has it on
+     * their profile: the provider finds the account by the email, and the email is also that person's.
      */
     @WorkspaceAgnostic("GitHub names an erased person on one stored commit of a shared repository")
     @Modifying
@@ -69,18 +69,26 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
                 SELECT 1 FROM "user" u
                 WHERE lower(btrim(u.email)) = lower(btrim(git_commit.author_email))
                   AND NOT public.person_identity_erased(u.provider_id, CAST(u.native_id AS text), '')
-                  AND (u.id = git_commit.author_id OR EXISTS (
-                    SELECT 1 FROM commit_contributor cc
-                    WHERE cc.commit_id = git_commit.id AND cc.user_id = u.id AND cc.role = 'AUTHOR'
-                      AND lower(cc.email) = lower(git_commit.author_email)))) AS author,
+                  AND ((u.id = git_commit.author_id
+                        AND lower(git_commit.author_email) = lower(git_commit.author_email))
+                    OR (u.id = git_commit.committer_id
+                        AND lower(git_commit.committer_email) = lower(git_commit.author_email))
+                    OR EXISTS (
+                      SELECT 1 FROM commit_contributor cc
+                      WHERE cc.commit_id = git_commit.id AND cc.user_id = u.id
+                        AND lower(cc.email) = lower(git_commit.author_email)))) AS author,
               :committer AND NOT EXISTS (
                 SELECT 1 FROM "user" u
                 WHERE lower(btrim(u.email)) = lower(btrim(git_commit.committer_email))
                   AND NOT public.person_identity_erased(u.provider_id, CAST(u.native_id AS text), '')
-                  AND (u.id = git_commit.committer_id OR EXISTS (
-                    SELECT 1 FROM commit_contributor cc
-                    WHERE cc.commit_id = git_commit.id AND cc.user_id = u.id AND cc.role = 'COMMITTER'
-                      AND lower(cc.email) = lower(git_commit.committer_email)))) AS committer
+                  AND ((u.id = git_commit.author_id
+                        AND lower(git_commit.author_email) = lower(git_commit.committer_email))
+                    OR (u.id = git_commit.committer_id
+                        AND lower(git_commit.committer_email) = lower(git_commit.committer_email))
+                    OR EXISTS (
+                      SELECT 1 FROM commit_contributor cc
+                      WHERE cc.commit_id = git_commit.id AND cc.user_id = u.id
+                        AND lower(cc.email) = lower(git_commit.committer_email)))) AS committer
             FROM git_commit WHERE git_commit.id = :commitId)
         UPDATE git_commit SET
             authored_text_erased = authored_text_erased OR named.author OR :coAuthor,

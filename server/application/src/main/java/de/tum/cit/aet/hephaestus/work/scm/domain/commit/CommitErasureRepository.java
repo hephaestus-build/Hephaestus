@@ -17,12 +17,10 @@ import org.springframework.data.repository.query.Param;
 @org.springframework.stereotype.Repository
 interface CommitErasureRepository extends Repository<Commit, Long> {
     /**
-     * Whether an erasure takes the email from commit {@code c}. It leaves a commit where the email is beside the link of
-     * a user who is not erased and has it on their profile: there it is also theirs.
+     * An erasure leaves commit {@code c} if the email is there beside the link of a user who is not erased and has it on
+     * their profile: there it is also theirs.
      */
-    String REMOVABLE = """
-          AND (lower(c.author_email) = lower(:email) OR lower(c.committer_email) = lower(:email)
-               OR c.id IN (SELECT cc.commit_id FROM commit_contributor cc WHERE lower(cc.email) = lower(:email)))
+    String NOT_ALSO_ANOTHERS = """
           AND NOT EXISTS (
             SELECT 1 FROM "user" u
             WHERE u.provider_id = :providerId AND lower(btrim(u.email)) = lower(btrim(:email))
@@ -89,7 +87,9 @@ interface CommitErasureRepository extends Repository<Commit, Long> {
     @Query(value = """
         SELECT c.id FROM git_commit c JOIN repository r ON r.id = c.repository_id
         WHERE r.provider_id = :providerId AND c.id > :after AND c.id <> :except
-        """ + REMOVABLE + """
+          AND (lower(c.author_email) = lower(:email) OR lower(c.committer_email) = lower(:email)
+               OR c.id IN (SELECT cc.commit_id FROM commit_contributor cc WHERE lower(cc.email) = lower(:email)))
+        """ + NOT_ALSO_ANOTHERS + """
         ORDER BY c.id
         LIMIT :limit
         """, nativeQuery = true)
@@ -105,7 +105,10 @@ interface CommitErasureRepository extends Repository<Commit, Long> {
     @Query(value = """
         SELECT c.id FROM git_commit c JOIN repository r ON r.id = c.repository_id
         WHERE r.provider_id = :providerId AND c.id IN (:commitIds)
-        """ + REMOVABLE + """
+          AND (lower(c.author_email) = lower(:email) OR lower(c.committer_email) = lower(:email)
+               OR EXISTS (SELECT 1 FROM commit_contributor cc
+                          WHERE cc.commit_id = c.id AND lower(cc.email) = lower(:email)))
+        """ + NOT_ALSO_ANOTHERS + """
         ORDER BY c.id
         """, nativeQuery = true)
     List<Long> stillRemovable(
@@ -113,19 +116,24 @@ interface CommitErasureRepository extends Repository<Commit, Long> {
             @Param("email") String email,
             @Param("commitIds") List<Long> commitIds);
 
-    /** A removed contributor row takes its queue row along, and the correction job locks the queue before the commit. */
+    /**
+     * A removed contributor row takes its queue row along, and the correction job locks the queue before the commit. An
+     * array, because a step of an erasure can lock more commits than a statement can take parameters.
+     */
     @WorkspaceAgnostic("Keyed lock of the queue rows of commits that an erasure changes")
     @Query(
-            value = "SELECT id FROM commit_identity_resolution WHERE commit_id IN (:commitIds) ORDER BY id FOR UPDATE",
+            value = "SELECT id FROM commit_identity_resolution WHERE commit_id = ANY(CAST(:commitIds AS bigint[]))"
+                    + " ORDER BY id FOR UPDATE",
             nativeQuery = true)
-    List<Long> lockQuestions(@Param("commitIds") List<Long> commitIds);
+    List<Long> lockQuestions(@Param("commitIds") Long[] commitIds);
 
     /** An own statement, so that the next one reads what a writer stored while this one waited for it. */
     @WorkspaceAgnostic("Keyed lock of commits that an erasure changes")
     @Query(
-            value = "SELECT id FROM git_commit WHERE id IN (:commitIds) ORDER BY id FOR NO KEY UPDATE",
+            value =
+                    "SELECT id FROM git_commit WHERE id = ANY(CAST(:commitIds AS bigint[])) ORDER BY id FOR NO KEY UPDATE",
             nativeQuery = true)
-    List<Long> lockCommits(@Param("commitIds") List<Long> commitIds);
+    List<Long> lockCommits(@Param("commitIds") Long[] commitIds);
 
     /**
      * Marks each place that holds the email, and records each link that this clears.
