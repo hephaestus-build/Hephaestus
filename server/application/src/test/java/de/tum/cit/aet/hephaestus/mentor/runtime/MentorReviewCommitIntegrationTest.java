@@ -343,6 +343,24 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
     }
 
+    @Test
+    void shouldOpenDuringAPauseAndPrepareOnlyAfterTheWorkspaceResumes() {
+        owner.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", seeds.workspace());
+        AttemptLease paused = leased();
+
+        assertThat(prepare(paused)).isEqualTo(new PrepareResult.Lost());
+        assertThat(admissions).isZero();
+        assertThat(attempt(paused)).containsEntry("route_model_id", null);
+
+        lapse(paused);
+        owner.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", seeds.workspace());
+        AttemptLease resumed = claim();
+        assertThat(resumed.requestId()).isEqualTo(paused.requestId());
+        assertThat(prepare(resumed)).isEqualTo(new PrepareResult.Prepared(route, List.of()));
+        assertThat(commit(resumed, SILENT))
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+    }
+
     /** V5: a commit under the lapsed lease's epoch and token writes nothing; the new holder then commits once. */
     @Test
     void shouldLoseACommitUnderAStaleLeaseAndLetTheNewHolderCommitOnce() {

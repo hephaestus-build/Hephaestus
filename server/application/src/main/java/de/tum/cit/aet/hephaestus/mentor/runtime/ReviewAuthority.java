@@ -32,8 +32,9 @@ import org.springframework.transaction.annotation.Transactional;
  * what the seal needed (ADR 0160): the account's write fence, an active account that did not choose No AI, a current,
  * visible membership, and the review still pinned to the mentor by this event's own job. It holds the fence and the
  * membership row shared, then asks whether the workspace still permits the review for this person. A leave since the
- * review request ends that permission even if the person joined again. Comments on the work govern only the copy on
- * the work, which the feedback gate checks.
+ * review request ends that permission even if the person joined again. A pause keeps the request open because
+ * {@link MentorAttempts} requires an active workspace to prepare the attempt, call the model or store the result.
+ * Comments on the work govern only the copy on the work, which the feedback gate checks.
  *
  * <p>The team scope needs the team to stand, the workspace's team mentor on, the team AI rule ({@link
  * TeamAiReviewCheck}, the review job's one read) permitting the review, and the review still pinned to the team
@@ -158,9 +159,11 @@ class ReviewAuthority {
         if (requestedAt == null) return Optional.of(Reason.AUTHOR_NOT_MEMBER);
         var work = new Members.Work(workspace, new Members.People(Set.of(account)), ServingUse.REVIEW, requestedAt);
         return switch (members.mayServe(work)) {
-            case ServingAnswer.Go _ -> Optional.empty();
+            case ServingAnswer.Go _, ServingAnswer.Wait _ -> Optional.empty();
             case ServingAnswer.PrivateEnd _ -> Optional.of(Reason.AUTHOR_NOT_CONSENTING);
-            case ServingAnswer.Ended _, ServingAnswer.Wait _ -> Optional.of(Reason.AUTHOR_NOT_MEMBER);
+            case ServingAnswer.Ended(var reason) ->
+                Optional.of(
+                        reason == ServingAnswer.EndReason.SWITCHED_OFF ? Reason.FEATURE_OFF : Reason.AUTHOR_NOT_MEMBER);
         };
     }
 }
