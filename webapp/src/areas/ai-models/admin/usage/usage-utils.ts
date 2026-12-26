@@ -40,6 +40,23 @@ export function breakdownSpend(rows: readonly PurseSpend[], purse: Purse): numbe
 	);
 }
 
+/** Whether the report still lists any call of its month. */
+export function hasBreakdown(report: WorkspaceLlmUsageReport): boolean {
+	return report.byJobType.length > 0 || report.byDay.length > 0;
+}
+
+/** Whether the month's spend includes calls whose details have expired. Only the current month keeps that total. */
+export function hasExpiredDetails(
+	report: WorkspaceLlmUsageReport,
+	purses: readonly Purse[],
+	isCurrentMonth: boolean,
+): boolean {
+	return (
+		isCurrentMonth &&
+		purses.some((purse) => breakdownSpend(report.byJobType, purse) < spendOf(report, purse))
+	);
+}
+
 export type PurseUnmeasured = Pick<
 	WorkspaceLlmUsageReport,
 	"instanceUnmeasured" | "ownProviderUnmeasured"

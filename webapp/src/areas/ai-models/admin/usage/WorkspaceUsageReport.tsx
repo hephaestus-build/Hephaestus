@@ -24,6 +24,7 @@ import { BudgetNotChosenAlert } from "./BudgetNotChosenAlert";
 import { BudgetPaceAlert } from "./BudgetPaceAlert";
 import { CapIsNotMonthScoped } from "./CapIsNotMonthScoped";
 import { CapMeter, capState } from "./CapMeter";
+import { ExpiredDetailsNote } from "./ExpiredDetailsNote";
 import {
 	type Fx,
 	FxApprox,
@@ -37,9 +38,9 @@ import { UnavailableCostAlert } from "./UnavailableCostAlert";
 import { usageAlerts } from "./usage-alerts";
 import {
 	budgetUsedPercent,
-	breakdownSpend,
-	spendOf,
 	formatMonthLabel,
+	hasBreakdown,
+	hasExpiredDetails,
 	projectBudget,
 	purseCap,
 	pursesOf,
@@ -79,13 +80,9 @@ export function WorkspaceUsageReport({
 	const sharedPaused = isCurrentMonth && shared.paused;
 	const providerState = capState(providerPercent, providerPaused, isCurrentMonth);
 	const sharedState = capState(sharedPercent, sharedPaused, isCurrentMonth);
-	const hasUsage =
-		report.byJobType.length > 0 || report.byDay.length > 0 || sharedSpend > 0 || providerSpend > 0;
+	const hasTables = hasBreakdown(report);
+	const hasUsage = hasTables || sharedSpend > 0 || providerSpend > 0;
 	const purses = pursesOf(report);
-	const hasBreakdown = report.byJobType.length > 0 || report.byDay.length > 0;
-	const hasSpendOutsideBreakdown =
-		isCurrentMonth &&
-		purses.some((purse) => breakdownSpend(report.byJobType, purse) < spendOf(report, purse));
 	const usesOwnProvider = purses.includes("OWN_PROVIDER");
 	const providerUnchosen = unchosenState(provider.choice);
 	const providerCapAction =
@@ -211,16 +208,13 @@ export function WorkspaceUsageReport({
 						</StatTile>
 					)}
 				</div>
-				{hasSpendOutsideBreakdown && (
-					<p className="text-sm text-muted-foreground">
-						Calls still count toward this month’s spend after their details expire.
-						{hasBreakdown && " The tables include only calls with saved details."}
-					</p>
+				{hasExpiredDetails(report, purses, isCurrentMonth) && (
+					<ExpiredDetailsNote hasTables={hasTables} />
 				)}
 				{!isCurrentMonth && <CapIsNotMonthScoped subject="cap" />}
 			</Section>
 
-			{hasBreakdown && (
+			{hasTables && (
 				<>
 					<Section title="By use">
 						<LlmUsageByJobTypeTable report={report} purses={purses} />
