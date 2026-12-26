@@ -196,22 +196,27 @@ class SettingsOwnersMigrationTest {
                 DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password())) {
             var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
             jdbc.execute("SET session_replication_role = 'replica'");
-            new SchemaRowSeeder(jdbc)
-                    .insert(
-                            "review",
-                            Map.of(
-                                    "id",
-                                    UUID.randomUUID(),
-                                    "kind",
-                                    "ITEM",
-                                    "origin",
-                                    "REQUEST",
-                                    "status",
-                                    "RUNNING",
-                                    "version_kind",
-                                    "ITEM_REVISION",
-                                    "audience",
-                                    "PERSONAL"));
+            var rows = new SchemaRowSeeder(jdbc);
+            rows.insert("item", Map.of("id", 1L, "workspace_id", 1L, "kind", "scm.pull_request", "source_id", 1L));
+            rows.insert(
+                    "review",
+                    Map.of(
+                            "id",
+                            UUID.randomUUID(),
+                            "workspace_id",
+                            1L,
+                            "item_id",
+                            1L,
+                            "kind",
+                            "ITEM",
+                            "origin",
+                            "REQUEST",
+                            "status",
+                            "RUNNING",
+                            "version_kind",
+                            "ITEM_REVISION",
+                            "audience",
+                            "PERSONAL"));
         }
     }
 

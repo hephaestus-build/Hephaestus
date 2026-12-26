@@ -216,10 +216,10 @@ class ConversationAnswerRefsIntegrationTest extends AbstractWorkspaceIntegration
                 """, Long.class, workspace.getId(), ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         UUID review = UUID.randomUUID();
         owner.update("""
-                INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, ordered_at, version_kind,
+                INSERT INTO review(id, workspace_id, item_id,item_kind, kind, item_version, origin, ordered_at, version_kind,
                     audience)
-                VALUES (?, ?, ?, 'ITEM', 'test:1', 'REQUEST', now(), 'ITEM_REVISION', 'PERSONAL')
-                """, review, workspace.getId(), item);
+                VALUES (?, ?, ?,(SELECT kind FROM item WHERE id=? AND workspace_id=?), 'ITEM', 'test:1', 'REQUEST', now(), 'ITEM_REVISION', 'PERSONAL')
+                """, review, workspace.getId(), item, item, workspace.getId());
         UUID request = UUID.randomUUID();
         owner.update("""
                 INSERT INTO mentor_request(id, account_id, kind, event_id, review_id, workspace_id, version, state,

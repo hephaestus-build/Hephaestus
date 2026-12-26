@@ -1841,11 +1841,13 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         UUID newer = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO"
-                        + " review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
-                        + " VALUES (?,?,?,'ITEM','v2','REQUEST','RUNNING',?,?,'ITEM_REVISION','PERSONAL')",
+                        + " review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
+                        + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'ITEM','v2','REQUEST','RUNNING',?,?,'ITEM_REVISION','PERSONAL')",
                 newer,
                 workspace.getId(),
                 itemId,
+                itemId,
+                workspace.getId(),
                 Timestamp.from(AT.plusSeconds(3600)),
                 Timestamp.from(AT.plusSeconds(3600)));
         assertThat(rolledBack(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false)))))
@@ -1853,13 +1855,15 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 .isNotNull();
         jdbc.update(
                 "INSERT INTO"
-                        + " review(id,workspace_id,item_id,kind,item_version,origin,status,stop_reason,ordered_at,created_at,"
+                        + " review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,stop_reason,ordered_at,created_at,"
                         + "completed_at,sealed_at,version_kind,audience)"
-                        + " VALUES (?,?,?,'ITEM','v3','REQUEST','CANCELLED','CANCELLED_BY_ADMIN',?,?,now(),now(),"
+                        + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'ITEM','v3','REQUEST','CANCELLED','CANCELLED_BY_ADMIN',?,?,now(),now(),"
                         + "'ITEM_REVISION','PERSONAL')",
                 UUID.randomUUID(),
                 workspace.getId(),
                 itemId,
+                itemId,
+                workspace.getId(),
                 Timestamp.from(AT.plusSeconds(7200)),
                 Timestamp.from(AT.plusSeconds(7200)));
         assertThat(rolledBack(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false)))))
@@ -1881,8 +1885,8 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                     newer,
                     reviewId);
             jdbc.update(
-                    "INSERT INTO review_item(review_id,practice_id,item_id,workspace_id,item_version,state,result_id)"
-                            + " SELECT ?,practice_id,item_id,workspace_id,'v2','REUSED',result_id FROM review_item"
+                    "INSERT INTO review_item(review_id,practice_id,item_id,item_kind,item_path,workspace_id,item_version,state,result_id)"
+                            + " SELECT ?,practice_id,item_id,item_kind,item_path,workspace_id,'v2','REUSED',result_id FROM review_item"
                             + " WHERE review_id = ? AND state = 'JUDGED'",
                     newer,
                     reviewId);

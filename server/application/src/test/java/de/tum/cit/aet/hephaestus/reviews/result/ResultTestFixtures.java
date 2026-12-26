@@ -21,6 +21,8 @@ public final class ResultTestFixtures {
                 .practiceId(row.getPracticeId())
                 .practiceVersionId(row.getPracticeVersionId())
                 .itemId(row.getItemId())
+                .itemKind(row.getItemKind())
+                .itemPath(row.getItemPath())
                 .itemVersion(row.getItemVersion())
                 .developerId(row.getDeveloperId())
                 .outcome(row.getOutcome())

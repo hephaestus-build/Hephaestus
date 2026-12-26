@@ -23,11 +23,13 @@ public final class RetainedFeedbackTestData {
         UUID reviewId = UUID.randomUUID();
         Instant at = Instant.now();
         jdbc.update(
-                "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,ordered_at,status,completed_at,version_kind,"
-                        + "audience) VALUES (?,?,?,'ITEM','retained:one','BACKFILL',?,'COMPLETE',?,'ITEM_REVISION','PERSONAL')",
+                "INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,ordered_at,status,completed_at,version_kind,"
+                        + "audience) VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'ITEM','retained:one','BACKFILL',?,'COMPLETE',?,'ITEM_REVISION','PERSONAL')",
                 reviewId,
                 item.workspaceId(),
                 item.itemId(),
+                item.itemId(),
+                item.workspaceId(),
                 Timestamp.from(at),
                 Timestamp.from(at));
         return feedback.saveAndFlush(Feedback.builder()

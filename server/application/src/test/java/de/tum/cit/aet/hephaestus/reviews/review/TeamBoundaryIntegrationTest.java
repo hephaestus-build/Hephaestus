@@ -222,8 +222,8 @@ class TeamBoundaryIntegrationTest extends BaseIntegrationTest {
     private UUID scanRow(@Nullable UUID team, @Nullable UUID setup, int secondsAgo) {
         UUID id = UUID.randomUUID();
         jdbc.sql(
-                        "INSERT INTO review(id, workspace_id, item_id, kind, origin, status, budget_usd, ordered_at, created_at,"
-                                + " completed_at, setup_id, version_kind, audience, audience_team_id) VALUES (:id, :ws, :item,"
+                        "INSERT INTO review(id, workspace_id, item_id,item_kind, kind, origin, status, budget_usd, ordered_at, created_at,"
+                                + " completed_at, setup_id, version_kind, audience, audience_team_id) VALUES (:id, :ws, :item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),"
                                 + " 'SCAN', 'SCHEDULE', 'COMPLETE', 1, now() - make_interval(secs => :age),"
                                 + " now() - make_interval(secs => :age), now() - make_interval(secs => :age), :setup,"
                                 + " 'REPOSITORY_COMMIT', CAST(:audience AS varchar), :team)")

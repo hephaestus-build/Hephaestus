@@ -345,6 +345,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 .id(UUID.randomUUID())
                 .workspaceId(scenario.workspace().getId())
                 .itemId(repository.itemId())
+                .itemKind(repository.kind().value())
                 .kind(ReviewKind.SCAN)
                 .origin(ReviewOrigin.REQUEST)
                 .versionKind(ReviewVersionKind.REPOSITORY_COMMIT)
