@@ -33,6 +33,12 @@ public sealed interface ActionResult {
     record Defer(Duration after) implements ActionResult {}
 
     /**
+     * The provider paused the access to the tool that the action writes to. It waits as after {@link Defer}, and the
+     * wait does not use up the time in which its first write may start, nor that of the actions behind it in its lane.
+     */
+    record ToolPaused(Duration after) implements ActionResult {}
+
+    /**
      * The write may have reached the provider, and the provider can be read back. The action keeps its fence and is
      * taken again after {@code after}; that attempt reads back by the action's marker before it writes again. At its
      * last attempt the action ends {@link ActionState#UNCERTAIN}.

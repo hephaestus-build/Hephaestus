@@ -121,7 +121,7 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
      */
     @Query(
             value = "SELECT s.snapshot_key AS \"snapshotKey\", s.role AS \"role\","
-                    + " CAST(s.limitations AS text) AS \"limitations\","
+                    + " CAST(s.limitations AS text) AS \"limitations\", v.extent AS \"extent\","
                     + " e.element_id AS \"elementId\", e.text AS \"text\", e.first_line AS \"firstLine\","
                     + " e.last_line AS \"lastLine\""
                     + " FROM team_item_version v"
@@ -174,6 +174,10 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
         String getRole();
 
         String getLimitations();
+
+        /** The version's extent, the same on each of its rows. */
+        @Nullable
+        String getExtent();
 
         @Nullable
         String getElementId();
@@ -283,6 +287,19 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
                     + " WHERE workspace_id = :workspaceId AND id IN (:versionIds)",
             nativeQuery = true)
     List<VersionEnd> findEnds(@Param("workspaceId") long workspaceId, @Param("versionIds") Collection<UUID> versionIds);
+
+    @Query(value = """
+        SELECT v.id AS "versionId", i.id AS "itemId"
+        FROM team_item_version v
+        JOIN team_item t ON t.id=v.item_id AND t.workspace_id=v.workspace_id
+        JOIN item i ON i.source_id=t.id AND i.workspace_id=t.workspace_id AND i.kind=t.kind
+        WHERE v.workspace_id=:workspaceId AND t.team_id=:teamId
+          AND v.id IN (:versionIds)
+        """, nativeQuery = true)
+    List<VersionItem> findTeamItems(
+            @Param("workspaceId") long workspaceId,
+            @Param("teamId") UUID teamId,
+            @Param("versionIds") Collection<UUID> versionIds);
 
     /** The team item of the workspace's versions among {@code versionIds}, in any state. */
     @Query(

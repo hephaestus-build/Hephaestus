@@ -5,11 +5,12 @@ import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasis;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.ReviewOn;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.practice.Practice;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobInput;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
@@ -36,7 +37,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -336,6 +336,9 @@ public class PracticeModelTestFixtures {
                 .id(UUID.randomUUID())
                 .workspaceId(result.getWorkspaceId())
                 .reviewId(result.getReviewId())
+                .itemKind(Objects.requireNonNull(manager.find(Item.class, result.getItemId()))
+                        .getKind()
+                        .value())
                 .itemId(result.getItemId())
                 .developerId(Objects.requireNonNull(result.getDeveloperId()))
                 .destination(destination)

@@ -9,8 +9,7 @@ import org.springframework.modulith.NamedInterface;
  * Vendor adapters react with {@code @TransactionalEventListener(AFTER_COMMIT)} to run
  * connect-time work (webhook registration, an initial sync) the moment an admin connects,
  * instead of waiting for the next scheduler tick. Published only on a genuine state change —
- * same-state no-ops and idempotent audit replays stay silent. Only
- * {@link SuspensionReported} says what the provider reported, also without a change.
+ * same-state no-ops and idempotent audit replays stay silent.
  */
 @NamedInterface(name = "connection", propagate = false)
 public sealed interface ConnectionLifecycleEvent {
@@ -37,12 +36,9 @@ public sealed interface ConnectionLifecycleEvent {
     record RemovedAtProvider(long connectionId, long workspaceId, IntegrationKind kind)
             implements ConnectionLifecycleEvent {}
 
-    /**
-     * The provider said whether it suspends the access of an active Connection. Published for each report, also when
-     * nothing changed, so a workspace that disagrees with the provider follows the next report.
-     */
+    /** The provider began or ended the suspension of the access of an active Connection. */
     @NamedInterface(name = "connection", propagate = false)
-    record SuspensionReported(long connectionId, long workspaceId, IntegrationKind kind, boolean suspended)
+    record SuspensionChanged(long connectionId, long workspaceId, IntegrationKind kind, boolean suspended)
             implements ConnectionLifecycleEvent {}
 
     /**

@@ -65,7 +65,7 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
     /**
      * The ids of every thread aggregate on one channel — collected on channel erasure so the derived
      * {@code chat.thread} results/feedback (keyed by these {@code slack_thread} ids as
-     * {@code item.source_id}) can be hard-deleted through the practices erasure port before the aggregates themselves
+     * {@code item.source_id}) can be hard-deleted through the item erasure port before the aggregates themselves
      * are dropped.
      */
     @Query("SELECT t.id FROM SlackThread t WHERE t.workspaceId = :workspaceId AND t.slackChannelId = :slackChannelId")
@@ -81,6 +81,8 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
      * feedback points at). Idempotent (returns 0 when the channel had no threads).
      */
     long deleteByWorkspaceIdAndSlackChannelId(Long workspaceId, String slackChannelId);
+
+    boolean existsByWorkspaceIdAndLastTsLessThan(Long workspaceId, String cutoffTs);
 
     /**
      * Retention sweep: the ids of every thread aggregate for a workspace that has gone cold — its most recent
@@ -100,7 +102,7 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
 
     /**
      * Retention sweep: drop a set of aged thread aggregates for a workspace after their derived CONVERSATION feedback
-     * has already been erased through the practices port. Idempotent (0 when the id set is empty / already gone).
+     * has already been erased through the item erasure port. Idempotent (0 when the id set is empty / already gone).
      * Callers guard an empty collection.
      */
     @Modifying
@@ -258,7 +260,7 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
                 FROM slack_message m JOIN slack_thread t ON t.workspace_id=m.workspace_id
                     AND t.slack_channel_id=m.slack_channel_id
                     AND t.slack_thread_ts=COALESCE(m.slack_thread_ts,m.slack_ts)
-                JOIN identity_provider p ON p.type='SLACK' AND p.server_url='https://slack.com'
+                JOIN identity_provider_view p ON p.type='SLACK' AND p.server_url='https://slack.com'
                  WHERE p.id=:providerId AND m.author_slack_user_id=:subject AND m.slack_team_id=:teamId
         """, nativeQuery = true)
     List<Long> findPersonSourceIds(
@@ -269,7 +271,7 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
                 FROM slack_message m JOIN slack_thread t ON t.workspace_id=m.workspace_id
                     AND t.slack_channel_id=m.slack_channel_id
                     AND t.slack_thread_ts=COALESCE(m.slack_thread_ts,m.slack_ts)
-                JOIN identity_provider p ON p.type='SLACK' AND p.server_url='https://slack.com'
+                JOIN identity_provider_view p ON p.type='SLACK' AND p.server_url='https://slack.com'
                  WHERE t.workspace_id=:workspaceId AND t.id=:threadId AND m.author_slack_user_id IS NOT NULL AND m.author_slack_user_id<>''
         """, nativeQuery = true)
     List<PersonSourceIdentityRow> findPersonSourceIdentities(

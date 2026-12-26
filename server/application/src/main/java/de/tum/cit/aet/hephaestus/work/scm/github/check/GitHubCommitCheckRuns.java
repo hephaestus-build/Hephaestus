@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableExce
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
@@ -113,7 +113,7 @@ public class GitHubCommitCheckRuns {
         } catch (GraphQlClientException
                 | ProviderReply.ThrottleException
                 | InstallationNotFoundException
-                | InstallationSuspendedException
+                | InstallationRefusedException
                 | CredentialUnreadableException
                 | EncryptionException
                 | UncheckedIOException

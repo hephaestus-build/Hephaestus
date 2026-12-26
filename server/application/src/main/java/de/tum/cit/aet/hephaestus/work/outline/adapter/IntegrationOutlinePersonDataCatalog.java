@@ -22,7 +22,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 @PersonDataStores({"outline_document", "outline_collection", "outline_document_editor", "outline_document_collaborator"
 })
-public class IntegrationOutlinePersonDataCatalog implements PersonDataCatalog {
+public class IntegrationOutlinePersonDataCatalog implements PersonDataCatalog.WorkStores {
     private static final String DOCUMENT_OF_PERSON = """
         EXISTS (SELECT 1 FROM\s""" + OutlinePersonSubjects.ROWS + """
           WHERE t.workspace_id=i."workspaceId" AND t.connection_id=i."connectionId" AND\s""";

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
-import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitLab;
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Answers.CALLS_REAL_METHODS;
@@ -24,18 +24,17 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookDeliveryAuthority;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookDeliveryAuthority.Proof;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.UnprovenDeliveryException;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
@@ -66,7 +65,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryMonitors;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -75,7 +73,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -106,7 +103,7 @@ class GitLabEventInterceptorTest {
     private static final Proof PROOF = new Proof(UUID.randomUUID(), 4);
 
     private final ConnectionLocks locks = mock(ConnectionLocks.class);
-    private final SourceConnections sources = mock(SourceConnections.class, CALLS_REAL_METHODS);
+    private final ActiveConnections sources = mock(ActiveConnections.class, CALLS_REAL_METHODS);
     private final WorkspaceLookup workspaces = mock(WorkspaceLookup.class);
     private final WebhookDeliveryAuthority hookAuthority = mock(WebhookDeliveryAuthority.class);
 
@@ -217,7 +214,7 @@ class GitLabEventInterceptorTest {
 
             boolean admitted = interceptor.admit(
                     WORKSPACE_ID,
-                    attempt(message(NEUTRAL_EVENT, headers -> {})),
+                    attempt(message(NEUTRAL_EVENT, webhook())),
                     () -> seen.set(GitLabEventInterceptor.current().orElseThrow()));
 
             assertThat(admitted).isTrue();
@@ -228,21 +225,21 @@ class GitLabEventInterceptorTest {
 
         @Test
         void shouldNotAdmitARouteThatNoLongerMatches() {
-            assertNotAdmitted(WORKSPACE_ID, h -> h.put(ProviderEvent.ROUTE_WORKSPACE, "4"));
-            assertNotAdmitted(WORKSPACE_ID, h -> h.put(ProviderEvent.ROUTE_GROUP_ID, "43"));
-            assertNotAdmitted(4L, h -> {});
-            assertNotAdmitted(WORKSPACE_ID, h -> h.remove(ProviderEvent.ROUTE_ORIGIN));
-            assertNotAdmitted(WORKSPACE_ID, h -> h.put(ProviderEvent.ROUTE_LIFECYCLE, "3"));
+            assertNotAdmitted(WORKSPACE_ID, webhook(4L, ORIGIN, GROUP_ID, null, PROOF.lifecycleGeneration()));
+            assertNotAdmitted(WORKSPACE_ID, webhook(WORKSPACE_ID, ORIGIN, 43L, null, PROOF.lifecycleGeneration()));
+            assertNotAdmitted(4L, webhook());
+
+            assertNotAdmitted(WORKSPACE_ID, webhook(WORKSPACE_ID, ORIGIN, GROUP_ID, null, 3L));
 
             noActiveConnection();
-            assertNotAdmitted(WORKSPACE_ID, h -> {});
+            assertNotAdmitted(WORKSPACE_ID, webhook());
             activeConnection(CONNECTION_ID + 1, ORIGIN);
-            assertNotAdmitted(WORKSPACE_ID, h -> {});
+            assertNotAdmitted(WORKSPACE_ID, webhook());
         }
 
         @Test
         void shouldFailTheDeliveryWhenTheGroupGetsAnotherPathBeforeTheWrite() {
-            assertThatThrownBy(() -> interceptor.admit(WORKSPACE_ID, attempt(message(NEUTRAL_EVENT, h -> {})), () -> {
+            assertThatThrownBy(() -> interceptor.admit(WORKSPACE_ID, attempt(message(NEUTRAL_EVENT, webhook())), () -> {
                         workspace.setAccountLogin(RENAMED_GROUP);
                         routeWrites.holdActive(route);
                     }))
@@ -252,7 +249,7 @@ class GitLabEventInterceptorTest {
         @Test
         void shouldHoldAnEventThatAnEarlierVersionStoredWithoutNamingItsRegistration() {
             Runnable handling = mock(Runnable.class);
-            ProviderEvent event = message(NEUTRAL_EVENT, h -> h.keySet().removeAll(PROOF_HEADERS));
+            ProviderEvent event = message(NEUTRAL_EVENT, null);
 
             assertThatThrownBy(() -> interceptor.admit(WORKSPACE_ID, attempt(event), handling))
                     .isInstanceOf(UnprovenDeliveryException.class);
@@ -262,25 +259,9 @@ class GitLabEventInterceptorTest {
             verifyNoInteractions(locks, hookAuthority);
         }
 
-        @ParameterizedTest
-        @ValueSource(
-                strings = {
-                    ProviderEvent.ROUTE_REGISTRATION,
-                    ProviderEvent.ROUTE_HOOK,
-                    ProviderEvent.ROUTE_LIFECYCLE,
-                    ProviderEvent.ROUTE_PROJECT_ID
-                })
-        void shouldSkipAnEventWhoseProofIsIncompleteOrMalformed(String header) {
-            if (PROOF_HEADERS.contains(header)) assertNotAdmitted(WORKSPACE_ID, h -> h.remove(header));
-            assertNotAdmitted(WORKSPACE_ID, h -> h.put(header, "1-1-1-1-1"));
-
-            verifyNoInteractions(locks, hookAuthority);
-        }
-
         @Test
         void shouldNotAdmitAProjectHooksEventAboutAnotherProject() {
-            Consumer<Map<String, String>> hookOfB =
-                    h -> h.put(ProviderEvent.ROUTE_PROJECT_ID, Long.toString(PROJECT_B));
+            var hookOfB = webhook(WORKSPACE_ID, ORIGIN, GROUP_ID, PROJECT_B, PROOF.lifecycleGeneration());
 
             assertNotAdmitted(workEvent(PROJECT_A, GROUP + "/a"), WORKSPACE_ID, hookOfB);
 
@@ -294,12 +275,12 @@ class GitLabEventInterceptorTest {
             // The inbox tries an event again after a failed attempt; an acknowledged one is lost.
             assertThatThrownBy(() -> interceptor.admit(
                             WORKSPACE_ID,
-                            attempt(message(NEUTRAL_EVENT, h -> {})),
+                            attempt(message(NEUTRAL_EVENT, webhook())),
                             () -> routeWrites.holdActive(route)))
                     .isInstanceOf(ConnectionEndedException.class);
             Runnable handling = mock(Runnable.class);
             assertThatThrownBy(() -> interceptor.admit(
-                            WORKSPACE_ID, attempt(message(workEvent(PROJECT_A, GROUP + "/p"), h -> {})), handling))
+                            WORKSPACE_ID, attempt(message(workEvent(PROJECT_A, GROUP + "/p"), webhook())), handling))
                     .isInstanceOf(ConnectionEndedException.class);
             verify(handling, never()).run();
 
@@ -315,26 +296,28 @@ class GitLabEventInterceptorTest {
                 routeWrites.holdActive(route);
             };
             assertThatThrownBy(() -> interceptor.admit(
-                            WORKSPACE_ID, attempt(message(NEUTRAL_EVENT, h -> {})), suspendedMeanwhile))
+                            WORKSPACE_ID, attempt(message(NEUTRAL_EVENT, webhook())), suspendedMeanwhile))
                     .as("the workspace was suspended while the handler ran")
                     .isInstanceOf(ConnectionEndedException.class);
 
             Runnable handling = mock(Runnable.class);
             assertThatThrownBy(
-                            () -> interceptor.admit(WORKSPACE_ID, attempt(message(NEUTRAL_EVENT, h -> {})), handling))
+                            () -> interceptor.admit(WORKSPACE_ID, attempt(message(NEUTRAL_EVENT, webhook())), handling))
                     .as("the workspace was suspended after a server claimed the event")
                     .isInstanceOf(ConnectionEndedException.class);
             verify(handling, never()).run();
 
             workspaceIs(WorkspaceStatus.PURGED);
-            assertNotAdmitted(WORKSPACE_ID, h -> {});
+            assertNotAdmitted(WORKSPACE_ID, webhook());
         }
 
         @Test
         void shouldNotAdmitTheSameGroupPathOnAnotherInstance() {
             activeConnection(CONNECTION_ID, "https://gitlab.example.com");
-            assertNotAdmitted(WORKSPACE_ID, h -> h.put(ProviderEvent.ROUTE_ORIGIN, "https://gitlab.example.com"));
-            assertNotAdmitted(WORKSPACE_ID, h -> {});
+            assertNotAdmitted(
+                    WORKSPACE_ID,
+                    webhook(WORKSPACE_ID, "https://gitlab.example.com", GROUP_ID, null, PROOF.lifecycleGeneration()));
+            assertNotAdmitted(WORKSPACE_ID, webhook());
         }
 
         @Test
@@ -345,7 +328,7 @@ class GitLabEventInterceptorTest {
             Runnable handling = mock(Runnable.class);
 
             assertThatThrownBy(
-                            () -> interceptor.admit(WORKSPACE_ID, attempt(message(NEUTRAL_EVENT, h -> {})), handling))
+                            () -> interceptor.admit(WORKSPACE_ID, attempt(message(NEUTRAL_EVENT, webhook())), handling))
                     .hasMessage("database unavailable");
             verify(handling, never()).run();
         }
@@ -412,7 +395,7 @@ class GitLabEventInterceptorTest {
 
             boolean admitted = interceptor.admit(
                     WORKSPACE_ID,
-                    attempt(message(workEvent(PROJECT_A, path), h -> {})),
+                    attempt(message(workEvent(PROJECT_A, path), webhook())),
                     () -> seen.set(GitLabEventInterceptor.current().orElseThrow()));
 
             assertThat(admitted).isTrue();
@@ -440,7 +423,7 @@ class GitLabEventInterceptorTest {
 
             assertThatThrownBy(() -> interceptor.admit(
                             WORKSPACE_ID,
-                            attempt(message(workEvent(PROJECT_A, RENAMED_GROUP + "/a"), h -> {})),
+                            attempt(message(workEvent(PROJECT_A, RENAMED_GROUP + "/a"), webhook())),
                             handling))
                     .hasMessage("GitLab unavailable");
 
@@ -485,7 +468,7 @@ class GitLabEventInterceptorTest {
 
             assertThatThrownBy(() -> interceptor.admit(
                             WORKSPACE_ID,
-                            attempt(message(projectEvent("project_destroy", PROJECT_A, GROUP + "/a"), h -> {})),
+                            attempt(message(projectEvent("project_destroy", PROJECT_A, GROUP + "/a"), webhook())),
                             handling))
                     .hasMessage("GitLab unavailable");
             verify(handling, never()).run();
@@ -622,7 +605,7 @@ class GitLabEventInterceptorTest {
             installOriginalPermits();
             String transfer = projectEvent("project_transfer", PROJECT_A, "elsewhere/a");
 
-            assertThatThrownBy(() -> interceptor.admit(WORKSPACE_ID, attempt(message(transfer, h -> {})), () -> {}))
+            assertThatThrownBy(() -> interceptor.admit(WORKSPACE_ID, attempt(message(transfer, webhook())), () -> {}))
                     .hasMessage("GitLab unavailable");
 
             assertNothingRemoved();
@@ -762,7 +745,7 @@ class GitLabEventInterceptorTest {
                     {"object_kind":"note","user":{"id":9},"object_attributes":{"author_id":7},
                     "issue":{"author_id":6},"merge_request":{"author_id":8}}""";
 
-            assertThat(interceptor.admit(WORKSPACE_ID, attempt(message(note, h -> {})), () -> {}))
+            assertThat(interceptor.admit(WORKSPACE_ID, attempt(message(note, webhook())), () -> {}))
                     .isTrue();
 
             verify(userService).fetchCanonicalUsers(WORKSPACE_ID, List.of(9L, 7L, 6L, 8L));
@@ -774,7 +757,7 @@ class GitLabEventInterceptorTest {
                     {"object_kind":"note","user":{"id":9},"object_attributes":{"author_id":9},
                     "merge_request":{"author_id":7}}""";
 
-            assertThat(interceptor.admit(WORKSPACE_ID, attempt(message(note, h -> {})), () -> {}))
+            assertThat(interceptor.admit(WORKSPACE_ID, attempt(message(note, webhook())), () -> {}))
                     .isTrue();
 
             verify(userService).fetchCanonicalUsers(WORKSPACE_ID, List.of(9L, 7L));
@@ -796,7 +779,7 @@ class GitLabEventInterceptorTest {
             assertThat(interceptor.admit(
                             WORKSPACE_ID,
                             attempt(message(
-                                    "{\"object_kind\":\"note\",\"user\":{\"id\":9,\"username\":\"bob\"}}", h -> {})),
+                                    "{\"object_kind\":\"note\",\"user\":{\"id\":9,\"username\":\"bob\"}}", webhook())),
                             () -> realUsers.findOrCreateUser(forged, PROVIDER_ID)))
                     .isTrue();
 
@@ -834,7 +817,7 @@ class GitLabEventInterceptorTest {
             // A removal GitLab contradicts is handled as the access GitLab reports now.
             assertThat(interceptor.admit(
                             WORKSPACE_ID,
-                            attempt(message(member.formatted(GROUP_ID), h -> {})),
+                            attempt(message(member.formatted(GROUP_ID), webhook())),
                             () -> seen.set(
                                     GitLabEventInterceptor.reportedMembership().orElseThrow())))
                     .isTrue();
@@ -884,7 +867,7 @@ class GitLabEventInterceptorTest {
             installOriginalPermits();
             assertThat(interceptor.admit(
                             WORKSPACE_ID,
-                            attempt(message(workEvent(PROJECT_A, GROUP + "/selected"), h -> {})),
+                            attempt(message(workEvent(PROJECT_A, GROUP + "/selected"), webhook())),
                             () -> assertThat(routeWrites.admitRepository(route, selected))
                                     .isTrue()))
                     .isTrue();
@@ -901,9 +884,6 @@ class GitLabEventInterceptorTest {
             verify(repositoryMonitors, never()).monitorAllowed(any(), any());
         }
     }
-
-    private static final Set<String> PROOF_HEADERS =
-            Set.of(ProviderEvent.ROUTE_REGISTRATION, ProviderEvent.ROUTE_HOOK, ProviderEvent.ROUTE_LIFECYCLE);
 
     private static final String NEUTRAL_EVENT = """
             {"object_kind":"pipeline"}""";
@@ -968,23 +948,23 @@ class GitLabEventInterceptorTest {
     private void assertProjectAdmitted(String body) {
         installOriginalPermits();
         Runnable handling = mock(Runnable.class);
-        assertThat(interceptor.admit(WORKSPACE_ID, attempt(message(body, h -> {})), handling))
+        assertThat(interceptor.admit(WORKSPACE_ID, attempt(message(body, webhook())), handling))
                 .isTrue();
         verify(handling).run();
     }
 
     private void assertProjectNotAdmitted(String body) {
         installOriginalPermits();
-        assertNotAdmitted(body, WORKSPACE_ID, h -> {});
+        assertNotAdmitted(body, WORKSPACE_ID, webhook());
     }
 
-    private void assertNotAdmitted(long scopeId, Consumer<Map<String, String>> change) {
-        assertNotAdmitted(NEUTRAL_EVENT, scopeId, change);
+    private void assertNotAdmitted(long scopeId, ProviderEvent.Webhook webhook) {
+        assertNotAdmitted(NEUTRAL_EVENT, scopeId, webhook);
     }
 
-    private void assertNotAdmitted(String body, long scopeId, Consumer<Map<String, String>> change) {
+    private void assertNotAdmitted(String body, long scopeId, ProviderEvent.Webhook webhook) {
         Runnable handling = mock(Runnable.class);
-        assertThat(interceptor.admit(scopeId, attempt(message(body, change)), handling))
+        assertThat(interceptor.admit(scopeId, attempt(message(body, webhook)), handling))
                 .isFalse();
         verify(handling, never()).run();
     }
@@ -993,14 +973,21 @@ class GitLabEventInterceptorTest {
         return new TestEventAttempt(event, TransactionOperations.withoutTransaction(), false);
     }
 
-    private static ProviderEvent message(String body, Consumer<Map<String, String>> change) {
-        Map<String, String> headers = new HashMap<>(new GitLabWebhookRoute(
-                        CONNECTION_ID, WORKSPACE_ID, ORIGIN, GROUP_ID, PROOF.registration(), UUID.randomUUID(), null)
-                .headers());
-        headers.put(ProviderEvent.ROUTE_LIFECYCLE, Long.toString(PROOF.lifecycleGeneration()));
-        change.accept(headers);
+    private static ProviderEvent.Webhook webhook() {
+        return webhook(WORKSPACE_ID, ORIGIN, GROUP_ID, null, PROOF.lifecycleGeneration());
+    }
+
+    private static ProviderEvent.Webhook webhook(
+            long workspace, String origin, long group, @Nullable Long project, long lifecycle) {
+        return new ProviderEvent.Webhook(
+                origin, workspace, CONNECTION_ID, group, PROOF.registration(), UUID.randomUUID(), project, lifecycle);
+    }
+
+    private static ProviderEvent message(String body, ProviderEvent.@Nullable Webhook webhook) {
         return ProviderEvents.event(
-                "gitlab.?connection." + CONNECTION_ID + ".issue", body.getBytes(StandardCharsets.UTF_8), headers);
+                "gitlab.?connection." + CONNECTION_ID + ".issue",
+                body.getBytes(StandardCharsets.UTF_8),
+                new ProviderEvent.Details(ORIGIN, webhook, List.of(), null, null, Map.of()));
     }
 
     private Repository repository(long nativeId, String nameWithOwner) {

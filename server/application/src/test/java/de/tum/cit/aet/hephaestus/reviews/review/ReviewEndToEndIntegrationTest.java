@@ -12,22 +12,23 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatcher;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
-import de.tum.cit.aet.hephaestus.delivery.spi.ReviewCommandReplies;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.tenancy.TenancyViolations;
-import de.tum.cit.aet.hephaestus.practices.AppliesWhen;
-import de.tum.cit.aet.hephaestus.practices.AppliesWhenClause;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
-import de.tum.cit.aet.hephaestus.practices.PracticeReads;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.PracticeService;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
-import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
+import de.tum.cit.aet.hephaestus.practices.practice.Practice;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeService;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
+import de.tum.cit.aet.hephaestus.practices.version.AppliesWhen;
+import de.tum.cit.aet.hephaestus.practices.version.AppliesWhenClause;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
@@ -38,6 +39,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStartCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -78,8 +80,6 @@ import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspaces.review.setup.TeamReviewSetupDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
@@ -960,9 +960,8 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         choose(work.developer(), choice);
         // Only a person who has signed in can ask by a comment.
         jdbc.update("UPDATE account SET status = 'ACTIVE' WHERE id = ?", accountId(work.developer()));
-        var replies = mock(ReviewCommandReplies.class);
-        var commands = new ReviewCommandListener(
-                requests, replies, mock(ReviewRepository.class), mock(ReviewItemRepository.class), mock());
+        var ended = mock(ReviewEnded.class);
+        var commands = new ReviewCommandListener(requests, ended, mock(ReviewRepository.class), transactions);
 
         commands.on(new BotCommandReceivedEvent(
                 IntegrationKind.GITHUB,
@@ -973,14 +972,12 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 44L,
                 "address"));
 
-        verify(replies)
-                .reply(
-                        IntegrationKind.GITHUB,
-                        "44",
+        verify(ended)
+                .notStarted(
                         work.workspace().getId(),
                         work.item().itemId(),
-                        "address",
-                        "Hephaestus did not start a review: an AI review is not available for this pull request now.");
+                        new ReviewRequest.CommentAnswer(IntegrationKind.GITHUB, 44L, "address"),
+                        ReviewEnded.NotStarted.AI_UNAVAILABLE);
     }
 
     private void spendTheBudget(Work work) {
@@ -1655,14 +1652,18 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var admin = persistUser("trial-admin-" + UUID.randomUUID());
         ensureMembership(work.workspace(), admin, Membership.WorkspaceRole.ADMIN);
         long account = accountId(admin);
-        UUID trial = reviews.request(ReviewRequest.builder()
+        var request = ReviewRequest.builder()
+                .requestKey(UUID.randomUUID())
+                .requestDigest("d".repeat(64))
                 .workspaceId(workspace)
                 .itemId(work.item().itemId())
-                .kind(ReviewKind.ITEM)
+                .kind(ReviewKind.TRIAL)
                 .origin(ReviewOrigin.TRIAL)
                 .requestedById(account)
                 .practiceIds(List.of(practice.getId()))
-                .build());
+                .build();
+        UUID trial = reviews.request(request);
+        assertThat(reviews.request(request)).isEqualTo(trial);
         sandbox.prepare(() -> {
             readTrial(work, trial, account).expectStatus().isOk().expectBody(Void.class);
             jdbc.update(
@@ -1674,6 +1675,9 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         runtime.settle(trial);
 
         assertThat(reviewRow(trial)).containsEntry("status", "COMPLETE").containsEntry("stop_reason", null);
+        assertThat(reviews.request(request)).isEqualTo(trial);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM review_job WHERE review_id = ?", Long.class, trial))
+                .isOne();
         assertThat(membership(trial, practice)).containsEntry("state", "TRIED");
         readTrial(work, trial, account).expectStatus().isForbidden().expectBody(Void.class);
         assertNoResultAndNoFeedback(work, trial);
@@ -1700,7 +1704,6 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var work = work(IdentityProviderType.GITHUB);
         long workspace = work.workspace().getId();
         var practice = practice(work.workspace(), Reads.THE_WORK);
-        jdbc.update("UPDATE workspace SET practice_cooldown_minutes = 60 WHERE id = ?", workspace);
         jdbc.update(
                 "UPDATE account SET ai_choice = 'CLOUD', ai_choice_at = now() WHERE id = ?",
                 accountId(work.developer()));

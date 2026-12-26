@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataReceiptCounts;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
@@ -98,7 +99,7 @@ class GrowthPointPersonDataIntegrationTest extends BaseIntegrationTest {
         UUID mine = point(course, student, "a");
         point(course, classmate, "a");
 
-        var records = store().export(store().select(scope(student)), scope(student));
+        var records = PersonDataBundles.records(store(), store().select(scope(student)), scope(student));
 
         assertThat(records).singleElement().satisfies(record -> {
             assertThat(record.path("id").asString()).isEqualTo(mine.toString());

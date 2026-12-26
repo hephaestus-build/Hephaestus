@@ -1,4 +1,4 @@
-import type { PreviewDocuments } from "./previewer.ts";
+import type { PageExtent, PreviewDocuments } from "./previewer.ts";
 import type { SelectionSummary } from "./selection-summary.ts";
 
 export type ShowResult = "shown" | "partial" | "missing" | "failed" | "cancelled";
@@ -27,6 +27,8 @@ export type MainMessage =
 				root?: string;
 				/** A selected table cell was read as its whole table. */
 				widened?: boolean;
+				/** How much of the page the document held when the preview was made. */
+				extent: PageExtent;
 			} & PreviewDocuments;
 	  };
 

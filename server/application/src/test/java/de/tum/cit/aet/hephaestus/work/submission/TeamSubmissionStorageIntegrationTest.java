@@ -301,7 +301,8 @@ class TeamSubmissionStorageIntegrationTest extends BaseIntegrationTest {
                 "request_key = gen_random_uuid()",
                 "submitted_at = now() + interval '1 minute'",
                 "expires_at = expires_at + interval '1 day'",
-                "created_in_transaction = 1")) {
+                "created_in_transaction = 1",
+                "extent = 'WHOLE_PAGE'")) {
             assertThatThrownBy(() -> jdbc.update(
                             "UPDATE team_item_version SET " + change + " WHERE id = ? AND workspace_id = ?",
                             version,

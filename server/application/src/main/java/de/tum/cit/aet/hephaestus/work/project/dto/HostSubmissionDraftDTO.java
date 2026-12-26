@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.project.dto;
 
+import de.tum.cit.aet.hephaestus.work.evidence.CapturedExtent;
 import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
@@ -32,7 +33,10 @@ public record HostSubmissionDraftDTO(
         URI liveLink,
 
         @Schema(description = HostSubmissionDraftDTO.SOURCE_KEY_DESCRIPTION) @Nullable
-        UUID sourceKey) {
+        UUID sourceKey,
+
+        @Schema(description = HostSubmissionDraftDTO.EXTENT_DESCRIPTION) @Nullable
+        CapturedExtent extent) {
 
     static final String LIVE_LINK_DESCRIPTION =
             "Optional. Where the team opens the work today: HTTPS on figma.com or www.figma.com for the Figma plugin.";
@@ -40,6 +44,11 @@ public record HostSubmissionDraftDTO(
     static final String SOURCE_KEY_DESCRIPTION = "Optional. A random key that the editor makes for this submission"
             + " and keeps on the captured node, so that the node finds this item's reviews again. It names no person,"
             + " team or content.";
+
+    static final String EXTENT_DESCRIPTION = "Optional. How much of the page the document holds: WHOLE_PAGE for"
+            + " everything on the page that the board is on, PART_OF_PAGE for less, such as a selection. WHOLE_PAGE says"
+            + " nothing about the other pages of the file. Without it, the review states that it is not known whether the"
+            + " whole page was sent.";
 
     public record HostSubmissionNoteDTO(
             @NotNull @NonNull @Size(max = 2 * TeamSubmissions.MAX_NOTE_LENGTH)

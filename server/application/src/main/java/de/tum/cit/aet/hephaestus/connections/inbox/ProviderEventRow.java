@@ -17,6 +17,7 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
+import tools.jackson.databind.JsonNode;
 
 /**
  * One stored provider delivery for one workspace, or for the installation when {@code workspaceId} is null.
@@ -65,9 +66,25 @@ public class ProviderEventRow {
     @Column(name = "delivery_key", nullable = false)
     private String deliveryKey;
 
+    @Column(name = "source_server_url", length = 2048)
+    private @Nullable String sourceServerUrl;
+
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "headers", nullable = false, columnDefinition = "jsonb")
-    private Map<String, String> headers;
+    @Column(name = "sender", columnDefinition = "jsonb")
+    private @Nullable JsonNode sender;
+
+    @Column(name = "about", nullable = false, columnDefinition = "text[]")
+    private String[] about;
+
+    @Column(name = "author")
+    private @Nullable String author;
+
+    @Column(name = "producer", length = 16)
+    private @Nullable String producer;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "trace_context", columnDefinition = "jsonb")
+    private @Nullable Map<String, String> traceContext;
 
     /** Empty once the queue handled the event. */
     @Column(name = "payload", nullable = false)

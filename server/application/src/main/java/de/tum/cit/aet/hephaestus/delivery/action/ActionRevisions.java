@@ -26,4 +26,10 @@ public interface ActionRevisions {
      * the domain rows and needs the caller's transaction.
      */
     void lockByKeys(long workspaceId, Collection<String> keys);
+
+    /**
+     * {@link #lockByKeys} for the live actions of one owner, whose keys start with {@code prefix}. Until the caller's
+     * transaction ends, no attempt takes one that waits, and none that runs ends.
+     */
+    void lockLiveByKeyPrefix(long workspaceId, String prefix);
 }

@@ -1394,6 +1394,9 @@ export const zFeedbackStopReason = z.enum([
 	"BACKFILL_QUIET",
 	"RESULT_MARKED_INCORRECT",
 	"REVIEWED_VERSION_CHANGED",
+	"WORK_CHANGED",
+	"PRACTICE_CHANGED",
+	"WORK_AND_PRACTICE_CHANGED",
 	"SOURCE_BRANCH_MISSING",
 	"REVIEW_CANCELLED",
 	"EVIDENCE_NOT_PERMITTED",
@@ -2064,6 +2067,7 @@ export const zHostSubmissionNote = z.object({
  */
 export const zHostSubmissionDraft = z.object({
 	document: z.string(),
+	extent: zCapturedExtent.optional(),
 	itemId: z.int().optional(),
 	kind: z.string(),
 	liveLink: z.url().optional(),
@@ -2090,6 +2094,7 @@ export const zHostSubmissionPreview = z.object({
  */
 export const zHostSubmitRequest = z.object({
 	document: z.string(),
+	extent: zCapturedExtent.optional(),
 	itemId: z.int().optional(),
 	kind: z.string(),
 	liveLink: z.url().optional(),
@@ -3554,6 +3559,14 @@ export const zDeliveryEvidence = z.object({
 });
 
 /**
+ * What a workspace sets for the sending of its feedback
+ */
+export const zFeedbackSettings = z.object({
+	deliveryStatus: zPracticeDeliveryStatus,
+	etag: z.string(),
+});
+
+/**
  * The files of one practice folder, by path relative to the folder
  */
 export const zPracticeFileCheckRequest = z.object({
@@ -3724,13 +3737,6 @@ export const zPracticeReleaseField = z.object({
 	offeredChanged: z.boolean(),
 });
 
-export const zPracticeReviewField = z.enum([
-	"DELIVER_TO_MERGED",
-	"COOLDOWN_MINUTES",
-	"REVIEW_SCOPE",
-	"DEFAULT_FEEDBACK_MODE",
-]);
-
 export const zPracticeReviewScopeSummary = z.object({
 	eligiblePeople: z
 		.int()
@@ -3763,6 +3769,18 @@ export const zPracticeReviewScopePreview = z.object({
 	proposed: zPracticeReviewScopeSummary,
 	widens: z.boolean(),
 });
+
+/**
+ * What a workspace sets for all its practices: the default in force and the stored choice
+ */
+export const zPracticeSettings = z.object({
+	defaultFeedbackMode: zFeedbackMode,
+	defaultFeedbackModeOverride: zFeedbackMode.nullable(),
+	etag: z.string(),
+	workCopyEnabled: z.boolean(),
+});
+
+export const zPracticeSettingsField = z.enum(["DEFAULT_FEEDBACK_MODE"]);
 
 export const zPracticeState = z.enum(["ACTIVE", "STOPPED", "DRAFT"]);
 
@@ -5299,6 +5317,19 @@ export const zReviewFeedbackCounts = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export const zReviewFeedbackOutcome = z.string();
+
+/**
+ * What the reader can learn about feedback, even for a review with no feedback text.
+ */
+export const zFeedbackAfterReview = z.object({
+	personal: zReviewFeedbackOutcome.optional(),
+	work: zReviewFeedbackOutcome,
+});
+
 export const zReviewFeedbackSort = z.enum(["NEWEST", "OLDEST"]);
 
 export const zReviewHealthCode = z.enum([
@@ -5788,6 +5819,7 @@ export const zReviewStatus = z.string();
 
 export const zProfileReviewRef = z.object({
 	at: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	feedbackAfterReview: zFeedbackAfterReview.nullable(),
 	item: zItemRef,
 	progress: zReviewProgress.nullable(),
 	reviewId: z.uuid(),
@@ -5833,6 +5865,7 @@ export const zReviewFileCoverage = z.object({
 export const zReviewRef = z.object({
 	completedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	feedbackAfterReview: zFeedbackAfterReview.optional(),
 	id: z.uuid(),
 	item: zItemRef,
 	itemVersion: z.string().optional(),
@@ -6485,6 +6518,7 @@ export const zReview = z.object({
 	contentState: zReviewContentState,
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	feedback: zReviewFeedbackCounts,
+	feedbackAfterReview: zFeedbackAfterReview.nullable(),
 	id: z.uuid(),
 	item: zItemRef,
 	itemVersion: z.string().nullable(),
@@ -6854,6 +6888,7 @@ export const zReviewSummary = z.object({
 	coverage: z.array(zReviewCoverage),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	feedback: zReviewFeedbackCounts,
+	feedbackAfterReview: zFeedbackAfterReview.nullable(),
 	id: z.uuid(),
 	item: zItemRef,
 	itemVersion: z.string().nullable(),
@@ -8127,6 +8162,13 @@ export const zUpdateCheckInRequest = z.object({
 });
 
 /**
+ * Update what a workspace sets for the sending of its feedback. Null fields unchanged.
+ */
+export const zUpdateFeedbackSettingsRequest = z.object({
+	deliveryStatus: zPracticeDeliveryStatus.optional(),
+});
+
+/**
  * Update instance-wide LLM governance settings (all fields optional)
  */
 export const zUpdateInstanceLlmSettingsRequest = z.object({
@@ -8259,6 +8301,15 @@ export const zUpdatePracticeRequest = z.object({
 	definition: zPracticeDefinitionInput,
 	expectedVersionId: z.string().regex(/[1-9][0-9]*/),
 	placement: zBindPracticeGroupRequest.nullish(),
+});
+
+/**
+ * Update what a workspace sets for all its practices. Null fields unchanged; 'reset' removes a stored choice.
+ */
+export const zUpdatePracticeSettingsRequest = z.object({
+	defaultFeedbackMode: zFeedbackMode.optional(),
+	reset: z.array(zPracticeSettingsField).optional(),
+	workCopyEnabled: z.boolean().optional(),
 });
 
 export const zUpdateProductFeedbackDestinations = z.object({
@@ -8495,6 +8546,7 @@ export const zReviewDetail = z.object({
 	coverage: z.array(zReviewCoverage),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	feedback: zReviewFeedbackCounts,
+	feedbackAfterReview: zFeedbackAfterReview.nullable(),
 	generatedPaths: zGeneratedPathReview.nullable(),
 	id: z.uuid(),
 	item: zItemRef,
@@ -8525,6 +8577,7 @@ export const zReviewTraceContent = z.object({
 	completedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	feedback: zReviewTraceFeedback,
+	feedbackAfterReview: zFeedbackAfterReview.nullable(),
 	item: zItemRef,
 	itemVersion: z.string().nullable(),
 	model: z.string().nullable(),
@@ -9281,42 +9334,18 @@ export const zWorkspaceReviewScope = z.object({
 });
 
 /**
- * A workspace's practice-review policy: effective values plus raw overrides
+ * Who and what Hephaestus reviews in this workspace
  */
-export const zPracticeReviewSettings = z.object({
-	cooldownMinutes: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	cooldownMinutesOverride: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.nullable(),
-	defaultFeedbackMode: zFeedbackMode,
-	defaultFeedbackModeOverride: zFeedbackMode.nullable(),
-	deliverToMerged: z.boolean(),
-	deliverToMergedOverride: z.boolean().nullable(),
-	deliveryStatus: zPracticeDeliveryStatus,
+export const zReviewSettings = z.object({
 	etag: z.string(),
 	generatedPaths: z.record(z.string(), z.array(z.string())),
 	reviewScope: zWorkspaceReviewScope,
 	scopeSummary: zPracticeReviewScopeSummary,
-	workCopyEnabled: z.boolean(),
 });
 
-/**
- * Update per-workspace practice-review policy. Null fields unchanged; 'reset' clears to inherit.
- */
-export const zUpdatePracticeReviewSettingsRequest = z.object({
-	cooldownMinutes: z.int().gte(0).lte(1440).optional(),
-	defaultFeedbackMode: zFeedbackMode.optional(),
-	deliverToMerged: z.boolean().optional(),
-	deliveryStatus: zPracticeDeliveryStatus.optional(),
+export const zUpdateReviewSettingsRequest = z.object({
 	generatedPaths: z.record(z.string(), z.array(z.string())).optional(),
-	reset: z.array(zPracticeReviewField).optional(),
 	reviewScope: zWorkspaceReviewScope.optional(),
-	workCopyEnabled: z.boolean().optional(),
 });
 
 /**

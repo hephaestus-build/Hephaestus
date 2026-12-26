@@ -57,7 +57,8 @@ class JdbcPersonDataStoreIntegrationTest extends BaseIntegrationTest {
             plain.execute("SET LOCAL TIME ZONE 'UTC'");
             var selected = store.select(scope);
             assertThat(selected.rows()).hasSize(1);
-            assertThat(store.export(selected, scope)).hasSize(1);
+            assertThat(store.export(selected, scope).getFirst().propertyNames())
+                    .containsExactlyInAnyOrder("id", "occurred_at", "body");
             plain.execute("SET LOCAL TIME ZONE 'Europe/Berlin'");
             assertThat(store.export(selected, scope)).hasSize(1);
             assertThat(store.export(selected, scope).getFirst().path("body").asString())

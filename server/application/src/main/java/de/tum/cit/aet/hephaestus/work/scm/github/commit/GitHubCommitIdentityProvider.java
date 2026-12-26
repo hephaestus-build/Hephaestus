@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.commit;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.CommitAuthorEnrichmentService.CommitActor;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
@@ -35,7 +35,7 @@ public class GitHubCommitIdentityProvider implements CommitIdentityProvider {
 
     @Override
     public Batch answer(
-            String nameWithOwner, long providerId, long scopeId, SourceConnection connection, Set<Question> questions) {
+            String nameWithOwner, long providerId, long scopeId, ActiveConnection connection, Set<Question> questions) {
         var shas = questions.stream().map(Question::sha).distinct().toList();
         var actors = commits.fetchCommitActors(nameWithOwner, scopeId, connection.fencingToken(), shas);
         Map<Question, Answer> answers = new HashMap<>();

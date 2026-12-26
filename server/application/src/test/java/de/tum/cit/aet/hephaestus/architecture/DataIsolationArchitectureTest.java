@@ -143,7 +143,6 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "ProductFeedbackDestination", // Instance product feedback destination singleton
             "ProductFeedbackFiling", // A report's way to GitHub; owned by its product_feedback row, not a workspace
             "ProductFeedbackConsent", // A person's public-issue choices; account-owned, erased with the account
-            "ProductFeedbackCleanup", // GitHub locators left after erasure; no person data
             "InstanceLlmSettings", // Instance LLM settings singleton (egress allowlist + BYO enable + default policy);
             // global
             "PersonalModelAssignment", // The instance model for personal conversations, one per tier; global
@@ -190,7 +189,9 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "ProviderEventStep", // Owned by its provider event and deleted with it
             // Fleet-wide public keys that verify attempt tokens; a token's workspace is a signed claim
             "AttemptPublicKey",
+            "PublicAddress", // One origin and hold for all connections of this instance
             "InstanceSettings", // Singleton instance-wide operator settings (silent-mode brake)
+            "PublicActivityChoice", // Whether workspaces of this instance may publish their activity page
             "ReleaseStart", // The releases this instance started, before its rollouts were recorded
             "ReleaseActivation", // Each rollout of this instance's server, by its Deployment revision
             "UsageRelease", // Hephaestus in numbers: instance totals after the disclosure rules (ADR 0153)

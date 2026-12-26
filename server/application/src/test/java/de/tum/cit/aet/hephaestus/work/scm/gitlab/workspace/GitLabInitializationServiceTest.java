@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
-import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitLab;
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -15,8 +15,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection.Health;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
@@ -79,7 +79,7 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
     private GitLabGroupSyncService gitLabGroupSyncService;
 
     @Mock(answer = Answers.CALLS_REAL_METHODS, strictness = Mock.Strictness.LENIENT)
-    private SourceConnections sources;
+    private ActiveConnections sources;
 
     private static final long CONNECTED_PROVIDER_ID = 100L;
 
@@ -191,7 +191,8 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
         @Test
         void shouldNotDiscoverProjectsWhileTheCredentialIsRefused() {
             when(sources.findActive(1L))
-                    .thenReturn(Optional.of(gitLab(11L, 42L, "https://gitlab.com", new Health(true, false))));
+                    .thenReturn(Optional.of(
+                            gitLab(11L, 42L, "https://gitlab.com", ConnectionProblemType.CREDENTIAL_REFUSED)));
 
             assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.abortedError(0));
 

@@ -4,15 +4,14 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwtRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAiChoiceExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIssuanceHolds;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountStandings;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.CommittedConsentQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.FirstAgreementAnswers;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.InstanceRoleQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PersonalAiScope;
 import de.tum.cit.aet.hephaestus.accounts.event.AiChoiceChangedEvent;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -43,13 +42,12 @@ import org.springframework.transaction.annotation.Transactional;
 @WorkspaceAgnostic("Account status and choices span all workspaces")
 @RequiredArgsConstructor
 public class AccountDirectoryService
-        implements AccountAiChoiceExport,
-                AccountDirectory,
+        implements AccountDirectory,
                 AccountIssuanceHolds,
                 AccountStandings,
                 CommittedConsentQuery,
                 FirstAgreementAnswers,
-                InstanceRoleQuery,
+                People,
                 PersonalAiScope {
     /** The zone ids this runtime knows. A stored id can be unknown after a time zone data update. */
     private static final Set<String> KNOWN_ZONES = Set.copyOf(ZoneId.getAvailableZoneIds());
@@ -197,12 +195,11 @@ public class AccountDirectoryService
         return refs;
     }
 
-    @Override
     @Transactional(readOnly = true)
-    public AccountAiChoiceExport.@Nullable Choice choice(long accountId) {
+    public @Nullable Choice choice(long accountId) {
         return accounts.findById(accountId)
                 .filter(account -> account.getAiChoice() != null)
-                .map(account -> new AccountAiChoiceExport.Choice(
+                .map(account -> new Choice(
                         Objects.requireNonNull(account.getAiChoice()).name(),
                         Objects.requireNonNull(account.getAiChoiceAt()),
                         account.getAiChoiceWording()))
@@ -277,4 +274,8 @@ public class AccountDirectoryService
                 account.getAiChoiceAt(),
                 account.isFeedbackDeliveryEnabled());
     }
+
+    /** @param wordingVersion the version of the wording that the person saw; {@code null} when it was not recorded */
+    public record Choice(
+            String aiChoice, Instant updatedAt, @Nullable String wordingVersion) {}
 }

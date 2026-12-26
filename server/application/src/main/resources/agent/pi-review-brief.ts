@@ -34,12 +34,16 @@ const SNAPSHOT_ELEMENTS: ReadonlySet<string> = new Set([
 const MISSING_ONLY_IN_WHAT_WAS_SENT =
 	"Call something missing only in the part that was sent, never on the page or the board.";
 
-/** What a session reads about how much of the work the sender put into a capture (`evidence.CapturedExtent`). */
+/** What a session reads about how much of the work the sender put into a capture (`evidence.SourceExtent`). */
 const EXTENT_WORDS: ReadonlyMap<string, string> = new Map([
 	["WHOLE_PAGE", "One whole page was sent. If the file has other pages, they were not sent."],
 	[
 		"PART_OF_PAGE",
 		`Only a part of the board was sent. Nothing is known about the rest. ${MISSING_ONLY_IN_WHAT_WAS_SENT}`,
+	],
+	[
+		"NOT_KNOWN",
+		`It is not known whether the whole page was sent. ${MISSING_ONLY_IN_WHAT_WAS_SENT}`,
 	],
 ]);
 

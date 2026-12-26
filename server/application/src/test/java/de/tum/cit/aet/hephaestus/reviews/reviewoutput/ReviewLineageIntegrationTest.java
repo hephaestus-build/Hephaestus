@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
@@ -21,7 +22,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.LineageKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -148,6 +148,7 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
                 .id(UUID.randomUUID())
                 .workspaceId(first.getWorkspaceId())
                 .reviewId(first.getReviewId())
+                .itemKind("scm.pull_request")
                 .itemId(first.getItemId())
                 .developerId(developerId)
                 .destination(FeedbackDestination.ON_WORK)
@@ -217,6 +218,7 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
                 .id(UUID.randomUUID())
                 .workspaceId(result.getWorkspaceId())
                 .reviewId(result.getReviewId())
+                .itemKind("scm.pull_request")
                 .itemId(result.getItemId())
                 .developerId(developerId)
                 .destination(FeedbackDestination.ON_WORK)

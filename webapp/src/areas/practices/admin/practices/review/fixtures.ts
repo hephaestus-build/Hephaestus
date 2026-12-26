@@ -1,24 +1,16 @@
 import type {
 	AccountRef,
-	PracticeReviewSettings,
+	FeedbackSettings,
+	ReviewSettings,
+	PracticeSettings,
 	ReviewBatch,
 	ReviewSchedule,
 } from "@/api/types.gen";
 
-export function reviewSettings(
-	overrides: Partial<PracticeReviewSettings> = {},
-): PracticeReviewSettings {
+export function reviewSettings(overrides: Partial<ReviewSettings> = {}): ReviewSettings {
 	return {
 		etag: '"0"',
 		generatedPaths: {},
-		cooldownMinutes: 30,
-		cooldownMinutesOverride: null,
-		defaultFeedbackMode: "AUTOMATIC",
-		defaultFeedbackModeOverride: null,
-		workCopyEnabled: false,
-		deliverToMerged: true,
-		deliverToMergedOverride: null,
-		deliveryStatus: "ACTIVE",
 		reviewScope: {
 			people: "ALL",
 			repositories: "ALL",
@@ -35,6 +27,20 @@ export function reviewSettings(
 		},
 		...overrides,
 	};
+}
+
+export function practiceSettings(overrides: Partial<PracticeSettings> = {}): PracticeSettings {
+	return {
+		etag: '"0"',
+		defaultFeedbackMode: "AUTOMATIC",
+		defaultFeedbackModeOverride: null,
+		workCopyEnabled: false,
+		...overrides,
+	};
+}
+
+export function feedbackSettings(overrides: Partial<FeedbackSettings> = {}): FeedbackSettings {
+	return { etag: '"0"', deliveryStatus: "ACTIVE", ...overrides };
 }
 
 export const adaAccount: AccountRef = {

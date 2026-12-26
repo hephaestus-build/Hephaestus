@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckFacts;
@@ -8,17 +7,20 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackContext;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPlaces;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
+import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
-import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
+import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -29,13 +31,8 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
-import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackModeQuery;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackPlaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
@@ -66,8 +63,7 @@ public class FeedbackGate {
     private final FeedbackBasisRepository basis;
     private final FeedbackCopyRepository copies;
     private final ResultRepository results;
-    private final PracticeRepository practices;
-    private final PracticeVersionRepository versions;
+    private final Practices practices;
     private final ResultFreshness freshness;
     private final FeedbackReviews reviews;
     private final StoppedPractices stoppedPractices;
@@ -77,7 +73,6 @@ public class FeedbackGate {
     private final SilentModeQuery silentMode;
     private final List<ItemSource> sources;
     private final Clock clock;
-    private final PracticeReviewProperties reviewProperties;
     private final Members members;
 
     /**
@@ -277,8 +272,7 @@ public class FeedbackGate {
                 .map(result -> reads.current(result) ? sourceStates.get(result.getId()) : Currentness.STALE)
                 .toList();
         boolean current = states.stream().allMatch(state -> state == Currentness.CURRENT);
-        boolean modelAllowed =
-                policy.isPresent() && policy.get().getAiChoice() != AiChoice.NO_AI && stop != FeedbackStopReason.NO_AI;
+        boolean modelAllowed = policy.isPresent() && !policy.get().getRefusesAi() && stop != FeedbackStopReason.NO_AI;
         // Comments on your work stops only the copy on the work. The practice page and the conversation reach the
         // developer alone, so they arrive whatever the toggle says.
         boolean deliveryEnabled = policy.isPresent()
@@ -287,8 +281,8 @@ public class FeedbackGate {
                 && !reads.accountSuppressed(feedback.getDeveloperId());
         // The revision rises only when an admin pauses sending, so a resume releases no feedback from before the pause.
         long admitted = review.map(FeedbackReviews.SendFacts::rolloutRevision).orElse(0L);
-        long evaluated = policy.map(FeedbackBasisRepository.PolicyRow::getRolloutRevision)
-                .orElse(0L);
+        long evaluated =
+                policy.map(FeedbackBasisRepository.PolicyRow::getPauseCount).orElse(0L);
         var facts = new FeedbackCheckFacts(
                 admitted,
                 evaluated,
@@ -300,8 +294,7 @@ public class FeedbackGate {
                 current,
                 true,
                 hasWriteFence);
-        var workState = workStateRefusal(
-                feedback, support, reads, policy.map(this::deliversAfterMerge).orElse(false));
+        var workState = workStateRefusal(feedback, support, reads);
         var unreadableWork = unreadableWork(feedback, reads);
         FeedbackStopReason refusal = null;
         if (review.isEmpty() || review.get().status() == ReviewStatus.CANCELLED)
@@ -317,7 +310,8 @@ public class FeedbackGate {
         else if (!deliveryEnabled) refusal = FeedbackStopReason.DELIVERY_OFF;
         // Before the mode, which a stopped practice keeps: its resume opens the same places again.
         else if (reads.stopped(feedback, reads.practiceIds(support))) refusal = FeedbackStopReason.PRACTICE_STOPPED;
-        else if (reads.modes(support).contains(FeedbackMode.OFF)) refusal = FeedbackStopReason.FEEDBACK_OFF;
+        else if (reads.places(support).stream().anyMatch(place -> place.mode() == FeedbackMode.OFF))
+            refusal = FeedbackStopReason.FEEDBACK_OFF;
         // Every supporting practice must allow the destination, also after Request review (ADR 0137 decision 9).
         else if (!reads.places(support).stream()
                 .allMatch(places -> FeedbackPlaces.of(places.mode()).allowsUnasked(feedback.getDestination())))
@@ -429,11 +423,6 @@ public class FeedbackGate {
         record Unavailable(FeedbackStopReason reason) implements CurrentWork {}
     }
 
-    private boolean deliversAfterMerge(FeedbackBasisRepository.PolicyRow policy) {
-        var workspaceChoice = policy.getDeliverToMerged();
-        return workspaceChoice != null ? workspaceChoice : reviewProperties.deliverToMerged();
-    }
-
     /** Why the work that feedback on the work names cannot be read now, or null when it can be or is not named. */
     private static @Nullable FeedbackStopReason unreadableWork(Feedback feedback, GateReads reads) {
         Long itemId = feedback.getItemId();
@@ -444,25 +433,24 @@ public class FeedbackGate {
     /**
      * Why the work, as it is now, takes no feedback on it, or null when it does. Only feedback on the work is held:
      * the practice page and the conversation reach the developer alone, so they stay open on merged and draft work.
-     * Merged or closed work takes none unless the workspace posts after merge, because a note there can no longer
-     * change it. A draft takes none: review bots wait for the work to be marked ready, and the ready event starts a
-     * review of every practice again.
+     * Merged or closed work takes none, because a note there can no longer change it. A draft takes none: review bots
+     * wait for the work to be marked ready, and the ready event starts a review of every practice again.
      */
     private static @Nullable FeedbackStopReason workStateRefusal(
-            Feedback feedback, List<Result> support, GateReads reads, boolean deliversAfterMerge) {
+            Feedback feedback, List<Result> support, GateReads reads) {
         Long itemId = feedback.getItemId();
         if (feedback.getDestination() != FeedbackDestination.ON_WORK || itemId == null) return null;
         return switch (reads.work(itemId)) {
             case CurrentWork.Unavailable(FeedbackStopReason reason) -> reason;
-            case CurrentWork.Read(ItemSnapshot snapshot) -> stateRefusal(support, snapshot, reads, deliversAfterMerge);
+            case CurrentWork.Read(ItemSnapshot snapshot) -> stateRefusal(support, snapshot, reads);
         };
     }
 
     private static @Nullable FeedbackStopReason stateRefusal(
-            List<Result> support, ItemSnapshot snapshot, GateReads reads, boolean deliversAfterMerge) {
+            List<Result> support, ItemSnapshot snapshot, GateReads reads) {
         var state = snapshot.state();
-        if (!deliversAfterMerge && "MERGED".equals(state.get("state"))) return FeedbackStopReason.ITEM_MERGED;
-        if (!deliversAfterMerge && "CLOSED".equals(state.get("state"))) return FeedbackStopReason.ITEM_CLOSED;
+        if ("MERGED".equals(state.get("state"))) return FeedbackStopReason.ITEM_MERGED;
+        if ("CLOSED".equals(state.get("state"))) return FeedbackStopReason.ITEM_CLOSED;
         if ("DRAFT".equals(state.get("draftStatus"))) return FeedbackStopReason.ITEM_STATE_INELIGIBLE;
         return eligibleState(support, snapshot, reads) ? null : FeedbackStopReason.ITEM_STATE_INELIGIBLE;
     }
@@ -472,16 +460,11 @@ public class FeedbackGate {
             if (result.getPracticeVersionId() == null) return false;
             var version = reads.version(result.getPracticeVersionId());
             if (version.isEmpty()) return false;
-            var required = version.get().getDefinition().path("reviewOn").path("state");
-            if (!required.isObject()) return false;
-            for (String key : required.propertyNames()) {
-                var allowed = required.path(key);
-                String value = snapshot.state().get(key);
-                if (value == null || !allowed.isArray()) return false;
-                boolean matches = false;
-                for (var candidate : allowed)
-                    if (candidate.isString() && value.equals(candidate.asString())) matches = true;
-                if (!matches) return false;
+            var required = version.get().requiredState();
+            if (required == null) return false;
+            for (var condition : required.entrySet()) {
+                String value = snapshot.state().get(condition.getKey());
+                if (value == null || !condition.getValue().contains(value)) return false;
             }
         }
         return true;
@@ -499,8 +482,8 @@ public class FeedbackGate {
         private final Map<Members.Work, ServingAnswer> answers = new HashMap<>();
         private final Instant now = clock.instant();
         private final Map<Long, Boolean> suppressed = new HashMap<>();
-        private final Map<Long, Optional<PracticeVersion>> versionsById = new HashMap<>();
-        private final Map<Long, Optional<Practice>> practicesById = new HashMap<>();
+        private final Map<Long, Optional<FeedbackContext>> versionsById = new HashMap<>();
+        private final Map<Long, Optional<PresentPractice>> practicesById = new HashMap<>();
         private final Map<Long, CurrentWork> works = new HashMap<>();
         private final Map<Long, Boolean> refusals = new HashMap<>();
         private final Map<UUID, Set<Long>> stoppedByReview = new HashMap<>();
@@ -530,6 +513,15 @@ public class FeedbackGate {
             deliverable = support.isEmpty()
                     ? Set.of()
                     : evidence.permitsForNewDelivery(workspaceId, support, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+            var ids = Set.copyOf(practiceIds(support));
+            var pins = support.stream()
+                    .map(Result::getPracticeVersionId)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toSet());
+            var present = practices.facts(workspaceId, ids);
+            var checked = practices.feedbackContext(workspaceId, pins);
+            ids.forEach(id -> practicesById.put(id, Optional.ofNullable(present.get(id))));
+            pins.forEach(id -> versionsById.put(id, Optional.ofNullable(checked.get(id))));
             places(List.copyOf(support));
         }
 
@@ -567,8 +559,11 @@ public class FeedbackGate {
             return support.stream().allMatch(result -> known.contains(result.getId()));
         }
 
-        Optional<PracticeVersion> version(long id) {
-            return versionsById.computeIfAbsent(id, key -> versions.findByIdAndWorkspaceId(key, workspaceId));
+        Optional<FeedbackContext> version(long id) {
+            return versionsById.computeIfAbsent(
+                    id,
+                    key -> Optional.ofNullable(
+                            practices.feedbackContext(workspaceId, Set.of(key)).get(key)));
         }
 
         CurrentWork work(long itemId) {
@@ -588,12 +583,15 @@ public class FeedbackGate {
             if (result.getEndedAt() != null || versionId == null || result.isMigratedHistory()) return false;
             var version = version(versionId);
             var practice = practicesById.computeIfAbsent(
-                    result.getPracticeId(), key -> practices.findByIdAndWorkspaceId(key, workspaceId));
+                    result.getPracticeId(),
+                    key -> Optional.ofNullable(
+                            practices.facts(workspaceId, Set.of(key)).get(key)));
             return version.isPresent()
                     && practice.isPresent()
+                    && practice.get().inUse()
                     && version.get()
-                            .getReviewDigest()
-                            .equals(practice.get().getCurrentVersion().getReviewDigest());
+                            .reviewDigest()
+                            .equals(practice.get().current().reviewDigest());
         }
 
         /**
@@ -608,12 +606,8 @@ public class FeedbackGate {
             return !stopped.isEmpty() && practiceIds.stream().anyMatch(stopped::contains);
         }
 
-        List<Long> practiceIds(List<Result> support) {
+        List<Long> practiceIds(Collection<Result> support) {
             return support.stream().map(Result::getPracticeId).toList();
-        }
-
-        List<FeedbackMode> modes(List<Result> support) {
-            return places(support).stream().map(FeedbackPlaces::mode).toList();
         }
 
         List<FeedbackPlaces> places(List<Result> support) {

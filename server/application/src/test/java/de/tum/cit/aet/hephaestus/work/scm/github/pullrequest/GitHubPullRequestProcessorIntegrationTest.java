@@ -709,6 +709,10 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
             PullRequest misfiled = Objects.requireNonNull(processor.process(
                     createBasicPullRequestDto(PULL_REQUEST_ID, 40),
                     ProcessingContext.forSync(testWorkspace.getId(), stale, IdentityProviderType.GITHUB)));
+            misfiled.setHeadRefOid("a".repeat(40));
+            misfiled.setCommitsReadHead(misfiled.getHeadRefOid());
+            misfiled.setCommitsUnlistedHead(misfiled.getHeadRefOid());
+            pullRequestRepository.saveAndFlush(misfiled);
 
             PullRequest synced = processor.process(
                     createBasicPullRequestDto(PULL_REQUEST_ID, 40, "synced body", stubUpdatedAt), createContext());
@@ -717,6 +721,9 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
             assertThat(stored(40).getId()).isEqualTo(misfiled.getId());
             assertThat(stored(40).getNativeId()).isEqualTo(PULL_REQUEST_ID);
             assertThat(stored(40).getBody()).isEqualTo("synced body");
+            assertThat(stored(40).getHeadRefOid()).isEqualTo(misfiled.getHeadRefOid());
+            assertThat(stored(40).getCommitsReadHead()).isNull();
+            assertThat(stored(40).getCommitsUnlistedHead()).isNull();
             assertThat(pullRequestRepository.findByRepositoryIdAndNumber(stale.getId(), 40))
                     .isEmpty();
             assertThat(misfiledCount("moved", "none")).isEqualTo(moved + 1);

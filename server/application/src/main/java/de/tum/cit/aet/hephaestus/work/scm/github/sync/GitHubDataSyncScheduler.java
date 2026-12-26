@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.sync;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
 import de.tum.cit.aet.hephaestus.work.sync.ScopeSyncFanOut;
@@ -76,7 +76,7 @@ public class GitHubDataSyncScheduler {
     private final SyncTargetProvider syncTargetProvider;
     private final SyncSchedulerProperties syncSchedulerProperties;
     private final Executor monitoringExecutor;
-    private final SourceConnections sources;
+    private final ActiveConnections sources;
     private final SyncJobService syncJobService;
     private final GitHubScopeSync scopeSync;
 
@@ -84,7 +84,7 @@ public class GitHubDataSyncScheduler {
             SyncTargetProvider syncTargetProvider,
             SyncSchedulerProperties syncSchedulerProperties,
             @Qualifier("monitoringExecutor") Executor monitoringExecutor,
-            SourceConnections sources,
+            ActiveConnections sources,
             SyncJobService syncJobService,
             GitHubScopeSync scopeSync) {
         this.syncTargetProvider = syncTargetProvider;
@@ -161,7 +161,7 @@ public class GitHubDataSyncScheduler {
     }
 
     /**
-     * Resolves the workspace's active GitHub {@link SourceConnection} (if any) and wraps the scope sync in
+     * Resolves the workspace's active GitHub {@link ActiveConnection} (if any) and wraps the scope sync in
      * {@link SyncJobService#run} as a {@code RECONCILIATION}/{@code SCHEDULED} job row, so the daily
      * cron shows up in the connection's job history. The connection can disappear after the scheduler
      * collects its sync sessions.
@@ -171,7 +171,7 @@ public class GitHubDataSyncScheduler {
      * so the manual job's progress/outcome isn't clobbered.
      */
     private void syncScope(SyncSession session) {
-        Optional<SourceConnection> connection = sources.findActive(session.scopeId(), IntegrationKind.GITHUB);
+        Optional<ActiveConnection> connection = sources.findActive(session.scopeId(), IntegrationKind.GITHUB);
         if (connection.isEmpty()) {
             log.info("Skipped scheduled GitHub sync, no active connection: scopeId={}", session.scopeId());
             return;

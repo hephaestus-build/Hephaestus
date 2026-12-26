@@ -2,14 +2,12 @@
 -- and without a started write. MENTOR_EFFECT also has the removal of a post, which only its key names. No row is due or
 -- loses its lease, so no server sends one before the check. A release that has the change set stores the three new
 -- columns itself. jsonb_populate_record leaves them out where the table does not have them. A release that no longer
--- has SLACK_REPLY_DELETE gets no row of it.
+-- has SLACK_REPLY_DELETE gets no row of it. The issues of reports have their own seed (report-issues.seed.sql).
 INSERT INTO workspace (id, slug, display_name, account_login, account_type, status)
 VALUES (983100, 'wanted-and-seen-983100', 'Wanted and seen', 'wanted-and-seen-983100', 'ORG', 'ACTIVE');
 INSERT INTO agent_action
 SELECT action.*
-FROM (VALUES ('EMAIL', '', 'PRESENT', NULL), ('FILE_ISSUE', '', 'PRESENT', NULL),
-             ('PUBLISH_REPORT', '', 'PRESENT', NULL), ('CLEANUP_ISSUE', '', 'GONE', NULL),
-             ('TRANSFER_ISSUE', '', 'PRESENT', NULL), ('DELIVER_FEEDBACK', '', 'PRESENT', 983100),
+FROM (VALUES ('EMAIL', '', 'PRESENT', NULL), ('DELIVER_FEEDBACK', '', 'PRESENT', 983100),
              ('EDIT_FEEDBACK', '', 'PRESENT', 983100), ('RETRACT_FEEDBACK', '', 'PRESENT', 983100),
              ('RESOLVE_FEEDBACK_THREAD', '', 'PRESENT', 983100), ('SLACK_POST', '', 'PRESENT', 983100),
              ('SLACK_NOTICE', '', 'PRESENT', 983100), ('SLACK_JOIN', '', 'PRESENT', 983100),

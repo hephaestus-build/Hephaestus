@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.workspaces.review.setup;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.review.TeamReviewSetupPracticeRemoval;
@@ -42,7 +42,7 @@ public class TeamReviewSetupService implements TeamReviewSetupPracticeRemoval {
     private final ProjectTeamMembership teams;
     private final WorkspaceLocks workspaceLocks;
     private final WorkspaceQueries workspaces;
-    private final ConfigAuditPort audit;
+    private final AuditLog audit;
     private final TeamReviewSetupPractices practices;
 
     /** The setup that the request key names, new or from an earlier call with the same team and set of practices. */
@@ -84,12 +84,13 @@ public class TeamReviewSetupService implements TeamReviewSetupPracticeRemoval {
     /** The checks of a new offer, with each practice held so that its delete waits for this transaction. */
     private Checked checked(long workspaceId, List<Long> ids) {
         var held = ids.stream()
-                .map(id -> setups.holdPracticeInUse(workspaceId, id)
+                .map(id -> practices
+                        .holdInUse(workspaceId, id)
                         .orElseThrow(() -> new EntityNotFoundException("practice", Long.toString(id))))
                 .toList();
         var first = held.getFirst();
-        var kind = first.getKind();
-        if (held.stream().anyMatch(practice -> !kind.equals(practice.getKind())))
+        var kind = first.kind();
+        if (held.stream().anyMatch(practice -> !kind.equals(practice.kind())))
             throw new ResponseStatusException(
                     HttpStatus.UNPROCESSABLE_CONTENT, "Choose practices that review the same kind of team work.");
         var verdict = practices.review(workspaceId, kind, ids);
@@ -102,7 +103,7 @@ public class TeamReviewSetupService implements TeamReviewSetupPracticeRemoval {
                     "Hephaestus does not review these practices on this team work: "
                             + String.join(", ", verdict.unreviewedSlugs())
                             + ". Choose practices that Hephaestus reviews.");
-        return new Checked(kind, first.getSlug());
+        return new Checked(kind, first.slug());
     }
 
     private record Checked(String kind, String firstSlug) {}

@@ -31,7 +31,7 @@ public interface IssueCommentRepository extends JpaRepository<IssueComment, Long
     String CANONICAL_PULL_REQUEST_PARENT = """
             FROM issue i JOIN issue p ON p.repository_id=i.repository_id AND p.number=i.number
                 AND p.provider_id=i.provider_id AND p.issue_type='PULL_REQUEST' AND p.id<>i.id
-            JOIN identity_provider ip ON ip.id=p.provider_id AND ip.type='GITHUB'
+            JOIN identity_provider_view ip ON ip.id=p.provider_id AND ip.type='GITHUB'
             JOIN repository r ON r.id=i.repository_id AND r.provider_id=i.provider_id
             WHERE i.id=c.issue_id AND i.issue_type='ISSUE' AND i.repository_id=:repositoryId
               AND c.provider_id=i.provider_id

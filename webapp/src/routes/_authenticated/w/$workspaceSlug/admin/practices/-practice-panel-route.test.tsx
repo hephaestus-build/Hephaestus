@@ -14,9 +14,15 @@ import { definitionOf } from "@/areas/practices/admin/practice-editor/fixtures";
 import { detailSearch } from "@/components/layout/detail-drawer/detail-stack";
 import type { Wire } from "@/lib/dates";
 import { stringifySearch } from "@/lib/router-search";
+import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { holdReadRetry } from "@/test/read-retry";
-import { ROUTE_RENDER_WAIT, renderRouteAt, loadRouteCode } from "@/test/router-harness";
+import {
+	ROUTE_RENDER_WAIT,
+	renderRouteAtWithRouter,
+	renderRouteAt,
+	loadRouteCode,
+} from "@/test/router-harness";
 
 import {
 	practiceSetupHandlers,
@@ -242,6 +248,38 @@ describe("editing a workspace practice", () => {
 		);
 	});
 
+	it("seeds an open drawer from the destination workspace for the same slug", async () => {
+		const other = wirePractice({
+			slug: practice.slug,
+			definition: definitionOf({ name: "Another workspace" }),
+			groupSlug: practice.groupSlug,
+		});
+		server.use(
+			http.get("*/workspaces", () =>
+				HttpResponse.json([workspaceListItem("acme"), workspaceListItem("other")]),
+			),
+			http.get(`*/workspaces/other/practices/${practice.slug}`, () => HttpResponse.json(other)),
+		);
+		const { router } = renderRouteAtWithRouter(at("practice-edit", practice.slug));
+		await screen.findByDisplayValue(currentDefinition(practice).name, {}, ROUTE_RENDER_WAIT);
+		const change = async (workspaceSlug: string) => {
+			await act(async () => {
+				await router.navigate({
+					to: "/w/$workspaceSlug/admin/practices",
+					params: { workspaceSlug },
+					search: detailSearch({ kind: "practice-edit", id: practice.slug }),
+				});
+			});
+		};
+		await change("other");
+		await screen.findByDisplayValue("Another workspace", {}, ROUTE_RENDER_WAIT);
+		await change("acme");
+		expect(screen.getByRole("textbox", { name: /Name/u })).toHaveProperty(
+			"value",
+			currentDefinition(practice).name,
+		);
+	});
+
 	const renamed = { ...currentDefinition(practice), name: "Keep each change reviewable" };
 	const revised = wirePractice({
 		slug: practice.slug,
@@ -364,8 +402,16 @@ describe("editing a workspace practice", () => {
 				return HttpResponse.json(saved);
 			}),
 		);
-		renderRouteAt(at("practice-edit", practice.slug));
+		const client = renderRouteAt(at("practice-edit", practice.slug));
 		fireEvent.click(await screen.findByRole("radio", { name: /^People/u }, ROUTE_RENDER_WAIT));
+		server.use(...practicesHandlers([{ ...practice, groupSlug: "testing" }]));
+		await act(async () => {
+			await client.refetchQueries({
+				queryKey: getPracticeQueryKey({
+					path: { workspaceSlug: "acme", practiceSlug: practice.slug },
+				}),
+			});
+		});
 		fireEvent.change(screen.getByRole("textbox", { name: /Why do people review it/u }), {
 			target: { value: "Discussed off the work." },
 		});
@@ -373,7 +419,6 @@ describe("editing a workspace practice", () => {
 		await waitFor(() => expect(body).toBeDefined(), ROUTE_RENDER_WAIT);
 		expect(body).toStrictEqual({
 			expectedVersionId: "701",
-			placement: { groupSlug: practice.groupSlug },
 			definition: {
 				...savedDefinition,
 				reviewedBy: {

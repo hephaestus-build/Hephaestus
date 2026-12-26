@@ -4,15 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountCapturedWorkExport;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountConversationExport;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountFeedbackExport;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMentoringPlanExport;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPersonalContextExport;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPersonalGoalExport;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPrivateReviewExport;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountTeamMessageExport;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.NotificationPreferencesExportQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ScmIdentityLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
@@ -28,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSummaryDTO;
+import de.tum.cit.aet.hephaestus.connections.connection.ErasureProgress;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProcessedEventListener;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
@@ -37,10 +29,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.ProviderStep;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubGraphQlModel;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabGraphQlModel;
-import de.tum.cit.aet.hephaestus.platform.egress.InstanceWebhooks;
-import de.tum.cit.aet.hephaestus.platform.egress.ProviderChangesQuery;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineChanges;
 import de.tum.cit.aet.hephaestus.platform.egress.RestoreBarrierHistory;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
@@ -52,7 +42,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipSearch;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.instance.OperatorStatementQuery;
-import de.tum.cit.aet.hephaestus.workspaces.instance.PublicActivityPolicy;
 import de.tum.cit.aet.hephaestus.workspaces.instance.PublicUsageLink;
 import de.tum.cit.aet.hephaestus.workspaces.instance.WebAppRelease;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.CitedTeamVersions;
@@ -63,6 +52,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiReadiness;
 import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaceBudgets;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewRepositoryScope;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewScopeModes;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamDecisionReferences;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamReviewSetupPractices;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAiAvailability;
@@ -128,10 +118,8 @@ class ConnectionsStartsAloneIntegrationTest {
             ConversationContextLocks.class,
             GitHubGraphQlModel.class,
             GitLabGraphQlModel.class,
-            WorkspaceSetup.class,
-            InstanceWebhooks.class,
+            OutlineChanges.class,
             ProcessedEventListener.class,
-            ProviderChangesQuery.class,
             RestoreBarrierHistory.class,
             SilentModeQuery.class);
 
@@ -142,27 +130,17 @@ class ConnectionsStartsAloneIntegrationTest {
             MembershipSearch.class,
             NewWorkspaceBudgets.class,
             OperatorStatementQuery.class,
-            PublicActivityPolicy.class,
             RepositoryReadersProvider.Observations.class,
             ReviewRepositoryScope.class,
+            ReviewScopeModes.class,
             TeamDecisionReferences.class,
             TeamReviewSetupPractices.class,
             TeamStandingItems.class,
             TeamWorkReads.class,
             WorkspaceAiAvailability.class);
 
-    private static final List<Class<?>> ASKED_BY_ACCOUNTS = List.of(
-            AccountCapturedWorkExport.class,
-            AccountConversationExport.class,
-            AccountFeedbackExport.class,
-            AccountMentoringPlanExport.class,
-            AccountPersonalContextExport.class,
-            AccountPersonalGoalExport.class,
-            AccountPrivateReviewExport.class,
-            AccountTeamMessageExport.class,
-            ErasureReplyRemovals.class,
-            NotificationPreferencesExportQuery.class,
-            ScmIdentityLookup.class);
+    private static final List<Class<?>> ASKED_BY_ACCOUNTS =
+            List.of(ErasureReplyRemovals.class, ScmIdentityLookup.class);
 
     /** The root package starts too: it holds the security of each request. */
     private static final List<Class<?>> ASKED_BY_THE_ROOT_PACKAGE = List.of(PublicUsageLink.class, WebAppRelease.class);
@@ -427,8 +405,9 @@ class ConnectionsStartsAloneIntegrationTest {
         }
 
         @Override
-        public void erase(WorkspaceConnectionRef connection) {
+        public ErasureProgress erase(WorkspaceConnectionRef connection) {
             erasures.calls().add(new Erasure(rows, connection));
+            return ErasureProgress.DONE;
         }
     }
 }

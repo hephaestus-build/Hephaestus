@@ -5,12 +5,6 @@ import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyP
 
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackModeQuery;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackModeSource;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackPlaces;
-import de.tum.cit.aet.hephaestus.workspaces.spi.PracticeReviewField;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewCadence;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamReviewSetupPractices;
@@ -130,16 +124,7 @@ public final class ArchitectureTestConstants {
                     BASE_PACKAGE + ".workspaces.mcp..",
                     BASE_PACKAGE + ".workspaces.review..")
             .or(belongToAnyOf(
-                    FeedbackDestination.class,
-                    FeedbackMode.class,
-                    FeedbackModeQuery.class,
-                    FeedbackModeSource.class,
-                    FeedbackPlaces.class,
-                    PracticeReviewField.class,
-                    ReviewAudience.class,
-                    ReviewCadence.class,
-                    TeamReviewSetupPractices.class,
-                    TeamReviewSetups.class));
+                    ReviewAudience.class, ReviewCadence.class, TeamReviewSetupPractices.class, TeamReviewSetups.class));
 
     /** Where production Java lies: the modules, and the Java migrations beside them. */
     public static final List<Path> PRODUCTION_SOURCES =

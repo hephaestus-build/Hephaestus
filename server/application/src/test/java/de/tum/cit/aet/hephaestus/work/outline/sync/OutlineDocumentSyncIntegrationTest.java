@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
@@ -52,6 +53,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.Outline
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConnectionResolver;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookClient;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookTestFixtures;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -70,7 +72,7 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentSnapshot;
 import de.tum.cit.aet.hephaestus.work.outline.item.OutlineDocumentEventRecorder;
-import de.tum.cit.aet.hephaestus.work.outline.webhook.OutlineWebhookEventHandler;
+import de.tum.cit.aet.hephaestus.work.outline.webhook.OutlineMirrorChanges;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobStatus;
@@ -268,7 +270,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 storedCredentials,
                 new OutlineOriginPolicy(Set.of(SERVER_URL)),
                 mock(ConnectionProblemRecorder.class));
-        return new OutlineWebhookEventHandler(admitting, admitting, scheduler, retention);
+        return new OutlineWebhookEventHandler(admitting, new OutlineMirrorChanges(scheduler, retention));
     }
 
     private void retireConnection() {
@@ -387,7 +389,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         var handler = webhookHandler();
         var deletion = new ProviderEvent(
                 "outline.sub.documents~delete",
-                Map.of(ProviderEvent.ROUTE, "key/route"),
+                new ProviderEvent.Details(
+                        null, new ProviderEvent.Subscription("key/route"), List.of(), null, null, Map.of()),
                 "{\"webhookSubscriptionId\":\"sub\",\"event\":\"documents.delete\",\"payload\":{\"id\":\"%s\"}}"
                         .formatted(DOC_ONE)
                         .getBytes(StandardCharsets.UTF_8),
@@ -418,7 +421,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         var handler = webhookHandler();
         var deletion = new ProviderEvent(
                 "outline.sub.documents~delete",
-                Map.of(ProviderEvent.ROUTE, "key/route"),
+                new ProviderEvent.Details(
+                        null, new ProviderEvent.Subscription("key/route"), List.of(), null, null, Map.of()),
                 """
                 {"webhookSubscriptionId":"sub","event":"documents.delete","payload":{"id":"%s","model":
                 {"id":"%s","collectionId":"%s","updatedAt":"%s","deletedAt":"%s"}}}
@@ -431,6 +435,26 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         assertThat(documentById(DOC_ONE).isDeleted()).isTrue();
         assertThat(bodyOf(connectionId)).isNull();
         verify(outlineApiClient, never()).getDocumentInfo(any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"documents.update", "documents.delete"})
+    void shouldDropAnEventWhenTheSubscriptionNowUsesAnotherRoute(String event) {
+        saveBody(connectionId, COLLECTION_ID, "keep this body");
+        long delivery = received(event, DOC_ONE, COLLECTION_ID, T2);
+        ConnectionWebhookFixtures.store(
+                transactions,
+                connectionRepository,
+                connectionWebhooks,
+                workspaceId,
+                connectionId,
+                ConnectionWebhookFixtures.subscription("sub", "key/replaced"));
+
+        handle(delivery);
+
+        assertThat(bodyOf(connectionId)).isEqualTo("keep this body");
+        assertThat(stateAndSize(delivery)).startsWith("DONE");
+        verifyNoInteractions(outlineApiClient);
     }
 
     /** The edit arrived before the suspension and waits for the resume with the words of the document in it. */
@@ -541,7 +565,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 verified.subject(),
                 key,
                 verified.onlyRemoves(),
-                verified.headers(),
+                new ProviderEvent.Details(
+                        null, new ProviderEvent.Subscription("key/route"), verified.about(), null, null, Map.of()),
                 content)));
         return Objects.requireNonNull(
                 eventJdbc.queryForObject("SELECT id FROM provider_event WHERE delivery_key = ?", Long.class, key));
@@ -558,7 +583,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 "SELECT subject, payload FROM provider_event WHERE id = ?",
                 (row, line) -> new ProviderEvent(
                         row.getString("subject"),
-                        Map.of(ProviderEvent.ROUTE, "key/route"),
+                        new ProviderEvent.Details(
+                                null, new ProviderEvent.Subscription("key/route"), List.of(), null, null, Map.of()),
                         row.getBytes("payload"),
                         RECEIVED_AT),
                 event);
@@ -631,12 +657,14 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
             assertThat(workspaceRepository.findByIdForUpdate(workspaceId)).isPresent();
             var pending = CompletableFuture.supplyAsync(() -> eventRecorder.record(
                     queued, snapshot, "documents.update", T2, FoundBy.WEBHOOK, EventAttempt.none()));
-            Awaitility.await()
-                    .pollInSameThread()
-                    .atMost(Duration.ofSeconds(10))
-                    .until(() -> Boolean.TRUE.equals(eventJdbc.queryForObject(
-                            "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid)))",
-                            Boolean.class)));
+            Awaitility.await().pollInSameThread().atMost(Duration.ofSeconds(10)).until(() -> {
+                // The statistics view keeps the sessions of its first read in a transaction, and the waiter can open a
+                // new one.
+                eventJdbc.execute("SELECT pg_stat_clear_snapshot()");
+                return Boolean.TRUE.equals(eventJdbc.queryForObject(
+                        "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid)))",
+                        Boolean.class));
+            });
             // A purge takes the connection next. The recorder must not hold it while it waits for the workspace.
             assertThat(eventJdbc.queryForObject(
                             "SELECT id FROM connection WHERE workspace_id = ? AND id = ? FOR UPDATE NOWAIT",
@@ -1361,6 +1389,21 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         assertThat(collection.getDescription()).isEqualTo("Design docs");
         assertThat(collection.getDocumentsUpstream()).isEqualTo(2);
         assertThat(collection.getExportsSkippedForBudget()).isZero();
+    }
+
+    @Test
+    void shouldReadACollectionWhileGitHubSuspendsTheApp() {
+        var github = new Connection(workspaceId, IntegrationKind.GITHUB, new GitHubAppConfig(System.nanoTime(), null));
+        ConnectionFixtures.reachState(github, ConnectionState.ACTIVE);
+        long githubId =
+                Objects.requireNonNull(connectionRepository.saveAndFlush(github).getId());
+        problems.report(githubId, workspaceId, ConnectionProblemType.PROVIDER_SUSPENDED, false);
+        stubCollection(List.of(DOC_ONE, DOC_TWO), T1, T2);
+
+        scheduler.syncAllNow();
+
+        assertThat(mirroredRows()).hasSize(2);
+        assertThat(onlyCollection().getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
     }
 
     /** #5834: a refused author rolled back the document and ended the pass, so no later document was written either. */

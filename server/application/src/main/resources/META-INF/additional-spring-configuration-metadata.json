@@ -185,7 +185,7 @@
       "name": "hephaestus.public-activity.enabled",
       "type": "java.lang.Boolean",
       "description": "Allows public activity pages on this instance until an instance admin changes the switch in the admin console. Each workspace must also opt in.",
-      "sourceType": "de.tum.cit.aet.hephaestus.operations.settings.PublicActivityPolicyService"
+      "sourceType": "de.tum.cit.aet.hephaestus.workspaces.instance.PublicActivityPolicyService"
     },
     {
       "name": "hephaestus.public-usage.enabled",

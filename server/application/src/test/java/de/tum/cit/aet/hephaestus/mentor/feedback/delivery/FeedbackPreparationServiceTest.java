@@ -27,8 +27,9 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStore;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageDecision;
-import de.tum.cit.aet.hephaestus.practices.PracticeContractFixtures;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeContractFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
@@ -44,7 +45,6 @@ import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -73,7 +73,7 @@ class FeedbackPreparationServiceTest {
     final PracticePageSupportReader support = mock(PracticePageSupportReader.class);
     final UUID reviewId = UUID.randomUUID(), resultId = UUID.randomUUID();
     final Instant now = Instant.parse("2026-10-14T00:00:00Z");
-    final PracticeVersions practices = mock(PracticeVersions.class);
+    final Practices practices = mock(Practices.class);
     final RepeatedSummaryCheck repeated = mock(RepeatedSummaryCheck.class);
     final FeedbackPreparationService service = new FeedbackPreparationService(
             reviews,
@@ -153,7 +153,7 @@ class FeedbackPreparationServiceTest {
         long versionId = 8;
         // The practice is about the reviewer by now. The version that the result was checked with decides.
         var later = PracticeContractFixtures.version(9, 2, "Later title", "REVIEWER");
-        when(practices.practices(1, Set.of(5L))).thenReturn(Map.of(5L, PracticeContractFixtures.practice(later)));
+        when(practices.facts(1, Set.of(5L))).thenReturn(Map.of(5L, PracticeContractFixtures.practice(later)));
         when(practices.versions(1, Set.of(versionId)))
                 .thenReturn(Map.of(versionId, PracticeContractFixtures.version(versionId, 1, "Tests", "AUTHOR")));
         when(results.findByWorkspaceIdAndIdIn(1, List.of(resultId)))

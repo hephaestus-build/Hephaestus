@@ -33,7 +33,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventHeaders;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventResources;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
@@ -1142,7 +1142,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         assertThat(newer.getBodyMarkdown()).isNull();
         assertThat(collection.getState()).isEqualTo(MirrorState.DELETED);
         assertThat(collection.getLastSyncError()).contains("deleted in Outline");
-        verify(inbox).endByHeader(WORKSPACE, IntegrationKind.OUTLINE, OutlineEventHeaders.COLLECTION, COLLECTION_ID);
+        verify(inbox).endAbout(WORKSPACE, IntegrationKind.OUTLINE, OutlineEventResources.collection(COLLECTION_ID));
     }
 
     @Test
@@ -1190,7 +1190,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
 
         assertThat(row.getBodyMarkdown()).isNull();
         assertThat(row.getOutlineUpdatedAt()).isEqualTo(T2);
-        verify(inbox).endByHeader(WORKSPACE, IntegrationKind.OUTLINE, OutlineEventHeaders.DOCUMENT, "doc-1");
+        verify(inbox).endAbout(WORKSPACE, IntegrationKind.OUTLINE, OutlineEventResources.document("doc-1"));
         verifyNoInteractions(outlineApiClient);
     }
 

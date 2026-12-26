@@ -221,6 +221,17 @@ class SyncJobServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldRejectTheJobWhileTheProviderSuspendsTheConnection() {
+        when(syncConnections.providerSuspended(WORKSPACE_ID, CONNECTION_ID)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.beginJob(defaultRequest()))
+                .isInstanceOf(SyncStateConflictException.class)
+                .hasMessageContaining("while its provider suspends it");
+
+        verify(syncJobRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
     void beginJob_workspaceNotActive_rejectsBeforeLockingConnection() {
         WorkspaceStatusFixture.markPurged(workspace);
 

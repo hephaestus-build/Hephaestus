@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobStateConflictException;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import java.time.Duration;
@@ -64,7 +65,12 @@ class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCa
                 || !runs.isCurrent(new AgentRunRef(caller.runId(), caller.workspaceId()), caller.epoch()))
             return new Ended();
         return new Held(
-                new CallAttempt(CallSource.REVIEW, job.id(), job.attempt(), caller.runId(), job.workspaceId()),
+                new CallAttempt(
+                        CallSource.REVIEW,
+                        job.id(),
+                        ReviewRunKind.attempt(caller.epoch()),
+                        caller.runId(),
+                        job.workspaceId()),
                 job.configSnapshot());
     }
 
@@ -74,7 +80,15 @@ class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCa
         var job = job(attempt).orElse(null);
         if (job == null) return Optional.empty();
         if (job.admitted()) return Optional.of(AgentRunBand.BATCH);
-        return reviews.find(job.workspaceId(), job.reviewId()).map(review -> ReviewRunKind.band(review.origin()));
+        return reviews.find(job.workspaceId(), job.reviewId()).map(review -> band(review.origin()));
+    }
+
+    /** Scheduled and backfilled reviews wait behind the ones that work or a person started. */
+    private static AgentRunBand band(ReviewOrigin origin) {
+        return switch (origin) {
+            case SCHEDULE, BACKFILL -> AgentRunBand.BACKGROUND;
+            case EVENT, REQUEST, TRIAL -> AgentRunBand.BATCH;
+        };
     }
 
     @Override

@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionReposi
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.handler.AdmittedResultFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -33,7 +34,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -174,6 +174,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                 .id(UUID.randomUUID())
                 .workspaceId(workspace.getId())
                 .reviewId(reviewId)
+                .itemKind(itemKind)
                 .itemId(itemId)
                 .developerId(developerId)
                 .destination(destination)

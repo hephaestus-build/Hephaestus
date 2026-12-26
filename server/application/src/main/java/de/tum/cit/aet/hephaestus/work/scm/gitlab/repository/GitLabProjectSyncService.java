@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Result;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
@@ -59,7 +58,6 @@ public class GitLabProjectSyncService {
 
     private final GitLabGraphQlClientProvider graphQlClientProvider;
     private final GitLabGraphQlResponseHandler responseHandler;
-    private final GitLabExceptionClassifier exceptionClassifier;
     private final GitLabProjectProcessor projectProcessor;
     private final GitLabGroupProcessor groupProcessor;
     private final GitLabInstance gitLabInstance;
@@ -77,13 +75,11 @@ public class GitLabProjectSyncService {
             GitLabInstance gitLabInstance,
             GitLabSyncProperties gitLabProperties,
             IdentityProviderLookup identityProviders,
-            GitLabExceptionClassifier exceptionClassifier,
             GitLabProjectAdmission admission,
             GitLabCalls gitlab,
             RepositoryObservationStore observations) {
         this.graphQlClientProvider = graphQlClientProvider;
         this.responseHandler = responseHandler;
-        this.exceptionClassifier = exceptionClassifier;
         this.admission = admission;
         this.projectProcessor = projectProcessor;
         this.groupProcessor = groupProcessor;
@@ -283,14 +279,11 @@ public class GitLabProjectSyncService {
                 ScmGraphQlRead.execute(client.documentName(document).variable(name, value));
         var handled = complete && response != null && !response.getErrors().isEmpty()
                 ? new GitLabGraphQlResponseHandler.HandleResult(
-                        GitLabGraphQlResponseHandler.HandleResult.Action.ABORT,
-                        exceptionClassifier.classifyGraphQlResponse(response))
+                        GitLabGraphQlResponseHandler.HandleResult.Action.ABORT, responseHandler.errorIn(response))
                 : responseHandler.handle(response, context, log);
-        var classification = handled.classification();
         if (response != null
-                && classification != null
-                && (classification.category() == GitLabExceptionClassifier.Category.NOT_FOUND
-                        || classification.category() == GitLabExceptionClassifier.Category.FORBIDDEN)) {
+                && (handled.reply() instanceof ProviderReply.NotFound
+                        || handled.reply() instanceof ProviderReply.Forbidden)) {
             boolean single = GET_PROJECT_DOCUMENT.equals(document);
             Object projectData =
                     response.field(single ? "project" : "projects.nodes").getValue();

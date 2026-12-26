@@ -18,6 +18,7 @@
  *     --gateway <host>:<port> [--reach <name>=<host>:<port> ...] [--forbid <name>=<host>:<port> ...] \
  *     [--dns <namespace>/<service>] [--context <kubectl context>]
  */
+import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import { parseArgs } from "node:util";
@@ -458,7 +459,7 @@ export async function isolationGate(options: GateOptions): Promise<Inside> {
 		"service",
 	);
 	const dns = asString(asRecord(dnsService.spec, "spec").clusterIP, "DNS address");
-	const pin = String(Date.now() % 1_000_000);
+	const pin = randomBytes(4).toString("hex");
 	const pool = `isolation-gate-${pin}`;
 	const probe = `isolation-a-${pin}`;
 	const peer = `isolation-b-${pin}`;

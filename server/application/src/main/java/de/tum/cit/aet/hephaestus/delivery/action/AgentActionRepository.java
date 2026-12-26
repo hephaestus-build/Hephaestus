@@ -201,7 +201,8 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     /**
      * Starts a new revision of an action that ended in one of {@code ended}, as {@link #insertAdmitted} would write it,
      * also with its restore check. The row keeps its id, its lease epoch and what was seen, so a late result of an
-     * earlier revision changes nothing, and the new one looks before it writes. A live action stays as it is.
+     * earlier revision changes nothing, and the new one looks before it writes. An issue also keeps its place. A live
+     * action stays as it is.
      */
     @Query(value = """
             WITH reopened AS (
@@ -213,7 +214,8 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
                      next_attempt_at = clock_timestamp() + make_interval(secs => :#{#r.delay()}),
                      expires_at = CAST(:#{#r.expiresAt()} AS timestamptz), created_at = clock_timestamp(),
                      updated_at = clock_timestamp(), ended_at = NULL, stop_reason = NULL, write_started_at = NULL,
-                     readback_ref = NULL, restore_barrier_at = b.held_since,
+                     readback_ref = CASE WHEN a.kind = 'FILE_ISSUE' THEN a.readback_ref END,
+                     restore_barrier_at = b.held_since,
                      restore_outcome = CASE WHEN b.held_since IS NOT NULL THEN 'PENDING' END, restore_reason = NULL,
                      check_after = CASE WHEN b.held_since IS NOT NULL THEN clock_timestamp() END,
                      check_leased_until = NULL, check_token = NULL, checks = 0
@@ -465,43 +467,44 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             """, nativeQuery = true)
     List<LaneRow> findByKeys(@Param("workspaceId") long workspaceId, @Param("keys") Collection<String> keys);
 
-    /** An action that its owner withdraws, before the withdrawal. */
+    /** A live action that its owner withdraws, before the withdrawal. */
     interface WithdrawnRow {
         UUID getId();
 
-        boolean getEnded();
-
         boolean getExecuting();
-
-        boolean getMayHaveWritten();
     }
 
-    /** A mark, an earlier revision that may have written, and an open restore check each say that something may be there. */
-    String WITHDRAWN = """
-            SELECT id AS "id", ended_at IS NOT NULL AS "ended", state = 'EXECUTING' AS "executing",
-                   write_started_at IS NOT NULL OR seen <> 'NOTHING' OR COALESCE(restore_outcome = 'PENDING', false)
-                     AS "mayHaveWritten"
-              FROM agent_action WHERE workspace_id = :workspaceId AND
+    String LOCK_LIVE = """
+            SELECT id AS "id", state = 'EXECUTING' AS "executing"
+              FROM agent_action WHERE workspace_id = :workspaceId AND ended_at IS NULL AND
             """;
 
-    /** Locks the live actions of the lane and its newest action. */
-    @Query(value = WITHDRAWN + """
-             lane_key = :lane AND (ended_at IS NULL OR id = (
-               SELECT newest.id FROM agent_action newest
-                WHERE newest.workspace_id = :workspaceId AND newest.lane_key = :lane ORDER BY newest.id DESC LIMIT 1))
-             ORDER BY id FOR UPDATE
-            """, nativeQuery = true)
+    /**
+     * Whether one of the actions may have written, also one that ended. A mark and an earlier revision that may have
+     * written each say so. So does a restore: its check can have found a part of the effect, and it does not look for an
+     * effect that it repeats. It locks nothing, because retention deletes ended actions in another order.
+     */
+    String MAY_HAVE_WRITTEN = """
+            SELECT count(*) > 0 AS "mayHaveWritten"
+              FROM agent_action WHERE workspace_id = :workspaceId
+               AND (write_started_at IS NOT NULL OR seen <> 'NOTHING' OR restore_outcome IS NOT NULL) AND
+            """;
+
+    /** Locks the live actions of the lane. */
+    @Query(value = LOCK_LIVE + " lane_key = :lane ORDER BY id FOR UPDATE", nativeQuery = true)
     List<WithdrawnRow> lockLaneToWithdraw(@Param("workspaceId") long workspaceId, @Param("lane") String laneKey);
 
+    /** Read it under the locks of {@link #lockLaneToWithdraw}: an attempt that ended before them is seen here. */
+    @Query(value = MAY_HAVE_WRITTEN + " lane_key = :lane", nativeQuery = true)
+    boolean laneMayHaveWritten(@Param("workspaceId") long workspaceId, @Param("lane") String laneKey);
+
     /** {@link #lockLaneToWithdraw} for the actions of one owner, when multiple owners share a lane. */
-    @Query(value = WITHDRAWN + """
-             starts_with(idempotency_key, :prefix) AND (ended_at IS NULL OR id = (
-               SELECT newest.id FROM agent_action newest
-                WHERE newest.workspace_id = :workspaceId AND starts_with(newest.idempotency_key, :prefix)
-                ORDER BY newest.id DESC LIMIT 1))
-             ORDER BY id FOR UPDATE
-            """, nativeQuery = true)
+    @Query(value = LOCK_LIVE + " starts_with(idempotency_key, :prefix) ORDER BY id FOR UPDATE", nativeQuery = true)
     List<WithdrawnRow> lockKeyPrefixToWithdraw(@Param("workspaceId") long workspaceId, @Param("prefix") String prefix);
+
+    /** {@link #laneMayHaveWritten} for the actions of one owner. */
+    @Query(value = MAY_HAVE_WRITTEN + " starts_with(idempotency_key, :prefix)", nativeQuery = true)
+    boolean keyPrefixMayHaveWritten(@Param("workspaceId") long workspaceId, @Param("prefix") String prefix);
 
     /**
      * Ends the actions that wait. One that runs without a mark is told not to start its write. One with a mark, or with
@@ -882,8 +885,14 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
      * Lets the action wait for its next attempt, or for its restore check, which is then due now. With its write mark it
      * stays executing until the lease runs out, because an admitted action has no mark. A check takes it only after the
      * lease, so that lease ends now.
+     *
+     * <p>Only the head of a lane is claimed, so a wait that moves the expiry moves it for the head and for each admitted
+     * action of the lane, except one that has already expired. The head can expire during its attempt. The new expiry
+     * leaves at least one more wait after the next attempt, because each claim comes a little after it is due. {@code
+     * SKIP LOCKED} keeps this transaction, which holds the head, from waiting for another writer of the lane; the next
+     * wait then moves the action that it left out.
      */
-    @WorkspaceAgnostic("Settles one locked action by its id and epoch")
+    @WorkspaceAgnostic("Settles one locked action by its id and epoch, and moves the expiry of its lane")
     @Query(value = """
             WITH ended AS (
               UPDATE agent_action
@@ -895,10 +904,26 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
                      attempts = CASE WHEN :#{#p.counts()} THEN attempts ELSE attempts - 1 END,
                      next_attempt_at = clock.now + make_interval(secs => :#{#p.after()}),
                      check_after = CASE WHEN :#{#p.toCheck()} THEN clock.now ELSE check_after END,
+                     expires_at = CASE WHEN :#{#p.movesExpiry()} AND expires_at > clock.now
+                       THEN GREATEST(expires_at, clock.now + make_interval(secs => :#{#p.after()}))
+                         + make_interval(secs => :#{#p.after()}) ELSE expires_at END,
                      updated_at = clock.now
                 FROM (SELECT clock_timestamp() AS now) clock
                WHERE id = :id AND lease_epoch = :epoch AND state = 'EXECUTING'
-              RETURNING id, workspace_id, kind, idempotency_key, wanted, state, stop_reason, readback_ref)
+              RETURNING id, workspace_id, kind, idempotency_key, wanted, state, stop_reason, readback_ref),
+            moved AS (
+              UPDATE agent_action follower
+                 SET expires_at = GREATEST(follower.expires_at, clock_timestamp() + make_interval(secs => :#{#p.after()}))
+                       + make_interval(secs => :#{#p.after()}),
+                     updated_at = clock_timestamp()
+                FROM (SELECT waiting.id FROM agent_action head
+                        JOIN agent_action waiting ON waiting.lane_key = head.lane_key AND waiting.id <> head.id
+                         AND waiting.workspace_id IS NOT DISTINCT FROM head.workspace_id
+                       WHERE :#{#p.movesExpiry()} AND head.id = :id AND head.lease_epoch = :epoch
+                         AND head.state = 'EXECUTING' AND waiting.state = 'ADMITTED'
+                         AND waiting.expires_at > clock_timestamp()
+                         FOR NO KEY UPDATE OF waiting SKIP LOCKED) valid
+               WHERE follower.id = valid.id)
             """ + ENDED, nativeQuery = true)
     Optional<SettledRow> pause(@Param("id") UUID id, @Param("epoch") long epoch, @Param("p") Pause pause);
 
@@ -908,8 +933,16 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
      * @param after the seconds until the next attempt
      * @param toCheck whether its restore check decides first
      * @param repeatAnswer reserve the one further post of a Slack answer
+     * @param movesExpiry whether the wait moves its expiry and that of the other admitted actions of its lane
      */
-    record Pause(long after, boolean keepsMark, boolean counts, String seen, boolean toCheck, boolean repeatAnswer) {}
+    record Pause(
+            long after,
+            boolean keepsMark,
+            boolean counts,
+            String seen,
+            boolean toCheck,
+            boolean movesExpiry,
+            boolean repeatAnswer) {}
 
     /**
      * Up to {@code limit} actions that can no longer run: expired before they started or before a lost lease wrote
@@ -952,8 +985,9 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
 
     /**
      * Deletes ended actions of a known kind after retention, except Slack outcomes needed by their conversation and
-     * replay key. A reply that was taken back has no such conversation. A newer build's kind may keep its outcomes
-     * longer or shorter, so this build never decides it.
+     * replay key. A reply that was taken back has no such conversation. The action of a report's issue stays with the
+     * report, and after an erasure until an instance admin finished its step. Only a removal whose search showed that
+     * nothing is left goes. A newer build's kind may keep its outcomes longer or shorter, so this build never decides it.
      */
     @WorkspaceAgnostic("The retention sweep deletes ended actions of every workspace")
     @Modifying
@@ -961,6 +995,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             DELETE FROM agent_action
              WHERE ended_at < clock_timestamp() - make_interval(days => :days)
                AND kind IN (:kinds) AND (kind <> 'SLACK_POST' OR wanted = 'GONE')
+               AND (kind <> 'FILE_ISSUE' OR COALESCE(wanted = 'GONE' AND stop_reason = 'ABSENT', false))
                AND NOT (""" + UNRESOLVED_WORK_WRITE + """
                )
             """, nativeQuery = true)

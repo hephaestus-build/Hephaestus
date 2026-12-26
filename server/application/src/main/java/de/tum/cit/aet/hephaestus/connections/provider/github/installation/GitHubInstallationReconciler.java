@@ -2,14 +2,12 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.installation;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.AccountType;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.platform.http.WebClientConnectors;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceService;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProvisioningHook;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -55,17 +53,17 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
 
     private final GitHubAppTokenService gitHubAppTokenService;
     private final GitHubInstallationBinding binding;
-    private final WorkspaceService workspaceService;
+    private final AccountWorkspaces accountWorkspaces;
     private final GitHubAppCalls app;
 
     public GitHubInstallationReconciler(
             GitHubAppTokenService gitHubAppTokenService,
             GitHubInstallationBinding binding,
-            WorkspaceService workspaceService,
+            AccountWorkspaces accountWorkspaces,
             GitHubAppCalls app) {
         this.gitHubAppTokenService = gitHubAppTokenService;
         this.binding = binding;
-        this.workspaceService = workspaceService;
+        this.accountWorkspaces = accountWorkspaces;
         this.app = app;
     }
 
@@ -145,7 +143,7 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
         }
     }
 
-    /** A failure here must not keep the installation from its sync, which also pauses a suspended one. */
+    /** A failure here must not keep the installation from its sync, which also records its suspension. */
     private void recordApp(long installationId) {
         try {
             binding.recordApp(installationId);
@@ -162,15 +160,15 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
 
         if (installation.suspendedAt() != null) {
             log.info("Skipped installation sync: reason=suspended, installationId={}", installation.id());
-            // A workspace already paused by an admin must also remember the provider pause.
             binding.reportSuspension(installation.id(), true);
             return;
         }
 
         long installationId = installation.id();
         var account = installation.account();
-        AccountType accountType =
-                "Organization".equalsIgnoreCase(account.type()) ? AccountType.ORGANIZATION : AccountType.USER;
+        GitHubAccountType accountType = "Organization".equalsIgnoreCase(account.type())
+                ? GitHubAccountType.ORGANIZATION
+                : GitHubAccountType.USER;
         RepositorySelection selection = convertRepositorySelection(installation.repositorySelection());
         log.info("Ensured installation workspace: installationId={}, selection={}", installationId, selection);
 
@@ -189,7 +187,7 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
             log.info("Skipped installation sync: reason=noWorkspace, installationId={}", installationId);
         } else {
             // The bind leaves a workspace that reads GitHub with a stored token as it is, so only this renames it.
-            workspaceService.updateAccountLogin(workspaceId, account.login());
+            accountWorkspaces.renameAccount(workspaceId, account.login());
             log.info("Configured organization sync via webhooks: workspaceId={}", workspaceId);
         }
 

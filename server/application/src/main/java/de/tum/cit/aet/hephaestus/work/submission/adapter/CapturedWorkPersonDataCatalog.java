@@ -29,7 +29,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @PersonDataStores({"captured_version", "captured_work"})
-public class CapturedWorkPersonDataCatalog implements PersonDataCatalog {
+public class CapturedWorkPersonDataCatalog implements PersonDataCatalog.WorkStores {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final WorkspaceLocks workspaces;

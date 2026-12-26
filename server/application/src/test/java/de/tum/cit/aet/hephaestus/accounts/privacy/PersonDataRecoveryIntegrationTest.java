@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.AdministratorWorkspaceHold;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasedAddresses;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAddresses;
@@ -2604,7 +2603,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(selection.rows())
                 .singleElement()
                 .satisfies(row -> assertThat(row.columns().get("id")).isEqualTo(target.toString()));
-        assertThat(store.export(selection, person)).hasSize(1);
+        assertThat(PersonDataBundles.records(store, selection, person)).hasSize(1);
         assertThat(store.erase(selection, person)).isEqualTo(1);
         assertThat(jdbc.queryForList(
                         "SELECT id FROM event_publication WHERE id IN (?,?)", UUID.class, target, unrelated))
@@ -3164,7 +3163,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                 jdbc,
                                 beans.getBean(PersonDataCopyFence.class),
                                 journal,
-                                beans.getBean(ErasedAddresses.class),
+                                beans.getBean(ErasedAddressHashes.class),
                                 beans.getBeanProvider(PersonAddresses.class).stream()
                                         .toList()),
                         beans.getBean(PersonRemovals.class),
@@ -3187,7 +3186,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     private record ReplyStores(List<PersonDataContributor> contributors) implements PersonDataCatalog {}
 
     /** The reply store: one row for each of Hephaestus's replies that the erasure deletes, added after admission. */
-    private static final class FrozenReplies implements PersonDataContributor {
+    private static final class FrozenReplies implements PersonDataCatalog.Store {
         private final List<ScopedReply> rows = new CopyOnWriteArrayList<>();
         private final List<PersonDataSelection.RowKey> erased = new CopyOnWriteArrayList<>();
 
@@ -3254,7 +3253,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
      * A store whose rows a test adds after the admission. A row with a locator is a copy outside Hephaestus. While a test
      * marks a copy unresolved, the store refuses as a copy whose provider write nothing settled does.
      */
-    private static final class GrowingStore implements PersonDataContributor {
+    private static final class GrowingStore implements PersonDataCatalog.Store {
         static final String UNRESOLVED_COPY = "Copy 1: unresolved provider write. Check its delivery.";
         static final String UNRESOLVED_REASON = "Copy 1 has an unresolved provider write.";
 
@@ -3418,7 +3417,10 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     private void clearRestore() {
-        jdbc.update("UPDATE instance_settings SET restored_at = NULL, restore_point = NULL");
+        jdbc.update("""
+            INSERT INTO instance_settings (id) VALUES (1)
+            ON CONFLICT (id) DO UPDATE SET restored_at = NULL, restore_point = NULL
+            """);
     }
 
     private Timestamp restoredAt() {

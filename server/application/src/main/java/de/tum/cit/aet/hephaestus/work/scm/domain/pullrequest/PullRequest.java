@@ -104,6 +104,18 @@ public class PullRequest extends Issue {
     private @Nullable Instant readWholeAt;
 
     /**
+     * The head whose whole commit list was read from GitHub, stored and linked. All commits of the pull request are
+     * known while this is {@link #headRefOid}, so a push makes them unknown. The list holds what the target does not, so
+     * another target empties this. Null until such a read, and on GitLab.
+     */
+    @Column(name = "commits_read_head", length = 40)
+    private @Nullable String commitsReadHead;
+
+    /** The head for which GitHub counts more commits than it lists. It is not asked again for that head and target. */
+    @Column(name = "commits_unlisted_head", length = 40)
+    private @Nullable String commitsUnlistedHead;
+
+    /**
      * Whether the last read of this work from the provider reached the end of its threads, reviews and comments: false
      * when it did not, null when no such read happened. Only the repository writes this flag, so no stale entity can
      * overwrite it. Unstored notes limit evidence separately from read progress.

@@ -1,12 +1,15 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry.ActorProfile;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -16,6 +19,7 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** An account's SCM actors come from one read of its links, whatever the number of links. */
 class AccountActorsIntegrationTest extends AbstractWorkspaceIntegrationTest {
@@ -31,6 +35,9 @@ class AccountActorsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private QueryPlans plans;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     @Test
     void shouldReadSeveralActorsAndTheirProviderInstancesInTheSameQueryCountAsOne() {
@@ -68,6 +75,54 @@ class AccountActorsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isEqualTo(gitlab.getNativeId().toString());
         assertThat(read.cost().statements()).isEqualTo(1);
         assertThat(plans.fullScans(read.sql())).isEmpty();
+    }
+
+    @Test
+    void shouldResolveOnlyTheUserOfTheLinkedServerWhenAnotherServerOfTheSameTypeHasTheSameNumber() {
+        User linked = gitLabUser("actors-own-server");
+        var otherServer = gitProviderRepository.save(
+                new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.actors.example.test"));
+        User stranger = persistUser("actors-other-server");
+        stranger.setProviderId(Objects.requireNonNull(otherServer.getId()));
+        stranger.setNativeId(linked.getNativeId());
+        userRepository.save(stranger);
+        Account account = persistAccount("actors-one-server");
+        link(account, linked, "", null);
+        Account both = persistAccount("actors-two-servers");
+        User own = gitLabUser("actors-both-first");
+        User ownElsewhere = persistUser("actors-both-second");
+        ownElsewhere.setProviderId(Objects.requireNonNull(otherServer.getId()));
+        userRepository.save(ownElsewhere);
+        link(both, own, "", null);
+        link(both, ownElsewhere, "", null);
+
+        assertThat(providers.accountActors(Objects.requireNonNull(account.getId())))
+                .extracting(ActorProfile::login, ActorProfile::serverUrl)
+                .containsExactly(tuple("actors-own-server", "https://gitlab.com"));
+        assertThat(providers.accountActors(Objects.requireNonNull(both.getId())))
+                .extracting(ActorProfile::login, ActorProfile::serverUrl)
+                .containsExactly(
+                        tuple("actors-both-first", "https://gitlab.com"),
+                        tuple("actors-both-second", "https://gitlab.actors.example.test"));
+    }
+
+    @Test
+    void shouldSeeALinkThatTheSameTransactionRemovedOrMadeAgain() {
+        Account account = persistAccount("actors-same-transaction");
+        link(account, persistUser("actors-changed"), "", null);
+        long accountId = Objects.requireNonNull(account.getId());
+
+        transactions.executeWithoutResult(status -> {
+            Identity link = identities.findActiveByAccountId(accountId).getFirst();
+
+            link.setDisabledAt(Instant.now());
+            assertThat(providers.accountActors(accountId)).isEmpty();
+
+            link.setDisabledAt(null);
+            assertThat(providers.accountActors(accountId))
+                    .extracting(ActorProfile::login)
+                    .containsExactly("actors-changed");
+        });
     }
 
     @Test

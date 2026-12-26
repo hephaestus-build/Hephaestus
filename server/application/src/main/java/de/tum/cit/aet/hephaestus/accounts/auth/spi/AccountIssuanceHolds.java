@@ -4,7 +4,7 @@ import java.util.UUID;
 
 /**
  * Holds an account against a concurrent change of its standing while the caller acts for it with a session, as a
- * token issuance does. Kept apart from {@link AccountDirectory}, which reads and edits account settings.
+ * token issuance does. Kept apart from {@link AccountDirectory}, which edits account settings.
  */
 public interface AccountIssuanceHolds {
     /** How {@link #tryHoldForIssuance} found the account and the session that sent the request. */

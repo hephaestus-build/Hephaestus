@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitEmailErasure;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -46,7 +47,7 @@ import tools.jackson.databind.ObjectMapper;
     "git_commit_committer",
     "issue_merger"
 })
-public class ScmPersonDataCatalog implements PersonDataCatalog {
+public class ScmPersonDataCatalog implements PersonDataCatalog.WorkStores {
     /** Starts the stand-in for the login of an erased person. No provider login holds a colon. */
     static final String ERASED_LOGIN = "erased:";
 
@@ -58,6 +59,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
 
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
+    private final CommitEmailErasure commitEmails;
 
     @Override
     public List<PersonDataContributor> contributors() {
@@ -223,7 +225,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "issue",
                         "issue",
                         "t.author_id = ANY(:users)",
-                        "issue_type,id,created_at,updated_at,closed_at,comments_count,html_url,is_locked,number,state,title,additions,changed_files,commits,deletions,is_draft,is_merged,merged_at,author_id,milestone_id,repository_id,merged_by_id,last_sync_at,state_reason,body,parent_issue_id,sub_issues_total,sub_issues_completed,sub_issues_percent_completed,issue_type_id,merge_state_status,mergeable,review_decision,head_ref_name,head_ref_oid,base_ref_name,base_ref_oid,native_id,provider_id,merge_commit_sha,deleted_at,head_check_sha,head_check_state,reviewers_observed_at,head_check_observed_at,discussions_observed_at,read_whole_at",
+                        "issue_type,id,created_at,updated_at,closed_at,comments_count,html_url,is_locked,number,state,title,additions,changed_files,commits,deletions,is_draft,is_merged,merged_at,author_id,milestone_id,repository_id,merged_by_id,last_sync_at,state_reason,body,parent_issue_id,sub_issues_total,sub_issues_completed,sub_issues_percent_completed,issue_type_id,merge_state_status,mergeable,review_decision,head_ref_name,head_ref_oid,base_ref_name,base_ref_oid,native_id,provider_id,merge_commit_sha,deleted_at,head_check_sha,head_check_state,reviewers_observed_at,head_check_observed_at,discussions_observed_at,read_whole_at,commits_read_head,commits_unlisted_head",
                         "id",
                         "author_id=NULL,body=NULL,title='Erased work',html_url=NULL,authored_text_erased=TRUE",
                         250,
@@ -252,7 +254,13 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "id",
                         "author_id=NULL,author_email=NULL,message='',message_body=NULL,author_erased=TRUE",
                         250,
-                        unlinkedOrTheirs("t.author_id")),
+                        unlinkedOrTheirs("t.author_id")) {
+                    // No selection names these commits. Every preparation runs before the first step of any store.
+                    @Override
+                    public void prepareErasure(PersonDataSelection selection, PersonScope frozenScope) {
+                        commitEmails.removeUnlinked(frozenScope);
+                    }
+                },
                 new CommitPersonDataStore(
                         jdbc,
                         mapper,

@@ -142,7 +142,6 @@ public class FeedbackProducerSelection {
         var review = reviews.audienceFacts(workspaceId, reviewId).orElse(null);
         if (review == null
                 || review.kind() != ReviewKind.ITEM
-                || review.origin() == ReviewOrigin.TRIAL
                 || PERSON_WORK_KINDS.contains(review.item().kind())) return TeamHold.NONE;
         var team = Optional.ofNullable(review.audienceTeamId());
         // The workspace's share lock first: a change of its team mentor switch, which is its rule for team AI, then
@@ -160,8 +159,8 @@ public class FeedbackProducerSelection {
     /**
      * Links what the seal wrote to the team that reads the review, when that team is also the team of the work. The
      * audience is read under the seal's review lock and never changes after it is written; a seal that holds a team
-     * holds this one. A review whose work now belongs to another team, or to none, links nothing: the table's rule
-     * would refuse the row, and that state is legal ({@link TeamHold.Locked} answers it with {@code NO_CURRENT_TEAM}).
+     * holds this one. A review whose work now belongs to another team, or to none, links nothing.
+     * The writer would refuse the row, and that state is legal ({@link TeamHold.Locked} answers it with {@code NO_CURRENT_TEAM}).
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void linkTeamResults(ReviewJob job, AdmissionReceipt receipt, TeamHold team) {
@@ -307,11 +306,11 @@ public class FeedbackProducerSelection {
         var subject = PULL_REQUEST_REVIEW.equals(kind) ? AboutRole.REVIEWER : AboutRole.AUTHOR;
         // A practice about another role has a private destination with no cutover yet.
         if (assigned.stream()
-                .map(assignment -> assignment.practice().definition().about())
+                .map(assignment -> assignment.practice().about())
                 .anyMatch(about -> about != null && about != subject))
             return legacy(FeedbackProducerReason.UNSUPPORTED_ROUTE);
         var people = assigned.stream()
-                .filter(assignment -> assignment.practice().definition().about() == subject)
+                .filter(assignment -> assignment.practice().about() == subject)
                 .map(assignment -> assignment.developerId())
                 .filter(Objects::nonNull)
                 .distinct()

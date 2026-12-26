@@ -6,6 +6,9 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
+import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
@@ -29,6 +32,19 @@ import org.springframework.test.util.ReflectionTestUtils;
 public final class WorkspaceTestFixtures {
 
     private WorkspaceTestFixtures() {}
+
+    /** A direct save skips the event that gives a new workspace its three settings rows. */
+    public static Workspace saveWithSettings(WorkspaceRepository workspaces, JdbcTemplate jdbc, Workspace workspace) {
+        var saved = workspaces.saveAndFlush(workspace);
+        insertSettings(jdbc, saved.getId());
+        return saved;
+    }
+
+    public static void insertSettings(JdbcTemplate jdbc, long workspaceId) {
+        PracticeSettingsFixtures.row(jdbc, workspaceId);
+        FeedbackSettingsFixtures.row(jdbc, workspaceId);
+        ReviewSettingsFixtures.row(jdbc, workspaceId);
+    }
 
     /** Unsaved active workspace with conventional defaults, both budgets chosen as no limit. */
     public static Workspace activeWorkspace(String slug) {
@@ -217,7 +233,8 @@ public final class WorkspaceTestFixtures {
         }
     }
 
-    private static void inWorkspace(JdbcTemplate jdbc, Object workspaceId, Consumer<JdbcTemplate> write) {
+    /** Runs {@code write} on one connection that carries the account rules of the workspace. */
+    public static void inWorkspace(JdbcTemplate jdbc, Object workspaceId, Consumer<JdbcTemplate> write) {
         jdbc.execute((ConnectionCallback<Boolean>) connection -> {
             var bound = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
             String before = bound.queryForObject(

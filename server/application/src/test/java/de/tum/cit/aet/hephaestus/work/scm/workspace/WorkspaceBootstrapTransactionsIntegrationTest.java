@@ -18,9 +18,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
@@ -365,7 +365,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                 context.getBean(WorkspaceMemberships.class),
                 context.getBean(MembershipService.class),
                 new UnaskedSource(IntegrationKind.GITHUB, "https://github.com", connect, () -> {}, github),
-                context.getBean(SourceConnections.class),
+                context.getBean(ActiveConnections.class),
                 transactions,
                 List.of());
     }
@@ -400,7 +400,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                 context.getBean(WorkspaceMemberships.class),
                 context.getBean(MembershipService.class),
                 new UnaskedSource(IntegrationKind.GITLAB, GITLAB, connector, calls::incrementAndGet, gitlab),
-                context.getBean(SourceConnections.class),
+                context.getBean(ActiveConnections.class),
                 transactions,
                 List.of());
     }

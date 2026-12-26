@@ -197,6 +197,20 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
                 });
     }
 
+    @Override
+    @Transactional
+    public void observeInstallation(long installationId, boolean refused) {
+        connections.findActiveByInstallation(installationId).ifPresent(connection -> {
+            // Each new token asks, so a connection without news waits for no lock.
+            if (connection.hasReported(ConnectionProblemType.PROVIDER_REFUSED) == refused) return;
+            connections.acquireLifecycleLock(connection.getId(), connection.getWorkspaceId());
+            Objects.requireNonNull(entityManager).refresh(connection);
+            if (connection.getState() != ConnectionState.ACTIVE) return;
+            recordChange(
+                    connection.getId(), connection.getWorkspaceId(), ConnectionProblemType.PROVIDER_REFUSED, !refused);
+        });
+    }
+
     private static boolean isNews(
             Connection connection, ConnectionFencingToken fencingToken, Instant askedAt, boolean refused) {
         if (!isUnchanged(connection, fencingToken)) return false;
@@ -208,14 +222,13 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
     private void recordChange(long connectionId, long workspaceId, ConnectionProblemType problem, boolean recovered) {
         connections.acquireLifecycleLock(connectionId, workspaceId);
         connections.findByIdAndWorkspaceId(connectionId, workspaceId).ifPresent(connection -> {
-            // The workspace follows this event, and the provider's pause ended with the connection.
-            if (problem == ConnectionProblemType.PROVIDER_SUSPENDED
-                    && connection.getState() == ConnectionState.ACTIVE) {
-                events.publishEvent(new ConnectionLifecycleEvent.SuspensionReported(
-                        connectionId, workspaceId, connection.getKind(), !recovered));
-            }
             if (connection.hasReported(problem) != recovered) return;
             change(connection, workspaceId, problem, recovered);
+            if (problem == ConnectionProblemType.PROVIDER_SUSPENDED
+                    && connection.getState() == ConnectionState.ACTIVE) {
+                events.publishEvent(new ConnectionLifecycleEvent.SuspensionChanged(
+                        connectionId, workspaceId, connection.getKind(), !recovered));
+            }
         });
     }
 

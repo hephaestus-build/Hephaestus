@@ -1954,6 +1954,7 @@ function flowOn(session: ReturnType<typeof harness>["session"]) {
 					elements: [{ id: "1:2", kind: "sticky", parent: null, text }],
 					limitations: [],
 				},
+				extent: "WHOLE_PAGE",
 				tooLarge: false,
 			});
 		},

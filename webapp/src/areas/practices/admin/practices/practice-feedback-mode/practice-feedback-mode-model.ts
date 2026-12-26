@@ -2,7 +2,7 @@ import type {
 	FeedbackModeAssignment,
 	Practice,
 	PracticeGroup,
-	PracticeReviewSettings,
+	PracticeSettings,
 } from "@/api/types.gen";
 import { currentDefinition } from "@/areas/practices/admin/practices/practice-definition-fields";
 import type { FeedbackMode, FeedbackModeLevel } from "@/lib/practice-feedback-mode";
@@ -143,7 +143,7 @@ export interface WorkCopyState {
 }
 
 export function workspaceWorkCopy(
-	settings: Pick<PracticeReviewSettings, "workCopyEnabled" | "defaultFeedbackMode">,
+	settings: Pick<PracticeSettings, "workCopyEnabled" | "defaultFeedbackMode">,
 ): WorkCopyState {
 	return {
 		allowed: settings.workCopyEnabled,

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
+import de.tum.cit.aet.hephaestus.work.evidence.CapturedExtent;
 import java.net.URI;
 import java.time.Instant;
 import java.util.Arrays;
@@ -50,7 +51,8 @@ public interface TeamSubmissions {
 
     /**
      * Stores the work as a new immutable version. It returns an existing version where the request key already made one
-     * from the same draft, or where the item's newest version still holds the same document.
+     * from the same draft, or where the item's newest version still holds the same document with
+     * the same extent. A draft that does not say its extent finds only a version whose extent is not known.
      *
      * @param requestKey one key for each submission that the sender means, so that a retry stores nothing twice
      */
@@ -80,6 +82,8 @@ public interface TeamSubmissions {
      *     no fragment, whose only query parameter is {@code node-id}
      * @param sourceKey a random key that the tool made for this submission and keeps on the captured source, such as
      *     a Figma node, so it finds the item's reviews from there again; it names no person, team or content
+     * @param extent how much of the page the document holds, which only its sender knows; null where the sender does not
+     *     say
      */
     @SuppressWarnings("ArrayRecordComponent") // The component is copied in and out, and compared by content.
     record Draft(
@@ -90,10 +94,24 @@ public interface TeamSubmissions {
             @Nullable String title,
             @Nullable Note note,
             @Nullable URI liveLink,
-            @Nullable UUID sourceKey) {
+            @Nullable UUID sourceKey,
+            @Nullable CapturedExtent extent) {
 
         public Draft {
             document = document.clone();
+        }
+
+        /** A draft that does not say its extent. */
+        public Draft(
+                @Nullable Long itemId,
+                ItemKind kind,
+                String normalizer,
+                byte[] document,
+                @Nullable String title,
+                @Nullable Note note,
+                @Nullable URI liveLink,
+                @Nullable UUID sourceKey) {
+            this(itemId, kind, normalizer, document, title, note, liveLink, sourceKey, null);
         }
 
         @Override
@@ -111,12 +129,14 @@ public interface TeamSubmissions {
                     && Objects.equals(title, draft.title)
                     && Objects.equals(note, draft.note)
                     && Objects.equals(liveLink, draft.liveLink)
-                    && Objects.equals(sourceKey, draft.sourceKey);
+                    && Objects.equals(sourceKey, draft.sourceKey)
+                    && extent == draft.extent;
         }
 
         @Override
         public int hashCode() {
-            return Objects.hash(itemId, kind, normalizer, Arrays.hashCode(document), title, note, liveLink, sourceKey);
+            return Objects.hash(
+                    itemId, kind, normalizer, Arrays.hashCode(document), title, note, liveLink, sourceKey, extent);
         }
 
         /** Names no submitted content, which a log or a failure message must not hold. */

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.context;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -28,9 +27,9 @@ public interface ReviewAttemptInputRepository extends Repository<ReviewAttemptIn
             value =
                     "INSERT INTO review_attempt_input(id,workspace_id,job_id,attempt,run_id,path,sha256,permissions,content)"
                             + " SELECT gen_random_uuid(),j.workspace_id,j.id,:attempt,j.run_id,:#{#input.path()},:#{#input.sha256()},:#{#input.permissions()},:content"
-                            + " FROM review_job j JOIN agent_run r ON r.id=j.run_id AND r.workspace_id=j.workspace_id"
+                            + " FROM review_job j"
                             + " WHERE j.id=:jobId AND j.workspace_id=:workspaceId AND j.status='RUNNING'"
-                            + " AND " + ReviewRunKind.ATTEMPT_OF_RUN + "=:attempt",
+                            + " AND j.attempt=:attempt",
             nativeQuery = true)
     int record(
             @Param("workspaceId") long workspaceId,
@@ -65,9 +64,9 @@ public interface ReviewAttemptInputRepository extends Repository<ReviewAttemptIn
     @Modifying
     @Query(
             value = "DELETE FROM review_attempt_input i WHERE NOT EXISTS("
-                    + "SELECT 1 FROM review_job j JOIN agent_run r ON r.id=j.run_id AND r.workspace_id=j.workspace_id"
+                    + "SELECT 1 FROM review_job j"
                     + " WHERE j.id=i.job_id AND j.workspace_id=i.workspace_id AND j.status='RUNNING' AND j.run_id=i.run_id"
-                    + " AND " + ReviewRunKind.ATTEMPT_OF_RUN + "=i.attempt)",
+                    + " AND j.attempt=i.attempt)",
             nativeQuery = true)
     int deleteEnded();
 }

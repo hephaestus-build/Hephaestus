@@ -14,11 +14,11 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
@@ -85,11 +85,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
                         2L, new IdentityProviderLookup.Provider(2L, second.getType(), second.getServerUrl())));
         var copies = mock(PersonDataCopyRecorder.class);
         var consent = new ScmCaptureConsent(
-                mock(PersonIdentityResolver.class),
-                mock(AccountDirectory.class),
-                mock(Removals.class),
-                copies,
-                providers);
+                mock(PersonIdentityResolver.class), mock(People.class), mock(Removals.class), copies, providers);
 
         consent.require(List.of(person(first, 11), person(second, 11), person(first, 11)));
 
@@ -102,7 +98,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
     @Test
     void shouldRefuseTheCaptureWhenOneOfTheSubjectsChoseNoAi() {
         var identities = mock(PersonIdentityResolver.class);
-        var accounts = mock(AccountDirectory.class);
+        var accounts = mock(People.class);
         var removals = mock(Removals.class);
         var copies = mock(PersonDataCopyRecorder.class);
         var provider = new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com");
@@ -112,10 +108,10 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         when(identities.accountFor(new PersonIdentity(1L, "11", null))).thenReturn(Optional.of(101L));
         when(identities.accountFor(new PersonIdentity(1L, "22", null))).thenReturn(Optional.of(102L));
         when(accounts.find(101))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                .thenReturn(Optional.of(new People.AccountView(
                         101, Account.Status.ACTIVE, "Author", AiChoice.CLOUD, Instant.now(), true)));
         when(accounts.find(102))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                .thenReturn(Optional.of(new People.AccountView(
                         102, Account.Status.ACTIVE, "Reviewer", AiChoice.NO_AI, Instant.now(), true)));
         var consent = new ScmCaptureConsent(identities, accounts, removals, copies, providers(provider));
         assertThatThrownBy(() -> consent.require(List.of(author, reviewer)))
@@ -132,7 +128,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
     @Test
     void shouldRecordEachCapturesCopyWhenAPermitIsKeptInOneSnapshot() {
         var identities = mock(PersonIdentityResolver.class);
-        var accounts = mock(AccountDirectory.class);
+        var accounts = mock(People.class);
         var removals = mock(Removals.class);
         var copies = mock(PersonDataCopyRecorder.class);
         var provider = new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com");
@@ -140,7 +136,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         var identity = new PersonIdentity(1L, "11", null);
         when(identities.accountFor(identity)).thenReturn(Optional.of(101L));
         when(accounts.find(101))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                .thenReturn(Optional.of(new People.AccountView(
                         101, Account.Status.ACTIVE, "Author", AiChoice.CLOUD, Instant.now(), true)));
         var consent = new ScmCaptureConsent(identities, accounts, removals, copies, providers(provider));
         TransactionSynchronizationManager.initSynchronization();
@@ -163,7 +159,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         var provider = new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com");
         var consent = new ScmCaptureConsent(
                 mock(PersonIdentityResolver.class),
-                mock(AccountDirectory.class),
+                mock(People.class),
                 mock(Removals.class),
                 mock(PersonDataCopyRecorder.class),
                 providers(provider));
@@ -177,14 +173,14 @@ class ScmCaptureConsentTest extends BaseUnitTest {
     @Test
     void shouldWithholdAnUnavailableAccountBeforeCopyingItsContributorIdentity() {
         var identities = mock(PersonIdentityResolver.class);
-        var accounts = mock(AccountDirectory.class);
+        var accounts = mock(People.class);
         var removals = mock(Removals.class);
         var copies = mock(PersonDataCopyRecorder.class);
         var provider = new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com");
         provider.setId(1L);
         when(identities.accountFor(new PersonIdentity(1L, "11", null))).thenReturn(Optional.of(101L));
         when(accounts.find(101))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                .thenReturn(Optional.of(new People.AccountView(
                         101, Account.Status.DELETING, "Author", AiChoice.CLOUD, Instant.now(), true)));
         var consent = new ScmCaptureConsent(identities, accounts, removals, copies, providers(provider));
         assertThatThrownBy(() -> consent.require(List.of(person(provider, 11))))
@@ -208,14 +204,14 @@ class ScmCaptureConsentTest extends BaseUnitTest {
     @Test
     void shouldWithholdAnAccountWhoseOtherExactIdentityIsSuppressed() {
         var identities = mock(PersonIdentityResolver.class);
-        var accounts = mock(AccountDirectory.class);
+        var accounts = mock(People.class);
         var removals = mock(Removals.class);
         var copies = mock(PersonDataCopyRecorder.class);
         var provider = new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com");
         provider.setId(1L);
         when(identities.accountFor(new PersonIdentity(1L, "11", null))).thenReturn(Optional.of(101L));
         when(accounts.find(101))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                .thenReturn(Optional.of(new People.AccountView(
                         101, Account.Status.ACTIVE, "Author", AiChoice.CLOUD, Instant.now(), true)));
         when(removals.removedAccounts(Set.of(101L))).thenReturn(Set.of(101L));
         var consent = new ScmCaptureConsent(identities, accounts, removals, copies, providers(provider));
@@ -229,7 +225,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
     @Test
     void shouldDecideAndRecordARetainedFormerContributorByTheNativeIdentityTheOccasionKept() {
         var identities = mock(PersonIdentityResolver.class);
-        var accounts = mock(AccountDirectory.class);
+        var accounts = mock(People.class);
         var removals = mock(Removals.class);
         var copies = mock(PersonDataCopyRecorder.class);
         // No mirror row: the person left the work, and only the occasion still names them.
@@ -238,7 +234,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
                 new PersonCopyIdentity("GITLAB", "https://gitlab.example", "33", null));
         when(identities.accountFor(former.identity())).thenReturn(Optional.of(103L));
         when(accounts.find(103))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                .thenReturn(Optional.of(new People.AccountView(
                         103, Account.Status.ACTIVE, "Former", AiChoice.CLOUD, Instant.now(), true)));
         var consent = new ScmCaptureConsent(identities, accounts, removals, copies, mock(IdentityProviderLookup.class));
 
@@ -246,7 +242,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         verify(copies, times(1)).recordWriter(former.copy());
 
         when(accounts.find(103))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                .thenReturn(Optional.of(new People.AccountView(
                         103, Account.Status.ACTIVE, "Former", AiChoice.NO_AI, Instant.now(), true)));
         assertThatThrownBy(() -> consent.requireContributors(List.of(former)))
                 .isInstanceOfSatisfying(
@@ -266,7 +262,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
             names = {"GITHUB", "GITLAB"})
     void shouldKeepCoreMetadataButNotCommitWordsWhenACommitContributorWithholdsConsent(IdentityProviderType kind) {
         var identities = mock(PersonIdentityResolver.class);
-        var accounts = mock(AccountDirectory.class);
+        var accounts = mock(People.class);
         var removals = mock(Removals.class);
         var provider = new IdentityProvider(kind, "https://scm.example");
         provider.setId(1L);
@@ -276,10 +272,10 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         when(identities.accountFor(new PersonIdentity(1L, "11", null))).thenReturn(Optional.of(101L));
         when(identities.accountFor(new PersonIdentity(1L, "22", null))).thenReturn(Optional.of(102L));
         when(accounts.find(101))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                .thenReturn(Optional.of(new People.AccountView(
                         101, Account.Status.ACTIVE, "Author", AiChoice.CLOUD, Instant.now(), true)));
         when(accounts.find(102))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                .thenReturn(Optional.of(new People.AccountView(
                         102, Account.Status.ACTIVE, "Contributor", AiChoice.NO_AI, Instant.now(), true)));
         var users = mock(UserRepository.class);
         when(users.findAllById(List.<Long>of())).thenReturn(List.of());
@@ -392,13 +388,13 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         provider.setId(1L);
         var author = person(provider, 11);
         var identities = mock(PersonIdentityResolver.class);
-        var accounts = mock(AccountDirectory.class);
+        var accounts = mock(People.class);
         var removals = mock(Removals.class);
         var users = mock(UserRepository.class);
         var queries = mock(ScmContributorQueryRepository.class);
         when(identities.accountFor(new PersonIdentity(1L, "11", null))).thenReturn(Optional.of(101L));
         when(accounts.find(101))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                .thenReturn(Optional.of(new People.AccountView(
                         101, Account.Status.ACTIVE, "Author", AiChoice.CLOUD, Instant.now(), true)));
         var contributors = new ScmCaptureContributors(
                 users,
@@ -428,14 +424,14 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         var author = person(provider, 11);
         var coAuthor = person(provider, 22);
         var identities = mock(PersonIdentityResolver.class);
-        var accounts = mock(AccountDirectory.class);
+        var accounts = mock(People.class);
         when(identities.accountFor(new PersonIdentity(1L, "11", null))).thenReturn(Optional.of(101L));
         when(identities.accountFor(new PersonIdentity(1L, "22", null))).thenReturn(Optional.of(102L));
         when(accounts.find(101))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                .thenReturn(Optional.of(new People.AccountView(
                         101, Account.Status.ACTIVE, "Author", AiChoice.CLOUD, Instant.now(), true)));
         when(accounts.find(102))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                .thenReturn(Optional.of(new People.AccountView(
                         102, Account.Status.ACTIVE, "Co-author", AiChoice.NO_AI, Instant.now(), true)));
         var users = mock(UserRepository.class);
         when(users.findAllById(List.of(22L))).thenReturn(List.of(coAuthor));
@@ -471,14 +467,14 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         var author = person(provider, 11);
         var committed = person(provider, 22);
         var identities = mock(PersonIdentityResolver.class);
-        var accounts = mock(AccountDirectory.class);
+        var accounts = mock(People.class);
         when(identities.accountFor(new PersonIdentity(1L, "11", null))).thenReturn(Optional.of(101L));
         when(identities.accountFor(new PersonIdentity(1L, "22", null))).thenReturn(Optional.of(102L));
         when(accounts.find(101))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                .thenReturn(Optional.of(new People.AccountView(
                         101, Account.Status.ACTIVE, "Author", AiChoice.CLOUD, Instant.now(), true)));
         when(accounts.find(102))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                .thenReturn(Optional.of(new People.AccountView(
                         102, Account.Status.ACTIVE, "Committed", AiChoice.NO_AI, Instant.now(), true)));
         var users = mock(UserRepository.class);
         when(users.findAllById(List.of(22L))).thenReturn(List.of(committed));
@@ -506,7 +502,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
     @ParameterizedTest
     @MethodSource("commitSources")
     void shouldRecordAPersonThatOnlyTheCloneNamesAsAPersonOfTheCapture(SourceKind source) {
-        var people = new People();
+        var people = new CapturePeople();
         var author = people.add(11, Account.Status.ACTIVE, AiChoice.CLOUD);
         var committed = people.add(22, Account.Status.ACTIVE, AiChoice.CLOUD);
         when(people.users.findAllById(List.of(22L))).thenReturn(List.of(committed));
@@ -522,7 +518,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
     /** A committer alone changed nothing, and an erasure must not take the author's results for them. */
     @Test
     void shouldRecordACommitterAsOnlyNamedUnlessTheyAlsoWroteSomethingThere() {
-        var people = new People();
+        var people = new CapturePeople();
         var author = people.add(11, Account.Status.ACTIVE, AiChoice.CLOUD);
         var stored = people.add(22, Account.Status.ACTIVE, AiChoice.CLOUD);
         var inRange = people.add(33, Account.Status.ACTIVE, AiChoice.CLOUD);
@@ -561,7 +557,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
     @ParameterizedTest
     @MethodSource("commitSources")
     void shouldRecordOnlyThePeopleOfTheCommitsAsTheOnesWhoMadeTheChange(SourceKind source) {
-        var people = new People();
+        var people = new CapturePeople();
         var author = people.add(11, Account.Status.ACTIVE, AiChoice.CLOUD);
         var coAuthor = people.add(22, Account.Status.ACTIVE, AiChoice.CLOUD);
         var committer = people.add(33, Account.Status.ACTIVE, AiChoice.CLOUD);
@@ -604,7 +600,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
 
     @Test
     void shouldRecordNobodyAsMakerOfTheChangeWhenOnePersonRefusesOrTheCaptureHoldsNoChange() {
-        var people = new People();
+        var people = new CapturePeople();
         var author = people.add(11, Account.Status.ACTIVE, AiChoice.CLOUD);
         var coAuthor = people.add(22, Account.Status.ACTIVE, AiChoice.CLOUD);
         var refusing = people.add(33, Account.Status.ACTIVE, AiChoice.NO_AI);
@@ -643,10 +639,10 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         provider.setId(1L);
         var author = person(provider, 11);
         var identities = mock(PersonIdentityResolver.class);
-        var accounts = mock(AccountDirectory.class);
+        var accounts = mock(People.class);
         when(identities.accountFor(new PersonIdentity(1L, "11", null))).thenReturn(Optional.of(101L));
         when(accounts.find(101))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                .thenReturn(Optional.of(new People.AccountView(
                         101, Account.Status.ACTIVE, "Author", AiChoice.NO_AI, Instant.now(), true)));
         var contributors = new ScmCaptureContributors(
                 mock(UserRepository.class),
@@ -682,7 +678,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
 
     @Test
     void shouldLeaveOutOnlyTheWordsOfACommenterWhoChoseNoAiAndReadABlockedOne() {
-        var people = new People();
+        var people = new CapturePeople();
         var author = people.add(11, Account.Status.ACTIVE, AiChoice.CLOUD);
         var refusing = people.add(22, Account.Status.ACTIVE, AiChoice.NO_AI);
         var blocked = people.add(33, Account.Status.BLOCKED, AiChoice.CLOUD);
@@ -711,7 +707,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
     @ParameterizedTest
     @CsvSource({"ACTIVE,NO_AI", "BLOCKED,CLOUD", "DELETING,CLOUD", "DELETED,CLOUD"})
     void shouldRefuseTheCaptureOfWorkWhoseAuthorRefusesOrIsBlocked(Account.Status status, AiChoice choice) {
-        var people = new People();
+        var people = new CapturePeople();
         var work = new PullRequest();
         work.setId(456L);
         work.setAuthor(people.add(11, status, choice));
@@ -732,7 +728,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
     /** On a submitted review the reviewer is the subject; the pull request's author wrote context for it. */
     @Test
     void shouldLeaveOutThePullRequestAuthorsWordsOnAReviewSomeoneElseSubmitted() {
-        var people = new People();
+        var people = new CapturePeople();
         var author = people.add(11, Account.Status.ACTIVE, AiChoice.NO_AI);
         var reviewer = people.add(22, Account.Status.ACTIVE, AiChoice.CLOUD);
         var work = new PullRequest();
@@ -749,7 +745,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseACaptureThatNamesAMergerWhoseCopyNoErasureCouldFind() {
-        var people = new People();
+        var people = new CapturePeople();
         var author = people.add(11, Account.Status.ACTIVE, AiChoice.CLOUD);
         var merger = person(people.provider, 44);
         when(people.identities.accountFor(new PersonIdentity(1L, "44", null)))
@@ -774,7 +770,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
 
     @Test
     void shouldStillRefuseACaptureThatOnlyNamesAnErasedMerger() {
-        var people = new People();
+        var people = new CapturePeople();
         var author = people.add(11, Account.Status.ACTIVE, AiChoice.CLOUD);
         var merger = person(people.provider, 44);
         when(people.removals.isRemoved(1L, "11", null)).thenReturn(false);
@@ -797,16 +793,16 @@ class ScmCaptureConsentTest extends BaseUnitTest {
     }
 
     /** Mirror people on one GitHub provider, each with an account of the given state and AI choice. */
-    private final class People {
+    private final class CapturePeople {
         final IdentityProvider provider = new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com");
         final PersonIdentityResolver identities = mock(PersonIdentityResolver.class);
-        final AccountDirectory accounts = mock(AccountDirectory.class);
+        final People accounts = mock(People.class);
         final Removals removals = mock(Removals.class);
         final PersonDataCopyRecorder copies = mock(PersonDataCopyRecorder.class);
         final UserRepository users = mock(UserRepository.class);
         final ScmContributorQueryRepository queries = mock(ScmContributorQueryRepository.class);
 
-        People() {
+        CapturePeople() {
             provider.setId(1L);
         }
 
@@ -817,7 +813,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
                     .thenReturn(Optional.of(100 + id));
             when(accounts.find(100 + id))
                     .thenReturn(Optional.of(
-                            new AccountDirectory.AccountView(100 + id, status, "Person", choice, Instant.now(), true)));
+                            new People.AccountView(100 + id, status, "Person", choice, Instant.now(), true)));
             return user;
         }
 

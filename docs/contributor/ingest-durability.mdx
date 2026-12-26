@@ -21,8 +21,15 @@ The inbox first stores the row without its content, and then asks in the same tr
 An event that the inbox already holds asks nobody. Slack uses this for messages that need the consent of a channel, and for questions to Hephaestus.
 An admission with an `onlyEvent` handles that event alone, so the event needs no handler of the queue. The press of a button in Slack is such an event: the withdrawal of a person commits with its row, before Slack has the answer.
 The receiver requires UTF-8 JSON without raw NUL bytes, so person erasure can read every stored payload as PostgreSQL text.
-Each stored row keeps the connection's exact source URL in `Hephaestus-Source-Server-Url`.
-The receiver sets that header from the connection, and person erasure matches its registered source namespace.
+The receiver stores the exact URL of the connection in `source_server_url`. Older events can have no URL.
+Person erasure compares this URL with the source of the identity. For Slack, it also checks the verified `author` of a message.
+The `producer` identifies the copies that the mentor keeps. The `trace_context` column carries the trace across the queue.
+
+The `provider` column names the tool. The subject gives the event kind. The time of receipt stays in `received_at`.
+For GitLab, `sender` names the connection and the webhook that the receiver verified. For Outline, it names the route of the subscription.
+The adapter lists the resources of the event in `about`. Each entry has a kind and an ID, for example `issue:1` or `message:D9/100.1`.
+An event with no resources has an empty list. Two events of the same workspace and tool can share a resource.
+For a Slack direct message, the handler uses this rule to find earlier events and later edits.
 It asks `ConnectionLookup` in the same transaction which connections the event is for.
 The adapter reads a delivery once, at its check. Its `VerifiedEvent` names the sender of the event: a webhook, a subscription, a team or an installation.
 The lookup finds the connections that the sender names. It then takes the scoped lifecycle lock of each one, reads its state again and compares it with the sender.
@@ -47,9 +54,9 @@ After a replacement, the replaced webhook can still sign a delivery. The lookup 
 The stored GitLab event keeps the registration ID and the lifecycle generation of the connection.
 `WebhookDeliveryAuthority` compares that generation under the lifecycle lock before the handler starts, and again before it writes.
 An event that waits while its webhook is replaced is handled. An event from before a reconnect is dropped.
-A GitLab event without any part of this proof comes from an earlier version, so nothing shows if it is from before a reconnect.
+The upgrade leaves the sender empty if the stored proof is missing or invalid. Such an event can come from before a reconnect.
 `GitLabEventInterceptor` throws `UnprovenDeliveryException` for it, and the inbox holds it as a failed event with its payload on the first attempt.
-A replay runs the same check and adds no proof. An event with a malformed proof is dropped.
+A replay runs the same check and adds no proof.
 A sync reads the current state of a project, so it does not recover the effect of each event.
 The receiver stores one row for each admitted workspace.
 GitHub installation, installation-repositories and installation-target control events get one row with a NULL workspace, because their handlers can create or repair a connection.
@@ -122,14 +129,17 @@ A row whose attempt failed returns to QUEUED with its retry time and stays the o
 
 The claim increments `attempt` and `lease_epoch` and sets `leased_until` from `clock_timestamp()`.
 Every later write of the claimer names the epoch: `complete`, `retry`, `dead`, `renew` and `release` change nothing under a newer lease.
-The lease is 2 minutes. The claimer renews it every 30 seconds while its handler runs, up to `handler-timeout` (default `30m`).
+The lease lasts 2 minutes. The claimer renews it every 30 seconds while the handler runs.
+At `handler-timeout` (default `30m`), the claimer interrupts the handler.
+If the handler ignores the interrupt, the claimer continues to renew the lease until the handler ends or the server stops.
+
 The reaper takes back an expired lease every 30 seconds on each server.
 A row that used `retry.max-attempts` becomes DEAD with `LeaseExpired`, so an event that stops every server cannot stop them in turn.
 The reaper logs and counts that failed event, because no handler failure reports it.
-A stopping server releases its unfinished leases without counting the attempt.
+When the server stops, it tries to release each unfinished lease without counting the attempt.
 
 A lease row, not an advisory lock, holds the scope.
-A handler runs outside a database transaction for up to its timeout.
+A handler runs outside a database transaction between its write steps.
 A session advisory lock would pin a pooled connection for that time and end with the session, not at a fenced expiry.
 
 ## Retries and failed events
@@ -163,9 +173,10 @@ Sanitized cause types and stack frames are logged on the first attempt and when 
 ### An event that waits for a credential
 
 A handler can fail because the provider refuses the credential of the connection. No later attempt can succeed until the provider accepts a credential.
+The same is true while GitHub suspends the App of the connection.
 `ProviderEventErrorHandler` therefore asks `ProviderEventRepository.waitForCredential` after each unknown failure.
-If the ACTIVE connection of the event has the problem `CREDENTIAL_REFUSED`, the row returns to the queue without a spent attempt, and `credential_wait_started_at` is set.
-[A refused credential pauses the sync](./sync-lifecycle.mdx#a-refused-credential-pauses-the-sync) defines which answers of a provider set that problem.
+If the ACTIVE connection of the event has the problem `CREDENTIAL_REFUSED` or `PROVIDER_SUSPENDED`, the row returns to the queue without a spent attempt, and `credential_wait_started_at` is set.
+[A refused credential pauses the sync](./sync-lifecycle.mdx#a-refused-credential-pauses-the-sync) defines which answers of a provider set `CREDENTIAL_REFUSED`.
 
 - The claim passes over the row while the connection has the problem. It takes the row again when the problem or the ACTIVE connection is gone.
 - The row does not hold the later events of its scope. An event that needs no credential is handled at once, and another one waits after its own first attempt. The stored work only moves forward, so a late event does not undo a newer one.
@@ -178,24 +189,49 @@ If the ACTIVE connection of the event has the problem `CREDENTIAL_REFUSED`, the 
 `EventAttempt.isTooLateToRespond` is true when the event arrived, or was replayed, longer ago than `retry.transient-window`.
 A handler then updates what is stored and starts nothing that a person sees:
 
-- `ItemEventService` stores the event of the item as `EXPIRED`, so it starts no review. A sync calls it too, so it asks `StoredEvents` and not an attempt.
+- `ItemEventService` stores the event of the item as `EXPIRED`, so it starts no review. It still ends the results that the change makes out of date. A sync calls it too, so it asks `StoredEvents` and not an attempt.
 - The GitHub and GitLab comment handlers skip the command `/hephaestus review`.
 - `SlackConversationService` neither answers nor stores a direct message.
+
+Work that a GitHub or GitLab sync finds has the same limit, also in the first sync and in the backfill of a repository.
+`ScmItemEventRecorder` measures it from the time of the act at the provider, not from the time of the read:
+
+| What the sync found | Time of the act |
+|---|---|
+| Opened | `createdAt` |
+| Closed | `closedAt` |
+| Merged | `mergedAt` |
+| Review submitted | `submittedAt` |
+| Checks completed | The end of the last check run |
+| Push, edit, or ready for review | `updatedAt` of the pull request |
+| Issue updated or reopened | `updatedAt` of the issue |
+| GitHub sub-issue linked, or its progress read | None |
+| GitLab sub-issue linked or its link removed | The time of the read |
+| Approval of an open GitLab merge request | None |
+
+A change to a linked issue, and a close or reopen of a sub-issue, take the time of that issue, also for the pull request or parent issue that they reach.
+Without a time from the provider, the work counts as old.
+So the first sync starts no review of work that is older than the limit, except for GitLab sub-issue links.
+A commit that was pushed today to an old pull request still gets its review if Hephaestus already stored that pull request.
+On GitLab, only the sync finds sub-issue links, and GitLab gives no time for them. So each new or removed link counts as new and can start a review of the parent issue.
+Thus, a first sync or a backfill can still start a review of a parent issue for an old GitLab link.
+On GitHub, the webhook of a link starts that review, unless a sync stored the same link first.
+**Review past work** is the way to review older work.
 
 Two things have no such limit. A direct message or an edit whose newest text asks for human help still gets the fixed support reply.
 Before it, `SlackConversationService` asks Slack for the person. A refused token then shows while the event can still wait, because the outbox does not repeat a reply that Slack refused.
 The other is the review of a Slack thread. No event starts it: `SlackThreadEventScheduler` offers each settled thread as it is stored, also when its messages came late or from the history of the channel.
 
-A Slack deletion ends the events of its message that no server handled yet, through `StoredEvents.endByHeader`.
+A Slack deletion ends the events of its message that no server handled yet, through `StoredEvents.endAbout`.
 Such a row becomes DONE with an empty payload, so Slack cannot deliver the message again.
 The deletion first waits for an open step that stores the message. It then finds the message and erases it.
-A GitHub deletion does the same through `GitHubWaitingEvents`. The header `Hephaestus-GitHub-Items` of a stored event names its repositories, and each issue and comment that the event has as a whole. A pinned comment of an issue is one of them. The `issues.opened` event of a transferred issue does not name the old issue, because the new one has the same words.
+A GitHub deletion does the same through `GitHubWaitingEvents`. The resources include the repositories and each issue and comment that the event contains in full. A pinned comment of an issue is one of them. The `issues.opened` event of a transferred issue does not name the old issue, because the new one has the same words.
 So the deletion of an issue also ends the waiting events of its comments. The deletion of a repository ends all its events, but no other deletion.
 GitHub can restore a repository with its ID, so a deletion does not name its repository. A second deletion of the restored repository is thus still handled.
 A deletion also does not name a pinned comment, so the deletion of that comment does not end the deletion of its issue.
 An Outline deletion does the same for the events of its document or collection.
 It does not end another deletion: a person can restore a document and delete it again under the same ID.
-So `OutlineSubjectKeyDeriver` gives a deletion no document or collection header. It stores only the IDs and times of each delivery, because Outline sends the whole document with it.
+So `OutlineSubjectKeyDeriver` lists no resources for a deletion. It stores only the IDs and times of each delivery, because Outline sends the whole document with it.
 If a later Slack deletion is stored but still waits, a direct message or its edit changes nothing and gets no answer.
 
 An edit of a Slack direct message has the scope of its message. If the message waits, the edit fails and waits too.
@@ -208,15 +244,15 @@ An edit repeats that reply only if Slack did not get the first one, or if the ou
 ### Handled events
 
 `ProviderEventRepository.complete` sets a row to DONE and empties its payload in one statement.
-The row keeps its headers, subject and delivery key, so a repeated delivery adds no row.
+The row keeps its resources, subject and delivery key, so a repeated delivery adds no row.
 A handler that needs content later stores it in its own table before the event ends.
 `complete` does not run for a row that an admission stores as handled. `Answer.Handled` decides if such a row keeps the content.
 A person erasure finds a handled direct message of Slack, or an edit that names its author, by the person's ID in its subject.
-It does not find a handled event whose subject and headers do not name the person, such as a channel message or the deletion of a direct message. Such a row holds no content.
+It does not find a handled event whose subject and author do not name the person, such as a channel message or the deletion of a direct message. Such a row holds no content.
 
 ### Failed events
 
-A DEAD row keeps its payload, headers, subject and arrival time, and records its error class and end time.
+A DEAD row keeps its payload, sender, resources, subject and arrival time, and records its error class and end time.
 It stores no exception message or routing credential.
 It stays for `hephaestus.connections.inbox.failed-event-retention` (default `30d`).
 Workspace deletion cascades to its rows. Installation rows use NULL and separate instance-admin queries.
@@ -294,7 +330,9 @@ After erasure, a missing event stops further writes and completion.
 The consumer records `erased-during-processing` in `integration.event.dropped` and does not retry the event.
 A replaced lease records `lease-lost` and cannot write under the new lease.
 Renewal and reaping use SKIP LOCKED. They do not wait on a fenced write, and reaping leaves that write's lease alone.
-Renewal continues until the outcome is recorded. Outcome checks hold no domain or global copy lock.
+The claimer stops renewal before it records the outcome. If that write stalls, the lease can expire.
+The reaper cannot take back the lease while the stalled transaction holds the row lock.
+Outcome checks hold no domain or global copy lock.
 A committed handler step that deliberately erases its own event is successful handling.
 A caught write-fence failure still reaches the consumer, which can retry the unfinished work.
 
@@ -315,7 +353,7 @@ A failure leaves the rows in place and increments `integration_inbox_retention_f
 | GitLab merge request handler | Claim the event write and readiness write separately. Provider reads stay outside both transactions. |
 | Slack channel message handler | Claim message insert, edit, delete and channel erase writes. An edit retry can finish its timestamp write after the initial message insert committed. |
 | Slack channel lifecycle and member-joined handlers | Claim registration, pause, revoke and rename writes with the consent state and audit. An ephemeral join notice is an external effect. |
-| Slack app-uninstalled and tokens-revoked handlers | Claim the connection transition, the deletion of the token and the erasure date in the removal transaction. `ConnectionDataSweeper` erases the data on that date in a transaction of its own. |
+| Slack app-uninstalled and tokens-revoked handlers | Claim the connection transition, the deletion of the token and the erasure date in the removal transaction. From that date on, `ConnectionDataSweeper` erases the data in a separate transaction for each owner of the data. |
 | Slack direct-message conversation and session-stopped handlers | Claim submission, edit, deletion and stop writes inside the active-connection transaction. The turn request id remains a natural idempotency key. |
 | Slack App Home handler | Reads database state and publishes the remote view. It has no database write step. |
 | Outline webhook handler | Mirror document writes and event recording have separate `REQUIRES_NEW` steps. A retry after the mirror commit finishes the missing event before the equal-version fast path. Collection writes use stable collection ids and a purpose. A deletion that only removes first ends the waiting events of its document or collection. It then clears the stored copies, without a grant (`OutlineMirrorRetentionService#applyDeletion`). Each attempt still counts its own failure. |
@@ -354,8 +392,8 @@ Therefore a registry redelivery still needs an idempotency rule; the framework c
 | --- | --- |
 | `ItemEventReviewListener.on(ItemEventRecorded)` | The review request replays the review of the same occasion by its event ID under the workspace lock. The occasion decisions read the open occasions again under that lock and compare-and-set their state. Thus a redelivery starts no second review for the same occasion. |
 | `ItemEventReviewListener.on(ItemSourceObserved)` | Reconciles currentness against the stored version; repeated reconciliation retains the same result state. |
-| `ReviewCommandListener.on(BotCommandReceivedEvent)` | The provider, comment id and kind derive the review request key. A refusal reply is an external effect. |
-| `ReviewCommandListener.on(CommentRequestedReviewEnded)` | Reads the recorded review outcome and replies through the provider. The remote reply retains its delivery limitation. |
+| `ReviewCommandListener.on(BotCommandReceivedEvent)` | The provider, comment id and kind derive the review request key. The reply to a refusal has the comment as its key, so a repeat queues no second one. |
+| `CommandAnswers.on(CommentedReviewDecided)` | Reads the ended review and the record of the work, and queues the reply in its own transaction. The reply has the comment as its key, so a repeat queues no second one. |
 | `ReviewJobCompletionService.cancel` | Cancels only queued or running jobs, under the job lifecycle's state guard. |
 | `ConversationTurnCompletion.billTakenBack` | Each model call already has its ledger row, so a repeat bills nothing twice; the cost metric can repeat. |
 | `ConversationTurnCompletion.settle` | Settles the remaining conversation-copy claims by their persisted receipt identity. |

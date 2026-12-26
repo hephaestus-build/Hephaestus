@@ -6,27 +6,43 @@ import de.tum.cit.aet.hephaestus.delivery.review.dto.DeliveredWorkFeedbackItemDT
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 @ConditionalOnServerRole
 interface DeliveredWorkFeedbackRepository extends Repository<Feedback, UUID> {
-    default List<DeliveredWorkFeedbackItemDTO> findDelivered(long ws, long developer, long item) {
-        return delivered(ws, developer, item).stream()
-                .map(row -> new DeliveredWorkFeedbackItemDTO(
-                        row.getId(),
-                        row.getDeliveredAt(),
-                        practices(ws, row.getId()).stream()
-                                .map(practice ->
-                                        new DeliveredFeedbackPracticeDTO(practice.getSlug(), practice.getName()))
+    /**
+     * The pieces with their copies, in the order of {@code pieces}. It runs no statement.
+     *
+     * @param practices the versions to name for each piece, in the order to show them; a piece without an entry names
+     *     none
+     */
+    static List<DeliveredWorkFeedbackItemDTO> describe(
+            List<DeliveredRow> pieces, List<CopyRow> copies, Map<UUID, List<VersionFacts>> practices) {
+        var copiesByPiece = copies.stream().collect(Collectors.groupingBy(CopyRow::getFeedbackId));
+        return pieces.stream()
+                .map(piece -> new DeliveredWorkFeedbackItemDTO(
+                        piece.getId(),
+                        piece.getDeliveredAt(),
+                        practices.getOrDefault(piece.getId(), List.of()).stream()
+                                .map(version -> new DeliveredFeedbackPracticeDTO(
+                                        version.practiceSlug(),
+                                        // Only a version from before each version needed a name has none.
+                                        Objects.requireNonNullElse(version.title(), version.practiceSlug())))
+                                .distinct()
                                 .toList(),
-                        copies(ws, row.getId()).stream()
+                        copiesByPiece.getOrDefault(piece.getId(), List.of()).stream()
                                 .map(copy -> {
                                     var side = copy.getSide();
                                     return new DeliveredWorkFeedbackCopyDTO(
@@ -53,24 +69,21 @@ interface DeliveredWorkFeedbackRepository extends Repository<Feedback, UUID> {
         """, nativeQuery = true)
     List<DeliveredRow> delivered(long ws, long developer, long item);
 
-    @Query(
-            value = "SELECT DISTINCT result_id FROM feedback_basis WHERE workspace_id=:ws AND feedback_id=:feedback",
-            nativeQuery = true)
-    List<UUID> basis(long ws, UUID feedback);
+    /** Each result behind the pieces once, with the version of the practice that it was checked with. */
+    @Query(value = """
+        SELECT DISTINCT b.feedback_id AS feedbackId,b.result_id AS resultId,r.practice_version_id AS versionId
+        FROM feedback_basis b JOIN result r ON r.id=b.result_id AND r.workspace_id=b.workspace_id
+        WHERE b.workspace_id=:ws AND b.feedback_id IN (:feedback)
+        """, nativeQuery = true)
+    List<BasisRow> basis(long ws, Collection<UUID> feedback);
 
     @Query(value = """
-        SELECT DISTINCT p.slug,v.name FROM feedback_basis b JOIN result r ON r.id=b.result_id AND r.workspace_id=b.workspace_id
-          JOIN practice p ON p.id=r.practice_id AND p.workspace_id=r.workspace_id JOIN practice_version v ON v.id=r.practice_version_id AND v.workspace_id=r.workspace_id
-        WHERE b.workspace_id=:ws AND b.feedback_id=:feedback ORDER BY p.slug
+        SELECT feedback_id AS feedbackId,id,kind,external_ref AS externalRef,external_url AS externalUrl,path,
+          start_line AS startLine,end_line AS endLine,side,posted_at AS postedAt FROM feedback_copy
+        WHERE workspace_id=:ws AND feedback_id IN (:feedback) AND state='POSTED' AND posted_at IS NOT NULL
+        ORDER BY position,id::text
         """, nativeQuery = true)
-    List<PracticeRow> practices(long ws, UUID feedback);
-
-    @Query(value = """
-        SELECT id,kind,external_ref AS externalRef,external_url AS externalUrl,path,start_line AS startLine,
-          end_line AS endLine,side,posted_at AS postedAt FROM feedback_copy
-        WHERE workspace_id=:ws AND feedback_id=:feedback AND state='POSTED' AND posted_at IS NOT NULL ORDER BY position,id::text
-        """, nativeQuery = true)
-    List<CopyRow> copies(long ws, UUID feedback);
+    List<CopyRow> copies(long ws, Collection<UUID> feedback);
 
     interface DeliveredRow {
         UUID getId();
@@ -78,13 +91,18 @@ interface DeliveredWorkFeedbackRepository extends Repository<Feedback, UUID> {
         Instant getDeliveredAt();
     }
 
-    interface PracticeRow {
-        String getSlug();
+    interface BasisRow {
+        UUID getFeedbackId();
 
-        String getName();
+        UUID getResultId();
+
+        @Nullable
+        Long getVersionId();
     }
 
     interface CopyRow {
+        UUID getFeedbackId();
+
         UUID getId();
 
         String getKind();

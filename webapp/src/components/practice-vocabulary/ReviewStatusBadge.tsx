@@ -1,6 +1,7 @@
 import type { StatusDef } from "@/components/common/status-def";
 import { StatusBadge } from "@/components/common/StatusBadge";
 
+import { COMPLETED_WITHOUT_TEXT } from "./review-status-defs";
 import { StatusTooltip } from "./StatusTooltip";
 
 export interface ReviewStatusBadgeProps {
@@ -25,6 +26,7 @@ export function ReviewStatusBadge({ def, reason }: ReviewStatusBadgeProps) {
 			render={
 				<StatusBadge
 					def={def}
+					wrap={def === COMPLETED_WITHOUT_TEXT}
 					render={<button type="button" />}
 					data-tooltip-only=""
 					className="cursor-help"

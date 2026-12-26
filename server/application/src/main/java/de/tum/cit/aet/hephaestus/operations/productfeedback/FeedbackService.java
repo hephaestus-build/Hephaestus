@@ -42,6 +42,7 @@ class FeedbackService {
     private final ApplicationEventPublisher events;
     private final String appVersion;
     private final MyReportsService reports;
+    private final ReportIssues issues;
     private final DestinationSettings destinations;
     private final ProductFeedbackFilingRepository filings;
     private final SilentModeQuery silentMode;
@@ -53,6 +54,7 @@ class FeedbackService {
             ApplicationEventPublisher events,
             @Value("${spring.application.version}") String appVersion,
             MyReportsService reports,
+            ReportIssues issues,
             DestinationSettings destinations,
             ProductFeedbackFilingRepository filings,
             SilentModeQuery silentMode) {
@@ -62,6 +64,7 @@ class FeedbackService {
         this.events = events;
         this.appVersion = appVersion;
         this.reports = reports;
+        this.issues = issues;
         this.destinations = destinations;
         this.filings = filings;
         this.silentMode = silentMode;
@@ -147,8 +150,9 @@ class FeedbackService {
         Set<UUID> fileable = new HashSet<>();
         Set<UUID> undrafted = new HashSet<>();
         Map<UUID, ProductFeedbackFiling> byId = new HashMap<>();
-        for (ProductFeedbackFiling filing :
-                filings.findAllById(list.stream().map(ProductFeedback::getId).toList())) {
+        List<UUID> ids = list.stream().map(ProductFeedback::getId).toList();
+        Map<UUID, IssuePlace> places = issues.current(ids);
+        for (ProductFeedbackFiling filing : filings.findAllById(ids)) {
             byId.put(filing.getFeedbackId(), filing);
             if (filing.canFileAt(destination)) fileable.add(filing.getFeedbackId());
             if (!filing.isFileDisclosed()) undrafted.add(filing.getFeedbackId());
@@ -157,18 +161,19 @@ class FeedbackService {
                 accountIds, list.stream().map(ProductFeedback::getWorkspaceId).toList());
         boolean silent = silentMode.isSilentModeEngaged();
         return list.stream()
-                .map(f -> item(f, byId.get(f.getId()), resolved, fileable, undrafted, silent))
+                .map(f -> item(f, byId.get(f.getId()), places.get(f.getId()), resolved, fileable, undrafted, silent))
                 .toList();
     }
 
     private FeedbackItemDTO item(
             ProductFeedback f,
             @Nullable ProductFeedbackFiling filing,
+            @Nullable IssuePlace issue,
             FeedbackRefs.Resolved resolved,
             Set<UUID> fileable,
             Set<UUID> undrafted,
             boolean silent) {
-        var shown = reports.dto(f, filing, true, silent);
+        var shown = reports.dto(f, filing, issue, true, silent);
         return new FeedbackItemDTO(
                 f.getId(),
                 resolved.account(f.getAccountId()),

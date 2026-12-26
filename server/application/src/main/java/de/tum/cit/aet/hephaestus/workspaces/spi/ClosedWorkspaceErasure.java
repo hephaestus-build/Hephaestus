@@ -5,7 +5,7 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Erases a closed workspace ({@link WorkspaceClosing}) at its erasure date. Only an owner's confirmation sets the date,
+ * Erases a closed workspace ({@link AccountWorkspaces#close}) at its erasure date. Only an owner's confirmation sets the date,
  * and a new installation on the same account clears it.
  */
 public interface ClosedWorkspaceErasure {

@@ -11,7 +11,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.LlmConnectionAudit;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
@@ -42,7 +43,7 @@ class LlmConnectionServiceTest extends BaseUnitTest {
     private EgressPolicy egressPolicy;
 
     @Mock
-    private LlmConnectionAudit llmConnectionAudit;
+    private AuditLog llmConnectionAudit;
 
     @Spy
     private SystemSecrets secrets = TestSystemSecrets.systemSecrets("0123456789abcdef0123456789abcdef");
@@ -79,19 +80,23 @@ class LlmConnectionServiceTest extends BaseUnitTest {
     @Nested
     class Create {
 
-        @Test
-        void createdConnectionIsAuditedWithItsIdAndSlug() {
-            when(connectionRepository.findBySlug("openai-prod")).thenReturn(Optional.empty());
+        private void stubConnectionInsert() {
             when(connectionRepository.save(any(LlmConnection.class))).thenAnswer(inv -> {
                 LlmConnection saved = inv.getArgument(0);
                 saved.setId(9L);
                 return saved;
             });
+        }
+
+        @Test
+        void createdConnectionIsAuditedWithItsIdAndSlug() {
+            when(connectionRepository.findBySlug("openai-prod")).thenReturn(Optional.empty());
+            stubConnectionInsert();
 
             LlmConnection result = connectionService.create(createRequest());
 
             assertThat(result.getId()).isEqualTo(9L);
-            verify(llmConnectionAudit).connectionCreated(9L, "openai-prod");
+            verify(llmConnectionAudit).adminAction(new AdminAction.ConnectionCreated(9L, "openai-prod"));
         }
 
         @Test
@@ -131,11 +136,12 @@ class LlmConnectionServiceTest extends BaseUnitTest {
                     null);
             when(connectionRepository.findBySlug("openai")).thenReturn(Optional.of(new LlmConnection()));
             when(connectionRepository.findBySlug("openai-2")).thenReturn(Optional.empty());
-            when(connectionRepository.save(any(LlmConnection.class))).thenAnswer(inv -> inv.getArgument(0));
+            stubConnectionInsert();
 
             LlmConnection result = connectionService.create(request);
 
             assertThat(result.getSlug()).isEqualTo("openai-2");
+            verify(llmConnectionAudit).adminAction(new AdminAction.ConnectionCreated(9L, "openai-2"));
         }
     }
 
@@ -157,8 +163,8 @@ class LlmConnectionServiceTest extends BaseUnitTest {
             assertThat(deleted.getValue().getId()).isEqualTo(5L);
             assertThat(deleted.getValue().getSlug()).isEqualTo("openai-prod");
             verify(llmConnectionAudit)
-                    .connectionDeleted(
-                            deleted.getValue().getId(), deleted.getValue().getSlug());
+                    .adminAction(new AdminAction.ConnectionDeleted(
+                            deleted.getValue().getId(), deleted.getValue().getSlug()));
         }
 
         @Test
@@ -209,7 +215,7 @@ class LlmConnectionServiceTest extends BaseUnitTest {
             assertThat(saved.getDisplayName()).isEqualTo("New name");
             assertThat(saved.isEnabled()).isFalse();
             assertThat(saved).isSameAs(connection);
-            verify(llmConnectionAudit).connectionUpdated(5L, "openai-prod");
+            verify(llmConnectionAudit).adminAction(new AdminAction.ConnectionUpdated(5L, "openai-prod"));
         }
 
         @Test

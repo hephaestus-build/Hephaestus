@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonEvidenceErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewJobCancellation;
+import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewJobSettlement;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -31,6 +32,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @PersonDataStores({
+    "agent_run",
     "review_job",
     "review_composition_basis",
     "work_place_handoff",
@@ -65,6 +67,7 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
     private final ObjectMapper mapper;
     private final List<PersonEvidenceErasure> evidenceCopies;
     private final ReviewJobCancellation cancellation;
+    private final ReviewJobSettlement settlement;
     private final AgentRuns agentRuns;
 
     @Override
@@ -91,6 +94,7 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                         "id,workspace_id",
                         "",
                         -83),
+                new PersonalAnswerStore(),
                 new ComposerTranscriptStore(),
                 new AgentJobStore(),
                 new LedgerStore(
@@ -123,7 +127,29 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                         400));
     }
 
-    private record JobRow(UUID id, long workspaceId, boolean active, boolean evidence) {}
+    private final class PersonalAnswerStore extends LiveJdbcPersonDataStore {
+        PersonalAnswerStore() {
+            super(
+                    AgentPersonDataCatalog.this.jdbc,
+                    AgentPersonDataCatalog.this.mapper,
+                    "agent_run",
+                    "agent_run",
+                    "t.account_id=:account",
+                    "kind,state,created_at,started_at,ended_at",
+                    "id,account_id",
+                    "",
+                    399);
+        }
+
+        @Override
+        public void prepareErasure(PersonDataSelection selection, PersonScope frozenScope) {
+            Long account = frozenScope.accountId();
+            if (account != null) agentRuns.cancelPersonalAnswers(account);
+        }
+    }
+
+    private record JobRow(
+            UUID id, long workspaceId, UUID reviewId, boolean active, boolean unsettled, boolean evidence) {}
 
     /** One job exactly as the frozen selection names it: its id together with its own workspace. */
     private record JobKey(UUID id, long workspaceId) {}
@@ -203,7 +229,8 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                     .map(row -> UUID.fromString(row.columns().get("id")))
                     .toArray();
             return jdbc.query(
-                    "SELECT id,workspace_id,status IN ('QUEUED','RUNNING') AS active,capture IS NOT NULL AS evidence"
+                    "SELECT id,workspace_id,review_id,status IN ('QUEUED','RUNNING') AS active,"
+                            + " processing_status IN ('NONE','PENDING') AS unsettled,capture IS NOT NULL AS evidence"
                             + " FROM review_job WHERE id=ANY(:ids) AND workspace_id=ANY(:workspaces)",
                     Map.of(
                             "ids",
@@ -213,7 +240,9 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                     (row, number) -> new JobRow(
                             Objects.requireNonNull(row.getObject("id", UUID.class)),
                             row.getLong("workspace_id"),
+                            Objects.requireNonNull(row.getObject("review_id", UUID.class)),
                             row.getBoolean("active"),
+                            row.getBoolean("unsettled"),
                             row.getBoolean("evidence")));
         }
 
@@ -226,7 +255,7 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
         }
 
         /**
-         * Cancels the selected jobs that still run, then detaches every ledger row of those jobs from them. Each step
+         * Cancels the selected jobs that still run, settles the jobs that need it, then detaches their ledger rows. Each step
          * uses the job id together with its own workspace, exactly as the frozen selection names it.
          *
          * <p>The cancellation ends the job's run, which settles its open calls, so no call of the job opens after it.
@@ -240,6 +269,8 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
             for (var row : jobs(selection)) {
                 if (!frozen.contains(new JobKey(row.id(), row.workspaceId()))) continue;
                 if (row.active()) cancellation.cancel(row.workspaceId(), row.id());
+                if (row.active() || row.unsettled())
+                    settlement.settleBeforeRemoval(row.workspaceId(), row.reviewId(), row.id());
             }
             for (var key : frozen) detachLedger(key);
             eraseEvidence(selection);
@@ -428,7 +459,7 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
             List<UUID> calls = personalCalls(selection);
             if (!calls.isEmpty()) {
                 jdbc.update("""
-                        UPDATE llm_usage_event e SET source_id = NULL, payer_account_id = NULL,
+                        UPDATE llm_usage_event e SET source_id = NULL, payer_account_id = NULL, run_id = NULL,
                             call_state = CASE WHEN e.call_state='OPEN' THEN 'SETTLED' ELSE e.call_state END,
                             measurement_verification = CASE WHEN e.call_state='OPEN'
                                                             THEN 'UNVERIFIABLE' ELSE e.measurement_verification END,

@@ -16,9 +16,10 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubAccountType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationBinding;
+import de.tum.cit.aet.hephaestus.connections.provider.github.installation.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.ConfiguredGitLabInstance;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
@@ -38,6 +39,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.preauth.PreAuthenticatedAuthenticationToken;
@@ -78,6 +80,9 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
     private WorkspaceRepository fixtureWorkspaces;
 
     @Autowired
+    private JdbcTemplate fixtureJdbc;
+
+    @Autowired
     private GitProviderRegistry fixtureActors;
 
     @Autowired
@@ -104,10 +109,9 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
             long installationId,
             long accountId,
             String login,
-            WorkspaceSetup.AccountType accountType,
+            GitHubAccountType accountType,
             @Nullable String avatarUrl) {
-        var installation = new WorkspaceSetup.InstallationData(
-                installationId, accountId, login, accountType, avatarUrl, List.of());
+        var installation = new InstallationData(installationId, accountId, login, accountType, avatarUrl, List.of());
         var reported = installations.report(installation, RepositorySelection.ALL);
         return installedWorkspaces
                 .findById(Objects.requireNonNull(reported.workspaceId()))
@@ -180,8 +184,11 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
         if (owner == null || owner.getId() == null) {
             throw new IllegalArgumentException("Owner user must be persisted before creating a workspace");
         }
-        Workspace workspace = fixtureWorkspaces.saveAndFlush(WorkspaceTestFixtures.withBudgetsChosen(
-                Workspace.create(slug, displayName, accountLogin, accountType, NewWorkspaceBudget.NOT_SET)));
+        Workspace workspace = WorkspaceTestFixtures.saveWithSettings(
+                fixtureWorkspaces,
+                fixtureJdbc,
+                WorkspaceTestFixtures.withBudgetsChosen(
+                        Workspace.create(slug, displayName, accountLogin, accountType, NewWorkspaceBudget.NOT_SET)));
         workspaceMembershipService.createMembership(workspace, accountId(owner), Membership.WorkspaceRole.OWNER);
         return workspace;
     }

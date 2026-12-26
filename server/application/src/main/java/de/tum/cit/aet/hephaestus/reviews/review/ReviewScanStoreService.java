@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ScanExcludedItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanExecutionSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanListedItem;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.contract.ScanFiles;
 import java.time.Clock;
 import java.util.Comparator;
 import java.util.List;
@@ -44,7 +45,7 @@ public class ReviewScanStoreService implements ReviewScanStore {
     private final ReviewAssignmentQuery assignments;
     private final ResultRepository results;
     private final ItemIndexService writer;
-    private final ProductItemRepository itemRows;
+    private final ScanFiles files;
     private final Clock clock;
     private final ReviewSnapshotQueryService snapshots;
     private final ReviewRuntimeQuery runtime;
@@ -100,7 +101,9 @@ public class ReviewScanStoreService implements ReviewScanStore {
                 Objects.requireNonNull(review.getBudgetUsd(), "A scan must have a budget."),
                 review.getCreatedAt(),
                 review.isCancelRequested(),
-                itemRows.activeItem(review.getWorkspaceId(), review.getItemId()).isEmpty(),
+                writer.find(review.getWorkspaceId(), review.getItemId())
+                        .map(ItemIndexService.IndexedItem::removed)
+                        .orElse(true),
                 review.getInventoryReceipt() != null,
                 review.inventoryComplete(),
                 listedPractices,
@@ -119,9 +122,9 @@ public class ReviewScanStoreService implements ReviewScanStore {
     public void inventory(long workspaceId, UUID reviewId, List<Long> presentItemIds, boolean complete) {
         var review = active(workspaceId, reviewId);
         var present = Set.copyOf(presentItemIds);
-        var previous = itemRows.lockPreviousFiles(workspaceId, review.getItemId(), review.getCreatedAt());
+        var previous = files.lockPreviousFiles(workspaceId, review.getItemId(), review.getCreatedAt());
         if (!present.isEmpty()) {
-            var count = itemRows.countSelectedFiles(workspaceId, review.getItemId(), present.toArray(Long[]::new));
+            var count = files.countSelectedFiles(workspaceId, review.getItemId(), present);
             if (count != present.size())
                 throw new IllegalArgumentException("The inventory contains another repository's item.");
         }
@@ -190,12 +193,18 @@ public class ReviewScanStoreService implements ReviewScanStore {
             throw new IllegalStateException("A completed listing is immutable.");
         if (members.stream().map(m -> m.item().itemId()).distinct().count() != members.size())
             throw new IllegalArgumentException("A listing contains duplicate files.");
+        if (!practice.checksMembers()) throw new IllegalArgumentException("Only a member practice lists files.");
+        var kind = snapshots.scanItemKind(workspaceId, practice);
+        var indexed = writer.findAll(
+                workspaceId, members.stream().map(m -> m.item().itemId()).toList());
         for (var member : members.stream()
                 .sorted(Comparator.comparingLong(m -> m.item().itemId()))
                 .toList()) {
             if (member.item().workspaceId() != workspaceId
+                    || !member.item().kind().value().equals("scm.file")
+                    || !member.item().equals(indexed.get(member.item().itemId()))
                     || !Long.valueOf(review.getItemId()).equals(member.item().parentId())
-                    || !member.item().kind().value().equals("scm.file"))
+                    || !member.item().kind().value().equals(kind))
                 throw new IllegalArgumentException("The listed file belongs to another repository.");
             var existing = items.findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
                     workspaceId, reviewId, practiceId, member.item().itemId());

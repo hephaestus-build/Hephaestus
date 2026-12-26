@@ -1106,24 +1106,33 @@ export async function verify(release = RELEASE): Promise<number> {
 			reachable: true,
 		});
 	}
-	for (const kind of SANDBOX_KINDS) {
-		await isolationGate({
-			namespace: SANDBOXES,
-			template: `${release}-sandbox-${kind}`,
-			gateway: sandboxGateway,
-			reach: gatewayPorts,
-			forbid: [
-				{
-					name: "the server's management port",
-					host: serverIp,
-					port: Number(management),
-					reachable: false,
-				},
-				...applicationPorts,
-			],
-		});
+	const gates = await Promise.allSettled(
+		SANDBOX_KINDS.map(async (kind) =>
+			isolationGate({
+				namespace: SANDBOXES,
+				template: `${release}-sandbox-${kind}`,
+				gateway: sandboxGateway,
+				reach: gatewayPorts,
+				forbid: [
+					{
+						name: "the server's management port",
+						host: serverIp,
+						port: Number(management),
+						reachable: false,
+					},
+					...applicationPorts,
+				],
+			}),
+		),
+	);
+	// Each gate has deleted its sandboxes by now, also when the other one failed.
+	const failed = gates
+		.filter((gate) => gate.status === "rejected")
+		.map((gate): unknown => gate.reason);
+	if (failed.length > 0) {
+		throw new AggregateError(failed, "a template failed the sandbox isolation gate");
 	}
-	// It opens the boundary for a minute, so only the disposable CI cluster runs it.
+	// It opens the boundary for a minute, so only the disposable CI cluster runs it, and never beside a gate.
 	const controlled = process.env.CI === "true";
 	if (controlled) {
 		await negativeControl(sandboxGateway, release);

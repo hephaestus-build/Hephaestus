@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.cache.SnapshotMemo;
@@ -34,7 +34,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 public class ReviewRepositoryPreparer {
     private final GitRepositoryManager git;
     private final PullRequestRepository pullRequests;
-    private final SourceConnections connections;
+    private final ActiveConnections connections;
     private final GitCredentials credentials;
     private final RepositoryRepository repositories;
     private final IdentityProviderLookup providers;
@@ -158,11 +158,19 @@ public class ReviewRepositoryPreparer {
         } catch (RepositoryFetchException e) {
             throw new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "The SCM gave no access token now", e);
         }
-        git.ensureRepository(key, remote.cloneUrl(), credential);
-        if (!git.commitExists(key, range.head()))
-            credentials
-                    .reviewHead(remote.kind(), remote.work().number())
-                    .ifPresent(ref -> git.fetchRemoteCommit(key, remote.cloneUrl(), ref, range.head(), credential));
+        try {
+            git.ensureRepository(key, remote.cloneUrl(), credential);
+            if (!git.commitExists(key, range.head()))
+                credentials
+                        .reviewHead(remote.kind(), remote.work().number())
+                        .ifPresent(ref -> git.fetchRemoteCommit(key, remote.cloneUrl(), ref, range.head(), credential));
+        } catch (RepositoryFetchException e) {
+            // The token can be a cached one that the provider refuses since it suspended the access: the reader waits.
+            if (connections.providerSuspended(key.workspaceId()))
+                throw new ItemCaptureException(
+                        ItemCaptureCode.SOURCE_NOT_READY, "The provider suspends access to the repository", e);
+            throw e;
+        }
     }
 
     /**

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
@@ -40,7 +40,7 @@ public interface GitLabCalls {
      * As {@link #ofWorkspace(long)}, for the check after a restore, on the connection that the caller has read already.
      * What GitLab says about the credential is not recorded on the connection.
      */
-    Access afterRestore(long workspaceId, SourceConnection connection);
+    Access afterRestore(long workspaceId, ActiveConnection connection);
 
     /** What the server at {@code serverUrl} shows to everyone. */
     Access withoutToken(String serverUrl);

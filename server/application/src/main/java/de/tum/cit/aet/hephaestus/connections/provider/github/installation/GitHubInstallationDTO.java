@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.installation;
 
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.AccountType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import org.jspecify.annotations.NonNull;
@@ -16,7 +15,7 @@ public record GitHubInstallationDTO(
         @Nullable
         String accountLogin,
 
-        @NonNull AccountType accountType,
+        @NonNull GitHubAccountType accountType,
         @NonNull GitHubInstallationStatus status,
         @NonNull Instant receivedAt,
         @Nullable Instant decidedAt,

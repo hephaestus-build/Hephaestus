@@ -45,6 +45,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackRetentionSweeper;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -71,7 +72,6 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRepository;
 import de.tum.cit.aet.hephaestus.workspaces.dto.CreateWorkspaceRequestDTO;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -384,6 +384,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         "llm_usage_event", // The instance keeps its usage totals.
                         "person_data_reply_deletion", // An erasure must still account for the external reply.
                         "person_data_external_removal", // The same applies to a mentor post.
+                        "review_settings", // The scope modes stay with the workspace and name no person.
+                        "feedback_settings", // It stays with the row of the workspace and names no person.
                         "practice_settings", // It stays with the row of the workspace and names no person.
                         "restore_target_read", // A restore records which provider targets it checked.
                         "support_share"); // The recipient record stays until the share expires.

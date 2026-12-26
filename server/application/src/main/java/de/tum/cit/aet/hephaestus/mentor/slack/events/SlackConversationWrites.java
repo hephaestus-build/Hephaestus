@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackEventHeaders;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackEventResources;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.EarlierConnection;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -104,11 +104,7 @@ class SlackConversationWrites {
             // First the workspace, as a purge does. Otherwise each could wait for an event that the other holds.
             workspaces.holdForErasure(List.of(workspaceId));
             if (attempt.claim("slack.message.end-waiting"))
-                events.endByHeader(
-                        workspaceId,
-                        IntegrationKind.SLACK,
-                        SlackEventHeaders.SOURCE,
-                        SlackEventHeaders.source(channelId, ts));
+                events.endAbout(workspaceId, IntegrationKind.SLACK, SlackEventResources.source(channelId, ts));
         });
     }
 

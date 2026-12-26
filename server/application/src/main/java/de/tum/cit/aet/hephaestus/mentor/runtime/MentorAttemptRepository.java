@@ -51,6 +51,8 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
             JOIN mentor_request r ON r.account_id = a.account_id AND r.id = a.request_id
             WHERE a.account_id = :account AND a.owner_kind = 'PERSONAL' AND r.owner_kind = 'PERSONAL' AND a.work_class = :workClass AND a.deadline > clock_timestamp()
                 AND (CAST(:kind AS varchar) IS NULL OR r.kind = CAST(:kind AS varchar))
+                AND (r.kind <> 'REVIEW' OR EXISTS (
+                    SELECT 1 FROM workspace w WHERE w.id = r.workspace_id AND w.status = 'ACTIVE'))
                 AND ((a.state = 'QUEUED' AND a.due_at <= clock_timestamp())
                     OR (a.state = 'LEASED' AND a.leased_until <= clock_timestamp() AND a.claims < :maxClaims))
                 AND r.state IN ('OPEN', 'RUNNING') AND r.version = a.request_version

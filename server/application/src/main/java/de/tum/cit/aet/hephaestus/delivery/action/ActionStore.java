@@ -183,6 +183,10 @@ class ActionStore {
         actions.lockByKeys(workspaceId, keys);
     }
 
+    void lockLiveByKeyPrefix(long workspaceId, String prefix) {
+        actions.lockKeyPrefixToWithdraw(workspaceId, prefix);
+    }
+
     private Optional<UUID> add(ActionRequest request, Duration delay) {
         return actions.insertAdmitted(
                         TimeOrderedIds.next(),
@@ -363,6 +367,7 @@ class ActionStore {
                                         wait.counts(),
                                         wait.seen().name(),
                                         false,
+                                        wait.movesStartBefore(),
                                         wait.repeatAnswer()));
                     case MessageRule.Step.Check check ->
                         actions.pause(
@@ -374,6 +379,7 @@ class ActionStore {
                                         false,
                                         check.seen().name(),
                                         true,
+                                        false,
                                         false));
                     case MessageRule.Step.Write _, MessageRule.Step.LookFirst _, MessageRule.Step.ReadFirst _ ->
                         Optional.<AgentActionRepository.SettledRow>empty();
@@ -447,25 +453,26 @@ class ActionStore {
     }
 
     Withdrawal withdraw(long workspaceId, String laneKey) {
-        return withdraw(workspaceId, actions.lockLaneToWithdraw(workspaceId, laneKey));
+        var live = actions.lockLaneToWithdraw(workspaceId, laneKey);
+        return withdraw(workspaceId, live, actions.laneMayHaveWritten(workspaceId, laneKey));
     }
 
     Withdrawal withdrawWithKeyPrefix(long workspaceId, String prefix) {
-        return withdraw(workspaceId, actions.lockKeyPrefixToWithdraw(workspaceId, prefix));
+        var live = actions.lockKeyPrefixToWithdraw(workspaceId, prefix);
+        return withdraw(workspaceId, live, actions.keyPrefixMayHaveWritten(workspaceId, prefix));
     }
 
     /**
      * Does not notify the owner of an uncertain end here. For Slack replies the caller withdraws only removals.
      * {@link SlackAnswerDeletions} withdraws reserved posts and tells their owner about each end.
      */
-    private Withdrawal withdraw(long workspaceId, List<AgentActionRepository.WithdrawnRow> found) {
-        var live = found.stream().filter(row -> !row.getEnded()).toList();
+    private Withdrawal withdraw(
+            long workspaceId, List<AgentActionRepository.WithdrawnRow> live, boolean mayHaveWritten) {
         if (!live.isEmpty())
             withdrawUnmarked(
                     workspaceId,
                     live.stream().map(AgentActionRepository.WithdrawnRow::getId).toList());
-        if ((live.isEmpty() ? found : live).stream().anyMatch(AgentActionRepository.WithdrawnRow::getMayHaveWritten))
-            return Withdrawal.MAY_HAVE_BEEN_SENT;
+        if (mayHaveWritten) return Withdrawal.MAY_HAVE_BEEN_SENT;
         return live.stream().anyMatch(AgentActionRepository.WithdrawnRow::getExecuting)
                 ? Withdrawal.WILL_STOP
                 : Withdrawal.NOT_SENT;

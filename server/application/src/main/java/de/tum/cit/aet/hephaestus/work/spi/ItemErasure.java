@@ -4,11 +4,11 @@ import java.util.Collection;
 
 /**
  * A module that keeps something about items erases it here when Work erases the items or their words. Work says why, and
- * each module decides by the {@link Reason} what of its own goes. Only the erasure of mirrored Outline documents calls
- * this.
+ * each module decides by the {@link Reason} what of its own goes. The sources are mirrored Outline documents and Slack
+ * threads.
  *
- * <p>Work locks its rows first. It then calls every module in the {@code @Order} of the implementations, Reviews before
- * the Mentor. If the rows go too, it deletes them last. All of it is one transaction, so a failure in a module leaves
+ * <p>Work first locks the documents or the channels that own the threads. It calls the modules in their {@code @Order},
+ * Reviews before the Mentor. Any source deletion comes last. A failure in a module rolls back the transaction and leaves
  * the items as they were. A module takes its locks before it deletes ({@code docs/contributor/transactions.mdx} § Lock
  * in one order). A call for items that are already erased finds nothing to do.
  */

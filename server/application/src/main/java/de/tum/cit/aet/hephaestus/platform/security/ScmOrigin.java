@@ -24,6 +24,12 @@ public final class ScmOrigin {
         return parse(url, false);
     }
 
+    /** Whether both URLs name one server. False when either has no comparable origin. */
+    public static boolean same(@Nullable String url, @Nullable String other) {
+        var origin = of(url);
+        return origin.isPresent() && origin.equals(of(other));
+    }
+
     /** At registration a server URL must name only an origin, with an optional trailing slash. */
     public static Optional<String> serverUrl(@Nullable String url) {
         return parse(url, true);

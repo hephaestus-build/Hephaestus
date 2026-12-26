@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackResponseRequestDTO;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -27,7 +28,6 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceController;
 import de.tum.cit.aet.hephaestus.workspaces.project.TeamProjectController;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
@@ -97,6 +97,7 @@ class PrivacyJournalReplyIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .id(UUID.randomUUID())
                 .workspaceId(scenario.workspace().getId())
                 .reviewId(result.getReviewId())
+                .itemKind(scenario.item().getKind().value())
                 .itemId(scenario.item().getId())
                 .developerId(developerId)
                 .destination(FeedbackDestination.PRACTICE_PAGE)

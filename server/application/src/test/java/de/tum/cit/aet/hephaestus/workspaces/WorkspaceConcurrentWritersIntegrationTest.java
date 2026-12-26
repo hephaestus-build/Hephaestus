@@ -3,16 +3,18 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceRequest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
-import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspaces.dto.UpdateWorkspaceFeaturesRequestDTO;
+import de.tum.cit.aet.hephaestus.workspaces.exception.InsufficientWorkspacePermissionsException;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolationException;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceSlugConflictException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
@@ -21,6 +23,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -36,6 +39,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -77,6 +81,9 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
 
     @Autowired
     private ProviderSyncLocks providerSyncLocks;
+
+    @Autowired
+    private ProviderMembers providerMembers;
 
     @Autowired
     private WorkspaceLocks workspaceLocks;
@@ -207,7 +214,7 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
 
         Future<Throwable> provider = whileFirstWriterHoldsItsTransaction(
                 () -> assignRole(fixture, Membership.WorkspaceRole.ADMIN),
-                () -> grant(fixture, Membership.WorkspaceRole.ADMIN, fullRoster));
+                () -> grant(fixture, ProviderMembers.Role.ADMIN, fullRoster));
 
         assertThat(provider.get(30, SECONDS)).isNull();
         assertMembership(fixture, Membership.WorkspaceRole.ADMIN, Membership.RoleSource.PERSON);
@@ -220,7 +227,7 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
         var fixture = memberFixture();
 
         Future<Throwable> manual = whileFirstWriterHoldsItsTransaction(
-                () -> grant(fixture, Membership.WorkspaceRole.ADMIN, fullRoster),
+                () -> grant(fixture, ProviderMembers.Role.ADMIN, fullRoster),
                 () -> assignRole(fixture, Membership.WorkspaceRole.MEMBER));
 
         assertThat(manual.get(30, SECONDS)).isNull();
@@ -234,12 +241,130 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
         var fixture = memberFixture();
 
         Future<Throwable> provider = whileFirstWriterHoldsItsTransaction(
-                () -> grant(fixture, Membership.WorkspaceRole.ADMIN, fullRoster),
-                () -> grant(fixture, Membership.WorkspaceRole.ADMIN, fullRoster));
+                () -> grant(fixture, ProviderMembers.Role.ADMIN, fullRoster),
+                () -> grant(fixture, ProviderMembers.Role.ADMIN, fullRoster));
 
         assertThat(provider.get(30, SECONDS)).isNull();
         assertMembership(fixture, Membership.WorkspaceRole.ADMIN, Membership.RoleSource.PROVIDER);
         assertRoleChanges(fixture, 1);
+    }
+
+    /** An empty roster holds no person's key. The workspace lock must order it after the leave. */
+    @Test
+    void shouldKeepThePersonsLeaveWhenAnEmptyRosterWaitsForIt() throws Exception {
+        var fixture = memberFixture();
+        var workspace = fixture.workspace();
+
+        var sync = whileFirstWriterHoldsItsTransaction(
+                () -> workspaceMembershipService.leave(workspace.getId(), fixture.accountId()),
+                () -> ProviderSyncs.sync(transactions, providerSyncLocks, providerMembers, workspace, Map.of()));
+
+        assertThat(sync.get(30, SECONDS)).isNull();
+        var member = workspaceMembershipService.getMembership(workspace.getId(), fixture.accountId());
+        assertThat(member.getLeftAt()).isNotNull();
+        assertThat(member.getRoleSource()).isEqualTo(Membership.RoleSource.PERSON);
+        assertThat(departures(fixture)).isEqualTo(1);
+    }
+
+    /** What an owner asks for. The first three are about another member, the target. */
+    private enum OwnerRequest {
+        CHANGE_ROLE,
+        REMOVE,
+        FOLLOW_PROVIDER,
+        DELETE_WORKSPACE
+    }
+
+    /** @param rest the role that the acting person has left, none after their removal */
+    @ParameterizedTest
+    @CsvSource({
+        "CHANGE_ROLE, MEMBER",
+        "CHANGE_ROLE,",
+        "REMOVE, MEMBER",
+        "REMOVE,",
+        "FOLLOW_PROVIDER, MEMBER",
+        "FOLLOW_PROVIDER,",
+        "DELETE_WORKSPACE, ADMIN",
+        "DELETE_WORKSPACE,"
+    })
+    void shouldDecideWithTheRoleThatTheActingPersonHasWhenTheRequestIsDecided(
+            OwnerRequest request, Membership.@Nullable WorkspaceRole rest) throws Exception {
+        var target = memberFixture();
+        assignRole(target, Membership.WorkspaceRole.MEMBER);
+        var workspace = target.workspace();
+        long owner = ownerOf(workspace);
+        long acting = anotherOwner(workspace);
+        var before = stateOf(target);
+
+        Future<Throwable> decided = whileFirstWriterHoldsItsTransaction(
+                () -> asOwner(owner, workspace, () -> changeOrRemove(workspace, acting, rest)),
+                () -> asOwner(acting, workspace, () -> send(request, target)));
+
+        assertThat(decided.get(30, SECONDS)).isInstanceOf(InsufficientWorkspacePermissionsException.class);
+        assertThat(stateOf(target)).isEqualTo(before);
+    }
+
+    @ParameterizedTest
+    @EnumSource(names = {"CHANGE_ROLE", "REMOVE", "FOLLOW_PROVIDER"})
+    void shouldDecideBothRequestsInTurnWhenTheActingPersonLosesTheRoleAfterwards(OwnerRequest request)
+            throws Exception {
+        var target = memberFixture();
+        assignRole(target, Membership.WorkspaceRole.MEMBER);
+        var workspace = target.workspace();
+        long owner = ownerOf(workspace);
+        long acting = anotherOwner(workspace);
+        var before = stateOf(target);
+
+        Future<Throwable> removal = whileFirstWriterHoldsItsTransaction(
+                () -> asOwner(acting, workspace, () -> send(request, target)),
+                () -> asOwner(owner, workspace, () -> changeOrRemove(workspace, acting, null)));
+
+        assertThat(removal.get(30, SECONDS)).isNull();
+        assertThat(stateOf(target)).isNotEqualTo(before);
+        assertThat(workspaceMembershipRepository.findStandingRole(workspace.getId(), acting))
+                .isEmpty();
+    }
+
+    private void send(OwnerRequest request, MemberFixture target) {
+        long workspaceId = target.workspace().getId();
+        switch (request) {
+            case CHANGE_ROLE ->
+                workspaceMembershipService.assignRole(workspaceId, target.accountId(), Membership.WorkspaceRole.ADMIN);
+            case REMOVE -> workspaceMembershipService.removeMembership(workspaceId, target.accountId());
+            case FOLLOW_PROVIDER -> workspaceMembershipService.followProviderRole(workspaceId, target.accountId());
+            case DELETE_WORKSPACE ->
+                lifecycle.purgeWorkspace(
+                        Objects.requireNonNull(WorkspaceContextHolder.getContext()), CurrentAccount.requireId());
+        }
+    }
+
+    private void changeOrRemove(Workspace workspace, long accountId, Membership.@Nullable WorkspaceRole role) {
+        if (role == null) workspaceMembershipService.removeMembership(workspace.getId(), accountId);
+        else workspaceMembershipService.assignRole(workspace.getId(), accountId, role);
+    }
+
+    /** The person opened the workspace as an owner, whatever role they have when the work runs. */
+    private static void asOwner(long accountId, Workspace workspace, Runnable work) {
+        WorkspaceRequest.run(accountId, workspace, Membership.WorkspaceRole.OWNER, work);
+    }
+
+    /** A second owner. Both owners can sign in, so that either can go. */
+    private long anotherOwner(Workspace workspace) {
+        var user = persistUser(workspace.getWorkspaceSlug() + "-second-owner");
+        ensureMembership(workspace, user, Membership.WorkspaceRole.OWNER);
+        jdbc.update("""
+                UPDATE account SET status = 'ACTIVE'
+                WHERE id IN (SELECT account_id FROM membership WHERE workspace_id = ? AND role = 'OWNER')
+                """, workspace.getId());
+        return accountId(user);
+    }
+
+    /** What a request of {@link OwnerRequest} can change. */
+    private Map<String, @Nullable Object> stateOf(MemberFixture target) {
+        return jdbc.queryForMap("""
+                SELECT w.status, w.deletion_requested_at, m.role, m.role_source, m.left_at
+                FROM workspace w JOIN membership m ON m.workspace_id = w.id
+                WHERE w.id = ? AND m.account_id = ?
+                """, target.workspace().getId(), target.accountId());
     }
 
     /**
@@ -286,9 +411,10 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
                 var held = providerSyncLocks
                         .lockUsers(fixture.workspace().getId(), List.of(administratorUserId, fixture.userId()))
                         .orElseThrow();
-                workspaceMembershipService.applyProviderGrant(
-                        held, administratorUserId, Membership.WorkspaceRole.MEMBER);
-                workspaceMembershipService.applyProviderGrant(held, fixture.userId(), Membership.WorkspaceRole.MEMBER);
+                providerMembers.apply(
+                        held, new ProviderMembers.One(administratorUserId, Optional.of(ProviderMembers.Role.MEMBER)));
+                providerMembers.apply(
+                        held, new ProviderMembers.One(fixture.userId(), Optional.of(ProviderMembers.Role.MEMBER)));
             })));
             awaitBlockedBy(syncBackend, erasureBackend.get(), sync);
             release.countDown();
@@ -357,7 +483,8 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
                 var held = providerSyncLocks
                         .lockUsers(workspaceId, List.of(fixture.userId()))
                         .orElseThrow();
-                workspaceMembershipService.applyProviderGrant(held, fixture.userId(), Membership.WorkspaceRole.MEMBER);
+                providerMembers.apply(
+                        held, new ProviderMembers.One(fixture.userId(), Optional.of(ProviderMembers.Role.MEMBER)));
             })));
             awaitBlockedBy(syncBackend, erasureBackend.get(), sync);
             assertThat(jdbc.queryForObject(
@@ -392,14 +519,11 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
             var sync = providerSyncLocks
                     .lockUsers(fixture.workspace().getId(), List.of())
                     .orElseThrow();
-            workspaceMembershipService.syncWorkspaceMembers(
+            providerMembers.apply(
                     sync,
-                    Map.of(
-                            fixture.userId(),
-                            Membership.WorkspaceRole.ADMIN,
-                            newcomer,
-                            Membership.WorkspaceRole.MEMBER));
-            return workspaceMembershipService.ensureMemberships(sync, Set.of(newcomer), Set.of(newcomer));
+                    new ProviderMembers.Complete(Map.of(
+                            fixture.userId(), ProviderMembers.Role.ADMIN, newcomer, ProviderMembers.Role.MEMBER)));
+            return providerMembers.apply(sync, new ProviderMembers.Incomplete(Set.of(newcomer), Set.of(newcomer)));
         }));
 
         assertThat(added).isZero();
@@ -422,7 +546,7 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
                 Objects.requireNonNull(persistInstanceAdmin("Erasing admin").getId());
         UUID request = admittedErasure(administratorId, fixture.accountId());
 
-        ProviderSyncs.sync(transactions, providerSyncLocks, workspaceMembershipService, fixture.workspace(), Map.of());
+        ProviderSyncs.sync(transactions, providerSyncLocks, providerMembers, fixture.workspace(), Map.of());
 
         assertThat(workspaceMembershipRepository
                         .findByWorkspace_IdAndId_AccountId(fixture.workspace().getId(), fixture.accountId())
@@ -471,7 +595,8 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
                 var held = providerSyncLocks
                         .lockUsers(workspaceId, List.of(fixture.userId()))
                         .orElseThrow();
-                workspaceMembershipService.applyProviderGrant(held, fixture.userId(), Membership.WorkspaceRole.ADMIN);
+                providerMembers.apply(
+                        held, new ProviderMembers.One(fixture.userId(), Optional.of(ProviderMembers.Role.ADMIN)));
             })));
             awaitBlockedBy(syncBackend, writerBackend.get(), sync);
             release.countDown();
@@ -513,7 +638,7 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
                 var held = providerSyncLocks
                         .lockUsers(fixture.workspace().getId(), List.of(fixture.userId()))
                         .orElseThrow();
-                workspaceMembershipService.applyProviderGrant(held, fixture.userId(), null);
+                providerMembers.apply(held, new ProviderMembers.One(fixture.userId(), Optional.empty()));
             })));
 
             assertThat(sync.get(30, SECONDS))
@@ -570,9 +695,10 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
                 var held = providerSyncLocks
                         .lockUsers(fixture.workspace().getId(), List.of(listedUserId, administratorUserId))
                         .orElseThrow();
-                workspaceMembershipService.applyProviderGrant(held, listedUserId, Membership.WorkspaceRole.MEMBER);
-                workspaceMembershipService.applyProviderGrant(
-                        held, administratorUserId, Membership.WorkspaceRole.MEMBER);
+                providerMembers.apply(
+                        held, new ProviderMembers.One(listedUserId, Optional.of(ProviderMembers.Role.MEMBER)));
+                providerMembers.apply(
+                        held, new ProviderMembers.One(administratorUserId, Optional.of(ProviderMembers.Role.MEMBER)));
             })));
             awaitBlockedBy(syncBackend, holderBackend.get(), sync);
             Future<Throwable> erasure = threads.submit(failureOf(() -> personData.run(request)));
@@ -642,26 +768,23 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
         return new MemberFixture(workspace, Objects.requireNonNull(user.getId()), accountId(user));
     }
 
-    private void grant(MemberFixture fixture, Membership.@Nullable WorkspaceRole role, boolean fullRoster) {
+    private void grant(MemberFixture fixture, ProviderMembers.@Nullable Role role, boolean fullRoster) {
         transactions.executeWithoutResult(status -> {
             var sync = providerSyncLocks
                     .lockUsers(fixture.workspace().getId(), List.of(fixture.userId()))
                     .orElseThrow();
             if (fullRoster)
-                workspaceMembershipService.syncWorkspaceMembers(
-                        sync, Map.of(fixture.userId(), Objects.requireNonNull(role)));
-            else workspaceMembershipService.applyProviderGrant(sync, fixture.userId(), role);
+                providerMembers.apply(
+                        sync, new ProviderMembers.Complete(Map.of(fixture.userId(), Objects.requireNonNull(role))));
+            else providerMembers.apply(sync, new ProviderMembers.One(fixture.userId(), Optional.ofNullable(role)));
         });
     }
 
     private void assignRole(MemberFixture fixture, Membership.WorkspaceRole role) {
-        WorkspaceContextHolder.setContext(
-                WorkspaceContext.fromWorkspace(fixture.workspace(), Set.of(Membership.WorkspaceRole.ADMIN), null));
-        try {
-            workspaceMembershipService.assignRole(fixture.workspace().getId(), fixture.accountId(), role);
-        } finally {
-            WorkspaceContextHolder.clearContext();
-        }
+        asOwner(
+                ownerOf(fixture.workspace()),
+                fixture.workspace(),
+                () -> workspaceMembershipService.assignRole(fixture.workspace().getId(), fixture.accountId(), role));
     }
 
     private void assertMembership(MemberFixture fixture, Membership.WorkspaceRole role, Membership.RoleSource source) {

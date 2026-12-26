@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.operations.research.spi;
 
+import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -8,13 +9,13 @@ import lombok.With;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The rows that the parts of one export return, with database identifiers. These identifiers never leave the server:
- * the export replaces every one of them with a per-export key. Each part adds the rows of its own module with the
- * redaction of its owner applied. Some rows and columns are only for the checks of the assembler, such as feedback
- * without its complete support, the slug of a practice that this release does not ship, and a review digest that does
- * not match. The file does not name them.
+ * The rows of one export, from its parts, Practices and Work, with database identifiers. These identifiers never leave
+ * the server: the export replaces every one of them with a per-export key. Each part adds the rows of its own module
+ * with the redaction of its owner applied. Some rows and columns are only for the checks of the assembler, such as
+ * feedback without its complete support, the slug of a practice that this release does not ship, and a review digest
+ * that does not match. The file does not name them.
  *
- * @param bundled slug → the definition this release ships under that slug, from the bundled catalogue only
+ * @param bundle the practices and versions of this export and the catalog that this release ships
  */
 @With
 public record ResearchRows(
@@ -23,18 +24,24 @@ public record ResearchRows(
         List<ReviewRow> reviews,
         List<ReviewPracticeRow> reviewPractices,
         List<ItemRow> items,
-        List<PracticeRow> practices,
-        List<PracticeVersionRow> practiceVersions,
         List<FeedbackRow> feedback,
         List<BasisRow> basis,
         List<DecisionRow> decisions,
         List<ResponseRow> responses,
-        Map<String, Standard> bundled) {
+        BundleMatch bundle) {
 
     /** The rows before the first part runs. */
     public static final ResearchRows NONE = new ResearchRows(
-            List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(),
-            List.of(), List.of(), Map.of());
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            new BundleMatch(List.of(), List.of(), Map.of()));
 
     public ResearchRows {
         results = List.copyOf(results);
@@ -42,13 +49,10 @@ public record ResearchRows(
         reviews = List.copyOf(reviews);
         reviewPractices = List.copyOf(reviewPractices);
         items = List.copyOf(items);
-        practices = List.copyOf(practices);
-        practiceVersions = List.copyOf(practiceVersions);
         feedback = List.copyOf(feedback);
         basis = List.copyOf(basis);
         decisions = List.copyOf(decisions);
         responses = List.copyOf(responses);
-        bundled = Map.copyOf(bundled);
     }
 
     /**
@@ -93,10 +97,6 @@ public record ResearchRows(
 
     public record ItemRow(long id, String kind) {}
 
-    public record PracticeRow(long id, @Nullable String catalogSlug) {}
-
-    public record PracticeVersionRow(long id, long practiceId, String reviewDigest) {}
-
     /** {@code stopReason} is the reason as the export names it, and null when this server does not know it. */
     public record FeedbackRow(
             UUID id,
@@ -121,7 +121,4 @@ public record ResearchRows(
             @Nullable String resolution,
             @Nullable String usefulness,
             Instant createdAt) {}
-
-    /** The review digest and the public criteria of a definition that this release ships. */
-    public record Standard(String reviewDigest, String criteria) {}
 }

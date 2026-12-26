@@ -6,10 +6,11 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProjectTeamMembership;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamReviewSetupPractices;
+import de.tum.cit.aet.hephaestus.workspaces.spi.TeamReviewSetupPractices.HeldPractice;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamReviewSetupPractices.Verdict;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
@@ -41,7 +42,7 @@ class TeamReviewSetupServiceTest extends BaseUnitTest {
     private WorkspaceQueries workspaces;
 
     @Mock
-    private ConfigAuditPort audit;
+    private AuditLog audit;
 
     @Mock
     private TeamReviewSetupPractices practices;
@@ -66,31 +67,28 @@ class TeamReviewSetupServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldHoldPracticesInIdOrderAndRefuseDifferentKindsOfTeamWork(
-            @Mock ReviewSetupRepository.HeldPractice board, @Mock ReviewSetupRepository.HeldPractice model) {
+    void shouldHoldPracticesInIdOrderAndRefuseDifferentKindsOfTeamWork() {
         offerIsNew();
-        when(setups.holdPracticeInUse(WORKSPACE, 2L)).thenReturn(Optional.of(board));
-        when(setups.holdPracticeInUse(WORKSPACE, 3L)).thenReturn(Optional.of(model));
-        when(board.getKind()).thenReturn("team.board");
-        when(model.getKind()).thenReturn("team.model");
+        when(practices.holdInUse(WORKSPACE, 2L)).thenReturn(Optional.of(new HeldPractice("board", "team.board")));
+        when(practices.holdInUse(WORKSPACE, 3L)).thenReturn(Optional.of(new HeldPractice("model", "team.model")));
 
         assertThatThrownBy(() -> service.offer(WORKSPACE, teamId, List.of(3L, 2L), key))
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
                         refusal -> assertThat(refusal.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT));
 
-        var locks = inOrder(setups);
-        locks.verify(setups).holdPracticeInUse(WORKSPACE, 2L);
-        locks.verify(setups).holdPracticeInUse(WORKSPACE, 3L);
+        var locks = inOrder(practices);
+        locks.verify(practices).holdInUse(WORKSPACE, 2L);
+        locks.verify(practices).holdInUse(WORKSPACE, 3L);
         verifyNoMoreInteractions(setups, practices, audit);
     }
 
     @Test
-    void shouldRefuseToOfferAnActivePracticeForAStorageOnlyTeamKind(@Mock ReviewSetupRepository.HeldPractice practice) {
+    void shouldRefuseToOfferAnActivePracticeForAStorageOnlyTeamKind() {
         offerIsNew();
         long practiceId = 2L;
-        when(setups.holdPracticeInUse(WORKSPACE, practiceId)).thenReturn(Optional.of(practice));
-        when(practice.getKind()).thenReturn("team.model");
+        when(practices.holdInUse(WORKSPACE, practiceId))
+                .thenReturn(Optional.of(new HeldPractice("model", "team.model")));
         when(practices.review(WORKSPACE, "team.model", List.of(practiceId))).thenReturn(new Verdict(false, List.of()));
 
         assertThatThrownBy(() -> service.offer(WORKSPACE, teamId, List.of(practiceId), key))
@@ -101,11 +99,9 @@ class TeamReviewSetupServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldNameTheUnreviewedPracticesAfterHoldingThemWhenTheGateNeverSelectsThem(
-            @Mock ReviewSetupRepository.HeldPractice board) {
+    void shouldNameTheUnreviewedPracticesAfterHoldingThemWhenTheGateNeverSelectsThem() {
         offerIsNew();
-        when(setups.holdPracticeInUse(WORKSPACE, 2L)).thenReturn(Optional.of(board));
-        when(board.getKind()).thenReturn("team.board");
+        when(practices.holdInUse(WORKSPACE, 2L)).thenReturn(Optional.of(new HeldPractice("board", "team.board")));
         when(practices.review(WORKSPACE, "team.board", List.of(2L))).thenReturn(new Verdict(true, List.of("naming")));
 
         assertThatThrownBy(() -> service.offer(WORKSPACE, teamId, List.of(2L), key))
@@ -116,8 +112,8 @@ class TeamReviewSetupServiceTest extends BaseUnitTest {
                                     + " Choose practices that Hephaestus reviews.");
                 });
 
-        var order = inOrder(setups, practices);
-        order.verify(setups).holdPracticeInUse(WORKSPACE, 2L);
+        var order = inOrder(practices);
+        order.verify(practices).holdInUse(WORKSPACE, 2L);
         order.verify(practices).review(WORKSPACE, "team.board", List.of(2L));
         verifyNoMoreInteractions(audit);
     }

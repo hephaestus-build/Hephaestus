@@ -36,13 +36,16 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
         for (TableScope scope : TableScope.values()) {
             List<String> keys = switch (scope) {
                 case INSTANCE, INSTANCE_OR_WORKSPACE -> List.of();
-                case INSTANCE_WORKSPACE_OR_PERSON -> List.of("source_type");
+                case INSTANCE_WORKSPACE_OR_PERSON -> List.of();
                 case WORKSPACE -> List.of("workspace_id");
                 case TEAM -> List.of("workspace_id", "team_id");
                 case PERSON -> List.of("account_id");
                 case PERSON_OR_AUDIENCE -> List.of("owner_kind");
             };
             for (String table : scope.tables()) {
+                if (scope == TableScope.INSTANCE_WORKSPACE_OR_PERSON) {
+                    assertThat(columns).contains(table + (table.equals("agent_run") ? ".kind" : ".source_type"));
+                }
                 for (String key : keys) {
                     assertThat(columns).contains(table + "." + key);
                 }
@@ -102,6 +105,8 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
             "mentor_attempt:work_place_id,request_id,request_version",
             // Instance operations share a queue, a claim name, a rate limit or a provider delivery.
             "agent_run:id,workspace_id",
+            "agent_run:id,account_id",
+            "agent_run:workspace_id,concurrency_key",
             "agent_sandbox:id,workspace_id",
             "agent_sandbox:claim_name",
             "agent_action:idempotency_key",
@@ -152,10 +157,7 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
                     """, String.class, relation);
             assertThat(blocking)
                     .as("%s shared references", table)
-                    .isSubsetOf(
-                            "sfk_agent_run_workspace",
-                            "sfk_agent_sandbox_workspace",
-                            "sfk_config_audit_event_workspace_id");
+                    .isSubsetOf("sfk_agent_sandbox_workspace", "sfk_config_audit_event_workspace_id");
             return;
         }
 
@@ -163,7 +165,11 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
                 SELECT c.conname FROM pg_constraint c
                 JOIN pg_class parent ON parent.oid = c.confrelid
                 WHERE c.conrelid = to_regclass(?) AND c.contype = 'f'
-                  AND NOT CASE WHEN parent.relname IN ('mentor_request', 'mentor_source', 'mentor_attempt',
+                  AND NOT CASE
+                    WHEN c.conrelid = 'public.agent_run'::regclass
+                         AND c.conname IN ('sfk_agent_run_workspace', 'sfk_agent_run_account')
+                      THEN c.confdeltype = 'r'
+                    WHEN parent.relname IN ('mentor_request', 'mentor_source', 'mentor_attempt',
                                                        'mentor_attempt_basis', 'mentor_effect')
                     THEN COALESCE((SELECT string_agg(a.attname, ',' ORDER BY k.ordinality)
                           FROM unnest(c.conkey) WITH ORDINALITY k(num, ordinality)

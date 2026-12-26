@@ -11,10 +11,50 @@ export interface PreviewDocuments {
 	changed: boolean;
 }
 
+/** How much of the page a document holds, as the request names it. */
+export type PageExtent = "WHOLE_PAGE" | "PART_OF_PAGE";
+
+/** The item fields that tell whether the selection holds the page. Nothing else of an unselected item is read. */
+interface PageItem {
+	readonly id: string;
+	readonly visible?: boolean;
+}
+
 /**
- * The FigJam preview that the main thread sends: the documents, the node that a review is for (`root`) when the
- * selection is one section, frame or table, and `widened` when a selected cell was read as its whole table, so the
- * panel says so.
+ * `WHOLE_PAGE` only when every visible item that lies directly on the page is selected and the document leaves none of
+ * their readable content out. Anything else, and any doubt, is `PART_OF_PAGE`:
+ *
+ * - A hidden item changes nothing. Nobody sees it on the page, and the capture never reads it.
+ * - An item of a kind that the capture does not read, such as an image, must be selected too. Then the document counts
+ *   it as left out. Unselected, it would be missing from the document without a trace.
+ * - `NOT_CAPTURED` is a failed read or an unknown kind, and each can hold text.
+ */
+function pageExtent(
+	page: { readonly children: readonly PageItem[] },
+	nodes: readonly { readonly id: string }[],
+	document: SelectionDocument,
+): PageExtent {
+	if (
+		nodes.length === 0 ||
+		document.limitations.some(({ code }) => code === "EXCLUDED" || code === "NOT_CAPTURED")
+	) {
+		return "PART_OF_PAGE";
+	}
+	const selected = new Set(nodes.map(({ id }) => id));
+	try {
+		return page.children.every(({ id, visible }) => selected.has(id) || visible === false)
+			? "WHOLE_PAGE"
+			: "PART_OF_PAGE";
+	} catch {
+		// Figma throws on a read of an item that was just deleted.
+		return "PART_OF_PAGE";
+	}
+}
+
+/**
+ * The FigJam preview that the main thread sends: the documents, how much of the page they hold now, the node that a
+ * review is for (`root`) when the selection is one section, frame or table, and `widened` when a selected cell was read
+ * as its whole table, so the panel says so.
  */
 export function figjamPreview(
 	read: {
@@ -22,13 +62,15 @@ export function figjamPreview(
 		readonly widened: boolean;
 	},
 	documents: PreviewDocuments,
-): { root?: string; widened?: boolean } & PreviewDocuments {
+	page: { readonly children: readonly PageItem[] },
+): { root?: string; extent: PageExtent; widened?: boolean } & PreviewDocuments {
 	const [only] = read.nodes;
 	return {
 		...(read.nodes.length === 1 && only !== undefined && TAGGABLE.has(only.type)
 			? { root: only.id }
 			: {}),
 		...documents,
+		extent: pageExtent(page, read.nodes, documents.document),
 		...(read.widened ? { widened: true } : {}),
 	};
 }

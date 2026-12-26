@@ -161,7 +161,7 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
         var workspace = WorkspaceTestFixtures.activeWorkspace(slug);
         workspace.setPublicActivityEnabled(false);
         workspace.setAdminPasskeyRequired(true);
-        workspace = workspaces.saveAndFlush(workspace);
+        workspace = WorkspaceTestFixtures.saveWithSettings(workspaces, jdbc, workspace);
         var membership = new Membership();
         membership.setId(new Membership.Id(workspace.getId(), account.getId()));
         membership.setWorkspace(workspace);
@@ -734,7 +734,7 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
         String slug = "mcp-passkey-change-" + UUID.randomUUID().toString().substring(0, 8);
         var workspace = WorkspaceTestFixtures.activeWorkspace(slug);
         workspace.setAdminPasskeyRequired(true);
-        workspace = workspaces.saveAndFlush(workspace);
+        workspace = WorkspaceTestFixtures.saveWithSettings(workspaces, jdbc, workspace);
         var membership = new Membership();
         membership.setWorkspace(workspace);
         membership.setId(new Membership.Id(workspace.getId(), accountId));

@@ -3,15 +3,16 @@ package de.tum.cit.aet.hephaestus.practices.catalog;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
-import de.tum.cit.aet.hephaestus.practices.CatalogOriginPresenter;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeCatalogInstallationManager;
-import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.dto.CatalogPracticeUpdateDTO;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
-import de.tum.cit.aet.hephaestus.practices.settings.PracticeSettingsFixtures;
+import de.tum.cit.aet.hephaestus.practices.catalog.dto.CatalogPracticeUpdateDTO;
+import de.tum.cit.aet.hephaestus.practices.practice.CatalogOriginPresenter;
+import de.tum.cit.aet.hephaestus.practices.practice.Practice;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -19,6 +20,7 @@ import de.tum.cit.aet.hephaestus.workspaces.PersonalSpaceFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.events.WorkspaceCreatedEvent;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -59,6 +61,9 @@ class CatalogInstallationConcurrencyIntegrationTest extends AbstractWorkspaceInt
     @Autowired
     JdbcTemplate jdbc;
 
+    @Autowired
+    MeetingTransactions meetings;
+
     @Test
     void shouldKeepTheFirstInstallReceiptWhenTheInstallationIsRequestedAgain() {
         var owner = persistUser("install-owner");
@@ -83,8 +88,6 @@ class CatalogInstallationConcurrencyIntegrationTest extends AbstractWorkspaceInt
     void shouldInstallIntoTheStoredRowWhenTheWorkspaceNeverGotACopy() {
         var owner = persistUser("no-copy-owner");
         var workspace = createWorkspace("no-copy", "No copy", "no-copy-org", AccountType.ORG, owner);
-        PostgreSQLTestContainer.ownerJdbc()
-                .update("INSERT INTO practice_settings (workspace_id, version) VALUES (?, 0)", workspace.getId());
         assertThat(PracticeSettingsFixtures.catalogInstallations(workspace.getId()))
                 .containsOnlyNulls();
 
@@ -96,13 +99,38 @@ class CatalogInstallationConcurrencyIntegrationTest extends AbstractWorkspaceInt
         assertThat(practices.findByWorkspaceId(workspace.getId())).isNotEmpty();
     }
 
+    @Test
+    void shouldInstallOneCopyWhenTwoInstallationsMeet() {
+        var owner = persistUser("two-installs-owner");
+        var workspace = createWorkspace("two-installs", "Two installs", "two-installs-org", AccountType.ORG, owner);
+
+        var met = meetings.meet(
+                Tx.stopping(() -> installedPractices(workspace.getId()), "INSERT INTO practice("),
+                Tx.running(() -> installedPractices(workspace.getId())));
+
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(met.first()).isNotEmpty();
+        assertThat(met.second()).as("the second finds the copy of the first").isEqualTo(met.first());
+        assertThat(PracticeSettingsFixtures.catalogInstallations(workspace.getId()))
+                .singleElement()
+                .isNotNull();
+    }
+
+    private List<Long> installedPractices(long workspaceId) {
+        installer.install(workspaceId);
+        return practices.findByWorkspaceId(workspaceId).stream()
+                .map(Practice::getId)
+                .sorted()
+                .toList();
+    }
+
     /** Hephaestus creates no personal space yet. Its creator gets the row in the same way: with the event. */
     @Test
     void shouldGiveAPersonalSpaceItsRowBeforeTheCommitOfItsCreation() {
         long ownerId = Objects.requireNonNull(persistAccount("Personal owner").getId());
 
         long space = Objects.requireNonNull(transactions.execute(status -> {
-            long created = PersonalSpaceFixtures.insert(jdbc, ownerId);
+            long created = PersonalSpaceFixtures.insertWithoutSettings(jdbc, ownerId);
             events.publishEvent(new WorkspaceCreatedEvent(created));
             return created;
         }));
@@ -110,6 +138,12 @@ class CatalogInstallationConcurrencyIntegrationTest extends AbstractWorkspaceInt
         assertThat(PracticeSettingsFixtures.catalogInstallations(space))
                 .singleElement()
                 .isNotNull();
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForList(
+                                "SELECT version, review_scope_repositories, review_scope_people FROM review_settings WHERE workspace_id = ?",
+                                space))
+                .containsExactly(
+                        Map.of("version", 0L, "review_scope_repositories", "ALL", "review_scope_people", "ALL"));
     }
 
     @Test
@@ -117,7 +151,7 @@ class CatalogInstallationConcurrencyIntegrationTest extends AbstractWorkspaceInt
         var owner = persistUser("install-race-owner");
         var workspace = createWorkspace("catalog-race", "Install race", "install-race-org", AccountType.ORG, owner);
         assertThat(PracticeSettingsFixtures.catalogInstallations(workspace.getId()))
-                .isEmpty();
+                .containsOnlyNulls();
         var current = catalog.effectiveCatalog().practices().stream()
                 .filter(entry -> entry.shipped() != null)
                 .findFirst()

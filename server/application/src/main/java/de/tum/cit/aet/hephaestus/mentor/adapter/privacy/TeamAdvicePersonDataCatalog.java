@@ -36,7 +36,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @PersonDataStores("team_advice_revision")
-public class TeamAdvicePersonDataCatalog implements PersonDataCatalog {
+public class TeamAdvicePersonDataCatalog implements PersonDataCatalog.MentorStores {
 
     private static final String PREDICATE = "t.text IS NOT NULL AND EXISTS (SELECT 1 FROM team_advice_source s"
             + " WHERE s.revision_id=t.id AND s.workspace_id=t.workspace_id AND s.version_id=ANY(:versions))";

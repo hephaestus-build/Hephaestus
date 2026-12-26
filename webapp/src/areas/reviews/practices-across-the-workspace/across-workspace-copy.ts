@@ -104,7 +104,7 @@ export const NO_TYPICAL_RANGE = "No typical range is shown here.";
 
 /** The answer the figures' (i) leads with; {@link FIGURES_PLAIN} adds how to read a tile. */
 export const FIGURES_LEAD =
-	"The gray band is the typical range, the middle half of developers, and blue is you.";
+	"The gray band is the typical range, the middle half of developers, and orange is you.";
 
 /** Behind the (i) beside the figures' line, after {@link FIGURES_LEAD}: four short lines at most. */
 export const FIGURES_PLAIN: readonly InfoLine[] = [

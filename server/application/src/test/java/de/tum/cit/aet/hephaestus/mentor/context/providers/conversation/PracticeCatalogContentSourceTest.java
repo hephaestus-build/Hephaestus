@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.spi.ConversationPracticeQuery;
+import de.tum.cit.aet.hephaestus.practices.contract.CatalogPractice;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.ArrayList;
 import java.util.List;
@@ -16,25 +16,30 @@ import tools.jackson.databind.json.JsonMapper;
 class PracticeCatalogContentSourceTest extends BaseUnitTest {
     @Test
     void shouldStageTheDefinitionsTheCatalogOwnerAuthorized() {
-        var practices = mock(ConversationPracticeQuery.class);
-        when(practices.current(1))
-                .thenReturn(List.of(new ConversationPracticeQuery.ConversationPractice(
+        var practices = mock(Practices.class);
+        when(practices.list(1))
+                .thenReturn(List.of(new CatalogPractice(
                         "clear-names",
-                        DefinitionTestFixtures.withAbout(
-                                DefinitionTestFixtures.definition("Clear names", "Use clear names."), null))));
-        var row = new PracticeCatalogContentSource(practices, new JsonMapper())
-                .buildPayload(1L)
-                .path("practices")
-                .get(0);
-        assertThat(row.path("slug").asString()).isEqualTo("clear-names");
-        assertThat(row.path("displayName").asString()).isEqualTo("Clear names");
-        assertThat(row.path("criteria").asString()).isEqualTo("Use clear names.");
+                        "Clear names",
+                        "Use clear names.",
+                        "Makes the change clear.",
+                        "The description explains the purpose.",
+                        null,
+                        null)));
+        var mapper = new JsonMapper();
+        var payload = new PracticeCatalogContentSource(practices, mapper).buildPayload(1L);
+        assertThat(payload).isEqualTo(mapper.readTree("""
+                {"totalPractices":1,"practices":[{"slug":"clear-names","displayName":"Clear names",
+                 "criteria":"Use clear names.","whyItMatters":"Makes the change clear.",
+                 "whatGoodLooksLike":"The description explains the purpose.","visualDescription":null,
+                 "guide":null}],"omittedPractices":[],"truncated":false}
+                """));
     }
 
     @Test
     void shouldKeepAnEmptyAuthorizedCatalogEmpty() {
-        var practices = mock(ConversationPracticeQuery.class);
-        when(practices.current(1)).thenReturn(List.of());
+        var practices = mock(Practices.class);
+        when(practices.list(1)).thenReturn(List.of());
         assertThat(new PracticeCatalogContentSource(practices, new JsonMapper())
                         .buildPayload(1L)
                         .path("practices"))
@@ -43,12 +48,12 @@ class PracticeCatalogContentSourceTest extends BaseUnitTest {
 
     @Test
     void shouldListWholePracticesUpToTheBoundAndNameEveryOneLeftOut() {
-        var practices = mock(ConversationPracticeQuery.class);
-        List<ConversationPracticeQuery.ConversationPractice> many = new ArrayList<>();
+        var practices = mock(Practices.class);
+        List<CatalogPractice> many = new ArrayList<>();
         for (int i = 0; i < 25; i++) {
             many.add(practice("p-%02d".formatted(i), "c"));
         }
-        when(practices.current(1)).thenReturn(many);
+        when(practices.list(1)).thenReturn(many);
         var source = new PracticeCatalogContentSource(practices, new JsonMapper());
 
         JsonNode byCount = source.buildPayload(1L);
@@ -60,7 +65,7 @@ class PracticeCatalogContentSourceTest extends BaseUnitTest {
         assertThat(byCount.get("truncated").asBoolean()).isTrue();
 
         String longCriteria = "x".repeat(30_000);
-        when(practices.current(1))
+        when(practices.list(1))
                 .thenReturn(
                         List.of(practice("a", longCriteria), practice("b", longCriteria), practice("c", longCriteria)));
 
@@ -79,8 +84,8 @@ class PracticeCatalogContentSourceTest extends BaseUnitTest {
 
     @Test
     void shouldShortenTheOnePracticeLeftWhenItAloneIsTooLargeAndNameWhatItShortened() {
-        var practices = mock(ConversationPracticeQuery.class);
-        when(practices.current(1)).thenReturn(List.of(practice("huge", "z".repeat(200_000))));
+        var practices = mock(Practices.class);
+        when(practices.list(1)).thenReturn(List.of(practice("huge", "z".repeat(200_000))));
         var mapper = new JsonMapper();
 
         JsonNode catalog = new PracticeCatalogContentSource(practices, mapper).buildPayload(1L);
@@ -94,8 +99,7 @@ class PracticeCatalogContentSourceTest extends BaseUnitTest {
         assertThat(catalog.get("omittedPractices")).isEmpty();
     }
 
-    private static ConversationPracticeQuery.ConversationPractice practice(String slug, String criteria) {
-        return new ConversationPracticeQuery.ConversationPractice(
-                slug, DefinitionTestFixtures.definition(slug, criteria));
+    private static CatalogPractice practice(String slug, String criteria) {
+        return new CatalogPractice(slug, slug, criteria, null, null, null, null);
     }
 }

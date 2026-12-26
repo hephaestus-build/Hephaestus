@@ -7,12 +7,12 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationEventDTO.GitHubInstallationDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -49,9 +49,6 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
     private GitHubAppTokenService appTokens;
 
     @Autowired
-    private WorkspaceSetup workspaceSetup;
-
-    @Autowired
     private GitHubInstallationBinding binding;
 
     @Autowired
@@ -73,7 +70,10 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
     private IdentityProviderRepository gitProviderRepository;
 
     @Autowired
-    private InstallationConnections installationConnections;
+    private RecordedConnections recordedConnections;
+
+    @Autowired
+    private ActiveConnections sources;
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
@@ -91,7 +91,7 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
         }
         // A local provider boundary keeps the shared Spring context and all transactional
         // provisioning collaborators real, without requiring an App private key or network.
-        handler = new GitHubInstallationEventHandler(binding, workspaceSetup, appTokens);
+        handler = new GitHubInstallationEventHandler(binding, appTokens);
     }
 
     @Test
@@ -140,7 +140,9 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
 
         handle(handler, new GitHubInstallationEventDTO("created", reinstalled, List.of()));
 
-        assertThat(installationConnections.findWorkspaceId(reinstalled.id()).flatMap(workspaceRepository::findById))
+        assertThat(recordedConnections
+                        .findInstallationWorkspaceId(reinstalled.id())
+                        .flatMap(workspaceRepository::findById))
                 .hasValueSatisfying(persisted -> {
                     assertThat(persisted.getId()).isEqualTo(workspace.getId());
                     assertThat(persisted.getClosingAt()).isNull();
@@ -169,14 +171,15 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
     }
 
     @Test
-    void shouldSuspendExistingWorkspaceWhenProviderConfirmsSuspension() throws IOException {
+    void shouldSuspendOnlyTheConnectionWhenProviderConfirmsSuspension() throws IOException {
         GitHubInstallationEventDTO event = loadPayload("installation.suspend");
         createWorkspaceFor(event);
         when(appTokens.isInstallationSuspended(installationId(event))).thenReturn(true);
 
         handle(handler, event);
 
-        assertThat(persistedWorkspace(event).getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
+        assertThat(persistedWorkspace(event).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
+        assertThat(providerSuspends(event)).isTrue();
     }
 
     @Test
@@ -186,28 +189,27 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
 
         handle(handler, event);
 
-        assertThat(installationConnections.findWorkspaceId(installationId(event)))
+        assertThat(recordedConnections.findInstallationWorkspaceId(installationId(event)))
                 .isEmpty();
     }
 
     @Test
-    void shouldReactivateSuspendedWorkspaceWhenProviderConfirmsActivation() throws IOException {
+    void shouldEndTheSuspensionWhenProviderConfirmsActivation() throws IOException {
         GitHubInstallationEventDTO event = loadPayload("installation.unsuspend");
-        Workspace workspace = createWorkspaceFor(event);
-        workspace.suspendByProvider();
-        workspaceRepository.saveAndFlush(workspace);
+        createWorkspaceFor(event);
+        binding.reportSuspension(installationId(event), true);
         when(appTokens.isInstallationSuspended(installationId(event))).thenReturn(false);
 
         handle(handler, event);
 
-        assertThat(persistedWorkspace(event).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
+        assertThat(providerSuspends(event)).isFalse();
     }
 
     @Test
     void shouldKeepAnAdminsPauseWhenGitHubEndsItsOwnPause() throws IOException {
         var event = loadPayload("installation.unsuspend");
         Workspace workspace = createWorkspaceFor(event);
-        workspace.suspendByProvider();
+        binding.reportSuspension(installationId(event), true);
         workspace.suspend();
         workspaceRepository.saveAndFlush(workspace);
 
@@ -216,7 +218,7 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
         Workspace paused = persistedWorkspace(event);
         assertThat(paused.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
         assertThat(paused.getSuspendedByAdminAt()).isNotNull();
-        assertThat(paused.getSuspendedByProviderAt()).isNull();
+        assertThat(providerSuspends(event)).isFalse();
         assertThat(paused.resume()).isTrue();
         assertThat(paused.getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
     }
@@ -237,27 +239,27 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
     }
 
     @Test
-    void shouldActivateWorkspaceWhenSuspendEventIsStale() throws IOException {
+    void shouldEndTheSuspensionWhenSuspendEventIsStale() throws IOException {
         GitHubInstallationEventDTO event = loadPayload("installation.suspend");
-        Workspace workspace = createWorkspaceFor(event);
-        workspace.suspendByProvider();
-        workspaceRepository.saveAndFlush(workspace);
+        createWorkspaceFor(event);
+        binding.reportSuspension(installationId(event), true);
         when(appTokens.isInstallationSuspended(installationId(event))).thenReturn(false);
 
         handle(handler, event);
 
-        assertThat(persistedWorkspace(event).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
+        assertThat(providerSuspends(event)).isFalse();
     }
 
     @Test
-    void shouldSuspendWorkspaceWhenUnsuspendEventIsStale() throws IOException {
+    void shouldSuspendTheConnectionWhenUnsuspendEventIsStale() throws IOException {
         GitHubInstallationEventDTO event = loadPayload("installation.unsuspend");
         createWorkspaceFor(event);
         when(appTokens.isInstallationSuspended(installationId(event))).thenReturn(true);
 
         handle(handler, event);
 
-        assertThat(persistedWorkspace(event).getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
+        assertThat(persistedWorkspace(event).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
+        assertThat(providerSuspends(event)).isTrue();
     }
 
     @Test
@@ -273,7 +275,7 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
         handle(handler, event);
 
         assertThat(readInTransaction.get()).isFalse();
-        assertThat(persistedWorkspace(event).getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
+        assertThat(providerSuspends(event)).isTrue();
     }
 
     @Test
@@ -294,19 +296,16 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
     }
 
     @Test
-    void shouldKeepTheProviderPauseWhenTheCreatedEventCannotVerifyStatus(CapturedOutput output) throws IOException {
+    void shouldKeepTheSuspensionWhenTheCreatedEventCannotVerifyStatus(CapturedOutput output) throws IOException {
         var event = loadPayload("installation.created");
-        var workspace = createWorkspaceFor(event);
-        workspace.suspendByProvider();
-        workspaceRepository.saveAndFlush(workspace);
+        createWorkspaceFor(event);
+        binding.reportSuspension(installationId(event), true);
         when(appTokens.isInstallationSuspended(installationId(event)))
                 .thenThrow(new UncheckedIOException(new IOException("fixture provider unavailable")));
 
         handle(handler, event);
 
-        var paused = persistedWorkspace(event);
-        assertThat(paused.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
-        assertThat(paused.getSuspendedByProviderAt()).isNotNull();
+        assertThat(providerSuspends(event)).isTrue();
         assertThat(output).contains("skipping status update").doesNotContain("fixture provider unavailable");
     }
 
@@ -318,7 +317,7 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
 
         assertThatIllegalStateException().isThrownBy(() -> handle(handler, event));
 
-        assertThat(installationConnections.findWorkspaceId(installationId(event)))
+        assertThat(recordedConnections.findInstallationWorkspaceId(installationId(event)))
                 .isEmpty();
     }
 
@@ -330,7 +329,7 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
 
         handle(handler, event);
 
-        assertThat(installationConnections.findWorkspaceId(installationId(event)))
+        assertThat(recordedConnections.findInstallationWorkspaceId(installationId(event)))
                 .isEmpty();
     }
 
@@ -340,14 +339,15 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
         var installation = Objects.requireNonNull(event.installation());
         var account = installation.account();
         transactionTemplate.executeWithoutResult(status -> installations.recordPending(
-                installation.id(), account.id(), account.login(), WorkspaceSetup.AccountType.ORGANIZATION));
+                installation.id(), account.id(), account.login(), GitHubAccountType.ORGANIZATION));
         jdbc.update(
                 "UPDATE github_installation SET status = 'DECLINED', decided_at = now() WHERE installation_id = ?",
                 installation.id());
 
         handle(handler, event);
 
-        assertThat(installationConnections.findWorkspaceId(installation.id())).isEmpty();
+        assertThat(recordedConnections.findInstallationWorkspaceId(installation.id()))
+                .isEmpty();
         long providerId = Objects.requireNonNull(gitProviderRepository
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseThrow()
@@ -382,10 +382,14 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
     }
 
     private Workspace persistedWorkspace(GitHubInstallationEventDTO event) {
-        return installationConnections
-                .findWorkspaceId(installationId(event))
+        return recordedConnections
+                .findInstallationWorkspaceId(installationId(event))
                 .flatMap(workspaceRepository::findById)
                 .orElseThrow();
+    }
+
+    private boolean providerSuspends(GitHubInstallationEventDTO event) {
+        return sources.providerSuspended(persistedWorkspace(event).getId());
     }
 
     private static long installationId(GitHubInstallationEventDTO event) {

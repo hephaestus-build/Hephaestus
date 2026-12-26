@@ -137,16 +137,6 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
                                 IntegrationKind.OUTLINE, mine.getId(), "wrong-key", former.getId()))
                         .map(ConnectionQueries.ConnectionView::id))
                 .contains(former.getId());
-        String formerKey = "team-" + suffix;
-        assertThat(queries.findByProviderAccountId(mine.getId(), IntegrationKind.OUTLINE, formerKey)
-                        .map(ConnectionQueries.ConnectionView::id))
-                .contains(former.getId());
-        assertThat(queries.findByProviderAccountId(mine.getId(), IntegrationKind.SLACK, formerKey))
-                .isEmpty();
-        assertThat(queries.findByProviderAccountId(other.getId(), IntegrationKind.OUTLINE, formerKey))
-                .isEmpty();
-        assertThat(queries.findByProviderAccountId(mine.getId(), IntegrationKind.SLACK, "foreign-" + suffix))
-                .isEmpty();
         assertThat(session.getStatistics().getEntityCount()).isZero();
 
         mine.suspend();
@@ -266,10 +256,6 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
                 .filteredOn(row -> !row.credentialPresent())
                 .extracting(ConnectionRepository.SummaryRow::id)
                 .containsExactly(withoutCredential.getId());
-        assertThat(queries.findAppInstallationKeys(workspace.getId(), IntegrationKind.GITHUB))
-                .containsExactly("100");
-        assertThat(queries.findAppInstallationKeys(workspace.getId(), IntegrationKind.SLACK))
-                .isEmpty();
         assertThat(session.getStatistics().getEntityCount()).isZero();
     }
 

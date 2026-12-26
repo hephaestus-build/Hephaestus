@@ -44,6 +44,8 @@ import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.graphql.GraphQlRequest;
 import org.springframework.graphql.client.GraphQlTransportException;
 import reactor.core.publisher.Mono;
@@ -441,9 +443,10 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
         assertThat(provider.bulkPublications()).isZero();
     }
 
-    @Test
-    void shouldKeepTheDraftsForReadbackWhenAProxyAnswersADraftCreationWithAServerError() {
-        provider.gatewayTimeoutOnDraft(2);
+    @ParameterizedTest
+    @ValueSource(ints = {408, 504})
+    void shouldKeepTheDraftsForReadbackWhenAProxyAnswersADraftCreationWithATimeout(int status) {
+        provider.proxyAnswersDraft(2, status);
         var first = writer.postPackage(TARGET, publication(), (ids, done) -> true);
         assertThat(first.receipts()).hasSize(3).allMatch(CopyReceipt::unconfirmed);
         assertThat(provider.pendingDrafts()).isEqualTo(2);

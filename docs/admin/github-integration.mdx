@@ -104,6 +104,8 @@ If the Secret has no `GITHUB_WEBHOOK_SECRET`, run `hephaestus-keys.sh` again, as
 7. Select **Adopt** for the installation.
    Hephaestus creates the workspace with you as its owner, and starts the first sync.
 
+To review work from before the connection, use [**Review past work**](/user/practice-reviews#review-past-work), because connecting a repository does not review its past.
+
 To change the repositories later, change the installation on GitHub.
 Hephaestus syncs the repositories that the installation can read.
 Each sync first reads that list. If the list is empty or Hephaestus cannot read it, the workspace keeps its repositories. The sync job then shows a warning, and the next sync reads it again.
@@ -181,14 +183,40 @@ While an admin has a workspace suspended, Hephaestus still applies changes to th
 These are a new account name, and repositories that you add or remove.
 While the installation is suspended at GitHub, GitHub sends none of these changes.
 
-If someone deletes an issue, a comment or a repository in GitHub, Hephaestus deletes its copy at once.
-It stores no other event that arrives during the suspension. After the resume, the next sync brings the current work.
+If someone deletes an issue, a comment or a repository in GitHub while an admin has the workspace suspended, Hephaestus deletes its copy at once.
+It stores no other event that arrives while the workspace is suspended. After the resume, the next sync brings the current work.
 An event that arrived before the suspension and was not handled yet waits for the resume, for [at most 30 days](./webhook-ingestion-operations#how-long-the-inbox-keeps-an-event).
 
 When the workspace resumes, Hephaestus reads the repositories of the installation again, and then starts a sync.
 If it cannot read them, it keeps the repositories that it has. The next sync reads them again.
 
-After the upgrade, an admin must resume a workspace that was already suspended because the previous version did not record who suspended it.
+After the upgrade from 1.0.0-rc.31, an admin must resume a workspace that was already suspended, also if GitHub suspended it. That release did not record who suspended it.
+
+### Suspended installations
+
+If someone suspends the GitHub App on GitHub, the workspace stays active. Only the work with GitHub waits:
+
+- Hephaestus syncs nothing from GitHub.
+- A review of work on GitHub waits. `agent_run_runs` counts it with `hold_reason="source_paused"`.
+- Feedback on work on GitHub waits.
+
+Questions, Slack channels and Outline documents go on. The page of the GitHub connection shows the suspension.
+When someone unsuspends the App on GitHub, Hephaestus starts a sync, the reviews continue, and Hephaestus posts the feedback that waited and still applies.
+While no server runs, the deadline of waiting feedback does not move, so Hephaestus can withhold that feedback.
+If an admin suspended the workspace too, nothing continues until an admin resumes it.
+
+### Workspaces that GitHub refuses
+
+GitHub can refuse an installation that is not suspended.
+For example, the IP allow list of the organization does not have the address of the server.
+The workspace stays open, and nothing new syncs from GitHub.
+The page of the connection shows the problem, and Hephaestus emails the owners and admins who keep connection alerts on.
+
+1. In GitHub, check that the organization or account allows the App.
+2. If the organization has an IP allow list, add the address from which the server calls GitHub.
+3. If both are correct, search the server log for `GitHub refuses a token`. The record has the ID of the request at GitHub.
+
+The problem ends when GitHub gives Hephaestus the next token for the installation.
 
 ### Workspaces without the GitHub App
 
@@ -241,7 +269,10 @@ It first asks GitHub with the App's credentials.
 Each installation that the workspace used must be deleted.
 The organization or personal account that would reopen the workspace must also have no installation of the App.
 Hephaestus finds it by its GitHub id, so a new login does not change the result.
-Otherwise the workspace stays, and `HephaestusClosedWorkspaceErasureOverdue` reports it after two days ([alert response](./production-operations-runbook#alert-response)).
+Otherwise the workspace stays, and `HephaestusClosedWorkspaceErasureOverdue` reports it after three days ([alert response](./production-operations-runbook#alert-response)).
+
+If GitHub confirms this but a review is still queued or running in the workspace, the run cancels the review.
+A later daily run erases the workspace when its reviews have ended.
 
 :::caution[CAUTION: Keep the same GitHub App]
 Do not set the credentials of a different GitHub App while a closed workspace has an erasure date.

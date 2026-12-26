@@ -82,7 +82,7 @@ export function DangerZoneSection({ dataExport, deletion }: DangerZoneSectionPro
 	return (
 		<section className="space-y-6" aria-labelledby="danger-zone-heading">
 			<div className="space-y-1">
-				<h2 id="danger-zone-heading" className="text-xl font-semibold">
+				<h2 id="danger-zone-heading" className="type-display text-xl">
 					Danger zone
 				</h2>
 				<p className="text-sm text-muted-foreground">

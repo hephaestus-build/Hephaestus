@@ -155,7 +155,6 @@ class ReviewKindRules implements MentorRequestKindRules {
     @Override
     public void committed(MentorRequest request, MentorAttempt attempt, Outcome outcome, MentorRequest.State state) {
         submit(request, attempt, outcome, state);
-        if (state.settled()) decided(request);
     }
 
     /**
@@ -201,7 +200,6 @@ class ReviewKindRules implements MentorRequestKindRules {
         @Nullable SealedReviewRef review = sealed(request);
         if (review == null) throw new IllegalStateException("A held review request names no sealed review");
         submitWork(review, work.decision(), work.work());
-        onWork.decided(review.workspaceId(), review.reviewId());
     }
 
     private void submitWork(SealedReviewRef review, ReviewDecision decision, List<FeedbackDraft> work) {
@@ -239,15 +237,7 @@ class ReviewKindRules implements MentorRequestKindRules {
 
     /** A review that settled with no outcome records it as not run, which the settlement writes. */
     @Override
-    public void settled(MentorRequest request, MentorRequest.State state) {
-        decided(request);
-    }
-
-    /** Nothing more comes for the work from this request. A team's review never posts on the work. */
-    private void decided(MentorRequest request) {
-        if (request.owner() instanceof ReviewScope.Team) return;
-        source(request).ifPresent(review -> onWork.decided(review.getWorkspaceId(), review.getReviewId()));
-    }
+    public void settled(MentorRequest request, MentorRequest.State state) {}
 
     /**
      * The reviews that a team's commit locks before its request: the request's own review. A decision that rests on

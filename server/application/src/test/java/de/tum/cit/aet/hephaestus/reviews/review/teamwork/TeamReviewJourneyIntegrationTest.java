@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.project.dto.HostPrivateReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.project.dto.HostPrivateReviewDTO.HostPrivateCitationDTO;
 import de.tum.cit.aet.hephaestus.reviews.project.dto.HostReviewDTO;
@@ -330,6 +330,8 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
         product.runReview(teamReview, capture.cited());
         product.runReview(board.review(), capture.cited());
 
+        // The team's submission does not say how much of the page it holds.
+        assertThat(runtime.extentOf(teamReview)).isEqualTo("NOT_KNOWN");
         // Each review cites the note, so each read it.
         assertThat(product.readInApp(member, teamReview).anchors()).hasSize(2);
         var read = host.get(board.editor(), board.root() + "/host/reviews/" + board.review())

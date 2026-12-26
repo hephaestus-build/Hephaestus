@@ -429,7 +429,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
 
     /** A live step that fails while its switch is on, so a pass stops before or after the stores under test. */
     private static PersonDataContributor failing(String name, int order, AtomicBoolean fail) {
-        return new PersonDataContributor() {
+        return new PersonDataCatalog.Store() {
             @Override
             public String store() {
                 return name;

@@ -20,6 +20,9 @@ import { settled } from "./screenshots/settled.ts";
  * dated record in `docs/contributor/` says which of them has been.
  */
 
+// Each test opens a page of its own and changes only what it made itself, so the tests run side by side.
+base.describe.configure({ mode: "parallel" });
+
 interface Surface {
 	name: string;
 	/** The address, or how to make one for a page that opens something short-lived. */

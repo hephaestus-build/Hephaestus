@@ -4,10 +4,11 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.WorkCopyGenerations;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -114,7 +115,7 @@ class WorkCopyGenerationsAdapter implements WorkCopyGenerations {
         var composition = (ObjectNode) row.getComposition().deepCopy();
         composition.set("restoreProvisional", provisional);
         row.setComposition(composition);
-        sends.adopt(row);
+        sends.follow(row, FeedbackSendAction.EDIT);
         return Adoption.REPLACED;
     }
 }

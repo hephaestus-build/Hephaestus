@@ -76,7 +76,7 @@ const document: SelectionDocument = {
 	elements: [{ id: "1:2", kind: "sticky", parent: null, text: "Idée 🙂 <b>bold</b>" }],
 	limitations: [],
 };
-const preview = { document, tooLarge: false };
+const preview = { document, extent: "WHOLE_PAGE", tooLarge: false } as const;
 
 const ok = <T>(value: T): Answer<T> => ({ ok: true, value });
 const refused = (problem: Problem): Answer<never> => ({ ok: false, problem });
@@ -293,7 +293,7 @@ await test("the submission is exactly the previewed document, then its review is
 	assert.equal(decode(body), JSON.stringify(document));
 	assert.deepEqual(
 		new Set(Object.keys(body)),
-		new Set(["document", "kind", "normalizer", "requestKey"]),
+		new Set(["document", "extent", "kind", "normalizer", "requestKey"]),
 	);
 	assert.deepEqual(h.session.requestReview.mock.calls[0]?.arguments, [team, "v-4"]);
 	assert.deepEqual(h.session.readReview.mock.calls[0]?.arguments, [team, "r-1"]);
@@ -303,7 +303,7 @@ await test("the submission is exactly the previewed document, then its review is
 await test("a too large or missing preview cannot be sent", async () => {
 	const h = setup();
 	await ready(h);
-	h.flow.setPreview({ document, tooLarge: true });
+	h.flow.setPreview({ ...preview, tooLarge: true });
 	assert.equal(h.flow.view().canSubmit, false);
 	h.flow.setPreview(undefined);
 	assert.equal(h.flow.view().canSubmit, false);
@@ -334,7 +334,7 @@ await test("a lost reply retries with the same request key, and any change makes
 	failing();
 	await h.flow.submit();
 	const kept = h.submitted().at(-1)?.requestKey;
-	h.flow.setPreview({ document: { ...document, elements: [] }, tooLarge: false });
+	h.flow.setPreview({ ...preview, document: { ...document, elements: [] } });
 	failing();
 	await h.flow.submit();
 	assert.notEqual(h.submitted().at(-1)?.requestKey, kept);
@@ -348,6 +348,22 @@ await test("a lost reply retries with the same request key, and any change makes
 	failing();
 	await h.flow.submit();
 	assert.notEqual(h.submitted().at(-1)?.requestKey, afterTarget);
+});
+
+await test("a submission says how much of the page its own preview holds, and another answer is a new request", async () => {
+	const h = setup();
+	await ready(h);
+	h.session.submitVersion.mock.mockImplementationOnce(async () => {
+		throw new Error("The reply was lost.");
+	});
+	await h.flow.submit();
+	// A note was added beside the selection: the same document is now a part of the page.
+	h.flow.setPreview({ ...preview, extent: "PART_OF_PAGE" });
+	await h.flow.submit();
+	const [whole, part] = h.submitted();
+	assert.deepEqual([whole?.extent, part?.extent], ["WHOLE_PAGE", "PART_OF_PAGE"]);
+	assert.equal(whole?.document, part?.document);
+	assert.notEqual(whole?.requestKey, part?.requestKey);
 });
 
 await test("a refused request key starts the next attempt with a new key", async () => {

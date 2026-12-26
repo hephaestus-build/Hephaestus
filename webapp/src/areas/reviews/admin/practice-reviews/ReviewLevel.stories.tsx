@@ -448,6 +448,7 @@ export const FeedbackCountsOpenTheirFeedback = meta.story({
 
 const onlyWithheld: ReviewDetail = {
 	...reviewDetailCompleted,
+	feedbackAfterReview: { work: "NO_FEEDBACK" },
 	feedback: {
 		ready: 0,
 		delivered: 0,
@@ -1168,4 +1169,43 @@ export const AmbiguousHistoricalResults = meta.story({
 		).toBeVisible();
 		await expect(panel.queryByText(/ended early/u)).toBeNull();
 	},
+});
+
+export const FeedbackNotWritten = meta.story({
+	args: {
+		review: ready({
+			...reviewDetailCompleted,
+			feedback: { ...onlyWithheld.feedback, withheld: 0 },
+			feedbackAfterReview: { work: "NOT_WRITTEN" },
+		}),
+	},
+	play: async () => {
+		const panel = await settledDrawerPanel();
+		await expect(factValue(panel, "Feedback")).toHaveTextContent(
+			"Hephaestus could not write its comment on the work.",
+		);
+		await expect(panel).toHaveTextContent("Complete, feedback not written");
+	},
+});
+
+export const NoComment = meta.story({
+	args: {
+		review: ready({
+			...reviewDetailCompleted,
+			feedback: { ...onlyWithheld.feedback, withheld: 0 },
+			feedbackAfterReview: { work: "NO_FEEDBACK" },
+		}),
+	},
+	play: async () => {
+		const feedback = factValue(await settledDrawerPanel(), "Feedback");
+		await expect(feedback).toHaveTextContent("Hephaestus has no comment on the work to show here.");
+	},
+});
+
+export const CommentPosted = meta.story({
+	args: { review: ready({ ...reviewDetailCompleted, feedbackAfterReview: { work: "FEEDBACK" } }) },
+});
+
+export const CommentPending = meta.story({
+	args: { review: ready({ ...reviewDetailCompleted, feedbackAfterReview: { work: "PENDING" } }) },
 });

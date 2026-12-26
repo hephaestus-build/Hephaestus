@@ -64,7 +64,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
     // Exact counts with the default methods, for published interfaces that are wide only because of them.
     private static final Map<String, Integer> PORT_METHODS = Map.of(
             "de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind", 9,
-            "de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHandler", 10);
+            "de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHandler", 9);
 
     // Exact counts: a contracted bean can only shrink.
     private static final Map<String, Integer> CONTRACT_BEAN_METHODS = Map.of(
@@ -94,9 +94,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // One ordered refusal chain: the first refusal wins. The chain needs about 17 separate facts.
                     // Grouping the approval and currentness reads into beans of their own would still leave it over.
                     "FeedbackGate",
-                    // One operation: it reads each allowlisted section of the export bundle from that section's own
-                    // source.
-                    "ExportBundleAssembler",
                     // The GitLab twin of GitHubDataSyncService: each repository sync step needs its own service.
                     "GitLabRepositorySync");
 
@@ -166,9 +163,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
         @Test
         void methodsHaveLimitedParameters() {
             Set<String> allowedMethods = Set.of(
-                    // Activity writes carry the event identity and its context through the SPI.
+                    // Activity writes carry the event identity and its context.
                     "ActivityEventService.record",
-                    "ActivityRecorder.record",
                     // OAuth protocol endpoints bind each RFC 6749 parameter by its registered snake_case name.
                     "McpAuthorizationController.authorize",
                     "McpAuthorizationController.token");
@@ -469,7 +465,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // depends on this purger; resolve the erasure coordinator after initialization.
                     "LlmModelCapabilityProbe", // Catalog controllers remain available without the agent runtime;
                     // no provider call occurs when its proxy gateway is absent.
-                    "MembershipService", // Reads exist on every role; PeopleRegistryService is server-only.
+                    "ProviderMembershipService", // Sync callers exist on every role; PeopleRegistryService is
+                    // server-only.
                     "MembershipDecisions", // Reads exist on every role; the recent sign-in check is server-only.
                     "RequestRoutes", // Servlet filters are built before the handler mapping.
                     "ProviderSyncLocks", // A provider sync's callers exist on every role; PeopleRegistryService is
@@ -478,6 +475,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // server-only.
                     "MembershipAudit", // MemberRemovalContributor is implemented by project, which is server-only; on
                     // another role no module keeps an admin's removal
+                    "EvidenceCaptures", // Exists on every server, but only the agent runtime, which has AgentSandboxes,
+                    // starts a capture.
                     "PracticeService", // Only deletion needs PracticeDeletion, which exists on the server role.
                     "ResultQueriesImpl", // Persistence slices load this repository fragment without the
                     // capture-role ResultFreshness bean, required only by source-filtered reads.
@@ -539,9 +538,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "PersonalCallChecks", // The same server-only lease port; an absent port sends no personal call
                     "PersonalModelAdmissionAdapter", // RunModelCalls is agent-runtime only; without it no personal
                     // model is set up, so readiness and the call agree
-                    "InstanceLlmSettingsService", // LlmSettingsAudit's sole impl is @ConditionalOnServerRole, but this
-                    // service is also consumed by the ungated Workspace{Llm}Service pair
-                    // (BYO gate check) which load on every runtime role
                     "ReviewHealthService" // ReviewDispatchHolds is agent-runtime only; a server without the agent
                     // runtime reports the queue stall without its dispatch hold counts
                     );

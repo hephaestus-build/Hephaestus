@@ -15,11 +15,12 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
-import de.tum.cit.aet.hephaestus.practices.PracticeService;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeService;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchPauseReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchSkipReason;
@@ -173,9 +174,7 @@ class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
         var work = monitoredWork.of(scenario);
         long itemId = work.item().getId();
         var batch = running(ReviewBatchOrigin.SCHEDULE, List.of(itemId));
-        var workspace = workspaces.findById(batch.getWorkspaceId()).orElseThrow();
-        workspace.getReviewSettings().setReviewScopePeople(ReviewScopeMode.SELECTED);
-        workspaces.saveAndFlush(workspace);
+        ReviewSettingsFixtures.select(batch.getWorkspaceId(), ReviewScopeMode.ALL, ReviewScopeMode.SELECTED);
 
         driver(reviewSubmitter, properties).advance(batch);
 

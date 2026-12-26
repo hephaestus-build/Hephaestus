@@ -164,7 +164,7 @@ await test("generated files select the trees that read them, not every scope", (
 	// A schema change: an entity, its migration and the regenerated diagram.
 	assert.deepEqual(
 		scopesFor([
-			"server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/model/Practice.java",
+			"server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/practice/Practice.java",
 			"server/application/src/main/resources/db/changelog/next/20261115000000-practice.xml",
 			"docs/contributor/erd/practices.mmd",
 		]),

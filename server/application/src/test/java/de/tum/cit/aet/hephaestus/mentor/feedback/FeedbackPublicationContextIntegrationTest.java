@@ -45,6 +45,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackHistory;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.handler.PracticeResultStaging;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
@@ -77,7 +78,6 @@ import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.work.spi.LookupPresence;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -1071,6 +1071,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
                 .id(UUID.randomUUID())
                 .workspaceId(workspace.getId())
                 .reviewId(review(item))
+                .itemKind("scm.pull_request")
                 .itemId(item)
                 .developerId(developer)
                 .destination(FeedbackDestination.ON_WORK)
@@ -1148,6 +1149,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
                 .id(UUID.randomUUID())
                 .workspaceId(workspace.getId())
                 .reviewId(review)
+                .itemKind("scm.pull_request")
                 .itemId(itemId)
                 .developerId(developerId)
                 .destination(FeedbackDestination.ON_WORK)

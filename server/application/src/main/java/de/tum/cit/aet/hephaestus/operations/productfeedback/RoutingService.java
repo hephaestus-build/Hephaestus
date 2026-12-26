@@ -31,6 +31,7 @@ class RoutingService {
     private final ProductFeedbackFilingRepository filings;
     private final ProductFeedbackRepository feedback;
     private final DestinationSettings destinations;
+    private final ProductFeedbackConsentRepository consents;
     private final KnownIdentities identities;
     private final ProductFeedbackIssues issues;
     private final ObjectMapper mapper;
@@ -43,6 +44,7 @@ class RoutingService {
             ProductFeedbackFilingRepository filings,
             ProductFeedbackRepository feedback,
             DestinationSettings destinations,
+            ProductFeedbackConsentRepository consents,
             KnownIdentities identities,
             ProductFeedbackIssues issues,
             ObjectMapper mapper,
@@ -53,6 +55,7 @@ class RoutingService {
         this.filings = filings;
         this.feedback = feedback;
         this.destinations = destinations;
+        this.consents = consents;
         this.identities = identities;
         this.issues = issues;
         this.mapper = mapper;
@@ -71,6 +74,16 @@ class RoutingService {
         if (redacted.blocking() || (route != null && route.blocking())) filing.setRiskLatch(true);
         filing.setPromptInput(redacted.text());
         filing.setPageRoute(route == null || filing.isRiskLatch() ? null : route.text());
+    }
+
+    /** The report may go public: the person allowed it, under the notice version that is current now. */
+    boolean consentCurrent(ProductFeedbackFiling filing, ProductFeedbackDestination destination) {
+        if (!filing.isAllowPublic()) return false;
+        UUID consent = filing.getConsentId();
+        return consent != null
+                && consents.findById(consent)
+                        .filter(row -> row.getNoticeVersion() == destination.getNoticeVersion())
+                        .isPresent();
     }
 
     @Scheduled(fixedDelayString = "PT2S", initialDelayString = "PT15S")

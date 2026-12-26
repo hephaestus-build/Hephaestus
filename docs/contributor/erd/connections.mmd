@@ -57,6 +57,14 @@ erDiagram
         BIGINT workspace_id FK "NOT NULL"
     }
 
+    ConnectionPublicAddress {
+        BIGINT id PK
+        VARCHAR(512) public_address
+        TIMESTAMPTZ public_address_confirmed_at
+        BOOLEAN provider_changes_held "NOT NULL"
+        BIGINT version "NOT NULL"
+    }
+
     ConnectionWebhook {
         UUID id PK
         UUID registration_id FK,UK "NOT NULL"
@@ -110,7 +118,6 @@ erDiagram
         VARCHAR(512) subject "NOT NULL"
         VARCHAR(600) scope_key "NOT NULL"
         VARCHAR(255) delivery_key "NOT NULL"
-        JSONB headers "NOT NULL"
         BYTEA payload "NOT NULL"
         TIMESTAMPTZ received_at "NOT NULL"
         VARCHAR(8) state "NOT NULL"
@@ -127,6 +134,12 @@ erDiagram
         VARCHAR(550) handler_key
         TIMESTAMPTZ lock_wait_started_at
         TIMESTAMPTZ credential_wait_started_at
+        VARCHAR(2048) source_server_url
+        JSONB sender
+        ARRAY about "NOT NULL"
+        VARCHAR(255) author
+        VARCHAR(16) producer
+        JSONB trace_context
     }
 
     ProviderEventStep {

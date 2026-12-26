@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.dto.CopyEditState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCardCopyState;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -31,7 +32,6 @@ import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -479,6 +479,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
                 .id(UUID.randomUUID())
                 .workspaceId(workspace.getId())
                 .reviewId(reviewId)
+                .itemKind("scm.pull_request")
                 .itemId(itemId)
                 .developerId(developerId)
                 .destination(FeedbackDestination.ON_WORK)
@@ -776,6 +777,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
                 .id(UUID.randomUUID())
                 .workspaceId(workspace.getId())
                 .reviewId(reviewId)
+                .itemKind("scm.pull_request")
                 .itemId(itemId)
                 .developerId(developerId)
                 .destination(FeedbackDestination.ON_WORK)
@@ -989,7 +991,6 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
     /** A practice-page feedback without evidence the page shows, so its card is copy-only. */
     private Feedback copyOnlyPage(UUID review, FeedbackState state, @Nullable Instant deliveredAt) {
         return save(row(UUID.randomUUID(), review, FeedbackDestination.PRACTICE_PAGE, state, null)
-                .itemId(null)
                 .deliveredAt(deliveredAt));
     }
 
@@ -1017,7 +1018,8 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
                 .id(id)
                 .workspaceId(workspace.getId())
                 .reviewId(review)
-                .itemId(itemId)
+                .itemKind(destination == FeedbackDestination.PRACTICE_PAGE ? null : "scm.pull_request")
+                .itemId(destination == FeedbackDestination.PRACTICE_PAGE ? null : itemId)
                 .developerId(developerId)
                 .destination(destination)
                 .state(state)

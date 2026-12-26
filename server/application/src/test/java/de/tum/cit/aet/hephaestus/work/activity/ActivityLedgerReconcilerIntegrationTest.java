@@ -543,16 +543,16 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
                 otherRepository,
                 repositoryId,
                 count / 2));
-        long otherReview = review(elsewhere, "APPROVED");
+        review(elsewhere, "APPROVED");
 
         reconciler.reconcileRepository(workspaceId, repositoryId);
 
-        assertThat(jdbc.queryForList(
-                        "SELECT target_id FROM activity_event WHERE workspace_id=? AND target_type IN ('review','issue_comment')",
-                        Long.class,
-                        workspaceId))
-                .containsExactlyInAnyOrder(firstReview, lastReview, lastComment)
-                .doesNotContain(otherReview);
+        assertThat(jdbc.queryForList("""
+                        SELECT target_type || ':' || target_id FROM activity_event
+                        WHERE workspace_id=? AND target_type IN ('review','issue_comment')
+                        """, String.class, workspaceId))
+                .containsExactlyInAnyOrder(
+                        "review:" + firstReview, "review:" + lastReview, "issue_comment:" + lastComment);
     }
 
     @Test

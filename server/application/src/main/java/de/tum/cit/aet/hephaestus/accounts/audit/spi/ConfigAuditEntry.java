@@ -4,7 +4,7 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 /**
- * What a producer hands {@link ConfigAuditPort}. A parameter object rather than a fluent builder:
+ * What a producer hands {@link de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog}. A parameter object rather than a fluent builder:
  * the transactional guarantee lives on the port's proxied bean method, and a builder's terminal call
  * would run on a plain object that no Spring proxy advises.
  *

@@ -24,8 +24,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceType;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.AccountType;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.InstallationData;
+import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubAccountType;
+import de.tum.cit.aet.hephaestus.connections.provider.github.installation.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.VerifiedInstallation;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
@@ -427,7 +427,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         installation,
                         installation,
                         target.getAccountLogin(),
-                        AccountType.ORGANIZATION,
+                        GitHubAccountType.ORGANIZATION,
                         null,
                         List.of()),
                 RepositorySelection.ALL);

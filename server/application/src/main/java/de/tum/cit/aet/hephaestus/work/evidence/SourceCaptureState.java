@@ -27,8 +27,9 @@ public sealed interface SourceCaptureState
      *                    says <em>what</em> is missing rather than only that something is. Empty for a
      *                    {@code COMPLETE} capture; a non-empty list with {@code COMPLETE} would claim
      *                    the whole scope and admit an omission in the same breath, so it is rejected.
-     * @param extent how much of the work the sender put into the capture, for a source whose sender says so; null for
-     *               every other source. It is a fact beside {@code completeness} and changes nothing about it.
+     * @param extent how much of the work the sender put into the capture, for a source whose sender can say so,
+     *               {@code NOT_KNOWN} where that sender did not; null for every other source. It is a fact beside
+     *               {@code completeness} and changes nothing about it.
      */
     record Available(
             SourceContentState content,
@@ -37,7 +38,7 @@ public sealed interface SourceCaptureState
             List<String> limitations,
 
             @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable
-            CapturedExtent extent)
+            SourceExtent extent)
             implements SourceCaptureState {
         /** The limitation of a capture that left out the words of people who refuse AI processing of them. */
         public static final String WORDS_LEFT_OUT = "WORDS_LEFT_OUT";

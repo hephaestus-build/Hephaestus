@@ -28,9 +28,9 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupMembe
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter.OrganizationSyncedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
-import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationMembershipListener;
-import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationMembershipListener.OrganizationSyncedEvent;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -54,7 +54,7 @@ import org.springframework.stereotype.Service;
  * membership sync in {@code GitHubOrganizationSyncService}.
  * <p>
  * The sync populates {@code OrganizationMembership} records and fires
- * {@link OrganizationMembershipListener#onOrganizationMembershipsSynced}
+ * {@link WorkspaceOrganizationMembershipAdapter#onOrganizationMembershipsSynced}
  * so downstream modules (e.g., workspace) can reconcile their member lists.
  * <p>
  * <b>Concurrency:</b> User upserts follow the same pattern as
@@ -84,7 +84,7 @@ public class GitLabGroupMemberSyncService {
     private final GitLabOrganizationLinkService organizationLinkService;
     private final WorkspaceActorSelector actorSelector;
     private final GitLabSyncProperties gitLabProperties;
-    private final @Nullable OrganizationMembershipListener organizationMembershipListener;
+    private final @Nullable WorkspaceOrganizationMembershipAdapter organizationMembershipListener;
     private final SourceWrites sourceWrites;
 
     public GitLabGroupMemberSyncService(
@@ -97,7 +97,7 @@ public class GitLabGroupMemberSyncService {
             GitLabOrganizationLinkService organizationLinkService,
             WorkspaceActorSelector actorSelector,
             GitLabSyncProperties gitLabProperties,
-            @Nullable OrganizationMembershipListener organizationMembershipListener,
+            @Nullable WorkspaceOrganizationMembershipAdapter organizationMembershipListener,
             SourceWrites sourceWrites) {
         this.graphQlClientProvider = graphQlClientProvider;
         this.responseHandler = responseHandler;

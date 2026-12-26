@@ -80,7 +80,4 @@ export const RESTORE_SEND_KIND_LABELS = {
 	MENTOR_EFFECT: "Mentor post in Slack",
 	SLACK_JOIN: "Slack channel join",
 	SLACK_CONSENT: "Slack channel announcement",
-	PUBLISH_REPORT: "Public product feedback issue",
-	CLEANUP_ISSUE: "Product feedback issue cleanup",
-	TRANSFER_ISSUE: "Product feedback issue move",
 } satisfies Record<string, string>;

@@ -63,6 +63,8 @@ import {
 } from "@/areas/practices/admin/catalog/fixtures";
 import { mockDefinitionOptions } from "@/areas/practices/admin/practice-editor/fixtures";
 import {
+	feedbackSettings,
+	practiceSettings,
 	reviewBatch,
 	reviewSchedule,
 	reviewSettings,
@@ -518,6 +520,7 @@ const teamReview = {
 	orderedAt: CREATED,
 	origin: "REQUESTED",
 	practices: [],
+	feedbackAfterReview: null,
 	progress: null,
 	results: { couldNotDetermine: 0, doesNotApply: 0, met: 1, notMet: 0 },
 	reviewedVersion: { kind: "SUBMITTED_VERSION", number: 1, versionId: "v-1" },
@@ -974,8 +977,14 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practices/feedback-modes", () =>
 			HttpResponse.json(feedbackModes),
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/review-settings", () =>
+		http.get("*/workspaces/:workspaceSlug/admin/review-settings", () =>
 			HttpResponse.json(reviewSettings()),
+		),
+		http.get("*/workspaces/:workspaceSlug/feedback-settings", () =>
+			HttpResponse.json(feedbackSettings()),
+		),
+		http.get("*/workspaces/:workspaceSlug/practice-settings", () =>
+			HttpResponse.json(practiceSettings()),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/review-schedules", () =>
 			HttpResponse.json([reviewSchedule()]),

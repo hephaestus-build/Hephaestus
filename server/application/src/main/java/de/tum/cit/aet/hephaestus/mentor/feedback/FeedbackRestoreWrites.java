@@ -3,9 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreCheckStore;
 import de.tum.cit.aet.hephaestus.delivery.spi.WorkCopyGenerations;
-import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendStateMachine;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import java.time.Clock;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -19,9 +17,8 @@ import org.springframework.transaction.annotation.Transactional;
 class FeedbackRestoreWrites {
     private final FeedbackRepository feedback;
     private final FeedbackCopyRepository copies;
-    private final FeedbackOutcomes outcomes;
+    private final FoundCopies found;
     private final RestoreCheckStore checks;
-    private final Clock clock;
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void apply(ActionCheck check, FeedbackRestoreCheck.Evidence evidence, WorkCopyGenerations generations) {
@@ -47,20 +44,14 @@ class FeedbackRestoreWrites {
     }
 
     private void recoverPosted(Feedback row, FeedbackRestoreCheck.Evidence evidence) {
-        long workspaceId = row.getWorkspaceId();
-        var at = clock.instant();
         boolean changed = false;
-        for (var copy : copies.lockByFeedbackId(workspaceId, row.getId())) {
+        for (var copy : copies.lockByFeedbackId(row.getWorkspaceId(), row.getId())) {
             var marker = evidence.recovered().get(FeedbackRestoreLookup.part(copy));
             if (marker == null) continue;
             if (copy.getWriteStartedAt() != null
                     && !FeedbackRestoreLookup.StartedPart.of(copy).matches(marker)) continue;
-            if (FeedbackRestoreLookup.awaitsReceipt(copy))
-                changed |= copies.recoverPosted(workspaceId, row.getId(), copy.getId(), marker, at) > 0;
+            changed |= found.record(copy, marker);
         }
-        if (changed) {
-            var projection = FeedbackSendStateMachine.project(row, copies.lockByFeedbackId(workspaceId, row.getId()));
-            outcomes.update(row, projection.state(), projection.stopReason(), projection.deliveredAt());
-        }
+        if (changed) found.project(row);
     }
 }

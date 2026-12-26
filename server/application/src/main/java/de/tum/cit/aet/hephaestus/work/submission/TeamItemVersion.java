@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.submission;
 
+import de.tum.cit.aet.hephaestus.work.evidence.CapturedExtent;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -78,4 +79,9 @@ public class TeamItemVersion {
     /** What the submitter called the item. Submitted content: absent once the version has ended. */
     @Column(name = "title", length = 200)
     private @Nullable String title;
+
+    /** How much of the page the submitter sent. Null where the sender did not say: then it is not known. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "extent", length = 16)
+    private @Nullable CapturedExtent extent;
 }

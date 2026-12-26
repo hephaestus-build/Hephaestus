@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewRepositoryTarget;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewRepositoryScope;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewScopeModes;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.util.Comparator;
 import java.util.List;
@@ -20,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class WorkspaceReviewRepositories implements ReviewRepositoryScope {
     private final WorkspaceQueries workspaces;
+    private final ReviewScopeModes scope;
     private final MonitoredRepositoryQuery monitored;
 
     @Override
@@ -36,11 +38,10 @@ public class WorkspaceReviewRepositories implements ReviewRepositoryScope {
 
     @Override
     public boolean hasInScope(long workspaceId) {
-        var workspace = workspaces
-                .findById(workspaceId)
+        var modes = scope.modes(workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", Long.toString(workspaceId)));
         return ReviewRepositoryScope.countInScope(
-                        workspace.reviewSettings().reviewScopeRepositories(),
+                        modes.repositories(),
                         () -> workspaces.repositorySettings(workspaceId).size(),
                         () -> selected(workspaceId).size())
                 > 0;

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.InstallationFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.WorkspaceConfigRow;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
@@ -17,13 +18,13 @@ import org.springframework.stereotype.Component;
 
 @Component
 class WorkspaceSourceConnectionAdapter implements WorkspaceSourceConnection, WorkspaceSourceKinds {
-    private final SourceConnections sources;
+    private final ActiveConnections sources;
     private final IdentityProviderLookup identityProviders;
     private final ConnectionQueries connectionQueries;
     private final ConnectionRepository connections;
 
     WorkspaceSourceConnectionAdapter(
-            SourceConnections sources,
+            ActiveConnections sources,
             IdentityProviderLookup identityProviders,
             ConnectionQueries connectionQueries,
             ConnectionRepository connections) {
@@ -35,7 +36,7 @@ class WorkspaceSourceConnectionAdapter implements WorkspaceSourceConnection, Wor
 
     @Override
     public Optional<IntegrationKind> activeKind(long workspaceId) {
-        return sources.findActive(workspaceId).map(SourceConnection::kind);
+        return sources.findActive(workspaceId).map(ActiveConnection::kind);
     }
 
     @Override
@@ -51,15 +52,18 @@ class WorkspaceSourceConnectionAdapter implements WorkspaceSourceConnection, Wor
     }
 
     @Override
-    public boolean credentialRefused(long workspaceId) {
-        return sources.findActive(workspaceId)
-                .filter(source -> source.health().credentialRefused())
-                .isPresent();
+    public Optional<SyncPause> syncPause(long workspaceId) {
+        return sources.findActive(workspaceId).flatMap(source -> {
+            if (source.has(ConnectionProblemType.PROVIDER_SUSPENDED)) return Optional.of(SyncPause.PROVIDER_SUSPENDED);
+            return source.has(ConnectionProblemType.CREDENTIAL_REFUSED)
+                    ? Optional.of(SyncPause.CREDENTIAL_REFUSED)
+                    : Optional.empty();
+        });
     }
 
     @Override
     public Optional<Long> appInstallationId(long workspaceId) {
-        return sources.findActive(workspaceId).map(SourceConnection::installationId);
+        return sources.findActive(workspaceId).flatMap(InstallationFacts::installationOf);
     }
 
     @Override

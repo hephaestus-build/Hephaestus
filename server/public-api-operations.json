@@ -828,6 +828,10 @@
 		]
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/feedback-settings",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/llm/available-models",
 		"access": "internal"
 	},
@@ -937,6 +941,10 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/practice-profile/reviews/{reviewId}",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/practice-settings",
 		"access": "internal"
 	},
 	{
@@ -1055,7 +1063,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/practices/review-settings",
+		"operation": "GET /workspaces/{workspaceSlug}/admin/review-settings",
 		"access": "internal"
 	},
 	{
@@ -1365,6 +1373,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "PATCH /workspaces/{workspaceSlug}/feedback-settings",
+		"access": "internal"
+	},
+	{
 		"operation": "PATCH /workspaces/{workspaceSlug}/llm/connections/{id}",
 		"access": "internal"
 	},
@@ -1389,15 +1401,15 @@
 		"access": "internal"
 	},
 	{
-		"operation": "PATCH /workspaces/{workspaceSlug}/practice-groups/reorder",
-		"access": "internal"
-	},
-	{
 		"operation": "PATCH /workspaces/{workspaceSlug}/practice-groups/{groupSlug}",
 		"access": "internal"
 	},
 	{
 		"operation": "PATCH /workspaces/{workspaceSlug}/practice-groups/{groupSlug}/feedback-mode",
+		"access": "internal"
+	},
+	{
+		"operation": "PATCH /workspaces/{workspaceSlug}/practice-settings",
 		"access": "internal"
 	},
 	{
@@ -1409,7 +1421,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "PATCH /workspaces/{workspaceSlug}/practices/review-settings",
+		"operation": "PATCH /workspaces/{workspaceSlug}/admin/review-settings",
 		"access": "internal"
 	},
 	{
@@ -1883,7 +1895,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "POST /workspaces/{workspaceSlug}/practices/review-settings/scope-preview",
+		"operation": "POST /workspaces/{workspaceSlug}/admin/review-settings/scope-preview",
 		"access": "internal"
 	},
 	{
@@ -2161,6 +2173,10 @@
 	},
 	{
 		"operation": "PUT /workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /workspaces/{workspaceSlug}/practice-groups/order",
 		"access": "internal"
 	},
 	{

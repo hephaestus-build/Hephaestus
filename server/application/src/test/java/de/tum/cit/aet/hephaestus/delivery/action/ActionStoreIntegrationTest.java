@@ -8,6 +8,7 @@ import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.delivery.adapter.ActionPersonDataCatalog;
@@ -22,8 +23,10 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -492,6 +495,38 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         assertThat(row(id)).containsEntry("state", "ADMITTED").containsEntry("attempts", 0);
     }
 
+    /** The provider can pause the tool for days, and the action must still be there afterwards. */
+    @Test
+    void shouldMoveTheExpiryByTheWaitOnlyWhileTheProviderPausesTheTool() {
+        var expires = Instant.now().plus(Duration.ofMinutes(30)).truncatedTo(ChronoUnit.MILLIS);
+        var claim = startedBy(expires);
+
+        store.settle(claim, new ActionResult.Defer(Duration.ZERO), ActionStoreIntegrationTest::ignore);
+        assertThat(row(claim.id())).containsEntry("expires_at", Timestamp.from(expires));
+
+        var next = claimOwn(List.of(claim.id())).getFirst();
+        store.settle(next, new ActionResult.ToolPaused(Duration.ofMinutes(5)), ActionStoreIntegrationTest::ignore);
+        assertThat(row(claim.id()))
+                .containsEntry("state", "ADMITTED")
+                .containsEntry("attempts", 0)
+                .containsEntry("expires_at", Timestamp.from(expires.plus(Duration.ofMinutes(5))));
+    }
+
+    @Test
+    void shouldEndAnActionThatExpiredDuringTheAttemptThatFoundTheToolPaused() {
+        var claim = startedBy(Instant.now().plusSeconds(3600));
+        jdbc.update(
+                "UPDATE agent_action SET expires_at = clock_timestamp() - interval '1 second' WHERE id = ?",
+                claim.id());
+
+        store.settle(claim, new ActionResult.ToolPaused(Duration.ofMinutes(5)), ActionStoreIntegrationTest::ignore);
+
+        assertThat(endStale(ActionStoreIntegrationTest::ignore))
+                .filteredOn(settled -> settled.id().equals(claim.id()))
+                .extracting(ActionStore.Settled::reason)
+                .containsExactly(ActionStopReason.EXPIRED);
+    }
+
     @Test
     void shouldReadTheLastAttemptWithoutWhatWasWithheldOrHeldByARestore() {
         settledEmail(new ActionResult.Done("ref"));
@@ -676,7 +711,15 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     /** Somebody waits for the end of a removal, so no delete starts after its last time, also not a second one. */
     @Test
     void shouldStartNoWriteOfARemovalAfterItsLastTime() {
-        UUID id = lostLease(ActionKind.CLEANUP_ISSUE, Instant.now().plusSeconds(3600), true, 3);
+        var removal = store.start(
+                        removingIssue("lost:" + UUID.randomUUID(), Instant.now().plusSeconds(3600)), LEASE)
+                .orElseThrow();
+        UUID id = removal.id();
+        assertThat(store.beginWrite(removal, MARGIN, () -> true, () -> true)).isTrue();
+        expireLease(id);
+        assertThat(row(id).get("expires_at"))
+                .as("only a removal keeps its last time")
+                .isNotNull();
         var again = claimOwn(List.of(id)).getFirst();
         assertThat(store.beginWrite(again, MARGIN, () -> true, () -> true)).isTrue();
         jdbc.update("UPDATE agent_action SET expires_at = now() - interval '1 second' WHERE id = ?", id);
@@ -692,13 +735,13 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
 
     /**
      * A lost lease whose write may have started reads back however late, since the first write cleared the expiry, or
-     * ends uncertain when it cannot. Only a removal keeps its expiry.
+     * ends uncertain when it cannot.
      */
     @ParameterizedTest
     @EnumSource(ActionKind.class)
     void shouldReadBackALostLeaseWhoseWriteMayHaveStarted(ActionKind kind) {
         UUID id = lostLease(kind, Instant.now().plusSeconds(3600), true, 3);
-        assertThat(row(id).get("expires_at") == null).isEqualTo(kind.wanted() == Wanted.PRESENT);
+        assertThat(row(id)).containsEntry("expires_at", null);
 
         if (kind.atMostOnce()) {
             assertThat(claimOwn(List.of(id))).isEmpty();
@@ -847,7 +890,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         var scope = new PersonScope(actor, List.of(), List.of());
         var contributor = erasure.contributors().getFirst();
 
-        var exported = contributor.export(contributor.select(scope), scope);
+        var exported = PersonDataBundles.records(contributor, contributor.select(scope), scope);
 
         assertThat(exported)
                 .filteredOn(row -> row.path("id").asString().equals(other.toString()))
@@ -1224,8 +1267,9 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseANewRevisionOfAKindThatDoesNotLookFirst() {
         String key = "once:" + UUID.randomUUID();
 
-        assertThatThrownBy(() -> revisions.enqueueAgain(fileIssue(key, 3), Duration.ZERO, Set.of(ActionState.FAILED)))
-                .hasMessage("FILE_ISSUE actions are wanted once");
+        assertThatThrownBy(() ->
+                        revisions.enqueueAgain(request(key, key, null, 3), Duration.ZERO, Set.of(ActionState.FAILED)))
+                .hasMessage("EMAIL actions are wanted once");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM agent_action WHERE idempotency_key = ?", Long.class, key))
                 .isZero();
     }
@@ -1327,6 +1371,14 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         assertThat(wanted(written)).as("it goes on").isEqualTo("PRESENT");
         store.settle(sending, new ActionResult.Done("ref"), ActionStoreIntegrationTest::ignore);
         assertThat(withdraw(lane)).as("one that was sent").isEqualTo(Withdrawal.MAY_HAVE_BEEN_SENT);
+
+        UUID later = actions.enqueue(notice(lane + ":later", lane, "later"));
+        assertThat(withdraw(lane)).as("one that waits after it").isEqualTo(Withdrawal.MAY_HAVE_BEEN_SENT);
+        assertThat(row(later)).containsEntry("state", "CANCELLED");
+        assertThat(withdraw(lane)).as("the later one ended unsent").isEqualTo(Withdrawal.MAY_HAVE_BEEN_SENT);
+        assertThat(transaction().<Withdrawal>execute(status -> actions.withdrawWithKeyPrefix(workspace(), lane + ":")))
+                .as("the same by key")
+                .isEqualTo(Withdrawal.MAY_HAVE_BEEN_SENT);
 
         assertThat(revisions.enqueueAgain(
                         notice(lane + ":written", lane, "fourth"), Duration.ZERO, Set.of(ActionState.DONE)))
@@ -1781,6 +1833,22 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                 key,
                 JsonNodeFactory.instance.objectNode().put("n", n),
                 new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(Instant.EPOCH)));
+    }
+
+    private static ActionRequest removingIssue(String key, Instant expires) {
+        return new ActionRequest(
+                ActionKind.FILE_ISSUE,
+                null,
+                key,
+                key,
+                "v0:" + key,
+                JsonNodeFactory.instance.objectNode().put("n", 1),
+                null,
+                3,
+                expires,
+                null,
+                RestoreScope.NotNeeded.INSTANCE,
+                Wanted.GONE);
     }
 
     private static ActionRequest fileIssue(String key, int maxAttempts) {

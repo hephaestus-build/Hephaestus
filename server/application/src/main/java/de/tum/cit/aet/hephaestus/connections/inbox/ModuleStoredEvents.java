@@ -4,8 +4,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import java.time.Instant;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 class ModuleStoredEvents implements StoredEvents {
     private final ProviderEventRepository events;
     private final PersonDataCopyFence copyFence;
+    private final ProviderEventConsumerProperties properties;
 
     @Override
     @Transactional
@@ -29,36 +32,43 @@ class ModuleStoredEvents implements StoredEvents {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public int deleteQueuedAndHandledByHeader(long workspaceId, IntegrationKind provider, String key, String value) {
-        return events.deleteQueuedAndHandledByHeader(workspaceId, provider.path(), key, value);
+    public int deleteQueuedAndHandledByProducer(long workspaceId, IntegrationKind provider, String producer) {
+        return events.deleteQueuedAndHandledByProducer(workspaceId, provider.path(), producer);
     }
 
     @Override
     @Transactional
-    public int endByHeader(long workspaceId, IntegrationKind provider, String key, String value) {
+    public int endAbout(long workspaceId, IntegrationKind provider, String resource) {
         if (ProviderEventDispatch.isHandling()) ProviderEventStore.hold(copyFence);
         long handled = ProviderEventDispatch.handledEvent().orElse(0);
-        return events.endByHeader(workspaceId, provider.path(), key, value, handled);
+        return events.endAbout(workspaceId, provider.path(), resource, handled);
     }
 
     @Override
     @Transactional(readOnly = true)
     @WorkspaceAgnostic("The event of this thread names the workspace; only rows of that workspace match")
-    public boolean followsOpenEvent(String header) {
+    public boolean followsOpenEvent() {
         var event = ProviderEventDispatch.handledEvent();
-        return event.isPresent() && events.hasEarlierOpen(event.getAsLong(), header);
+        return event.isPresent() && events.hasEarlierOpen(event.getAsLong());
     }
 
     @Override
     @Transactional(readOnly = true)
     @WorkspaceAgnostic("The event of this thread names the workspace; only rows of that workspace match")
-    public List<byte[]> laterOpenPayloads(String header) {
+    public List<byte[]> laterOpenPayloads() {
         var event = ProviderEventDispatch.handledEvent();
-        return event.isPresent() ? events.laterOpenPayloads(event.getAsLong(), header) : List.of();
+        return event.isPresent() ? events.laterOpenPayloads(event.getAsLong()) : List.of();
     }
 
     @Override
     public boolean isTooLateToRespond() {
         return ProviderEventDispatch.isTooLateToRespond();
+    }
+
+    @Override
+    public boolean isTooLateToRespond(@Nullable Instant actedAt) {
+        return isTooLateToRespond()
+                || actedAt == null
+                || !actedAt.plus(properties.retry().transientWindow()).isAfter(Instant.now());
     }
 }

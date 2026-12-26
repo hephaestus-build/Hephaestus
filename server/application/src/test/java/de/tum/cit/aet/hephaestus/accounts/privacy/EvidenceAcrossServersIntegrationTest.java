@@ -732,7 +732,8 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                     objectMapper,
                     recorder,
                     copyFence,
-                    new EvidenceReceipts(layout, jdbc, objectMapper, copyFence));
+                    new EvidenceReceipts(layout, jdbc, objectMapper, copyFence),
+                    new DefaultListableBeanFactory().getBeanProvider(AgentSandboxes.class));
             captures.beginCapture(job);
             recorder.recordIdentity(new PersonCopyIdentity("GITLAB", args[4], "42", null));
             var copy = layout.spool().directory(workspace);
@@ -838,7 +839,14 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
             // The server's sync has mirrored the monitored repository.
             git.ensureRepository(key, upstream.toUri().toString(), null);
             var evidenceReceipts = new EvidenceReceipts(layout, jdbc, mapper, fence);
-            var captures = new EvidenceCaptures(layout, jdbc, mapper, recorder, fence, evidenceReceipts);
+            var captures = new EvidenceCaptures(
+                    layout,
+                    jdbc,
+                    mapper,
+                    recorder,
+                    fence,
+                    evidenceReceipts,
+                    new DefaultListableBeanFactory().getBeanProvider(AgentSandboxes.class));
             catalog = new EvidenceFolderPersonDataCatalog(
                     new FabricLayout(root.toString()),
                     jdbc,

@@ -26,5 +26,6 @@ export const EveryRegistry = meta.story({
 		canvas.getByText("Ready");
 		canvas.getByText("Withheld");
 		canvas.getByText("The work moved on");
+		canvas.getByText("Result out of date");
 	},
 });

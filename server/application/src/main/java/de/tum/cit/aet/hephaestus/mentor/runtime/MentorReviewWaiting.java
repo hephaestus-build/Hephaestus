@@ -18,9 +18,10 @@ import org.springframework.stereotype.Component;
  * feedback until its request answers, so this is the only signal that sees it stall. It runs whether or not the
  * mentor's review pass is on: a pass that is off is one of the causes that it reports.
  *
- * <p>The stage {@code event} is a sealed review that the intake has not opened. The stage {@code attempt} is a review
- * attempt that is due, queued and not claimed. A gauge is NaN before the first read. A read that fails keeps the last
- * value, so that it never clears a firing alert, and counts as {@code mentor.review.waiting.read.failed}.
+ * <p>Both stages count only active workspaces. The stage {@code event} is a sealed review that the intake has not
+ * opened. The stage {@code attempt} is a queued review attempt that is due. A gauge is NaN before the first read.
+ * A read that fails keeps the last value, so that it never clears a firing alert, and counts as
+ * {@code mentor.review.waiting.read.failed}.
  */
 @Component
 @ConditionalOnServerRole

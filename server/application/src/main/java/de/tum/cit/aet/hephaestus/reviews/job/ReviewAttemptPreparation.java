@@ -109,9 +109,7 @@ public class ReviewAttemptPreparation {
     /** The attempt's job, while {@code fence} still holds it. */
     ReviewJob owned(UUID jobId, AgentRunFence fence) {
         ReviewJob row = jobRepository.findById(jobId).orElse(null);
-        if (row == null
-                || row.getAttempt() != ReviewRunKind.attempt(fence.epoch())
-                || !fence.runId().equals(row.getRunId())) throw new ResultAdmissionService.StaleAttemptException();
+        if (row == null || !row.isHeldBy(fence)) throw new ResultAdmissionService.StaleAttemptException();
         return row;
     }
 
@@ -268,7 +266,10 @@ public class ReviewAttemptPreparation {
         return started.plusSeconds(model.timeoutSeconds()).truncatedTo(ChronoUnit.SECONDS);
     }
 
-    /** A database read, not the persistence context: the publication reply can be lost after commit. */
+    /**
+     * A database read, not the persistence context: the publication reply can be lost after commit. Empty when the
+     * attempt does not hold the job; whether its lease is live is the caller's question to Agent Runs.
+     */
     Optional<Boolean> published(UUID jobId, AgentRunFence fence) {
         return jobRepository.hasPublishedPreparation(
                 jobId, fence.workspaceId(), fence.runId(), ReviewRunKind.attempt(fence.epoch()));

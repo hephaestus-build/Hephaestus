@@ -6,9 +6,9 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountContactQuery;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.event.RoleChangedEvent;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailNotice.Address;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailNotice.Prepared;
@@ -37,7 +37,7 @@ class RoleChangeEmailListenerTest extends BaseUnitTest {
     private static final long WORKSPACE = 7L;
 
     private final AccountContactQuery contacts = mock(AccountContactQuery.class);
-    private final AccountDirectory accounts = mock(AccountDirectory.class);
+    private final People accounts = mock(People.class);
     private final AccountMembershipQuery memberships = mock(AccountMembershipQuery.class);
     private final RoleChangeEmailListener listener = new RoleChangeEmailListener(
             contacts,
@@ -284,7 +284,6 @@ class RoleChangeEmailListenerTest extends BaseUnitTest {
     }
 
     private void account(long id, String name, Account.Status status) {
-        when(accounts.find(id))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(id, status, name, null, null, true)));
+        when(accounts.find(id)).thenReturn(Optional.of(new People.AccountView(id, status, name, null, null, true)));
     }
 }

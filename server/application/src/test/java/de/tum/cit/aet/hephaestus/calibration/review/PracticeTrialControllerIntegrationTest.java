@@ -16,9 +16,11 @@ import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialAnswerCitationDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialQuestionAnswerDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeTrialState;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeTrials;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeTrials.Tried;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrialState;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrials;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrials.Tried;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileOverviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService;
@@ -141,6 +143,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     WebTestClient.ResponseSpec start(String token, Map<String, String> body) {
         return http.post()
                 .uri(root())
+                .header("Idempotency-Key", UUID.randomUUID().toString())
                 .headers(h -> h.setBearerAuth(token))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(body)
@@ -153,6 +156,21 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                 scenario.practice().getSlug(),
                 "itemId",
                 scenario.item().getId().toString());
+    }
+
+    @Test
+    void shouldRejectAMissingOrMalformedTrialKey() {
+        for (String key : List.of("", "invalid")) {
+            var post =
+                    http.post().uri(root()).headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario)));
+            if (!key.isEmpty()) post.header("Idempotency-Key", key);
+            post.contentType(MediaType.APPLICATION_JSON)
+                    .bodyValue(trialOfScenario())
+                    .exchange()
+                    .expectStatus()
+                    .isBadRequest()
+                    .expectBody(Void.class);
+        }
     }
 
     @Test
@@ -358,6 +376,9 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReadTheAnswersOfATrialAndNoneFromAReportOfTheFirstVersion() {
+        scenario = data.scenario(DefinitionTestFixtures.withQuestions(
+                DefinitionTestFixtures.definition(),
+                List.of(new PracticeQuestion("names-goal", "Does the description name the goal?"))));
         var first = endedTrial(Instant.now().minus(Duration.ofDays(1)));
         assertThat(getTrial(first).questions()).isEmpty();
 
@@ -388,12 +409,18 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(read.questions())
                 .extracting(
                         TrialQuestionAnswerDTO::key,
+                        TrialQuestionAnswerDTO::question,
                         TrialQuestionAnswerDTO::answer,
                         TrialQuestionAnswerDTO::corrected,
                         TrialQuestionAnswerDTO::refused)
                 .containsExactly(
-                        tuple("names-goal", QuestionAnswer.Answer.YES, false, null),
-                        tuple("names-risk", null, true, QuestionAnswer.Check.EVIDENCE));
+                        tuple(
+                                "names-goal",
+                                "Does the description name the goal?",
+                                QuestionAnswer.Answer.YES,
+                                false,
+                                null),
+                        tuple("names-risk", null, null, true, QuestionAnswer.Check.EVIDENCE));
         assertThat(read.questions().getFirst().citations())
                 .containsExactly(new TrialAnswerCitationDTO("work/context/description.md", null, 1, 2));
     }
@@ -584,6 +611,22 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                 .usingRecursiveComparison()
                 .ignoringFields("instance", "properties.requestId")
                 .isEqualTo(unknown);
+    }
+
+    @Test
+    void shouldLeaveACompletedTrialOutOfTheFirstReviewStep() {
+        var token = ReviewIntegrationData.memberToken(scenario);
+        var finished = reviews() + "?size=1&status=COMPLETE&status=PARTIAL&kind=";
+        var before = getJson(finished + "ITEM", token).get("totalElements").asLong();
+        var id = trialEnded("COMPLETE", "DONE", Instant.now()).toString();
+
+        assertThat(getJson(finished + "ITEM", token).get("totalElements").asLong())
+                .isEqualTo(before);
+        assertThat(getJson(finished + "TRIAL", token).at("/content/0/id").asString())
+                .isEqualTo(id);
+        asTheToolsCaller(requester());
+        assertThat(listed(Map.of("kind", "ITEM"))).doesNotContain(id);
+        assertThat(listed(Map.of("kind", "TRIAL"))).contains(id);
     }
 
     /** The MCP review tools answer another admin as the routes do: the trial is not listed and reads as unknown. */

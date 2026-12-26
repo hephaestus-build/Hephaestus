@@ -10,7 +10,7 @@ Mentor OnWorkPackage x2
 Mentor PostedText x2
 Mentor ReplyRead x2
 Mentor ReviewCommandReplies x1
-Mentor ScmFeedbackFormatter x9
+Mentor ScmFeedbackFormatter x7
 Mentor ScmFeedbackTargetResolver x8
 Mentor SummaryContent x5
 Mentor SummaryHandle x4

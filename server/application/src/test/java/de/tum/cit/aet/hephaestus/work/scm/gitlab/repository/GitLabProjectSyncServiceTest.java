@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Result;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler.HandleResult;
@@ -112,6 +111,10 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
         lenient()
                 .when(responseHandler.handle(any(), anyString(), any()))
                 .thenReturn(new HandleResult(HandleResult.Action.CONTINUE, null));
+        var real = new GitLabGraphQlResponseHandler(new SimpleMeterRegistry());
+        lenient()
+                .when(responseHandler.errorIn(any()))
+                .thenAnswer(call -> real.errorIn(call.<ClientGraphQlResponse>getArgument(0)));
 
         service = newService(request -> Mono.error(new AssertionError("no REST request")));
     }
@@ -125,7 +128,6 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
                 gitLabInstance,
                 gitLabProperties,
                 identityProviders,
-                new GitLabExceptionClassifier(new SimpleMeterRegistry()),
                 projectAdmission,
                 GitLabCallsFixture.answeredBy(mock(StoredCredentials.class), answers),
                 observations);

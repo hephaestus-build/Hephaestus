@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
@@ -35,12 +36,11 @@ public class ReviewRequestPolicy {
             return Optional.of(ReviewRequestReason.MEMBER_AI_DECLINED);
         var now = clock.instant();
         if (quotaExhausted(workspaceId, accountId)) return Optional.of(ReviewRequestReason.REQUESTER_QUOTA_EXHAUSTED);
-        int cooldown = workspace.reviewSettings().resolveCooldownMinutes(properties.cooldownMinutes());
-        if (cooldown > 0 && reviews.existsRequestSince(workspaceId, itemId, now.minus(Duration.ofMinutes(cooldown))))
+        if (reviews.existsRequestSince(workspaceId, itemId, now.minus(Duration.ofMinutes(15))))
             return Optional.of(ReviewRequestReason.REQUEST_COOLDOWN_ACTIVE);
         // A trial on the same work holds nothing that the developer's own request would.
-        if (reviews.existsByWorkspaceIdAndItemIdAndStatusInAndOriginNot(
-                workspaceId, itemId, List.of(ReviewStatus.QUEUED, ReviewStatus.RUNNING), ReviewOrigin.TRIAL))
+        if (reviews.existsByWorkspaceIdAndItemIdAndStatusInAndKindNot(
+                workspaceId, itemId, List.of(ReviewStatus.QUEUED, ReviewStatus.RUNNING), ReviewKind.TRIAL))
             return Optional.of(ReviewRequestReason.CONCURRENT_DUPLICATE);
         return Optional.empty();
     }

@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.lifecycle;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.provider.github.AppInstallations;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -11,6 +13,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaceErasure;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaceErasure.DueErasure;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
@@ -32,14 +35,14 @@ public class GitHubClosedWorkspaceErasure {
     private static final Logger log = LoggerFactory.getLogger(GitHubClosedWorkspaceErasure.class);
 
     private final ClosedWorkspaceErasure erasure;
-    private final ConnectionQueries connections;
+    private final RecordedConnections connections;
     private final GitHubApp app;
     private final AppInstallations installations;
     private final OrganizationService organizations;
 
     public GitHubClosedWorkspaceErasure(
             ClosedWorkspaceErasure erasure,
-            ConnectionQueries connections,
+            RecordedConnections connections,
             GitHubApp app,
             AppInstallations installations,
             OrganizationService organizations) {
@@ -85,7 +88,11 @@ public class GitHubClosedWorkspaceErasure {
         if (!app.isAppConfigured()) return Optional.of("appNotConfigured");
         long workspaceId = due.workspaceId();
         // A malformed installation ID must stop erasure just as an unavailable provider does.
-        List<Long> used = connections.findAppInstallationKeys(workspaceId, IntegrationKind.GITHUB).stream()
+        List<Long> used = connections.findAll(workspaceId).stream()
+                .filter(connection -> connection.kind() == IntegrationKind.GITHUB
+                        && connection.authMode() == AuthMode.INSTALLATION_APP)
+                .map(RecordedConnection::providerAccountId)
+                .filter(Objects::nonNull)
                 .map(Long::valueOf)
                 .toList();
         if (used.isEmpty()) return Optional.of("noInstallationRecorded");

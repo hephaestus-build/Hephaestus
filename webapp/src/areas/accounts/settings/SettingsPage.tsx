@@ -149,7 +149,7 @@ export function SettingsPage({
 					{/* Only the setting the preferences read holds waits on it; every other section has its own read. */}
 					{settingsError ? (
 						<section className="space-y-2" aria-labelledby="settings-error-heading">
-							<h2 id="settings-error-heading" className="text-xl font-semibold">
+							<h2 id="settings-error-heading" className="type-display text-xl">
 								Preferences
 							</h2>
 							<p className="text-sm text-destructive" role="alert">

@@ -2703,6 +2703,17 @@ export type FeedbackAccountRef = {
 	id: number;
 };
 
+/**
+ * What the reader can learn about feedback, even for a review with no feedback text.
+ */
+export type FeedbackAfterReview = {
+	/**
+	 * The reader's own feedback, on personal routes only
+	 */
+	personal?: ReviewFeedbackOutcome;
+	work: ReviewFeedbackOutcome;
+};
+
 export type FeedbackBasis = {
 	ordinal: number;
 	problemId: string | null;
@@ -3023,6 +3034,20 @@ export type FeedbackSendAction = "POST" | "EDIT" | "READBACK" | "RETRACT";
 
 export type FeedbackSendState = "PENDING" | "SENDING" | "UNCERTAIN" | "DONE";
 
+/**
+ * What a workspace sets for the sending of its feedback
+ */
+export type FeedbackSettings = {
+	/**
+	 * Whether new external practice feedback may be sent
+	 */
+	deliveryStatus: PracticeDeliveryStatus;
+	/**
+	 * Strong entity tag to send in If-Match when updating these settings
+	 */
+	etag: string;
+};
+
 export type FeedbackSourceCount = {
 	count: number;
 	itemKind: string;
@@ -3069,6 +3094,9 @@ export type FeedbackStopReason =
 	| "BACKFILL_QUIET"
 	| "RESULT_MARKED_INCORRECT"
 	| "REVIEWED_VERSION_CHANGED"
+	| "WORK_CHANGED"
+	| "PRACTICE_CHANGED"
+	| "WORK_AND_PRACTICE_CHANGED"
 	| "SOURCE_BRANCH_MISSING"
 	| "REVIEW_CANCELLED"
 	| "EVIDENCE_NOT_PERMITTED"
@@ -3838,6 +3866,10 @@ export type HostSourceReview = {
  */
 export type HostSubmissionDraft = {
 	document: string;
+	/**
+	 * Optional. How much of the page the document holds: WHOLE_PAGE for everything on the page that the board is on, PART_OF_PAGE for less, such as a selection. WHOLE_PAGE says nothing about the other pages of the file. Without it, the review states that it is not known whether the whole page was sent.
+	 */
+	extent?: CapturedExtent;
 	itemId?: number;
 	kind: string;
 	/**
@@ -3888,6 +3920,10 @@ export type HostSubmissionPreview = {
  */
 export type HostSubmitRequest = {
 	document: string;
+	/**
+	 * Optional. How much of the page the document holds: WHOLE_PAGE for everything on the page that the board is on, PART_OF_PAGE for less, such as a selection. WHOLE_PAGE says nothing about the other pages of the file. Without it, the review states that it is not known whether the whole page was sent.
+	 */
+	extent?: CapturedExtent;
 	itemId?: number;
 	kind: string;
 	/**
@@ -6562,12 +6598,6 @@ export type PracticeReleaseProposal = {
 	practiceSlug: string;
 };
 
-export type PracticeReviewField =
-	| "DELIVER_TO_MERGED"
-	| "COOLDOWN_MINUTES"
-	| "REVIEW_SCOPE"
-	| "DEFAULT_FEEDBACK_MODE";
-
 export type PracticeReviewScopePreview = {
 	/**
 	 * Effective coverage before the proposed change
@@ -6610,59 +6640,6 @@ export type PracticeReviewScopeSummary = {
 	selectedRepositories: number;
 };
 
-/**
- * A workspace's practice-review policy: effective values plus raw overrides
- */
-export type PracticeReviewSettings = {
-	/**
-	 * Effective: minimum minutes between reviews for the same PR
-	 */
-	cooldownMinutes: number;
-	/**
-	 * Raw override; null = inheriting the fleet default
-	 */
-	cooldownMinutesOverride: null | number;
-	/**
-	 * The default feedback mode when neither the practice nor its group selects one.
-	 */
-	defaultFeedbackMode: FeedbackMode;
-	/**
-	 * Raw override; null inherits AUTOMATIC with no copy on the work
-	 */
-	defaultFeedbackModeOverride: FeedbackMode | null;
-	/**
-	 * Effective: deliver feedback to merged PRs/MRs
-	 */
-	deliverToMerged: boolean;
-	/**
-	 * Raw override; null = inheriting the fleet default
-	 */
-	deliverToMergedOverride: boolean | null;
-	/**
-	 * Whether new external practice feedback may be sent
-	 */
-	deliveryStatus: PracticeDeliveryStatus;
-	/**
-	 * Strong entity tag to send in If-Match when updating this rollout
-	 */
-	etag: string;
-	/**
-	 * Repository-root Ant-style generated-path patterns, keyed by monitored repository item ID
-	 */
-	generatedPaths: {
-		[key: string]: Array<string>;
-	};
-	/**
-	 * Explicit all-or-selected repository and person coverage. Selected-empty means nobody.
-	 */
-	reviewScope: WorkspaceReviewScope;
-	scopeSummary: PracticeReviewScopeSummary;
-	/**
-	 * Whether the default lets a copy appear on the work. False keeps Results and the private destinations. A default with no stored mode has it off.
-	 */
-	workCopyEnabled: boolean;
-};
-
 export type PracticeScriptRun = {
 	attempt: number;
 	durationMs: null | number;
@@ -6687,6 +6664,30 @@ export type PracticeScriptRun = {
 	status: ScriptRunStatus;
 	stopReason: ScriptStopReason | null;
 };
+
+/**
+ * What a workspace sets for all its practices: the default in force and the stored choice
+ */
+export type PracticeSettings = {
+	/**
+	 * The default feedback mode when neither the practice nor its group selects one.
+	 */
+	defaultFeedbackMode: FeedbackMode;
+	/**
+	 * Raw override; null inherits AUTOMATIC with no copy on the work
+	 */
+	defaultFeedbackModeOverride: FeedbackMode | null;
+	/**
+	 * Strong entity tag to send in If-Match when updating these settings
+	 */
+	etag: string;
+	/**
+	 * Whether the default lets a copy appear on the work. False keeps Results and the private destinations. A default with no stored mode has it off.
+	 */
+	workCopyEnabled: boolean;
+};
+
+export type PracticeSettingsField = "DEFAULT_FEEDBACK_MODE";
 
 export type PracticeStanding = {
 	/**
@@ -7114,6 +7115,7 @@ export type ProfileReviewDetail = {
 
 export type ProfileReviewRef = {
 	at: Date;
+	feedbackAfterReview: FeedbackAfterReview | null;
 	item: ItemRef;
 	progress: ReviewProgress | null;
 	reviewId: string;
@@ -8080,6 +8082,7 @@ export type Review = {
 	contentState: ReviewContentState;
 	createdAt: Date;
 	feedback: ReviewFeedbackCounts;
+	feedbackAfterReview: FeedbackAfterReview | null;
 	id: string;
 	item: ItemRef;
 	itemVersion: string | null;
@@ -8315,6 +8318,7 @@ export type ReviewDetail = {
 	coverage: Array<ReviewCoverage>;
 	createdAt: Date;
 	feedback: ReviewFeedbackCounts;
+	feedbackAfterReview: FeedbackAfterReview | null;
 	generatedPaths: GeneratedPathReview | null;
 	id: string;
 	item: ItemRef;
@@ -8427,6 +8431,11 @@ export type ReviewFeedbackDetail = {
 	unverifiedHistory: boolean;
 	withdrawn: boolean;
 };
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type ReviewFeedbackOutcome = string;
 
 export type ReviewFeedbackSort = "NEWEST" | "OLDEST";
 
@@ -8826,6 +8835,7 @@ export type ReviewReadinessBlocker =
 export type ReviewRef = {
 	completedAt?: Date;
 	createdAt: Date;
+	feedbackAfterReview?: FeedbackAfterReview;
 	id: string;
 	item: ItemRef;
 	itemVersion?: string;
@@ -8977,6 +8987,27 @@ export type ReviewScopeRepository = {
 };
 
 /**
+ * Who and what Hephaestus reviews in this workspace
+ */
+export type ReviewSettings = {
+	/**
+	 * Strong entity tag to send in If-Match when updating this rollout
+	 */
+	etag: string;
+	/**
+	 * Repository-root Ant-style generated-path patterns, keyed by monitored repository item ID
+	 */
+	generatedPaths: {
+		[key: string]: Array<string>;
+	};
+	/**
+	 * Explicit all-or-selected repository and person coverage. Selected-empty means nobody.
+	 */
+	reviewScope: WorkspaceReviewScope;
+	scopeSummary: PracticeReviewScopeSummary;
+};
+
+/**
  * The review setup that started a review, as the review keeps a copy of it (ADR 0165 decision 10).
  */
 export type ReviewSetupRef = {
@@ -9030,6 +9061,7 @@ export type ReviewSummary = {
 	coverage: Array<ReviewCoverage>;
 	createdAt: Date;
 	feedback: ReviewFeedbackCounts;
+	feedbackAfterReview: FeedbackAfterReview | null;
 	id: string;
 	item: ItemRef;
 	itemVersion: string | null;
@@ -9163,6 +9195,7 @@ export type ReviewTraceContent = {
 	 * The feedback that rests on the results shown. It never says how a person reacted.
 	 */
 	feedback: ReviewTraceFeedback;
+	feedbackAfterReview: FeedbackAfterReview | null;
 	item: ItemRef;
 	itemVersion: string | null;
 	model: string | null;
@@ -10843,6 +10876,16 @@ export type UpdateCheckInRequest = {
 };
 
 /**
+ * Update what a workspace sets for the sending of its feedback. Null fields unchanged.
+ */
+export type UpdateFeedbackSettingsRequest = {
+	/**
+	 * Pause or activate external feedback. Resume never releases work from an older revision.
+	 */
+	deliveryStatus?: PracticeDeliveryStatus;
+};
+
+/**
  * Update instance-wide LLM governance settings (all fields optional)
  */
 export type UpdateInstanceLlmSettingsRequest = {
@@ -11081,39 +11124,17 @@ export type UpdatePracticeRequest = {
 };
 
 /**
- * Update per-workspace practice-review policy. Null fields unchanged; 'reset' clears to inherit.
+ * Update what a workspace sets for all its practices. Null fields unchanged; 'reset' removes a stored choice.
  */
-export type UpdatePracticeReviewSettingsRequest = {
+export type UpdatePracticeSettingsRequest = {
 	/**
-	 * Minimum minutes between reviews for the same PR; 0 disables the cooldown
-	 */
-	cooldownMinutes?: number;
-	/**
-	 * The default feedback mode. Null leaves it unchanged; DEFAULT_FEEDBACK_MODE in reset restores inheritance.
+	 * The default feedback mode. Null leaves it unchanged; DEFAULT_FEEDBACK_MODE in reset removes the stored mode, and Automatic applies with no copy on the work.
 	 */
 	defaultFeedbackMode?: FeedbackMode;
 	/**
-	 * Deliver feedback to already-merged PRs/MRs
+	 * Fields whose stored choice is removed
 	 */
-	deliverToMerged?: boolean;
-	/**
-	 * Pause or activate external feedback. Resume never releases work from an older revision.
-	 */
-	deliveryStatus?: PracticeDeliveryStatus;
-	/**
-	 * Patch generated-path patterns per monitored repository. An empty list clears that repository. Null leaves all unchanged.
-	 */
-	generatedPaths?: {
-		[key: string]: Array<string>;
-	};
-	/**
-	 * Fields to reset back to inherit
-	 */
-	reset?: Array<PracticeReviewField>;
-	/**
-	 * Replaces repository and person coverage wholesale. Null leaves it unchanged.
-	 */
-	reviewScope?: WorkspaceReviewScope;
+	reset?: Array<PracticeSettingsField>;
 	/**
 	 * Whether the workspace default lets a copy appear on the work. Null leaves it unchanged. Turning it on with no stored default mode stores Automatic, the mode a default without a choice already has.
 	 */
@@ -11151,6 +11172,19 @@ export type UpdatePublicUsagePolicy = {
 
 export type UpdateReviewBatchStatusRequest = {
 	status: ReviewBatchStatus;
+};
+
+export type UpdateReviewSettingsRequest = {
+	/**
+	 * Patch generated-path patterns per monitored repository. An empty list clears that repository. Null leaves all unchanged.
+	 */
+	generatedPaths?: {
+		[key: string]: Array<string>;
+	};
+	/**
+	 * Replaces repository and person coverage wholesale. Null leaves it unchanged.
+	 */
+	reviewScope?: WorkspaceReviewScope;
 };
 
 export type UpdateSilentModeRequest = {
@@ -15959,7 +15993,7 @@ export type UpdatePublicActivityPolicyData = {
 
 export type UpdatePublicActivityPolicyErrors = {
 	/**
-	 * The instance settings changed after the policy was loaded
+	 * The policy changed after it was loaded
 	 */
 	412: ProblemDetail;
 	/**
@@ -15998,6 +16032,14 @@ export type AdminGetPublicAddressData = {
 
 export type AdminGetPublicAddressErrors = {
 	/**
+	 * Sign in to continue
+	 */
+	401: ProblemDetail;
+	/**
+	 * The account is not an instance admin, or a change needs a recent sign-in
+	 */
+	403: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -16034,6 +16076,18 @@ export type AdminConfirmPublicAddressData = {
 };
 
 export type AdminConfirmPublicAddressErrors = {
+	/**
+	 * The request or the revision is not valid
+	 */
+	400: ProblemDetail;
+	/**
+	 * Sign in to continue
+	 */
+	401: ProblemDetail;
+	/**
+	 * The account is not an instance admin, or a change needs a recent sign-in
+	 */
+	403: ProblemDetail;
 	/**
 	 * This server is configured with another address than the one named
 	 */
@@ -16081,6 +16135,14 @@ export type AdminHoldProviderChangesData = {
 };
 
 export type AdminHoldProviderChangesErrors = {
+	/**
+	 * Sign in to continue
+	 */
+	401: ProblemDetail;
+	/**
+	 * The account is not an instance admin, or a change needs a recent sign-in
+	 */
+	403: ProblemDetail;
 	/**
 	 * The audit trail is unavailable, and nothing changed
 	 */
@@ -21392,6 +21454,115 @@ export type GetMentoringPlanVersionResponses = {
 export type GetMentoringPlanVersionResponse =
 	GetMentoringPlanVersionResponses[keyof GetMentoringPlanVersionResponses];
 
+export type GetReviewSettingsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/admin/review-settings";
+};
+
+export type GetReviewSettingsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetReviewSettingsError = GetReviewSettingsErrors[keyof GetReviewSettingsErrors];
+
+export type GetReviewSettingsResponses = {
+	/**
+	 * Policy returned
+	 */
+	200: ReviewSettings;
+};
+
+export type GetReviewSettingsResponse =
+	GetReviewSettingsResponses[keyof GetReviewSettingsResponses];
+
+export type UpdateReviewSettingsData = {
+	body: UpdateReviewSettingsRequest;
+	headers?: {
+		"If-Match"?: string;
+	};
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/admin/review-settings";
+};
+
+export type UpdateReviewSettingsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type UpdateReviewSettingsError =
+	UpdateReviewSettingsErrors[keyof UpdateReviewSettingsErrors];
+
+export type UpdateReviewSettingsResponses = {
+	/**
+	 * Policy updated
+	 */
+	200: ReviewSettings;
+};
+
+export type UpdateReviewSettingsResponse =
+	UpdateReviewSettingsResponses[keyof UpdateReviewSettingsResponses];
+
+export type PreviewReviewScopeData = {
+	body: WorkspaceReviewScope;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/admin/review-settings/scope-preview";
+};
+
+export type PreviewReviewScopeErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type PreviewReviewScopeError = PreviewReviewScopeErrors[keyof PreviewReviewScopeErrors];
+
+export type PreviewReviewScopeResponses = {
+	/**
+	 * OK
+	 */
+	200: PracticeReviewScopePreview;
+};
+
+export type PreviewReviewScopeResponse =
+	PreviewReviewScopeResponses[keyof PreviewReviewScopeResponses];
+
 export type ListTeamProjectsData = {
 	body?: never;
 	path: {
@@ -23447,6 +23618,80 @@ export type UpdateFeaturesResponses = {
 };
 
 export type UpdateFeaturesResponse = UpdateFeaturesResponses[keyof UpdateFeaturesResponses];
+
+export type GetFeedbackSettingsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/feedback-settings";
+};
+
+export type GetFeedbackSettingsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetFeedbackSettingsError = GetFeedbackSettingsErrors[keyof GetFeedbackSettingsErrors];
+
+export type GetFeedbackSettingsResponses = {
+	/**
+	 * Settings returned
+	 */
+	200: FeedbackSettings;
+};
+
+export type GetFeedbackSettingsResponse =
+	GetFeedbackSettingsResponses[keyof GetFeedbackSettingsResponses];
+
+export type UpdateFeedbackSettingsData = {
+	body: UpdateFeedbackSettingsRequest;
+	headers?: {
+		"If-Match"?: string;
+	};
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/feedback-settings";
+};
+
+export type UpdateFeedbackSettingsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type UpdateFeedbackSettingsError =
+	UpdateFeedbackSettingsErrors[keyof UpdateFeedbackSettingsErrors];
+
+export type UpdateFeedbackSettingsResponses = {
+	/**
+	 * Settings updated
+	 */
+	200: FeedbackSettings;
+};
+
+export type UpdateFeedbackSettingsResponse =
+	UpdateFeedbackSettingsResponses[keyof UpdateFeedbackSettingsResponses];
 
 export type GetHostLatestPrivateReviewData = {
 	body?: never;
@@ -26399,7 +26644,7 @@ export type ReorderPracticeGroupsData = {
 		workspaceSlug: string;
 	};
 	query?: never;
-	url: "/workspaces/{workspaceSlug}/practice-groups/reorder";
+	url: "/workspaces/{workspaceSlug}/practice-groups/order";
 };
 
 export type ReorderPracticeGroupsErrors = {
@@ -26811,8 +27056,85 @@ export type GetOwnReviewResponses = {
 
 export type GetOwnReviewResponse = GetOwnReviewResponses[keyof GetOwnReviewResponses];
 
+export type GetPracticeSettingsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practice-settings";
+};
+
+export type GetPracticeSettingsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetPracticeSettingsError = GetPracticeSettingsErrors[keyof GetPracticeSettingsErrors];
+
+export type GetPracticeSettingsResponses = {
+	/**
+	 * Settings returned
+	 */
+	200: PracticeSettings;
+};
+
+export type GetPracticeSettingsResponse =
+	GetPracticeSettingsResponses[keyof GetPracticeSettingsResponses];
+
+export type UpdatePracticeSettingsData = {
+	body: UpdatePracticeSettingsRequest;
+	headers?: {
+		"If-Match"?: string;
+	};
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practice-settings";
+};
+
+export type UpdatePracticeSettingsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type UpdatePracticeSettingsError =
+	UpdatePracticeSettingsErrors[keyof UpdatePracticeSettingsErrors];
+
+export type UpdatePracticeSettingsResponses = {
+	/**
+	 * Settings updated
+	 */
+	200: PracticeSettings;
+};
+
+export type UpdatePracticeSettingsResponse =
+	UpdatePracticeSettingsResponses[keyof UpdatePracticeSettingsResponses];
+
 export type StartPracticeTrialData = {
 	body: StartTrialRequest;
+	headers: {
+		"Idempotency-Key": string;
+	};
 	path: {
 		/**
 		 * Workspace slug
@@ -26829,7 +27151,11 @@ export type StartPracticeTrialErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * Hephaestus cannot try this version on this item. The problem type and the label code name the cause. trial-refused: trial.refused.other-kind, trial.refused.not-reviewed-by-hephaestus, trial.refused.unoffered-capabilities or trial.refused.uncapturable-reads. review-refused: review.refused.address-unknown, review.refused.trial-kind-unreadable, review.refused.version-not-nameable, review.refused.no-readable-version, review.refused.version-ended, review.refused.workspace-inactive, review.refused.practices-disabled, review.refused.requested-reviews-disabled, review.refused.practices-not-eligible, review.refused.out-of-review-scope, review.refused.bot-work, review.refused.commit-author-unknown, review.refused.commits-unreadable, review.refused.own-ai-choice or review.refused.cannot-try, which carries withheldReason. work-unreadable: work-unreadable.item-removed, work-unreadable.item-not-visible, work-unreadable.version-unavailable, work-unreadable.source-too-large or work-unreadable.unreadable-file-kind. Accept codes that the client does not know
+	 * The workspace is inactive, has too many active trials or is busy with an update or erasure. The work may also have changed, or the practice may now need another source.
+	 */
+	409: ProblemDetail;
+	/**
+	 * Hephaestus cannot try this version on this item. The problem type and the label code name the cause. trial-refused: trial.refused.request-conflict, trial.refused.other-kind, trial.refused.not-reviewed-by-hephaestus, trial.refused.unoffered-capabilities or trial.refused.uncapturable-reads. review-refused: review.refused.address-unknown, review.refused.trial-kind-unreadable, review.refused.version-not-nameable, review.refused.no-readable-version, review.refused.version-ended, review.refused.workspace-inactive, review.refused.practices-disabled, review.refused.requested-reviews-disabled, review.refused.practices-not-eligible, review.refused.out-of-review-scope, review.refused.bot-work, review.refused.commit-author-unknown, review.refused.commits-unreadable, review.refused.own-ai-choice or review.refused.cannot-try, which carries withheldReason. work-unreadable: work-unreadable.item-removed, work-unreadable.item-not-visible, work-unreadable.version-unavailable, work-unreadable.source-too-large or work-unreadable.unreadable-file-kind. Accept codes that the client does not know
 	 */
 	422: ProblemDetail;
 	/**
@@ -26850,7 +27176,7 @@ export type StartPracticeTrialError = StartPracticeTrialErrors[keyof StartPracti
 
 export type StartPracticeTrialResponses = {
 	/**
-	 * The trial, queued or running
+	 * The new or existing trial
 	 */
 	202: Trial;
 };
@@ -28109,116 +28435,6 @@ export type UpdateReviewScheduleResponses = {
 
 export type UpdateReviewScheduleResponse =
 	UpdateReviewScheduleResponses[keyof UpdateReviewScheduleResponses];
-
-export type GetPracticeReviewSettingsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/review-settings";
-};
-
-export type GetPracticeReviewSettingsErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetPracticeReviewSettingsError =
-	GetPracticeReviewSettingsErrors[keyof GetPracticeReviewSettingsErrors];
-
-export type GetPracticeReviewSettingsResponses = {
-	/**
-	 * Policy returned
-	 */
-	200: PracticeReviewSettings;
-};
-
-export type GetPracticeReviewSettingsResponse =
-	GetPracticeReviewSettingsResponses[keyof GetPracticeReviewSettingsResponses];
-
-export type UpdatePracticeReviewSettingsData = {
-	body: UpdatePracticeReviewSettingsRequest;
-	headers?: {
-		"If-Match"?: string;
-	};
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/review-settings";
-};
-
-export type UpdatePracticeReviewSettingsErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type UpdatePracticeReviewSettingsError =
-	UpdatePracticeReviewSettingsErrors[keyof UpdatePracticeReviewSettingsErrors];
-
-export type UpdatePracticeReviewSettingsResponses = {
-	/**
-	 * Policy updated
-	 */
-	200: PracticeReviewSettings;
-};
-
-export type UpdatePracticeReviewSettingsResponse =
-	UpdatePracticeReviewSettingsResponses[keyof UpdatePracticeReviewSettingsResponses];
-
-export type PreviewReviewScopeData = {
-	body: WorkspaceReviewScope;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/review-settings/scope-preview";
-};
-
-export type PreviewReviewScopeErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type PreviewReviewScopeError = PreviewReviewScopeErrors[keyof PreviewReviewScopeErrors];
-
-export type PreviewReviewScopeResponses = {
-	/**
-	 * OK
-	 */
-	200: PracticeReviewScopePreview;
-};
-
-export type PreviewReviewScopeResponse =
-	PreviewReviewScopeResponses[keyof PreviewReviewScopeResponses];
 
 export type ListReviewedPracticesData = {
 	body?: never;

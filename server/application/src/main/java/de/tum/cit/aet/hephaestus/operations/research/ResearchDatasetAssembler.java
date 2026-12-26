@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.FeedbackRo
 import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ResultRow;
 import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ReviewPracticeRow;
 import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ReviewRow;
+import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch.ShippedDefinition;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -124,7 +125,7 @@ final class ResearchDatasetAssembler {
             ResearchDataset.StandardSource standardSource,
             ResearchPseudonyms keys) {
         ResearchRows rows = snapshot.rows();
-        Map<String, ResearchRows.Standard> bundled = rows.bundled();
+        Map<String, ShippedDefinition> bundled = rows.bundle().shipped();
         Set<Long> authorised = snapshot.grants().keySet();
         Set<UUID> resultIds = new HashSet<>();
         for (ResultRow result : rows.results()) {
@@ -190,7 +191,7 @@ final class ResearchDatasetAssembler {
         // only where the version's review digest equals that bundle's.
         Map<Long, String> bundledSlugs = new HashMap<>();
         List<ResearchDataset.Practice> practiceRecords = new ArrayList<>();
-        for (var practice : rows.practices()) {
+        for (var practice : rows.bundle().practices()) {
             if (!practices.contains(practice.id())) continue;
             String slug = practice.catalogSlug();
             boolean shipped = slug != null && bundled.containsKey(slug);
@@ -200,11 +201,10 @@ final class ResearchDatasetAssembler {
         }
         Set<String> matchedSlugs = new HashSet<>();
         List<ResearchDataset.PracticeVersion> versionRecords = new ArrayList<>();
-        for (var version : rows.practiceVersions()) {
+        for (var version : rows.bundle().versions()) {
             if (!versions.contains(version.id())) continue;
             String slug = bundledSlugs.get(version.practiceId());
-            ResearchRows.Standard shipped = slug == null ? null : bundled.get(slug);
-            boolean matches = shipped != null && shipped.reviewDigest().equals(version.reviewDigest());
+            boolean matches = rows.bundle().sameCriteria(version, slug);
             if (matches) matchedSlugs.add(slug);
             versionRecords.add(new ResearchDataset.PracticeVersion(
                     keys.key(Kind.PRACTICE_VERSION, version.id()),
@@ -214,7 +214,7 @@ final class ResearchDatasetAssembler {
         }
         List<ResearchDataset.Standard> standards = new ArrayList<>();
         for (String slug : matchedSlugs) {
-            ResearchRows.Standard shipped = Objects.requireNonNull(bundled.get(slug));
+            ShippedDefinition shipped = Objects.requireNonNull(bundled.get(slug));
             standards.add(
                     new ResearchDataset.Standard(slug, shipped.reviewDigest(), shipped.criteria(), standardSource));
         }

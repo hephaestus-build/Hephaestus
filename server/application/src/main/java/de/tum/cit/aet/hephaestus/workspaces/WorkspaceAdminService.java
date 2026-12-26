@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory.AccountView;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
+import de.tum.cit.aet.hephaestus.accounts.people.People.AccountView;
 import de.tum.cit.aet.hephaestus.platform.counts.ShownCount;
 import de.tum.cit.aet.hephaestus.platform.counts.SmallCounts;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -26,13 +26,13 @@ public class WorkspaceAdminService {
     private final WorkspaceRepository workspaceRepository;
     private final MembershipRepository membershipRepository;
     private final WorkspaceSourceKinds sourceKinds;
-    private final AccountDirectory accounts;
+    private final People accounts;
 
     public WorkspaceAdminService(
             WorkspaceRepository workspaceRepository,
             MembershipRepository membershipRepository,
             WorkspaceSourceKinds sourceKinds,
-            AccountDirectory accounts) {
+            People accounts) {
         this.workspaceRepository = workspaceRepository;
         this.membershipRepository = membershipRepository;
         this.sourceKinds = sourceKinds;

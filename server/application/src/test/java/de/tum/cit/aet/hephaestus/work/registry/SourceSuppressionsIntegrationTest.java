@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -109,6 +110,55 @@ class SourceSuppressionsIntegrationTest extends BaseIntegrationTest {
                 .isEmpty();
         assertThat(sources.suppressed(otherWorkspace, "scm.pull_request_review", List.of(erasedReview)))
                 .isEmpty();
+    }
+
+    @Test
+    void shouldWithholdWorkWithoutAnItemOnlyWhereTheWorkspaceIsConnectedToItsServer() {
+        monitorRepositoryAt(
+                otherWorkspace, providers.findById(provider).orElseThrow().getServerUrl());
+        long elsewhere = workspace();
+        monitorRepositoryAt(elsewhere, "https://" + UUID.randomUUID() + ".example.test");
+
+        assertThat(sources.suppressed(otherWorkspace, "scm.issue", List.of(erasedIssue, otherIssue)))
+                .containsExactly(erasedIssue);
+        assertThat(sources.suppressed(otherWorkspace, "scm.pull_request", List.of(erasedPull, otherPull)))
+                .containsExactly(erasedPull);
+        assertThat(sources.suppressed(elsewhere, "scm.issue", List.of(erasedIssue)))
+                .as("a repository with the same number at another server is another repository")
+                .isEmpty();
+    }
+
+    private void monitorRepositoryAt(long workspaceId, String serverUrl) {
+        seed.insert(
+                "repository_to_monitor",
+                Map.of(
+                        "id",
+                        base + workspaceId,
+                        "native_id",
+                        repository,
+                        "workspace_id",
+                        workspaceId,
+                        "generated_paths",
+                        "[]"));
+        seed.insert(
+                "connection",
+                Map.of(
+                        "id",
+                        base + workspaceId,
+                        "workspace_id",
+                        workspaceId,
+                        "kind",
+                        "GITHUB",
+                        "state",
+                        "ACTIVE",
+                        "github_installation_id",
+                        base + workspaceId,
+                        "server_url",
+                        serverUrl,
+                        "origin",
+                        ScmOrigin.of(serverUrl).orElseThrow(),
+                        "config",
+                        "{\"mode\":\"GITHUB_APP\",\"enabledStreams\":[]}"));
     }
 
     private long workspace() {

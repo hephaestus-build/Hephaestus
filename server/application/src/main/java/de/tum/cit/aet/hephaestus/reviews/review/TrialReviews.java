@@ -23,6 +23,8 @@ import tools.jackson.databind.JsonNode;
  */
 @NamedInterface(name = "review", propagate = false)
 public interface TrialReviews {
+    Optional<UUID> replay(long workspaceId, UUID key, String digest);
+
     Optional<Trial> find(long workspaceId, UUID reviewId);
 
     /** In practice id order. */

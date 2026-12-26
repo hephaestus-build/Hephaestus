@@ -9,8 +9,9 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.PreviousPracticePageFeedback;
-import de.tum.cit.aet.hephaestus.practices.PracticeContractFixtures;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
+import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeContractFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
@@ -30,7 +31,7 @@ import org.junit.jupiter.api.Test;
 @Tag("unit")
 class PracticePageSupportReaderTest {
     private final PreviousPracticePageFeedback previous = mock(PreviousPracticePageFeedback.class);
-    private final PracticeVersions practices = mock(PracticeVersions.class);
+    private final Practices practices = mock(Practices.class);
     private final FeedbackQueryRepository queries = mock(FeedbackQueryRepository.class);
     private final Instant now = Instant.parse("2026-10-14T00:00:00Z");
     private final ReviewContextResults context = mock(ReviewContextResults.class);
@@ -63,17 +64,19 @@ class PracticePageSupportReaderTest {
     }
 
     @Test
-    void shouldFindThePreviousCardByTheSlugAfterThePracticeChanged() {
+    void shouldFindThePreviousCardByIdAfterThePracticeChanged() {
         var row = result(now);
         var renamed = PracticeContractFixtures.version(9, 2, "Later title", "REVIEWER");
-        when(practices.practices(1, Set.of(5L))).thenReturn(Map.of(5L, PracticeContractFixtures.practice(renamed)));
-        when(previous.find(1, 7, "focused-tests", now, null)).thenReturn(Optional.empty());
+        var stoppedAt = now.minusSeconds(60);
+        var resumed = new PresentPractice(5, renamed.practiceSlug(), 0, null, true, "ACTIVE", null, stoppedAt, renamed);
+        when(practices.facts(1, Set.of(5L))).thenReturn(Map.of(5L, resumed));
+        when(previous.find(1, 7, 5L, stoppedAt, now, null)).thenReturn(Optional.empty());
         when(queries.findPageSupport(1, 7, 5, now.minus(Duration.ofDays(90)), ResultMarkKind.INCORRECT))
                 .thenReturn(List.of(row));
         when(context.readAsContext(1, reviewId, List.of(row))).thenReturn(List.of(row));
 
         assertThat(reader.select(1, 7, 5, reviewId, now, null).evidence()).containsExactly(row);
-        verify(previous).find(1, 7, "focused-tests", now, null);
+        verify(previous).find(1, 7, 5L, stoppedAt, now, null);
     }
 
     @Test
@@ -81,7 +84,7 @@ class PracticePageSupportReaderTest {
         assertThatThrownBy(() -> reader.select(1, 7, 5, reviewId, now, null))
                 .isInstanceOf(NoSuchElementException.class);
         var draft = PracticeContractFixtures.version(9, 1, "Draft", "AUTHOR");
-        when(practices.practices(1, Set.of(5L)))
+        when(practices.facts(1, Set.of(5L)))
                 .thenReturn(Map.of(5L, PracticeContractFixtures.practice(draft, false, null)));
         assertThatThrownBy(() -> reader.select(1, 7, 5, reviewId, now, null))
                 .isInstanceOf(NoSuchElementException.class);

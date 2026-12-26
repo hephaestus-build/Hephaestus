@@ -15,7 +15,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.TestTool;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup.ActiveConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup.Recipient;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup.Recipients;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries.ConnectionView;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
@@ -39,7 +39,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope.Admitted;
 import jakarta.persistence.EntityManager;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -110,7 +109,7 @@ class LockedConnectionLookupTest extends BaseUnitTest {
 
         assertThat(recipients(kind, sender(kind)))
                 .isEqualTo(new Recipients.Connections(
-                        List.of(new ActiveConnection(
+                        List.of(new Recipient(
                                 WORKSPACE, CONNECTION, serverUrl(kind), connection.getLifecycleGeneration())),
                         List.of()));
 
@@ -308,13 +307,13 @@ class LockedConnectionLookupTest extends BaseUnitTest {
         when(workspaces.admittedWhilePaused(WORKSPACE)).thenReturn(Optional.of(new Admitted(WORKSPACE, "org")));
 
         for (var event : List.of(
-                new VerifiedEvent("subject", sender(kind), true, Map.of()),
-                new VerifiedEvent("subject", sender(kind), false, true, Map.of()))) {
+                new VerifiedEvent("subject", sender(kind), true, List.of()),
+                new VerifiedEvent("subject", sender(kind), false, true, List.of()))) {
             assertThat(lookup.recipients(kind, event))
                     .isInstanceOfSatisfying(
                             Recipients.Connections.class,
                             found -> assertThat(found.active())
-                                    .extracting(ActiveConnection::id)
+                                    .extracting(Recipient::id)
                                     .containsExactly(CONNECTION));
         }
         assertRefused(kind, sender(kind), "no-subscription");
@@ -366,7 +365,7 @@ class LockedConnectionLookupTest extends BaseUnitTest {
     }
 
     private Recipients recipients(IntegrationKind kind, @Nullable Sender sender) {
-        return lookup.recipients(kind, new VerifiedEvent("subject", sender, false, Map.of()));
+        return lookup.recipients(kind, new VerifiedEvent("subject", sender, false, List.of()));
     }
 
     private void assertReached(IntegrationKind kind, Sender sender) {
@@ -375,7 +374,7 @@ class LockedConnectionLookupTest extends BaseUnitTest {
                 .isInstanceOfSatisfying(
                         Recipients.Connections.class,
                         found -> assertThat(found.active())
-                                .extracting(ActiveConnection::workspaceId, ActiveConnection::id)
+                                .extracting(Recipient::workspaceId, Recipient::id)
                                 .containsExactly(tuple(WORKSPACE, CONNECTION)));
     }
 

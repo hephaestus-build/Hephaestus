@@ -140,7 +140,7 @@ export async function reviewedWorkspace({ gitlab = STAND_IN } = {}) {
 		`${place}/practices`,
 		ownPractice(contract, practiceSlug, KIND, [SOURCE]),
 	);
-	await owner.change(`${place}/practices/review-settings`, { workCopyEnabled: true });
+	await owner.change(`${place}/practice-settings`, { workCopyEnabled: true });
 	await owner.json("PATCH", `${place}/practices/${practiceSlug}/feedback-mode`, {
 		feedbackMode: "AUTOMATIC",
 	});

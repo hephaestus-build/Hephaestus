@@ -81,8 +81,16 @@ final class MessageRule {
          * @param keepsMark the next attempt reads first
          * @param counts the attempt is spent
          * @param repeatAnswer reserve the one further post of a Slack answer
+         * @param movesStartBefore the wait moves the last time to start the first write, also for the actions behind it in
+         *     its lane
          */
-        record Wait(Duration after, boolean keepsMark, boolean counts, Seen seen, boolean repeatAnswer)
+        record Wait(
+                Duration after,
+                boolean keepsMark,
+                boolean counts,
+                Seen seen,
+                boolean movesStartBefore,
+                boolean repeatAnswer)
                 implements Step {}
 
         /** The restore check decides. The attempt is not spent. */
@@ -103,7 +111,12 @@ final class MessageRule {
         Instant leasedUntil = message.leasedUntil();
         if (leasedUntil != null && leasedUntil.isAfter(message.now()))
             return new Step.Wait(
-                    Duration.between(message.now(), leasedUntil), message.writeStarted(), true, message.seen(), false);
+                    Duration.between(message.now(), leasedUntil),
+                    message.writeStarted(),
+                    true,
+                    message.seen(),
+                    false,
+                    false);
         if (message.wanted() == Wanted.NOT_SENT)
             return message.stop(ActionState.CANCELLED, ActionStopReason.WITHDRAWN, message.seen());
         if (message.checkPending()) return new Step.Check(Duration.ZERO, message.writeStarted(), message.seen());
@@ -139,6 +152,12 @@ final class MessageRule {
             case ActionResult.Retry retry -> pause(message, retry.after(), message.startedEarlier(), true);
             case ActionResult.NotWritten refused -> pause(message, refused.after(), message.startedEarlier(), false);
             case ActionResult.Defer defer -> pause(message, defer.after(), message.writeStarted(), false);
+            case ActionResult.ToolPaused paused -> {
+                var step = pause(message, paused.after(), message.writeStarted(), false);
+                yield step instanceof Step.Wait wait
+                        ? new Step.Wait(wait.after(), wait.keepsMark(), wait.counts(), wait.seen(), true, false)
+                        : step;
+            }
             case ActionResult.Reread reread -> pause(message, reread.after(), true, true);
             case ActionResult.Absent absent
             when message.kind() == ActionKind.SLACK_POST ->
@@ -147,7 +166,7 @@ final class MessageRule {
                                 && message.wanted() == Wanted.PRESENT
                                 && message.startedEarlier()
                                 && !exhausted(message)
-                        ? new Step.Wait(absent.after(), false, absent.counts(), Seen.UNKNOWN, true)
+                        ? new Step.Wait(absent.after(), false, absent.counts(), Seen.UNKNOWN, false, true)
                         : end(message, ActionState.UNCERTAIN, ActionStopReason.WRITE_UNCONFIRMED, true);
             case ActionResult.Absent absent ->
                 message.kind().absenceProvable()
@@ -183,7 +202,7 @@ final class MessageRule {
     private static Step pause(Message message, Duration after, boolean keepsMark, boolean counts, Seen seen) {
         boolean last =
                 (counts && exhausted(message)) || (keepsMark && message.kind().atMostOnce());
-        if (!last) return new Step.Wait(after, keepsMark, counts, seen, false);
+        if (!last) return new Step.Wait(after, keepsMark, counts, seen, false, false);
         if (message.checkPending()) return new Step.Check(after, keepsMark, seen);
         return keepsMark
                 ? new Step.End(ActionState.UNCERTAIN, ActionStopReason.WRITE_UNCONFIRMED, seen)

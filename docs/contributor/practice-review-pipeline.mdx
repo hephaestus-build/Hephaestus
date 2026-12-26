@@ -203,6 +203,7 @@ A started review, a person's requested review, a trial, a scheduled or backfill 
 
 The dispatch asks whether the tool refuses this server's access to the work for now (`ItemSource.refusedForNow`), for example while Slack refuses the token.
 The run then waits for one hour with the hold `SOURCE`. It spends no retry and no sandbox starts for it.
+While the provider suspends the tool (`ItemToolPause`), the hold is `SOURCE_PAUSED` instead.
 The claim asks again, because the refusal can start while the sandbox starts. The run then waits in the same way and gives its sandbox back.
 
 Only the claim ends a queued review that a person declined or that became obsolete. Such a review also waits here before it ends, and no model reads it.
@@ -214,6 +215,15 @@ An item event that finds the tool in this state decides nothing: its occasion st
 A job ends with the job reason of the stop that its review recorded.
 That holds at claim, in the cancellation listener, and for a review that ended before its claim.
 A person's cancellation is `CANCELLED_BY_REQUESTER`. `REPLACED`, `SOURCES_MOVED` and `STALE_ROLLOUT_REVISION` keep their own names. Any other stop is `REVIEW_ENDED`.
+
+Before a person erasure removes a review job, it settles the job if its processing status is `NONE` or `PENDING`.
+The first attempt uses the same rules as a scheduled pass.
+After a non-transient failure, a second transaction tries to end the open assignments and the item review with `EXECUTION_FAILED`.
+For a scan, it ends only the assignments of that job. The scan driver decides when the scan ends.
+
+The server counts and logs each failed attempt.
+A transient failure on either attempt stops the pass before removal.
+If both failures are non-transient, removal continues.
 
 Occasions that all continue can leave out a practice until a milestone.
 When every newer occasion continues, such a practice gets `SOURCES_MOVED` instead, because the review of the push does not measure it.
@@ -369,7 +379,9 @@ A scheduled review batch or a backfill saves its target list before it offers wo
 Each offer checks the current review scope and practices.
 If the request skips a target, the batch adds one to the total and one to its [skip reason](./practice-review-glossary#review-batch-skip-reasons).
 The counts and the cursor change in the same row update.
+
 A pause or a deferral leaves the cursor at the last target that the batch processed.
+If the provider suspended the connection that a target needs, the batch defers the target and offers it again later.
 The batch starts from that cursor after a restart.
 
 A person's AI choice is private, so it skips no target.
@@ -440,6 +452,7 @@ A missing capture record makes the result unverifiable with `RECORD_MISSING` ([C
 Neither reason establishes a change to the work.
 For changed sources, the practice-start gateway records `REPLACED` when a newer review measured the practice or can still measure it.
 It records `SOURCES_MOVED` when none does, and `READINESS_REFUSED` for sources it cannot verify.
+While the provider suspends the tool, the gateway ends no practice for unverified sources. The review waits with the hold `SOURCE_PAUSED`.
 
 A start that cannot verify its sources always names why, on its `Practice start` log line as `unreadReason` and in the withheld membership's message.
 The reason is the capture code of the read that failed, such as `OCCASION_EVIDENCE_UNAVAILABLE`.
@@ -862,6 +875,7 @@ For GitHub and GitLab reviews, a Git transport failure records `UNAVAILABLE` wit
 A fetch whose provider sends nothing for 60 seconds is such a failure.
 So is a capture that waits 5 minutes for another fetch of the same mirror.
 Either way the fetch releases the mirror, and the next capture of the repository fetches again.
+If the provider suspends the access when the fetch fails, the capture stops with `SOURCE_NOT_READY` instead, and the review waits.
 An unreadable pinned base or head records `REVIEW_VERSION_UNAVAILABLE`.
 
 The pinned diff, file citations and commit records currently require the same Git objects.
@@ -909,6 +923,7 @@ The ledger schedules a retry when it records an occasion without a version.
 On each retry, the GitLab adapter reads the merge request again for its diff base.
 If the item leaves the workspace index, an unpinned occasion can stay open until its pending deadline.
 A ledger sweep after the deadline records `EXPIRED` with reason `PENDING_DEADLINE_EXCEEDED`.
+An occasion that comes too late gets the same state and reason when it is recorded: [A late event starts nothing](./ingest-durability.mdx#a-late-event-starts-nothing).
 If the initial publication runs again after withdrawal while the occasion is open, it records `WITHHELD` with reason `ITEM_NOT_VISIBLE`.
 
 An occasion whose source can read neither a version nor a fence is withheld at once.
@@ -1084,6 +1099,7 @@ It records the selected ranges, file and line counts inside and outside the scop
 It also records up to 50 excluded paths.
 
 Every practice keeps its full `PI_PRACTICE_MODEL_CALLS` budget.
+For a team's work, [each pass](#passes-over-a-teams-work) has that budget.
 The runner also estimates how many calls the selected lines need.
 If the estimate exceeds the limit, the runner tells the session once how many lines fit.
 The session can still submit confirmed problems.
@@ -1279,8 +1295,10 @@ Staging admits it, or withholds it with its first refusal.
 Only a review gets the correction. A conversation answer does not use the check.
 
 The server grants one correction for each practice in an attempt.
+The passes over a team's work share it.
 It records the correction in the attempt's capture, under `corrections`, with the refusal codes and the digest of the checked result.
 A check of the same result again gets the same answer, so an answer that a timeout lost does not cost the correction.
+A later pass over a team's work that submits exactly that result thus gets the correction too.
 The runner also records the codes in `runner-debug.json`, under `corrections`.
 
 A result may cite, or name as consulted, only the sources that its practice declares, and the change and the checkout.
@@ -1338,6 +1356,51 @@ This keeps provider and diff meaning outside core admission.
 The [product outcome contract](./practice-feedback-language.mdx#observation-outcomes) owns outcome meanings.
 The [script runner](./practice-script-runner.mdx) owns strict candidate fields and limits.
 The [data model](./practice-feedback-schema.mdx) owns current-result identity and ordering.
+
+### Passes over a team's work
+
+On a team's work, the `ctx.review` of a practice's program runs two passes, one after the other.
+On every other kind of work, it runs one review.
+A program that decides without `ctx.review` runs no pass.
+
+A **pass** is one complete review of the practice, with new sessions, its own budget and its own count of refusals.
+The runner gives no pass the text or the result of an earlier one.
+
+A later pass has a shell in the same workspace.
+When a session of a team review closes, the runner thus takes its transcript off the disk and keeps it in memory.
+It writes the transcript back when the run ends, also when the run fails.
+If it cannot write a transcript back, for example because a shell locked the folder, that transcript is lost, and the runner logs `output.failed`.
+If the runner is killed first, the transcripts of the closed sessions are lost, and only that of the open session remains.
+
+If the runner cannot take a transcript away, no later pass starts.
+If a further pass was due, the practice ends without a result, with an error.
+Until the practice ends, `runner-debug.json` leaves out the refusal texts, tool errors and correction codes of its passes.
+
+A later pass can still read the files that an earlier pass's shell wrote in the workspace, the home folder and the temporary folder.
+These files include Pi's `pi-bash-*` files, which hold long command output.
+
+- If the two outcomes are the same, the first pass is the result.
+- If they differ, a third pass runs. The result is the first pass whose outcome another pass shares.
+- If all three outcomes differ, or the third pass ends without a result, the practice gets a cautious result.
+
+The runner keeps one pass whole: its text, problems, citations, coverage, recorded sources and question answers.
+It merges nothing. The usage of the practice is the sum of its passes.
+
+The first or the second pass can end without a result. Then the practice ends without a result, with the reason of that pass.
+The runner never uses the result of the other pass alone.
+If the run ends during a pass, for example at its deadline, the practice also ends without a result.
+A retry then starts again with the first pass.
+
+The cautious result is Could not determine.
+If a pass itself could not determine the outcome, the runner keeps that pass.
+Otherwise the runner states that its reviews came to different answers and makes no claim (`PASSES_UNSETTLED` in `pi-review-passes.ts`).
+This result cites the first citation of the first pass that has one, because each result needs a citation.
+It takes no text and no problem from a pass.
+
+The runner records the passes in `runner-debug.json`, under `reviewPasses`.
+An entry names the practice, the outcome of each pass or the reason that it has none, and the pass that was kept.
+`kept` is `runner` for the runner's own result, and null when the practice has no result.
+`end` tells the cases apart: `same_outcome`, `majority`, `three_outcomes`, `first_pass_failed`, `second_pass_failed` or `third_pass_failed`.
 
 ### Read a stored result
 
@@ -1607,8 +1670,10 @@ The cutover gate is in ADR 0121 § Update — 2026-11-26.
 
 #### Review history start
 
-The upgrade to the first release with `instance_settings.review_history_since` stores its own time there.
-A review reads no result, feedback or note of another review that was created before that time (`ReviewHistoryStart`).
+`review_history.since` holds the time of the upgrade that stopped reviews from reading the records of earlier reviews.
+A review reads no result, feedback or note of another review that was created before that time.
+If the table has no row, no review is too old to be read.
+Only a migration writes the row.
 
 Records of those reviews can name people whose words no capture copied.
 A review that reads such a record names its people again on its own receipt, and so does the next review.
@@ -2082,13 +2147,13 @@ For `OBSERVATIONS` with a team audience, the pinning seal ends the team's [feedb
 A seal of an ended version writes no such row.
 
 After it writes the results, the seal of a team review links them to the team.
-It links a result in one statement.
-The result has no person, and it comes from the team's review of a submitted version.
-Another result stays unlinked.
+It selects only results that have no person and come from the team's review of a submitted version.
 The seal links nothing when the work now belongs to another team or to none.
-The rule of the table `team_result` then checks the item and its version, so a refusal there is a bug that fails the seal.
 
-The review's audience names the team, and the seal fails if it holds another team.
+The writer asks Work which item of the team each version belongs to.
+If a version is missing or belongs to a different item, the seal fails before it links any result.
+The writer inserts the links in one statement.
+The database checks the team against the review's audience.
 The link is immutable, goes with its result, and a repeated seal adds none.
 The call takes no lock that can wait: the seal already holds the team, the version and the review.
 
@@ -2252,26 +2317,27 @@ It confirms that summary only if GitLab marks it as internal.
 Line notes stay public in both cases.
 If the command disappears after publication, readback accepts the original reply or a top-level summary and records no command discussion.
 
-If the review posts nothing on the work, `ReviewCommandListener` answers the comment once.
+If the review posts nothing on the work, `CommandAnswers` answers the comment once.
 It checks after each of these events:
 
 - The review ends.
+- The mentor records a [reason](#one-record-for-each-audience) for the work when it ends a request or refuses an event.
 - Feedback of the review for the work is withheld, or the reason for that changes.
-- The mentor decides about the work.
 
 Each check runs after the commit of its event, so the last one sees the others.
-The listener answers only when the review has ended and all of its feedback for the work is withheld, or there is none.
-If the mentor decides about the review, the listener waits for that decision before it treats missing feedback as none.
+There is no answer before the review has ended, and none while the record of the work is open.
+The answer does not wait for a record for a person.
 
-It does not answer while feedback is ready, unconfirmed, failed or replaced.
-It also does not answer when the removal of an incorrect mark can still post the feedback.
+There is also no answer while feedback for the work is ready, posted, unconfirmed, failed or replaced.
+The same applies when the removal of an incorrect mark can still post it.
 
 The key of the reply is the comment, so a second check adds no second answer.
-The answer is public. Thus, a review with withheld feedback gets the same sentence as a review with nothing to say.
+The answer says that Hephaestus could not write its comment if the record of the work says `NOT_WRITTEN`.
 
-The mentor reports its decision in the transaction that ends its request or stores the work's part.
-A refused request, an expired request and a refused review event are decisions too.
-The mentor takes a refused review event only after the review has ended, because an earlier report finds a review that still runs.
+`ReviewCommandListener` makes the request. If no review starts, it tells the mentor (`ReviewEnded.notStarted`) a reason that everybody may read.
+The mentor then queues the reply, and there is no feedback record.
+
+One comment can arrive twice at once. The listener reports no refusal when the comment already started a review.
 
 If the review has only line notes, the reply directs the reader to those notes.
 It uses the same evidence as the notes and goes through the checks for feedback on the work.
@@ -2341,7 +2407,7 @@ The server asks the model once more about each destination that is still open fo
 The row holds no text. Its state is one of these:
 
 - `OPEN`: the review ended, and its mentor still writes.
-- `FEEDBACK`: at least one feedback row was stored for this audience. For a person, a withheld one counts, because it holds its own reason. For the work, a row that was withheld when it was stored does not count.
+- `FEEDBACK`: at least one feedback row was stored for this audience. For a person, a withheld one counts, because it holds its own reason. For the work, a row that was withheld when it was stored does not count. For a team, it is the post in the discussion of the review, not a feedback row.
   On the work, this state does not say that a text is there now. The text can wait, or something can stop it later.
 - `SILENT`: the audience gets nothing, for the reason of the row (`SilenceReason`).
 
@@ -2355,8 +2421,10 @@ Each write runs in the transaction of the fact that it records:
 Feedback that is stored later replaces a reason. A reason never replaces feedback or an earlier reason.
 The row of a team project is the exception: once it ended, the database refuses each change.
 A trial and a repository review write no row, because neither gives anybody feedback.
-The upgrade that added this record kept the rows of team reviews and wrote no other row for a review that had ended.
-The mentor can still add one when it works on such a review later.
+
+The upgrade keeps the records of team reviews.
+For earlier reviews that a comment requested, it adds open records if the mentor still has to decide what to post.
+For other earlier reviews, the mentor can add a record when it works on the review again.
 
 A reason never says more than its reader may know.
 Two codes of the row of the work are easy to confuse:
@@ -2367,6 +2435,8 @@ Two codes of the row of the work are easy to confuse:
   There, the mentor cannot tell a failure from a private cause.
 
 A review that stopped has `NO_FEEDBACK` when its stop reason can hide a private cause.
+A review that closed with `COMPOSITION_UNCONFIRMED` has it too, because nobody knows whether a text was due on the work.
+There, a person with a practice that was not met has `NOT_WRITTEN`.
 
 `NO_FEEDBACK` never says which cause it was. When feedback is due, a setting or a private cause arises only after a practice was not met.
 Its own code would thus tell each reader of the work that a result went against its author.
@@ -2617,6 +2687,14 @@ If GitLab confirms that an open merge request has no source branch, delivery rec
 A work-state refusal does not erase the result.
 Practice-page and conversation feedback retain their own visibility checks.
 
+The feedback record and each copy can store a specific reason for a change.
+`WORK_CHANGED` identifies a change to the work.
+`PRACTICE_CHANGED` identifies a change to the question that the practice asks.
+`WORK_AND_PRACTICE_CHANGED` identifies both changes.
+
+The code `REVIEWED_VERSION_CHANGED` can also mean that Hephaestus could not read the version.
+For this code, the review history says that Hephaestus could not confirm that the result still applied.
+
 The checks at egress read this server's copy of the work, which can miss a push.
 An example is a push event that waits in the inbox, or one that a restart lost.
 Thus, before a send writes a package on a pull or merge request, it reads the head from GitHub or GitLab.
@@ -2860,7 +2938,11 @@ Activation starts a draft in feedback mode Off. Deleting a draft deletes its tri
 
 ### Trial runs
 
-A trial is an item review with origin `TRIAL`, one practice and one item. `PracticeTrialService` requests it for a workspace admin.
+A trial checks one practice on one item.
+`PracticeTrialService` requests it for a workspace admin.
+The database requires the [trial kind and origin](./practice-review-glossary.mdx#origins) together.
+A review keeps its kind after insertion.
+
 It passes the checks of a requested review, except the checks for delivery.
 A trial whose practice the plan would withhold is refused with that reason, and nothing is recorded.
 A trial can try a draft practice, or a proposed version of a practice in use. `ReviewGate.trial` loads that one practice by its id and checks the version's definition.
@@ -2905,6 +2987,7 @@ Its stop reason is that of a person's cancellation.
 
 Each tick reads the identities of the active scans once, and nothing else about them.
 The driver then loads each scan separately under its review lock.
+A tick advances at most 20 scans. A scan whose tool the provider paused does not count, so it takes no turn from another scan.
 A scan that cannot be loaded waits for a later tick, logs `practice_review.scan_load_failed`, and does not stop the other scans.
 A scan that fails later in the tick does not stop the other scans either.
 

@@ -6,13 +6,17 @@ import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows;
 import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.FeedbackRow;
 import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ItemRow;
 import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ResultRow;
+import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ReviewPracticeRow;
 import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchWindow;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -21,11 +25,11 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Reads one workspace's research rows for the authorised participants from a single snapshot. Each owner of the rows
- * implements a {@link ResearchDatasetSource}. Every part binds the workspace in every statement, joins stay on the
- * workspace-composite keys, and the number of statements does not depend on the number of participants or reviews. A
- * part that pages through candidates, such as the feedback part, runs two statements per page: one for the keys, one for
- * the audience rule.
+ * Reads one workspace's research rows for the authorised participants from a single snapshot.
+ * {@link Practices} supplies the bundle match. Reviews and the Mentor implement the {@link ResearchDatasetSource}s. Every part
+ * binds the workspace in every statement, joins stay on the workspace-composite keys, and the number of statements does
+ * not depend on the number of participants or reviews. A part that pages through candidates, such as the feedback part,
+ * runs two statements per page: one for the keys, one for the audience rule.
  *
  * <p>Results are not filtered by {@code evidence_version}: migrated version-0 history is part of the
  * dataset and keeps its own honest markers.
@@ -37,14 +41,22 @@ class ResearchDatasetReader {
     private final ResearchDatasetRepository rows;
     private final ResearchParticipationQuery consent;
     private final List<ResearchDatasetSource> sources;
+    private final Practices practices;
+    private final WorkItems workItems;
 
     ResearchDatasetReader(
-            ResearchDatasetRepository rows, ResearchParticipationQuery consent, List<ResearchDatasetSource> sources) {
+            ResearchDatasetRepository rows,
+            ResearchParticipationQuery consent,
+            List<ResearchDatasetSource> sources,
+            Practices practices,
+            WorkItems workItems) {
         this.rows = rows;
         this.consent = consent;
         this.sources = sources.stream()
                 .sorted(Comparator.comparing(ResearchDatasetSource::phase))
                 .toList();
+        this.practices = practices;
+        this.workItems = workItems;
     }
 
     /**
@@ -63,15 +75,32 @@ class ResearchDatasetReader {
         var window = new ResearchWindow(workspaceId, List.copyOf(grants.keySet()), from, to);
         var read = ResearchRows.NONE;
         for (var source : sources) read = source.read(window, read);
-        // The items stay here until Work owns its part of the export.
-        Long[] itemIds = Stream.concat(
+        read = withPractices(workspaceId, read);
+        var itemIds = Stream.concat(
                         read.results().stream().map(ResultRow::itemId),
                         read.feedback().stream().map(FeedbackRow::itemId).filter(Objects::nonNull))
-                .distinct()
-                .toArray(Long[]::new);
-        read = read.withItems(rows.items(workspaceId, itemIds).stream()
-                .map(item -> new ItemRow(item.getId(), item.getKind()))
+                .collect(Collectors.toSet());
+        var kinds = workItems.kinds(workspaceId, itemIds);
+        if (!kinds.keySet().equals(itemIds)) {
+            throw new IllegalStateException("The research dataset could not resolve its items.");
+        }
+        read = read.withItems(kinds.entrySet().stream()
+                .map(item -> new ItemRow(item.getKey(), item.getValue()))
                 .toList());
         return new ResearchSnapshot(workspaceId, cutoff, question, grants, read);
+    }
+
+    /** Adds the practices and versions that the results and the reviews name, and what this release ships. */
+    private ResearchRows withPractices(long workspaceId, ResearchRows read) {
+        var practiceIds = Stream.concat(
+                        read.results().stream().map(ResultRow::practiceId),
+                        read.reviewPractices().stream().map(ReviewPracticeRow::practiceId))
+                .collect(Collectors.toSet());
+        var versionIds = Stream.concat(
+                        read.results().stream().map(ResultRow::practiceVersionId),
+                        read.reviewPractices().stream().map(ReviewPracticeRow::practiceVersionId))
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        return read.withBundle(practices.bundleMatches(workspaceId, practiceIds, versionIds));
     }
 }

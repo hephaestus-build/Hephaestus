@@ -59,7 +59,7 @@ export function LegalPage({ back, title, state }: LegalPageProps) {
 	return (
 		<div className="mx-auto flex max-w-4xl flex-col gap-4">
 			{back}
-			<h1 className="text-3xl font-bold">{title}</h1>
+			<h1 className="type-display text-4xl">{title}</h1>
 			{state.status === "loading" && (
 				<div role="status" aria-busy="true" className="space-y-3">
 					<span className="sr-only">Loading {title}</span>
@@ -79,7 +79,7 @@ export function LegalPage({ back, title, state }: LegalPageProps) {
 							<AlertDescription>{DISCLAIMER_BANNER}</AlertDescription>
 						</Alert>
 					)}
-					<article lang="en" className="prose max-w-none dark:prose-invert">
+					<article lang="en" className="prose max-w-none">
 						{/* Empty `rehypePlugins` drops Streamdown's default rehype-raw, and its bundled
 						    rehype-harden ships `allowedProtocols: ["*"]`, so SAFE_COMPONENTS is the only
 						    thing keeping `javascript:` and unknown schemes out of the DOM. */}

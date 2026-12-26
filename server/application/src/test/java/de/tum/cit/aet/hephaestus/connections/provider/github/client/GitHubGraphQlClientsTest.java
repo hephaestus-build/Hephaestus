@@ -9,9 +9,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces.Row;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
@@ -166,9 +166,9 @@ class GitHubGraphQlClientsTest extends AbstractGitHubCallsTest {
         connect(
                 2L,
                 new Row(
-                        SourceConnectionFixtures.gitLab(11L, 41L, "https://gitlab.example.test"),
+                        ActiveConnectionFixtures.gitLab(11L, 41L, "https://gitlab.example.test"),
                         new BearerToken("stored", null)));
-        connect(3L, new Row(SourceConnectionFixtures.gitHubApp(12L, null), null));
+        connect(3L, new Row(ActiveConnectionFixtures.gitHubApp(12L, null), null));
 
         for (long workspace : new long[] {1L, 2L}) {
             assertThatThrownBy(() -> calls.ofWorkspace(workspace)).isInstanceOf(IllegalStateException.class);

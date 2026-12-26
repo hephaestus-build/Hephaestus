@@ -8,7 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
@@ -110,7 +110,7 @@ class GitHubDeletedIssuesTest extends BaseUnitTest {
         when(properties.graphqlTimeout()).thenReturn(Duration.ofSeconds(5));
         var github = GitHubCallsFixture.over(
                 (request, _) -> fixture.answerTo(request.url().getPath()), "token");
-        var connection = SourceConnectionFixtures.token(IntegrationKind.GITHUB, 10L, "https://github.com");
+        var connection = ActiveConnectionFixtures.token(IntegrationKind.GITHUB, 10L, "https://github.com");
         return new GitHubDeletedIssues(
                         github,
                         properties,

@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFact;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFacts;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFactsQuery;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemMergeTimeQuery;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.time.Duration;
@@ -16,7 +16,9 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -29,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
     private static final int PAGE_SIZE = 1000;
     private final ReviewTimingRepository repository;
+    private final WorkItems work;
     private final TeamContentReader teamContent;
     private final ItemMergeTimeQuery mergeTimes;
     private final PublicReviewTimes publicTimes;
@@ -121,9 +124,23 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
             var accepted = publicTimes.acceptedAt(
                     workspaceId,
                     page.stream().map(ReviewTimingRepository.TimelineRow::getId).toList());
-            var rows = page.stream()
-                    .map(row -> row(workspaceId, row, accepted.get(row.getId())))
-                    .toList();
+            var itemIds = page.stream()
+                    .map(ReviewTimingRepository.TimelineRow::getItemId)
+                    .collect(Collectors.toSet());
+            var items = work.items(workspaceId, itemIds).stream()
+                    .collect(Collectors.toMap(WorkItems.Stored::id, item -> ProductItemQuery.ref(workspaceId, item)));
+            var eventIds = page.stream()
+                    .map(ReviewTimingRepository.TimelineRow::getEventId)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toSet());
+            var events = work.eventTimes(workspaceId, eventIds);
+            var rows = new ArrayList<Row>();
+            for (var entry : page) {
+                var item = items.get(entry.getItemId());
+                if (item == null) continue;
+                var eventId = entry.getEventId();
+                rows.add(row(item, entry, eventId == null ? null : events.get(eventId), accepted.get(entry.getId())));
+            }
             var merged = mergeTimes.mergedAt(
                     workspaceId, rows.stream().map(Row::item).distinct().toList());
             for (var row : rows) {
@@ -146,21 +163,22 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
     }
 
     private static Row row(
-            long workspaceId, ReviewTimingRepository.TimelineRow row, @Nullable Instant publicCompletedAt) {
+            ItemRef item,
+            ReviewTimingRepository.TimelineRow row,
+            WorkItems.@Nullable EventTime candidate,
+            @Nullable Instant publicCompletedAt) {
         var completed = row.getCompletedAt();
+        var origin = ReviewOrigin.valueOf(row.getOrigin());
+        var event = origin == ReviewOrigin.EVENT && candidate != null && candidate.itemId() == item.itemId()
+                ? candidate
+                : null;
         return new Row(
-                new ItemRef(
-                        workspaceId,
-                        row.getItemId(),
-                        new ItemKind(row.getKind()),
-                        row.getSourceId(),
-                        row.getParentId(),
-                        row.getPath()),
+                item,
                 new ReviewTimingFact(
                         row.getId(),
-                        ReviewOrigin.valueOf(row.getOrigin()),
+                        origin,
                         row.getCreatedAt(),
-                        row.getEventAt(),
+                        event == null ? null : event.occurredAt(),
                         completed,
                         publicCompletedAt,
                         row.getFirstPostedAt(),
@@ -169,7 +187,7 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
                         completed != null
                                 && (row.getStatus().equals("COMPLETE")
                                         || row.getStatus().equals("PARTIAL")),
-                        row.getStartedByMerge()));
+                        event != null && event.merge()));
     }
 
     private static @Nullable Double asked(ReviewTimingFact fact) {

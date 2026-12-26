@@ -28,7 +28,7 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
             c.feedbackId, c.state, COUNT(c), COUNT(c.body))
         FROM FeedbackCopy c WHERE c.workspaceId = :workspaceId AND c.feedbackId IN :feedbackIds
           AND NOT EXISTS (SELECT 1 FROM Feedback f WHERE f.workspaceId = c.workspaceId AND f.id = c.feedbackId AND (
-              (f.destination = de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination.ON_WORK
+              (f.destination = de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination.ON_WORK
                   AND f.stopReason IN :privateReasons)
               OR (c.stopReason IN :privateReasons AND (f.stopReason IS NULL OR f.stopReason NOT IN :privateReasons))))
         GROUP BY c.feedbackId, c.state
@@ -381,6 +381,27 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
             @Param("kind") String kind,
             @Param("threadRef") @Nullable String threadRef);
 
+    /** Plans a copy that a mark or a removal request holds back, because a restore check found its post. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+        UPDATE feedback_copy SET state='PLANNED',stop_reason=NULL,last_error=NULL
+        WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND id=:copyId
+          AND state='WITHHELD' AND write_started_at IS NULL
+          AND (stop_reason='RESULT_MARKED_INCORRECT'
+            OR (stop_reason='REACTED_DISAGREE' AND removal_asked_at IS NOT NULL))
+          AND external_ref IS NULL AND posted_at IS NULL
+        """, nativeQuery = true)
+    int planFound(long workspaceId, UUID feedbackId, UUID copyId);
+
+    /** Stores the marker of the found post. The database takes a new marker only while the copy stays planned. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+        UPDATE feedback_copy SET write_marker=:marker
+        WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND id=:copyId
+          AND state='PLANNED' AND write_started_at IS NULL
+        """, nativeQuery = true)
+    int storeFoundMarker(long workspaceId, UUID feedbackId, UUID copyId, String marker);
+
     /** Records a published on-work part that a restore check proved by its marker. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
@@ -389,7 +410,8 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
           kind=CASE WHEN kind='LINE_NOTE' AND :#{#marker.noteForm()?.name() == 'FILE'} THEN 'FILE_NOTE' ELSE kind END,
           stop_reason=NULL,last_error=NULL,readback=NULL
         WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND id=:copyId
-          AND kind IN ('SUMMARY','LINE_NOTE','FILE_NOTE') AND state IN ('PLANNED','WRITE_STARTED')
+          AND kind IN ('SUMMARY','LINE_NOTE','FILE_NOTE')
+          AND state IN ('PLANNED','WRITE_STARTED')
           AND external_ref IS NULL AND posted_at IS NULL
         """, nativeQuery = true)
     int recoverPosted(
@@ -727,6 +749,18 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
             @Param("turnId") UUID turnId,
             @Param("since") Instant since,
             @Param("until") Instant until);
+
+    /** Whether other feedback on the same work records this comment, as its own or as the one that its edit changes. */
+    @Query(value = """
+        SELECT EXISTS(SELECT 1 FROM feedback_copy c JOIN feedback other ON other.id=c.feedback_id AND other.workspace_id=c.workspace_id
+          JOIN feedback own ON own.id=:feedbackId AND own.workspace_id=:workspaceId
+          WHERE c.workspace_id=:workspaceId AND c.feedback_id<>own.id AND other.item_id=own.item_id
+            AND :externalRef IN (c.external_ref, c.edited_ref))
+        """, nativeQuery = true)
+    boolean otherFeedbackRecords(
+            @Param("workspaceId") long workspaceId,
+            @Param("feedbackId") UUID feedbackId,
+            @Param("externalRef") String externalRef);
 
     /** One row of {@link #findUnsettledConversationClaims}. */
     interface UnsettledClaim {

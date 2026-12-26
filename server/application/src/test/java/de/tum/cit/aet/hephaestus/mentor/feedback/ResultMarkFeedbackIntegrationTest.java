@@ -3,16 +3,19 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.reviews.result.ThreadEvidence;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkChanged;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,8 +41,7 @@ class ResultMarkFeedbackIntegrationTest extends AbstractFeedbackIntegrationTest 
         var parent = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
         var result = result();
         bind(parent, result);
-        feedbackMarks.marked(new ResultMarkChanged(
-                UUID.randomUUID(), workspace.getId(), result.getId(), ResultMarkKind.INCORRECT, false, AT));
+        marks.create(workspace.getId(), result.getId(), ResultMarkKind.INCORRECT, developerId, "Incorrect finding");
         var row = feedback.findById(parent.getId()).orElseThrow();
         assertThat(row.getState()).isEqualTo(FeedbackState.WITHHELD);
         assertThat(row.getStopReason()).isEqualTo(FeedbackStopReason.RESULT_MARKED_INCORRECT);
@@ -52,8 +54,7 @@ class ResultMarkFeedbackIntegrationTest extends AbstractFeedbackIntegrationTest 
         var result = result();
         bind(parent, result);
         var copy = summary(parent, FeedbackCopyState.WRITE_STARTED);
-        feedbackMarks.marked(new ResultMarkChanged(
-                UUID.randomUUID(), workspace.getId(), result.getId(), ResultMarkKind.INCORRECT, false, AT));
+        marks.create(workspace.getId(), result.getId(), ResultMarkKind.INCORRECT, developerId, "Incorrect finding");
         assertThat(feedback.findById(parent.getId()).orElseThrow().getState()).isEqualTo(FeedbackState.UNCONFIRMED);
         assertThat(copies.findById(copy.getId()).orElseThrow().getState()).isEqualTo(FeedbackCopyState.WRITE_STARTED);
         assertThat(sends.findById(parent.getId())).isEmpty();
@@ -84,10 +85,11 @@ class ResultMarkFeedbackIntegrationTest extends AbstractFeedbackIntegrationTest 
 
     @Test
     void shouldKeepFeedbackHiddenWhileItsModeIsOffAfterTheMarkIsRemoved() {
-        // The gate asks for the mode of the practice only in a workspace that reviews under its current rollout.
-        jdbc.update(
-                "UPDATE workspace SET practices_enabled=true,practice_rollout_revision=4 WHERE id=?",
-                workspace.getId());
+        // The gate asks for the mode of the practice only in a workspace that reviews whose sending was not paused
+        // since the review.
+        jdbc.update("UPDATE workspace SET practices_enabled=true WHERE id=?", workspace.getId());
+        ReviewSettingsFixtures.row(PostgreSQLTestContainer.ownerJdbc(), workspace.getId());
+        FeedbackSettingsFixtures.pauses(workspace.getId(), 4);
         jdbc.update("UPDATE review SET rollout_revision=4 WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
         var parent = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
         var result = negativeResult();

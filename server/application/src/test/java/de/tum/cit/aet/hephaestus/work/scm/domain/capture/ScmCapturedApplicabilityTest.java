@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.practices.AppliesWhen;
-import de.tum.cit.aet.hephaestus.practices.AppliesWhenClause;
-import de.tum.cit.aet.hephaestus.practices.catalog.CatalogPracticeDocument;
+import de.tum.cit.aet.hephaestus.practices.version.AppliesWhen;
+import de.tum.cit.aet.hephaestus.practices.version.AppliesWhenClause;
+import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.AppliesWhenCheck;

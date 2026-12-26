@@ -61,6 +61,8 @@ erDiagram
         BIGINT workspace_id PK,FK
         BIGINT version "NOT NULL"
         TIMESTAMPTZ catalog_installed_at
+        VARCHAR(16) default_feedback_mode
+        BOOLEAN work_copy_enabled "NOT NULL"
     }
 
     PracticeVersion {

@@ -253,7 +253,8 @@ class SlackRestoreCheckTest extends BaseUnitTest {
                 check.payload(),
                 check.readbackRef(),
                 check.nativeRecipient(),
-                Instant.ofEpochSecond(seconds, 100_000_000).plusNanos(offset));
+                Instant.ofEpochSecond(seconds, 100_000_000).plusNanos(offset),
+                check.mayHaveWritten());
     }
 
     @Test
@@ -337,6 +338,7 @@ class SlackRestoreCheckTest extends BaseUnitTest {
                 mapper.valueToTree(payload),
                 null,
                 recipient,
-                Instant.EPOCH);
+                Instant.EPOCH,
+                false);
     }
 }

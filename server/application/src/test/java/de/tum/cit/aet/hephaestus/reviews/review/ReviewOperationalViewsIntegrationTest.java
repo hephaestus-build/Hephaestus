@@ -142,8 +142,8 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
     private void feedback(Result result, FeedbackState state) {
         var id = UUID.randomUUID();
         jdbc.sql("INSERT INTO"
-                        + " feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,created_at,delivered_at,stop_reason)"
-                        + " VALUES(:id,:ws,:review,:item,:developer,'PRACTICE_PAGE',:state,'Confirmed practice"
+                        + " feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,delivered_at,stop_reason)"
+                        + " VALUES(:id,:ws,:review,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:developer,'PRACTICE_PAGE',:state,'Confirmed practice"
                         + " feedback.',:at,:delivered,:stop)")
                 .param("id", id)
                 .param("ws", result.getWorkspaceId())

@@ -7,7 +7,7 @@ import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeAssignments;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -47,7 +47,7 @@ class TeamAiReviewCheckIntegrationTest extends BaseIntegrationTest {
     private ItemIndexService items;
 
     @Autowired
-    private ReviewPracticeAssignments practices;
+    private PracticeVersions practices;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -115,7 +115,7 @@ class TeamAiReviewCheckIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * The database confines each assignment of a scan to an item of the kind that its practice declares. A scan whose
+     * The scan writer checks each file against the kind that the pinned practice declares. A scan whose
      * practice lists team items is therefore team work, read from the practice without the assignments. No practice
      * lists team items yet, and a practice version never changes, so the fixture writes the declared kind, and the kind of
      * the file that matches it, past the triggers in its own transaction. An item review of the same practice stays
@@ -153,8 +153,8 @@ class TeamAiReviewCheckIntegrationTest extends BaseIntegrationTest {
         var scanned = scans.scenario();
         long owner = Objects.requireNonNull(scanned.owner().workspace().getId());
         UUID scan = scans.scan(scanned, ReviewStatus.RUNNING, Instant.now()).getId();
-        var nothing = mock(ReviewPracticeAssignments.class);
-        when(nothing.scanScopes(anyLong(), anySet())).thenReturn(Map.of());
+        var nothing = mock(PracticeVersions.class);
+        when(nothing.scannedKinds(anyLong(), anySet())).thenReturn(Map.of());
         TeamAiPermission rule = id -> {
             asked.add(id);
             return true;

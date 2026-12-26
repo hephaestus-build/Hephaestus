@@ -154,6 +154,10 @@ The list shows the webhook that Hephaestus registered.
 On a GitLab without group webhooks, look in a monitored project instead ([GitLab without group webhooks](#gitlab-without-group-webhooks)).
 A change to a merge request then shows in the workspace without a wait for the scheduled sync.
 
+To review work from before the connection, use [**Review past work**](/user/practice-reviews#review-past-work), because connecting a repository does not review its past.
+Sub-issue links are the exception, because GitLab gives no time for them.
+The first sync or an import of older work can start a review of a parent issue for an old link.
+
 An internal note (`INTERNAL_NOTE`) or a note that Hephaestus could not store (`NOTE_NOT_STORED`) keeps an issue or merge request discussion partial.
 Hephaestus withholds feedback from practices that require the whole discussion.
 
@@ -260,6 +264,13 @@ GitLab Community Edition and the Free tier have no group webhooks.
 
 If GitLab refuses the group webhook, Hephaestus registers one webhook on each monitored project instead.
 A project webhook needs the Maintainer role on the project, in every GitLab tier.
+
+After each new token, Hephaestus tries the group webhook again. A token that it rotates itself is also a new token.
+The project webhooks stay until the group webhook exists. Then Hephaestus removes them.
+
+If GitLab refuses the group webhook again, nothing changes.
+If this try does not finish, for example because GitLab does not answer, Hephaestus can wait for the next new token.
+To change from project webhooks to a group webhook, enter a token with the Owner role on the group.
 
 If the workspace already has a group webhook, that webhook stays until GitLab accepts a webhook on every monitored project.
 Until then, the page of the workspace names no project, because the group webhook can still serve all of them.

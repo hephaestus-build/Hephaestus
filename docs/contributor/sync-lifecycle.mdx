@@ -89,6 +89,37 @@ values. An unknown note count cannot skip discussion sync.
 The commit, line and file counts are an exception. If one of them fails, the others are stored only when the row
 has known counts for the same head and target. Otherwise all of them are unknown until a read carries all four.
 
+### A sync reads all commits of a GitHub pull request
+
+A clone has only the commits that a branch or a tag reaches.
+GitHub names the pull requests of a commit only while they are open or merged.
+So a GitHub sync also asks for the commit list of a pull request (`GitHubPullRequestCommitSyncService`).
+
+- `commits_read_head` holds the head for which the whole list was read, stored and linked.
+  All commits of the pull request are known while this is still its head.
+- The list holds the commits that the target does not have. So another head or another target empties the column.
+  A move of the row to another repository also empties it, because the commits stay in the first one.
+  Each of these changes also empties `commits_unlisted_head`.
+- The sync writes it in the transaction that stores the list.
+  It writes nothing if GitHub gave fewer commits than it counts.
+  It also writes nothing if the head or the target changed during the read.
+- GitHub lists at most 250 commits. If it counts more, `commits_unlisted_head` holds the head.
+  The sync stores nothing from that list, and does not ask again for that head and target.
+
+After a complete pass, the sync reads the list of each pull request whose list is not read.
+A pull request counts if it changed since the last sync, or in the last `hephaestus.sync.timeframe-days` days.
+An older one counts if an event started a review of it in this workspace.
+A review that began without an event of the pull request does not count.
+
+A critical rate limit stops the reads, and so do three failed calls in a row. This does not fail the sync.
+A later sync reads the lists that are left, while their pull requests still count.
+Another pull request waits for its next change. Until then its commits are not known as complete.
+
+The sync stores a new commit from the list without its text, and does not publish `CommitCreated` for it.
+It links an author or committer who is a stored user.
+The author and commit enrichment runs later in the same sync. It brings the other people and the text.
+A later capture fills in the stored commit without publishing `CommitCreated`.
+
 ### A provider limits requests
 
 For ordinary GitLab GraphQL requests, each server remembers the retry deadline for the endpoint and credential.
@@ -113,14 +144,22 @@ While Slack refuses the bot token, `ConnectionQueries.findActiveRefs` names no c
 Only the answer that the token has ended starts the removal.
 
 A GitHub or GitLab connection whose provider refused its credential (`CREDENTIAL_REFUSED`) is not eligible for sync.
+A GitHub connection whose App is suspended (`PROVIDER_SUSPENDED`) is not eligible either.
 `WorkspaceSyncTargetProvider` applies this rule to the session list, to a single session, and to `isScopeActiveForSync`.
 Thus, the scheduled sync, a manual sync, the backfills and the push fetches stop for that workspace.
 A GitLab run that sees the refusal stops before its next repository.
 
 A GitHub refusal is an HTTP 401 on a REST or GraphQL call made with the stored personal access token (`GitHubCredentials.refused`).
-A 403 refuses one call, not the token, and an installation token has no stored copy, so neither records a problem.
+A 403 refuses one call, not the token, and an installation token has no stored copy, so neither records `CREDENTIAL_REFUSED`.
 `ConnectionProblemService.observeCredential` ignores a refusal of a token that was already replaced.
 `ConnectionProblemService` logs the change once, and `workspace.sync.paused` counts each paused sync.
+
+GitHub also answers 403 when an App installation gets no token.
+If the answer names no limit, `GitHubAppTokenService` reads the installation to learn why.
+A suspended installation gives `InstallationSuspendedException`, and GitHub sends an event that records `PROVIDER_SUSPENDED` at the connection.
+Any other one gives `InstallationRefusedException`, and the connection reports `PROVIDER_REFUSED`.
+This problem does not stop the sync, because only the next request for a token can end it.
+It ends with a new token, or when that request finds that the installation is suspended.
 
 A replaced credential clears the problem.
 For each tool, a new credential in place of a refused or unreadable one also starts a `RECONCILIATION` job, if the workspace is active.
@@ -367,10 +406,9 @@ Work and the Mentor listen. Work erases `activity_event` and the item evidence. 
 
 Disconnect and purge call the same eraser for mirrored content.
 The connection purge contributor uses order `-300`.
-A connection ends in one transaction and loses its data in the next one ([lifecycle](./lifecycles.mdx)).
-In that second transaction, `ConnectionErasures` calls every `ConnectionDataErasure` that covers its kind.
+After the [disconnect](./lifecycles.mdx) commits, `ConnectionErasures` gives each owner of the data a separate transaction.
 The [lock order](./transactions.mdx#6-concurrent-writers) gives the order of these calls.
-The server does not start if a tool that it can connect has no owner for its derived rows or its source rows.
+For each tool that the server can connect, startup requires at least one owner of derived rows and exactly one owner of source rows.
 
 ### Sync history after a disconnect
 
@@ -388,13 +426,12 @@ An event binds only an installation that has no ended connection in the workspac
 `GitHubInstallations#awaitsPerson` applies this rule.
 The audit rows record what happened and do not decide it.
 
-GitHub's rename and selection events skip a paused workspace.
+GitHub sends no rename or selection event while it suspends the installation.
 The next server start reads both from GitHub, if GitHub lists the installation as active and the allowed-organizations filter admits it.
 
 A disconnected installation no longer changes the workspace.
-The pause that GitHub caused ends with the connection, because a disconnect deletes the installation and GitHub then reports nothing more about it.
 A pause that an admin requested stays.
-The deletion of a suspended workspace adds that pause before it ends the connections, so the workspace stays suspended until its deletion is complete.
+The deletion of a workspace adds that pause before it ends the connections, so the workspace stays suspended until its deletion is complete.
 A report that GitHub removed a repository from a disconnected installation changes nothing.
 
 A new installation gets a new ID on GitHub, so the old connection does not name it.
@@ -414,7 +451,7 @@ A connection that ended before the first server start with this record has none,
 
 GitHub reports the new installation as a webhook and as the return of the person to the callback, in any order.
 Both take the same lock on the installation ID, and so do a claim, an adoption, an uninstall and the server start.
-The callback links the organization, connects the workspace and closes the waiting record.
+The callback connects the workspace, links the organization and closes the waiting record.
 Only the report that activates the connection starts the first sync.
 An uninstall deletes a record that waits.
 
@@ -438,7 +475,7 @@ GitHub can suspend or remove an installation after the callback read it and befo
 Its event then finds no connected workspace.
 So Connections asks the tool to read the provider again after each activation (`ActivationCheck`).
 Only GitHub has such a check: `GitHubInstallationRecheck` reads the installation and reports it to Connections.
-The workspace of a suspended installation then pauses, and the workspace of a removed one closes.
+The connection of a suspended installation then records the suspension, and the workspace of a removed one closes.
 
 ### A redelivered or older payload changes nothing
 
@@ -516,19 +553,14 @@ A lifecycle event has one identity, its source key.
   A force-push back to an earlier head is a new move.
 - A ready, draft or reopen is the change and the moment that the provider dates.
 - A close or a merge is the stored `closedAt` or `mergedAt`, which the webhook and the sync store alike.
-- An edit of a comment is its `updated_at` and its text, so two edits in one second are two edits.
-- A dismissal is the `updated_at` that the review stores for it.
-  GitLab can dismiss a renewed approval of one review again.
-- A thread resolution is its `resolvedAt`.
 - A GitLab comment that starts a discussion on a diff line is one review.
   An edit of the comment, a redelivery and each later sync report the same review.
   Its activity entry keeps its time key, which is the stored `submittedAt`.
 
 The unique key on item, name and source key absorbs a second report of the same event, whatever version the work has by then.
 The unique key on item, name and version still absorbs a second event of the same name for the same work.
-The activity entry of the event uses the same source key, so each path adds one entry.
-The activity entry of a close or a merge keeps its time key, which is the stored `closedAt` or `mergedAt`.
-That key identifies the same moment on every path, and it matches the entries recorded before source keys existed.
+The activity entry of a close or a merge has a time key instead, which is the stored `closedAt` or `mergedAt`.
+That key identifies the same moment on every path.
 A sync reports a close or a merge only when it stores one, so a sync that reads a closed issue again adds nothing.
 
 When an issue changes, a pull request or merge request that closes it can get a linked issue event.
@@ -943,4 +975,4 @@ A practice that must review every push also selects **Opened**, **Ready** or **S
 | Erasure at the end of a connection | `ConnectionErasures`, `ConnectionResultErasure` |
 | Slack / Outline erasure | `SlackDataEraser`, `OutlineConnectionDataErasure`, `OutlinePurgeContributor` |
 | Monitor identity healing | `BackfillStateProvider#reconcileSyncTargetIdentity` / `#reconcileSyncTargetsForRepository` |
-| Subject grammar | The `*SubjectKeyDeriver` of each provider, `connections.inbox.EventSubject` |
+| Subject grammar | The `*SubjectKeyDeriver` of each provider, `connections.inbox.ProviderEvent` |

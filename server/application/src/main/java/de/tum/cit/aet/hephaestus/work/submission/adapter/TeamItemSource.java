@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.submission.adapter;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.evidence.CapturedExtent;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceExtent;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
@@ -154,6 +156,8 @@ public class TeamItemSource implements ItemSource, ItemSourceAccess {
                         ItemCaptureCode.STORED_RECORD_INVALID,
                         "A submitted version has exactly one main snapshot: versionId=" + versionId);
             capture.add(ELEMENTS, SNAPSHOT_PREFIX, main);
+            @Nullable String extent = lines.getFirst().getExtent();
+            capture.extent(ELEMENTS, SourceExtent.of(extent == null ? null : CapturedExtent.valueOf(extent)));
             var snapshot = main.getFirst();
             if (!snapshot.elements().isEmpty())
                 board(item, sourceId, versionId, snapshot)

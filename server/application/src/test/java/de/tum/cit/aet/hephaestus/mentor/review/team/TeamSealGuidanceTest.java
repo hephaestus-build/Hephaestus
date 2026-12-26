@@ -231,7 +231,8 @@ class TeamSealGuidanceTest {
                                         SEALED.minusSeconds(60)))),
                         List.of(),
                         Set.of(),
-                        List.of()));
+                        List.of(),
+                        new TeamSealReply.MemberNames(Set.of(), Set.of())));
         String revise = "[{\"practice\":3,\"change\":\"REVISE\",\"text\":\"Plan a fallback route.\","
                 + "\"observations\":[%s],\"decisions\":[]}]";
 
@@ -327,6 +328,7 @@ class TeamSealGuidanceTest {
                         null,
                         List.of(),
                         Set.of(),
-                        guidance));
+                        guidance,
+                        new TeamSealReply.MemberNames(Set.of(), Set.of())));
     }
 }

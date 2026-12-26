@@ -183,7 +183,7 @@ class ReviewMethodPersistenceIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRecordScriptRunAndUsageAfterAssignmentIsWithheld() {
         var prepared = prepareReview();
-        var job = prepared.job();
+        var job = RuntimeJobTestData.attempt(prepared.job(), 0);
         long workspaceId = job.getWorkspaceId();
         var id = job.getInput().assignments().getFirst();
         var pinned = assignments.load(job).getFirst();

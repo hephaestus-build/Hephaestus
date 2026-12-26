@@ -147,6 +147,8 @@ class ActivityEventServiceTest extends BaseUnitTest {
 
     @Test
     void shouldStoreTheActorAndRepositoryIdsItIsGiven() {
+        when(actors.connectedProviderId(1L)).thenReturn(Optional.of(5L));
+        when(ledger.isMonitored(1L, 3L, 5L)).thenReturn(true);
         when(workspaceRepository.existsById(1L)).thenReturn(true);
         when(eventRepository.insertIfAbsent(
                         any(UUID.class),
@@ -175,6 +177,8 @@ class ActivityEventServiceTest extends BaseUnitTest {
 
     @Test
     void shouldNotRecordAnEventWhoseActorCannotBeHeldForWriting() {
+        when(actors.connectedProviderId(1L)).thenReturn(Optional.of(5L));
+        when(ledger.isMonitored(1L, 3L, 5L)).thenReturn(true);
         when(admission.holdActor(7L)).thenReturn(false);
 
         boolean result = service.record(
@@ -265,7 +269,6 @@ class ActivityEventServiceTest extends BaseUnitTest {
                 7L,
                 3L,
                 ActivityTargetType.PULL_REQUEST,
-                100L,
-                null);
+                100L);
     }
 }

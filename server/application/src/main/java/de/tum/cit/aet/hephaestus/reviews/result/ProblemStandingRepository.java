@@ -60,7 +60,7 @@ public interface ProblemStandingRepository extends Repository<ProblemLineage, UU
           JOIN review v ON v.id = r.review_id AND v.workspace_id = r.workspace_id
           JOIN review_practice m ON m.review_id = r.review_id AND m.practice_id = r.practice_id
             AND m.workspace_id = r.workspace_id
-          WHERE r.workspace_id = :workspaceId AND v.kind = 'ITEM' AND v.origin <> 'TRIAL'
+          WHERE r.workspace_id = :workspaceId AND v.kind = 'ITEM'
             AND r.end_reason IS DISTINCT FROM 'OUTRANKED'
             AND r.item_id IN (SELECT item_id FROM named)
             AND NOT EXISTS (SELECT 1 FROM result_mark k WHERE k.result_id = r.id AND k.workspace_id = r.workspace_id

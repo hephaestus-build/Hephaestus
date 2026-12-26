@@ -1,71 +1,47 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-	getFeedbackModeRollupQueryKey,
 	getMemberOnboardingQueryKey,
-	getPracticeReviewSettingsQueryKey,
-	listPracticeGroupsQueryKey,
-	listPracticesQueryKey,
-	updatePracticeReviewSettingsMutation,
+	getReviewSettingsQueryKey,
 } from "@/api/@tanstack/react-query.gen";
-import type { PracticeReviewSettings } from "@/api/types.gen";
+import { updateReviewSettings } from "@/api/sdk.gen";
+import type { ReviewSettings, UpdateReviewSettingsData } from "@/api/types.gen";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 import { toast } from "@/lib/toast";
 
 export function usePracticeReviewSettingsMutation(
 	workspaceSlug: string,
-	messages: { success: string; error: string },
+	messages: { success: string; error: string; changedElsewhere: string },
 ) {
 	const queryClient = useQueryClient();
-	const settingsQueryKey = getPracticeReviewSettingsQueryKey({ path: { workspaceSlug } });
+	const settingsQueryKey = getReviewSettingsQueryKey({ path: { workspaceSlug } });
 	const mutationKey = ["workspace", workspaceSlug, "practice-review-settings"] as const;
 
 	return useMutation({
-		...updatePracticeReviewSettingsMutation(),
 		mutationKey,
 		scope: { id: `workspace:${workspaceSlug}:practice-review-settings` },
-		onMutate: async (variables) => {
+		onMutate: async () => {
 			await queryClient.cancelQueries({ queryKey: settingsQueryKey });
-			const previous = queryClient.getQueryData<PracticeReviewSettings>(settingsQueryKey);
-			if (previous && !hasText(variables.headers?.["If-Match"])) {
-				variables.headers = { "If-Match": previous.etag };
-			}
-			if (previous && variables.body.reset?.some((field) => field !== "REVIEW_SCOPE") !== true) {
-				const patch = variables.body;
-				const { reset } = patch;
-				queryClient.setQueryData<PracticeReviewSettings>(settingsQueryKey, {
-					...previous,
-					...(reset?.includes("REVIEW_SCOPE") === true
-						? {
-								reviewScope: {
-									people: "ALL" as const,
-									repositories: "ALL" as const,
-									accountIds: [],
-									selectedRepositories: [],
-								},
-							}
-						: {}),
-					...(patch.reviewScope ? { reviewScope: patch.reviewScope } : {}),
-					...(patch.cooldownMinutes === undefined
-						? {}
-						: {
-								cooldownMinutes: patch.cooldownMinutes,
-								cooldownMinutesOverride: patch.cooldownMinutes,
-							}),
-				});
-			}
-			return { previous };
+		},
+		// The scope queues requests after onMutate. Read the tag when this write starts.
+		mutationFn: async (change: Pick<UpdateReviewSettingsData, "body" | "path" | "headers">) => {
+			const saved = queryClient.getQueryData<ReviewSettings>(settingsQueryKey);
+			const { data } = await updateReviewSettings({
+				...change,
+				...(saved && !hasText(change.headers?.["If-Match"])
+					? { headers: { "If-Match": saved.etag } }
+					: {}),
+				throwOnError: true,
+			});
+			return data;
 		},
 		onSuccess: (updated) => {
 			queryClient.setQueryData(settingsQueryKey, updated);
 			toast.success(messages.success);
 		},
-		onError: (error, _variables, context) => {
-			if (context?.previous) {
-				queryClient.setQueryData(settingsQueryKey, context.previous);
-			}
+		onError: (error) => {
 			if (problemStatusOf(error) === 412) {
-				toast.error("Review settings changed elsewhere", {
+				toast.error(messages.changedElsewhere, {
 					description: "The latest settings were reloaded. Review your change and try again.",
 				});
 				void queryClient.invalidateQueries({ queryKey: settingsQueryKey });
@@ -78,15 +54,6 @@ export function usePracticeReviewSettingsMutation(
 				return;
 			}
 			void queryClient.invalidateQueries({ queryKey: settingsQueryKey });
-			void queryClient.invalidateQueries({
-				queryKey: getFeedbackModeRollupQueryKey({ path: { workspaceSlug } }),
-			});
-			void queryClient.invalidateQueries({
-				queryKey: listPracticesQueryKey({ path: { workspaceSlug } }),
-			});
-			void queryClient.invalidateQueries({
-				queryKey: listPracticeGroupsQueryKey({ path: { workspaceSlug } }),
-			});
 			// Review scope decides whether Get started still asks an admin to set up the workspace.
 			void queryClient.invalidateQueries({
 				queryKey: getMemberOnboardingQueryKey({ path: { workspaceSlug } }),

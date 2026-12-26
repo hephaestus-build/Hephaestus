@@ -1,15 +1,15 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.GroupFacts;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
-import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -24,7 +24,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
 class GitLabRouteHold {
     private final ConnectionLocks locks;
-    private final SourceConnections sources;
+    private final ActiveConnections sources;
     private final WorkspaceLookup workspaces;
     private final WorkspaceScopeFilter workspaceScopeFilter;
     private final GitLabInstance gitLabInstance;
@@ -38,7 +38,7 @@ class GitLabRouteHold {
      */
     @Nullable
     String mismatch(long workspaceId, long connectionId, long groupId) {
-        SourceConnection source = locks.holdActive(workspaceId, IntegrationKind.GITLAB)
+        ActiveConnection source = locks.holdActive(workspaceId, IntegrationKind.GITLAB)
                 .filter(held -> held.fencingToken().connectionId() == connectionId)
                 .flatMap(held -> sources.findActive(workspaceId, IntegrationKind.GITLAB))
                 .orElse(null);
@@ -56,7 +56,7 @@ class GitLabRouteHold {
         if (!source.isAt(gitLabInstance.defaultServerUrl())) {
             return "instanceMismatch";
         }
-        if (!Objects.equals(source.groupId(), groupId)) {
+        if (GroupFacts.groupOf(source).filter(connected -> connected == groupId).isEmpty()) {
             return "groupMismatch";
         }
         return null;

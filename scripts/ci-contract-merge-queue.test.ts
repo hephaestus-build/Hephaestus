@@ -401,7 +401,6 @@ void describe("ci-contract: merge-queue", () => {
 		assert.deepEqual(guarded.toSorted(), [
 			"extension-e2e",
 			"postgres-drill",
-			"restarts-e2e",
 			"server-database",
 			...Array.from({ length: committedShards() }, (_, index) => `server-integration-${index + 1}`),
 			"webapp-e2e",
@@ -554,12 +553,7 @@ void describe("ci-contract: merge-queue", () => {
 				["server-database", "postgres-drill"],
 				["server-api"],
 			],
-			[
-				".github/workflows/ci-browser-tests.yml",
-				"queue_tier",
-				["webapp-e2e", "extension-e2e", "restarts-e2e"],
-				[],
-			],
+			[".github/workflows/ci-browser-tests.yml", "queue_tier", ["webapp-e2e", "extension-e2e"], []],
 			[
 				".github/workflows/ci-tests.yml",
 				"full_integration",
@@ -710,6 +704,17 @@ void describe("ci-contract: merge-queue", () => {
 			/env\.INTEGRATION_SHARD/u,
 			"The shard's selector reaches the task as an environment value",
 		);
+		assert.equal(environment.get("HEPHAESTUS_SPLIT_INTEGRATION"), "true");
+		assert.equal(
+			namedStep(workflow, jobPath, "Upload test results").getIn(["with", "path"]),
+			"server/application/build/test-results/integrationTest/**/TEST-*.xml",
+		);
+		const summary = namedStep(workflow, jobPath, "List the shard's classes");
+		assert.equal(summary.get("continue-on-error"), undefined);
+		assert.equal(
+			summary.get("run"),
+			'node scripts/integration-test-durations.ts summary "$SHARD" server/application/build/test-results/integrationTest',
+		);
 		const steps = workflow.getIn([...jobPath, "steps"]);
 		assert.ok(isSeq(steps));
 		const postgres = steps.items.find(
@@ -724,6 +729,20 @@ void describe("ci-contract: merge-queue", () => {
 		// A broken hand-off would rebuild the Dockerfile in every shard and still pass.
 		const property = "hephaestus.test.postgres-image";
 		const gradle = await readFile("server/application/build.gradle.kts", "utf8");
+		// At startup, each server deletes attempt folders that its database does not know.
+		const profile = parseDocument(
+			await readFile("server/application/src/test/resources/application-test.yml", "utf8"),
+		);
+		assert.equal(
+			profile.getIn(["hephaestus", "fabric", "root"]),
+			`\${java.io.tmpdir}/hephaestus-test-git-repos`,
+			"Attempt folders must stay in the test JVM's temporary directory",
+		);
+		assert.match(
+			gradle,
+			/val scratch = temporaryDir\s+systemProperty\("java\.io\.tmpdir", scratch\.absolutePath\)/u,
+			"Each integration part must use its Gradle task's temporary directory",
+		);
 		assert.match(gradle, /providers\.environmentVariable\("HEPHAESTUS_TEST_POSTGRES_IMAGE"\)/u);
 		assert.ok(gradle.includes(`systemProperty("${property}", testPostgresImage.get())`));
 		const container = await readFile(
@@ -1091,7 +1110,10 @@ void describe("ci-contract: merge-queue", () => {
 					paginate: async (_method: unknown, parameters: unknown) => {
 						listed.push(parameters);
 						return [
-							{ name: "Server tests / Integration (1 of 8)", conclusion: "success" },
+							{
+								name: `Server tests / Integration (1 of ${committedShards()})`,
+								conclusion: "success",
+							},
 							...(conclusion === undefined ? [] : [{ name, conclusion }]),
 						];
 					},
@@ -2708,7 +2730,7 @@ function stepCommand(
 	return asString(namedStep(kubernetes, ["jobs", key], name).get("run"), `${key}: ${name}`);
 }
 
-/** A drill has its own install, so its step must add the same gVisor flags as the install of `k3d`. */
+/** A step that installs or upgrades must add the same gVisor flags as the install of `k3d`. */
 function assertSandboxesUseGvisor(
 	kubernetes: ReturnType<typeof parseDocument>,
 	command: string,
@@ -2716,11 +2738,8 @@ function assertSandboxesUseGvisor(
 	const flags =
 		/^if \[ "\$GVISOR" = true \]; then PROFILES="\$PROFILES .*runtimeClassName=gvisor.*$/mu;
 	const added = flags.exec(command)?.[0];
-	assert.ok(added !== undefined, "the drill installs its sandboxes with gVisor");
-	assert.equal(
-		added,
-		flags.exec(stepCommand(kubernetes, "k3d", "Install, upgrade and verify"))?.[0],
-	);
+	assert.ok(added !== undefined, "the step gives its sandboxes gVisor");
+	assert.equal(added, flags.exec(stepCommand(kubernetes, "k3d", "Install and verify"))?.[0]);
 }
 
 void test("the queue runs roll, while nightly and dispatch add eviction", async () => {
@@ -2778,7 +2797,9 @@ void test("the queue runs roll, while nightly and dispatch add eviction", async 
 					drills && event !== "pull_request" && event !== "merge_group",
 				);
 				const restore = key === "k3d-restore";
-				assert.equal(selected("Install, upgrade and verify"), !drills && !restore);
+				for (const name of ["Install and verify", "Upgrade", "Verify the upgrade"]) {
+					assert.equal(selected(name), !drills && !restore);
+				}
 				assert.equal(
 					selected("Start a sandbox on a new node without an image pull"),
 					key === "k3d",
@@ -2799,12 +2820,31 @@ void test("the queue runs roll, while nightly and dispatch add eviction", async 
 	assert.deepEqual(permissions.toJSON(), { contents: "read", packages: "read" });
 	const steps = drillJob.get("steps");
 	assert.ok(isSeq(steps));
-	const join = steps.items.findIndex((item) => isMap(item) && item.get("wait-all") === true);
+	const position = (name: string) =>
+		steps.items.findIndex((item) => isMap(item) && item.get("name") === name);
+	const joins = steps.items.flatMap((item, index) =>
+		isMap(item) && item.get("wait-all") === true ? [index] : [],
+	);
+	const nodeCheck = "Start a sandbox on a new node without an image pull";
+	assert.equal(namedStep(kubernetes, ["jobs", "k3d"], nodeCheck).get("background"), true);
+	assert.ok(position("Install and verify") < position(nodeCheck));
+	assert.ok(position(nodeCheck) < position("Upgrade"));
+	assert.ok(
+		joins.some((join) => position("Upgrade") < join && join < position("Verify the upgrade")),
+		"the new node must be gone before the check that opens the sandbox boundary",
+	);
+	const upgrade = stepCommand(kubernetes, "k3d", "Upgrade");
+	assert.match(
+		upgrade,
+		/^node scripts\/kubernetes-cluster\.ts upgrade --work "[^"]+" \$PROFILES /mu,
+	);
+	assertSandboxesUseGvisor(kubernetes, upgrade);
+	const join = joins.at(-1) ?? -1;
 	for (const name of [
 		"Keep a TURN run in its sandbox through a server roll",
 		"Verify kubelet memory eviction order on a disposable node",
 	]) {
-		const index = steps.items.findIndex((item) => isMap(item) && item.get("name") === name);
+		const index = position(name);
 		const worker = namedStep(kubernetes, ["jobs", "k3d-drills"], name);
 		assert.equal(worker.get("background"), true);
 		assert.equal(worker.has("continue-on-error"), false);
@@ -3725,6 +3765,16 @@ void test("the web app's unit test shards cover the suite once, and one report m
 	assert.deepEqual(
 		shards.map(([, env]) => String(env.NODE_TEST_SHARD)).toSorted((a, b) => a.localeCompare(b)),
 		Array.from({ length: total }, (_, index) => `${String(index + 1)}/${String(total)}`),
+	);
+	// The tooling tests take Node's own sharding, and their jobs must cover each suite once too.
+	const tooling = Object.values(jobs)
+		.map((value) => asRecord(value, "job").env)
+		.filter(isRecord)
+		.filter((env) => env.QUALITY_LEG === "tooling" && env.NODE_TEST_SHARD !== "");
+	assert.ok(tooling.length > 0, "a job runs the tooling tests");
+	assert.deepEqual(
+		tooling.map((env) => String(env.NODE_TEST_SHARD)).toSorted((a, b) => a.localeCompare(b)),
+		tooling.map((_, index) => `${String(index + 1)}/${String(tooling.length)}`),
 	);
 	// The report needs every shard and runs after a failed one; the gate judges the reusable
 	// workflow, so a failed shard or report fails `Quality` and CI Status Gate.

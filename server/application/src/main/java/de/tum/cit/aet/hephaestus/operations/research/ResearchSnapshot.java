@@ -10,7 +10,7 @@ import java.util.Map;
  * the server: {@link ResearchDatasetAssembler} replaces every one of them with a per-export key.
  *
  * @param grants account id → the exact consent decision that authorised it at the snapshot
- * @param rows what the owners' parts returned
+ * @param rows the rows that the authorised people's results, feedback and reviews need
  */
 record ResearchSnapshot(
         long workspaceId, Instant cutoff, ResearchQuestion question, Map<Long, Long> grants, ResearchRows rows) {

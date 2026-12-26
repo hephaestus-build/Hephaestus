@@ -258,6 +258,7 @@ erDiagram
     LlmConnection ||--o{ LlmModel : has
     LlmCallPool ||--o{ LlmModel : has
     LlmModel ||--o{ LlmModelPrice : has
+    AgentRun ||--o{ LlmUsageEvent : run_id
     Account ||--o{ LlmUsageEvent : has
     AgentRun ||--o{ LlmUsageEvent : run_id
     Review ||--o{ LlmUsageEvent : has

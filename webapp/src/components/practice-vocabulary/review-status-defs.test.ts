@@ -1,7 +1,21 @@
 import { describe, expect, it } from "vitest";
 
 import { ITEM_EVENT_REASON_SENTENCES } from "./item-event-defs";
-import { REVIEW_STOP_REASON_SENTENCES, reviewReasonSentence } from "./review-status-defs";
+import {
+	OWN_REVIEW_STATUS_DEFS,
+	REVIEW_STATUS_DEFS,
+	feedbackPending,
+	shownReviewStatusDef,
+	REVIEW_STOP_REASON_SENTENCES,
+	reviewReasonSentence,
+} from "./review-status-defs";
+
+it("refreshes a finished review until both feedback decisions settle", () => {
+	expect(feedbackPending(undefined)).toBe(false);
+	expect(feedbackPending({ work: "PENDING" })).toBe(true);
+	expect(feedbackPending({ work: "FEEDBACK", personal: "PENDING" })).toBe(true);
+	expect(feedbackPending({ work: "FEEDBACK", personal: "NOT_WRITTEN" })).toBe(false);
+});
 
 describe("reasons that only old rows hold", () => {
 	it("says what was not recorded about a stopped review, and nothing about the work", () => {
@@ -81,5 +95,31 @@ describe("legacy withholding reasons", () => {
 		],
 	])("describes the withholding reason %s", (code, sentence) => {
 		expect(reviewReasonSentence(code)).toBe(sentence);
+	});
+});
+
+describe("what a completed review says about feedback", () => {
+	it("keeps the observations and names a writing failure for the reader who sees it", () => {
+		const work = shownReviewStatusDef(REVIEW_STATUS_DEFS, "COMPLETE", null, {
+			work: "NOT_WRITTEN",
+		});
+		const personal = shownReviewStatusDef(OWN_REVIEW_STATUS_DEFS, "COMPLETE", null, {
+			work: "FEEDBACK",
+			personal: "NOT_WRITTEN",
+		});
+		expect(work.label).toBe("Complete, feedback not written");
+		expect(work.description).toContain("The observations still stand.");
+		expect(personal).toStrictEqual(work);
+	});
+
+	it("keeps the stored status for a later repair or another reason for silence", () => {
+		for (const work of ["FEEDBACK", "NO_FEEDBACK", "NEWER_REVIEW", "PENDING"] as const) {
+			expect(shownReviewStatusDef(REVIEW_STATUS_DEFS, "COMPLETE", null, { work })).toBe(
+				REVIEW_STATUS_DEFS.COMPLETE,
+			);
+		}
+		expect(shownReviewStatusDef(REVIEW_STATUS_DEFS, "PARTIAL", null, { work: "NOT_WRITTEN" })).toBe(
+			REVIEW_STATUS_DEFS.PARTIAL,
+		);
 	});
 });

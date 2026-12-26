@@ -1,7 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.workspace;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.InstallationFacts;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
@@ -30,7 +31,7 @@ public final class SyncTargetFactory {
      * @return the SyncTarget, or empty when the workspace has no active SCM connection
      * @throws CredentialUnreadableException if no key of this server reads the stored token
      */
-    public static Optional<SyncTarget> create(Workspace workspace, RepositoryToMonitor rtm, SourceConnections sources) {
+    public static Optional<SyncTarget> create(Workspace workspace, RepositoryToMonitor rtm, ActiveConnections sources) {
         long workspaceId = workspace.getId();
         var source = sources.findActive(workspaceId).orElse(null);
         if (source == null) return Optional.empty();
@@ -40,7 +41,7 @@ public final class SyncTargetFactory {
         return Optional.of(new SyncTarget(
                 rtm.getId(),
                 workspaceId,
-                source.installationId(),
+                InstallationFacts.installationOf(source).orElse(null),
                 source.authMode(),
                 rtm.getNameWithOwner(),
                 rtm.getLabelsSyncedAt(),

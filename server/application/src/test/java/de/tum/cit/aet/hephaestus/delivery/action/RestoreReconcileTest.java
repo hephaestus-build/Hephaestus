@@ -333,6 +333,28 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         assertThat(row(id)).containsEntry("state", "ADMITTED").containsEntry("restore_outcome", "PENDING");
     }
 
+    /** The check can have found a part of the effect, and the effect that repeats was not looked for. */
+    @Test
+    void shouldNotSayNotSentForAnActionThatTheBarrierMarked() {
+        String checked = "lane:" + UUID.randomUUID();
+        String repeated = "lane:" + UUID.randomUUID();
+        UUID absent = enqueueIn(workspace(), ActionKind.DELIVER_FEEDBACK, checked, "absent");
+        UUID edit = enqueueIn(workspace(), ActionKind.EDIT_FEEDBACK, repeated, "edit");
+        script.put("absent", new CheckResult.Absent());
+        raise(List.of(absent, edit));
+        restoreChecks().runDue();
+        assertThat(row(absent)).containsEntry("restore_outcome", "ABSENT");
+        assertThat(row(edit)).containsEntry("restore_outcome", "REPEATS");
+
+        for (String lane : List.of(checked, repeated)) {
+            Withdrawal withdrawal = transactions.execute(status -> actions.withdraw(WORKSPACE, lane));
+            assertThat(withdrawal).isEqualTo(Withdrawal.MAY_HAVE_BEEN_SENT);
+        }
+
+        assertThat(row(absent)).containsEntry("state", "CANCELLED");
+        assertThat(row(edit)).containsEntry("state", "CANCELLED");
+    }
+
     /** Nothing can have been sent for it, so it holds no lift, and it ends as withdrawn after the lift. */
     @Test
     void shouldNotCheckAnActionThatItsOwnerWithdrewBeforeTheBarrier() {
@@ -437,7 +459,6 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     @ParameterizedTest
     @CsvSource({
         "FILE_ISSUE, SOURCE_TIME, false",
-        "PUBLISH_REPORT, SOURCE_TIME, false",
         "SLACK_NOTICE, SOURCE_TIME, false",
         "SLACK_POST, SOURCE_TIME, false",
         "SLACK_POST, SOURCE_TIME, true",
@@ -448,7 +469,6 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         "RETRACT_FEEDBACK, NOT_NEEDED, false",
         "RESOLVE_FEEDBACK_THREAD, NOT_NEEDED, false",
         "SLACK_JOIN, NOT_NEEDED, false",
-        "CLEANUP_ISSUE, NOT_NEEDED, true",
         "EMAIL, NOT_NEEDED, false",
         "REVIEW_COMMAND_REPLY, NOT_NEEDED, false"
     })
@@ -570,12 +590,10 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldStartAnIssueTransferAfterTheLift() {
+    void shouldStartAnActionThatNeedsNoCheckAfterTheLift() {
         raiseAndLift();
         var claim = store.start(
-                        scopedRequest(
-                                ActionKind.TRANSFER_ISSUE, null, RestoreScope.NotNeeded.INSTANCE, "transfer", null),
-                        LEASE)
+                        scopedRequest(ActionKind.EMAIL, null, RestoreScope.NotNeeded.INSTANCE, "email", null), LEASE)
                 .orElseThrow();
 
         assertThat(row(claim.id())).containsEntry("state", "EXECUTING").containsEntry("restore_outcome", null);
@@ -632,15 +650,6 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
         assertThat(row(id)).containsEntry("restore_outcome", "PENDING");
         assertThat(targetRead(workspaceId, target, heldSince)).isFalse();
-    }
-
-    @Test
-    void shouldSkipTheCheckWhenTheKindNeedsNoScopeAfterTheLift() {
-        raiseAndLift();
-
-        UUID id = enqueue(ActionKind.CLEANUP_ISSUE, "lane:" + UUID.randomUUID(), "found");
-
-        assertThat(row(id)).containsEntry("restore_outcome", null);
     }
 
     @Test
@@ -1074,6 +1083,15 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         assertPendingThenSentOnce(id, marked);
     }
 
+    @Test
+    void shouldTellACheckThatAnUnknownRowMayHaveWrittenWhenItHasNoMark() {
+        UUID id = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "found");
+        jdbc.update("UPDATE agent_action SET seen = 'UNKNOWN' WHERE id = ?", id);
+        raise(List.of(id));
+
+        assertThat(claimCheck(id).mayHaveWritten()).isTrue();
+    }
+
     /** A write that may exist keeps its mark through the check, so the attempt after the lift reads first. */
     private void assertPendingThenSentOnce(UUID id, boolean marked) {
         String waiting = marked ? "EXECUTING" : "ADMITTED";
@@ -1091,7 +1109,9 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         assertThat(ends).noneMatch(ended -> ended.id().equals(id));
         assertThat(executed).doesNotContain(id);
         script.put("absent", new CheckResult.Absent());
-        restoreChecks().run(claimCheck(id));
+        var check = claimCheck(id);
+        assertThat(check.mayHaveWritten()).isEqualTo(marked);
+        restoreChecks().run(check);
 
         assertThat(row(id))
                 .containsEntry("state", waiting)

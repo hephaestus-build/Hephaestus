@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.ProductFeedbackAudit;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
@@ -73,7 +74,7 @@ class FilingService {
     private final ApplicationEventPublisher events;
     private final TransactionTemplate transactions;
     private final ProductFeedbackMeters meters;
-    private final ProductFeedbackAudit audit;
+    private final AuditLog audit;
     private final FileIssueQueue fileIssues;
     private final Clock clock;
 
@@ -89,7 +90,7 @@ class FilingService {
             ApplicationEventPublisher events,
             TransactionTemplate transactions,
             ProductFeedbackMeters meters,
-            ProductFeedbackAudit audit,
+            AuditLog audit,
             FileIssueQueue fileIssues,
             Clock clock) {
         this.filings = filings;
@@ -228,7 +229,6 @@ class FilingService {
         handOver(
                 filing,
                 report,
-                repository,
                 new FileIssueAdapter.IssueText(
                         rendered.title(), rendered.body(), draft.type() == Draft.Type.BUG ? "Bug" : "Feature"),
                 now);
@@ -241,7 +241,7 @@ class FilingService {
             keepForAdmins(filing, report, filing.getRoute() == FilingRoute.ADMINS ? filing.getReason() : null, now);
             return null;
         }
-        if (filing.publicRoute() && !consentCurrent(filing, destination)) {
+        if (filing.publicRoute() && !routing.consentCurrent(filing, destination)) {
             filing.setAllowPublic(false);
             reroutePrivate(filing, report, destination, now);
             return null;
@@ -273,21 +273,20 @@ class FilingService {
     }
 
     /**
-     * Hands the report to the outbox as the next generation of its {@code file_issue} action. Without {@code issue}
-     * the action only looks for an earlier generation's issue by its marker.
+     * Hands the report to the action of its first issue. Without {@code issue} the action only looks for the issue of an
+     * earlier hand-over by its marker.
      */
     private void handOver(
             ProductFeedbackFiling filing,
             ProductFeedback report,
-            ProductFeedbackIssues.Repository repository,
             FileIssueAdapter.@Nullable IssueText issue,
             Instant now) {
         filing.setUpdatedAt(now);
         fileIssues.enqueue(
-                new FileIssueAdapter.Payload(
+                new FileIssueAdapter.File(
                         filing.getFeedbackId(),
                         filing.getAttempt(),
-                        repository,
+                        Objects.requireNonNull(filing.recipient()),
                         Objects.requireNonNull(filing.getFirstAttemptAt()),
                         issue),
                 report.getAccountId(),
@@ -295,10 +294,10 @@ class FilingService {
     }
 
     /**
-     * Whether this generation of the report's {@code file_issue} action may create its issue now. An erasure, a purge or
-     * a newer hand-over can have taken the report since the hand-over. The reporter can have kept it private, or turned
-     * off the mention that the issue would carry. The report stays locked until the caller's transaction commits, and
-     * a change of the choice takes the same lock.
+     * Whether this hand-over of the report may create its issue now. An erasure, a purge or a newer hand-over can have
+     * taken the report since the hand-over. The reporter can have kept it private, or turned off the mention that the
+     * issue would carry. The report stays locked until the caller's transaction commits, and a change of the choice
+     * takes the same lock.
      */
     boolean mayFile(UUID feedbackId, int generation) {
         return filings.lock(feedbackId)
@@ -324,31 +323,24 @@ class FilingService {
     }
 
     /**
-     * Records how the report's {@code file_issue} action ended, in the transaction that ended it. An end of an
-     * older generation, or of a report that is no longer filing, changes nothing.
+     * Records how the action of the report's first issue ended, in the transaction that ended it.
+     *
+     * @param issue where the issue is, when the action is done
+     * @return false when the report is not filing, so the action ended something else
      */
-    void ended(UUID feedbackId, int generation, ActionEnded ended, FileIssueAdapter.@Nullable Ref issue) {
+    boolean ended(UUID feedbackId, ActionEnded ended, @Nullable IssuePlace issue) {
         ProductFeedbackFiling filing = filings.lock(feedbackId)
-                .filter(row -> row.getState() == FilingState.FILING && row.getAttempt() == generation)
+                .filter(row -> row.getState() == FilingState.FILING)
                 .orElse(null);
-        if (filing == null) return;
+        if (filing == null) return false;
         Instant now = clock.instant();
         ProductFeedback report = feedback.findById(feedbackId).orElseThrow();
         if (ended.state() == ActionState.DONE && issue != null) {
-            var moved = issue.movedTo();
             // A restore check found the issue moved private: the filing records it there, as a move does.
-            if (moved != null) {
-                filing.setRoute(FilingRoute.PRIVATE);
-                filing.setReason(FilingReason.OPTED_OUT);
-                filing.setAllowPublic(false);
-                filing.setRepository(moved.fullName());
-                filing.setRepositoryId(moved.id());
-                filing.setRepositoryNodeId(moved.nodeId());
-                filing.setInstallationId(moved.installationId());
-            }
+            if (filing.publicRoute() && !issue.publicIssue()) filing.keepPrivateAt(issue);
             filed(filing, report, issue, now);
         } else if (ended.reason() == ActionStopReason.ABSENT || ended.reason() == ActionStopReason.WITHDRAWN) {
-            // Nothing is on GitHub: no earlier generation reached it, or the reporter's choice changed before the
+            // An admin's retry found no issue of an earlier generation, or the reporter's choice changed before the
             // create. The report takes the ordinary path again, from routing.
             filing.apply(FilingLifecycle.Event.FILING_REQUEUED);
             filing.setNextAttemptAt(now);
@@ -363,19 +355,41 @@ class FilingService {
                             : FilingReason.DESTINATION_UNAVAILABLE,
                     now);
         }
+        return true;
     }
 
-    private void filed(ProductFeedbackFiling filing, ProductFeedback report, FileIssueAdapter.Ref issue, Instant now) {
+    /**
+     * Takes a filed public report to the private repository that now has its issue, in the transaction of the move. A
+     * {@code /publish} that still waits ends here, so that it does not make the report public again.
+     */
+    void madePrivate(UUID feedbackId, IssuePlace moved) {
+        ProductFeedbackFiling filing = filings.lock(feedbackId)
+                .filter(row -> row.getState() == FilingState.FILED && row.publicRoute())
+                .orElse(null);
+        if (filing == null) return;
+        Instant now = clock.instant();
+        filing.apply(FilingLifecycle.Event.ROUTE_CHANGED_ON_GITHUB);
+        filing.keepPrivateAt(moved);
+        filing.endPublishRequest();
+        filing.setUpdatedAt(now);
+        feedback.findById(feedbackId)
+                .ifPresent(report -> events.publishEvent(new ProductFeedbackUpdatedEvent(
+                        feedbackId,
+                        report.getAccountId(),
+                        ProductFeedbackUpdatedEvent.Kind.MADE_PRIVATE,
+                        null,
+                        false,
+                        now)));
+    }
+
+    private void filed(ProductFeedbackFiling filing, ProductFeedback report, IssuePlace issue, Instant now) {
         filing.apply(FilingLifecycle.Event.FILED);
-        filing.setIssueNumber(issue.number());
-        filing.setIssueNodeId(issue.nodeId());
-        filing.setIssueUrl(issue.url());
         filing.setIssueOpen(true);
         filing.setUpdatedAt(now);
         meters.step("file", "ok");
         Draft draft = routing.read(filing.getDraft());
         if (filing.publicRoute() && draft != null)
-            destinations.recordPublicIssue(issue.number(), IssueRenderer.title(draft.title()));
+            destinations.recordPublicIssue(Objects.requireNonNull(issue.number()), IssueRenderer.title(draft.title()));
         events.publishEvent(new ProductFeedbackUpdatedEvent(
                 filing.getFeedbackId(),
                 report.getAccountId(),
@@ -383,16 +397,6 @@ class FilingService {
                 filing.publicRoute() ? issue.url() : null,
                 filing.publicRoute(),
                 now));
-    }
-
-    /** The report may still go public: the person allowed it, under the notice version that is current now. */
-    private boolean consentCurrent(ProductFeedbackFiling filing, ProductFeedbackDestination destination) {
-        if (!filing.isAllowPublic()) return false;
-        UUID consent = filing.getConsentId();
-        return consent != null
-                && consents.findById(consent)
-                        .filter(row -> row.getNoticeVersion() == destination.getNoticeVersion())
-                        .isPresent();
     }
 
     private void reroutePrivate(
@@ -461,7 +465,7 @@ class FilingService {
             if (filing == null) return false;
             ProductFeedback report = feedback.findById(feedbackId).orElseThrow();
             if (report.isResolved()) return false;
-            if (!audit.recordFiledByAdmin(accountId, feedbackId))
+            if (!audit.adminAction(new AdminAction.FeedbackFiled(accountId, feedbackId)))
                 throw new IllegalStateException("The filing could not be audited");
             meters.step("file_saved", "ok");
             Instant now = clock.instant();
@@ -515,12 +519,11 @@ class FilingService {
                             filing.setRepositoryNodeId(present.nodeId());
                             filing.setRepository(present.fullName());
                             filing.setInstallationId(present.installationId());
-                            frozen = present;
                         }
                         // A write may have reached GitHub: look for it by its marker before anything writes again.
                         filing.apply(FilingLifecycle.Event.RETRIED_RECONCILE);
                         filing.setAttempt(filing.getAttempt() + 1);
-                        handOver(filing, feedback.findById(feedbackId).orElseThrow(), frozen, null, now);
+                        handOver(filing, feedback.findById(feedbackId).orElseThrow(), null, now);
                     } else if (filing.getDraft() == null) {
                         filing.apply(FilingLifecycle.Event.RETRIED_DRAFT);
                         fileIssues.draft(filing, feedback.findById(feedbackId).orElseThrow(), now);

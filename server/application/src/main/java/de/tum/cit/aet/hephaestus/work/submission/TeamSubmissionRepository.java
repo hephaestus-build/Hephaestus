@@ -93,6 +93,7 @@ public interface TeamSubmissionRepository extends Repository<TeamItem, Long> {
     /**
      * A stored version. Everything below {@code available} describes its content, which an ended version no longer has.
      *
+     * @param extent how much of the page the submitter sent; null where it is not known
      * @param contentSha256 the digest of its main snapshot
      */
     record StoredVersion(
@@ -103,6 +104,7 @@ public interface TeamSubmissionRepository extends Repository<TeamItem, Long> {
             @Nullable Long submittedBy,
             Instant submittedAt,
             Instant expiresAt,
+            @Nullable String extent,
             boolean available,
             @Nullable String title,
             @Nullable String contentSha256,
@@ -114,8 +116,8 @@ public interface TeamSubmissionRepository extends Repository<TeamItem, Long> {
     /** Read after its lock, in its own statement: a read joined to the lock could answer from before the wait. */
     @NativeQuery("""
             SELECT v.id, v.item_id, i.kind, v.sequence_number, v.submitted_by, v.submitted_at, v.expires_at,
-                   v.state = 'AVAILABLE' AND v.expires_at > clock_timestamp(), v.title, s.content_sha256, s.live_link,
-                   s.source_key, c.text, c.shared_with_review
+                   v.extent, v.state = 'AVAILABLE' AND v.expires_at > clock_timestamp(), v.title, s.content_sha256,
+                   s.live_link, s.source_key, c.text, c.shared_with_review
             FROM team_item_version v
             JOIN team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id
             LEFT JOIN team_snapshot s
@@ -143,7 +145,8 @@ public interface TeamSubmissionRepository extends Repository<TeamItem, Long> {
             UUID requestKey,
             int retentionDays,
             @Nullable Instant keepUntil,
-            @Nullable String title) {}
+            @Nullable String title,
+            @Nullable String extent) {}
 
     /**
      * Inserts the version, which ends at the keep-until or after the retention days, whichever is earlier. Empty when
@@ -151,12 +154,12 @@ public interface TeamSubmissionRepository extends Repository<TeamItem, Long> {
      */
     @NativeQuery("""
             INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by, submitted_at,
-                request_key, state, expires_at, title)
+                request_key, state, expires_at, title, extent)
             SELECT :#{#row.id()}, :#{#row.workspaceId()}, :#{#row.itemId()}, :#{#row.sequence()},
                 :#{#row.submittedBy()}, statement_timestamp(), :#{#row.requestKey()}, 'AVAILABLE',
                 LEAST(statement_timestamp() + make_interval(days => :#{#row.retentionDays()}),
                     COALESCE(CAST(:#{#row.keepUntil()} AS timestamptz), CAST('infinity' AS timestamptz))),
-                CAST(:#{#row.title()} AS text)
+                CAST(:#{#row.title()} AS text), CAST(:#{#row.extent()} AS text)
              WHERE CAST(:#{#row.keepUntil()} AS timestamptz) IS NULL
                 OR CAST(:#{#row.keepUntil()} AS timestamptz) > statement_timestamp()
             RETURNING submitted_at, expires_at

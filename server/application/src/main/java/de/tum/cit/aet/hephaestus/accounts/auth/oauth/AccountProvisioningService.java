@@ -20,7 +20,6 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
 import java.time.DateTimeException;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -45,9 +44,6 @@ public class AccountProvisioningService {
 
     /** The refusal code for a stored identity that may belong to an earlier holder of the provider's user ID. */
     public static final String IDENTITY_UNCERTAIN = "identity_uncertain";
-
-    /** The provider's clock and ours can differ, and a member sync can file a person seconds after their account. */
-    private static final Duration CLOCK_DIFFERENCE = Duration.ofMinutes(5);
 
     private static final Logger log = LoggerFactory.getLogger(AccountProvisioningService.class);
 
@@ -125,12 +121,8 @@ public class AccountProvisioningService {
                         .findProviderId(provider.getType().name(), provider.getBaseUrl())
                         .orElseThrow(() -> new OAuth2AuthenticationException("no_account"))
                 : gitProviderRegistry.resolveProviderId(provider.getType().name(), provider.getBaseUrl());
-        // Link-only providers may only ATTACH an identity to an authenticated
-        // account —
-        // never act as a primary login. AuthBeginController rejects these at flow begin; this is
-        // the
-        // defence-in-depth re-check at the callback.
-        if (provider.getType().isLinkOnly() && mode != AuthIntentCookie.Intent.Mode.LINK) {
+        // Recheck the provider at the callback, even though AuthBeginController checks it at the start.
+        if (!IdentitySignIn.allowsIntent(provider.getType().isLinkOnly(), mode == AuthIntentCookie.Intent.Mode.LINK)) {
             throw new LinkOnlyProviderLoginException(registrationId);
         }
         String teamId = oidc || provider.getType().linksDirectly() ? null : teamIdOf(principal);
@@ -211,7 +203,9 @@ public class AccountProvisioningService {
         var existing = identityRepository.findByExactKey(key.providerId(), key.subject(), key.providerTeamId()).stream()
                 .findFirst()
                 .orElse(null);
-        if (existing != null && Objects.requireNonNull(existing.getAccount().getId()) != accountId) {
+        if (existing != null
+                && !IdentitySignIn.mayUseLink(
+                        Objects.requireNonNull(existing.getAccount().getId()), accountId, false)) {
             throw new AccountLinkConflictException(
                     provider.getRegistrationId(),
                     key.subject(),
@@ -272,9 +266,11 @@ public class AccountProvisioningService {
             long accountId = Objects.requireNonNull(account.getId());
             boolean absorbed = false;
             boolean reactivated = link.getDisabledAt() != null;
+            if (!IdentitySignIn.mayUseLink(
+                    accountId, linkingAccountId, account.getStatus() == Account.Status.UNCLAIMED)) {
+                throw new AccountLinkConflictException(registrationId, subject, accountId);
+            }
             if (linkingAccountId != null && accountId != linkingAccountId) {
-                if (account.getStatus() != Account.Status.UNCLAIMED)
-                    throw new AccountLinkConflictException(registrationId, subject, accountId);
                 people.absorbUnclaimed(new VerifiedAccountClaim(linkingAccountId, accountId, verifiedIdentity));
                 // Bulk absorption can detach the identity read before the move.
                 accountId = linkingAccountId;
@@ -387,12 +383,11 @@ public class AccountProvisioningService {
         // locked status cannot be replaced by a potentially stale managed Account entity. A write
         // lock also prevents concurrent bootstrap promotions from upgrading two shared locks.
         String status = accountRepository.lockStatusForUpdate(accountId).orElse("");
-        if (Account.Status.BLOCKED.name().equals(status)) {
+        switch (IdentitySignIn.lockedAccount(status)) {
+            case ALLOW -> {}
             // The failure handler names this code, so the person learns that an admin blocked the account.
-            throw new OAuth2AuthenticationException(ACCOUNT_BLOCKED);
-        }
-        if (!Account.Status.ACTIVE.name().equals(status)) {
-            throw new OAuth2AuthenticationException("identity_processing_suppressed");
+            case BLOCKED -> throw new OAuth2AuthenticationException(ACCOUNT_BLOCKED);
+            case SUPPRESSED -> throw new OAuth2AuthenticationException("identity_processing_suppressed");
         }
     }
 
@@ -433,13 +428,12 @@ public class AccountProvisioningService {
         for (Identity stored : identityRepository.findByExactKey(
                 identity.providerId(), identity.subject(), identity.providerTeamId())) {
             if (accountCreatedAt != null) {
-                if (accountCreatedAt.isAfter(stored.getLinkedAt().plus(CLOCK_DIFFERENCE)))
+                if (!IdentitySignIn.matchesCreationDate(stored.getLinkedAt(), accountCreatedAt))
                     throw uncertain(stored, "the provider account is newer than the stored identity");
                 continue;
             }
             Account owner = stored.getAccount();
-            if (owner.getStatus() == Account.Status.UNCLAIMED
-                    || (linkingAccountId != null && !linkingAccountId.equals(owner.getId())))
+            if (!IdentitySignIn.withoutCreationDate(owner.getId(), owner.getStatus(), linkingAccountId))
                 throw uncertain(stored, "the provider stated no creation date");
             log.warn("auth.claim: not compared, the provider stated no creation date identityId={}", stored.getId());
         }

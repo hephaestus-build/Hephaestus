@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
@@ -176,6 +177,7 @@ class TeamSubmissionPersonDataIntegrationTest extends BaseIntegrationTest {
         assertThat(export("team_item_version", student)).singleElement().satisfies(record -> {
             assertThat(record.path("id").asString()).isEqualTo(mine.toString());
             assertThat(record.path("title").asString()).isEqualTo("Cup return");
+            assertThat(record.path("extent").asString()).isEqualTo("PART_OF_PAGE");
         });
         assertThat(export("team_context", student))
                 .singleElement()
@@ -324,9 +326,10 @@ class TeamSubmissionPersonDataIntegrationTest extends BaseIntegrationTest {
         transactions.executeWithoutResult(status -> {
             jdbc.update(
                     "INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by,"
-                            + " submitted_at, request_key, state, expires_at, title) VALUES (?, ?, ?,"
+                            + " submitted_at, request_key, state, expires_at, title, extent) VALUES (?, ?, ?,"
                             + " (SELECT coalesce(max(sequence_number), 0) + 1 FROM team_item_version WHERE item_id = ?),"
-                            + " ?, now(), gen_random_uuid(), 'AVAILABLE', now() + interval '30 days', 'Cup return')",
+                            + " ?, now(), gen_random_uuid(), 'AVAILABLE', now() + interval '30 days', 'Cup return',"
+                            + " 'PART_OF_PAGE')",
                     version,
                     board.workspace(),
                     board.item(),
@@ -385,7 +388,7 @@ class TeamSubmissionPersonDataIntegrationTest extends BaseIntegrationTest {
 
     private List<JsonNode> export(String name, long account) {
         PersonDataContributor store = Objects.requireNonNull(stores().get(name));
-        return store.export(store.select(scope(account)), scope(account));
+        return PersonDataBundles.records(store, store.select(scope(account)), scope(account));
     }
 
     private Map<String, PersonDataSelection> select(long account) {

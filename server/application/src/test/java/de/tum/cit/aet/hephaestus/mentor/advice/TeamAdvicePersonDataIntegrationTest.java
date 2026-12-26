@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.ExportRunner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
@@ -42,6 +43,8 @@ import tools.jackson.databind.node.ObjectNode;
  * guidance is written with SQL, because nothing writes it yet.
  */
 class TeamAdvicePersonDataIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private ExportRunner exportRunner;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -108,6 +111,7 @@ class TeamAdvicePersonDataIntegrationTest extends BaseIntegrationTest {
         long adminId = Objects.requireNonNull(accounts.saveAndFlush(admin).getId());
 
         var listed = PersonDataBundles.of(
+                        exportRunner,
                         personData,
                         platformTransactions,
                         personData.preview(adminId, person, List.of()).request().getId())

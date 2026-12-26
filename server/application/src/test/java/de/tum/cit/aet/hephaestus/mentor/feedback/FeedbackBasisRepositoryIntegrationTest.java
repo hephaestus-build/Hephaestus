@@ -5,11 +5,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PracticePageSupportReader;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewHistoryStartRows;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -17,7 +17,10 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
 class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegrationTest {
@@ -26,6 +29,24 @@ class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegration
 
     @Autowired
     private PracticePageSupportReader support;
+
+    @ParameterizedTest
+    @CsvSource({"NO_AI, true, true", "CLOUD, false, false", ", true, false"})
+    void shouldReadWhatTheDeveloperChoseForTheirFeedback(
+            @Nullable String aiChoice, boolean deliveryEnabled, boolean refusesAi) {
+        jdbc.update(
+                "UPDATE account SET ai_choice = ?, ai_choice_at = CASE WHEN ? THEN now() END,"
+                        + " feedback_delivery_enabled = ? WHERE id = ?",
+                aiChoice,
+                aiChoice != null,
+                deliveryEnabled,
+                developerId);
+
+        assertThat(basis.policy(workspace.getId(), developerId)).hasValueSatisfying(policy -> {
+            assertThat(policy.getRefusesAi()).isEqualTo(refusesAi);
+            assertThat(policy.getDeliveryEnabled()).isEqualTo(deliveryEnabled);
+        });
+    }
 
     @Test
     void shouldReadOnlyThisWorkspacesBasisInItsStoredOrder() {

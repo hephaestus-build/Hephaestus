@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798225500199-1" author="hephaestus">
+        <comment>The default feedback mode of a workspace and its switch for the copy on the work move into the practice settings. An empty mode stays empty: nobody chose one, which is not the same as Automatic.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+LOCK TABLE public.workspace IN ACCESS EXCLUSIVE MODE;
+ALTER TABLE public.practice_settings
+    ADD COLUMN default_feedback_mode varchar(16)
+        CONSTRAINT ck_practice_settings_default_feedback_mode
+            CHECK (default_feedback_mode IN ('OFF', 'ON_REQUEST', 'AUTOMATIC')),
+    ADD COLUMN work_copy_enabled boolean DEFAULT false NOT NULL;
+
+UPDATE public.practice_settings s
+SET default_feedback_mode = w.practice_default_feedback_mode, work_copy_enabled = w.work_copy_enabled
+FROM public.workspace w
+WHERE w.id = s.workspace_id;
+
+DO $$
+DECLARE
+    missing bigint;
+BEGIN
+    SELECT count(*) INTO missing FROM public.workspace w
+    WHERE NOT EXISTS (
+        SELECT FROM public.practice_settings s
+        WHERE s.workspace_id = w.id
+          AND s.default_feedback_mode IS NOT DISTINCT FROM w.practice_default_feedback_mode
+          AND s.work_copy_enabled = w.work_copy_enabled);
+    IF missing > 0 THEN
+        RAISE EXCEPTION '% workspaces have no practice settings with their default feedback mode', missing;
+    END IF;
+END
+$$;
+ALTER TABLE public.workspace
+    DROP COLUMN practice_default_feedback_mode,
+    DROP COLUMN work_copy_enabled;
+
+-- The stored default of one workspace, for a reader that is bound to a person, to a team or to nothing, and so cannot
+-- bind the workspace. A mode that nobody chose stays empty. A workspace without its row is an error, because "no
+-- choice" allows more than a stored choice can. A workspace that is gone has no answer.
+CREATE FUNCTION public.workspace_feedback_defaults(p_workspace bigint)
+    RETURNS TABLE(stored_mode varchar, stored_work_copy boolean)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+    IF p_workspace <> public.current_owner_workspace() THEN
+        RAISE EXCEPTION 'workspace_feedback_defaults: another workspace is bound' USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    RETURN QUERY SELECT s.default_feedback_mode, s.work_copy_enabled FROM public.practice_settings s
+        WHERE s.workspace_id = p_workspace;
+    IF NOT FOUND AND EXISTS (SELECT FROM public.workspace w WHERE w.id = p_workspace) THEN
+        RAISE EXCEPTION 'workspace_feedback_defaults: workspace % has no practice settings', p_workspace
+            USING ERRCODE = 'no_data_found';
+    END IF;
+END $$;
+REVOKE ALL ON FUNCTION public.workspace_feedback_defaults(bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.workspace_feedback_defaults(bigint) TO hephaestus_app;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+LOCK TABLE public.workspace IN ACCESS EXCLUSIVE MODE;
+DROP FUNCTION public.workspace_feedback_defaults(bigint);
+ALTER TABLE public.workspace
+    ADD COLUMN practice_default_feedback_mode varchar(16)
+        CONSTRAINT ck_workspace_feedback_mode
+            CHECK (practice_default_feedback_mode IS NULL OR practice_default_feedback_mode IN ('OFF', 'ON_REQUEST', 'AUTOMATIC')),
+    ADD COLUMN work_copy_enabled boolean DEFAULT false NOT NULL;
+UPDATE public.workspace w
+SET practice_default_feedback_mode = s.default_feedback_mode, work_copy_enabled = s.work_copy_enabled
+FROM public.practice_settings s
+WHERE s.workspace_id = w.id;
+ALTER TABLE public.practice_settings
+    DROP COLUMN default_feedback_mode,
+    DROP COLUMN work_copy_enabled;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Installation;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Work;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventHeaders;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
@@ -118,7 +117,6 @@ class GitHubSubjectKeyDeriverTest extends BaseUnitTest {
     void shouldNameOnlyTheInstallationOfTheSignedPayload() throws Exception {
         var sent = work("{\"id\":17}");
         assertThat(sent.sender()).isEqualTo(new Installation("https://github.com", "17", new Work("acme", "a.b")));
-        assertThat(sent.headers()).containsExactly(Map.entry(GitHubSubjectKeyDeriver.INSTALLATION_ID, "17"));
         assertThat(sent.onlyRemoves()).isFalse();
 
         for (String installation : new String[] {
@@ -133,7 +131,7 @@ class GitHubSubjectKeyDeriverTest extends BaseUnitTest {
         }) {
             var unknown = work(installation);
             assertThat(unknown.sender()).as(installation).isNull();
-            assertThat(unknown.headers()).as(installation).isEmpty();
+            assertThat(unknown.about()).as(installation).isEmpty();
         }
     }
 
@@ -158,12 +156,13 @@ class GitHubSubjectKeyDeriverTest extends BaseUnitTest {
         var deletion = deriver.read(payload, Map.of("X-GitHub-Event", event));
         assertThat(deletion.onlyRemoves()).isTrue();
         // GitHub can restore a repository, so a deletion does not name it.
-        assertThat(deletion.headers().get(GitHubEventHeaders.ITEMS)).isEqualTo(items);
+        if (items == null) assertThat(deletion.about()).isEmpty();
+        else assertThat(deletion.about()).containsExactly(items.split(","));
 
         var edit = deriver.read(payload.put("action", "edited"), Map.of("X-GitHub-Event", event));
         assertThat(edit.onlyRemoves()).isFalse();
-        assertThat(edit.headers())
-                .containsEntry(GitHubEventHeaders.ITEMS, "repository:998279771" + (items == null ? "" : "," + items));
+        assertThat(edit.about())
+                .containsExactly(("repository:998279771" + (items == null ? "" : "," + items)).split(","));
     }
 
     @ParameterizedTest
@@ -180,11 +179,10 @@ class GitHubSubjectKeyDeriverTest extends BaseUnitTest {
         var thread = objectMapper.readTree(
                 "{\"repository\":{\"id\":1},\"thread\":{\"comments\":[{\"id\":2},{\"id\":3},{\"id\":\"x\"}]}}");
 
-        assertThat(relation.headers())
-                .containsEntry(GitHubEventHeaders.ITEMS, "repository:998279771,issue:3578496597,issue:3578496080");
+        assertThat(relation.about()).containsExactly("repository:998279771", "issue:3578496597", "issue:3578496080");
         assertThat(deriver.read(thread, Map.of("X-GitHub-Event", "pull_request_review_thread"))
-                        .headers())
-                .containsEntry(GitHubEventHeaders.ITEMS, "repository:1,review-comment:2,review-comment:3");
+                        .about())
+                .containsExactly("repository:1", "review-comment:2", "review-comment:3");
     }
 
     /** The deletion of a pinned comment must not end the deletion of its issue, or of another comment there. */
@@ -198,8 +196,8 @@ class GitHubSubjectKeyDeriverTest extends BaseUnitTest {
                 {"action":"%s","repository":{"id":1},"issue":{"id":2,"pinned_comment":{"id":3,"body":"words"}}}
                 """.formatted(action));
 
-        assertThat(deriver.read(payload, Map.of("X-GitHub-Event", "issues")).headers())
-                .containsEntry(GitHubEventHeaders.ITEMS, items);
+        assertThat(deriver.read(payload, Map.of("X-GitHub-Event", "issues")).about())
+                .containsExactly(items.split(","));
     }
 
     @Test

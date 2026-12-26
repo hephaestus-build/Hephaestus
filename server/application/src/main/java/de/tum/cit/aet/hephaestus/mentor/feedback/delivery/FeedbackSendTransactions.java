@@ -526,8 +526,9 @@ public class FeedbackSendTransactions {
      * Ends a send's domain side in the transaction that ends its action. A send whose copies are resolved queues the
      * correction of a mark that changed under it, also when it ended without settling. A decision or a mark that commits while the send runs sees the send running and leaves
      * the correction to it; deciding here, under the feedback lock and with the action already ended, sees every such
-     * change. The same is true of a copy that a removed mark no longer withholds. A send that ended without settling, such as one whose lease ran out on its last attempt, projects its
-     * copies. Restore proof covers the copies it found. Leave the planned copies for restore readback.
+     * change. The same is true of a copy that a removed mark no longer withholds. A send that ended without settling,
+     * such as one whose lease ran out on its last attempt, projects its copies. A restore check that found the send
+     * recorded before this which copies are on the work, so only a copy that it did not confirm comes back with its mark.
      *
      * <p>However the send ended, the feedback's uncertain write settles here once its copies are known: the send can
      * store the last receipt and then end without {@link #finish}, or an edit can lose its lease between two
@@ -543,9 +544,13 @@ public class FeedbackSendTransactions {
             ErasedFeedbackWrites.release(actions, workspaceId, List.of(feedbackId));
             return;
         }
-        var children = copies.lockByFeedbackId(workspaceId, feedbackId);
         actions.unresolvedWithKeyPrefix(workspaceId, FeedbackSendQueue.ownerPrefix(feedbackId))
-                .ifPresent(id -> PriorWrites.resolve(actions, workspaceId, id, children));
+                .ifPresent(id -> PriorWrites.resolve(
+                        actions, workspaceId, id, copies.lockByFeedbackId(workspaceId, feedbackId)));
+        // After the resolution, which needs the marker of the ended write: the record replaces it. What follows decides
+        // from the state that the recorded comments gave the feedback.
+        if (store.recordAdopted(row.get())) row = feedback.lockByIdAndWorkspaceId(feedbackId, workspaceId);
+        var children = copies.lockByFeedbackId(workspaceId, feedbackId);
         if (reason == ActionStopReason.SUPERSEDED) {
             if (row.get().getState() == FeedbackState.READY || row.get().getDeliveredAt() != null) {
                 store.replaceUnsent(row.get());
@@ -561,6 +566,7 @@ public class FeedbackSendTransactions {
                 && row.get().getState() == FeedbackState.READY
                 && children.stream().noneMatch(c -> c.getState() == FeedbackCopyState.WRITE_STARTED)) {
             store.withhold(row.get(), FeedbackStopReason.WORKSPACE_DISABLED);
+            marks.restoreUnmarked(workspaceId, feedbackId);
             return;
         }
         if ((reason == ActionStopReason.EXPIRED || reason == ActionStopReason.RESTORE_HELD)
@@ -581,10 +587,12 @@ public class FeedbackSendTransactions {
         var settled = copies.lockByFeedbackId(workspaceId, feedbackId);
         if (asksForCorrection(row.get(), settled)) {
             sendQueue.follow(row.get(), FeedbackSendAction.RETRACT);
-        } else if (!foundDuringRestore) {
+        } else {
             marks.restoreUnmarked(workspaceId, feedbackId);
-            // A restoration queues its own send. Copies that are planned without a send still need one.
+            // A restoration queues its own send. Copies that are planned without a send still need one. But a copy
+            // that a restore check left planned can be on the work, so it gets none here.
             if (state == ActionState.DONE
+                    && !foundDuringRestore
                     && sendQueue
                             .current(workspaceId, feedbackId)
                             .filter(next -> next.getState() != FeedbackSendState.DONE)

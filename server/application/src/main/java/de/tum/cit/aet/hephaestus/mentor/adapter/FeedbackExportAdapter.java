@@ -1,17 +1,22 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountFeedbackExport;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.PortableField;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Section;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PendingAnswerRedactions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.mentor.export.MentorContent;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackExportRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Feedback delivered to the account, in the states its developer may learn of, with what was posted of it. Withdrawn
@@ -28,12 +33,18 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class FeedbackExportAdapter implements AccountFeedbackExport {
+public class FeedbackExportAdapter implements MentorContent {
     private final FeedbackExportRepository feedback;
     private final Removals removals;
     private final PendingAnswerRedactions pendingAnswers;
 
     @Override
+    public List<Section> sections(long accountId, ObjectMapper mapper) {
+        return List.of(
+                new Section(PortableField.FEEDBACK_RECEIVED, mapper.valueToTree(received(accountId))),
+                new Section(PortableField.FEEDBACK_RESPONSES, mapper.valueToTree(responses(accountId))));
+    }
+
     public List<Received> received(long accountId) {
         var received = feedback.findReceived(
                 accountId,
@@ -90,7 +101,6 @@ class FeedbackExportAdapter implements AccountFeedbackExport {
                 .toList();
     }
 
-    @Override
     public List<Response> responses(long accountId) {
         return feedback.findResponses(accountId).stream()
                 .map(r -> new Response(
@@ -102,4 +112,39 @@ class FeedbackExportAdapter implements AccountFeedbackExport {
                         r.getCreatedAt()))
                 .toList();
     }
+
+    /**
+     * One delivered feedback. A withdrawn feedback keeps its dates and drops its text.
+     *
+     * @param pieces what was posted on the work or in a conversation, in order
+     * @param erasurePending another person's active erasure will delete this feedback: its dates stay, its text and
+     *     pieces are left out (#5622)
+     */
+    public record Received(
+            String workspace,
+            UUID feedbackId,
+            String destination,
+            @Nullable String body,
+            List<Piece> pieces,
+            Instant createdAt,
+            Instant deliveredAt,
+            @Nullable Instant withdrawnAt,
+            boolean erasurePending) {}
+
+    public record Piece(
+            String kind,
+            @Nullable String path,
+            @Nullable Integer startLine,
+            @Nullable Integer endLine,
+            @Nullable String body,
+            Instant postedAt) {}
+
+    /** Every response the account gave, oldest first; the latest one per feedback is current. */
+    public record Response(
+            String workspace,
+            UUID feedbackId,
+            @Nullable String resolution,
+            @Nullable String usefulness,
+            @Nullable String comment,
+            Instant createdAt) {}
 }

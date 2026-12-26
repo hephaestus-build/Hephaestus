@@ -14,7 +14,7 @@ import liquibase.resource.ClassLoaderResourceAccessor;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-/** An action of the last release stays as it is, and one that runs during the upgrade can be withdrawn after it. */
+/** Each action from before the change stays as it is, and one that runs during the upgrade can be withdrawn after it. */
 @Tag("database")
 class WithdrawnActionMigrationTest {
     private static final String CHANGELOG = "-feat-stop-what-has-not-started.xml";
