@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackBasis;
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponses;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.reviews.result.trend.WorkResolution;
 import java.time.Instant;
 import java.util.List;
@@ -25,7 +24,6 @@ public class PreviousPracticePageFeedback {
     private final PracticePageFeedbackBasis basis;
     private final FeedbackResponseRepository responses;
     private final FeedbackVisibilityService visibility;
-    private final Practices practices;
 
     public record Previous(
             UUID id,
@@ -53,12 +51,13 @@ public class PreviousPracticePageFeedback {
 
     @Transactional(readOnly = true)
     public Optional<Previous> find(
-            long workspaceId, long developerId, String practiceSlug, Instant now, @Nullable Instant answerAsOf) {
-        var practice =
-                practices.bySlug(workspaceId, practiceSlug, null).stream().findFirst();
-        if (practice.isEmpty()) return Optional.empty();
-        var previous = feedbackRepository.findLatestPracticePage(
-                workspaceId, developerId, practice.get().id(), practice.get().stoppedAt());
+            long workspaceId,
+            long developerId,
+            long practiceId,
+            @Nullable Instant stoppedAt,
+            Instant now,
+            @Nullable Instant answerAsOf) {
+        var previous = feedbackRepository.findLatestPracticePage(workspaceId, developerId, practiceId, stoppedAt);
         if (previous.isEmpty()) {
             return Optional.empty();
         }

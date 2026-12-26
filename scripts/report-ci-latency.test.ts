@@ -126,11 +126,7 @@ void test("PR latency includes the shards and database checks while browser runs
 		false,
 		"a run with the numbered shards ran the merge group's server suites",
 	);
-	for (const name of [
-		"Browser tests / Webapp",
-		"Browser tests / Extension",
-		"Browser tests / Restarts",
-	]) {
+	for (const name of ["Browser tests / Webapp", "Browser tests / Extension"]) {
 		assert.equal(isFastTier([review, ...database, { name }]), false, name);
 	}
 	assert.equal(

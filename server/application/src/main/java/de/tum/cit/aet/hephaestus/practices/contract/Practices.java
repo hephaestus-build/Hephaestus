@@ -13,11 +13,11 @@ public interface Practices {
     Map<Long, VersionFacts> versions(long workspaceId, Set<Long> versionIds);
 
     /** Matches both slugs when supplied, also for drafts. No filter gives no matches. */
-    List<PracticeStop> bySlug(long workspaceId, @Nullable String practiceSlug, @Nullable String groupSlug);
+    Set<Long> bySlug(long workspaceId, @Nullable String practiceSlug, @Nullable String groupSlug);
 
     Map<Long, Instant> questionChangedAt(long workspaceId, Set<Long> versionIds);
 
-    String workspaceFeedbackMode(long workspaceId);
+    FeedbackMode workspaceFeedbackMode(long workspaceId);
 
     List<CatalogPractice> list(long workspaceId);
 

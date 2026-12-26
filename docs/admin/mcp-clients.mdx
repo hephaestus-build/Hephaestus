@@ -13,6 +13,10 @@ With the scope to change, it also adds, changes, stops, resumes and removes prac
 It can also export a practice as [practice files](/user/practice-files) and check a practice folder.
 A new practice starts as a draft.
 Try the draft with `try_practice` before the client puts it in use.
+The client must send a new UUID as `requestKey` for each new trial.
+If the client gets no answer, repeat the request with the same key and inputs.
+Hephaestus returns the same trial, even after it ends, without a second charge.
+Use the trial ID with `get_practice_trial` to read its status and result.
 If no trial gave an answer, `put_practice_in_use` still puts it in use, and its answer has a warning.
 The web app shows the same warning before you select **Put in use**.
 For a practice in use, a change to the criteria, the name or **Why it matters** saves the whole edit as a proposal.

@@ -11,6 +11,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.work.registry.ScanScopes;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import java.math.BigDecimal;
 import java.util.List;
@@ -39,12 +41,14 @@ public class ReviewBatchSubmitter {
 
     /** Not transactional: a scan's request pins the repository, which fetches its mirror, outside any transaction. */
     public SubmissionOutcome offer(ReviewBatch batch, long itemId, @Nullable BigDecimal budgetUsd) {
-        var item = items.find(batch.getWorkspaceId(), itemId);
-        if (item.isEmpty()) return new SubmissionOutcome.Skipped(ReviewBatchSkipReason.ITEM_NOT_VISIBLE);
-        ReviewKind kind = scanScopes.contains(item.orElseThrow().kind()) ? ReviewKind.SCAN : ReviewKind.ITEM;
+        var item = items.find(batch.getWorkspaceId(), itemId).orElse(null);
+        if (item == null) return new SubmissionOutcome.Skipped(ReviewBatchSkipReason.ITEM_NOT_VISIBLE);
+        ReviewKind kind = scanScopes.contains(item.kind()) ? ReviewKind.SCAN : ReviewKind.ITEM;
         if (ledger.existsByWorkspaceIdAndBatchIdAndItemIdAndStatusNot(
                 batch.getWorkspaceId(), batch.getId(), itemId, ReviewStatus.CANCELLED))
             return new SubmissionOutcome.Submitted();
+        // The provider paused the tool, so nobody can read the work: the batch keeps its place and asks again later.
+        if (items.toolPaused(item)) return new SubmissionOutcome.Deferred();
         try {
             reviews.request(ReviewRequest.builder()
                     .workspaceId(batch.getWorkspaceId())
@@ -69,13 +73,22 @@ public class ReviewBatchSubmitter {
                 case SOURCE_UNAVAILABLE -> new SubmissionOutcome.Skipped(ReviewBatchSkipReason.SOURCE_UNAVAILABLE);
                 case REQUEST_CONFLICT -> new SubmissionOutcome.Skipped(ReviewBatchSkipReason.REQUEST_CONFLICT);
                 case REF_UNSUPPORTED -> new SubmissionOutcome.Skipped(ReviewBatchSkipReason.REF_UNSUPPORTED);
-                case ITEM_INELIGIBLE -> new SubmissionOutcome.Skipped(ineligibleReason(refusal.eventReason()));
+                // The pause can start after the check above, and then the commits are unread and not unreadable.
+                case ITEM_INELIGIBLE ->
+                    refusal.eventReason() == ReviewRequestReason.COMMITS_UNREADABLE && items.toolPaused(item)
+                            ? new SubmissionOutcome.Deferred()
+                            : new SubmissionOutcome.Skipped(ineligibleReason(refusal.eventReason()));
                 case TRIAL_ACTIVE -> throw new IllegalStateException("Only a trial counts the active trials", refusal);
                 case SETUP_UNAVAILABLE, SETUP_UNSUPPORTED ->
                     throw new IllegalStateException("A batch review has no review setup", refusal);
                 case MEMBER_AI_DECLINED, REQUESTER_QUOTA_EXHAUSTED ->
                     throw new IllegalStateException("A batch review has no requester", refusal);
             };
+        } catch (ItemCaptureException unread) {
+            // The pause started after the check above.
+            if (unread.code() == ItemCaptureCode.SOURCE_NOT_READY && items.toolPaused(item))
+                return new SubmissionOutcome.Deferred();
+            throw unread;
         }
         return new SubmissionOutcome.Submitted();
     }

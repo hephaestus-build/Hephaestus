@@ -49,7 +49,7 @@ public class PracticePageSupportReader {
                         practices.facts(workspaceId, Set.of(practiceId)).get(practiceId))
                 .filter(PresentPractice::inUse)
                 .orElseThrow();
-        var prior = previous.find(workspaceId, developerId, practice.slug(), now, answerAsOf);
+        var prior = previous.find(workspaceId, developerId, practice.id(), practice.stoppedAt(), now, answerAsOf);
         var window = now.minus(LOOKBACK);
         var since = prior.map(card -> card.nextEvidenceSince(window)).orElse(window);
         var found = queries.findPageSupport(workspaceId, developerId, practiceId, since, ResultMarkKind.INCORRECT);

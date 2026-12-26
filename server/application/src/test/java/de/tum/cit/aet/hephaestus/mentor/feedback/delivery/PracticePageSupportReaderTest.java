@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.PreviousPracticePageFeedback;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
+import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeContractFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
@@ -63,17 +64,19 @@ class PracticePageSupportReaderTest {
     }
 
     @Test
-    void shouldFindThePreviousCardByTheSlugAfterThePracticeChanged() {
+    void shouldFindThePreviousCardByIdAfterThePracticeChanged() {
         var row = result(now);
         var renamed = PracticeContractFixtures.version(9, 2, "Later title", "REVIEWER");
-        when(practices.facts(1, Set.of(5L))).thenReturn(Map.of(5L, PracticeContractFixtures.practice(renamed)));
-        when(previous.find(1, 7, "focused-tests", now, null)).thenReturn(Optional.empty());
+        var stoppedAt = now.minusSeconds(60);
+        var resumed = new PresentPractice(5, renamed.practiceSlug(), 0, null, true, "ACTIVE", null, stoppedAt, renamed);
+        when(practices.facts(1, Set.of(5L))).thenReturn(Map.of(5L, resumed));
+        when(previous.find(1, 7, 5L, stoppedAt, now, null)).thenReturn(Optional.empty());
         when(queries.findPageSupport(1, 7, 5, now.minus(Duration.ofDays(90)), ResultMarkKind.INCORRECT))
                 .thenReturn(List.of(row));
         when(context.readAsContext(1, reviewId, List.of(row))).thenReturn(List.of(row));
 
         assertThat(reader.select(1, 7, 5, reviewId, now, null).evidence()).containsExactly(row);
-        verify(previous).find(1, 7, "focused-tests", now, null);
+        verify(previous).find(1, 7, 5L, stoppedAt, now, null);
     }
 
     @Test

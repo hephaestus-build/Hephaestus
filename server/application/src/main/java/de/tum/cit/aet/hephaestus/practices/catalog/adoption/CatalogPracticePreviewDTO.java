@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.practices.catalog.adoption;
 
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeSource;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackModeSource;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 public record CatalogPracticePreviewDTO(

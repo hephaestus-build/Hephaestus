@@ -4,9 +4,9 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackChecks;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
@@ -186,7 +186,7 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
         SELECT new de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository$OnWorkPiece(f.id, f.reviewId)
         FROM Feedback f
         WHERE f.workspaceId = :workspaceId
-          AND f.destination = de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination.ON_WORK
+          AND f.destination = de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination.ON_WORK
           AND f.itemId = :itemId AND f.reviewId <> :reviewId AND f.deliveredAt IS NOT NULL
           AND\s""" + TeamAudience.JPQL_FEEDBACK + """
         ORDER BY f.createdAt DESC, f.id DESC

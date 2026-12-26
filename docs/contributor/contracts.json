@@ -8,6 +8,14 @@
 		},
 		{
 			"module": "Practices",
+			"contract": "FeedbackModeQuery",
+			"kind": "call",
+			"calls": [
+				"effectivePlaces(workspaceId: long, practiceIds: List<Long>): Map<Long, FeedbackPlaces>"
+			]
+		},
+		{
+			"module": "Practices",
 			"contract": "PracticeDeletion",
 			"kind": "port",
 			"calls": ["beforePracticeDeletion(workspaceId: long, practiceId: long): void"]
@@ -49,13 +57,13 @@
 			"kind": "call",
 			"calls": [
 				"bundleMatches(workspaceId: long, practiceIds: Set<Long>, versionIds: Set<Long>): BundleMatch",
-				"bySlug(workspaceId: long, practiceSlug: String?, groupSlug: String?): List<PracticeStop>",
+				"bySlug(workspaceId: long, practiceSlug: String?, groupSlug: String?): Set<Long>",
 				"facts(workspaceId: long, practiceIds: Set<Long>): Map<Long, PresentPractice>",
 				"feedbackContext(workspaceId: long, versionIds: Set<Long>): Map<Long, FeedbackContext>",
 				"list(workspaceId: long): List<CatalogPractice>",
 				"questionChangedAt(workspaceId: long, versionIds: Set<Long>): Map<Long, Instant>",
 				"versions(workspaceId: long, versionIds: Set<Long>): Map<Long, VersionFacts>",
-				"workspaceFeedbackMode(workspaceId: long): String"
+				"workspaceFeedbackMode(workspaceId: long): FeedbackMode"
 			]
 		},
 		{
@@ -166,6 +174,31 @@
 		},
 		{
 			"module": "Practices",
+			"value": "FeedbackDestination",
+			"parts": ["ON_WORK", "PRACTICE_PAGE", "CONVERSATION"]
+		},
+		{
+			"module": "Practices",
+			"value": "FeedbackMode",
+			"parts": ["OFF", "ON_REQUEST", "AUTOMATIC"]
+		},
+		{
+			"module": "Practices",
+			"value": "FeedbackModeSource",
+			"parts": ["PRACTICE", "GROUP", "WORKSPACE", "INSTANCE"]
+		},
+		{
+			"module": "Practices",
+			"value": "FeedbackPlaces",
+			"parts": [
+				"mode: FeedbackMode",
+				"destinations: Set<FeedbackDestination>",
+				"onlyOnRequest: boolean",
+				"stopped: boolean"
+			]
+		},
+		{
+			"module": "Practices",
 			"value": "PracticeLevel",
 			"parts": ["ITEM", "MEMBER"]
 		},
@@ -178,11 +211,6 @@
 			"module": "Practices",
 			"value": "PracticeReviewKeys",
 			"parts": ["keyOfVersion: Map<Long, Long>"]
-		},
-		{
-			"module": "Practices",
-			"value": "PracticeStop",
-			"parts": ["id: long", "stoppedAt: Instant?"]
 		},
 		{
 			"module": "Practices",
@@ -205,6 +233,7 @@
 				"inUse: boolean",
 				"state: String",
 				"feedbackMode: String?",
+				"stoppedAt: Instant?",
 				"current: VersionFacts"
 			]
 		},

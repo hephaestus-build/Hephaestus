@@ -26,6 +26,9 @@ class PracticeContractAdapterTest extends BaseUnitTest {
     @Mock
     private PracticeVersionService service;
 
+    @Mock
+    private ReviewPracticeFilterRepository filters;
+
     @InjectMocks
     private PracticeContractAdapter contract;
 
@@ -34,6 +37,6 @@ class PracticeContractAdapterTest extends BaseUnitTest {
         assertThat(contract.slugs(WORKSPACE, Set.of())).isEmpty();
         assertThat(contract.scannedKinds(WORKSPACE, Set.of())).isEmpty();
         assertThat(contract.matching(WORKSPACE, null, null)).isEmpty();
-        verifyNoInteractions(practices, versions, groups, service);
+        verifyNoInteractions(practices, versions, groups, service, filters);
     }
 }

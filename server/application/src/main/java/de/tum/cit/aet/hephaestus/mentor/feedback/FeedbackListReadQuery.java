@@ -5,13 +5,13 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCopyCountsDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.ReviewFeedbackDTO;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackLocation;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPersonDTO;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -71,7 +71,7 @@ public class FeedbackListReadQuery {
             var ids = parameter.putArray("practiceIds");
             practices
                     .bySlug(workspaceId, filter.practiceSlug(), filter.groupSlug())
-                    .forEach(row -> ids.add(row.id()));
+                    .forEach(ids::add);
         }
         return mapper.writeValueAsString(parameter);
     }

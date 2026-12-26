@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.delivery;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRestoreCheck;
@@ -17,19 +18,26 @@ class FeedbackSendAdapterConfiguration {
             FeedbackSendService sender,
             FeedbackSendTransactions transactions,
             FeedbackRepository feedback,
+            ActiveConnections sources,
             FeedbackRestoreCheck restore) {
-        return new FeedbackSendAdapter(ActionKind.DELIVER_FEEDBACK, sender, transactions, feedback, restore);
+        return new FeedbackSendAdapter(ActionKind.DELIVER_FEEDBACK, sender, transactions, feedback, sources, restore);
     }
 
     @Bean
     FeedbackSendAdapter editFeedbackAdapter(
-            FeedbackSendService sender, FeedbackSendTransactions transactions, FeedbackRepository feedback) {
-        return new FeedbackSendAdapter(ActionKind.EDIT_FEEDBACK, sender, transactions, feedback, null);
+            FeedbackSendService sender,
+            FeedbackSendTransactions transactions,
+            FeedbackRepository feedback,
+            ActiveConnections sources) {
+        return new FeedbackSendAdapter(ActionKind.EDIT_FEEDBACK, sender, transactions, feedback, sources, null);
     }
 
     @Bean
     FeedbackSendAdapter retractFeedbackAdapter(
-            FeedbackSendService sender, FeedbackSendTransactions transactions, FeedbackRepository feedback) {
-        return new FeedbackSendAdapter(ActionKind.RETRACT_FEEDBACK, sender, transactions, feedback, null);
+            FeedbackSendService sender,
+            FeedbackSendTransactions transactions,
+            FeedbackRepository feedback,
+            ActiveConnections sources) {
+        return new FeedbackSendAdapter(ActionKind.RETRACT_FEEDBACK, sender, transactions, feedback, sources, null);
     }
 }

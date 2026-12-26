@@ -8,8 +8,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackBasis;
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponseRepository;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeStop;
-import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import java.time.Instant;
 import java.util.List;
@@ -25,8 +23,6 @@ class PreviousPracticePageFeedbackTest {
     @Test
     void shouldNeverExposeACardWithUnreadableBasis() {
         var feedback = mock(FeedbackRepository.class);
-        var practices = mock(Practices.class);
-        when(practices.bySlug(1, "testing", null)).thenReturn(List.of(new PracticeStop(3L, null)));
         var basis = mock(PracticePageFeedbackBasis.class);
         var id = UUID.randomUUID();
         when(feedback.findLatestPracticePage(1, 2, 3L, null))
@@ -36,17 +32,14 @@ class PreviousPracticePageFeedbackTest {
                                 feedback,
                                 basis,
                                 mock(FeedbackResponseRepository.class),
-                                mock(FeedbackVisibilityService.class),
-                                practices)
-                        .find(1, 2, "testing", Instant.EPOCH, null))
+                                mock(FeedbackVisibilityService.class))
+                        .find(1, 2, 3L, null, Instant.EPOCH, null))
                 .isEmpty();
     }
 
     @Test
     void shouldUseThePlanCutoffForAnswersAndCheckWithdrawalNow() {
         var feedback = mock(FeedbackRepository.class);
-        var practices = mock(Practices.class);
-        when(practices.bySlug(1, "testing", null)).thenReturn(List.of(new PracticeStop(3L, null)));
         var basis = mock(PracticePageFeedbackBasis.class);
         var responses = mock(FeedbackResponseRepository.class);
         var visibility = mock(FeedbackVisibilityService.class);
@@ -63,13 +56,12 @@ class PreviousPracticePageFeedbackTest {
                         .build()));
         when(responses.findCurrentBefore(1, id, cutoff)).thenReturn(Optional.empty());
         when(visibility.withdrawn(1, id)).thenReturn(true);
-        var previous = new PreviousPracticePageFeedback(feedback, basis, responses, visibility, practices);
+        var previous = new PreviousPracticePageFeedback(feedback, basis, responses, visibility);
 
-        var afterAnswer =
-                previous.find(1, 2, "testing", now, now.plusSeconds(1)).orElseThrow();
+        var afterAnswer = previous.find(1, 2, 3L, null, now, now.plusSeconds(1)).orElseThrow();
         assertThat(afterAnswer.closedAt()).isNull();
         assertThat(afterAnswer.deliveryEvidenceSince()).isEqualTo(now);
-        var atCutoff = previous.find(1, 2, "testing", now, cutoff).orElseThrow();
+        var atCutoff = previous.find(1, 2, 3L, null, now, cutoff).orElseThrow();
         assertThat(atCutoff.closedAt()).isNull();
         assertThat(atCutoff.withdrawn()).isTrue();
         verify(responses).findCurrentBefore(1, id, cutoff);

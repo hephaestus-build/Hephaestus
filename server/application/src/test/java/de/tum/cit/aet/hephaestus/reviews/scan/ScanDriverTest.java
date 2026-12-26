@@ -36,6 +36,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanExecutionSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -100,7 +102,8 @@ class ScanDriverTest extends BaseUnitTest {
 
     private void givenActive(ScanExecutionSnapshot... states) {
         when(scans.active(anyInt()))
-                .thenReturn(Stream.of(states)
+                .thenAnswer(call -> Stream.of(states)
+                        .limit(call.<Integer>getArgument(0))
                         .map(state -> new ReviewScanStore.ActiveScan(
                                 state.review().workspaceId(), state.review().id()))
                         .toList());
@@ -383,7 +386,7 @@ class ScanDriverTest extends BaseUnitTest {
                 scans,
                 reuse,
                 reviews,
-                mock(ReviewStart.class),
+                starts,
                 inventory,
                 budget,
                 queue,
@@ -518,10 +521,14 @@ class ScanDriverTest extends BaseUnitTest {
     }
 
     private ReviewSnapshot inAnotherWorkspace() {
+        return inWorkspace(2);
+    }
+
+    private ReviewSnapshot inWorkspace(long workspaceId) {
         return new ReviewSnapshot(
                 UUID.randomUUID(),
-                2,
-                new ItemRef(2, 3, review.item().kind(), 21L, null, null),
+                workspaceId,
+                new ItemRef(workspaceId, 3, review.item().kind(), 21L, null, null),
                 ReviewKind.SCAN,
                 review.version(),
                 ReviewOrigin.REQUEST,
@@ -629,14 +636,131 @@ class ScanDriverTest extends BaseUnitTest {
                 .complete(eq(1L), eq(review.id()), any());
         var prepared = new ScanService.PreparedInventory(List.of(), Map.of(), List.of());
         when(inventory.prepare(other.review())).thenReturn(prepared);
-        var listed = new HashMap<UUID, ScanService.PreparedInventory>();
-        doAnswer(call -> listed.put(call.<ReviewSnapshot>getArgument(0).id(), call.getArgument(1)))
-                .when(inventory)
-                .record(any(), any());
+        var listed = listedFiles();
 
         running().tick();
 
         assertThat(listed).containsExactly(Map.entry(other.review().id(), prepared));
+    }
+
+    @Test
+    void shouldListAnotherWorkspacesFilesWhileTheProviderPausesTheToolOfAScan() {
+        var paused = scan(review, ReviewStatus.QUEUED, NOW.minusSeconds(30), false, false, false);
+        var other = scan(inAnotherWorkspace(), ReviewStatus.QUEUED, NOW.minusSeconds(20), false, false, false);
+        givenActive(paused, other);
+        when(starts.sourceWait(1, review.item().itemId())).thenReturn(ReviewStart.SourceWait.PAUSED);
+        var statuses = statuses();
+        var listed = listedFiles();
+        var prepared = new ScanService.PreparedInventory(List.of(), Map.of(), List.of());
+        when(inventory.prepare(other.review())).thenReturn(prepared);
+
+        running().tick();
+
+        assertThat(listed).containsExactly(Map.entry(other.review().id(), prepared));
+        assertThat(statuses).containsExactly(Map.entry(other.review().id(), ReviewStatus.RUNNING));
+    }
+
+    /** A tick advances 20 scans. The older scans have their files or not, and only a paused one leaves its turn. */
+    @ParameterizedTest
+    @CsvSource({"false, true, true", "true, true, true", "true, false, false"})
+    void shouldListTheScanBehindTwentyOlderOnesOnlyWhenTheProviderPausesTheirTool(
+            boolean recorded, boolean paused, boolean listsLast) {
+        var last = scan(inAnotherWorkspace(), ReviewStatus.QUEUED, NOW.minusSeconds(20), false, false, false);
+        var older = Stream.generate(
+                        () -> scan(inWorkspace(1), ReviewStatus.RUNNING, NOW.minusSeconds(30), false, false, recorded))
+                .limit(20);
+        givenActive(Stream.concat(older, Stream.of(last)).toArray(ScanExecutionSnapshot[]::new));
+        when(starts.sourceWait(1, 3)).thenReturn(paused ? ReviewStart.SourceWait.PAUSED : null);
+        when(jobs.findActiveId(any(), anyLong(), any())).thenReturn(Optional.of(UUID.randomUUID()));
+        lenient().when(reviews.start(anyLong(), any())).thenReturn(true);
+        lenient()
+                .when(inventory.prepare(any()))
+                .thenReturn(new ScanService.PreparedInventory(List.of(), Map.of(), List.of()));
+        var listed = listedFiles();
+
+        running().tick();
+
+        assertThat(listed.keySet()).isEqualTo(listsLast ? Set.of(last.review().id()) : Set.of());
+    }
+
+    @Test
+    void shouldListTheFilesAfterThePauseWhenItStartedDuringTheListing() {
+        var waiting = scan(review, ReviewStatus.QUEUED, NOW.minusSeconds(30), false, false, false);
+        givenActive(waiting);
+        when(starts.sourceWait(1, review.item().itemId())).thenReturn(null, ReviewStart.SourceWait.PAUSED, null);
+        var statuses = statuses();
+        var listed = listedFiles();
+        var prepared = new ScanService.PreparedInventory(List.of(), Map.of(), List.of());
+        when(inventory.prepare(review)).thenThrow(sourceNotReady()).thenReturn(prepared);
+        var driver = running();
+
+        driver.tick();
+
+        assertThat(statuses).containsExactly(Map.entry(review.id(), ReviewStatus.QUEUED));
+        assertThat(listed).isEmpty();
+
+        driver.tick();
+
+        assertThat(statuses).containsExactly(Map.entry(review.id(), ReviewStatus.RUNNING));
+        assertThat(listed).containsExactly(Map.entry(review.id(), prepared));
+    }
+
+    /** The files that the driver records from now on, by the scan. */
+    private Map<UUID, ScanService.PreparedInventory> listedFiles() {
+        var listed = new HashMap<UUID, ScanService.PreparedInventory>();
+        lenient()
+                .doAnswer(call -> listed.put(call.<ReviewSnapshot>getArgument(0).id(), call.getArgument(1)))
+                .when(inventory)
+                .record(any(), any());
+        return listed;
+    }
+
+    /** The status that the driver gives to each scan from now on. */
+    private Map<UUID, ReviewStatus> statuses() {
+        var statuses = new HashMap<UUID, ReviewStatus>();
+        when(reviews.start(anyLong(), any())).thenAnswer(call -> {
+            statuses.put(call.getArgument(1), ReviewStatus.RUNNING);
+            return true;
+        });
+        lenient()
+                .doAnswer(call -> statuses.put(call.getArgument(1), ReviewStatus.QUEUED))
+                .when(starts)
+                .requeue(anyLong(), any());
+        lenient()
+                .doAnswer(call -> statuses.put(
+                        call.getArgument(1),
+                        call.<ReviewCompletion>getArgument(2).status()))
+                .when(reviews)
+                .complete(anyLong(), any(), any());
+        return statuses;
+    }
+
+    @Test
+    void shouldFailAScanWhoseWorkIsNotReadyWithoutAPause() {
+        givenActive(scan(review, ReviewStatus.QUEUED, NOW.minusSeconds(30), false, false, false));
+        when(reviews.start(1, review.id())).thenReturn(true);
+        when(inventory.prepare(review)).thenThrow(sourceNotReady());
+
+        running().tick();
+
+        assertCompletion(ReviewStatus.FAILED, ReviewStopReason.ERROR);
+        verify(starts, never()).requeue(anyLong(), any());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true, 30, CANCELLED, CANCELLED", "false, 3600, PARTIAL, DEADLINE"})
+    void shouldEndACancelledOrExpiredScanWhileTheProviderPausesItsTool(
+            boolean cancel, long age, ReviewStatus status, ReviewStopReason reason) {
+        givenActive(scan(review, ReviewStatus.QUEUED, NOW.minusSeconds(age), cancel, false, false));
+        lenient().when(starts.sourceWait(1, review.item().itemId())).thenReturn(ReviewStart.SourceWait.PAUSED);
+
+        running().tick();
+
+        assertCompletion(status, reason);
+    }
+
+    private static ItemCaptureException sourceNotReady() {
+        return new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "SCM credentials are unavailable");
     }
 
     @ParameterizedTest

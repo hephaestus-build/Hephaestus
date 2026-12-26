@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.practices.catalog.ResearchPracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch;
 import de.tum.cit.aet.hephaestus.practices.contract.CatalogPractice;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackContext;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeStop;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeGuidanceRules;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -56,9 +55,8 @@ class PracticeReadService implements Practices {
     }
 
     @Override
-    public List<PracticeStop> bySlug(long workspaceId, @Nullable String practiceSlug, @Nullable String groupSlug) {
-        if (practiceSlug == null && groupSlug == null) return List.of();
-        return practices.stopsWithDrafts(workspaceId, practiceSlug, groupSlug);
+    public Set<Long> bySlug(long workspaceId, @Nullable String practiceSlug, @Nullable String groupSlug) {
+        return reads.matching(workspaceId, practiceSlug, groupSlug);
     }
 
     @Override
@@ -67,8 +65,8 @@ class PracticeReadService implements Practices {
     }
 
     @Override
-    public String workspaceFeedbackMode(long workspaceId) {
-        return defaults.forWorkspace(workspaceId).defaultFeedbackMode().name();
+    public FeedbackMode workspaceFeedbackMode(long workspaceId) {
+        return defaults.forWorkspace(workspaceId).defaultFeedbackMode();
     }
 
     /** Practices visible in a conversation, in catalog order. */
