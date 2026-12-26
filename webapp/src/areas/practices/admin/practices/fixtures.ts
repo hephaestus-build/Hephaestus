@@ -109,6 +109,7 @@ export function mockPracticeOf({
 		groupSlug,
 		position,
 		currentVersion,
+		etag: `"${id}-${currentVersion.id}"`,
 		feedbackMode,
 		catalogOrigin: origin,
 		identity: {
@@ -237,6 +238,7 @@ export function practiceGroup(overrides: Partial<PracticeGroup> = {}): PracticeG
 		icon: null,
 		color: null,
 		position: 0,
+		etag: '"group-1"',
 		shownToPeople: true,
 		feedbackMode: inheritedFeedbackMode(),
 		catalogOrigin: OWN_ORIGIN,
@@ -254,6 +256,7 @@ export const mockGroups: PracticeGroup[] = [
 		description: "Make each change easy and fast to review.",
 		icon: null,
 		color: null,
+		etag: '"group-1"',
 		shownToPeople: true,
 		position: 1,
 		feedbackMode: inheritedFeedbackMode(),
@@ -264,6 +267,7 @@ export const mockGroups: PracticeGroup[] = [
 	{
 		id: "2",
 		slug: "actionable-issue-authoring",
+		etag: '"group-2"',
 		name: "Writing issues a maintainer can act on",
 		description: "Give a maintainer enough to start work.",
 		icon: null,

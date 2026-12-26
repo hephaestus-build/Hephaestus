@@ -298,6 +298,7 @@ type GroupSlug = keyof typeof groupNames;
 export const practiceGroups: PracticeGroup[] = Object.entries(groupNames).map(
 	([slug, name], position) => ({
 		id: String(position + 1),
+		etag: `"${slug}"`,
 		slug,
 		name,
 		description: null,

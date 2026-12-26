@@ -8,6 +8,7 @@ import { expectNoOverflowingElement } from "@/stories/reflow";
 import { WorkspacePracticeProposals } from "./WorkspacePracticeProposals";
 
 const proposal: PracticeProposal = {
+	etag: '"first"',
 	slug: "explain-the-change",
 	kind: "scm.pull_request",
 	state: "ACTIVE",

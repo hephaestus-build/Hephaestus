@@ -16704,6 +16704,11 @@ paths:
         required: true
         schema:
           type: string
+      - in: header
+        name: If-Match
+        required: false
+        schema:
+          type: string
       responses:
         "204":
           description: The draft practice is deleted
@@ -16991,6 +16996,11 @@ paths:
       - in: path
         name: groupSlug
         required: true
+        schema:
+          type: string
+      - in: header
+        name: If-Match
+        required: false
         schema:
           type: string
       responses:
@@ -21539,6 +21549,11 @@ paths:
       - in: path
         name: practiceSlug
         required: true
+        schema:
+          type: string
+      - in: header
+        name: If-Match
+        required: false
         schema:
           type: string
       responses:
@@ -34415,6 +34430,9 @@ components:
           format: date-time
         currentVersion:
           $ref: "#/components/schemas/PracticeVersion"
+        etag:
+          type: string
+          description: Strong entity tag to send in If-Match for deletion
         feedbackMode:
           $ref: "#/components/schemas/FeedbackModeAssignment"
         groupSlug:
@@ -34458,6 +34476,7 @@ components:
       - catalogOrigin
       - createdAt
       - currentVersion
+      - etag
       - feedbackMode
       - groupSlug
       - id
@@ -34616,6 +34635,9 @@ components:
           type: boolean
           description: whether the version is the practice's current one. A version
             proposed for a practice in use is not
+        etag:
+          type: string
+          description: Strong entity tag to send in If-Match for deletion
         groupSlug:
           type: string
         kind:
@@ -34639,6 +34661,7 @@ components:
             $ref: "#/components/schemas/PracticeFileProblem"
       required:
       - current
+      - etag
       - kind
       - name
       - slug
@@ -34740,6 +34763,9 @@ components:
           type:
           - string
           - "null"
+        etag:
+          type: string
+          description: Strong entity tag to send in If-Match for deletion
         feedbackMode:
           $ref: "#/components/schemas/FeedbackModeAssignment"
         icon:
@@ -34768,6 +34794,7 @@ components:
       - color
       - createdAt
       - description
+      - etag
       - feedbackMode
       - icon
       - id
@@ -35259,6 +35286,9 @@ components:
       properties:
         definition:
           $ref: "#/components/schemas/PracticeDefinition"
+        etag:
+          type: string
+          description: Strong entity tag to send in If-Match for deletion
         expectedVersionId:
           type: string
         groupSlug:
@@ -35286,6 +35316,7 @@ components:
           format: int32
       required:
       - definition
+      - etag
       - expectedVersionId
       - kind
       - slug

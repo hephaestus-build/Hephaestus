@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.DraftErasure;
+import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrialState;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrials;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.CreatePracticeRequestDTO;
@@ -46,6 +46,7 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class PracticeDraftService {
+    private final PracticeDeletionTags tags;
     private final WorkspaceQueries workspaces;
     private final PracticeFiles files;
     private final PracticeVersionRepository versionRows;
@@ -57,7 +58,6 @@ public class PracticeDraftService {
     private final PracticeGroupRepository groups;
     private final ConfigAuditPort audit;
     private final PracticeTrials trials;
-    private final DraftErasure erasure;
 
     @Transactional
     public PracticeDraftDTO create(WorkspaceContext ctx, CreatePracticeRequestDTO input) {
@@ -107,6 +107,12 @@ public class PracticeDraftService {
     @Transactional(readOnly = true)
     public List<PracticeProposalDTO> proposals(WorkspaceContext ctx) {
         var proposals = versionRows.proposals(ctx.id());
+        var histories = tags.histories(
+                ctx.id(),
+                proposals.stream()
+                        .map(PracticeVersionRepository.Proposal::getPracticeId)
+                        .distinct()
+                        .toList());
         var tried = tried(
                 ctx,
                 proposals.stream()
@@ -114,9 +120,9 @@ public class PracticeDraftService {
                         .collect(Collectors.toSet()));
         return proposals.stream()
                 // A draft that somebody deleted since the first read has no answer, and is no proposal any more.
-                .flatMap(row ->
-                        Optional.ofNullable(tried.get(row.getVersionId()))
-                                .flatMap(answer -> proposal(row, answer))
+                .flatMap(
+                        row -> Optional.ofNullable(tried.get(row.getVersionId()))
+                                .flatMap(answer -> proposal(row, answer, histories))
                                 .stream())
                 .toList();
     }
@@ -130,7 +136,8 @@ public class PracticeDraftService {
      * A proposal of a practice in use has the pins that publishing it saves. Empty when publishing it would save the
      * current version again: nothing is left to decide.
      */
-    private Optional<PracticeProposalDTO> proposal(PracticeVersionRepository.Proposal row, PracticeTrials.Tried tried) {
+    private Optional<PracticeProposalDTO> proposal(
+            PracticeVersionRepository.Proposal row, PracticeTrials.Tried tried, Map<Long, String> histories) {
         var state = PracticeState.valueOf(row.getState());
         var definition = mapper.readValue(row.getDefinition(), PracticeDefinition.class);
         if (state != PracticeState.DRAFT) {
@@ -139,6 +146,8 @@ public class PracticeDraftService {
             if (current.equals(mapper.valueToTree(definition))) return Optional.empty();
         }
         return Optional.of(new PracticeProposalDTO(
+                EntityTagPrecondition.format(
+                        tags.practice(row.getPracticeId(), row.getCurrentId(), state, row.getUpdatedAt(), histories)),
                 row.getSlug(),
                 row.getKind(),
                 row.getGroupSlug(),
@@ -158,6 +167,8 @@ public class PracticeDraftService {
      */
     @Transactional
     public void dismissProposal(WorkspaceContext ctx, long versionId) {
+        if (workspaces.findByIdForUpdate(ctx.id()).isEmpty())
+            throw new EntityNotFoundException("Workspace", ctx.slug());
         var version = versionRows
                 .findByIdAndWorkspaceId(versionId, ctx.id())
                 .orElseThrow(() -> new EntityNotFoundException("Proposal", String.valueOf(versionId)));
@@ -185,20 +196,10 @@ public class PracticeDraftService {
         return Objects.requireNonNull(tried(ctx, Set.of(version)).get(version)).state();
     }
 
-    @Transactional
-    public void delete(WorkspaceContext ctx, String slug) {
-        // Under the lock of activation, so the trials of a practice in use stay.
-        if (workspaces.findByIdForUpdate(ctx.id()).isEmpty())
-            throw new EntityNotFoundException("Workspace", ctx.slug());
-        drafts.find(ctx.id(), slug)
-                .filter(practice -> practice.getState() == PracticeState.DRAFT)
-                .ifPresent(draft -> erasure.deleteAll(ctx.id(), draft.getId()));
-        practices.deleteDraft(ctx, slug);
-    }
-
     private PracticeDraftDTO view(Practice practice, PracticeVersion version, List<PracticeFileProblemDTO> warnings) {
         var group = practice.getGroup();
         return new PracticeDraftDTO(
+                EntityTagPrecondition.format(tags.practice(version.getWorkspaceId(), practice)),
                 practice.getSlug(),
                 versions.definitionOf(version).name(),
                 practice.getKind().value(),

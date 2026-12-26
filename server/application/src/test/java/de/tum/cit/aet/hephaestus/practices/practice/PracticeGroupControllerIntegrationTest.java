@@ -6,8 +6,10 @@ import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
 import de.tum.cit.aet.hephaestus.practices.catalog.PracticeCatalogInstallationManager;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.BindPracticeGroupRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.CreatePracticeGroupRequestDTO;
+import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeGroupDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.ReorderRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.UpdatePracticeGroupRequestDTO;
+import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -82,6 +84,73 @@ class PracticeGroupControllerIntegrationTest extends AbstractWorkspaceIntegratio
                 .isEqualTo("order")
                 .jsonPath("$[1].slug")
                 .isEqualTo("reorder");
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldConfirmTheMembersAndFeedbackWhenDeletingAGroup() {
+        var workspace =
+                createWorkspace("delete-group", "Groups", "delete-group-org", AccountType.ORG, persistUser("admin"));
+        var ctx = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
+        PracticeSettingsFixtures.automaticWithWorkCopy(ctx.id());
+        var group = groupService.createGroup(ctx, "focus", new GroupAttributes("Focus", null, null, null, null), true);
+        String uri = "/workspaces/" + ctx.slug() + "/practice-groups/focus";
+        String empty = groupTag(uri);
+        client.delete()
+                .uri(uri)
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isEqualTo(428)
+                .expectBody(Void.class);
+        versions.create(new PracticeVersionService.NewPractice(
+                ctx.id(),
+                "one",
+                new ItemKind("scm.pull_request"),
+                DefinitionTestFixtures.definition(),
+                group.getId(),
+                0,
+                null));
+        deleteGroup(uri, empty, 412);
+        String inherited = groupTag(uri);
+        groupService.setFeedbackMode(ctx, "focus", FeedbackMode.AUTOMATIC, true);
+        deleteGroup(uri, inherited, 412);
+        String automatic = groupTag(uri);
+        groupService.setFeedbackMode(ctx, "focus", FeedbackMode.AUTOMATIC, false);
+        deleteGroup(uri, automatic, 412);
+        String privateCopy = groupTag(uri);
+        PracticeSettingsFixtures.workCopyOff(ctx.id());
+        deleteGroup(uri, privateCopy, 412);
+        String noCopy = groupTag(uri);
+        PracticeSettingsFixtures.defaultMode(ctx.id(), "OFF");
+        deleteGroup(uri, noCopy, 412);
+        String current = groupTag(uri);
+        deleteGroup(uri, current, 204);
+        deleteGroup(uri, current, 404);
+    }
+
+    private String groupTag(String uri) {
+        return Objects.requireNonNull(client.get()
+                        .uri(uri)
+                        .headers(TestAuthUtils.withCurrentUser())
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(PracticeGroupDTO.class)
+                        .returnResult()
+                        .getResponseBody())
+                .etag();
+    }
+
+    private void deleteGroup(String uri, String tag, int status) {
+        client.delete()
+                .uri(uri)
+                .headers(TestAuthUtils.withCurrentUser())
+                .header("If-Match", tag)
+                .exchange()
+                .expectStatus()
+                .isEqualTo(status)
+                .expectBody(Void.class);
     }
 
     @Test

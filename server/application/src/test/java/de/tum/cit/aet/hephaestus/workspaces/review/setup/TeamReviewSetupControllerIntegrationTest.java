@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
+import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeDTO;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
@@ -418,6 +419,25 @@ class TeamReviewSetupControllerIntegrationTest extends BaseIntegrationTest {
         String both = "{\"reviewSetupId\":\"%s\",\"practiceIds\":[%d,%d]}".formatted(setup.id(), practice, second);
         String remaining = "{\"reviewSetupId\":\"%s\",\"practiceIds\":[%d]}".formatted(setup.id(), practice);
 
+        String uri = practiceUri(second);
+        client.delete()
+                .uri(uri)
+                .headers(h -> h.setBearerAuth(admin))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(428)
+                .expectBody(Void.class);
+        client.delete()
+                .uri(uri)
+                .headers(h -> h.setBearerAuth(admin))
+                .header("If-Match", "\"old\"")
+                .exchange()
+                .expectStatus()
+                .isEqualTo(412)
+                .expectBody(Void.class);
+        assertThat(standing(team)).containsExactly(setup.id());
+        assertThat(practicesOf(setup.id())).containsExactlyInAnyOrder(practice, second);
+
         deletePractice(second).expectStatus().isNoContent().expectBody(Void.class);
 
         assertThat(standing(team)).containsExactly(setup.id());
@@ -518,14 +538,26 @@ class TeamReviewSetupControllerIntegrationTest extends BaseIntegrationTest {
                         .containsEntry("new_value", "{\"reviewSetupId\":null,\"practiceIds\":null}"));
     }
 
-    private WebTestClient.ResponseSpec deletePractice(long id) {
+    private String practiceUri(long id) {
         String slug =
                 Objects.requireNonNull(jdbc.queryForObject("SELECT slug FROM practice WHERE id = ?", String.class, id));
+        return "/workspaces/" + course.workspace().getWorkspaceSlug() + "/practices/" + slug;
+    }
+
+    private WebTestClient.ResponseSpec deletePractice(long id) {
+        String uri = practiceUri(id);
+        var practice = Objects.requireNonNull(client.get()
+                .uri(uri)
+                .headers(h -> h.setBearerAuth(admin))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(PracticeDTO.class)
+                .returnResult()
+                .getResponseBody());
         return client.delete()
-                .uri(
-                        "/workspaces/{slug}/practices/{practice}",
-                        course.workspace().getWorkspaceSlug(),
-                        slug)
+                .uri(uri)
+                .header("If-Match", practice.etag())
                 .headers(headers -> headers.setBearerAuth(admin))
                 .exchange();
     }

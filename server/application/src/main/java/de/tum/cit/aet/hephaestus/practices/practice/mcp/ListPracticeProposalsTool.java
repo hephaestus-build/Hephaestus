@@ -44,9 +44,9 @@ public class ListPracticeProposalsTool implements McpTool {
                "hasMore": {"type": "boolean"},
                "proposals": {"type": "array", "items": {
                  "type": "object", "additionalProperties": false,
-                 "required": ["slug", "name", "kind", "groupSlug", "state", "versionNumber", "versionId", "expectedVersionId", "trialState", "ownTrialId"],
+                 "required": ["slug", "etag", "name", "kind", "groupSlug", "state", "versionNumber", "versionId", "expectedVersionId", "trialState", "ownTrialId"],
                  "properties": {
-                   "slug": {"type": "string"},
+                   "etag": {"type": "string"}, "slug": {"type": "string"},
                    "name": {"type": "string", "description": "The practice's name in this version"},
                    "kind": {"type": "string", "description": "The kind of work that the practice reviews. Try the version on work of this kind"},
                    "groupSlug": {"type": ["string", "null"], "description": "The practice's group. Null when it has none"},
@@ -108,6 +108,7 @@ public class ListPracticeProposalsTool implements McpTool {
     private static Proposal row(PracticeProposalDTO proposal) {
         return new Proposal(
                 proposal.slug(),
+                proposal.etag(),
                 proposal.definition().name(),
                 proposal.kind(),
                 proposal.groupSlug(),
@@ -123,6 +124,7 @@ public class ListPracticeProposalsTool implements McpTool {
 
     public record Proposal(
             String slug,
+            String etag,
             String name,
             String kind,
             @Nullable String groupSlug,

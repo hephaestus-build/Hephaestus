@@ -48,7 +48,9 @@ A trial always gives its status.
 For a team's board, you can read the outcome, problems and cited lines only while you belong to the team and the team mentor is on.
 For a pull request, merge request or issue, you can read the full result, also when the work is another person's.
 It has the outcome, the problems, the reasons and the cited lines.
-`remove_practice_draft` deletes a draft practice and its trials.
+To delete a draft and its trials, give `remove_practice_draft` the `slug` and `etag` from `list_practice_proposals`.
+For a practice in use, give `remove_practice` the `slug` and `etag` from `get_practice`.
+If the practice changed, read it again before you decide whether to delete it.
 
 ## Review a draft in the web app
 

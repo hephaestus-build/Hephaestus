@@ -36,10 +36,10 @@ class RemovePracticeToolTest {
         doThrow(ProblemType.PRACTICE_HAS_REVIEW_HISTORY.conflict(
                         "This practice has recorded review history and cannot be deleted.", null))
                 .when(practices)
-                .deletePractice(any(), eq("reviewed-before"));
+                .deletePractice(any(), eq("reviewed-before"), any());
         var tool = new RemovePracticeTool(practices, JsonMapper.builder().build());
 
-        assertThatThrownBy(() -> tool.call(Map.of("slug", "reviewed-before")))
+        assertThatThrownBy(() -> tool.call(Map.of("slug", "reviewed-before", "etag", "read")))
                 .isInstanceOfSatisfying(ResponseStatusException.class, refused -> {
                     assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
                     assertThat(refused.getReason()).contains("review history", "Stop it", "set_practice_state");

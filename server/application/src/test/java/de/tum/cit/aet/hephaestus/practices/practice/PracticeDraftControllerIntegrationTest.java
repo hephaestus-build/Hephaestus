@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.practices.practice;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeDraftDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeProposalDTO;
 import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
@@ -19,13 +20,17 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,6 +38,7 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -256,11 +262,16 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
         var slug = scenario.practice().getSlug();
         var currentId =
                 Objects.requireNonNull(scenario.practice().getCurrentVersion().getId());
+        String before = practiceTag();
         var proposed = save(slug, folder("Explain the risk."));
+        assertThat(practiceTag()).isNotEqualTo(before);
         var kept = save(slug, folder("Explain the alternative."));
         assertThat(proposalIds()).containsExactlyInAnyOrder(proposed.versionId(), kept.versionId());
 
+        String waiting = practiceTag();
         assertThat(dismiss(proposed.versionId())).isEqualTo(204);
+        String dismissed = practiceTag();
+        assertThat(dismissed).isNotEqualTo(waiting);
 
         assertThat(proposalIds()).containsExactly(kept.versionId());
         var stored = versionRows.findById(Long.parseLong(proposed.versionId())).orElseThrow();
@@ -278,6 +289,7 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(dismissalRows()).isEqualTo(1);
 
         assertThat(save(slug, folder("Explain the risk.")).versionId()).isEqualTo(proposed.versionId());
+        assertThat(practiceTag()).isNotIn(dismissed, waiting);
         assertThat(proposalIds()).containsExactlyInAnyOrder(proposed.versionId(), kept.versionId());
     }
 
@@ -414,6 +426,40 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
                 scenario.workspace().getId()));
     }
 
+    private String practiceTag() {
+        return Objects.requireNonNull(http.get()
+                        .uri(root() + "/practices/" + scenario.practice().getSlug())
+                        .headers(h -> h.setBearerAuth(token()))
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(PracticeDTO.class)
+                        .returnResult()
+                        .getResponseBody())
+                .etag();
+    }
+
+    @Test
+    void shouldCompareAfterAConcurrentSaveCommits(
+            @Autowired PracticeDraftService drafts, @Autowired TransactionTemplate transactions) throws Exception {
+        String tag = practiceTag();
+        String slug = scenario.practice().getSlug();
+        var ctx = WorkspaceContext.fromWorkspace(scenario.workspace(), null, null);
+        var folder = folder("Explain the risk of the change.");
+        var holder = HeldTransaction.holdIn(transactions, jdbc, () -> drafts.save(ctx, slug, folder));
+        var deletion = CompletableFuture.runAsync(() -> http.delete()
+                .uri(root() + "/practices/" + slug)
+                .header("If-Match", tag)
+                .headers(h -> h.setBearerAuth(token()))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(412)
+                .expectBody(Void.class));
+        holder.commitAfter(deletion, () -> assertThat(deletion).isNotDone());
+        deletion.get(25, TimeUnit.SECONDS);
+        assertThat(proposals()).extracting(PracticeProposalDTO::slug).containsExactly(slug);
+    }
+
     @Test
     void shouldDeleteADraftWithItsTrials() {
         var draft = save("explain-the-change", folder("Explain why the change is needed."));
@@ -425,12 +471,43 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
                 "item-version-" + UUID.randomUUID(),
                 ReviewOrigin.TRIAL);
 
+        String uri = root() + "/practice-drafts/explain-the-change";
         http.delete()
-                .uri(root() + "/practice-drafts/explain-the-change")
+                .uri(uri)
                 .headers(h -> h.setBearerAuth(token()))
                 .exchange()
                 .expectStatus()
+                .isEqualTo(428)
+                .expectBody(Void.class);
+        var changed = save(draft.slug(), folder("Explain why the change matters."));
+        http.delete()
+                .uri(uri)
+                .headers(h -> h.setBearerAuth(token()))
+                .header("If-Match", draft.etag())
+                .exchange()
+                .expectStatus()
+                .isEqualTo(412)
+                .expectBody(Void.class);
+        assertThat(jdbc.queryForList(
+                        "SELECT id FROM review WHERE id = ?", trial.review().getId()))
+                .hasSize(1);
+        String tag = proposals().getFirst().etag();
+        assertThat(tag).isEqualTo(changed.etag());
+        http.delete()
+                .uri(uri)
+                .headers(h -> h.setBearerAuth(token()))
+                .header("If-Match", tag)
+                .exchange()
+                .expectStatus()
                 .isNoContent()
+                .expectBody(Void.class);
+        http.delete()
+                .uri(uri)
+                .headers(h -> h.setBearerAuth(token()))
+                .header("If-Match", tag)
+                .exchange()
+                .expectStatus()
+                .isNotFound()
                 .expectBody(Void.class);
 
         assertThat(jdbc.queryForObject(
@@ -489,6 +566,7 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseToDeleteAPracticeInUseAsADraft() {
         http.delete()
                 .uri(root() + "/practice-drafts/" + scenario.practice().getSlug())
+                .header("If-Match", practiceTag())
                 .headers(h -> h.setBearerAuth(token()))
                 .exchange()
                 .expectStatus()

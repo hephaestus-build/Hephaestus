@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
+import de.tum.cit.aet.hephaestus.platform.errors.PreconditionFailedException;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeCatalogController;
@@ -27,8 +28,8 @@ import tools.jackson.databind.json.JsonMapper;
 class RemovePracticeTool implements McpTool {
 
     private static final String INPUT_SCHEMA = """
-            {"type": "object", "required": ["slug"], "additionalProperties": false,
-             "properties": {"slug": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"}}}
+            {"type": "object", "required": ["slug", "etag"], "additionalProperties": false,
+             "properties": {"etag": {"type": "string", "description": "The etag from get_practice"}, "slug": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"}}}
             """;
 
     private static final String OUTPUT_SCHEMA = """
@@ -46,13 +47,12 @@ class RemovePracticeTool implements McpTool {
                 new McpTools.Text(
                         "remove_practice",
                         "Remove a practice",
-                        "Deletes a practice in use that has no review history. A finished trial counts as review"
-                                + " history, so a practice that you tried and put in use cannot be deleted: stop it instead."
-                                + " set_practice_state stops a practice and resumes it. A stopped practice stays listed."
-                                + " remove_practice_draft deletes a"
-                                + " draft. Before you remove a practice, keep what"
-                                + " get_practice returns: undo it with adopt_catalog_practice, or by trying and activating a draft from create_practice with"
-                                + " that definition, then set its feedback mode and group again."),
+                        "Deletes a practice in use that has no review history. Pass the slug and etag from get_practice."
+                                + " If the practice changed, read it again before you decide whether to delete it."
+                                + " A finished trial counts as review history. Use set_practice_state to stop or resume"
+                                + " a practice with history. Use remove_practice_draft for a draft."
+                                + " Keep the definition from get_practice to create the practice again with create_practice,"
+                                + " or use adopt_catalog_practice for a catalog practice. Set its feedback mode and group again."),
                 INPUT_SCHEMA,
                 OUTPUT_SCHEMA,
                 McpTools.Effect.REMOVES);
@@ -69,7 +69,12 @@ class RemovePracticeTool implements McpTool {
     public McpSchema.CallToolResult call(Map<String, Object> arguments) {
         String slug = McpTools.requiredString(arguments, "slug");
         try {
-            practices.deletePractice(WorkspaceContextHolder.getContext(), slug);
+            practices.deletePractice(WorkspaceContextHolder.getContext(), slug, McpProjections.deletionTag(arguments));
+        } catch (PreconditionFailedException changed) {
+            changed.getBody()
+                    .setDetail(
+                            "The practice changed. Read it again with get_practice before you decide whether to delete it.");
+            throw changed;
         } catch (ResponseStatusException refused) {
             if (ProblemType.PRACTICE_HAS_REVIEW_HISTORY
                     .uri()

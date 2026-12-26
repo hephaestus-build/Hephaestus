@@ -183,7 +183,11 @@ export function usePracticeCatalogMutations(workspaceSlug: string) {
 			});
 			toast.success("Group deleted");
 		},
-		onError: () => toast.error("We could not delete the group. Try again."),
+		onError: (error) => {
+			if (problemStatusOf(error) !== 412) {
+				toast.error("We could not delete the group. Try again.");
+			}
+		},
 		onSettled: () => {
 			invalidateGroupsAfterLastWrite();
 			if (queryClient.isMutating({ mutationKey: practiceMutationKey }) === 0) {
@@ -330,6 +334,9 @@ export function usePracticeCatalogMutations(workspaceSlug: string) {
 			toast.success("Practice deleted");
 		},
 		onError: (error) => {
+			if (problemStatusOf(error) === 412) {
+				return;
+			}
 			if (problemStatusOf(error) === 409) {
 				toast.error("We could not delete the practice", {
 					description: problemDetailOf(error),
