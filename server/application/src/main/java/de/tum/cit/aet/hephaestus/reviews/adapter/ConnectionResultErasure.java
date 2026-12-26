@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataErasure;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
+import de.tum.cit.aet.hephaestus.connections.connection.ErasureProgress;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
@@ -49,8 +50,9 @@ public class ConnectionResultErasure implements ConnectionDataErasure {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void erase(WorkspaceConnectionRef ref) {
+    public ErasureProgress erase(WorkspaceConnectionRef ref) {
         eraser.erase(ref.workspaceId(), reviewedWork(ref.kind()));
+        return ErasureProgress.DONE;
     }
 
     /**

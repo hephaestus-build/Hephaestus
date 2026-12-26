@@ -247,7 +247,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
                 .isEmpty();
         assertThat(status(installation)).isEmpty();
 
-        assertThat(erasures.eraseDue(workspace.getId(), ended.getId())).isTrue();
+        assertThat(erasures.eraseDue(workspace.getId(), ended.getId())).isEqualTo(ConnectionErasures.Outcome.DONE);
         jdbc.update("UPDATE provider_event SET available_at = clock_timestamp() WHERE delivery_key = ?", delivery);
         assertThat(consumer.claimAndHandle()).isTrue();
 

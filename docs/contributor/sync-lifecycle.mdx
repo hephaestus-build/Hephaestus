@@ -405,10 +405,9 @@ Work and the Mentor listen. Work erases `activity_event` and the item evidence. 
 
 Disconnect and purge call the same eraser for mirrored content.
 The connection purge contributor uses order `-300`.
-A connection ends in one transaction and loses its data in the next one ([lifecycle](./lifecycles.mdx)).
-In that second transaction, `ConnectionErasures` calls every `ConnectionDataErasure` that covers its kind.
+After the [disconnect](./lifecycles.mdx) commits, `ConnectionErasures` gives each owner of the data a separate transaction.
 The [lock order](./transactions.mdx#6-concurrent-writers) gives the order of these calls.
-The server does not start if a tool that it can connect has no owner for its derived rows or its source rows.
+For each tool that the server can connect, startup requires at least one owner of derived rows and exactly one owner of source rows.
 
 ### Sync history after a disconnect
 

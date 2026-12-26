@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSummaryDTO;
+import de.tum.cit.aet.hephaestus.connections.connection.ErasureProgress;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProcessedEventListener;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
@@ -400,8 +401,9 @@ class ConnectionsStartsAloneIntegrationTest {
         }
 
         @Override
-        public void erase(WorkspaceConnectionRef connection) {
+        public ErasureProgress erase(WorkspaceConnectionRef connection) {
             erasures.calls().add(new Erasure(rows, connection));
+            return ErasureProgress.DONE;
         }
     }
 }
