@@ -65,7 +65,7 @@ The [contributor page](../contributor/product-feedback.mdx) holds the design. Th
     [#4146](https://github.com/hephaestus-build/Hephaestus/pull/4146) deleted the unused `INCLUDED_IN_RELEASE` kind. 1.0 target: the duplicate email still says that Hephaestus follows the original issue. No pull request corrects that claim yet.
     Enforced by: `ProductFeedbackUpdateEmailIntegrationTest#shouldNotifyReporterWithoutCopyingReportTextWhenSubscribed`.
 13. **The operator works in the instance admin console only.** It shows destination health, **Pause**, **Needs action** with **Retry**, and the reports not on GitHub. An admin can send a saved report as a private issue, never a public one. **Pause** stops filing and `/publish`, but follow-up, withdrawal and cleanup go on.
-    Enforced by: `RecentSignInByDefaultArchTest`, `AuditByDefaultArchTest`, `ProductFeedbackTrustGatesIntegrationTest#shouldNeverPublishByAnAdminsAction` and `#shouldNeverHandAReportToAModelWhenItsAuthorWasNotTold`.
+    Enforced by: `RecentSignInByDefaultArchTest`, `AuditByDefaultArchTest` and `ProductFeedbackTrustGatesIntegrationTest#shouldNeverPublishByAnAdminsAction`.
 
 ## What changed, and why
 
