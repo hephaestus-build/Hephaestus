@@ -441,7 +441,12 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(emailsOf(unlinked)).contains(ERASED);
     }
 
+    /** The profile of a person who is not erased yet: the database keeps no email for an erased one. */
     private long profile(long providerId, long nativeId) {
+        jdbc.update(
+                "DELETE FROM identity_restriction WHERE provider_id = ? AND provider_user_key = ? AND kind = 'ERASED'",
+                providerId,
+                Long.toString(nativeId));
         long person = user(providerId, nativeId, "erased-" + nativeId);
         jdbc.update("UPDATE \"user\" SET email = ? WHERE id = ?", ERASED, person);
         return person;
