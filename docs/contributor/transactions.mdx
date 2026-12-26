@@ -188,6 +188,12 @@ Add it when a transaction takes it together with a lock that is.
 | 20 | The row of the public activity choice (`PublicActivityChoice`), after the account of the admin | `FOR UPDATE` | A change by an instance admin (`PublicActivityPolicyService`) |
 | 21 | The row of the feedback settings (`FeedbackSettings`), after the workspace | Changed by its version | A new workspace, and a pause or a resume of sending by an admin, which holds the workspace row `FOR UPDATE` first |
 
+Before the erasure steps start, the preparation cancels active review jobs.
+It settles each selected job that still needs settlement in a separate transaction.
+A transient failure in either settlement transaction stops the pass before it removes the job.
+Settlement locks the review before the job, as the scheduled task does.
+The pass holds the exclusive copy fence. It holds no account or request row while it calls settlement.
+
 For a personal answer, take the write fence of the person with `Removals.holdForAccount` before the Mentor locks its rows.
 `AgentRuns.enqueueServer` checks the hold again before it writes the run.
 Once removal closes that fence, the preparation of the erasure calls `AgentRuns.cancelPersonalAnswers` in a separate transaction.
