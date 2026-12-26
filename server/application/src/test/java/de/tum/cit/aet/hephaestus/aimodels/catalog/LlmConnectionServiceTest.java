@@ -80,14 +80,18 @@ class LlmConnectionServiceTest extends BaseUnitTest {
     @Nested
     class Create {
 
-        @Test
-        void createdConnectionIsAuditedWithItsIdAndSlug() {
-            when(connectionRepository.findBySlug("openai-prod")).thenReturn(Optional.empty());
+        private void stubConnectionInsert() {
             when(connectionRepository.save(any(LlmConnection.class))).thenAnswer(inv -> {
                 LlmConnection saved = inv.getArgument(0);
                 saved.setId(9L);
                 return saved;
             });
+        }
+
+        @Test
+        void createdConnectionIsAuditedWithItsIdAndSlug() {
+            when(connectionRepository.findBySlug("openai-prod")).thenReturn(Optional.empty());
+            stubConnectionInsert();
 
             LlmConnection result = connectionService.create(createRequest());
 
@@ -132,11 +136,12 @@ class LlmConnectionServiceTest extends BaseUnitTest {
                     null);
             when(connectionRepository.findBySlug("openai")).thenReturn(Optional.of(new LlmConnection()));
             when(connectionRepository.findBySlug("openai-2")).thenReturn(Optional.empty());
-            when(connectionRepository.save(any(LlmConnection.class))).thenAnswer(inv -> inv.getArgument(0));
+            stubConnectionInsert();
 
             LlmConnection result = connectionService.create(request);
 
             assertThat(result.getSlug()).isEqualTo("openai-2");
+            verify(llmConnectionAudit).adminAction(new AdminAction.ConnectionCreated(9L, "openai-2"));
         }
     }
 

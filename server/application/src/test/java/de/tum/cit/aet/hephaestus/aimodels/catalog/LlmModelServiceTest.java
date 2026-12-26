@@ -468,19 +468,28 @@ class LlmModelServiceTest extends BaseUnitTest {
             verify(modelRepository, never()).saveAndFlush(any());
         }
 
-        @Test
-        void createSucceedsWhenTheUpstreamIdIsUniqueOnTheConnection() {
+        private void stubModelInsert() {
             LlmConnection connection = new LlmConnection();
             connection.setId(3L);
             when(connectionRepository.findById(3L)).thenReturn(Optional.of(connection));
             when(modelRepository.findByConnectionIdAndSlug(3L, "gpt-5-eu")).thenReturn(Optional.empty());
             when(modelRepository.existsByConnectionIdAndUpstreamModelId(3L, "gpt-5"))
                     .thenReturn(false);
-            stubModelSavePassthrough();
+            when(modelRepository.saveAndFlush(any(LlmModel.class))).thenAnswer(invocation -> {
+                LlmModel saved = invocation.getArgument(0);
+                saved.setId(8L);
+                return saved;
+            });
+        }
+
+        @Test
+        void createSucceedsWhenTheUpstreamIdIsUniqueOnTheConnection() {
+            stubModelInsert();
 
             LlmModel result = modelService.create(3L, createRequest("gpt-5"));
 
             assertThat(result.getUpstreamModelId()).isEqualTo("gpt-5");
+            verify(llmModelAudit).adminAction(new AdminAction.ModelCreated(8L, 3L, "gpt-5-eu"));
         }
 
         @Test
@@ -561,13 +570,7 @@ class LlmModelServiceTest extends BaseUnitTest {
 
         @Test
         void createStoresTheRequestedReasoningEffort() {
-            LlmConnection connection = new LlmConnection();
-            connection.setId(3L);
-            when(connectionRepository.findById(3L)).thenReturn(Optional.of(connection));
-            when(modelRepository.findByConnectionIdAndSlug(3L, "gpt-5-eu")).thenReturn(Optional.empty());
-            when(modelRepository.existsByConnectionIdAndUpstreamModelId(3L, "gpt-5"))
-                    .thenReturn(false);
-            stubModelSavePassthrough();
+            stubModelInsert();
 
             LlmModel result = modelService.create(
                     3L,
