@@ -475,6 +475,80 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 .isEqualTo(question.getSeq());
     }
 
+    @Test
+    void shouldStoreOneQuestionThatHadAFileWhenSlackDeliversTheDmTwice() {
+        var message = new SlackConversationService.DirectMessage("What is wrong here?", "100.1", "100.1", true);
+
+        service.handleDm(TEAM, CHANNEL, SLACK_USER, message, EventAttempt.none());
+        service.handleDm(TEAM, CHANNEL, SLACK_USER, message, EventAttempt.none());
+
+        ConversationEntry question = question("100.1");
+        assertThat(question.getText()).isEqualTo("What is wrong here?");
+        assertThat(turnOf(question).isWithFile()).isTrue();
+        assertThat(entryRepository.findMaxSeqByWorkspaceIdAndConversationId(workspace.getId(), main().getId()))
+                .isEqualTo(question.getSeq());
+        assertThat(countNotices()).isZero();
+    }
+
+    @Test
+    void shouldSayOnceWhatHephaestusCanDoWhenTheDmHasOnlyAFile() {
+        var message = new SlackConversationService.DirectMessage("", "100.1", "100.1", true);
+
+        service.handleDm(TEAM, CHANNEL, SLACK_USER, message, EventAttempt.none());
+        service.handleDm(TEAM, CHANNEL, SLACK_USER, message, EventAttempt.none());
+
+        assertNotice("100.1", null, SlackConversationService.FILE_ONLY, false);
+        assertThat(countNotices()).isOne();
+        assertNothingStored("100.1");
+    }
+
+    @ParameterizedTest
+    @EnumSource(ConversationRefusal.class)
+    void shouldGiveTheRefusalWhenAMemberWhoGetsNoAnswerSendsOnlyAFile(ConversationRefusal refusal) {
+        when(admission.refusal(workspace.getId(), developerId)).thenReturn(Optional.of(refusal));
+
+        service.handleDm(
+                TEAM,
+                CHANNEL,
+                SLACK_USER,
+                new SlackConversationService.DirectMessage("", "100.1", "100.1", true),
+                EventAttempt.none());
+
+        assertNotice("100.1", null, refusal.userMessage(), false);
+        assertNothingStored("100.1");
+    }
+
+    /** Slack can leave the list of files out. The subtype still says that the message has one. */
+    @ParameterizedTest
+    @ValueSource(strings = {",\"files\":[{\"id\":\"F1\"}]", ""})
+    void shouldStoreTheQuestionOfADmWithAFileWhenSlackListsTheFileOrNot(String files) {
+        handleNext(storedMessageEvent("slack.T1.U1.message_im", "\"subtype\":\"file_share\"," + QUESTION + files));
+
+        ConversationEntry question = question("100.1");
+        assertThat(question.getText()).isEqualTo("How is my review practice?");
+        assertThat(turnOf(question).isWithFile()).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {",\"files\":[{\"id\":\"F1\"}]", ""})
+    void shouldSayWhatHephaestusCanDoWhenTheSlackEventHasAFileAndNoWords(String files) {
+        handleNext(storedMessageEvent(
+                "slack.T1.U1.message_im",
+                "\"subtype\":\"file_share\",\"user\":\"U1\",\"text\":\"\",\"ts\":\"100.1\"" + files));
+
+        assertNotice("100.1", null, SlackConversationService.FILE_ONLY, false);
+        assertNothingStored("100.1");
+    }
+
+    @Test
+    void shouldNeitherStoreNorAnswerADmWithAFileThatABotSent() {
+        handleNext(storedMessageEvent(
+                "slack.T1.U1.message_im", "\"subtype\":\"file_share\",\"bot_id\":\"B1\"," + QUESTION));
+
+        assertNothingStored("100.1");
+        assertThat(countNotices()).isZero();
+    }
+
     private ProviderEventStore.Claimed claimedDm() {
         byte[] payload = """
                 {"team_id":"T1","event":{"type":"message","channel_type":"im","channel":"D9",
@@ -1621,6 +1695,23 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(deleted.isRedacted()).isTrue();
         assertThat(deleted.getText()).isEmpty();
         assertThat(turnOf(deleted).getStatus()).isEqualTo(ConversationTurn.Status.STOPPED);
+    }
+
+    @Test
+    void shouldEraseTheQuestionWhenTheDeveloperRemovesItsWordsAndKeepsTheFile() {
+        service.handleDm(
+                TEAM,
+                CHANNEL,
+                SLACK_USER,
+                new SlackConversationService.DirectMessage("Is this salary fair?", "100.1", "100.1", true),
+                EventAttempt.none());
+
+        service.handleEdit(TEAM, CHANNEL, SLACK_USER, "100.1", "", EventAttempt.none());
+
+        ConversationEntry emptied = question("100.1");
+        assertThat(emptied.isRedacted()).isTrue();
+        assertThat(emptied.getText()).isEmpty();
+        assertThat(turnOf(emptied).getStatus()).isEqualTo(ConversationTurn.Status.STOPPED);
     }
 
     @Test

@@ -18,14 +18,13 @@ import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceRequest;
 import de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
-import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.TeamProjectDTO;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.TeamProjectDisclosure;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.ProjectTeams;
@@ -33,7 +32,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -101,6 +99,7 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
     private long workspace;
     private long practice;
     private long student;
+    private long admin;
     private UUID team;
     private long board;
     private long stranger;
@@ -118,6 +117,8 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
         student = Objects.requireNonNull(accounts.save(AccountFixtures.withStatus("Student", Account.Status.ACTIVE))
                 .getId());
         memberships.createMembership(course, student, WorkspaceRole.MEMBER);
+        admin = newAccount("Admin");
+        memberships.createMembership(course, admin, WorkspaceRole.ADMIN);
         team = rows.team(workspace, "Cups", student);
         board = rows.item(workspace, team);
     }
@@ -745,12 +746,8 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
 
     /** An admin's removal of the person from the course, as the admin route runs it. */
     private void removeAsAdmin(long account) {
-        WorkspaceContextHolder.setContext(WorkspaceContext.fromWorkspace(course, Set.of(WorkspaceRole.ADMIN), null));
-        try {
-            memberships.removeMembership(workspace, account);
-        } finally {
-            WorkspaceContextHolder.clearContext();
-        }
+        WorkspaceRequest.run(
+                admin, course, WorkspaceRole.ADMIN, () -> memberships.removeMembership(workspace, account));
     }
 
     private boolean currentMember(long account) {

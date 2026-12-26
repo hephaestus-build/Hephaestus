@@ -271,6 +271,10 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
     }
 
     protected FeedbackDraft draft(boolean note) {
+        return draft(note, itemId);
+    }
+
+    protected FeedbackDraft draft(boolean note, long addressedItem) {
         UUID summary = FeedbackIds.copy(feedbackId, FeedbackCopyKind.SUMMARY, 0);
         var planned = new ArrayList<FeedbackCopyInput>();
         planned.add(new FeedbackCopyInput(
@@ -292,7 +296,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                 feedbackId,
                 workspace.getId(),
                 reviewId,
-                itemId,
+                addressedItem,
                 developerId,
                 FeedbackDestination.ON_WORK,
                 FeedbackState.READY,
@@ -362,6 +366,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                 .id(FeedbackIds.onWork(workspace.getId(), review, developerId))
                 .workspaceId(workspace.getId())
                 .reviewId(review)
+                .itemKind(itemKind)
                 .itemId(itemId)
                 .developerId(developerId)
                 .destination(FeedbackDestination.ON_WORK)

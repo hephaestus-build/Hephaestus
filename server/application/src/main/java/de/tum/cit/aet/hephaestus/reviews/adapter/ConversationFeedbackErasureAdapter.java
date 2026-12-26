@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
-import java.util.Collection;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,20 +11,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ConversationFeedbackErasureAdapter implements ConversationFeedbackErasure {
     private final DerivedResultEraser eraser;
-
-    @Override
-    @Transactional
-    public int eraseForThreads(long ws, Collection<Long> threads) {
-        if (threads.isEmpty()) return 0;
-        return eraser.erase(ws, ErasedWork.THREADS.from(threads));
-    }
-
-    @Override
-    @Transactional
-    public int expireForThreads(long ws, Collection<Long> threads) {
-        if (threads.isEmpty()) return 0;
-        return eraser.expire(ws, ErasedWork.THREADS.from(threads));
-    }
 
     @Override
     @Transactional

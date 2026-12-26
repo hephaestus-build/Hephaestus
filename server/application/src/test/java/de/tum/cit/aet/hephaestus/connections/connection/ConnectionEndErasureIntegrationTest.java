@@ -131,9 +131,9 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
     private UUID feedbackOn(UUID basis) {
         var id = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO feedback (id, workspace_id, review_id, item_id, person_account_id, destination, state, body,
+                INSERT INTO feedback (id, workspace_id, review_id, item_id,item_kind, person_account_id, destination, state, body,
                     created_at)
-                SELECT ?, workspace_id, review_id, item_id, person_account_id, 'PRACTICE_PAGE', 'READY',
+                SELECT ?, workspace_id, review_id, item_id,(SELECT i.kind FROM item i WHERE i.id=result.item_id AND i.workspace_id=result.workspace_id), person_account_id, 'PRACTICE_PAGE', 'READY',
                     'Name the failing case in the test.', now()
                 FROM result WHERE id = ?
                 """, id, basis);

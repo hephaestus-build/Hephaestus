@@ -234,6 +234,7 @@ Thus, a reinstall or a cancellation while GitHub answers stops the erasure befor
 Only `WorkspaceLifecycleService.purgeWorkspace` calls `markPurged`, after every purge contributor erased the workspace's data.
 
 A deletion by an owner sets `deletion_requested_at` and suspends the workspace before it disconnects the first connection.
+The first request reads under the workspace lock that the person is an owner. For a repeated request, the service does not ask again, because the deletion must finish.
 From then on, `resume`, `scheduleErasure` and `cancelErasure` refuse, and no provider ends the suspension.
 Only `markPurged` clears it.
 If the deletion fails after that, or the server stops, `WorkspaceDeletionJob` finishes the deletion after 15 minutes at the earliest.

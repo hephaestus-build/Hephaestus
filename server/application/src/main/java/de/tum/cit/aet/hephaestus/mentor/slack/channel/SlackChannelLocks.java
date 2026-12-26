@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.mentor.slack.events;
+package de.tum.cit.aet.hephaestus.mentor.slack.channel;
 
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
@@ -34,5 +34,11 @@ public class SlackChannelLocks {
     public Optional<SlackMonitoredChannel> hold(long workspaceId, String channelId) {
         workspaces.holdForErasure(List.of(workspaceId));
         return channels.findForUpdate(workspaceId, channelId);
+    }
+
+    /** Shares the workspace, then locks all its channels in ID order until the retention transaction ends. */
+    public void holdAll(long workspaceId) {
+        workspaces.holdForErasure(List.of(workspaceId));
+        channels.lockByWorkspaceId(workspaceId);
     }
 }

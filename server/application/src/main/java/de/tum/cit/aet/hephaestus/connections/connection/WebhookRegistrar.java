@@ -32,6 +32,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -126,16 +127,18 @@ public class WebhookRegistrar {
      * Whether a new credential makes the check due. A connection that just started is no such case: it gets its first
      * credential with its start, and that start registers its first webhook. A second check at the same time would
      * create a webhook that is not kept.
+     *
+     * <p>With webhooks of projects, each new credential makes the check due, because it can allow one webhook for the
+     * whole account.
      */
     boolean isDueAgain(long workspaceId, WebhookSetup setup) {
-        return findActive(workspaceId, setup)
-                        .filter(connection -> unconfirmed.containsKey(connection.getId())
-                                || connection.hasReported(ConnectionProblemType.WEBHOOK_UNAVAILABLE)
-                                || !registrations
-                                        .hooks(workspaceId, connection.getId())
-                                        .hooks()
-                                        .isEmpty())
-                        .isPresent()
+        Connection connection = findActive(workspaceId, setup).orElse(null);
+        if (connection == null) return false;
+        WebhookSet stored = registrations.hooks(workspaceId, connection.getId());
+        if (!stored.projectHooks().isEmpty()) return hasUsableCredential(connection);
+        return (unconfirmed.containsKey(connection.getId())
+                        || connection.hasReported(ConnectionProblemType.WEBHOOK_UNAVAILABLE)
+                        || !stored.hooks().isEmpty())
                 && isDue(workspaceId, setup);
     }
 
@@ -176,25 +179,67 @@ public class WebhookRegistrar {
      * @param wait     how long to wait for another check of the same connection
      */
     public Outcome check(long workspaceId, WebhookSetup setup, boolean readBack, Duration wait) {
-        return check(workspaceId, setup, readBack, wait, false);
+        return lockAndCheck(workspaceId, setup, wait, () -> checkLocked(workspaceId, setup, readBack, false));
     }
 
     /**
+     * The check after a new credential. It first asks for one webhook of the account in place of stored project
+     * webhooks. If the provider allows none, the ordinary check follows, and it finds everything as it was.
+     *
      * @param syncFollows whether the caller starts a sync after this check. That sync also reads what a missing webhook
      *                    did not deliver, so the check starts none for it
      */
-    Outcome check(long workspaceId, WebhookSetup setup, boolean readBack, Duration wait, boolean syncFollows) {
+    Outcome checkAfterNewCredential(
+            long workspaceId, WebhookSetup setup, boolean readBack, Duration wait, boolean syncFollows) {
+        return lockAndCheck(
+                workspaceId,
+                setup,
+                wait,
+                () -> replacesProjectWebhooks(workspaceId, setup, syncFollows)
+                        ? Outcome.COMPLETE
+                        : checkLocked(workspaceId, setup, readBack, syncFollows));
+    }
+
+    private Outcome lockAndCheck(long workspaceId, WebhookSetup setup, Duration wait, Supplier<Outcome> check) {
         Assert.state(
                 !TransactionSynchronizationManager.isActualTransactionActive(),
                 "Provider calls require no active transaction");
         Long connectionId =
                 findActive(workspaceId, setup).map(Connection::getId).orElse(null);
         if (connectionId == null) return Outcome.NOT_USABLE;
-        return locks.call(
-                        "connection-webhooks:" + connectionId,
-                        wait,
-                        () -> checkLocked(workspaceId, setup, readBack, syncFollows))
-                .orElse(Outcome.IN_PROGRESS);
+        return locks.call("connection-webhooks:" + connectionId, wait, check).orElse(Outcome.IN_PROGRESS);
+    }
+
+    /**
+     * As in {@link #checkLocked}, a change by another writer repeats the try at once. Otherwise, the next try
+     * would wait for the next credential.
+     */
+    private boolean replacesProjectWebhooks(long workspaceId, WebhookSetup setup, boolean syncFollows) {
+        Outcome first = replaceOnce(workspaceId, setup, syncFollows);
+        Outcome last = first == Outcome.SUPERSEDED ? replaceOnce(workspaceId, setup, syncFollows) : first;
+        return last == Outcome.COMPLETE;
+    }
+
+    /** A try that fails shows no problem, because the project webhooks still deliver. */
+    private Outcome replaceOnce(long workspaceId, WebhookSetup setup, boolean syncFollows) {
+        Connection connection = findActive(workspaceId, setup).orElse(null);
+        if (connection == null) return Outcome.NOT_USABLE;
+        Binding binding = bind(connection);
+        if (binding.stored().projectHooks().isEmpty()) return Outcome.LEFT_ALONE;
+        try {
+            Plan.Change change = setup.inPlaceOfProjectWebhooks(binding).orElse(null);
+            if (change == null) return Outcome.LEFT_ALONE;
+            return new Check(setup, connection, binding, change, syncFollows).replace();
+        } catch (ObjectOptimisticLockingFailureException changed) {
+            return Outcome.SUPERSEDED;
+        } catch (RuntimeException failure) {
+            log.warn(
+                    "Could not replace the project webhooks: workspaceId={}, kind={}, failure={}",
+                    workspaceId,
+                    setup.kind(),
+                    failure.getClass().getSimpleName());
+            return Outcome.NO_ANSWER;
+        }
     }
 
     /**
@@ -429,6 +474,20 @@ public class WebhookRegistrar {
             }
         }
 
+        /** Creates one webhook in place of the stored ones. If that fails, the run records nothing about the stored ones. */
+        Outcome replace() {
+            try {
+                Outcome stopped = create();
+                if (stopped != null) return stopped;
+                report(connection, ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS, false);
+                conclude(null);
+                if (!syncFollows && endsGap()) problems.reportRestoredWebhooks(connectionId, workspaceId);
+                return Outcome.COMPLETE;
+            } finally {
+                discardWaiting();
+            }
+        }
+
         private boolean recordOwnership() {
             for (var shown : change.ownership().entrySet()) {
                 if (!registrations.recordOwnership(
@@ -630,11 +689,12 @@ public class WebhookRegistrar {
             for (NewWebhook webhook : change.create()) {
                 if (webhook.projectId() != null && !missing.contains(webhook)) created.add(webhook.projectId());
             }
-            boolean replacesSingle = !change.create().isEmpty() && missing.isEmpty();
+            boolean replacesAll = !change.create().isEmpty() && missing.isEmpty();
             return binding.stored().hooks().stream()
                     .filter(webhook -> !change.delivering().contains(webhook.id()))
-                    .anyMatch(webhook ->
-                            webhook.projectId() == null ? replacesSingle : created.contains(webhook.projectId()));
+                    .anyMatch(webhook -> (webhook.projectId() == null || change.target() != Target.PROJECT)
+                            ? replacesAll
+                            : created.contains(webhook.projectId()));
         }
 
         private Outcome outcome() {

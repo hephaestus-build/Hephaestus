@@ -624,7 +624,8 @@ de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationSubscrip
 de.tum.cit.aet.hephaestus.practices.practice.PracticeGroupRepository
 de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository
 de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository
-de.tum.cit.aet.hephaestus.mentor.adapter.DeliveredCommentLookupService.findForIssue(long, de.tum.cit.aet.hephaestus.work.spi.ItemKind)
+de.tum.cit.aet.hephaestus.mentor.feedback.PostedCommentsAdapter.issueSummaries(java.util.List)
+de.tum.cit.aet.hephaestus.work.scm.domain.item.DeliveredCommentLookupService.findForIssue(long, de.tum.cit.aet.hephaestus.work.spi.ItemKind)
 de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionRepository.page(java.util.UUID, int)
 de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionResultSweeper
 de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.endOverlappingClaims(long, long, java.time.Instant)
@@ -644,7 +645,7 @@ de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackDeliveryFreshness
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackExportRepository.findPostedPieces(long, java.util.Collection)
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackExportRepository.findReceived(long, java.util.Collection)
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackExportRepository.findResponses(long)
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository.issueReceipts(long, java.lang.String, java.lang.String, java.util.List)
+de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository.issueReceipts([Ljava.lang.Long;, java.lang.String, java.util.List)
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository.orderedPackageDigest(java.lang.String)
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository.absorbDeveloper(long, long)
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository.countAwaitingMarkRestoration(java.lang.String)

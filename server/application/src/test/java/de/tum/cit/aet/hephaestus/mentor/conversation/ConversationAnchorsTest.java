@@ -213,6 +213,7 @@ class ConversationAnchorsTest extends BaseUnitTest {
                 ConversationTurn.Surface.APP,
                 null,
                 ConversationAnchors.stored(attached),
+                false,
                 UUID.randomUUID(),
                 Instant.EPOCH);
         when(turns.findByIdAndWorkspaceId(turn.getId(), WORKSPACE)).thenReturn(Optional.of(turn));

@@ -658,6 +658,82 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldContinueAnErasureBetweenSlackMessagesAndThePersonalGrant() {
+        var admin = new Account("Slack erasure operator");
+        admin.setAppRole(Account.AppRole.APP_ADMIN);
+        long operator = Objects.requireNonNull(accounts.saveAndFlush(admin).getId());
+        long person = Objects.requireNonNull(
+                accounts.saveAndFlush(new Account("Slack member")).getId());
+        long workspace = workspaces
+                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("slack-erasure"))
+                .getId();
+        long connection = Objects.requireNonNull(connections
+                .saveAndFlush(new Connection(workspace, IntegrationKind.SLACK, new SlackConfig("T1", null, null)))
+                .getId());
+        jdbc.update(
+                "INSERT INTO membership (workspace_id, account_id, role, role_source) VALUES (?, ?, 'MEMBER', 'PERSON')",
+                workspace,
+                person);
+        long message = Objects.requireNonNull(jdbc.queryForObject("""
+                INSERT INTO slack_message (workspace_id,slack_team_id,slack_channel_id,slack_ts,author_account_id,text)
+                VALUES (?,'T1','C1','1795680000.000001',?,'Own message') RETURNING id
+                """, Long.class, workspace, person));
+        long grant = Objects.requireNonNull(jdbc.queryForObject("""
+                INSERT INTO slack_personal_context_grant
+                    (workspace_id,account_id,connection_id,team_id,slack_user_id,generation,terms_version,granted_at)
+                VALUES (?,?,?,'T1','UTARGET',1,1,now()) RETURNING id
+                """, Long.class, workspace, person, connection));
+
+        var id = personData.preview(operator, person, List.of()).request().getId();
+        personData.requestErasure(id, operator, true, false);
+        var paused = pauseAfterStore(id, "slack_message");
+        var done = PersonDataStoreReceipt.read(mapper, paused.getCompletedJson());
+        assertThat(done).doesNotContainKeys("slack_thread", "slack_personal_context_grant");
+        var receipt = Objects.requireNonNull(done.get("slack_message"));
+        assertThat(receipt.count()).isOne();
+
+        // The previous catalog wrote these keys. Its message step committed, and the grant is still pending.
+        var frozen = mapper.readValue(Objects.requireNonNull(paused.getSelectionsJson()), ObjectNode.class);
+        var oldKeys = mapper.readTree("""
+                {
+                    "slack_message":{"rows":[{"columns":{"id":"%d"}}]},
+                    "slack_thread":{"rows":[]},
+                    "slack_personal_context_grant":{"rows":[{"columns":{"id":"%d"}}]},
+                    "slack_participant_consent":{"rows":[]},
+                    "slack_channel_consent_event":{"rows":[]},
+                    "slack_monitored_channel":{"rows":[]}
+                }
+                """.formatted(message, grant));
+        for (var name : oldKeys.propertyNames()) {
+            assertThat(frozen.path(name).path("rows"))
+                    .as(name)
+                    .isEqualTo(oldKeys.path(name).path("rows"));
+            frozen.set(name, oldKeys.path(name));
+        }
+        jdbc.update("UPDATE person_data_request SET selections_json=? WHERE id=?", frozen.toString(), id);
+
+        personData.run(id);
+        var request = personData.get(id).request();
+        assertThat(request.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        var receipts = PersonDataStoreReceipt.read(mapper, request.getCompletedJson());
+        assertThat(receipts).containsEntry("slack_message", receipt);
+        assertThat(receipts)
+                .containsKeys(
+                        "slack_thread",
+                        "slack_participant_consent",
+                        "slack_channel_consent_event",
+                        "slack_monitored_channel");
+        assertThat(Objects.requireNonNull(receipts.get("slack_personal_context_grant"))
+                        .count())
+                .isOne();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM slack_personal_context_grant WHERE id=?", Long.class, grant))
+                .isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM slack_message WHERE id=?", Long.class, message))
+                .isZero();
+    }
+
+    @Test
     void shouldCompleteAnErasureAdmittedBeforeALiveStoreWasAdded() {
         var admin = new Account("Rolling upgrade erasure operator");
         admin.setAppRole(Account.AppRole.APP_ADMIN);
@@ -2773,7 +2849,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 ADMIN_BROWSER);
         // An approval that the upgrade marked, without a check.
         String approved = "{\"APPROVED\":{\"checks\":[],\"evaluatedAt\":\"2026-10-01T00:01:00.000000Z\"}}";
-        jdbc.update("UPDATE feedback SET checks = CAST(? AS jsonb) WHERE id = ?", approved, onWork.getId());
+        jdbc.update(
+                "UPDATE feedback SET checks = CAST(? AS jsonb), item_tool='GITHUB' WHERE id = ?",
+                approved,
+                onWork.getId());
         var preview = personData.preview(administratorId, targetId, List.of());
         UUID requestId = preview.request().getId();
         PersonScope frozen =
@@ -2882,7 +2961,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .filteredOn(
                         row -> row.path("id").asString().equals(onWork.getId().toString()))
                 .singleElement()
-                .satisfies(row -> assertThat(row.path("checks")).isEqualTo(mapper.readTree(approved)));
+                .satisfies(row -> {
+                    assertThat(row.path("checks")).isEqualTo(mapper.readTree(approved));
+                    assertThat(row.path("item_kind").asString()).isEqualTo(onWork.getItemKind());
+                    assertThat(row.path("item_tool").asString()).isEqualTo("GITHUB");
+                });
         assertThat(counts.get("result_mark")).isEqualTo(3L);
         assertThat(export.path("stores").path("result_mark"))
                 .allSatisfy(row -> assertThat(row.path("reason").asString())

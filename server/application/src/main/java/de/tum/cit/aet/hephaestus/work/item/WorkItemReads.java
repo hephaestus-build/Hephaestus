@@ -109,6 +109,34 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, ScanFiles {
                 : scopeItemsInWindow(workspaceId, kind, from, Objects.requireNonNull(to), page);
     }
 
+    @Query(value = """
+        SELECT id, item_id AS itemId,
+               CASE WHEN found_by IN ('WEBHOOK','SYNC') THEN occurred_at END AS occurredAt,
+               name='scm.pull_request.merged' AS merged
+          FROM item_event WHERE workspace_id=:workspaceId AND id=ANY(CAST(:ids AS uuid[]))
+        """, nativeQuery = true)
+    List<EventTimeRow> readEventTimes(long workspaceId, UUID[] ids);
+
+    interface EventTimeRow {
+        UUID getId();
+
+        long getItemId();
+
+        @Nullable
+        Instant getOccurredAt();
+
+        boolean getMerged();
+    }
+
+    @Override
+    default Map<UUID, EventTime> eventTimes(long workspaceId, Set<UUID> eventIds) {
+        if (eventIds.isEmpty()) return Map.of();
+        return readEventTimes(workspaceId, eventIds.toArray(UUID[]::new)).stream()
+                .collect(Collectors.toUnmodifiableMap(
+                        EventTimeRow::getId,
+                        row -> new EventTime(row.getItemId(), row.getOccurredAt(), row.getMerged())));
+    }
+
     interface EventFact {
         String getName();
 

@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.nio.charset.StandardCharsets;
@@ -215,6 +216,13 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                         draft,
                         feedback.findByIdAndWorkspaceId(draft.id(), workspaceId).isPresent()))
                 .toList();
+        var itemId = review.getItemId();
+        for (var selected : proposals) {
+            var proposal = selected.draft();
+            if (proposal.destination() == FeedbackDestination.ON_WORK && !Objects.equals(proposal.itemId(), itemId))
+                throw conflict("The feedback must address this review's item.");
+        }
+        var origin = ledger.originForPackage(workspaceId, itemId, drafts);
         // An eraser locks the review, then the results in id order, then their feedback. This composer meets it at the
         // review or at a result, before either side holds a feedback row that the other wants.
         var held = preparation.hold(workspaceId, proposals);
@@ -234,8 +242,8 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                                 .toList()))
                 .toList();
         var pieces = IntStream.range(0, drafts.size())
-                .mapToObj(index ->
-                        preparePiece(review, proposals.get(index), held, copied.get(index), acceptedAt, repair, window))
+                .mapToObj(index -> preparePiece(
+                        review, origin, proposals.get(index), held, copied.get(index), acceptedAt, repair, window))
                 .toList();
         String packageDigest = digests.orderedPackageDigest(
                 pieces.stream().map(PreparedFeedback::packageDigest).toList());
@@ -354,6 +362,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
 
     private PreparedFeedback preparePiece(
             Review review,
+            ItemOrigins.@Nullable Origin origin,
             FeedbackPreparationService.Proposal selected,
             Map<UUID, Results.Held> held,
             FeedbackCopiedIdentities.CopiedPeople copied,
@@ -370,9 +379,6 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         }
         if (proposal.developerId() <= 0 || proposal.workspaceId() <= 0)
             throw new IllegalArgumentException("Feedback needs positive workspace and developer ids.");
-        if (proposal.destination() == FeedbackDestination.ON_WORK
-                && !Objects.equals(proposal.itemId(), review.getItemId()))
-            throw conflict("The feedback must address this review's item.");
         if (proposal.state() != FeedbackState.READY && proposal.state() != FeedbackState.WITHHELD)
             throw new IllegalArgumentException("Preparation cannot claim a provider write.");
         if (proposal.state() == FeedbackState.WITHHELD && proposal.stopReason() == null)
@@ -437,11 +443,14 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
             var omitted = composition.putArray(FeedbackDisplayEvidence.OMITTED);
             prepared.omittedEvidenceOrdinals().forEach(ordinal -> omitted.add(Integer.toString(ordinal)));
         }
+        var source = draft.itemId() == null ? null : origin;
         var row = Feedback.builder()
                 .id(draft.id())
                 .workspaceId(draft.workspaceId())
                 .reviewId(draft.reviewId())
                 .itemId(draft.itemId())
+                .itemKind(source == null ? null : source.kind())
+                .itemTool(source == null ? null : source.tool())
                 .developerId(draft.developerId())
                 .destination(draft.destination())
                 .state(draft.state())

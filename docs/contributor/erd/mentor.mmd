@@ -119,6 +119,7 @@ erDiagram
         UUID basis_id
         JSONB anchors "NOT NULL"
         UUID recorded_basis_id
+        BOOLEAN with_file "NOT NULL"
     }
 
     Feedback {
@@ -138,6 +139,8 @@ erDiagram
         JSONB composition "NOT NULL"
         TEXT provenance
         BOOLEAN copied_identities_recorded "NOT NULL"
+        VARCHAR(64) item_kind
+        VARCHAR(32) item_tool
     }
 
     FeedbackBasi {

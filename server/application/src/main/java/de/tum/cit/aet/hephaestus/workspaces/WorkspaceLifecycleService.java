@@ -11,8 +11,10 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
+import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.audit.WorkspaceAuditSnapshots;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.workspaces.exception.InsufficientWorkspacePermissionsException;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolationException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderResourceCleanup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeGuard;
@@ -39,6 +41,7 @@ public class WorkspaceLifecycleService {
     private final AuditLog configAudit;
     private final PersonalSpaceAuditErasure auditErasure;
     private final WorkspaceRepository workspaceRepository;
+    private final MembershipRepository memberships;
 
     private final WorkspaceDataPurge dataPurge;
 
@@ -59,6 +62,7 @@ public class WorkspaceLifecycleService {
 
     public WorkspaceLifecycleService(
             WorkspaceRepository workspaceRepository,
+            MembershipRepository memberships,
             WorkspaceDataPurge dataPurge,
             WorkspaceStoppedRepositories stoppedRepositories,
             WorkspaceSlugService slugs,
@@ -73,6 +77,7 @@ public class WorkspaceLifecycleService {
         this.configAudit = configAudit;
         this.auditErasure = auditErasure;
         this.workspaceRepository = workspaceRepository;
+        this.memberships = memberships;
         this.dataPurge = dataPurge;
         this.stoppedRepositories = stoppedRepositories;
         this.slugs = slugs;
@@ -260,10 +265,11 @@ public class WorkspaceLifecycleService {
      * between. A first request that is refused at the start changes nothing. A repeated one cannot be refused, because the
      * job goes on in any case.
      *
+     * @param actingAccountId the person who asks, who must be an owner at the time of the first request
      * @return whether the workspace is purged: false when a step after the first request failed, so that the job goes on
      *     with it
      */
-    public boolean purgeWorkspace(WorkspaceContext workspaceContext) {
+    public boolean purgeWorkspace(WorkspaceContext workspaceContext, long actingAccountId) {
         String slug = requireSlug(workspaceContext);
         Workspace found = Objects.requireNonNull(transactions.execute(status -> {
             var workspace = workspaceRepository
@@ -278,7 +284,8 @@ public class WorkspaceLifecycleService {
         long workspaceId = found.getId();
         boolean requested = found.getDeletionRequestedAt() != null;
         try {
-            boolean started = startRemoval(workspaceId, () -> true, this::requestDeletion);
+            boolean started = startRemoval(
+                    workspaceId, workspace -> ownerDeletes(workspace, actingAccountId), this::requestDeletion);
             requested |= started;
             if (started) removeAtProviders(workspaceId, () -> true);
             purgeTransaction.execute(workspaceId, status -> purgeWorkspaceInTransaction(slug));
@@ -292,6 +299,21 @@ public class WorkspaceLifecycleService {
                     failure);
             return false;
         }
+    }
+
+    /**
+     * Refuses a first request of a person who is no owner. Call it with the workspace that the transaction locked for
+     * update: a change of a role takes the same lock, so it waits until the request is stored.
+     */
+    private boolean ownerDeletes(Workspace workspace, long actingAccountId) {
+        if (workspace.getDeletionRequestedAt() == null
+                && memberships
+                                .findStandingRole(workspace.getId(), actingAccountId)
+                                .orElse(null)
+                        != WorkspaceRole.OWNER)
+            throw new InsufficientWorkspacePermissionsException(
+                    workspace.getWorkspaceSlug(), "Only an owner can delete this workspace.");
+        return true;
     }
 
     private void requestDeletion(Workspace workspace) {
@@ -322,7 +344,7 @@ public class WorkspaceLifecycleService {
     }
 
     /**
-     * Erases a closed workspace whose erasure date has passed, as {@link #purgeWorkspace(WorkspaceContext)} does. A new
+     * Erases a closed workspace whose erasure date has passed, as {@link #purgeWorkspace(WorkspaceContext, long)} does. A new
      * installation that reopened the workspace meanwhile keeps it.
      *
      * @return whether it erased the workspace
@@ -337,7 +359,7 @@ public class WorkspaceLifecycleService {
                 status -> workspaceRepository.findById(workspaceId).filter(due).isPresent()));
         if (!stillDue.getAsBoolean()) return false;
         // A reinstall or the owner's cancellation can come while the providers answer: each removal asks again.
-        if (startRemoval(workspaceId, stillDue, workspace -> {})) removeAtProviders(workspaceId, stillDue);
+        if (startRemoval(workspaceId, due, workspace -> {})) removeAtProviders(workspaceId, stillDue);
         return purgeTransaction.execute(workspaceId, status -> {
             var workspace = workspaceRepository.findByIdForUpdate(workspaceId).orElse(null);
             if (workspace == null || !due.test(workspace)) return false;
@@ -355,12 +377,13 @@ public class WorkspaceLifecycleService {
      * of a closed workspace adds no pause, because its closing already holds it and a new installation must be able to
      * reopen it.
      *
+     * @param admits asked first, with the locked workspace, because a guard can start work of its own when it refuses
      * @return whether the removal goes on
      */
-    private boolean startRemoval(long workspaceId, BooleanSupplier stillRemoving, Consumer<Workspace> onStart) {
+    private boolean startRemoval(long workspaceId, Predicate<Workspace> admits, Consumer<Workspace> onStart) {
         return Boolean.TRUE.equals(transactions.execute(status -> workspaceRepository
                 .findByIdForUpdate(workspaceId)
-                .filter(workspace -> workspace.getStatus() != WorkspaceStatus.PURGED && stillRemoving.getAsBoolean())
+                .filter(workspace -> workspace.getStatus() != WorkspaceStatus.PURGED && admits.test(workspace))
                 .map(workspace -> {
                     purgeGuards.forEach(guard -> guard.verifyQuiescent(workspaceId));
                     onStart.accept(workspace);

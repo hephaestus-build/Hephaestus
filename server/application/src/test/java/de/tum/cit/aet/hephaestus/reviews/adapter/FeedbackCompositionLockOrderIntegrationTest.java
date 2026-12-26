@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.adapter;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationErasureInterleavings;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPreparationStore;
@@ -17,7 +16,6 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultCurrentness;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
@@ -28,6 +26,7 @@ import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
+import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.sql.Timestamp;
@@ -68,10 +67,7 @@ class FeedbackCompositionLockOrderIntegrationTest extends BaseIntegrationTest {
     private ItemRepository items;
 
     @Autowired
-    private ConversationFeedbackErasure erasure;
-
-    @Autowired
-    private ConversationContextLocks context;
+    private List<ItemErasure> modules;
 
     @Autowired
     private SlackChannelErasure channels;
@@ -121,8 +117,8 @@ class FeedbackCompositionLockOrderIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 ROUNDS,
                 hold -> transactions.executeWithoutResult(status -> {
-                    context.exclude(List.of(ws));
-                    erasure.eraseForThreads(ws, List.of(current.get().source()));
+                    modules.forEach(module ->
+                            module.erase(ws, THREAD, List.of(current.get().source()), ItemErasure.Reason.REMOVED_HERE));
                     hold.run();
                 }),
                 hold -> transactions.executeWithoutResult(status -> {
@@ -310,9 +306,10 @@ class FeedbackCompositionLockOrderIntegrationTest extends BaseIntegrationTest {
     private void compose(OptOutRound round) {
         Result result = round.result();
         long developer = Objects.requireNonNull(round.scenario().account().getId());
-        sql.sql("INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,"
-                        + "created_at)"
-                        + " VALUES(:id,:ws,:review,:item,:developer,'ON_WORK','READY','Review this.',:at)")
+        sql.sql(
+                        "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,"
+                                + "created_at)"
+                                + " VALUES(:id,:ws,:review,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:developer,'ON_WORK','READY','Review this.',:at)")
                 .param("id", round.feedback())
                 .param("ws", result.getWorkspaceId())
                 .param("review", result.getReviewId())
@@ -391,9 +388,10 @@ class FeedbackCompositionLockOrderIntegrationTest extends BaseIntegrationTest {
         var on = onThread(scenario, ThreadLocalRandom.current().nextLong(1_000_000_000_000L, Long.MAX_VALUE));
         Result result = data.result(on, ResultOutcome.NOT_MET, Instant.now());
         UUID feedback = UUID.randomUUID();
-        sql.sql("INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,"
-                        + "created_at,delivered_at)"
-                        + " VALUES(:id,:ws,:review,:item,:developer,'ON_WORK','DELIVERED','Review this.',:at,:at)")
+        sql.sql(
+                        "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,"
+                                + "created_at,delivered_at)"
+                                + " VALUES(:id,:ws,:review,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:developer,'ON_WORK','DELIVERED','Review this.',:at,:at)")
                 .param("id", feedback)
                 .param("ws", result.getWorkspaceId())
                 .param("review", result.getReviewId())

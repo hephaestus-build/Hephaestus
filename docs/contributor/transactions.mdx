@@ -274,6 +274,9 @@ Each of these takes a pair of locks against the table. Do not add one without it
   The absorption of an unclaimed account (`PeopleRegistryService.absorbUnclaimed`) locks both accounts, and then their reviews.
   So it can meet one of these writers in the opposite order, and PostgreSQL then rolls back one of the two.
   The person repeats the sign-in or the cancellation. The next pass of any other writer tries again.
+  The Slack retention sweep can end a review when it erases an old thread.
+  If PostgreSQL rolls back the transaction for that workspace, the sweep continues with the other workspaces.
+  The next daily sweep selects the old threads again.
 - **The native keys of a commit's people.** A GitHub commit write (`ErasedCommitActors.holdNoneErased`) knows them only after the commit is stored, so it shares them after the workspace and connection rows.
   The commit list of a pull request (`ErasedCommitActors.holdAndFindErased`) shares them there too, before the row of the pull request.
   The erasure admission, which holds such a key exclusively, locks no workspace or connection row.
@@ -430,6 +433,12 @@ Each of these takes a pair of locks against the table. Do not add one without it
   Only after that do they claim an inbox step or delete the channel's stored events.
   A workspace purge locks the workspace, deletes the stored events, and then locks the channels.
   So without the workspace row, a channel removal could hold the channel while it waits for the events, and the purge would wait for the channel.
+- The Slack retention sweep first checks for an old thread without locks.
+  If it finds one, it shares the workspace row, locks all channel rows in ID order, and selects the old threads again.
+  It erases only threads from the second read. A new reply can keep a thread until the next sweep.
+  For a nonempty selection, it takes the context fence, then locks the reviews and the results.
+  An opt-out that holds messages defers its result erasure when the sweep holds the fence.
+  Otherwise the opt-out could wait for a review while the sweep waits for the messages.
 - The storage of a new channel message shares its channel row after the person and the workspace, and then checks the consent again.
   A deletion that Slack reports shares the workspace and the channel row too.
   Both claim their inbox step after that, because a channel erasure deletes the channel's stored events under the channel row.

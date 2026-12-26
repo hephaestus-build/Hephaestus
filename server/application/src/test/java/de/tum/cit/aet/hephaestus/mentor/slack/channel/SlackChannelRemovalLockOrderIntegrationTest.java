@@ -89,12 +89,14 @@ class SlackChannelRemovalLockOrderIntegrationTest extends AbstractWorkspaceInteg
 
     private Workspace workspace;
     private long workspaceId;
+    private long owner;
 
     @BeforeEach
     void setUp() {
         workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(
                 "slack-removal-" + UUID.randomUUID().toString().substring(0, 8)));
         workspaceId = Objects.requireNonNull(workspace.getId());
+        owner = Objects.requireNonNull(ensureOwnerMembership(workspace).getAccountId());
     }
 
     /** The purge has deleted the stored events when the admin removes the channel. */
@@ -175,7 +177,7 @@ class SlackChannelRemovalLockOrderIntegrationTest extends AbstractWorkspaceInteg
     }
 
     private boolean purge() {
-        return lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, null, null));
+        return lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, null, null), owner);
     }
 
     private ConsentState remove() {

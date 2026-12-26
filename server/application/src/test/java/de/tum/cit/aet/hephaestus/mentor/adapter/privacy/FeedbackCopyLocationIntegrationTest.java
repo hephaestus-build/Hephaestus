@@ -505,13 +505,15 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
         UUID id = UUID.randomUUID();
         var delivered = Timestamp.from(cutoff().minus(Duration.ofDays(1)));
         jdbc.update(
-                "INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,"
+                "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,"
                         + "created_at,delivered_at,copied_identities_recorded)"
-                        + " VALUES(?,?,?,?,?,'ON_WORK','DELIVERED','Keep the cause.',?,?,true)",
+                        + " VALUES(?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'ON_WORK','DELIVERED','Keep the cause.',?,?,true)",
                 id,
                 result.getWorkspaceId(),
                 result.getReviewId(),
                 result.getItemId(),
+                result.getItemId(),
+                result.getWorkspaceId(),
                 developer,
                 delivered,
                 delivered);

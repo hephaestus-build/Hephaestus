@@ -530,9 +530,9 @@ export async function finishReview(
 	const feedback = async (destination: string, state: string, body: string) => {
 		const id = randomUUID();
 		await query(
-			`INSERT INTO feedback (id, workspace_id, review_id, item_id, person_account_id, destination, state, body,
+			`INSERT INTO feedback (id, workspace_id, review_id, item_id, item_kind, person_account_id, destination, state, body,
 				created_at, delivered_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7::text, $8, now(), CASE WHEN $7::text = 'DELIVERED' THEN now() END)`,
+			VALUES ($1, $2, $3, $4, (SELECT kind FROM item WHERE id=$4 AND workspace_id=$2), $5, $6, $7::text, $8, now(), CASE WHEN $7::text = 'DELIVERED' THEN now() END)`,
 			[
 				id,
 				workspace,
