@@ -1058,7 +1058,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
 
     /** A trial never gets a producer. A scan composes nothing, so its job takes only its observations, with no pin. */
     @ParameterizedTest
-    @CsvSource({"ITEM, TRIAL, ,", "SCAN, REQUEST, OBSERVATIONS, SCAN"})
+    @CsvSource({"TRIAL, TRIAL, ,", "SCAN, REQUEST, OBSERVATIONS, SCAN"})
     void shouldPublishNoItemSealForATrialOrScan(
             ReviewKind kind,
             ReviewOrigin origin,

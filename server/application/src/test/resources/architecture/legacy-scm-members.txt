@@ -29,7 +29,6 @@ work.scm.github.issuecomment.GitHubIssueCommentProcessor -> work.scm.domain.issu
 work.scm.github.issuetype.GitHubIssueTypeSyncService -> work.scm.domain.issuetype.IssueType$Color | GitHub uses the shared IssueType contract while the mirror is open.
 work.scm.github.lifecycle.GitHubInstallationLifecycle -> work.scm.domain.repository.RepositoryObservationStore$Observation | GitHub uses the shared RepositoryObservationStore contract while the mirror is open.
 work.scm.github.lifecycle.GitHubInstallationLifecycle -> work.scm.domain.repository.RepositoryObservationStore$Result | GitHub uses the shared RepositoryObservationStore contract while the mirror is open.
-work.scm.github.lifecycle.GitHubInstallationProvisioning -> work.scm.domain.user.User$Type | GitHub uses the shared User contract while the mirror is open.
 work.scm.github.milestone.GitHubMilestoneProcessor -> work.scm.domain.milestone.Milestone$State | GitHub uses the shared Milestone contract while the mirror is open.
 work.scm.github.pullrequest.GitHubDiscussionReader -> work.scm.domain.capture.ScmDiscussionSource$Outcome | GitHub uses the shared ScmDiscussionSource contract while the mirror is open.
 work.scm.github.pullrequest.GitHubDiscussionReader -> work.scm.domain.capture.ScmDiscussionSource$Target | GitHub uses the shared ScmDiscussionSource contract while the mirror is open.

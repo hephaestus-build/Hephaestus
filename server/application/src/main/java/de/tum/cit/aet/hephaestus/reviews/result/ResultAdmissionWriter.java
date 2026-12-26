@@ -20,7 +20,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.WithheldItem;
 import de.tum.cit.aet.hephaestus.work.evidence.ElementAnchor;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
@@ -143,7 +143,7 @@ public class ResultAdmissionWriter {
             }
             var at = clock.instant();
             if (review.getAdmittedAt() == null) review.setAdmittedAt(at);
-            if (review.getOrigin() == ReviewOrigin.TRIAL) {
+            if (review.getKind() == ReviewKind.TRIAL) {
                 var report = review.getReport() == null
                         ? TrialReport.empty()
                         : json.treeToValue(review.getReport(), TrialReport.class);

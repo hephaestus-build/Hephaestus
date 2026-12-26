@@ -35,6 +35,7 @@ const REFUSED_BY_THE_THING = [
 /** Inputs that name no thing, but need the current value, or the server refuses the request before it reads the rest. */
 const NEEDS: Readonly<Record<string, string>> = {
 	[`PATCH ${HERE}/practices/review-settings header If-Match`]: "reviewSettingsEtag",
+	[`PATCH ${HERE}/feedback-settings header If-Match`]: "feedbackSettingsEtag",
 	[`PATCH ${HERE}/practice-settings header If-Match`]: "practiceSettingsEtag",
 	[`PUT ${HERE}/onboarding/settings body revision`]: "onboardingRevision",
 	...Object.fromEntries(

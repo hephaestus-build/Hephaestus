@@ -25,8 +25,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateProperties;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppUserAuthorizationClient;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppUserAuthorizationClient.UserInstallation;
@@ -40,7 +38,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Duration;
@@ -106,7 +104,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
     private WorkspaceMemberships memberships;
 
     @Autowired
-    private WorkspaceScopeFilter scopeFilter;
+    private AccountWorkspaces accountWorkspaces;
 
     @Autowired
     private AccountIdentityQuery accountIdentities;
@@ -375,7 +373,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
                 storedConnections,
                 workspaceSummaries,
                 memberships,
-                scopeFilter,
+                accountWorkspaces,
                 transactionManager);
     }
 
@@ -416,8 +414,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
     }
 
     private InstallationData data() {
-        return new InstallationData(
-                installationId, accountId, login, WorkspaceSetup.AccountType.ORGANIZATION, null, List.of());
+        return new InstallationData(installationId, accountId, login, GitHubAccountType.ORGANIZATION, null, List.of());
     }
 
     private void gitHubHasTheInstallation() {

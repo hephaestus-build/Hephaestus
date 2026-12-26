@@ -7,6 +7,7 @@ SELECT 1, 'hephaestustest', 'ORG', now(), 'E2E Practice Review', false, 'e2e', '
 WHERE NOT EXISTS (SELECT 1 FROM workspace WHERE id = 1);
 
 INSERT INTO practice_settings (workspace_id, version) VALUES (1, 0) ON CONFLICT DO NOTHING;
+INSERT INTO feedback_settings (workspace_id, version) VALUES (1, 0) ON CONFLICT DO NOTHING;
 
 INSERT INTO llm_connection (id, slug, display_name, base_url, api_protocol, auth_mode, enabled, created_at)
 VALUES (1, 'e2e-gateway', 'E2E LLM Gateway', 'https://llm-gateway.example/api', 'openai-completions', 'BEARER', true, now())
@@ -146,6 +147,7 @@ SELECT 9, 'e2e-public', 'ORG', now(), 'E2E Public Workspace', true, 'e2e-public'
 WHERE NOT EXISTS (SELECT 1 FROM workspace WHERE id = 9);
 
 INSERT INTO practice_settings (workspace_id, version) VALUES (9, 0) ON CONFLICT DO NOTHING;
+INSERT INTO feedback_settings (workspace_id, version) VALUES (9, 0) ON CONFLICT DO NOTHING;
 
 INSERT INTO connection (workspace_id, kind, credentials_associated_data, state, server_url, origin, config, created_at, updated_at, version)
 VALUES (9, 'GITHUB', 'e2e-public', 'ACTIVE', 'https://github.com', 'https://github.com',

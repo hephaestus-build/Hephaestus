@@ -132,7 +132,7 @@ public class FeedbackMarkListener {
         boolean correction = children.stream()
                 .anyMatch(copy ->
                         copy.getState() == FeedbackCopyState.POSTED || copy.getState() == FeedbackCopyState.RETRACTED);
-        var send = sendQueue.current(workspaceId, id);
+        var send = sendQueue.holdCurrent(workspaceId, id);
         boolean sendDone = send.isEmpty() || send.get().getState() == FeedbackSendState.DONE;
         if (!correction) {
             // The end of a send that runs restores the copies, and so does the end of a check that settles a write.

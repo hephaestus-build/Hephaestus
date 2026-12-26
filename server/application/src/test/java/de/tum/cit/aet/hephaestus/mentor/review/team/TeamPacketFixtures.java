@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.review.team;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.DutyBasis;
+import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
@@ -10,11 +11,13 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.SealedTeamResult;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /** Sealed rows of a team review as the reader returns them, with no database. */
@@ -72,6 +75,7 @@ final class TeamPacketFixtures {
         var identities = seeded.stream().collect(Collectors.toMap(Problem::id, Problem::identity));
         return new SealedTeamResult(
                 new AdmittedResultSnapshot(id, candidate, problems),
+                null,
                 TEAM_ITEM,
                 versionId,
                 recordedAt,
@@ -115,10 +119,78 @@ final class TeamPacketFixtures {
                 List.of(problem));
         return new SealedTeamResult(
                 new AdmittedResultSnapshot(UUID.randomUUID(), candidate, problems),
+                null,
                 TEAM_ITEM,
                 versionId,
                 recordedAt,
                 Map.of(problems.getFirst().id(), "key:route-fallback-" + practiceId),
+                List.of());
+    }
+
+    /** The row of a practice with this name. */
+    static SealedTeamResult named(SealedTeamResult row, String practiceName) {
+        return new SealedTeamResult(
+                row.result(),
+                practiceName,
+                row.teamItemId(),
+                row.versionId(),
+                row.recordedAt(),
+                row.problemIdentities(),
+                row.places());
+    }
+
+    /** The row with these quotes as its places: each problem's, or the observation's own when it has none. */
+    static SealedTeamResult citing(SealedTeamResult row, String... quotes) {
+        var citations = Stream.of(quotes)
+                .map(quote -> new EvidenceCitation(
+                        new SourceKind("team.work.elements"),
+                        "main.txt",
+                        "main.txt",
+                        null,
+                        null,
+                        1,
+                        1,
+                        quote,
+                        null,
+                        null))
+                .toList();
+        var was = row.result().candidate();
+        var problems = row.result().problems().stream()
+                .map(each -> {
+                    var of = each.candidate();
+                    return new AdmittedProblemSnapshot(
+                            each.id(),
+                            new ProblemCandidate(
+                                    of.position(),
+                                    of.key(),
+                                    of.severity(),
+                                    of.summary(),
+                                    of.explanation(),
+                                    citations,
+                                    of.basis(),
+                                    of.nextStep()));
+                })
+                .toList();
+        var candidate = new ResultCandidate(
+                was.practiceId(),
+                was.practiceVersionId(),
+                was.itemId(),
+                was.itemVersion(),
+                was.developerId(),
+                was.outcome(),
+                was.summary(),
+                was.explanation(),
+                new ResultEvidence(citations, null, null, List.of()),
+                was.example(),
+                was.coverage(),
+                problems.stream().map(AdmittedProblemSnapshot::candidate).toList());
+        return new SealedTeamResult(
+                new AdmittedResultSnapshot(row.result().id(), candidate, problems),
+                row.practiceName(),
+                row.teamItemId(),
+                row.versionId(),
+                row.recordedAt(),
+                row.problemIdentities(),
                 List.of());
     }
 

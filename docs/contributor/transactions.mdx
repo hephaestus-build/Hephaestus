@@ -186,6 +186,7 @@ Add it when a transaction takes it together with a lock that is.
 | 18 | The Mentoring Plan row, after the workspace, the accounts and the memberships | `FOR UPDATE`, or `FOR SHARE` to change an own milestone | A change by an admin (`MentoringPlans`), a contact who takes their own name off, a person who changes their own milestone (`OwnMentoringPlans`), the purge of a workspace, which holds the workspace row first |
 | 19 | The row of the practice settings (`PracticeSettings`), after the workspace | Changed by its version | A new workspace, the installation of the catalog into a workspace, and a change of the default feedback mode by an admin, which holds the workspace row `FOR UPDATE` first |
 | 20 | The row of the public activity choice (`PublicActivityChoice`), after the account of the admin | `FOR UPDATE` | A change by an instance admin (`PublicActivityPolicyService`) |
+| 21 | The row of the feedback settings (`FeedbackSettings`), after the workspace | Changed by its version | A new workspace, and a pause or a resume of sending by an admin, which holds the workspace row `FOR UPDATE` first |
 
 For a personal answer, take the write fence of the person with `Removals.holdForAccount` before the Mentor locks its rows.
 `AgentRuns.enqueueServer` checks the hold again before it writes the run.
@@ -340,7 +341,9 @@ Each of these takes a pair of locks against the table. Do not add one without it
   So it meets a workspace purge at the workspace row and not at the administrator's account.
 - A connection activation registers a namespace, so it needs the copy fence.
   An admin connect or reconnect, an OAuth completion, a GitHub installation, the bootstrap of a default workspace and the creation of a workspace with a token take the fence before their first row.
-  Each OAuth completion locks the workspace row, so two first connections take turns.
+- A GitHub installation locks the person of a personal account, the installation ID, the workspace and the connection, in this order (`GitHubInstallationBinding`, `InstalledAccounts`).
+  Work then stores the organization and the first repositories, in the same transaction.
+- Each OAuth completion locks the workspace row, so two first connections take turns.
   It share-locks the account row of the person who connects, and reads that person's role again.
   A role change locks the workspace row first, and a block or an erasure changes the account row, so each waits.
   It locks only an active account, because the steps of an erasure hold the account row while they wait for others.

@@ -133,6 +133,17 @@ public final class ActionTestSupport {
     }
 
     /**
+     * Claims one waiting action as the executor would, and returns what carries out its attempt with an adapter in
+     * place of the kind's own. Empty when nothing can be claimed.
+     */
+    public static Optional<Function<ActionAdapter, ActionResult>> claim(
+            ApplicationContext context, ActionExecutor executor, UUID id) {
+        return context.getBean(ActionStore.class)
+                .claim(id, ActionExecutor.LEASE, admission(context))
+                .map(claim -> adapter -> executor.run(claim, adapter));
+    }
+
+    /**
      * Claims the due head of one lane as the executor would, and returns the attempt without carrying it out, as if
      * the process that holds it stopped at any point. Its fence uses the store's write transaction.
      */

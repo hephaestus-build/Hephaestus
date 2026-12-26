@@ -5928,6 +5928,22 @@ export const FeedbackSendStateSchema = {
 	enum: ["PENDING", "SENDING", "UNCERTAIN", "DONE"],
 } as const;
 
+export const FeedbackSettingsSchema = {
+	type: "object",
+	description: "What a workspace sets for the sending of its feedback",
+	properties: {
+		deliveryStatus: {
+			$ref: "#/components/schemas/PracticeDeliveryStatus",
+			description: "Whether new external practice feedback may be sent",
+		},
+		etag: {
+			type: "string",
+			description: "Strong entity tag to send in If-Match when updating these settings",
+		},
+	},
+	required: ["deliveryStatus", "etag"],
+} as const;
+
 export const FeedbackSourceCountSchema = {
 	type: "object",
 	properties: {
@@ -12860,7 +12876,7 @@ export const PracticeReleaseProposalSchema = {
 
 export const PracticeReviewFieldSchema = {
 	type: "string",
-	enum: ["DELIVER_TO_MERGED", "COOLDOWN_MINUTES", "REVIEW_SCOPE"],
+	enum: ["COOLDOWN_MINUTES", "REVIEW_SCOPE"],
 } as const;
 
 export const PracticeReviewScopePreviewSchema = {
@@ -12940,18 +12956,6 @@ export const PracticeReviewSettingsSchema = {
 			format: "int32",
 			description: "Raw override; null = inheriting the fleet default",
 		},
-		deliverToMerged: {
-			type: "boolean",
-			description: "Effective: deliver feedback to merged PRs/MRs",
-		},
-		deliverToMergedOverride: {
-			type: ["boolean", "null"],
-			description: "Raw override; null = inheriting the fleet default",
-		},
-		deliveryStatus: {
-			$ref: "#/components/schemas/PracticeDeliveryStatus",
-			description: "Whether new external practice feedback may be sent",
-		},
 		etag: {
 			type: "string",
 			description: "Strong entity tag to send in If-Match when updating this rollout",
@@ -12979,9 +12983,6 @@ export const PracticeReviewSettingsSchema = {
 	required: [
 		"cooldownMinutes",
 		"cooldownMinutesOverride",
-		"deliverToMerged",
-		"deliverToMergedOverride",
-		"deliveryStatus",
 		"etag",
 		"generatedPaths",
 		"reviewScope",
@@ -18002,7 +18003,7 @@ export const ReviewJobStatusSchema = {
 export const ReviewKindSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: ["ITEM", "SCAN"],
+	examples: ["ITEM", "SCAN", "TRIAL"],
 } as const;
 
 export const ReviewLimitSchema = {
@@ -23450,6 +23451,19 @@ export const UpdateCheckInRequestSchema = {
 	required: ["revision", "state"],
 } as const;
 
+export const UpdateFeedbackSettingsRequestSchema = {
+	type: "object",
+	description:
+		"Update what a workspace sets for the sending of its feedback. Null fields unchanged.",
+	properties: {
+		deliveryStatus: {
+			$ref: "#/components/schemas/PracticeDeliveryStatus",
+			description:
+				"Pause or activate external feedback. Resume never releases work from an older revision.",
+		},
+	},
+} as const;
+
 export const UpdateInstanceLlmSettingsRequestSchema = {
 	type: "object",
 	description: "Update instance-wide LLM governance settings (all fields optional)",
@@ -23834,15 +23848,6 @@ export const UpdatePracticeReviewSettingsRequestSchema = {
 			description: "Minimum minutes between reviews for the same PR; 0 disables the cooldown",
 			maximum: 1440,
 			minimum: 0,
-		},
-		deliverToMerged: {
-			type: "boolean",
-			description: "Deliver feedback to already-merged PRs/MRs",
-		},
-		deliveryStatus: {
-			$ref: "#/components/schemas/PracticeDeliveryStatus",
-			description:
-				"Pause or activate external feedback. Resume never releases work from an older revision.",
 		},
 		generatedPaths: {
 			type: "object",

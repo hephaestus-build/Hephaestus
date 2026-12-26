@@ -52,6 +52,8 @@ tags:
   name: Feedback Card
 - description: Recipient responses to delivered practice feedback
   name: Feedback Response
+- description: What a workspace sets for the sending of its feedback
+  name: Feedback Settings
 - description: "An editor host's calls, with its session token (ADR 0175). The routes\
     \ of one team are under its workspace. They accept no account session."
   name: Host
@@ -13142,6 +13144,86 @@ paths:
       summary: Update workspace feature flags
       tags:
       - workspace
+  /workspaces/{workspaceSlug}/feedback-settings:
+    get:
+      operationId: getFeedbackSettings
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FeedbackSettings"
+          description: Settings returned
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Get whether the workspace sends feedback
+      tags:
+      - Feedback Settings
+    patch:
+      operationId: updateFeedbackSettings
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: header
+        name: If-Match
+        required: false
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateFeedbackSettingsRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FeedbackSettings"
+          description: Settings updated
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Pause or resume the sending of feedback in the workspace
+      tags:
+      - Feedback Settings
   /workspaces/{workspaceSlug}/host/latest-review:
     get:
       description: "The editor made the key and keeps it on the captured node. The\
@@ -29413,6 +29495,19 @@ components:
       - SENDING
       - UNCERTAIN
       - DONE
+    FeedbackSettings:
+      type: object
+      description: What a workspace sets for the sending of its feedback
+      properties:
+        deliveryStatus:
+          $ref: "#/components/schemas/PracticeDeliveryStatus"
+          description: Whether new external practice feedback may be sent
+        etag:
+          type: string
+          description: Strong entity tag to send in If-Match when updating these settings
+      required:
+      - deliveryStatus
+      - etag
     FeedbackSourceCount:
       type: object
       properties:
@@ -35264,7 +35359,6 @@ components:
     PracticeReviewField:
       type: string
       enum:
-      - DELIVER_TO_MERGED
       - COOLDOWN_MINUTES
       - REVIEW_SCOPE
     PracticeReviewScopePreview:
@@ -35335,17 +35429,6 @@ components:
           - integer
           format: int32
           description: Raw override; null = inheriting the fleet default
-        deliverToMerged:
-          type: boolean
-          description: "Effective: deliver feedback to merged PRs/MRs"
-        deliverToMergedOverride:
-          type:
-          - boolean
-          - "null"
-          description: Raw override; null = inheriting the fleet default
-        deliveryStatus:
-          $ref: "#/components/schemas/PracticeDeliveryStatus"
-          description: Whether new external practice feedback may be sent
         etag:
           type: string
           description: Strong entity tag to send in If-Match when updating this rollout
@@ -35366,9 +35449,6 @@ components:
       required:
       - cooldownMinutes
       - cooldownMinutesOverride
-      - deliverToMerged
-      - deliverToMergedOverride
-      - deliveryStatus
       - etag
       - generatedPaths
       - reviewScope
@@ -39470,6 +39550,7 @@ components:
       examples:
       - ITEM
       - SCAN
+      - TRIAL
     ReviewLimit:
       type: object
       properties:
@@ -44012,6 +44093,15 @@ components:
       required:
       - revision
       - state
+    UpdateFeedbackSettingsRequest:
+      type: object
+      description: Update what a workspace sets for the sending of its feedback. Null
+        fields unchanged.
+      properties:
+        deliveryStatus:
+          $ref: "#/components/schemas/PracticeDeliveryStatus"
+          description: Pause or activate external feedback. Resume never releases
+            work from an older revision.
     UpdateInstanceLlmSettingsRequest:
       type: object
       description: Update instance-wide LLM governance settings (all fields optional)
@@ -44354,13 +44444,6 @@ components:
             the cooldown
           maximum: 1440
           minimum: 0
-        deliverToMerged:
-          type: boolean
-          description: Deliver feedback to already-merged PRs/MRs
-        deliveryStatus:
-          $ref: "#/components/schemas/PracticeDeliveryStatus"
-          description: Pause or activate external feedback. Resume never releases
-            work from an older revision.
         generatedPaths:
           type: object
           additionalProperties:
