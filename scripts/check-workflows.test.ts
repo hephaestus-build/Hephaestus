@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, mock, test } from "node:test";
@@ -213,6 +213,51 @@ void test("a native workflow reads a pinned public action's declared metadata on
 	status = 503;
 	await assert.rejects(check(native(remote())), "unavailable metadata fails rather than passing");
 	assert.equal(requested.length, 6, "unavailable metadata gets a bounded retry");
+});
+
+const pinned = (commit: string, input = "required-input") =>
+	job(
+		`      - uses: octo/fixture/nested@${commit.repeat(40)}\n        background: true\n        with:\n          ${input}: y\n      - wait-all: true\n`,
+	);
+
+void test("a stored action file replaces the download, and a damaged one does not", async (t) => {
+	const directory = await mkdtemp(path.join(tmpdir(), "action-metadata-"));
+	roots.push(directory);
+	let requests = 0;
+	mock.method(globalThis, "fetch", async () => {
+		requests += 1;
+		return new Response(ACTION);
+	});
+	// CI names the directory by this variable.
+	process.env.ACTION_METADATA_DIRECTORY = directory;
+	t.after(() => {
+		mock.restoreAll();
+		delete process.env.ACTION_METADATA_DIRECTORY;
+	});
+	const run = async (workflow: string) => {
+		requests = 0;
+		const { problems } = await check(workflow);
+		return { requests, valid: problems.length === 0 };
+	};
+
+	assert.deepEqual(await run(pinned("a")), { requests: 1, valid: true }, "a missing file");
+	assert.deepEqual(await run(pinned("a")), { requests: 0, valid: true }, "a stored file");
+	assert.deepEqual(
+		await run(pinned("a", "bogus")),
+		{ requests: 0, valid: false },
+		"a stored file still judges its caller",
+	);
+	assert.deepEqual(await run(pinned("b")), { requests: 1, valid: true }, "another commit");
+
+	const [name = ""] = await readdir(directory);
+	const file = path.join(directory, name);
+	const whole = await readFile(file, "utf8");
+	// Without its last input the file is still valid YAML, and it would judge its caller wrongly.
+	for (const damaged of ["", whole.slice(0, -20), whole.replace("    required: true\n", "")]) {
+		await writeFile(file, damaged);
+		assert.deepEqual(await run(pinned("a")), { requests: 1, valid: true }, "a damaged file");
+		assert.equal(await readFile(file, "utf8"), whole, "the download repairs it");
+	}
 });
 
 void test("holds a local action's caller to its declared inputs, inside this repository", async () => {

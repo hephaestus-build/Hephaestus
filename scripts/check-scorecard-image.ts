@@ -1,6 +1,6 @@
 /**
- * Verifies the image that `ossf/scorecard-action` runs, before Scorecard runs and on every pull
- * request that changes CI configuration.
+ * Verifies the image that `ossf/scorecard-action` runs, before Scorecard runs and before a change
+ * of the pin or of this check merges.
  *
  * `.github/workflows/scorecard.yml` pins the action by commit (`uses: ossf/scorecard-action@<sha>`)
  * and its image as `SCORECARD_IMAGE: <repository>:<tag>@sha256:<digest>`. The action's
