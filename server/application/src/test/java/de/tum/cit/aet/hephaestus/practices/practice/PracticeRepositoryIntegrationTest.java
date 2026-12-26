@@ -171,14 +171,13 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(queries.versions(workspace, Set.of(pin))).containsEntry(pin, trial.current());
         assertThat(contract.matching(workspace, slug, null)).containsExactly(id);
         assertThat(contract.withCurrentDigest(workspace, Set.of(pin))).containsExactly(pin);
-        assertThat(contract.slugs(workspace, Set.of(id))).containsEntry(id, slug);
+        assertThat(contract.slugs(workspace, Set.of(id))).containsOnly(Map.entry(id, slug));
         assertThat(practices.existsWithDraftsByWorkspaceIdAndSlug(workspace, slug))
                 .isTrue();
         assertThat(drafts.find(workspace, slug))
                 .get()
                 .extracting(Practice::getId)
                 .isEqualTo(id);
-        assertThat(drafts.slugs(workspace, Set.of(id))).containsOnly(Map.entry(id, slug));
     }
 
     @Test

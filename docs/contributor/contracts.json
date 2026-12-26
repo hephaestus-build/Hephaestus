@@ -8,6 +8,12 @@
 		},
 		{
 			"module": "Practices",
+			"contract": "PracticeDeletion",
+			"kind": "port",
+			"calls": ["beforePracticeDeletion(workspaceId: long, practiceId: long): void"]
+		},
+		{
+			"module": "Practices",
 			"contract": "PracticeLocks",
 			"kind": "call",
 			"calls": [
@@ -16,14 +22,27 @@
 		},
 		{
 			"module": "Practices",
+			"contract": "PracticeTrials",
+			"kind": "port",
+			"calls": [
+				"tried(workspaceId: long, versionIds: Set<Long>, readerId: long): Map<Long, PracticeTrials.Tried>"
+			]
+		},
+		{
+			"module": "Practices",
 			"contract": "PracticeVersions",
 			"kind": "call",
 			"calls": [
+				"hasGroup(workspaceId: long, slug: String): boolean",
 				"matching(workspaceId: long, practiceSlug: String?, groupSlug: String?): Set<Long>",
 				"practices(workspaceId: long, practiceIds: Set<Long>): Map<Long, PresentPractice>",
 				"questionChangedAt(workspaceId: long, versionIds: Set<Long>): Map<Long, Instant>",
+				"reviewKeys(workspaceId: long, practiceIds: Set<Long>): PracticeReviewKeys",
 				"sameQuestion(workspaceId: long, versionIds: Set<Long>): Map<Long, Set<Long>>",
-				"versions(workspaceId: long, versionIds: Set<Long>): Map<Long, VersionFacts>"
+				"scannedKinds(workspaceId: long, versionIds: Set<Long>): Map<Long, Optional<String>>",
+				"slugs(workspaceId: long, practiceIds: Set<Long>): Map<Long, String>",
+				"versions(workspaceId: long, versionIds: Set<Long>): Map<Long, VersionFacts>",
+				"withCurrentDigest(workspaceId: long, versionIds: Set<Long>): Set<Long>"
 			]
 		},
 		{
@@ -79,8 +98,28 @@
 	"values": [
 		{
 			"module": "Practices",
+			"value": "PracticeLevel",
+			"parts": ["ITEM", "MEMBER"]
+		},
+		{
+			"module": "Practices",
 			"value": "PracticeLocks.HeldPractice",
 			"parts": ["slug: String", "kind: String"]
+		},
+		{
+			"module": "Practices",
+			"value": "PracticeReviewKeys",
+			"parts": ["keyOfVersion: Map<Long, Long>"]
+		},
+		{
+			"module": "Practices",
+			"value": "PracticeTrialState",
+			"parts": ["NOT_TRIED", "RUNNING", "NO_ANSWER", "ANSWERED"]
+		},
+		{
+			"module": "Practices",
+			"value": "PracticeTrials.Tried",
+			"parts": ["state: PracticeTrialState", "ownTrialId: UUID?"]
 		},
 		{
 			"module": "Practices",
@@ -103,6 +142,11 @@
 		},
 		{
 			"module": "Practices",
+			"value": "ReadNeed",
+			"parts": ["REQUIRED", "COMPLETE", "OPTIONAL"]
+		},
+		{
+			"module": "Practices",
 			"value": "ResearchPractices.ResearchPractice",
 			"parts": ["id: long", "catalogSlug: String?"]
 		},
@@ -115,6 +159,11 @@
 			"module": "Practices",
 			"value": "ResearchPractices.ShippedDefinition",
 			"parts": ["reviewDigest: String", "criteria: String"]
+		},
+		{
+			"module": "Practices",
+			"value": "ReviewedByKind",
+			"parts": ["HEPHAESTUS", "PEOPLE", "NOBODY"]
 		},
 		{
 			"module": "Practices",
