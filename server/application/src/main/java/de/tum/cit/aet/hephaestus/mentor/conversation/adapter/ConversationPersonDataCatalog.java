@@ -64,7 +64,7 @@ public class ConversationPersonDataCatalog implements PersonDataCatalog {
                         jdbc,
                         mapper,
                         "conversation_entry",
-                        "t.kind IN ('USER','ANSWER','DIGEST') AND t.conversation_id IN (" + OWN_CONVERSATIONS + ")",
+                        "t.kind IN ('USER','ANSWER') AND t.conversation_id IN (" + OWN_CONVERSATIONS + ")",
                         "id,conversation_id,seq,kind,surface,text,vote,slack_ts,slack_post_team_id,"
                                 + "slack_post_channel_id,created_at,edited_at,redacted_at",
                         -110,

@@ -23,8 +23,7 @@ import org.springframework.data.repository.query.Param;
 /**
  * Every write of a run is a conditional update on the database clock. A write of a holder names its epoch and changes
  * nothing under another one. {@code clock_timestamp()} rather than {@code now()}: a lease is compared with the time of
- * the statement, not with the start of a transaction that may have waited for a lock. Conversation work deadlines and
- * digest contact cutoffs can use scenario time during an evaluation.
+ * the statement, not with the start of a transaction that may have waited for a lock. Conversation work deadlines can use scenario time during an evaluation.
  */
 interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
 
@@ -62,25 +61,23 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
         double getWaitedSeconds();
     }
 
-    /** Share the stimulus join between ledger order and the digest cutoff. Inline it so lookups use the run key. */
+    /** Read questions in ledger order. Inline it so lookups use the run key. */
     String TURN_STIMULI = """
             WITH turn_stimuli AS NOT MATERIALIZED (
-                SELECT t.run_id, t.workspace_id, e.id, e.seq, e.kind, e.payload, e.redacted_at
+                SELECT t.run_id, t.workspace_id, e.seq
                   FROM conversation_turn t
                   JOIN conversation_entry e ON e.turn_id = t.id AND e.workspace_id = t.workspace_id
-                 WHERE e.kind IN ('USER', 'DIGEST')
+                 WHERE e.kind = 'USER'
             )
             """;
 
-    /** Questions precede queued digests; each kind keeps conversation ledger order, and other subjects keep age order. */
+    /** Questions keep conversation ledger order, and other subjects keep age order. */
     String SUBJECT_PREDECESSOR = """
-            CASE WHEN r.kind='TURN' AND s.kind='DIGEST' THEN FALSE
-                 WHEN r.kind='DIGEST' AND s.kind='TURN' THEN TRUE
-                 ELSE COALESCE((SELECT earlier.seq < question.seq
+            COALESCE((SELECT earlier.seq < question.seq
                         FROM turn_stimuli earlier
                         JOIN turn_stimuli question ON question.run_id = r.id AND question.workspace_id = r.workspace_id
                        WHERE earlier.run_id = s.id AND earlier.workspace_id = s.workspace_id),
-                     (s.created_at, s.id) < (r.created_at, r.id)) END
+                     (s.created_at, s.id) < (r.created_at, r.id))
             """;
 
     /** No run of this subject is leased or queued ahead of this one. */
@@ -93,33 +90,12 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
 
     String CONVERSATION_CLOCK = "COALESCE(CAST(:#{#time.replayNow()} AS timestamptz), clock_timestamp())";
 
-    /** A digest stimulus carries its contact cutoff as a UTC instant in {@code startBy}. */
-    String DIGEST_WINDOW = """
-            SELECT CASE WHEN resolved.cutoff IS NULL THEN 'UNKNOWN'
-                        WHEN resolved.cutoff <=\s""" + CONVERSATION_CLOCK + """
-                        THEN 'ELAPSED' ELSE 'OPEN' END
-              FROM turn_stimuli e
-              CROSS JOIN LATERAL (
-                  SELECT CASE WHEN e.redacted_at IS NOT NULL THEN NULL
-                              WHEN e.payload ->> 'startBy' ~ '^[0-9T:.+-]+Z$' THEN
-                                  CASE WHEN pg_input_is_valid(e.payload ->> 'startBy', 'timestamp with time zone')
-                                       THEN CAST(e.payload ->> 'startBy' AS timestamptz) END
-                         END AS cutoff
-              ) resolved
-             WHERE e.run_id = r.id AND e.workspace_id = r.workspace_id AND e.kind = 'DIGEST'
-            """;
-
-    /** An unresolved window is neither claimable nor overdue. */
     String START_WINDOW = """
-            COALESCE(CASE WHEN r.kind = 'DIGEST' THEN (
-            """ + DIGEST_WINDOW + """
-                ) END,
-                CASE WHEN (CASE WHEN r.kind = 'DIGEST' THEN r.created_at ELSE r.available_at END)
-                    + make_interval(secs => r.start_within_seconds) <= clock_timestamp()
-                THEN 'ELAPSED' ELSE 'OPEN' END)
+            CASE WHEN r.available_at + make_interval(secs => r.start_within_seconds) <= clock_timestamp()
+                THEN 'ELAPSED' ELSE 'OPEN' END
             """;
 
-    String PAST_DEADLINE = "(r.deadline IS NOT NULL AND r.deadline <= CASE WHEN r.kind IN ('TURN','DIGEST') THEN "
+    String PAST_DEADLINE = "(r.deadline IS NOT NULL AND r.deadline <= CASE WHEN r.kind = 'TURN' THEN "
             + CONVERSATION_CLOCK + " ELSE clock_timestamp() END)";
 
     String WITHIN_START_LIMITS = "  AND NOT " + PAST_DEADLINE + "\n  AND " + START_WINDOW + " = 'OPEN'\n";
@@ -164,7 +140,7 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
     String CLAIM_ORDER = ORDER + PICK_ONE;
 
     /** The lease a claim or a renewal gives: a person waits on a turn, so it is taken back sooner. */
-    String LEASE_SECONDS = "CASE WHEN r.kind IN ('TURN','DIGEST') THEN :turnTtlSeconds ELSE :ttlSeconds END";
+    String LEASE_SECONDS = "CASE WHEN r.kind = 'TURN' THEN :turnTtlSeconds ELSE :ttlSeconds END";
 
     String LEASE_INTERVAL = "make_interval(secs => " + LEASE_SECONDS + ")";
 
@@ -243,11 +219,7 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
     // The start limit can pass while the claim orders its candidates and locks the picked row.
     String LEASE = LEASE_WRITE + WITHIN_START_LIMITS + LEASE_RETURNING;
 
-    /**
-     * The start limits of a server run. It answers or gives feedback, never a turn or a digest, so it has no digest
-     * window, no conversation clock and no turn stimuli: its deadline and its start window, if it has one, against the
-     * database clock.
-     */
+    /** A server run uses the database clock for both limits. */
     String SERVER_WITHIN_START_LIMITS = """
               AND (r.deadline IS NULL OR r.deadline > clock_timestamp())
               AND (r.start_within_seconds IS NULL
@@ -592,7 +564,7 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
     @Query(value = """
             SELECT leased_until AS "leasedUntil", deadline FROM agent_run
             WHERE id = :runId AND workspace_id = :workspaceId AND lease_epoch = :epoch
-              AND state = 'LEASED' AND kind IN ('TURN', 'DIGEST')
+              AND state = 'LEASED' AND kind = 'TURN'
             FOR NO KEY UPDATE
             """, nativeQuery = true)
     Optional<ConversationHandoffRow> lockConversationHandoff(
@@ -645,9 +617,8 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
     Optional<ExpiredRow> findExpired(
             @Param("kind") String kind, @Param("unwritten") int unwritten, @Param("time") AgentRunTiming.Reading time);
 
-    /** A digest's contact window applies even while another run of its subject is ahead of it. */
     String OVERDUE_QUEUED = "r.state = 'QUEUED' AND (" + PAST_DEADLINE + " OR (" + START_WINDOW + " = 'ELAPSED' AND "
-            + "(r.kind = 'DIGEST' OR " + FIRST_OF_SUBJECT + ")))";
+            + FIRST_OF_SUBJECT + "))";
 
     @WorkspaceAgnostic("The reaper ends queued runs past their deadline or start window in every workspace")
     @Query(value = TURN_STIMULI + """

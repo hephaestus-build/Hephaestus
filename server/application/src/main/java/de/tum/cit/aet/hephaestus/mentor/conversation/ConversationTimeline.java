@@ -29,7 +29,7 @@ import tools.jackson.databind.JsonNode;
  * to them. Every read is the account's own: a conversation, entry or turn of another member is not found. The caller
  * binds that account as the transaction's owner first ({@code OwnerScope}).
  *
- * <p>The app shows the developer's messages, Hephaestus's messages and weekly digests ({@link ConversationEntryRepository#SHOWN}).
+ * <p>The app shows the developer's messages and Hephaestus's messages ({@link ConversationEntryRepository#SHOWN}).
  * {@link ConversationEntryViews} maps each message as the app shows it.
  */
 @Service
@@ -178,7 +178,7 @@ public class ConversationTimeline {
         if (entries.findAccountIdByIdAndWorkspaceId(entryId, workspaceId)
                         .filter(owner -> owner == accountId)
                         .isEmpty()
-                || entries.isCleared(workspaceId, entryId)) {
+                || entries.isHidden(workspaceId, entryId)) {
             throw new EntityNotFoundException("ConversationEntry", entryId.toString());
         }
     }
@@ -253,7 +253,7 @@ public class ConversationTimeline {
             return Optional.empty();
         }
         ConversationEntry entry = changed.get();
-        if (!entry.getKind().isMessage() || entries.isCleared(workspaceId, entryId)) {
+        if (!entry.getKind().isMessage() || entries.isHidden(workspaceId, entryId)) {
             return Optional.empty();
         }
         if (entry.getSurface() == ConversationEntry.Surface.SYSTEM
@@ -282,7 +282,7 @@ public class ConversationTimeline {
     private Optional<ConversationEntry> ownedEntry(long workspaceId, long accountId, UUID entryId) {
         return entries.findByIdAndWorkspaceId(entryId, workspaceId)
                 .filter(entry -> owner(entry).getAccountId() == accountId)
-                .filter(entry -> !entries.isCleared(workspaceId, entryId));
+                .filter(entry -> !entries.isHidden(workspaceId, entryId));
     }
 
     private Conversation owner(ConversationEntry entry) {

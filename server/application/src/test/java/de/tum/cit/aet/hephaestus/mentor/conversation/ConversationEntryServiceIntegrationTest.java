@@ -130,10 +130,10 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
         ConversationEntry answer =
                 entries.append(workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Answer"));
         Conversation thread = conversations.openThread(workspace.getId(), answer.getId());
-        entries.appendOnce(workspace.getId(), main.getId(), ConversationLedgerFixtures.digest("wd-2"));
+        entries.appendOnce(workspace.getId(), main.getId(), ConversationLedgerFixtures.serverMessage("wd-2"));
 
         assertThatThrownBy(() -> entries.appendOnce(
-                        workspace.getId(), thread.getId(), ConversationLedgerFixtures.digest("wd-2")))
+                        workspace.getId(), thread.getId(), ConversationLedgerFixtures.serverMessage("wd-2")))
                 .isInstanceOfSatisfying(
                         ConversationRejectedException.class,
                         rejected -> assertThat(rejected.reason())
@@ -570,7 +570,7 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
         UUID ownTurnBefore = entry(main, seq + 2, "ANSWER", null, 30, false, turn.getId());
         UUID copying = entry(main, seq + 3, "TOOL_RESULT", "fetch_context", 20, false, turn.getId());
         UUID after = entry(main, seq + 4, "ANSWER", null, 10, false, null);
-        UUID digestAfter = entry(main, seq + 5, "DIGEST", null, 10, false, null);
+        UUID systemAfter = entry(main, seq + 5, "ANSWER", null, 10, false, null);
         UUID redactedAfter = entry(main, seq + 6, "ANSWER", null, 10, true, null);
         UUID questionAfter = entry(main, seq + 7, "USER", null, 10, false, null);
         Conversation thread = conversations.openThread(workspace.getId(), before);
@@ -594,7 +594,7 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 ownTurnBefore,
                 copying,
                 after,
-                digestAfter,
+                systemAfter,
                 redactedAfter,
                 questionAfter,
                 threadBefore,
@@ -610,7 +610,7 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
         assertThat(all.stream().filter(id -> redactedAt(id) != null))
                 .containsExactlyInAnyOrder(
-                        ownTurnBefore, copying, after, digestAfter, redactedAfter, threadAfter, searching);
+                        ownTurnBefore, copying, after, systemAfter, redactedAfter, threadAfter, searching);
         assertThat(redactedAt(redactedAfter)).isEqualTo(redactedBefore);
     }
 
@@ -1079,11 +1079,9 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 .containsExactly(talk.getFirst(), talk.getLast());
     }
 
-    /** A digest is a hit, and the messages around it do not take its place. */
     @Test
-    void shouldReturnADigestWithTheMessagesAroundItWhenOnlyTheDigestHoldsTheWord() {
+    void shouldReturnAMessageWithTheMessagesAroundItWhenOnlyItHoldsTheWord() {
         List<UUID> talk = talk(main, "2026-09-16T08:14:00Z", "Before", "Your week with ponderosa", "Thanks");
-        jdbcTemplate.update("UPDATE conversation_entry SET kind = 'DIGEST' WHERE id = ?", talk.get(1));
 
         assertThat(search("ponderosa"))
                 .extracting(ConversationSearch.SearchHit::entryId)

@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.conversation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.testconfig.WeeklyDigestTestFixtures;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -29,11 +28,8 @@ class ConversationIdsTest {
                     JsonNodeFactory.instance.arrayNode(),
                     UUID.randomUUID(),
                     NOW);
-            ConversationEntry entry = new ConversationEntry(
-                    main,
-                    round,
-                    WeeklyDigestTestFixtures.historical("Digest", JsonNodeFactory.instance.objectNode(), "r"),
-                    NOW);
+            ConversationEntry entry =
+                    new ConversationEntry(main, round, ConversationLedgerFixtures.serverMessage("r"), NOW);
             Conversation thread = Conversation.thread(main, entry.getId(), NOW);
             ids.addAll(List.of(main.getId(), turn.getId(), entry.getId(), thread.getId()));
         }

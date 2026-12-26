@@ -186,20 +186,6 @@ public class PracticePageFeedbackService {
         return counts;
     }
 
-    /**
-     * When each unread card on the developer's Practice page was created: the page would show it now, it is
-     * {@code READY} and it is not withdrawn. A weekly digest written before the digest was retired still shows how many of these wait.
-     */
-    @Transactional(readOnly = true)
-    public List<Instant> unreadCreatedAt(long workspaceId, long developerId) {
-        var feedback = words.worded(
-                workspaceId, feedbackRepository.findReadablePracticePage(workspaceId, List.of(developerId)), false);
-        return page(workspaceId, feedback, clock.instant(), Set.of()).stream()
-                .filter(card -> !card.withdrawn() && card.feedback().getState() == FeedbackState.READY)
-                .map(card -> card.feedback().getCreatedAt())
-                .toList();
-    }
-
     private record Card(
             Feedback feedback,
             List<ResultFacts> evidence,

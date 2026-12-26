@@ -226,15 +226,16 @@ It changes no data and returns no message text.
                     CASE WHEN dm.recorded THEN '' ELSE '&dm=unrecorded' END
           END AS locator
    FROM conversation_entry reply
-   JOIN conversation_entry question ON question.turn_id = reply.turn_id AND question.workspace_id = reply.workspace_id
-        AND question.kind IN ('USER', 'DIGEST')
+   JOIN conversation_entry question ON question.workspace_id = reply.workspace_id
+        AND ((question.kind = 'USER' AND question.turn_id = reply.turn_id)
+          OR (question.surface = 'SYSTEM' AND question.id = reply.id))
    JOIN conversation c ON c.id = reply.conversation_id AND c.workspace_id = reply.workspace_id
    JOIN conversation main ON main.id = coalesce(c.parent_conversation_id, c.id) AND main.workspace_id = c.workspace_id
    CROSS JOIN LATERAL (
      SELECT question.slack_post_team_id IS NOT NULL AND question.slack_post_channel_id IS NOT NULL AS recorded
    ) dm
    WHERE reply.workspace_id = :'workspace_id'::bigint
-     AND reply.kind IN ('ANSWER', 'DIGEST')
+     AND reply.kind = 'ANSWER'
      AND (reply.slack_ts IS NOT NULL OR (
        dm.recorded AND question.kind = 'USER' AND question.slack_ts IS NOT NULL AND reply.kind = 'ANSWER'
        AND EXISTS (SELECT 1 FROM conversation_turn t

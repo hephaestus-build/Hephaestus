@@ -87,16 +87,6 @@ public class PersonalGoals {
     }
 
     /**
-     * {@link #keptGoalId}, after the goal's owner lock, which Save and Forget also take. A check-in that links the goal
-     * in the caller's transaction is then deleted by a later Forget, never missed by an earlier one.
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public @Nullable UUID lockKeptGoalId(long accountId) {
-        goals.lockOwner(accountId);
-        return findKeptGoalId(accountId);
-    }
-
-    /**
      * The goal for one private answer to the account in the workspace. It is empty unless the person saved the goal for
      * this workspace, so no other workspace's model gets the words. The caller's transaction binds the account as its
      * owner.

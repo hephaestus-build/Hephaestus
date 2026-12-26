@@ -10,13 +10,6 @@ Each kind's domain row points to its run and keeps its own lifecycle.
 Review jobs and conversation turns are on runs. Every transition that a caller makes on a run goes through `AgentRuns` in `agentruns.run`.
 `AgentRunReaper` is the only other writer: it takes back expired leases and ends overdue runs.
 
-## Retired digests
-
-`DIGEST` was proactive conversation work in the `BACKGROUND` band. Hephaestus retired the weekly digest on 2026-12-09.
-No code enqueues a `DIGEST` run now.
-The kind stays in `AgentRunKind` because finished runs, turns and usage rows keep it, and because an erasure still stops a queued run that an earlier server left.
-Its subject is `conversation:<id>`, the same subject as a requested `TURN`.
-
 ## States
 
 | State | Meaning | Next states |
@@ -97,7 +90,6 @@ A scheduled or backfilled review that aged into the `BATCH` band still waits beh
 A run of a workspace that is not active is not offered.
 
 `AgentRunRepository` holds this order as SQL (`ORDER` and `SANDBOX_OFFER`). `AgentRunOrder.offered` holds the same order without a database.
-Neither `offered` nor `AgentRunLife` describes the kind `DIGEST`, because it is retired and no code queues it.
 `AgentRunOrderTest` reads the table of queues in `AgentRunCases` without a database. `AgentRunsIntegrationTest` gives the same queues and random ones to both.
 
 A queued run sends a PostgreSQL notification on the channel `agent_run`, which wakes an idle claimer.
@@ -527,7 +519,7 @@ Lock a domain row before its run: every writer of both takes them in that order.
 A transaction that locks a run, its sandbox or its domain row does only short, bounded work.
 The lease renewal is one conditional write on the run, and the reaper locks the domain row first.
 Both wait on such a transaction, up to the pool's lock timeout.
-A TURN or DIGEST lease lasts 60 seconds, so a build that holds these locks for longer loses the lease on every attempt.
+A TURN lease lasts 60 seconds, so a build that holds these locks for longer loses the lease on every attempt.
 
 These belong outside the locks:
 

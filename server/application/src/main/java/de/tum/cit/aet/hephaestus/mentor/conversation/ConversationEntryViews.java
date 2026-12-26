@@ -5,9 +5,6 @@ import de.tum.cit.aet.hephaestus.delivery.action.LaneAction;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.AnswerSources;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
-import de.tum.cit.aet.hephaestus.mentor.weeklydigest.WeeklyDigestDTO;
-import de.tum.cit.aet.hephaestus.mentor.weeklydigest.WeeklyDigestFacts;
-import de.tum.cit.aet.hephaestus.mentor.weeklydigest.WeeklyDigestPayload;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import java.util.ArrayList;
@@ -23,7 +20,6 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.ObjectMapper;
 
 /**
  * Conversation entries as the app shows them. It reads any member's rows: the caller decides whose entries it maps.
@@ -31,7 +27,6 @@ import tools.jackson.databind.ObjectMapper;
  * <p>A message in the main conversation carries a summary of its thread. A Hephaestus message shows what its successful
  * link tool calls showed: results, problems and prepared feedback, with where to read about them. A question carries
  * the outcome of its turn, so a stopped or failed turn survives a reload. A Slack question carries how its reply stands.
- * A weekly digest is rendered by {@link WeeklyDigestFacts}.
  */
 @Component
 @ConditionalOnServerRole
@@ -40,10 +35,8 @@ class ConversationEntryViews {
 
     private final ConversationEntryRepository entries;
     private final ConversationTurnRepository turns;
-    private final WeeklyDigestFacts weeklyDigests;
     private final AssessmentPort assessments;
     private final FeedbackHistoryQuery feedback;
-    private final ObjectMapper objectMapper;
     private final AgentActions actions;
     private final AnswerSources sources;
     private final ConversationAnchors attachments;
@@ -55,16 +48,21 @@ class ConversationEntryViews {
                 .toList();
     }
 
-    /** A Hephaestus message shows only when it has text or shows feedback. */
+    /** Keep the thread on an erased system message reachable while its replies survive. */
     static boolean shows(ConversationEntryDTO entry) {
+        var thread = entry.thread();
         return entry.kind() != ConversationEntryDTO.Kind.ANSWER
+                || (entry.deleted()
+                        && entry.surface() == ConversationEntry.Surface.SYSTEM
+                        && thread != null
+                        && thread.replyCount() > 0)
                 || !entry.text().isEmpty()
                 || !entry.links().isEmpty();
     }
 
     /**
      * Maps entries of one conversation, with the threads on top-level ones, the feedback Hephaestus showed, the outcome of
-     * each question's turn and each weekly digest as it reads now.
+     * each question's turn.
      */
     List<ConversationEntryDTO> dtos(Conversation conversation, List<ConversationEntry> rows) {
         long workspaceId = conversation.getWorkspaceId();
@@ -101,7 +99,6 @@ class ConversationEntryViews {
                 : turns.findAllById(questionTurns).stream()
                         .filter(turn -> turn.getWorkspaceId() == workspaceId)
                         .collect(Collectors.toMap(ConversationTurn::getId, Function.identity()));
-        Map<UUID, WeeklyDigestDTO> digests = digests(conversation, rows);
         Map<UUID, ConversationAnswerUseDTO> uses = uses(conversation, rows);
         Map<String, LaneAction> replies = actions.byKeys(
                 workspaceId,
@@ -121,7 +118,6 @@ class ConversationEntryViews {
                     row.getKind() == ConversationEntry.Kind.USER && turnId != null
                             ? questionTurnById.get(turnId)
                             : null,
-                    digests.get(row.getId()),
                     slackDelivery(row, replies),
                     uses.get(row.getId())));
         }
@@ -200,35 +196,12 @@ class ConversationEntryViews {
         return assessments.observation(conversation.getWorkspaceId(), conversation.getAccountId(), resultId);
     }
 
-    /** The weekly digests among {@code rows} as they read now, rendered together, by entry id. */
-    private Map<UUID, WeeklyDigestDTO> digests(Conversation conversation, List<ConversationEntry> rows) {
-        List<UUID> ids = new ArrayList<>();
-        List<WeeklyDigestPayload> payloads = new ArrayList<>();
-        for (ConversationEntry row : rows) {
-            if (row.getKind() != ConversationEntry.Kind.DIGEST || row.isRedacted()) {
-                continue;
-            }
-            WeeklyDigestPayload.fromJson(row.getPayload(), objectMapper).ifPresent(payload -> {
-                ids.add(row.getId());
-                payloads.add(payload);
-            });
-        }
-        List<WeeklyDigestFacts.Rendered> rendered =
-                weeklyDigests.render(conversation.getWorkspaceId(), conversation.getAccountId(), payloads);
-        Map<UUID, WeeklyDigestDTO> digests = new HashMap<>();
-        for (int i = 0; i < ids.size(); i++) {
-            digests.put(ids.get(i), rendered.get(i).digest());
-        }
-        return digests;
-    }
-
     private static ConversationEntryDTO dto(
             Conversation conversation,
             ConversationEntry entry,
             @Nullable ConversationThreadSummaryDTO thread,
             List<ConversationLinkDTO> links,
             @Nullable ConversationTurn questionTurn,
-            @Nullable WeeklyDigestDTO digest,
             ConversationEntry.@Nullable SlackDelivery slackDelivery,
             @Nullable ConversationAnswerUseDTO used) {
         return new ConversationEntryDTO(
@@ -238,7 +211,6 @@ class ConversationEntryViews {
                 entry.getSeq(),
                 switch (entry.getKind()) {
                     case USER -> ConversationEntryDTO.Kind.USER;
-                    case DIGEST -> ConversationEntryDTO.Kind.DIGEST;
                     case ANSWER -> ConversationEntryDTO.Kind.ANSWER;
                     case TOOL_RESULT, SYSTEM, SUMMARY ->
                         throw new IllegalArgumentException("Only messages are shown, not " + entry.getKind());
@@ -256,7 +228,6 @@ class ConversationEntryViews {
                 entry.getVote(),
                 links,
                 thread,
-                digest,
                 used);
     }
 

@@ -11,8 +11,6 @@ public enum AgentRunKind {
     REVIEW_COMPOSE,
     /** A turn that answers one question in a conversation ({@code TurnRunKind}); its subject is the conversation. */
     TURN,
-    /** History only: the runs of the retired weekly digest. No code creates or handles one. */
-    DIGEST,
     /** A tool-free draft of an instance product feedback report. */
     DRAFT_REPORT,
     /** An answer to a question in a Mentor place. */
@@ -22,6 +20,6 @@ public enum AgentRunKind {
 
     /** Work that shares the conversation runner and its capacity. */
     public boolean conversation() {
-        return this == TURN || this == DIGEST;
+        return this == TURN;
     }
 }

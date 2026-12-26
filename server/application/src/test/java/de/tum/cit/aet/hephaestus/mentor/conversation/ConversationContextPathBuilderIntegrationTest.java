@@ -376,6 +376,24 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
     }
 
     @Test
+    void shouldAnswerInAnEarlierDigestThreadWithoutReadingItsParent() {
+        var parent =
+                entries.append(workspace.getId(), main.getId(), ConversationLedgerFixtures.serverMessage("weekly"));
+        var thread = conversations.openThread(workspace.getId(), parent.getId());
+        var turn = claim(ask(thread, "How do I follow up?"));
+        var context = paths.forTurn(workspace.getId(), turn.getId(), BERLIN);
+        assertThat(context.prompt()).endsWith(" How do I follow up?");
+        assertThat(texts(context.entries())).noneMatch(text -> text.contains(parent.getText()));
+        assertThat(situation(turn)).doesNotContain(parent.getText());
+        assertThat(found(turn, parent.getText())).isEmpty();
+        end(turn, ConversationTurn.Status.DONE, "You can ask about one result.");
+        assertThat(entryRepository.findByWorkspaceIdAndTurnIdAndKindOrderBySeqAsc(
+                        workspace.getId(), turn.getId(), ConversationEntry.Kind.ANSWER))
+                .extracting(ConversationEntry::getText)
+                .containsExactly("You can ask about one result.");
+    }
+
+    @Test
     void shouldUseTheSummaryAtOrBeforeItsParentWhenAThreadIsBuilt() {
         run(ask(main, "Old question"), ConversationTurn.Status.DONE, "Old answer");
         ConversationTurnService.Submission parentQuestion = ask(main, "Parent question");

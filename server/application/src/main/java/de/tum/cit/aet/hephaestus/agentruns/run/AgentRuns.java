@@ -500,15 +500,13 @@ public class AgentRuns {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<AgentRunLease> claimCapped(AgentRunKind kind, int cap) {
-        runs.lockKindClaims(kind.conversation() ? AgentRunKind.TURN.name() : kind.name());
+        runs.lockKindClaims(kind.name());
         if (countLeased(kind) >= cap) return Optional.empty();
         return claimNext(Set.of(kind), List.of());
     }
 
     private long countLeased(AgentRunKind kind) {
-        return kind.conversation()
-                ? runs.countLeased(AgentRunKind.TURN.name()) + runs.countLeased(AgentRunKind.DIGEST.name())
-                : runs.countLeased(kind.name());
+        return runs.countLeased(kind.name());
     }
 
     /**

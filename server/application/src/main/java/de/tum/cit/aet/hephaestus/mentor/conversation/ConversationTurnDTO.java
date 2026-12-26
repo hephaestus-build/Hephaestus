@@ -7,7 +7,7 @@ import java.util.UUID;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
-@Schema(description = "One conversation turn: a requested answer or an opted-in proactive digest")
+@Schema(description = "One conversation turn: a requested answer")
 public record ConversationTurnDTO(
         @NonNull UUID id,
         @NonNull UUID conversationId,

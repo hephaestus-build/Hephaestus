@@ -7,6 +7,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataDeliveryController.PersonDataDeliveryDTO;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -273,6 +274,33 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(answerToTheAdmin(request).path("scope").path("identities"))
                 .singleElement()
                 .satisfies(identity -> assertThat(identity.has("login")).isFalse());
+    }
+
+    @Autowired
+    private OwnerScope owners;
+
+    @Test
+    void shouldExportOnlyThePersonsSavedCheckIns() {
+        UUID id = UUID.randomUUID();
+        for (long account : List.of(person, admin)) {
+            transactions.executeWithoutResult(status -> {
+                owners.ofJob(account);
+                jdbc.update("""
+                        INSERT INTO mentor_check_in(id, account_id, request_id, weekday, local_time, time_zone, state,
+                            revision, created_at, updated_at)
+                        VALUES (?, ?, ?, 'MONDAY', '09:00', 'Europe/Berlin', 'PAUSED', 2, now(), now())
+                        """, account == person ? id : UUID.randomUUID(), account, UUID.randomUUID());
+            });
+        }
+        UUID request = previewPerson();
+        deliver(request).isOk().expectBody(Void.class);
+        assertThat(download(person, request).path("stores").path("mentor_check_in"))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.path("id").asString()).isEqualTo(id.toString());
+                    assertThat(row.path("state").asString()).isEqualTo("PAUSED");
+                    assertThat(row.path("time_zone").asString()).isEqualTo("Europe/Berlin");
+                });
     }
 
     /** The account row carries when the person last answered the first agreement choices. */

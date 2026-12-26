@@ -2664,7 +2664,6 @@ components:
         - REVIEW
         - REVIEW_COMPOSE
         - TURN
-        - DIGEST
         - DRAFT_REPORT
         - ANSWER
         - FEEDBACK

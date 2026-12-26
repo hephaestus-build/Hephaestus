@@ -41,6 +41,7 @@ it("saves a first goal at revision 0 for an account with no workspace", async ()
 	await waitFor(() => expect(writes).toStrictEqual([{ revision: 0, words: WORDS }]));
 	await screen.findByRole("button", { name: "Forget goal" });
 	expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: FIELD }).value).toBe(WORDS);
+	expect(screen.queryByRole("heading", { name: /check-ins/iu })).toBeNull();
 });
 
 it("offers an old goal the active workspaces, and says where answers use it after the save", async () => {

@@ -25,7 +25,6 @@ import {
 	ANSWER_WITH_FEEDBACK,
 	CONVERSATION,
 	DEVELOPER,
-	DIGEST,
 	entry,
 	FAILED_FOLLOW_UP,
 	FOLLOW_UP,
@@ -1327,7 +1326,7 @@ export const EarlierError = meta.story({
 });
 
 /**
- * A link from Slack or a weekly digest lands on its message on a cold load: after the skeleton,
+ * A link from Slack lands on its message on a cold load: after the skeleton,
  * and when the message sits on an older page than the newest one. It stays there as the pages
  * settle.
  */
@@ -1348,6 +1347,30 @@ export const LinkedMessage = meta.story({
 			offsets.push(Math.round(offset()));
 		}
 		await expect(offsets.filter((each) => Math.abs(each) >= 2)).toStrictEqual([]);
+	},
+});
+
+export const EarlierDateLine = meta.story({
+	args: {
+		state: ready({
+			entries: [
+				entry({
+					id: "weekly",
+					kind: "ANSWER",
+					surface: "SYSTEM",
+					text: "Weekly digest for 5–11 October 2026.",
+				}),
+			],
+			earlier: { status: "none" },
+		}),
+	},
+	play: async ({ canvas }) => {
+		const row = within(rowOf(canvas.getByText("Weekly digest for 5–11 October 2026.")));
+		row.getByRole("button", { name: /^Reply in thread/u });
+		await expect(
+			row.queryByRole("button", { name: /^(?:Helpful|Not helpful|Try again)/u }),
+		).toBeNull();
+		await expect(row.queryByText("What Hephaestus used")).toBeNull();
 	},
 });
 
@@ -1401,13 +1424,8 @@ export const LiveLost = meta.story({
 	args: { livePaused: true },
 });
 
-/**
- * A weekly digest sits in the conversation like any message, and takes replies in its thread. As the
- * conversation page nests the conversation under its `h1` and `h2`: Hephaestus's headings and a digest's
- * sections are one level below, so a screen reader's list of headings skips none.
- */
 export const UnderPageHeadings = meta.story({
-	args: { state: ready({ entries: [...CONVERSATION, DIGEST] }) },
+	args: { state: ready({ entries: CONVERSATION }) },
 	render: (args) => (
 		<div className="flex h-full flex-col">
 			<h1 className="sr-only">Hephaestus</h1>
@@ -1415,7 +1433,7 @@ export const UnderPageHeadings = meta.story({
 			<ConversationTimeline {...args} />
 		</div>
 	),
-	play: async ({ args, canvas, userEvent }) => {
+	play: async ({ canvas }) => {
 		const headings = canvas
 			.getAllByRole("heading")
 			.map((heading) => `${heading.tagName.toLowerCase()} ${heading.textContent}`);
@@ -1424,14 +1442,7 @@ export const UnderPageHeadings = meta.story({
 			"h2 Your conversation",
 			"h3 Why",
 			"h3 Decision",
-			"h3 Feedback that reached you",
-			"h3 What changed",
 		]);
-		await expect(canvas.getByRole("heading", { name: "Feedback that reached you" })).toBeVisible();
-		await userEvent.click(
-			canvas.getByRole("button", { name: "Reply in thread (Weekly digest, 5–11 October 2026)" }),
-		);
-		await expect(args.threads.onOpen).toHaveBeenCalledWith(DIGEST.id, "composer");
 	},
 });
 

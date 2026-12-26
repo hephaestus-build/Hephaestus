@@ -93,9 +93,15 @@ export type PendingMessage = {
 	createdAt: Date;
 } & ({ status: "sending" } | { status: "failed"; reason: string });
 
-/** Hephaestus's own deleted messages leave the conversation; the developer's stay as a placeholder. */
-export function isRemovedEntry(entry: Pick<ConversationEntry, "kind" | "deleted">): boolean {
-	return entry.deleted && entry.kind === "ANSWER";
+/** An erased system message still opens the replies that outlive it. */
+export function isRemovedEntry(
+	entry: Pick<ConversationEntry, "kind" | "deleted" | "surface" | "thread">,
+): boolean {
+	return (
+		entry.deleted &&
+		entry.kind === "ANSWER" &&
+		!(entry.surface === "SYSTEM" && (entry.thread?.replyCount ?? 0) > 0)
+	);
 }
 
 /** The time a pending read request asks the server to mark, read back from the mutation cache. */

@@ -20,7 +20,7 @@ import { MainConversation, ThreadConversation } from "@/routes/-ConversationView
 
 /**
  * `thread` opens the thread on that message beside the conversation, and `entry` brings a message
- * into view — in that thread when one is open — so a link from Slack or a weekly digest lands where
+ * into view — in that thread when one is open — so a link from Slack lands where
  * it points.
  */
 

@@ -6422,114 +6422,6 @@ paths:
       summary: Change your AI choice for every workspace you are in
       tags:
       - Account
-  /user/check-ins:
-    get:
-      operationId: listCheckIns
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/CheckIn"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: "List your check-ins, newest first"
-      tags:
-      - Account
-    post:
-      operationId: createCheckIn
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CreateCheckInRequest"
-        required: true
-      responses:
-        "201":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CheckIn"
-          description: Created
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The check-in follows up the goal, and you keep none (check-in.rejected.no-goal)"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Agree a weekly check-in
-      tags:
-      - Account
-  /user/check-ins/{checkInId}:
-    patch:
-      operationId: updateCheckIn
-      parameters:
-      - in: path
-        name: checkInId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/UpdateCheckInRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CheckIn"
-          description: The check-in as it is now
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The revision is stale (check-in.rejected.stale-revision),\
-            \ or the check-in is stopped (check-in.rejected.stopped). Nothing changed"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: "Pause, resume, stop or reschedule your check-in"
-      tags:
-      - Account
   /user/consent:
     get:
       operationId: getConsentStatus
@@ -6730,63 +6622,6 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: Get feature flags for the current user
-      tags:
-      - Account
-  /user/first-agreement:
-    get:
-      operationId: getFirstAgreement
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/FirstAgreement"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Read whether you answered the choices
-      tags:
-      - Account
-    put:
-      description: Writes every accepted item and the answer in one transaction. The
-        conversation then stops offering the choices.
-      operationId: answerFirstAgreement
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/AnswerFirstAgreementRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/FirstAgreementAnswer"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Save or decline the choices
       tags:
       - Account
   /user/host-pairings/{pairingId}:
@@ -25138,14 +24973,6 @@ components:
           type: boolean
       required:
       - allowPublic
-    AnswerFirstAgreementRequest:
-      type: object
-      description: Your answer to the choices. An item left out is declined; leaving
-        out every item is Not now.
-      properties:
-        weeklyReflection:
-          $ref: "#/components/schemas/ReflectionSchedule"
-          description: Accepts the weekly reflection at this schedule
     ApplicabilityClauseKind:
       type: string
       enum:
@@ -25989,59 +25816,6 @@ components:
           $ref: "#/components/schemas/PracticeState"
       required:
       - state
-    CheckIn:
-      type: object
-      description: "An agreed weekly check-in. The server computes its next occurrence,\
-        \ so the client never does."
-      properties:
-        aboutGoal:
-          type: boolean
-          description: True when it follows up the account goal
-        id:
-          type: string
-          format: uuid
-        localTime:
-          type: string
-          description: "When it is due, as HH:mm in timeZone"
-          example: 09:00
-        nextOccurrenceAt:
-          type: string
-          format: date-time
-          description: The next occurrence; absent while PAUSED or STOPPED
-        revision:
-          type: integer
-          format: int64
-          description: For the stale-edit check
-        state:
-          $ref: "#/components/schemas/CheckInState"
-        timeZone:
-          type: string
-          description: The person's IANA zone id
-          example: Europe/Berlin
-        weekday:
-          type: string
-          enum:
-          - MONDAY
-          - TUESDAY
-          - WEDNESDAY
-          - THURSDAY
-          - FRIDAY
-          - SATURDAY
-          - SUNDAY
-      required:
-      - aboutGoal
-      - id
-      - localTime
-      - revision
-      - state
-      - timeZone
-      - weekday
-    CheckInState:
-      type: string
-      enum:
-      - ACTIVE
-      - PAUSED
-      - STOPPED
     CheckState:
       type: string
       enum:
@@ -26892,10 +26666,6 @@ components:
         deleted:
           type: boolean
           description: The message was deleted; its text is gone
-        digest:
-          $ref: "#/components/schemas/WeeklyDigest"
-          description: The weekly digest as it reads now; only on a weekly digest
-            that was not erased
         editedAt:
           type: string
           format: date-time
@@ -26933,12 +26703,11 @@ components:
             \ Slack cannot tell."
         surface:
           $ref: "#/components/schemas/ConversationEntrySurface"
-          description: Where the message was written; SYSTEM for a weekly digest
+          description: Where the message was written
         text:
           type: string
-          description: "The developer's words or Hephaestus's answer; for a weekly\
-            \ digest, the note that points Hephaestus to it; empty when the message\
-            \ was deleted"
+          description: The developer's words or Hephaestus's answer; empty when the
+            message was deleted
         thread:
           $ref: "#/components/schemas/ConversationThreadSummary"
           description: The thread on this message; only on top-level messages that
@@ -26979,7 +26748,6 @@ components:
       examples:
       - USER
       - ANSWER
-      - DIGEST
     ConversationEntrySlackDelivery:
       type: string
       description: "Extensible enum: a client accepts a value that the examples do\
@@ -27123,8 +26891,7 @@ components:
       - replyCount
     ConversationTurn:
       type: object
-      description: "One conversation turn: a requested answer or an opted-in proactive\
-        \ digest"
+      description: "One conversation turn: a requested answer"
       properties:
         attempt:
           type: integer
@@ -27430,40 +27197,6 @@ components:
           $ref: "#/components/schemas/OmissionReason"
         what:
           type: string
-    CreateCheckInRequest:
-      type: object
-      description: |-
-        A new check-in. A repeated <code>requestId</code> returns the first check-in. <code>aboutGoal</code> is boxed: the HTTP mapper
-         reads a missing primitive as its default, and a missing choice must be a bad request, not a check-in without the goal.
-      properties:
-        aboutGoal:
-          type: boolean
-        localTime:
-          type: string
-          example: 09:00
-          pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
-        requestId:
-          type: string
-          format: uuid
-        timeZone:
-          type: string
-          example: Europe/Berlin
-        weekday:
-          type: string
-          enum:
-          - MONDAY
-          - TUESDAY
-          - WEDNESDAY
-          - THURSDAY
-          - FRIDAY
-          - SATURDAY
-          - SUNDAY
-      required:
-      - aboutGoal
-      - localTime
-      - requestId
-      - timeZone
-      - weekday
     CreateConnectionRequest:
       discriminator:
         mapping:
@@ -29547,32 +29280,6 @@ components:
       - NOT_PRIVATE
       - NOT_PUBLIC
       - DIFFERENT_OWNER
-    FirstAgreement:
-      type: object
-      description: Whether you saved or declined the choices that the conversation
-        offers once
-      properties:
-        answeredAt:
-          type: string
-          format: date-time
-          description: "When you last saved or declined the choices. Absent until\
-            \ then: the conversation offers them only while it is absent, and Our\
-            \ work opens them at any time."
-    FirstAgreementAnswer:
-      type: object
-      description: "What one answer saved, all in one transaction."
-      properties:
-        answeredAt:
-          type: string
-          format: date-time
-          description: When you answered
-        weeklyReflection:
-          $ref: "#/components/schemas/CheckIn"
-          description: "The weekly reflection, when you accepted it: the new one,\
-            \ or the one that was already running. A save of the choices never adds\
-            \ a weekly reflection while one is running."
-      required:
-      - answeredAt
     FirstLoginConsent:
       type: object
       properties:
@@ -36049,7 +35756,6 @@ components:
       - https://docs.hephaestus.build/contributor/api-error-handling#turned-off
       - https://docs.hephaestus.build/contributor/api-error-handling#no-ai-choice
       - https://docs.hephaestus.build/contributor/api-error-handling#no-model
-      - https://docs.hephaestus.build/contributor/api-error-handling#check-in-rejected
       - https://docs.hephaestus.build/contributor/api-error-handling#notice-required
       - https://docs.hephaestus.build/contributor/api-error-handling#oauth-callback-failed
       - https://docs.hephaestus.build/contributor/api-error-handling#outline-rate-limited
@@ -36320,23 +36026,17 @@ components:
       - type
     ProfileChangeDirection:
       type: string
-      description: "Extensible enum: a client accepts a value that the examples do\
-        \ not name."
-      examples:
+      enum:
       - UP
       - DOWN
     ProfileChangeResolvedBy:
       type: string
-      description: "Extensible enum: a client accepts a value that the examples do\
-        \ not name."
-      examples:
+      enum:
       - WORK
       - DEVELOPER
     ProfileChangeType:
       type: string
-      description: "Extensible enum: a client accepts a value that the examples do\
-        \ not name."
-      examples:
+      enum:
       - FEEDBACK_NEW
       - FEEDBACK_RESOLVED
       - FEEDBACK_RESET
@@ -37209,31 +36909,6 @@ components:
           pattern: "^[A-Za-z0-9._~-]{43,128}$"
       required:
       - codeVerifier
-    ReflectionSchedule:
-      type: object
-      description: When an accepted weekly reflection comes.
-      properties:
-        localTime:
-          type: string
-          example: 16:00
-          pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
-        timeZone:
-          type: string
-          example: Europe/Berlin
-        weekday:
-          type: string
-          enum:
-          - MONDAY
-          - TUESDAY
-          - WEDNESDAY
-          - THURSDAY
-          - FRIDAY
-          - SATURDAY
-          - SUNDAY
-      required:
-      - localTime
-      - timeZone
-      - weekday
     RegisterOutlineCollectionRequest:
       type: object
       description: Register an Outline collection for mirroring (lands ENABLED + PENDING)
@@ -43918,38 +43593,6 @@ components:
       enum:
       - ACTIVE
       - BLOCKED
-    UpdateCheckInRequest:
-      type: object
-      description: |-
-        Pause, Resume, Stop or a schedule edit, under the stale-revision check. A schedule field that is left out keeps its
-         value: this is a partial update. <code>revision</code> is boxed: the HTTP mapper reads a missing primitive as zero, and a
-         missing revision must be a bad request, not a stale one.
-      properties:
-        localTime:
-          type: string
-          example: 09:00
-          pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
-        revision:
-          type: integer
-          format: int64
-        state:
-          $ref: "#/components/schemas/CheckInState"
-        timeZone:
-          type: string
-          example: Europe/Berlin
-        weekday:
-          type: string
-          enum:
-          - MONDAY
-          - TUESDAY
-          - WEDNESDAY
-          - THURSDAY
-          - FRIDAY
-          - SATURDAY
-          - SUNDAY
-      required:
-      - revision
-      - state
     UpdateInstanceLlmSettingsRequest:
       type: object
       description: Update instance-wide LLM governance settings (all fields optional)
@@ -44861,103 +44504,6 @@ components:
       - INP
       - CLS
       - TTFB
-    WeeklyDigest:
-      type: object
-      description: "A weekly digest as it reads now, from the live facts"
-      properties:
-        changes:
-          type: array
-          description: "What changed on the Practice profile in the week; never a\
-            \ change of Practice page feedback, which the waiting count covers"
-          items:
-            $ref: "#/components/schemas/ProfileChange"
-        feedback:
-          type: array
-          description: "Feedback delivered to the developer on the work or in conversation\
-            \ in the week, by practice group and practice order"
-          items:
-            $ref: "#/components/schemas/WeeklyDigestFeedback"
-        timeZone:
-          type: string
-          description: The IANA time zone the week was read in
-        waiting:
-          type: integer
-          format: int32
-          description: Pieces of Practice page feedback prepared in the week that
-            still wait unread now
-        weekStart:
-          type: string
-          format: date
-          description: "The Monday the week starts on, in the developer's time zone"
-        windowEnd:
-          type: string
-          format: date-time
-          description: The next Monday 00:00 in the developer's time zone
-        windowStart:
-          type: string
-          format: date-time
-          description: Monday 00:00 of the week in the developer's time zone
-      required:
-      - changes
-      - feedback
-      - timeZone
-      - waiting
-      - weekStart
-      - windowEnd
-      - windowStart
-    WeeklyDigestFeedback:
-      type: object
-      description: "One piece of feedback that reached the developer in the week,\
-        \ and where it was delivered"
-      properties:
-        conversationEntryId:
-          type: string
-          format: uuid
-          description: "The Hephaestus message it appeared in; only for CONVERSATION,\
-            \ and never when withdrawn"
-        conversationParentEntryId:
-          type: string
-          format: uuid
-          description: "The top-level message whose thread holds that Hephaestus message;\
-            \ only for CONVERSATION, and absent when the message is not in a thread"
-        deliveredAt:
-          type: string
-          format: date-time
-        destination:
-          $ref: "#/components/schemas/FeedbackDestination"
-          description: "Where it was delivered: on the work (ON_WORK) or in the conversation\
-            \ with Hephaestus (CONVERSATION). Practice page feedback is never listed;\
-            \ the waiting count covers it"
-        feedbackId:
-          type: string
-          format: uuid
-        groupName:
-          type: string
-        groupSlug:
-          type: string
-        item:
-          $ref: "#/components/schemas/ItemRef"
-          description: "The item it was delivered on; only for ON_WORK, and never\
-            \ when withdrawn"
-        practiceName:
-          type: string
-        practiceSlug:
-          type: string
-        replaced:
-          type: boolean
-          description: Newer feedback replaced it since; the link opens the current
-            feedback
-        withdrawn:
-          type: boolean
-          description: A workspace admin withdrew it; only the practice is shown
-      required:
-      - deliveredAt
-      - destination
-      - feedbackId
-      - practiceName
-      - practiceSlug
-      - replaced
-      - withdrawn
     WeeklyPlanMoment:
       allOf:
       - $ref: "#/components/schemas/PlanMoment"

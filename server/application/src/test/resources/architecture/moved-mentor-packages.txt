@@ -37,4 +37,3 @@ mentor.spi.PracticePageCards
 mentor.spi.PracticePageSupport
 mentor.submission
 mentor.usage
-mentor.weeklydigest

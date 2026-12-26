@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import jakarta.persistence.EntityManager;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -151,7 +152,102 @@ class ConversationDeletionIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     @Test
+    void shouldRefuseALinkAReplyAndAVoteOnAnUnpublishedSystemMessage() {
+        var hidden = systemAnswer("STOPPED");
+        long ws = workspace.getId();
+        UUID id = hidden.getId();
+
+        assertThatThrownBy(() -> timeline.thread(ws, developerAccountId, id, null, 10))
+                .isInstanceOf(EntityNotFoundException.class);
+        assertThatThrownBy(() -> timeline.requireOwnedEntry(ws, developerAccountId, id))
+                .isInstanceOf(EntityNotFoundException.class);
+        assertThatThrownBy(() -> conversations.openThread(ws, id)).isInstanceOf(ConversationRejectedException.class);
+        assertThatThrownBy(() -> entries.vote(ws, id, ConversationEntry.Vote.HELPFUL))
+                .isInstanceOf(ConversationRejectedException.class);
+        assertThat(entryRepository.findLatestAnswerAt(ws, main.getId())).isNull();
+    }
+
+    @Test
+    void shouldKeepAnErasedRecapsRepliesWithoutCountingItAsUnread(@Autowired ConversationRedaction redaction) {
+        var recap = systemAnswer("DONE");
+        long ws = workspace.getId();
+        var thread = conversations.openThread(ws, recap.getId());
+        ask(workspace, thread, "Which example?");
+        assertThat(entryRepository.findLatestAnswerAt(ws, main.getId())).isNotNull();
+        entries.vote(ws, recap.getId(), ConversationEntry.Vote.HELPFUL);
+
+        redaction.redact(List.of(recap.getId()));
+
+        assertThat(entryRepository.findLatestAnswerAt(ws, main.getId())).isNull();
+        assertThat(entryRepository.isShown(ws, recap.getId())).isTrue();
+    }
+
+    private ConversationEntry systemAnswer(String status) {
+        UUID turn = UUID.randomUUID();
+        schemaOwner.update(
+                """
+                WITH ended AS (
+                    INSERT INTO agent_run (id, workspace_id, kind, band, concurrency_key, state, stop_reason, ended_at)
+                    VALUES (gen_random_uuid(), ?, 'TURN', 'BACKGROUND', ?, 'ENDED', ?, now()) RETURNING id, workspace_id
+                )
+                INSERT INTO conversation_turn (id, conversation_id, workspace_id, account_id, run_id, created_at,
+                                                request_id, surface, status, finished_at)
+                SELECT ?, ?, workspace_id, ?, id, now(), ?, 'SYSTEM', ?, now() FROM ended
+                """,
+                workspace.getId(),
+                "conversation:" + main.getId(),
+                status.equals("DONE") ? "COMPLETED" : "CANCELLED",
+                turn,
+                main.getId(),
+                developerAccountId,
+                turn.toString(),
+                status);
+        return entries.append(
+                workspace.getId(),
+                main.getId(),
+                new ConversationEntryDraft(
+                        ConversationEntry.Kind.ANSWER,
+                        ConversationEntry.Surface.SYSTEM,
+                        "Earlier message",
+                        null,
+                        turn,
+                        null,
+                        null));
+    }
+
+    @Test
+    void shouldRemoveOnlyTheWorkspaceMessagesAndLeaveTheAccountsCheckIn(
+            @Autowired WorkspaceLifecycleService lifecycle) {
+        var weekly =
+                entries.append(workspace.getId(), main.getId(), ConversationLedgerFixtures.serverMessage("weekly"));
+        assertThat(timeline.liveEntry(workspace.getId(), developerAccountId, weekly.getId()))
+                .hasValueSatisfying(message -> {
+                    assertThat(message.used()).isNull();
+                    assertThat(message.turnStatus()).isNull();
+                    assertThat(message.links()).isEmpty();
+                });
+        UUID checkIn = UUID.randomUUID();
+        schemaOwner.update("""
+                INSERT INTO mentor_check_in (id, account_id, request_id, weekday, local_time, time_zone, state, revision,
+                                             created_at, updated_at)
+                VALUES (?, ?, gen_random_uuid(), 'MONDAY', '09:00', 'Europe/Berlin', 'ACTIVE', 1, now(), now())
+                """, checkIn, developerAccountId);
+        lifecycle.purgeWorkspace(workspace.getWorkspaceSlug());
+        assertThat(schemaOwner.queryForList(
+                        "SELECT id FROM conversation_entry WHERE id = ?", UUID.class, weekly.getId()))
+                .isEmpty();
+        assertThat(schemaOwner.queryForList(
+                        "SELECT id FROM mentor_check_in WHERE account_id = ? AND id = ?",
+                        UUID.class,
+                        developerAccountId,
+                        checkIn))
+                .containsExactly(checkIn);
+    }
+
+    @Test
     void shouldEraseEveryEntryWithItsCopiesAndStopTheTurnsWhenTheDeveloperDeletesTheConversation() {
+        var weekly =
+                entries.append(workspace.getId(), main.getId(), ConversationLedgerFixtures.serverMessage("weekly"));
         Tree tree = history(workspace, main, true);
         assertThat(tree.entries())
                 .allSatisfy(entry -> assertThat(stored(entry).isRedacted())
@@ -160,6 +256,8 @@ class ConversationDeletionIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         deletions.delete(workspace.getId(), developerAccountId);
 
+        assertThat(stored(weekly).isRedacted()).isTrue();
+        assertThat(stored(weekly).getText()).isEmpty();
         assertThat(tree.entries()).allSatisfy(entry -> {
             assertThat(stored(entry).isRedacted()).as(entry.getKind().name()).isTrue();
             assertThat(stored(entry).getText()).isEmpty();

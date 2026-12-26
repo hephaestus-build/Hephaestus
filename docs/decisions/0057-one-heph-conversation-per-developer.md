@@ -598,3 +598,5 @@ The destination rules of § Weekly digest decide which facts the server gives th
 ## Update — 2026-12-09: the weekly digest is retired
 
 The weekly digest, its schedule, its notes in Slack and by email, and its subscription are gone. No code writes a new digest. A conversation keeps the digests that it already holds as read-only history. Erasure, export and retention still cover them. The rule that a developer has one conversation does not change.
+
+**2026-12-26.** Earlier digests are now ordinary messages. Their date range replaces the instruction to the model. The list of feedback is gone. A separate recap keeps its text.

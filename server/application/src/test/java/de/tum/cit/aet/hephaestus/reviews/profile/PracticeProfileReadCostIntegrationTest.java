@@ -702,14 +702,6 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
         for (int piece = 0; piece < unreadPieces; piece++)
             unread.add(practicePageFeedback(Objects.requireNonNull(newestProblem), false));
         costs.put(
-                "unread practice page feedback",
-                cost(
-                        () -> practicePageFeedback.unreadCreatedAt(
-                                scenario.workspace().getId(),
-                                Objects.requireNonNull(scenario.account().getId())),
-                        // The gate decides the unread pieces and, as the page read below records, refuses them here.
-                        read -> assertThat(read).isEmpty()));
-        costs.put(
                 "practice page feedback",
                 writingCost(
                         () -> practicePageFeedback.getOwnPracticePageFeedback(

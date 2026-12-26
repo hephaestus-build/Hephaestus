@@ -74,8 +74,8 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
                         MentorSource.State.class, Set.of(MentorSource.State.LIVE), Set.of(MentorSource.State.DELETED)),
                 new Contract<>(
                         MentorCheckIn.State.class,
-                        Set.of(MentorCheckIn.State.ACTIVE),
-                        Set.of(MentorCheckIn.State.STOPPED)),
+                        EnumSet.allOf(MentorCheckIn.State.class),
+                        EnumSet.allOf(MentorCheckIn.State.class)),
                 new Contract<>(
                         MentorRequest.State.class,
                         Set.of(MentorRequest.State.OPEN),

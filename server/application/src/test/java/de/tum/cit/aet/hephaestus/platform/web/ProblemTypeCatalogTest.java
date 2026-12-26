@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.platform.web;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.mentor.checkin.CheckInRejectedException;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRejectedException;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationRefusal;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
@@ -30,9 +29,6 @@ class ProblemTypeCatalogTest {
         Stream.of(ConversationRejectedException.Reason.values())
                 .map(ConversationRejectedException.Reason::label)
                 .forEach(label -> assertThat(german).containsKey(label.code()));
-        Stream.of(CheckInRejectedException.Reason.values())
-                .map(CheckInRejectedException.Reason::label)
-                .forEach(label -> assertThat(german).containsKey(label.code()));
         Stream.of(TrialRefusal.values())
                 .map(TrialRefusal::label)
                 .forEach(label -> assertThat(german).containsKey(label.code()));
@@ -48,7 +44,7 @@ class ProblemTypeCatalogTest {
     void shouldRejectACatalogMissingARegisteredProblemOrALanguageKey() {
         var english = new HashMap<>(MentoringCopy.catalog("en"));
         var german = new HashMap<>(MentoringCopy.catalog("de"));
-        var key = "problem." + ProblemType.CHECK_IN_REJECTED.slug();
+        var key = "problem." + ProblemType.CONVERSATION_REJECTED.slug();
         english.remove(key);
         german.remove(key);
         assertThatThrownBy(() -> verifyCatalogs(english, german))

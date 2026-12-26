@@ -18,7 +18,7 @@ Stored custom practice programs can still use TypeScript.
 
 ## The ledger
 
-[Practice feedback language § Conversation](./practice-feedback-language.mdx#conversation) defines the conversation, the thread, the message and the retired weekly digest.
+[Practice feedback language § Conversation](./practice-feedback-language.mdx#conversation) defines the conversation, the thread and the message.
 [Practice review glossary § Runtime terms](./practice-review-glossary.mdx#runtime-terms) defines the turn, the conversation sandbox and the context document.
 
 PostgreSQL holds all Hephaestus state in three workspace-scoped tables:
@@ -26,7 +26,7 @@ PostgreSQL holds all Hephaestus state in three workspace-scoped tables:
 | Table | Holds |
 | --- | --- |
 | `conversation` | One main conversation for each account and workspace, and one row for each thread. `account_id` names the owner. A main conversation can carry the Slack workspace, the Slack user, and the Slack channel id of the direct message. |
-| `conversation_entry` | Each question, answer, tool result, system entry, summary, and retired weekly digest. The column `seq` orders the entries of one conversation. `surface` tells whether a message was written in the app or in Slack. |
+| `conversation_entry` | Each question, answer, tool result, system entry and summary. The column `seq` orders the entries of one conversation. `surface` tells whether a message was written in the app or in Slack. |
 | `conversation_turn` | One question's run: status, lease, attempt, usage, and error. The partial answer is not stored. |
 
 A thread is a `conversation` row with `parent_conversation_id` and `parent_entry_id`.
@@ -395,10 +395,6 @@ An erased entry is no longer due, so a crash or another replica starts again at 
 A person whose erasure fails is passed over for the rest of the run.
 The replica then tries that person after everyone else, until a run gets back to them.
 
-A thread reply on a retired weekly digest gets only the text of the digest entry.
-The context folder has no digest facts file.
-[ADR 0057 § Weekly digest](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0057-one-heph-conversation-per-developer.md#weekly-digest) owns what the digest lists.
-
 ## Slack replies
 
 The ledger stores the complete admitted answer and enqueues one `SLACK_POST` action in the same transaction.
@@ -468,9 +464,9 @@ It observes two things:
 
 It runs these cases:
 
-- Each in-process runner of the registry (`TURN`, `DIGEST`, `DRAFT_REPORT`, `REVIEW_COMPOSE`), with the real factory and the real SDK.
+- Each in-process runner of the registry (`TURN`, `DRAFT_REPORT`, `REVIEW_COMPOSE`), with the real factory and the real SDK.
   The model refuses each call, so a turn ends after its first request.
-  `TURN`, `DIGEST` and `DRAFT_REPORT` must open a factory session and ask the model. They must build no Pi session past the factory and no `ModelSession`.
+  `TURN` and `DRAFT_REPORT` must open a factory session and ask the model. They must build no Pi session past the factory and no `ModelSession`.
   If an SDK update stops the construction count, these run kinds fail, because they then open no factory session.
 - `REVIEW`'s runner, which is the measurement that starts the staged review runner.
   The spec runs the measurement's whole path in a temporary image layout, with stand-in programs.
@@ -1144,7 +1140,7 @@ Both conversation exports read the message text from `conversation_entry.text`.
 
 The tool searches the main conversation, this thread, or the whole tree, on the surfaces that the turn can read.
 It leaves out the turn's own question, which the model has in front of it.
-It returns questions, answers, and retired weekly digests only, never tool results, summaries, erased entries, or answers of unknown basis.
+It returns questions and answers only, never tool results, summaries, erased entries, or answers of unknown basis.
 Each hit is bound to the basis of the attempt that searched ([The basis](#the-basis)).
 
 A message matches when it contains at least one of the words (`SearchQuery.anyWord`).
@@ -1154,7 +1150,6 @@ The talk of the best match comes first.
 A search for words also returns the messages around each hit, in the order of the conversation (`findNearHits`).
 Often, a person states the conclusion some messages after the words that they remember.
 These messages obey the same rules as a hit: surface, erasure, unknown basis, dates and the binding to the basis.
-A weekly digest comes only as a hit.
 If the messages around a hit do not fit in the rest of the limit, the hit comes alone. When the limit is full, the other hits are left out.
 
 Each hit says who wrote it: `developer`, or `you` for Hephaestus.

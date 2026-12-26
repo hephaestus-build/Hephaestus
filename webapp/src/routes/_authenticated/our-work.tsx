@@ -8,13 +8,10 @@ import {
 	forgetPersonalGoalMutation,
 	getPersonalGoalOptions,
 	getPersonalGoalQueryKey,
-	listCheckInsQueryKey,
 	listWorkspacesQueryKey,
 	savePersonalGoalMutation,
 } from "@/api/@tanstack/react-query.gen";
 import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
-import { useCheckIns } from "@/areas/work/hooks/use-check-ins";
-import { CheckInsSection } from "@/areas/work/our-work/CheckInsSection";
 import {
 	GoalEditor,
 	type GoalEditorState,
@@ -44,7 +41,6 @@ function OurWorkPage() {
 	const [stale, setStale] = useState(false);
 	const [challenge, setChallenge] = useState<StepUpChallenge>();
 	const confirmAccess = useConfirmAccess(challenge !== undefined);
-	const checkIns = useCheckIns();
 	const {
 		workspaces,
 		chromeWorkspace,
@@ -76,8 +72,6 @@ function OurWorkPage() {
 		onMutate: () => setStale(false),
 		onSuccess: (forgotten) => {
 			queryClient.setQueryData(getPersonalGoalQueryKey(), forgotten);
-			// The server deletes the check-ins that followed up the goal.
-			void queryClient.invalidateQueries({ queryKey: listCheckInsQueryKey() });
 		},
 		onError: (error) => {
 			const stepUp = stepUpChallengeOf(error);
@@ -146,9 +140,6 @@ function OurWorkPage() {
 					forget.mutate({ query: { revision } });
 				}}
 			/>
-			<div className="max-w-2xl">
-				<CheckInsSection state={checkIns} />
-			</div>
 			<ConfirmAccessDialog
 				open={challenge !== undefined}
 				onOpenChange={(open) => {

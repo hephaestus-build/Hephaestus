@@ -91,20 +91,30 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
                    AND reply.redacted_at IS NULL))
             """;
 
+    /** The system wrote nothing for the reader when the run failed or stopped. */
+    String UNPUBLISHED = """
+            EXISTS (SELECT 1 FROM conversation_turn t
+                 WHERE (t.id,t.workspace_id)=(e.turn_id,e.workspace_id)
+                   AND t.surface='SYSTEM' AND t.status<>'DONE')
+            """;
+
     /**
-     * The entries the app can show, as a predicate on {@code e}: the developer's messages and weekly digests, deleted
+     * The entries the app can show, as a predicate on {@code e}: the developer's messages, deleted
      * ones included, and Hephaestus's messages that have text or call a link tool ({@code link_result}, {@code link_problem},
-     * {@code show_feedback}). Tool results, summaries, system entries and erased Hephaestus messages stay out. A Hephaestus message
+     * {@code show_feedback}). Tool results, summaries, system entries and erased answers stay out unless a system message has surviving replies. A Hephaestus message
      * without text whose calls show nothing matches, but the app does not show it ({@code ConversationEntryViews.shows}).
      * The placeholders that a delete of the whole conversation hides stay out too ({@link #CLEARED}).
      */
     String SHOWN = """
-             e.kind IN ('USER', 'ANSWER', 'DIGEST')
+             e.kind IN ('USER', 'ANSWER')
              AND NOT\s""" + CLEARED + """
-             AND NOT EXISTS (SELECT 1 FROM conversation_turn t
-                 WHERE (t.id,t.workspace_id)=(e.turn_id,e.workspace_id)
-                   AND t.surface='SYSTEM' AND t.status<>'DONE')
-             AND (e.kind <> 'ANSWER' OR (e.redacted_at IS NULL AND (e.text <> '' OR EXISTS (
+             AND NOT\s""" + UNPUBLISHED + """
+             AND (e.kind <> 'ANSWER' OR (e.surface = 'SYSTEM' AND e.redacted_at IS NOT NULL AND EXISTS (
+                 SELECT 1 FROM conversation child JOIN conversation_entry reply
+                    ON (reply.workspace_id, reply.conversation_id) = (child.workspace_id, child.id)
+                 WHERE child.workspace_id = e.workspace_id AND child.parent_entry_id = e.id
+                   AND reply.redacted_at IS NULL AND reply.kind IN ('USER', 'ANSWER')))
+               OR (e.redacted_at IS NULL AND (e.text <> '' OR EXISTS (
                  SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(e.payload -> 'message' -> 'content') = 'array'
                      THEN e.payload -> 'message' -> 'content' ELSE '[]'::jsonb END) AS block(value)
                  WHERE block.value ->> 'type' = 'toolCall'
@@ -179,7 +189,7 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
                   SELECT c.id FROM conversation c
                   WHERE c.workspace_id = :workspaceId
                     AND (c.id = :mainId OR c.parent_conversation_id = :mainId))
-              AND e.kind = 'ANSWER'
+              AND e.kind = 'ANSWER' AND e.redacted_at IS NULL AND NOT (e.surface = 'SYSTEM' AND e.turn_id IS NULL)
               AND
             """ + SHOWN, nativeQuery = true)
     @Nullable
@@ -354,8 +364,7 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
     }
 
     /**
-     * The newest message on these surfaces before a sequence number that is not redacted: the developer's, Hephaestus's
-     * or a weekly digest.
+     * The newest message on these surfaces before a sequence number that is not redacted: the developer's or Hephaestus's.
      */
     Optional<ConversationEntry>
             findFirstByWorkspaceIdAndConversationIdAndSeqLessThanAndKindInAndSurfaceInAndRedactedAtIsNullOrderBySeqDesc(
@@ -392,8 +401,7 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             SELECT COUNT(e) AS count, MAX(e.createdAt) AS newest FROM ConversationEntry e
             WHERE e.workspaceId = :workspaceId AND e.conversationId = :conversationId AND e.seq > :afterSeq
               AND e.kind IN (de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Kind.USER,
-                             de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Kind.ANSWER,
-                             de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Kind.DIGEST)
+                             de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Kind.ANSWER)
               AND e.surface IN :surfaces AND e.redactedAt IS NULL
             """)
     MessageSpan findMessageSpan(
@@ -422,10 +430,9 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             @Param("ended") Collection<ConversationTurn.Status> ended,
             @Param("kind") ConversationEntry.Kind kind);
 
-    /** The user question or real system digest entry that starts this conversation work. */
+    /** The user question that starts this conversation work. */
     default ConversationEntry findStimulus(Long workspaceId, UUID turnId) {
         return findByWorkspaceIdAndTurnIdAndKind(workspaceId, turnId, ConversationEntry.Kind.USER)
-                .or(() -> findByWorkspaceIdAndTurnIdAndKind(workspaceId, turnId, ConversationEntry.Kind.DIGEST))
                 .orElseThrow(() -> new IllegalStateException("Conversation turn " + turnId + " has no stimulus"));
     }
 
@@ -437,14 +444,11 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
     /**
      * Stores Pi's entry for a question. A deleted question keeps no copy of its words, so a redacted row is skipped.
      * An edited question keeps Pi's entry with its current text, never the words the host read before the edit.
-     * A digest keeps its fact membership and stores only the Pi id needed to rebuild the path.
      */
     @Modifying(flushAutomatically = true)
     @Query(value = """
             UPDATE conversation_entry
-               SET payload = CASE WHEN kind = 'DIGEST'
-                   THEN payload || jsonb_build_object('id', CAST(:piEntry AS jsonb) -> 'id')
-                   WHEN edited_at IS NULL THEN CAST(:piEntry AS jsonb)
+               SET payload = CASE WHEN edited_at IS NULL THEN CAST(:piEntry AS jsonb)
                    ELSE jsonb_set(CAST(:piEntry AS jsonb), '{message,content}', to_jsonb(text)) END
              WHERE id = :id AND workspace_id = :workspaceId AND redacted_at IS NULL
             """, nativeQuery = true)
@@ -456,6 +460,9 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             UPDATE ConversationEntry e SET e.vote = :vote
             WHERE e.id = :id AND e.workspaceId = :workspaceId
               AND e.kind = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Kind.ANSWER
+              AND (e.surface <> de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Surface.SYSTEM
+                   OR EXISTS (SELECT 1 FROM ConversationTurn t WHERE t.workspaceId = e.workspaceId AND t.id = e.turnId
+                              AND t.status = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn.Status.DONE))
               AND e.redactedAt IS NULL
             """)
     int vote(
@@ -500,18 +507,18 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
 
     /**
      * A turn can copy any message it could read. Until those dependencies are known, a removal withholds all earlier
-     * model output from replay. Developer messages and digest stimuli are source entries. Old admissions start at zero.
+     * model output from replay. Developer messages are source entries. Old admissions start at zero.
      *
      * <p>While the data of a removed tool waits for its erasure date, {@code :removedAt} withholds every entry from
      * outside Hephaestus and the output of each turn from before the removal, which can copy one. A turn that ran during
      * the removal had read them too, so the time of the turn counts. A reconnect makes them readable again.
      */
     String MODEL_HISTORY = """
-            ((e.kind IN ('USER', 'DIGEST')
+            ((e.kind = 'USER'
               OR COALESCE(CAST(t.admission ->> 'historyEpoch' AS bigint), 0) = scope.scope_epoch)
              AND (CAST(:removedAt AS timestamptz) IS NULL
                   OR (e.surface IN ('APP', 'SYSTEM')
-                      AND (e.kind IN ('USER', 'DIGEST')
+                      AND (e.kind = 'USER'
                            OR COALESCE(t.created_at, e.created_at) > CAST(:removedAt AS timestamptz)))))
             """;
 
@@ -524,7 +531,7 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
     @Query(value = """
             SELECT e.id AS "id", e.conversation_id AS "conversationId", e.seq AS "seq", e.kind AS "kind",
                    e.surface AS "surface", e.turn_id AS "turnId",
-                   CASE WHEN e.kind <> 'DIGEST' THEN e.payload ->> 'id' END AS "piId",
+                   e.payload ->> 'id' AS "piId",
                    CASE WHEN e.kind = 'SUMMARY' THEN e.payload ->> 'firstKeptEntryId' END AS "firstKept",
                    ((e.redacted_at IS NOT NULL AND e.kind NOT IN ('ANSWER', 'TOOL_RESULT'))
                     OR
@@ -591,7 +598,7 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
     /**
      * Full-text search over each message's own words ({@link ConversationEntry#getSearchText}), through the full-text index
      * {@code ix_conversation_entry_text_search}, in the messages on some surfaces of some conversations: the
-     * developer's, Hephaestus's and weekly digests, never tool results, summaries, redacted entries or Hephaestus's
+     * developer's, Hephaestus's, never tool results, summaries, redacted entries or Hephaestus's
      * messages of unknown basis ({@link #UNPROVEN}). Without a query, the newest come first.
      */
     @Query(
@@ -635,8 +642,7 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
     /**
      * Each hit with the messages just before and after it: at most {@code around} on each side, written within an hour
      * of it, in the order of the conversation. The predicates on {@code e} are those of {@link
-     * #searchByWorkspaceId}, so a message that a search may not return never comes as a neighbour either. A weekly digest
-     * comes only as a hit.
+     * #searchByWorkspaceId}, so a message that a search may not return never comes as a neighbour either.
      */
     @Query(
             value = """
@@ -692,11 +698,11 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             """, nativeQuery = true)
     List<UUID> findUnredactedIdsInTree(@Param("workspaceId") long workspaceId, @Param("mainId") UUID mainId);
 
-    /** Whether {@link #CLEARED} holds for the entry. */
+    /** A direct link and a write must not reveal a cleared or unpublished message. */
     @Query(value = """
             SELECT EXISTS (SELECT 1 FROM conversation_entry e
-             WHERE e.id = :entryId AND e.workspace_id = :workspaceId AND\s""" + CLEARED + ")", nativeQuery = true)
-    boolean isCleared(@Param("workspaceId") long workspaceId, @Param("entryId") UUID entryId);
+             WHERE e.id = :entryId AND e.workspace_id = :workspaceId AND (""" + CLEARED + " OR " + UNPUBLISHED + "))", nativeQuery = true)
+    boolean isHidden(@Param("workspaceId") long workspaceId, @Param("entryId") UUID entryId);
 
     interface UnredactedEntry {
         UUID getId();
@@ -778,11 +784,12 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
 
     /**
      * The posted messages of Hephaestus among the rows {@code t}: each has a Slack timestamp. {@code q} is the question
-     * or the retired weekly digest that the post carries as metadata, and {@code m} the main conversation.
+     * or the historical system message that the post carries as metadata, and {@code m} the main conversation.
      */
     String POSTED = "conversation_entry t"
-            + " JOIN conversation_entry q ON q.turn_id=t.turn_id AND q.workspace_id=t.workspace_id"
-            + " AND q.kind IN ('USER','DIGEST') AND t.kind IN ('ANSWER','DIGEST') AND t.slack_ts IS NOT NULL"
+            + " JOIN conversation_entry q ON q.workspace_id=t.workspace_id"
+            + " AND ((q.kind='USER' AND q.turn_id=t.turn_id) OR (q.surface='SYSTEM' AND q.id=t.id))"
+            + " AND t.kind='ANSWER' AND t.slack_ts IS NOT NULL"
             + " JOIN conversation c ON c.id=t.conversation_id AND c.workspace_id=t.workspace_id"
             + " JOIN conversation m ON m.id=COALESCE(c.parent_conversation_id,c.id) AND m.workspace_id=c.workspace_id";
 
@@ -833,7 +840,7 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             FROM conversation_entry e
             JOIN conversation c ON c.id = e.conversation_id AND c.workspace_id = e.workspace_id
             JOIN workspace w ON w.id = c.workspace_id
-            WHERE c.account_id = :accountId AND e.kind IN ('USER', 'ANSWER', 'DIGEST') AND e.redacted_at IS NULL
+            WHERE c.account_id = :accountId AND e.kind IN ('USER', 'ANSWER') AND e.redacted_at IS NULL
             ORDER BY c.created_at, c.id, e.seq
             """, nativeQuery = true)
     List<OwnMessage> findOwnMessages(@Param("accountId") long accountId);
@@ -1043,7 +1050,7 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
                 FROM copying e
                 JOIN conversation c ON c.id = e.conversation_id OR c.parent_conversation_id = e.conversation_id
                 JOIN conversation_entry a ON a.conversation_id = c.id
-                WHERE a.kind IN ('ANSWER', 'DIGEST') AND a.redacted_at IS NULL
+                WHERE a.kind = 'ANSWER' AND a.redacted_at IS NULL
                   AND ((a.conversation_id = e.conversation_id AND a.seq > e.seq)
                        OR (a.conversation_id <> e.conversation_id AND a.created_at > e.created_at)
                        OR a.turn_id = e.turn_id)
@@ -1065,7 +1072,7 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
                 FROM searches r
                 JOIN conversation mc ON COALESCE(mc.parent_conversation_id, mc.id) = r.tree_id
                 JOIN messages m ON m.conversation_id = mc.id
-                WHERE m.kind IN ('USER', 'ANSWER', 'DIGEST')
+                WHERE m.kind IN ('USER', 'ANSWER')
                   AND strpos(r.payload, CAST(m.id AS text)) > 0
             ), changed AS (
                 SELECT id, conversation_id, seq FROM target
@@ -1158,7 +1165,7 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
                    (u.redacted_at IS NULL) AS "redactionPending"
             FROM targets t JOIN conversation_entry e ON e.id=t.id
             LEFT JOIN updated u ON u.id=e.id
-            WHERE e.kind IN ('USER','ANSWER','DIGEST') OR u.redacted_at IS NULL
+            WHERE e.kind IN ('USER','ANSWER') OR u.redacted_at IS NULL
             ORDER BY e.workspace_id, e.turn_id, e.id
             """, nativeQuery = true)
     List<EntryRef> redactWithCopies(

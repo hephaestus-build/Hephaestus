@@ -250,7 +250,6 @@ de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion is
 de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnStarter is a Spring bean
 de.tum.cit.aet.hephaestus.mentor.provenance.ProvenanceSigner is a Spring bean
 de.tum.cit.aet.hephaestus.mentor.provenance.ProvenanceVerifier is a Spring bean
-de.tum.cit.aet.hephaestus.mentor.weeklydigest.WeeklyDigestFacts is a Spring bean
 de.tum.cit.aet.hephaestus.operations.release.ReleaseCheckClient is a Spring bean
 de.tum.cit.aet.hephaestus.operations.release.ReleaseCheckService is a Spring bean
 de.tum.cit.aet.hephaestus.operations.release.ReleaseHistory is a Spring bean

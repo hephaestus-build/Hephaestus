@@ -4,12 +4,7 @@ import type { ItemRef, ProfileChange } from "@/api/types.gen";
 import type { FeedbackTextSegment } from "@/components/practice-vocabulary/feedback-text";
 import { ITEM_KIND } from "@/lib/item-kinds";
 
-import {
-	composeChangeSentences,
-	composeGroupOverview,
-	composeOverview,
-	EMPTY_OVERVIEW,
-} from "./compose-overview";
+import { composeGroupOverview, composeOverview, EMPTY_OVERVIEW } from "./compose-overview";
 
 const AT = new Date("2026-09-09T14:10:00Z");
 
@@ -67,42 +62,6 @@ const overview = (partial: Partial<Overview>): Overview => ({
 		progress: null,
 	},
 	...partial,
-});
-
-describe("composeChangeSentences", () => {
-	it("says each subject's one change once, what needs the reader first, and never new feedback twice", () => {
-		const sentences = composeChangeSentences([
-			change("STANDING_MOVED", "describe-changes", "Describe changes", {
-				from: "DEVELOPING",
-				to: "STRENGTH",
-				direction: "UP",
-			}),
-			change("TREND_TURNED", "describe-changes", "Describe changes", {
-				from: "STABLE",
-				to: "IMPROVING",
-			}),
-			change("FEEDBACK_RESET", "link-issues", "Link issues", {
-				feedbackId: "f1",
-				cleanNeeded: 3,
-				evidence: [pullRequest(7)],
-			}),
-		]).map(plain);
-
-		expect(sentences).toHaveLength(2);
-		expect(sentences[0]).toMatch(/^Link issues /u);
-		expect(sentences[1]).toMatch(/^Describe changes /u);
-	});
-
-	it("says nothing for a week without changes", () => {
-		expect(composeChangeSentences([])).toStrictEqual([]);
-	});
-
-	it("says that a change of a type this version does not know happened, and claims nothing more", () => {
-		const sentences = composeChangeSentences([change("STANDING_PAUSED", "small-prs", "Small PRs")]);
-		expect(sentences.map(plain).join(" ")).toContain(
-			"has a change that this version of Hephaestus does not recognize",
-		);
-	});
 });
 
 describe("composeOverview", () => {
@@ -270,9 +229,6 @@ describe("group sentences", () => {
 		expect(plainBullets(practiceSentences(unnamed).describe)).toBe(
 			"Feedback resolved by the work.",
 		);
-		expect(composeChangeSentences(inGroup(unnamed)).map(plain)).toStrictEqual([
-			"Describe what changed and why resolved by the work.",
-		]);
 	});
 
 	it("join the practices that made the same move into one bullet, and agree with them", () => {

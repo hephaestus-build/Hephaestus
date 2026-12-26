@@ -33,10 +33,9 @@ import tools.jackson.databind.JsonNode;
  *
  * <p>{@code payload} holds the Pi session entry for every entry that the turn driver appended ({@code ANSWER},
  * {@code TOOL_RESULT}, {@code SYSTEM}, {@code SUMMARY}), and for a {@code USER} entry once the end of its turn stored
- * Pi's entry for it ({@link ConversationTurnService#end}). A {@code DIGEST} payload holds the weekly digest membership.
+ * Pi's entry for it ({@link ConversationTurnService#end}).
  *
- * <p>An entry that a turn's attempt wrote derives from that attempt's basis ({@link ConversationBasis}). A question and
- * a digest are what a turn answers, so they have none.
+ * <p>An entry that a turn's attempt wrote derives from that attempt's basis ({@link ConversationBasis}). A question has no basis.
  */
 @Entity
 @Table(
@@ -71,13 +70,11 @@ public class ConversationEntry implements Persistable<UUID> {
         /** A Pi entry that is not a message: a system prompt snapshot, a model or thinking change, a context edit. */
         SYSTEM,
         /** A Pi compaction entry. */
-        SUMMARY,
-        /** A weekly digest that the server wrote before the digest was retired; history only. */
-        DIGEST;
+        SUMMARY;
 
-        /** The developer's messages, Hephaestus's messages and weekly digests: what the app and search show. */
+        /** The developer's messages and Hephaestus's messages: what the app and search show. */
         public boolean isMessage() {
-            return this == USER || this == ANSWER || this == DIGEST;
+            return this == USER || this == ANSWER;
         }
     }
 
@@ -141,7 +138,7 @@ public class ConversationEntry implements Persistable<UUID> {
     @Column(name = "surface", nullable = false, length = 8)
     private Surface surface;
 
-    /** Plain text for search, export and the app: the developer's words, Hephaestus's text, a summary or a digest line. */
+    /** Plain text for search, export and the app: the developer's words, Hephaestus's text, or a summary. */
     @Column(name = "text", nullable = false, columnDefinition = "TEXT")
     private String text;
 
@@ -188,7 +185,7 @@ public class ConversationEntry implements Persistable<UUID> {
     private Instant redactedAt;
 
     /**
-     * The basis of the attempt that wrote the entry ({@link ConversationBasis}). {@code null} for a question or a digest,
+     * The basis of the attempt that wrote the entry ({@link ConversationBasis}). {@code null} for a question,
      * and for an entry that an attempt wrote before attempts recorded their basis: its sources are unknown, so it is
      * the owner's app history only ({@link ConversationEntryRepository#UNPROVEN}).
      */

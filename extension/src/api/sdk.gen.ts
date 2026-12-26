@@ -235,9 +235,6 @@ import type {
 	AllowMyProductFeedbackPublicData,
 	AllowMyProductFeedbackPublicErrors,
 	AllowMyProductFeedbackPublicResponses,
-	AnswerFirstAgreementData,
-	AnswerFirstAgreementErrors,
-	AnswerFirstAgreementResponses,
 	AnswerPublicActivityOnboardingData,
 	AnswerPublicActivityOnboardingErrors,
 	AnswerPublicActivityOnboardingResponses,
@@ -323,9 +320,6 @@ import type {
 	CreateCatalogPracticeData,
 	CreateCatalogPracticeErrors,
 	CreateCatalogPracticeResponses,
-	CreateCheckInData,
-	CreateCheckInErrors,
-	CreateCheckInResponses,
 	CreateConnectionData,
 	CreateConnectionErrors,
 	CreateConnectionResponses,
@@ -509,9 +503,6 @@ import type {
 	GetFeedbackModeRollupData,
 	GetFeedbackModeRollupErrors,
 	GetFeedbackModeRollupResponses,
-	GetFirstAgreementData,
-	GetFirstAgreementErrors,
-	GetFirstAgreementResponses,
 	GetGitLabRepositorySelectionData,
 	GetGitLabRepositorySelectionErrors,
 	GetGitLabRepositorySelectionResponses,
@@ -839,9 +830,6 @@ import type {
 	ListAdoptablePracticesData,
 	ListAdoptablePracticesErrors,
 	ListAdoptablePracticesResponses,
-	ListCheckInsData,
-	ListCheckInsErrors,
-	ListCheckInsResponses,
 	ListConnectionProviderResourceCleanupsData,
 	ListConnectionProviderResourceCleanupsErrors,
 	ListConnectionProviderResourceCleanupsResponses,
@@ -1349,9 +1337,6 @@ import type {
 	UpdateCatalogPracticeData,
 	UpdateCatalogPracticeErrors,
 	UpdateCatalogPracticeResponses,
-	UpdateCheckInData,
-	UpdateCheckInErrors,
-	UpdateCheckInResponses,
 	UpdateConnectionSyncJobData,
 	UpdateConnectionSyncJobErrors,
 	UpdateConnectionSyncJobResponses,
@@ -5258,68 +5243,6 @@ export const updateAccountAiChoice = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * List your check-ins, newest first
- */
-export const listCheckIns = <ThrowOnError extends boolean = false>(
-	options?: Options<ListCheckInsData, ThrowOnError>,
-): RequestResult<ListCheckInsResponses, ListCheckInsErrors, ThrowOnError> =>
-	(options?.client ?? client).get<ListCheckInsResponses, ListCheckInsErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/user/check-ins",
-		...options,
-	});
-
-/**
- * Agree a weekly check-in
- */
-export const createCheckIn = <ThrowOnError extends boolean = false>(
-	options: Options<CreateCheckInData, ThrowOnError>,
-): RequestResult<CreateCheckInResponses, CreateCheckInErrors, ThrowOnError> =>
-	(options.client ?? client).post<CreateCheckInResponses, CreateCheckInErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/user/check-ins",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Pause, resume, stop or reschedule your check-in
- */
-export const updateCheckIn = <ThrowOnError extends boolean = false>(
-	options: Options<UpdateCheckInData, ThrowOnError>,
-): RequestResult<UpdateCheckInResponses, UpdateCheckInErrors, ThrowOnError> =>
-	(options.client ?? client).patch<UpdateCheckInResponses, UpdateCheckInErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/user/check-ins/{checkInId}",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
  * Get the current consent notice and status
  */
 export const getConsentStatus = <ThrowOnError extends boolean = false>(
@@ -5477,56 +5400,6 @@ export const getUserFeatures = <ThrowOnError extends boolean = false>(
 		],
 		url: "/user/features",
 		...options,
-	});
-
-/**
- * Read whether you answered the choices
- */
-export const getFirstAgreement = <ThrowOnError extends boolean = false>(
-	options?: Options<GetFirstAgreementData, ThrowOnError>,
-): RequestResult<GetFirstAgreementResponses, GetFirstAgreementErrors, ThrowOnError> =>
-	(options?.client ?? client).get<
-		GetFirstAgreementResponses,
-		GetFirstAgreementErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/user/first-agreement",
-		...options,
-	});
-
-/**
- * Save or decline the choices
- *
- * Writes every accepted item and the answer in one transaction. The conversation then stops offering the choices.
- */
-export const answerFirstAgreement = <ThrowOnError extends boolean = false>(
-	options: Options<AnswerFirstAgreementData, ThrowOnError>,
-): RequestResult<AnswerFirstAgreementResponses, AnswerFirstAgreementErrors, ThrowOnError> =>
-	(options.client ?? client).put<
-		AnswerFirstAgreementResponses,
-		AnswerFirstAgreementErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/user/first-agreement",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
 	});
 
 /**

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import type { ConversationEntry, ConversationThreadSummary } from "@/api/types.gen";
+import { isModelAnswer } from "@/areas/mentor/lib/is-model-answer";
 import { useNow } from "@/components/common/use-now";
 import { Button } from "@/components/ui/button";
 import { Marker, MarkerContent } from "@/components/ui/marker";
@@ -13,7 +14,6 @@ import { ConversationTurnStatus } from "./ConversationTurnStatus";
 import { MessageActions } from "./MessageActions";
 import { MessageStatus, type MessageState } from "./MessageStatus";
 import { dayLabel, type TimelineRow, type TurnOutcome } from "./timeline-rows";
-import { WeeklyDigestCard } from "./WeeklyDigestCard";
 
 type RowProps = Pick<
 	ConversationTimelineProps,
@@ -89,7 +89,7 @@ function messageActions(
 	{ actions, threads, onCopy }: RowProps,
 	onDelete: (entry: ConversationEntry) => void,
 ): ReactNode {
-	if (entry.deleted || entry.kind === "DIGEST") {
+	if (entry.deleted) {
 		return undefined;
 	}
 	const topLevel = entry.parentEntryId === undefined;
@@ -99,7 +99,7 @@ function messageActions(
 			text={copyText(entry)}
 			onCopy={onCopy}
 			vote={
-				actions && entry.kind === "ANSWER"
+				actions && isModelAnswer(entry)
 					? { value: entry.vote, onChange: (vote) => actions.onVote(entry, vote) }
 					: undefined
 			}
@@ -162,8 +162,6 @@ export function ConversationTimelineRow({
 		case "entry": {
 			const { entry, queued, outcome, notFullyInSlack } = row;
 			const summary = entry.thread;
-			const canReply =
-				actions?.ask !== undefined && threads !== undefined && entry.parentEntryId === undefined;
 			return (
 				<ClosesDay nextDay={nextDay}>
 					<ConversationMessage
@@ -173,13 +171,6 @@ export function ConversationTimelineRow({
 						actions={messageActions(entry, subject, props, onDelete)}
 						workspaceSlug={workspaceSlug}
 					>
-						{entry.kind === "DIGEST" && !entry.deleted && (
-							<WeeklyDigestCard
-								digest={entry.digest}
-								workspaceSlug={workspaceSlug}
-								onReplyInThread={canReply ? () => threads.onOpen(entry.id, "composer") : undefined}
-							/>
-						)}
 						{summary && summary.replyCount > 0 && threads && (
 							<ThreadSummary
 								summary={summary}

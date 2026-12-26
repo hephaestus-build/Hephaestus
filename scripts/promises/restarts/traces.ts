@@ -8,7 +8,7 @@ import { exportOf } from "../own-data.ts";
 import { boardTexts, reviewed, reviewedBoard } from "../reviewed-workspace.ts";
 import { eventually, marker, type Person } from "../server.ts";
 import { addProject } from "../stand-in.ts";
-import { accountOf, openMergeRequest, places } from "../state.ts";
+import { accountOf, openMergeRequest, places, savedCheckIn } from "../state.ts";
 
 type Workspace = Awaited<ReturnType<typeof everyRecord>>;
 
@@ -57,13 +57,7 @@ async function sameSteps(
 			text: texts.teamQuestion,
 		},
 	);
-	await person.json("POST", "/user/check-ins", {
-		aboutGoal: true,
-		localTime: "09:00",
-		requestId: randomUUID(),
-		timeZone: "Europe/Berlin",
-		weekday: "MONDAY",
-	});
+	await savedCheckIn(person);
 	await person.json(
 		"PUT",
 		`${place}/mentoring-plans/${asString(values.plan, "plan")}/milestones/${asString(values.milestone, "milestone")}`,

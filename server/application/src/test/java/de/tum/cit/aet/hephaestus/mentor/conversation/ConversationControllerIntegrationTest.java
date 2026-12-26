@@ -241,14 +241,32 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
 
         Thread.sleep(5); // NOPMD - the next answer needs a later timestamp, which needs real elapsed time
         submit(main, "A question is not an answer.");
-        entryService.append(
-                workspace.getId(),
-                main.getId(),
-                ConversationLedgerFixtures.digest(UUID.randomUUID().toString()));
-        assertThat(lastAnswerAt()).as("a question or a digest").isEqualTo(stored(inThread));
+        assertThat(lastAnswerAt()).as("a question").isEqualTo(stored(inThread));
+
+        entryService.append(workspace.getId(), main.getId(), ConversationLedgerFixtures.serverMessage("weekly"));
+        assertThat(lastAnswerAt()).as("an earlier system message").isEqualTo(stored(inThread));
 
         redaction.redact(List.of(inThread.getId()));
         assertThat(lastAnswerAt()).as("an erased answer is not shown").isEqualTo(stored(first));
+    }
+
+    @Test
+    void shouldKeepTheThreadOfAnErasedSystemMessageWithoutItsWords() throws Exception {
+        var parent = entryService.append(
+                workspace.getId(), main().getId(), ConversationLedgerFixtures.serverMessage("weekly"));
+        var thread = conversations.openThread(workspace.getId(), parent.getId());
+        submit(thread, "What should I try?");
+        redaction.redact(List.of(parent.getId()));
+
+        get("/entries")
+                .jsonPath("$.content[0].id")
+                .isEqualTo(parent.getId().toString())
+                .jsonPath("$.content[0].deleted")
+                .isEqualTo(true)
+                .jsonPath("$.content[0].text")
+                .isEqualTo("")
+                .jsonPath("$.content[0].thread.replyCount")
+                .isEqualTo(1);
     }
 
     private @Nullable Instant lastAnswerAt() {
