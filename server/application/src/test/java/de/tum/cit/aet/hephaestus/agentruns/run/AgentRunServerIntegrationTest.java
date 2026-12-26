@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.math.BigDecimal;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -35,7 +36,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -155,7 +155,10 @@ class AgentRunServerIntegrationTest extends BaseIntegrationTest {
                     scope, AgentRunKind.ANSWER, AgentRunBand.INTERACTIVE, "place:" + UUID.randomUUID(), deadline);
             assertThatThrownBy(() -> other.executeWithoutResult(nested -> jdbc.queryForObject(
                             "SELECT id FROM account WHERE id = ? FOR NO KEY UPDATE NOWAIT", Long.class, account)))
-                    .isInstanceOf(CannotAcquireLockException.class);
+                    .rootCause()
+                    .isInstanceOfSatisfying(
+                            SQLException.class,
+                            refused -> assertThat(refused.getSQLState()).isEqualTo("55P03"));
         });
         jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", account);
         assertThatThrownBy(() -> enqueue(scope, AgentRunKind.ANSWER, "place:" + UUID.randomUUID(), deadline))
