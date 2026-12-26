@@ -365,8 +365,9 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     /** A merger or an assignee wrote nothing there, so the developer keeps the result and its feedback (#7709). */
-    @Test
-    void shouldKeepAResultAndFeedbackThatOnlyNameThePerson() {
+    @ParameterizedTest
+    @ValueSource(strings = {"merger-login", "tool"})
+    void shouldKeepAResultAndFeedbackThatOnlyNameThePerson(String login) {
         recorded("{\"complete\":true,\"repositoryIds\":[],\"sourceJobIds\":[\"" + job + "\"]}");
         named(result);
         receiptThatOnlyNamesThePerson();
@@ -374,8 +375,10 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         record(feedback, null, List.of(result.getId()));
         assertThat(copies.recorded(result.getWorkspaceId(), List.of(feedback)).get(feedback))
                 .containsExactly(identity().named());
-        var person = mirrored("merger-login", "Erika Muster");
+        var person = mirrored(login, "Erika Muster");
 
+        assertThat(export(person).get("feedback"))
+                .noneMatch(row -> row.path("id").asString().equals(feedback.toString()));
         erase(person);
 
         assertThat(resultIsKept()).isTrue();
