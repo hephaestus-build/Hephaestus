@@ -265,6 +265,9 @@ Each of these takes a pair of locks against the table. Do not add one without it
   The absorption of an unclaimed account (`PeopleRegistryService.absorbUnclaimed`) locks both accounts, and then their reviews.
   So it can meet one of these writers in the opposite order, and PostgreSQL then rolls back one of the two.
   The person repeats the sign-in or the cancellation. The next pass of any other writer tries again.
+  The Slack retention sweep can end a review when it erases an old thread.
+  If PostgreSQL rolls back the transaction for that workspace, the sweep continues with the other workspaces.
+  The next daily sweep selects the old threads again.
 - **The native keys of a commit's people.** A GitHub commit write (`ErasedCommitActors.holdNoneErased`) knows them only after the commit is stored, so it shares them after the workspace and connection rows.
   The commit list of a pull request (`ErasedCommitActors.holdAndFindErased`) shares them there too, before the row of the pull request.
   The erasure admission, which holds such a key exclusively, locks no workspace or connection row.
