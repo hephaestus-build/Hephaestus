@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.job;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
+import de.tum.cit.aet.hephaestus.delivery.silentmode.SilentModeService;
 import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
@@ -45,8 +46,10 @@ class AgentRoleGatingTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldLoadSettingsOnEveryRole() {
+    void shouldLoadSettingsAndSilentModeOnEveryRole() {
         assertThat(InstanceSettingsService.class.isAnnotationPresent(ConditionalOnServerRole.class))
+                .isFalse();
+        assertThat(SilentModeService.class.isAnnotationPresent(ConditionalOnServerRole.class))
                 .isFalse();
     }
 

@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.delivery.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
@@ -47,8 +47,8 @@ class ReviewCommandReplyAdapter implements ReviewCommandReplies, ToolActionAdapt
 
     private final AgentActions actions;
     private final List<ScmCommentReplySink> sinks;
-    private final ConnectionQueries.Activity connections;
-    private final ActiveConnections sources;
+    private final ActiveConnections connections;
+    private final ConnectionLocks locks;
     private final WorkDeliveryTarget targets;
     private final RequestAnswerText answerText;
     private final ObjectMapper mapper;
@@ -109,7 +109,7 @@ class ReviewCommandReplyAdapter implements ReviewCommandReplies, ToolActionAdapt
                 ? answer.connectionId()
                 : connections.findActiveId(workspace, answer.provider()).orElse(null);
         return connection != null
-                && connections.holdForActivity(workspace, connection)
+                && locks.shareActive(workspace, connection)
                 && targets.isReachable(workspace, answer.itemId());
     }
 
@@ -127,7 +127,7 @@ class ReviewCommandReplyAdapter implements ReviewCommandReplies, ToolActionAdapt
 
     @Override
     public boolean toolPaused(@Nullable Long workspaceId, JsonNode payload) {
-        return sources.providerSuspended(Objects.requireNonNull(workspaceId));
+        return connections.providerSuspended(Objects.requireNonNull(workspaceId));
     }
 
     @Override

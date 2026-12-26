@@ -63,8 +63,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
-import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsService;
-import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
@@ -97,6 +95,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedCommentThreads;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
+import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
@@ -265,9 +264,6 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     private ActionExecutor executor;
 
     @Autowired
-    private InstanceSettingsService settings;
-
-    @Autowired
     private FeedbackProducerProperties producers;
 
     @Autowired
@@ -369,7 +365,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         // A new instance starts silenced, and so does the test database; these tests assert what is posted.
-        silencedBefore = settings.get().isSilentModeEngaged();
+        silencedBefore = SilentModeRows.isOn(jdbc);
         silence(false);
         // The route port stands for the workspace's practice review model, which MentorReviewRoutesTest covers.
         ReviewRouteAdmission routes = new ReviewRouteAdmission() {
@@ -2844,12 +2840,6 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     }
 
     private void silence(boolean engaged) {
-        var current = settings.get();
-        if (current.isSilentModeEngaged() != engaged)
-            settings.updateSilentMode(
-                    engaged,
-                    engaged ? "restored after the Mentor review journey" : null,
-                    null,
-                    EntityTagPrecondition.parse("\"" + current.getVersion() + "\""));
+        SilentModeRows.set(jdbc, engaged);
     }
 }

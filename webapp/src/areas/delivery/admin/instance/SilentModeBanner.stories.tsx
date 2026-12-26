@@ -1,25 +1,25 @@
 import { Gauge } from "lucide-react";
 import preview from "#.storybook/preview";
 
-import type { InstanceSettings } from "@/api/types.gen";
+import type { SilentMode } from "@/api/types.gen";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { minutesBefore } from "@/stories/story-clock";
 
 import { SilentModeBanner } from "./SilentModeBanner";
 
-const engaged: InstanceSettings = {
+const engaged: SilentMode = {
 	etag: '"0"',
-	silentModeEngaged: true,
-	silentModeReason: "Investigating incident #42 — bad feedback going out",
-	silentModeChangedAt: minutesBefore(45),
-	silentModeChangedByAccountId: 42,
+	engaged: true,
+	reason: "Investigating incident #42 — bad feedback going out",
+	changedAt: minutesBefore(45),
+	changedByAccountId: 42,
 };
 
 const meta = preview.meta({
 	component: SilentModeBanner,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
-	args: { settings: engaged },
+	args: { silentMode: engaged },
 });
 
 export const Engaged = meta.story({
@@ -32,7 +32,7 @@ export const Engaged = meta.story({
 
 export const WithoutMetadata = meta.story({
 	args: {
-		settings: { etag: '"0"', silentModeEngaged: true },
+		silentMode: { etag: '"0"', engaged: true },
 	},
 });
 
@@ -42,10 +42,10 @@ export const AbovePageContentOnReflow = meta.story({
 	},
 	globals: { viewport: { value: "reflow" } },
 	args: {
-		settings: {
+		silentMode: {
 			...engaged,
-			silentModeChangedByAccountId: 42,
-			silentModeReason:
+			changedByAccountId: 42,
+			reason:
 				"https://status.example.invalid/incidents/delivery-suppression-investigation-without-convenient-breakpoints",
 		},
 	},

@@ -7,7 +7,7 @@ import org.springframework.modulith.NamedInterface;
 /**
  * Lets a caller write only while its connection stays as it is. Each method shares the row of the workspace, waits for
  * the row of the connection, compares what is stored then, and holds both rows until the caller's transaction ends. It needs
- * that transaction.
+ * that transaction. Only {@link #shareActive} leaves the row of the workspace alone.
  *
  * <p>A caller that changes the row of the workspace locks it for the change before it calls. Two callers that share the
  * row and then change it would deadlock.
@@ -32,6 +32,12 @@ public interface ConnectionLocks {
      * connection. For a caller that already holds rows which the end of a connection waits for.
      */
     boolean tryShare(long workspaceId, ConnectionFencingToken fencingToken);
+
+    /**
+     * Is the connection with this number still active? It shares only the row of the connection, so a disconnect waits for
+     * the caller. The credential can have changed, and the workspace can be suspended.
+     */
+    boolean shareActive(long workspaceId, long connectionId);
 
     /**
      * May I change what is stored of {@code providerAccountId}? True while its connection is active, and after a removal while

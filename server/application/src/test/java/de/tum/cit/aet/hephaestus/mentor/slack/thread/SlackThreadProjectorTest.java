@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.thread;
 
+import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures.NO_MESSAGE_USE;
 import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures.messageTeam;
+import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures.messageUse;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
@@ -21,7 +23,6 @@ import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadMessageRow;
@@ -73,16 +74,13 @@ class SlackThreadProjectorTest extends BaseUnitTest {
                 new ObjectMapper(),
                 personCopies,
                 connections,
-                activeConnections,
                 identities,
                 accounts,
                 providers,
                 participantConsent);
         // Every developer has a Slack identity in the workspace's one Slack team unless a test says otherwise.
         var slack = new WorkspaceConnectionRef(IntegrationKind.SLACK, WORKSPACE, "T1", 21L);
-        lenient()
-                .when(activeConnections.findActiveRefs(anyLong(), eq(IntegrationKind.SLACK)))
-                .thenReturn(List.of(slack));
+        lenient().when(connections.findUse(anyLong())).thenReturn(messageUse(slack));
         lenient().when(connections.findActive(anyLong())).thenReturn(Optional.of(messageTeam("T1", null)));
         lenient().when(providers.findProviderId("SLACK", "https://slack.com")).thenReturn(Optional.of(3L));
         lenient()
@@ -102,9 +100,6 @@ class SlackThreadProjectorTest extends BaseUnitTest {
 
     @Mock
     private MessageTeams connections;
-
-    @Mock
-    private ConnectionQueries activeConnections;
 
     @Mock
     private AccountIdentityQuery identities;
@@ -157,7 +152,7 @@ class SlackThreadProjectorTest extends BaseUnitTest {
 
     @Test
     void shouldSayTheConversationsAreUnavailableWithoutAConnectedSlack() {
-        when(activeConnections.findActiveRefs(WORKSPACE, IntegrationKind.SLACK)).thenReturn(List.of());
+        when(connections.findUse(WORKSPACE)).thenReturn(NO_MESSAGE_USE);
 
         JsonNode payload = projector.buildPayload(WORKSPACE, DEVELOPER);
 

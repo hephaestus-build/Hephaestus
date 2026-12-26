@@ -64,6 +64,15 @@ erDiagram
         TIMESTAMPTZ read_at "NOT NULL"
     }
 
+    SilentMode {
+        BIGINT id PK
+        BOOLEAN engaged "NOT NULL"
+        VARCHAR(500) reason
+        TIMESTAMPTZ changed_at
+        BIGINT changed_by_account_id FK
+        UUID revision "NOT NULL"
+    }
+
     Account["Account · Accounts"]
     Workspace["Workspace · Workspaces"]
 
@@ -72,6 +81,7 @@ erDiagram
     Account ||--o{ AgentAction : has
     Workspace ||--o{ AgentAction : has
     Account ||--o{ NotificationSubscription : has
+    Account ||--o{ SilentMode : has
 
     %% Styling
     classDef primaryEntity stroke-width:2px

@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.TestTool;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup.Recipient;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup.Recipients;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries.ConnectionView;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.ConnectionView;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
@@ -71,9 +71,6 @@ class LockedConnectionLookupTest extends BaseUnitTest {
 
     @Mock
     private ConnectedRepositories repositories;
-
-    @Mock
-    private ConnectionQueries queries;
 
     @Mock
     private ConnectionRepository connections;
@@ -336,14 +333,14 @@ class LockedConnectionLookupTest extends BaseUnitTest {
     @Test
     void shouldAskForNoConnectionWhenTheEventNamesNoSender() {
         assertRefused(IntegrationKind.GITHUB, null, "work-event-without-source");
-        verifyNoInteractions(queries, connections);
+        verifyNoInteractions(connections);
     }
 
     @Test
     void shouldNameNoWorkspaceForAnEventAboutAnInstallation() {
         assertThat(recipients(IntegrationKind.GITHUB, installation(null)))
                 .isEqualTo(new Recipients.Installation("https://github.com"));
-        verifyNoInteractions(queries, connections);
+        verifyNoInteractions(connections);
     }
 
     @ParameterizedTest
@@ -359,7 +356,7 @@ class LockedConnectionLookupTest extends BaseUnitTest {
         var tools = Arrays.stream(IntegrationKind.values())
                 .map(kind -> new ConnectableTool(kind, turnedOn.test(kind)))
                 .toList();
-        var built = new LockedConnectionLookup(workspaces, repositories, queries, connections, webhooks, tools);
+        var built = new LockedConnectionLookup(workspaces, repositories, connections, webhooks, tools);
         ReflectionTestUtils.setField(built, "entityManager", entities);
         return built;
     }
@@ -388,7 +385,7 @@ class LockedConnectionLookupTest extends BaseUnitTest {
     private Connection connected(IntegrationKind kind, ConnectionConfig config, ConnectionState state) {
         var connection = connection(CONNECTION, kind, config, state);
         lenient()
-                .when(queries.findByWorkspaceId(WORKSPACE))
+                .when(connections.findViewsByWorkspaceId(WORKSPACE))
                 .thenReturn(List.of(new ConnectionView(CONNECTION, kind, state, null, null)));
         lenient()
                 .when(connections.findByIdAndWorkspaceId(CONNECTION, WORKSPACE))

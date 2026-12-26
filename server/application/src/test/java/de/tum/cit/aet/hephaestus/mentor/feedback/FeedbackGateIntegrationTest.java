@@ -57,6 +57,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -185,10 +186,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     }
 
     private void supportOnWorkFeedback(Result result) {
-        jdbc.update("""
-            INSERT INTO instance_settings(id,silent_mode_engaged,version) VALUES(1,false,0)
-            ON CONFLICT(id) DO UPDATE SET silent_mode_engaged=false
-            """);
+        SilentModeRows.turnOff(jdbc);
         supportedFeedback = piece(FeedbackDestination.ON_WORK, FeedbackState.READY, null);
         bind(supportedFeedback, result);
         supportedPracticeId = result.getPracticeId();
@@ -330,10 +328,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     @AfterEach
     void restoreInstanceDeliveryBrake() {
-        jdbc.update("""
-            INSERT INTO instance_settings (id, silent_mode_engaged) VALUES (1, TRUE)
-            ON CONFLICT (id) DO UPDATE SET silent_mode_engaged = TRUE
-            """);
+        SilentModeRows.turnOn(jdbc);
     }
 
     private FeedbackCheck check() {
@@ -1362,10 +1357,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     @Test
     void shouldSendAfterAResumeOnlyFeedbackOfReviewsFromAfterThePause() {
         Set<UUID> permitted = new HashSet<>();
-        jdbc.update("""
-            INSERT INTO instance_settings(id,silent_mode_engaged,version) VALUES(1,false,0)
-            ON CONFLICT(id) DO UPDATE SET silent_mode_engaged=false
-            """);
+        SilentModeRows.turnOff(jdbc);
         jdbc.update("UPDATE account SET feedback_delivery_enabled=true WHERE id=?", developerId);
         when(source.supports(supportedItem)).thenReturn(true);
         when(source.pin(supportedItem, null)).thenReturn(snapshot(supportedItem, "open", "v1"));

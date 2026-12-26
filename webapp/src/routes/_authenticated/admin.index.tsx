@@ -5,13 +5,14 @@ import { readRetry } from "@/components/common/panel-state";
 
 import {
 	adminGetConfigurationReadinessOptions,
-	adminGetInstanceSettingsOptions,
 	adminCheckReleaseMutation,
 	adminGetReleaseOptions,
 	adminGetReleaseQueryKey,
+	adminGetSilentModeOptions,
 	adminListAuthEventsOptions,
 	adminListWorkspacesOptions,
 } from "@/api/@tanstack/react-query.gen";
+import { SilentModeStatusCard } from "@/areas/delivery/admin/instance/SilentModeStatusCard";
 import {
 	InstanceConfigurationReadinessCard,
 	type InstanceConfigurationReadinessCardState,
@@ -22,7 +23,6 @@ import {
 } from "@/areas/operations/admin/instance/InstanceReleaseCard";
 import { OverviewStatCard } from "@/areas/operations/admin/instance/OverviewStatCard";
 import { RecentAuthActivityCard } from "@/areas/operations/admin/instance/RecentAuthActivityCard";
-import { SilentModeStatusCard } from "@/areas/operations/admin/instance/SilentModeStatusCard";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
@@ -70,7 +70,7 @@ function AdminOverviewPage() {
 	const readinessOptions = adminGetConfigurationReadinessOptions();
 	const readinessQuery = useQuery(readinessOptions);
 	useQueryReadRefusal(readinessOptions.queryKey, readinessQuery.isError, readinessQuery.error);
-	const settingsQuery = useQuery(adminGetInstanceSettingsOptions());
+	const silentModeQuery = useQuery(adminGetSilentModeOptions());
 	const workspacesQuery = useQuery(adminListWorkspacesOptions());
 	const eventsQuery = useQuery(adminListAuthEventsOptions({ query: { size: 8 } }));
 
@@ -123,9 +123,9 @@ function AdminOverviewPage() {
 			/>
 
 			<SilentModeStatusCard
-				settings={settingsQuery.data}
-				loading={settingsQuery.isLoading}
-				isError={settingsQuery.isError}
+				silentMode={silentModeQuery.data}
+				loading={silentModeQuery.isLoading}
+				isError={silentModeQuery.isError}
 			/>
 
 			<InstanceConfigurationReadinessCard state={readinessState} />

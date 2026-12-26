@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.events;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.StoredTeam;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
@@ -87,8 +88,9 @@ public class SlackPersonErasureService {
     /** The Slack user in the workspace's exact Slack team. */
     private Optional<PersonIdentity> slackIdentity(long workspaceId, @Nullable String slackUserId) {
         if (slackUserId == null || slackUserId.isBlank()) return Optional.empty();
-        return history.findStoredTeamId(workspaceId)
-                .filter(team -> !team.isBlank())
+        return history.findStored(workspaceId).stream()
+                .findFirst()
+                .map(StoredTeam::teamId)
                 .flatMap(team -> providers
                         .findProviderId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL)
                         .map(provider -> new PersonIdentity(provider, slackUserId, team)));

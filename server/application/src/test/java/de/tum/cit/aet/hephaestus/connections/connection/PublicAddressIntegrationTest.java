@@ -248,7 +248,7 @@ class PublicAddressIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.silentModeEngaged")
+                .jsonPath("$.engaged")
                 .isEqualTo(false);
         assertThat(get()).isEqualTo(hold);
     }

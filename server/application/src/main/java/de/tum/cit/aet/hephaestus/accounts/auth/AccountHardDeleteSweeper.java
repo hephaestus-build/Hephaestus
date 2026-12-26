@@ -25,7 +25,8 @@ import org.springframework.transaction.annotation.Propagation;
  * identities. Evidence copies require physical cleanup acknowledgement. Unresolved external copies
  * keep erasure pending. The final step retains a minimal account tombstone and redacts retained audit
  * references. A purge and the hourly sweep can meet on one account: the erasure locks the account and its request,
- * and skips a store that it already erased.
+ * and skips a store that it already erased. The sweep also clears the audit rows that a request stored about an account
+ * after its erasure.
  */
 @ConditionalOnServerRole
 @Component
@@ -111,6 +112,7 @@ public class AccountHardDeleteSweeper {
                 }
             }
         }
+        accountPurger.anonymizeLateAuditRows();
         return new SweepResult(purged, failed);
     }
 

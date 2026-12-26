@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.DataHolder;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
@@ -70,10 +71,22 @@ public class StoredConnectionQuery {
 
     /** The connection whose data is stored: the active one, or the latest removed one that waits for its erasure. */
     public Optional<StoredConnection> findStored(long workspaceId, IntegrationKind kind) {
-        return findActive(workspaceId, kind)
-                .or(() -> connections.findViewsAwaitingErasure(workspaceId, kind).stream()
-                        .findFirst()
-                        .flatMap(removed -> connections.findStored(workspaceId, kind, removed.id())));
+        return findWithData(workspaceId, kind).stream()
+                .findFirst()
+                .flatMap(connection -> connections.findStored(workspaceId, kind, connection.id()));
+    }
+
+    /**
+     * The connections whose data is stored, from one read: the active one, then the removed ones that wait for their
+     * erasure, the latest date first.
+     */
+    public List<ConnectionView> findWithData(long workspaceId, IntegrationKind kind) {
+        return connections.findViewsWithData(workspaceId, kind);
+    }
+
+    /** The workspaces that store data of a connection of this kind. */
+    public List<Long> findWorkspaceIdsWithData(IntegrationKind kind) {
+        return connections.findWorkspaceIdsWithData(kind);
     }
 
     /** The connections of every workspace to these servers, in any state, for the export and the erasure of a person. */
@@ -95,9 +108,17 @@ public class StoredConnectionQuery {
         return connections.findInstallationWorkspaceId(installationId);
     }
 
-    /** The only workspace that still stores the data of a removed connection to this account. */
-    public Optional<Long> findWorkspaceIdAwaitingErasure(IntegrationKind kind, String providerAccountId) {
-        return only(connections.findWorkspaceIdsAwaitingErasure(kind, providerAccountId));
+    /**
+     * The workspace that stores the data of this account: the one with the only active connection, else the only one
+     * that keeps the data of a removed connection. One read answers, so a reconnect cannot hide both.
+     */
+    public Optional<Long> findWorkspaceIdWithData(IntegrationKind kind, String providerAccountId) {
+        var holders = connections.findDataHolders(kind, providerAccountId);
+        var active = holders.stream()
+                .filter(holder -> holder.state() == ConnectionState.ACTIVE)
+                .toList();
+        return only((active.isEmpty() ? holders : active)
+                .stream().map(DataHolder::workspaceId).toList());
     }
 
     private static Optional<Long> only(List<Long> workspaceIds) {
@@ -113,6 +134,11 @@ public class StoredConnectionQuery {
     /** Since when the provider refuses the credential. An earlier release did not record the time. */
     public Optional<Instant> findCredentialRefusedSince(long workspaceId, IntegrationKind kind) {
         return connections.findCredentialRefusedSince(workspaceId, kind);
+    }
+
+    /** When the latest connection whose data still waits for its erasure was removed. */
+    public Optional<Instant> findRemovedAt(long workspaceId, IntegrationKind kind) {
+        return Optional.ofNullable(connections.findRemovedAt(workspaceId, kind));
     }
 
     public List<Long> findActiveWorkspaceIds(IntegrationKind kind) {
@@ -162,6 +188,18 @@ public class StoredConnectionQuery {
 
         public long id() {
             return fencingToken.connectionId();
+        }
+    }
+
+    /** A connection without its settings, so one that this server cannot read stops no reader. */
+    public record ConnectionView(
+            long id,
+            IntegrationKind kind,
+            ConnectionState state,
+            @Nullable String providerAccountId,
+            @Nullable String displayName) {
+        public boolean active() {
+            return state == ConnectionState.ACTIVE;
         }
     }
 

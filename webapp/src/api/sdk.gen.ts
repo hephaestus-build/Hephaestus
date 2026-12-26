@@ -46,7 +46,6 @@ export { adminEraseNamespace } from "./sdk/adminEraseNamespace.gen.js";
 export { adminErasePersonData } from "./sdk/adminErasePersonData.gen.js";
 export { adminExportAuthEvents } from "./sdk/adminExportAuthEvents.gen.js";
 export { adminGetConfigurationReadiness } from "./sdk/adminGetConfigurationReadiness.gen.js";
-export { adminGetInstanceSettings } from "./sdk/adminGetInstanceSettings.gen.js";
 export { adminGetLlmSettings } from "./sdk/adminGetLlmSettings.gen.js";
 export { adminGetLlmUsageReport } from "./sdk/adminGetLlmUsageReport.gen.js";
 export { adminGetNewWorkspaceLlmBudget } from "./sdk/adminGetNewWorkspaceLlmBudget.gen.js";
@@ -56,6 +55,7 @@ export { adminGetPersonDataRequest } from "./sdk/adminGetPersonDataRequest.gen.j
 export { adminGetPublicAddress } from "./sdk/adminGetPublicAddress.gen.js";
 export { adminGetRelease } from "./sdk/adminGetRelease.gen.js";
 export { adminGetRestoreBarrier } from "./sdk/adminGetRestoreBarrier.gen.js";
+export { adminGetSilentMode } from "./sdk/adminGetSilentMode.gen.js";
 export { adminHoldProviderChanges } from "./sdk/adminHoldProviderChanges.gen.js";
 export { adminHoldRestoreSends } from "./sdk/adminHoldRestoreSends.gen.js";
 export { adminListAuthEvents } from "./sdk/adminListAuthEvents.gen.js";

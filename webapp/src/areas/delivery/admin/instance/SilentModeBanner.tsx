@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { VolumeX } from "lucide-react";
 
-import type { InstanceSettings } from "@/api/types.gen";
+import type { SilentMode } from "@/api/types.gen";
 import { RelativeTime } from "@/components/common/RelativeTime";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
@@ -9,11 +9,11 @@ import { asDate } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 
 export interface SilentModeBannerProps {
-	settings: InstanceSettings;
+	silentMode: SilentMode;
 }
 
-export function SilentModeBanner({ settings }: SilentModeBannerProps) {
-	const engagedAt = asDate(settings.silentModeChangedAt);
+export function SilentModeBanner({ silentMode }: SilentModeBannerProps) {
+	const engagedAt = asDate(silentMode.changedAt);
 
 	return (
 		<Alert variant="destructive">
@@ -23,19 +23,19 @@ export function SilentModeBanner({ settings }: SilentModeBannerProps) {
 			</AlertTitle>
 			<AlertDescription className="min-w-0 break-words">
 				Practice feedback and workspace Slack messages are withheld across this instance.
-				{settings.silentModeChangedByAccountId != null || engagedAt ? (
+				{silentMode.changedByAccountId != null || engagedAt ? (
 					<>
 						{" Turned on"}
-						{settings.silentModeChangedByAccountId == null
+						{silentMode.changedByAccountId == null
 							? ""
-							: ` by account #${settings.silentModeChangedByAccountId}`}
+							: ` by account #${silentMode.changedByAccountId}`}
 						{engagedAt ? (
 							<>
 								{" "}
-								<RelativeTime value={settings.silentModeChangedAt} tooltip={false} />
+								<RelativeTime value={silentMode.changedAt} tooltip={false} />
 							</>
 						) : null}
-						.{hasText(settings.silentModeReason) ? ` Reason: “${settings.silentModeReason}”` : ""}
+						.{hasText(silentMode.reason) ? ` Reason: “${silentMode.reason}”` : ""}
 					</>
 				) : null}
 			</AlertDescription>

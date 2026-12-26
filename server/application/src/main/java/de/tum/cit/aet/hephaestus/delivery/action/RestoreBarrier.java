@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.action;
 
+import de.tum.cit.aet.hephaestus.delivery.silentmode.SilentModeService;
 import de.tum.cit.aet.hephaestus.platform.egress.RestoreBarrierHistory;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
@@ -36,6 +37,7 @@ public class RestoreBarrier implements RestoreBarrierHistory {
     static final List<String> SUPPRESS = kinds(RestoreTreatment.SUPPRESS);
 
     private final RestoreBarrierRepository barrier;
+    private final SilentModeService silentMode;
 
     /** Whether a restore holds every send now. Read uncached, so that a raise stops the next write. */
     @Transactional(readOnly = true)
@@ -53,18 +55,22 @@ public class RestoreBarrier implements RestoreBarrierHistory {
 
     /**
      * Only an active hold for the same recovery point can keep its check results. Different recoveries can
-     * record the same completion time.
+     * record the same completion time. The same transaction turns silent mode on
+     * ({@link SilentModeService#turnOnAfterRestore}), also when the active hold stays.
      *
      * @return the new hold, or empty when the active one stays
      */
     @Transactional
     public Optional<Raised> raiseForRestore(Instant restorePoint, List<ActionAdapter> adapters) {
         var row = barrier.findBarrier().orElse(null);
-        if (row != null
+        boolean stays = row != null
                 && row.getHeldSince() != null
                 && row.getLiftedAt() == null
-                && restorePoint.equals(row.getRaisedForRestorePoint())) return Optional.empty();
-        return Optional.of(raiseAndMark(ActionAdmission.of(adapters), restorePoint));
+                && restorePoint.equals(row.getRaisedForRestorePoint());
+        Optional<Raised> raised =
+                stays ? Optional.empty() : Optional.of(raiseAndMark(ActionAdmission.of(adapters), restorePoint));
+        silentMode.turnOnAfterRestore(raised.isPresent());
+        return raised;
     }
 
     /**

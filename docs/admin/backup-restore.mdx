@@ -354,14 +354,15 @@ Then a mistake in the values cannot change the source's backups.
 
    It turns on silent mode, pauses feedback and review triggers in each workspace, and turns off each conversation model.
    If the release of the backup stores the public address, it also holds changes to webhooks and tokens at the providers.
-   If it prints a message that starts with `restore clone lockdown did not`, stop.
+   If it prints an error, stop, and start no server.
 7. Resolve provider write receipts before the server starts.
 8. Upgrade with `migration.enabled=true` and `server.stopped=true`. Wait until the migration Job of the revision is `Complete`.
    While the server is still stopped, apply the lockdown SQL of step 6 again.
+   Use the file from the chart of the release that you upgraded to.
    The migration can add the hold of changes to webhooks and tokens, which an older backup does not have.
    The restored clone holds provider changes until an instance admin confirms the address.
    Without a hold, a server can store its own public address in a database that has none.
-   If the SQL prints a message that starts with `restore clone lockdown did not`, stop.
+   If the SQL prints an error, stop, and start no server.
    Then close the public pages, as step 6 of [Recover the live installation](#recover-the-live-installation) describes.
    They answer without sign-in.
 9. Upgrade with `server.stopped=false`.
@@ -418,18 +419,37 @@ An account that you create after the restore sees no banner.
    ```bash
    kubectl -n hephaestus exec -i hephaestus-postgresql-0 -c postgresql -- \
      sh -c 'exec psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
-   UPDATE instance_settings
-   SET silent_mode_engaged = TRUE,
-       silent_mode_reason = 'Restore: silent until proved',
-       silent_mode_changed_at = now(),
-       silent_mode_changed_by_account_id = NULL,
-       version = version + 1
-   WHERE id = 1;
-   SELECT silent_mode_engaged FROM instance_settings WHERE id = 1;
+   DO $$
+   DECLARE
+       silent BOOLEAN;
+   BEGIN
+       IF to_regclass('public.silent_mode') IS NOT NULL THEN
+           INSERT INTO silent_mode (id, engaged, reason, changed_at)
+           VALUES (1, TRUE, 'Restore: silent until proved', now())
+           ON CONFLICT (id) DO UPDATE
+           SET engaged = TRUE, reason = EXCLUDED.reason, changed_at = EXCLUDED.changed_at,
+               changed_by_account_id = NULL, revision = gen_random_uuid()
+           RETURNING engaged INTO silent;
+       ELSE
+           INSERT INTO instance_settings (id, silent_mode_engaged, silent_mode_reason, silent_mode_changed_at)
+           VALUES (1, TRUE, 'Restore: silent until proved', now())
+           ON CONFLICT (id) DO UPDATE
+           SET silent_mode_engaged = TRUE, silent_mode_reason = EXCLUDED.silent_mode_reason,
+               silent_mode_changed_at = EXCLUDED.silent_mode_changed_at,
+               silent_mode_changed_by_account_id = NULL, version = instance_settings.version + 1
+           RETURNING silent_mode_engaged INTO silent;
+       END IF;
+       IF silent IS NOT TRUE THEN
+           RAISE EXCEPTION 'Silent mode is not on';
+       END IF;
+   END
+   $$;
+   SELECT 'Silent mode is on' AS result;
    SQL
    ```
 
-   The last line prints `t`.
+   The result is `Silent mode is on`. If the command prints an error, stop, and start no server.
+   The command works on a backup from before and after silent mode got its own table.
    Check the delivery status, the review triggers and the conversation models of each workspace against the intended live settings.
 6. Upgrade with `migration.enabled=true` and `server.stopped=true`. Wait until the migration Job of the revision is `Complete`.
    If you return to the release that made the backup, use only that release.
@@ -469,15 +489,16 @@ An account that you create after the restore sees no banner.
    Use the command from step 5 to run these read-only queries.
 
    ```sql
-   SELECT silent_mode_engaged, restore_point
-   FROM instance_settings WHERE id = 1;
+   SELECT engaged FROM silent_mode WHERE id = 1;
+
+   SELECT restore_point FROM instance_settings WHERE id = 1;
 
    SELECT held_since, lifted_at, raised_for_restore_point
    FROM restore_barrier WHERE id = 1;
    ```
 
    Each query must return one row.
-   Check that `silent_mode_engaged` is `t`.
+   Check that `engaged` is `t`.
    Both `restore_point` and `raised_for_restore_point` must match the recovery point in the manifest.
    Verify that the hold is active. The `held_since` value must be present and `lifted_at` must be null.
 

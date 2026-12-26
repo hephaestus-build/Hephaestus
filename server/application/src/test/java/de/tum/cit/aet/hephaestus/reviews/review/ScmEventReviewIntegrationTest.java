@@ -126,6 +126,7 @@ import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -458,10 +459,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
     @AfterEach
     void restoreInstanceDeliveryBrake() {
-        jdbc.update("""
-            INSERT INTO instance_settings (id, silent_mode_engaged) VALUES (1, TRUE)
-            ON CONFLICT (id) DO UPDATE SET silent_mode_engaged = TRUE
-            """);
+        SilentModeRows.turnOn(jdbc);
     }
 
     @Test
@@ -822,10 +820,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             value = IdentityProviderType.class,
             names = {"GITHUB", "GITLAB"})
     void shouldRefuseAPreparedOldCapturePieceAndFenceTheNewerOneAfterATitleOnlyEdit(IdentityProviderType type) {
-        jdbc.update("""
-            INSERT INTO instance_settings(id,silent_mode_engaged,version) VALUES(1,false,0)
-            ON CONFLICT(id) DO UPDATE SET silent_mode_engaged=false
-            """);
+        SilentModeRows.turnOff(jdbc);
         var prepared = prepare(type, false);
         var item = prepared.item();
         var pull = pulls.findById(Objects.requireNonNull(item.sourceId())).orElseThrow();

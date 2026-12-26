@@ -5,7 +5,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
 	GitHubInstallation,
-	InstanceSettings,
+	SilentMode,
 	WorkspacePropertiesCreationPolicy,
 	WorkspaceProviders,
 } from "@/api/types.gen";
@@ -63,8 +63,8 @@ function serveInstallations(
 	const served = { rows, decisions: [] as string[], refuse: undefined as number | undefined };
 	server.use(
 		// The admin layout reads the instance settings; a healthy answer keeps its own alert away.
-		http.get("*/admin/settings", () =>
-			HttpResponse.json({ etag: "1", silentModeEngaged: false } satisfies InstanceSettings),
+		http.get("*/admin/settings/silent-mode", () =>
+			HttpResponse.json({ etag: "1", engaged: false } satisfies SilentMode),
 		),
 		http.get("*/workspaces/providers", () =>
 			HttpResponse.json({ available: [], creationPolicy } satisfies WorkspaceProviders),

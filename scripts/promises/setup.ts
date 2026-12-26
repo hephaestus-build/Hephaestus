@@ -9,7 +9,7 @@ export async function globalSetup(): Promise<void> {
 	// An instance starts in Silent Mode, and then no comment would leave it. The setting is one for all workspaces, so a
 	// promise about silence turns off its own workspace.
 	const admin = await Person.signIn("silence", { instanceAdmin: true });
-	await admin.change("/admin/settings", { engaged: false }, "/silent-mode");
+	await admin.change("/admin/settings/silent-mode", { engaged: false });
 }
 
 export function globalTeardown(): void {

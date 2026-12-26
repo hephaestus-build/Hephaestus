@@ -79,8 +79,8 @@ function serveAccessByAccount() {
 
 beforeEach(() => {
 	server.use(
-		http.get("*/admin/settings", () =>
-			HttpResponse.json({ silentModeEngaged: false, etag: '"0"' }),
+		http.get("*/admin/settings/silent-mode", () =>
+			HttpResponse.json({ engaged: false, etag: '"0"' }),
 		),
 		http.get("*/admin/workspaces", () => HttpResponse.json([])),
 		http.get("*/workspaces", () =>

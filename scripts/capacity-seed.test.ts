@@ -37,10 +37,10 @@ async function withSettings(
 				ifMatch: request.headers["if-match"],
 				body,
 			});
-			if (request.method === "GET" && request.url === "/admin/settings") {
+			if (request.method === "GET" && request.url === "/admin/settings/silent-mode") {
 				response
 					.writeHead(200, { "content-type": "application/json" })
-					.end(JSON.stringify({ silentModeEngaged: silent, etag: `"${version}"` }));
+					.end(JSON.stringify({ engaged: silent, etag: `"${version}"` }));
 			} else if (request.method === "PATCH" && request.url === "/admin/settings/silent-mode") {
 				const wanted = asRecord(parseJson(body), "request").engaged === true;
 				if (refuse) {
@@ -54,7 +54,7 @@ async function withSettings(
 					version += 1;
 					response
 						.writeHead(200, { "content-type": "application/json" })
-						.end(JSON.stringify({ silentModeEngaged: silent, etag: `"${version}"` }));
+						.end(JSON.stringify({ engaged: silent, etag: `"${version}"` }));
 				}
 			} else {
 				response.writeHead(404).end();
@@ -80,7 +80,11 @@ await test("the drill releases Silent Mode through the admin API with the curren
 		assert.equal(silent(), false);
 		assert.deepEqual(
 			seen.map(({ method, url }) => `${method} ${url}`),
-			["GET /admin/settings", "PATCH /admin/settings/silent-mode", "GET /admin/settings"],
+			[
+				"GET /admin/settings/silent-mode",
+				"PATCH /admin/settings/silent-mode",
+				"GET /admin/settings/silent-mode",
+			],
 		);
 		assert.ok(seen.every((call) => call.authorization === "Bearer token-1"));
 		const patch = seen.find((call) => call.method === "PATCH");

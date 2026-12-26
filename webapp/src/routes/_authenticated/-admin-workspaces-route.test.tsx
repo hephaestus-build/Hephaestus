@@ -8,7 +8,7 @@ import { adminListWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
 import type {
 	AdminWorkspaceView,
 	AppointOwnerRequest,
-	InstanceSettings,
+	SilentMode,
 	OffsetPageDtoWorkspaceMembership,
 	WorkspaceMembership,
 } from "@/api/types.gen";
@@ -81,8 +81,8 @@ function serveWorkspaces(rows: Wire<AdminWorkspaceView>[]) {
 	};
 	server.use(
 		// The admin layout reads the instance settings; a healthy answer keeps its own alert away.
-		http.get("*/admin/settings", () =>
-			HttpResponse.json({ etag: "1", silentModeEngaged: false } satisfies InstanceSettings),
+		http.get("*/admin/settings/silent-mode", () =>
+			HttpResponse.json({ etag: "1", engaged: false } satisfies SilentMode),
 		),
 		http.get("*/admin/workspaces", async () => {
 			await served.hold;

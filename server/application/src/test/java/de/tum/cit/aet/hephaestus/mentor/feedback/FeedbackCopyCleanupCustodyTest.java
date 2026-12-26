@@ -14,12 +14,16 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.LaneAction;
 import de.tum.cit.aet.hephaestus.delivery.action.Wanted;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -35,10 +39,10 @@ class FeedbackCopyCleanupCustodyTest {
 
     private final FeedbackRepository feedback = mock(FeedbackRepository.class);
     private final AgentActions actions = mock(AgentActions.class);
-    private final FeedbackBasisRepository basis = mock(FeedbackBasisRepository.class);
+    private final WorkItems work = mock(WorkItems.class);
     private final RegisteredItemLabels labels = mock(RegisteredItemLabels.class);
     private final FeedbackCopyCleanupCustody custody = new FeedbackCopyCleanupCustody(
-            feedback, mock(FeedbackCopyRepository.class), actions, basis, labels, Optional.empty());
+            feedback, mock(FeedbackCopyRepository.class), actions, work, labels, Optional.empty());
 
     @ParameterizedTest
     @CsvSource({"POST, UNCERTAIN", "EDIT, UNCERTAIN", "POST, FAILED"})
@@ -99,13 +103,11 @@ class FeedbackCopyCleanupCustodyTest {
         when(row.getId()).thenReturn(FEEDBACK);
         when(row.getItemId()).thenReturn(5L);
         when(feedback.findByWorkspaceIdAndIdIn(anyLong(), any())).thenReturn(List.of(row));
-        var item = mock(FeedbackBasisRepository.ItemRow.class);
-        when(item.getId()).thenReturn(5L);
-        when(item.getKind()).thenReturn("scm.pull_request");
-        when(item.getSourceId()).thenReturn(50L);
-        when(item.getParentId()).thenReturn(null);
-        when(basis.findItems(anyLong(), any())).thenReturn(List.of(item));
-        when(labels.labels(anyLong(), any()))
+        when(work.items(WORKSPACE, Set.of(5L)))
+                .thenReturn(List.of(new WorkItems.Stored(5, "scm.pull_request", 50L, null, null, null)));
+        when(labels.labels(
+                        WORKSPACE,
+                        List.of(new ItemRef(WORKSPACE, 5, new ItemKind("scm.pull_request"), 50L, null, null))))
                 .thenReturn(Map.of(
                         5L,
                         new ItemLabel(

@@ -39,9 +39,8 @@ import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.mentor.slack.onboarding.SlackOnboardingService;
-import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsService;
-import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.DrillSummary;
+import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
@@ -118,9 +117,6 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private JdbcTemplate jdbc;
 
     @Autowired
-    private InstanceSettingsService settings;
-
-    @Autowired
     private TransactionTemplate transactions;
 
     private final SlackMessageService slack = mock();
@@ -134,7 +130,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
     @BeforeEach
     void setUp() {
         // The baseline engages Silent Mode, and the egress guard refuses a post under it even after the lift.
-        silentBefore = settings.isSilentModeEngaged();
+        silentBefore = SilentModeRows.isOn(jdbc);
         setSilentMode(false);
         rows = new RestoreDrillRepository(jdbc);
         var developer = persistUser("slack-restore-drill");
@@ -167,13 +163,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     private void setSilentMode(boolean engaged) {
-        var current = settings.get();
-        if (current.isSilentModeEngaged() != engaged)
-            settings.updateSilentMode(
-                    engaged,
-                    engaged ? "slack restore drill" : null,
-                    null,
-                    EntityTagPrecondition.parse("\"" + current.getVersion() + "\""));
+        SilentModeRows.set(jdbc, engaged);
     }
 
     /** Case 19: Slack accepted the reply in the lost interval. */

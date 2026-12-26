@@ -44,7 +44,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * answer about the stored token decides, outside a transaction, and the removal rechecks that token under the row lock.
  *
  * <p>Only the answer that the token has ended removes the connection. If Slack does not accept the token and does not say
- * so, the connection gets a problem: the admins get a warning, nothing uses the data ({@link MessageTeams#refusesToken}), and
+ * so, the connection gets a problem: the admins get a warning, nothing uses the data ({@link MessageTeams#findUse}), and
  * nothing dates its erasure. {@link #checkRefusedTokens} asks until Slack accepts the token or says that it has ended. An
  * admin can end the wait with a reconnect or a disconnect.
  *

@@ -147,9 +147,9 @@ export class Person {
 	}
 
 	/** Changes settings that the server changes only for a person who has read their current version. */
-	async change(settings: string, body: unknown, part = ""): Promise<void> {
+	async change(settings: string, body: unknown): Promise<void> {
 		const { etag } = asRecord(await this.json("GET", settings), settings);
-		await this.json("PATCH", `${settings}${part}`, body, { "if-match": asString(etag, "etag") });
+		await this.json("PATCH", settings, body, { "if-match": asString(etag, "etag") });
 	}
 
 	/** A request that must succeed, and its parsed answer. */
