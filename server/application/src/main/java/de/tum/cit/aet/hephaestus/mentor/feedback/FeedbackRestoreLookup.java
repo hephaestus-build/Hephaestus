@@ -40,8 +40,8 @@ class FeedbackRestoreLookup {
 
     /**
      * @param work what the marker reader needs to find the work at its provider
-     * @param withheldParts the parts that only a mark holds back. The mark can be newer than their post, so a found one is
-     *     recorded, but the check does not wait for one.
+     * @param withheldParts the parts that a mark or a removal request holds back. Either can be newer than their post, so a
+     *     found one is recorded, but the check does not wait for one.
      * @param problemIds the problems of the feedback. The key of each of its posts contains their digest.
      * @param ownLane the lane of the action under check, else the lane in the stored markers of started copies. A claim
      *     of the developer's account keeps it, although a new copy of the claimed account gets another one.
@@ -149,7 +149,7 @@ class FeedbackRestoreLookup {
                 List.copyOf(accounts),
                 expectedParts(work.target(), workCopies, deliveryKey, reconciling),
                 workCopies.stream()
-                        .filter(FeedbackRestoreLookup::withheldByMark)
+                        .filter(FeedbackRestoreLookup::heldBack)
                         .map(FeedbackRestoreLookup::part)
                         .toList(),
                 basis.findProblemIds(workspaceId, feedbackId),
@@ -205,10 +205,15 @@ class FeedbackRestoreLookup {
         return copy.getState() == FeedbackCopyState.PLANNED || copy.getState() == FeedbackCopyState.WRITE_STARTED;
     }
 
-    /** Whether a mark holds back a copy that has no write. A post after the recovery point can still have put it there. */
-    static boolean withheldByMark(FeedbackCopy copy) {
+    /**
+     * Whether a mark or the developer's removal request holds back a copy that has no write. A post after the recovery
+     * point can still have put it there.
+     */
+    static boolean heldBack(FeedbackCopy copy) {
         return copy.getState() == FeedbackCopyState.WITHHELD
-                && copy.getStopReason() == FeedbackStopReason.RESULT_MARKED_INCORRECT
+                && (copy.getStopReason() == FeedbackStopReason.RESULT_MARKED_INCORRECT
+                        || (copy.getStopReason() == FeedbackStopReason.REACTED_DISAGREE
+                                && copy.getRemovalAskedAt() != null))
                 && copy.getWriteStartedAt() == null;
     }
 

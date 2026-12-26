@@ -56,7 +56,7 @@ class FeedbackRestoreWrites {
             if (marker == null) continue;
             if (copy.getWriteStartedAt() != null
                     && !FeedbackRestoreLookup.StartedPart.of(copy).matches(marker)) continue;
-            boolean withheld = FeedbackRestoreLookup.withheldByMark(copy);
+            boolean withheld = FeedbackRestoreLookup.heldBack(copy);
             // A later send can have posted the copy, and a copy that was withheld before its first send has no marker.
             // The readback of a started write needs a marker on each posted copy. A restored note compares its own.
             if (withheld && copies.planFound(workspaceId, row.getId(), copy.getId()) > 0)
