@@ -193,8 +193,8 @@ public class ReportIssues {
      * Adds the removals of the issues that can follow this one without an action. A publication that a restored backup
      * predates starts from a private issue and leaves its public issue without an action. Such an issue carries the marker
      * that derives from the private one, or, from before 1.0, the marker that all publications of the report shared. So
-     * each private issue that an erased report turns out to have leads to the next one. A search that finds nothing ends
-     * without a step.
+     * each private issue that an erased report turns out to have leads to the next one. Most reports have no such issue,
+     * so a search that finds nothing ends without a step.
      */
     void addSuccessors(UUID report, IssuePlace place) {
         String publicRepository = destinations.current().getPublicRepository();
@@ -213,6 +213,21 @@ public class ReportIssues {
                 FileIssueAdapter.payload(mapper, new FileIssueAdapter.Remove(report)),
                 stored(place),
                 REMOVED_WITHIN);
+    }
+
+    /** The search for the report's first issue that still runs, when the issue of the action with this key can be it. */
+    Optional<UUID> firstIssueSearch(UUID report, String key) {
+        if (key.indexOf(NUMBER) < 0) return Optional.empty();
+        return actions.of(List.of(report)).stream()
+                .filter(action -> action.key().equals(key(report)) && action.endedAt() == null)
+                .map(IssueAction::id)
+                .findFirst();
+    }
+
+    /** Deletes a search that has its answer. An attempt that still runs records nothing. */
+    @Transactional
+    public void forget(UUID search) {
+        actions.forget(List.of(search));
     }
 
     /** Turns a locked action into the removal of its issue. */

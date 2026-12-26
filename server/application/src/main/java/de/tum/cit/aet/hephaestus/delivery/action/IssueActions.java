@@ -42,8 +42,8 @@ public interface IssueActions {
 
     /**
      * Locks the actions of these reports and those that name this account, in the order of their ids. It comes after
-     * the caller's locks of the filings and needs the caller's transaction. An action that another transaction adds
-     * meanwhile is not in the answer, so an erasure asks again until the answer stays the same.
+     * the caller's locks of the filings and needs the caller's transaction. Who adds an action of a report holds the lock
+     * of its filing, so the answer has every action of these reports.
      */
     List<IssueAction> lock(Collection<UUID> reports, @Nullable Long accountId);
 
@@ -69,6 +69,6 @@ public interface IssueActions {
      */
     boolean replace(IssueAction action, JsonNode payload);
 
-    /** Deletes locked actions whose issue cannot exist. */
+    /** Deletes actions that own no issue: one whose issue cannot exist, or a search that has its answer. */
     void forget(Collection<UUID> ids);
 }

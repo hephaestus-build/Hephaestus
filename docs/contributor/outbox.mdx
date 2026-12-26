@@ -562,7 +562,7 @@ Each removal has a lane of its own, so an issue that GitHub does not let go hold
 This is the only kind whose removal changes the lane. The guard trigger of the table allows that only for `FILE_ISSUE`.
 
 The retention of the outbox keeps the action of an issue, and also a removal that waits for an instance admin.
-It deletes only a removal that found no issue.
+It deletes only a removal that ended because a complete search showed that nothing is left.
 
 ### Removal of the issues of a report
 
@@ -576,7 +576,15 @@ A removal looks for its issue by the marker, unless it knows the number.
 It moves a public issue to the private destination, replaces the text and closes the issue.
 Then it ends `DONE`, and an admin deletes the edit history on GitHub.
 If it does not finish in 30 days, or GitHub refuses it, it ends unfinished, and an admin takes over.
-A complete search that finds no issue ends the removal without a step, but only if no write can have made the issue.
+If a write can have made the issue, a removal that finds none tries again until its 30 days end.
+Otherwise one complete search ends it:
+
+- The search for the first issue of a report from before 1.0 ends unfinished if no issue has the marker. The issue existed, so an admin looks for it. If the issue of another action has the marker, the search ends without a step.
+- Any other search ends without a step, because most reports have no such issue.
+
+The scrub of an issue with an unknown marker removes the marker that the search for the first issue reads.
+So its first attempt looks for that marker before it writes. If its own issue has the marker, it deletes the search (`ReportIssues.firstIssueSearch`).
+If that look fails, the scrub does not wait for it, and the search can leave a step that proves unnecessary.
 
 Each private issue can lead to a public one that has no action, because a restore can lose a publication.
 So a removal that has a private issue adds the removals of the two issues that can follow it: under the promotion marker and under the earlier promotion marker.

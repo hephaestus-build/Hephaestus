@@ -54,10 +54,6 @@ public class IssueErasure {
         Map<UUID, ProductFeedbackFiling> erased =
                 filed.stream().collect(Collectors.toMap(ProductFeedbackFiling::getFeedbackId, Function.identity()));
         var locked = actions.lock(erased.keySet(), accountId);
-        // One more look for an action that was committed while the first read waited for a row.
-        for (var again = actions.lock(erased.keySet(), accountId);
-                !ids(again).equals(ids(locked));
-                again = actions.lock(erased.keySet(), accountId)) locked = again;
         actions.forget(locked.stream()
                 .filter(action -> action.wanted() != Wanted.GONE && !action.mayExist())
                 .map(IssueAction::id)
@@ -66,10 +62,6 @@ public class IssueErasure {
                 .filter(action -> action.mayExist() || action.wanted() == Wanted.GONE)
                 .collect(Collectors.groupingBy(IssueAction::report))
                 .forEach((report, issuesOfReport) -> remove(report, erased.get(report), issuesOfReport));
-    }
-
-    private static List<UUID> ids(List<IssueAction> actions) {
-        return actions.stream().map(IssueAction::id).toList();
     }
 
     private void remove(UUID report, @Nullable ProductFeedbackFiling filing, List<IssueAction> known) {
@@ -89,7 +81,8 @@ public class IssueErasure {
             if (place == null) continue;
             issues.addSuccessors(report, place);
             // The marker of a private issue from before 1.0 is not known: the issue can be the first one, or a later
-            // one that the reporter made private. The first one carries the report's id, and the others follow it.
+            // one that the reporter made private. The first one carries the report's id, and the others follow it. When
+            // no issue has that marker, the search leaves a step.
             if (!place.publicIssue()
                     && place.repositoryId() != null
                     && known.stream().noneMatch(each -> each.key().equals(ReportIssues.key(report))))

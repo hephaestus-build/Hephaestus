@@ -420,12 +420,12 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         assertEveryIssueScrubbedOnce(report, 3, 303);
     }
 
-    /** A person can remove a marker on GitHub. Then a complete search ends, and no step names an issue nobody knows. */
+    /** A person can remove a marker on GitHub. Then no read can tell where the report's first issue is. */
     @Test
-    void shouldScrubTheKnownIssuesWhenNoReadFindsAnEarlierOne() {
+    void shouldAskAnAdminToLookForTheFirstIssueWhenNoReadFindsIt() {
         Account reporter = account(Account.AppRole.USER);
-        UUID report = publishedBeforeTheUpgrade(reporter, 3);
-        privateIssues.remove(promotionOf(report, 101).toString());
+        UUID report = publishedBeforeTheUpgrade(reporter, 2);
+        privateIssues.remove(report.toString());
 
         erasure.eraseAccount(Objects.requireNonNull(reporter.getId()));
         sweep();
@@ -433,7 +433,32 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         assertThat(rows.running(report)).isEmpty();
         assertThat(steps(report))
                 .extracting(action -> rows.place(action).number())
-                .containsExactlyInAnyOrder(101L, 103L, 303L);
+                .containsExactlyInAnyOrder(102L, 302L, null);
+        UUID lost = step(report, report).id();
+        assertThat(removal.needsAction())
+                .filteredOn(shown -> shown.id().equals(lost))
+                .singleElement()
+                .satisfies(shown -> {
+                    assertThat(shown.step()).isEqualTo(ManualStep.UNFINISHED);
+                    assertThat(shown.repository()).isEqualTo(PRIVATE_REPOSITORY.fullName());
+                    assertThat(shown.marker()).contains(report.toString());
+                });
+    }
+
+    /** The scrub of the known issue removes the marker that the search for the first issue reads. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldLeaveNoStepForTheSearchWhenTheKnownIssueIsTheFirstOne(boolean scrubFirst) {
+        Account reporter = account(Account.AppRole.USER);
+        UUID report = publishedBeforeTheUpgrade(reporter, 1);
+        String search = ReportIssues.key(report);
+        erasure.eraseAccount(Objects.requireNonNull(reporter.getId()));
+
+        ActionTestSupport.runLane(
+                executor, jdbc, ReportIssues.removalLane(report, scrubFirst ? search + "#101" : search));
+        sweep();
+
+        assertEveryIssueScrubbedOnce(report, 1, 301);
     }
 
     @Test
@@ -540,8 +565,14 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
     }
 
     @Test
-    void shouldForgetTheSearchWhenNoIssueExists() {
-        UUID report = removalOf(false, null);
+    void shouldForgetTheSearchForAPublicationWhenNoIssueExists() {
+        UUID report = UUID.randomUUID();
+        created.add(report);
+        UUID publication = promotionOf(report, 101);
+        rows.removal(
+                report,
+                publication,
+                IssuePlace.in(PUBLIC_REPOSITORY, Instant.now().minusSeconds(60)));
 
         sweep();
 
@@ -549,7 +580,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
             assertThat(action.state()).isEqualTo(ActionState.CANCELLED);
             assertThat(action.reason()).isEqualTo(ActionStopReason.ABSENT);
         });
-        assertThat(removal.needsAction()).noneMatch(step -> step.id().equals(rows.id(ReportIssues.key(report))));
+        assertThat(removal.needsAction()).noneMatch(step -> step.id().equals(rows.id(ReportIssues.key(publication))));
         verify(updates, never()).edit(any(), anyLong(), anyString(), anyString());
         assertThat(sentTo(admin)).isEmpty();
     }

@@ -2,7 +2,7 @@
 "hephaestus": minor
 ---
 
-Hephaestus now keeps one record for each GitHub issue of a report from **Send feedback**, also when the report is published, made private and published again. An export lists each recorded issue, and an erasure no longer has to search GitHub for the earlier ones. For a report from before this release, the erasure still searches for the issues that were not recorded.
+Hephaestus now keeps one record for each GitHub issue of a report from **Send feedback**, also when the report is published, made private and published again. An export lists each recorded issue, and an erasure no longer has to search GitHub for the earlier ones. For a report from before this release, the erasure still searches for the issues that were not recorded. If it cannot find the first one, a step in **Needs action** names the marker to look for.
 
 The step in **Needs action** for a cleaned-up issue now asks you to delete the issue, because the timeline on GitHub still shows the earlier title.
 

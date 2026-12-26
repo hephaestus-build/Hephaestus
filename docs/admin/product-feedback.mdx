@@ -236,8 +236,9 @@ Cleanup replaces the text of each one.
 For a report from before 1.0, Hephaestus knows only its last private issue and its last public issue.
 Cleanup finds the others by the markers in their bodies.
 If one of them has no marker any more or is gone, cleanup cannot find it or the issues that follow it.
-No manual step names these issues.
-They normally have the same title as the other issues of the report.
+If it is the first issue of the report, a manual step names the repository and the marker to look for.
+For a later issue, there is no manual step.
+The missing issues normally have the same title as the other issues of the report.
 
 The app cannot delete an issue or its edit history.
 So each issue that cleanup scrubs becomes a manual step: its edit history still shows the erased text.
@@ -322,4 +323,4 @@ To resume new filing, turn off **Pause** after you correct the cause.
 | `/publish` does nothing | **Pause**, missing reporter permission, insufficient repository access, or a safety condition blocks it. | Resume only when safe. Check the app’s response and both repository permissions. |
 | No admin email | No verified subscribed admin or no usable relay exists. | Read the saved report in the console. Restore email delivery and subscriptions. |
 | No reporter email | The account lacks a verified address, delivery is unavailable, or updates are off. | Use **Your reports** for status. Private comments do not generate reporter emails. |
-| Cleanup needs action | The app cannot remove edit history, or cleanup remained incomplete for 30 days. | Complete the manual erasure steps above before you confirm them. |
+| Cleanup needs action | The app cannot remove edit history, cannot find the first issue of an older report, or did not finish within 30 days. | Complete the manual erasure steps above before you confirm them. |

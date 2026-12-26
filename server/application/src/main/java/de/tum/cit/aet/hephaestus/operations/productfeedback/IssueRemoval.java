@@ -85,14 +85,19 @@ class IssueRemoval {
                 if (!reports.keep(attempt, place)) return new ActionResult.Abandoned();
             }
             if (place.number() == null || place.node() == null) {
-                var found = find(search, place);
+                // The issue that has the marker now can be another action's.
+                var carrier = carrier(search, place);
+                var found = carrier != null && isFree(search, carrier) ? carrier : findMadePrivate(search, place);
                 if (found == null && place.number() == null) {
                     // A complete read can still miss an issue that GitHub just created. So only an issue that no write
                     // can have made is absent now; the search for another one goes on until the action expires.
                     if (attempt.writeStarted())
                         return new ActionResult.Reread(ActionExecutor.backoff(attempt.attempt()));
-                    return attempt.lookFirst()
-                            ? new ActionResult.Retry(ActionExecutor.backoff(attempt.attempt()))
+                    if (attempt.lookFirst()) return new ActionResult.Retry(ActionExecutor.backoff(attempt.attempt()));
+                    // A public issue here is a publication that most reports never had. A private one is the report's
+                    // first issue. It existed, and without its marker nobody knows where it is, so an admin looks.
+                    return carrier == null && !place.publicIssue()
+                            ? new ActionResult.Failed(ActionStopReason.RECIPIENT_UNAVAILABLE)
                             : new ActionResult.Cancelled(ActionStopReason.ABSENT);
                 }
                 if (found != null) {
@@ -100,6 +105,7 @@ class IssueRemoval {
                     place = found;
                 }
             }
+            if (attempt.attempt() == 1) endSearchForThis(attempt.idempotencyKey(), report, place);
             var target = place.publicIssue() && place.node() != null
                     ? destinations
                             .current()
@@ -186,16 +192,27 @@ class IssueRemoval {
         // A known issue that cannot have moved is where the action says, and its scrub repeats safely.
         if (place.number() != null && target == null) return new CheckResult.Located();
         var found = target == null ? null : findIn(target, search, place);
-        if (found == null) found = findAtHome(search, place);
-        return found == null
+        if (found == null) found = carrier(search, place);
+        return found == null || !isFree(search, found)
                 ? new CheckResult.Unprovable(MARKER_REMOVED)
                 : new CheckResult.WithFollowUp(new CheckResult.Located(), new FileIssueAdapter.FoundPlace(found));
     }
 
-    /** The issue in its own repository or, since a move to private keeps the marker, in the private destination. */
-    private @Nullable IssuePlace find(Search search, IssuePlace place) {
-        var found = findAtHome(search, place);
-        if (found != null || place.number() != null || !place.publicIssue()) return found;
+    /**
+     * The scrub removes the marker that the search for the first issue reads. When this issue has that marker, the search
+     * has its answer. Only the first attempt looks, so a read that fails does not hold the scrub back.
+     */
+    private void endSearchForThis(String key, UUID report, IssuePlace place) {
+        reports.firstIssueSearch(report, key)
+                .filter(waiting -> byMarker(place.home(), report, place)
+                        .filter(first -> Objects.equals(first.number(), place.number()))
+                        .isPresent())
+                .ifPresent(reports::forget);
+    }
+
+    /** The copy in the private destination of a public issue without a number, since a move to private keeps the marker. */
+    private @Nullable IssuePlace findMadePrivate(Search search, IssuePlace place) {
+        if (place.number() != null || !place.publicIssue()) return null;
         var destination = destinations.current();
         if (destination.getPrivateRepository() == null) return null;
         var target = destination
@@ -205,25 +222,28 @@ class IssueRemoval {
     }
 
     /**
-     * Reads the issue in its own repository by the marker that it carries. A publication from before 1.0 can be known
+     * Reads which issue in the place's own repository has the marker. A publication from before 1.0 can be known
      * under the report's id only. It carries the marker that all publications of the report shared, so a public
      * repository is also read for that one.
      */
-    private @Nullable IssuePlace findAtHome(Search search, IssuePlace place) {
+    private @Nullable IssuePlace carrier(Search search, IssuePlace place) {
         var found = byMarker(place.home(), search.marker(), place);
         if (found.isEmpty() && place.publicIssue() && search.marker().equals(search.report()))
             found = byMarker(place.home(), IssueRenderer.earlierPromotionMarker(search.report()), place);
         return found.filter(issue -> place.number() == null || place.number() == issue.number())
                 .map(place::at)
-                .filter(at -> !reports.ownedByAnother(search.report(), search.actionId(), at))
                 .orElse(null);
+    }
+
+    private boolean isFree(Search search, IssuePlace found) {
+        return !reports.ownedByAnother(search.report(), search.actionId(), found);
     }
 
     /** The copy that a move put in the private destination. An issue that another action has is never this copy. */
     private @Nullable IssuePlace findIn(ProductFeedbackIssues.Repository target, Search search, IssuePlace place) {
         return byMarker(target, search.marker(), place)
                 .map(IssuePlace.in(target, place.since())::at)
-                .filter(at -> !reports.ownedByAnother(search.report(), search.actionId(), at))
+                .filter(at -> isFree(search, at))
                 .orElse(null);
     }
 
@@ -249,7 +269,7 @@ class IssueRemoval {
                 : issues.repository(place.repository());
     }
 
-    /** A removal that ended leaves a step, unless a complete search showed that there is no issue. */
+    /** A removal that ended leaves a step, unless a complete search showed that nothing is left for it. */
     void ended(ActionEnded ended) {
         if (ended.reason() == ActionStopReason.ABSENT) return;
         meters.step("cleanup", "manual");

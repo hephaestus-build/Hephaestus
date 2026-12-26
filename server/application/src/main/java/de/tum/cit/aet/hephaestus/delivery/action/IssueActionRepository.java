@@ -28,7 +28,7 @@ interface IssueActionRepository extends Repository<AgentAction, UUID> {
 
     /**
      * A removal ended with something left for an instance admin: the edit history of a scrubbed issue, or an issue that
-     * Hephaestus could not scrub. {@code ABSENT} means that a complete search found no issue.
+     * Hephaestus could not find or scrub. {@code ABSENT} means that a complete search showed that nothing is left.
      */
     String STEP = " a.kind = 'FILE_ISSUE' AND a.wanted = 'GONE' AND a.ended_at IS NOT NULL"
             + " AND a.stop_reason IS DISTINCT FROM 'ABSENT' ";

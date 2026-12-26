@@ -395,8 +395,9 @@ For a report from before 1.0, the actions name only its last private issue and i
 So a removal also searches for the first issue, by the report's marker.
 Each private issue that it finds gives the marker of the publication that started there, and the next search reads for that one.
 
-A complete read that finds no issue for such a marker ends the search without a manual step.
-No read can then find the issues after it, because each marker derives from the issue before.
+If a complete read finds no first issue, the search becomes a manual step with the report's marker.
+If it finds no later issue, the search ends without a manual step.
+In both cases, no read can find the issues after the missing one, because each marker derives from the issue before.
 
 ## Routing evaluation
 
