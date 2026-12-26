@@ -360,16 +360,22 @@ class TeamSealPacketTest {
         assertThat(shortened.codePointCount(0, shortened.length())).isEqualTo(TeamSealPacket.NOT_SHOWN_SUMMARY);
     }
 
-    /** The message quotes the team's own words, so the packet holds the places of what the review found. */
+    /** The message quotes the work, so the packet holds the cited lines as the capture of a board writes them. */
     @Test
     void shouldQuoteThePlacesOfAProblemAndOfAnObservationWithoutOne() {
-        var notMet = citing(current(), "faster checkout", "faster checkout", "happier guests");
-        var met = citing(result(4, ResultOutcome.MET, "The cost is named", v2, sealed), "drivers wait longer");
+        var connector = "Connector “returns cup to” from “Kiosk staff refill cups” to “Deposit machine”";
+        var notMet = citing(
+                current(),
+                "Sticky note: Kiosk staff refill cups",
+                "Sticky note: Kiosk staff refill cups",
+                "Wider impact × Use: (empty)");
+        var met = citing(result(4, ResultOutcome.MET, "The cost is named", v2, sealed), connector);
 
         var packet = TeamSealPacket.of(mapper, input(List.of(notMet, met), null, List.of()));
 
-        assertThat(quoted(packet, notMet, "/problems/0/places")).containsExactly("faster checkout", "happier guests");
-        assertThat(quoted(packet, met, "/places")).containsExactly("drivers wait longer");
+        assertThat(quoted(packet, notMet, "/problems/0/places"))
+                .containsExactly("Sticky note: Kiosk staff refill cups", "Wider impact × Use: (empty)");
+        assertThat(quoted(packet, met, "/places")).containsExactly(connector);
     }
 
     /** One such word in the message refuses the whole message, so the packet does not offer it for a quote. */

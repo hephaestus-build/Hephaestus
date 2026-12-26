@@ -248,7 +248,7 @@ public record TeamSealPacket(
                 .ifPresent(name -> text.put("practiceName", name));
     }
 
-    /** The cited places in the team's own words. */
+    /** The cited lines of the work, as captured: with the label of their element, or {@code (empty)} for its gap. */
     private static List<String> places(List<EvidenceCitation> citations, TeamSealReply.MemberNames memberNames) {
         return citations.stream()
                 .map(EvidenceCitation::shownQuote)
