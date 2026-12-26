@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonEvidenceErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceItems;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewJobCancellation;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewJobSettlement;
@@ -129,7 +130,8 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                         "source_id,workspace_id",
                         "review_id=NULL, payer_account_id=NULL",
                         -85),
-                new JdbcPersonDataStore(
+                // Another admin can change the settings while the erasure runs, and then they name that admin.
+                new StillMatchingJdbcPersonDataStore(
                         jdbc,
                         mapper,
                         "instance_llm_settings",
@@ -138,7 +140,8 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                         "id,allowed_egress_hosts,allow_workspace_connections,updated_at,updated_by_account_id",
                         "id",
                         "updated_by_account_id=NULL",
-                        400));
+                        400,
+                        true));
     }
 
     private class JobDataStore extends JdbcPersonDataStore {

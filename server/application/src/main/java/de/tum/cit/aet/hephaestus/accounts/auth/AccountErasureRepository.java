@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.auth;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import java.util.List;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -67,13 +68,28 @@ interface AccountErasureRepository extends Repository<Account, Long> {
         """, nativeQuery = true)
     int redactAuthEvents(@Param("accountId") Long accountId);
 
-    /** The append-only audit trigger permits nulling account references for erasure. */
+    /** Erased accounts that an audit row still names: a request that was already running can store one afterwards. */
+    @WorkspaceAgnostic("Account erasure removes a person from the audit entries of every workspace")
+    @Query(value = """
+        SELECT a.id FROM account a
+         WHERE a.status = 'DELETED'
+           AND (EXISTS (SELECT 1 FROM auth_event e WHERE e.account_id = a.id)
+             OR EXISTS (SELECT 1 FROM auth_event e WHERE e.acting_account_id = a.id)
+             OR EXISTS (SELECT 1 FROM auth_event e WHERE e.viewed_account_id = a.id)
+             OR a.id IN (SELECT c.actor_account_id FROM config_audit_event c WHERE c.actor_account_id IS NOT NULL)
+             OR a.id IN (SELECT c.acting_account_id FROM config_audit_event c WHERE c.acting_account_id IS NOT NULL))
+         ORDER BY a.id
+        """, nativeQuery = true)
+    List<Long> findErasedAccountsInAuditRows();
+
+    /** The append-only audit trigger permits nulling account references and snapshots for erasure. */
     @WorkspaceAgnostic("Account erasure removes a person from the audit entries of every workspace")
     @Modifying
     @Query(value = """
         UPDATE config_audit_event
            SET actor_account_id = CASE WHEN actor_account_id = :accountId THEN NULL ELSE actor_account_id END,
-               acting_account_id = CASE WHEN acting_account_id = :accountId THEN NULL ELSE acting_account_id END
+               acting_account_id = CASE WHEN acting_account_id = :accountId THEN NULL ELSE acting_account_id END,
+               old_value = NULL, new_value = NULL
          WHERE actor_account_id = :accountId OR acting_account_id = :accountId
         """, nativeQuery = true)
     int unlinkConfigAuditEvents(@Param("accountId") Long accountId);

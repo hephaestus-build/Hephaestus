@@ -238,6 +238,7 @@ de.tum.cit.aet.hephaestus.accounts.auth.AccountBootstrapService
 de.tum.cit.aet.hephaestus.accounts.auth.AccountContactQueryService
 de.tum.cit.aet.hephaestus.accounts.auth.AccountDirectoryService
 de.tum.cit.aet.hephaestus.accounts.auth.AccountErasureRepository
+de.tum.cit.aet.hephaestus.accounts.auth.AccountErasureRepository.findErasedAccountsInAuditRows()
 de.tum.cit.aet.hephaestus.accounts.auth.AccountErasureRepository.unlinkConfigAuditEvents(java.lang.Long)
 de.tum.cit.aet.hephaestus.accounts.auth.AccountHardDeleteSweeper
 de.tum.cit.aet.hephaestus.accounts.auth.AccountIdentityQueryService

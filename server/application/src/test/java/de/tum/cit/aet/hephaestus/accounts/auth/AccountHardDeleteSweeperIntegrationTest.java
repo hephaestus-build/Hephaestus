@@ -217,6 +217,48 @@ class AccountHardDeleteSweeperIntegrationTest extends BaseIntegrationTest {
         });
     }
 
+    /** A request that was already running when the erasure ended can still store its audit row. */
+    @Test
+    void shouldClearAnAuditRowThatARequestStoredAfterTheErasure() {
+        long erasedId = persistedId(
+                newAccount("Erased admin", "erased-admin@example.com").getId());
+        long retainedId = persistedId(
+                newAccount("Retained admin", "retained-admin@example.com").getId());
+        markDeleting(erasedId, clock.instant());
+        assertThat(sweeper.sweepNow()).isEqualTo(1);
+        seedAuthEvent(9021L, erasedId, null, "LOGIN", "203.0.113.7", "UA-A", "{\"x\":1}");
+        seedAuthEvent(9022L, retainedId, erasedId, "IMPERSONATION_BEGIN", "203.0.113.7", "UA-A", "{\"x\":1}");
+        seedAuthEvent(9023L, retainedId, null, "LOGIN", "198.51.100.9", "UA-B", "{\"x\":1}");
+        long byErased = seedConfigAuditEvent(erasedId, null);
+        long throughErased = seedConfigAuditEvent(retainedId, erasedId);
+        long byRetained = seedConfigAuditEvent(retainedId, null);
+
+        sweeper.sweepNow();
+
+        assertThat(jdbcTemplate.queryForList("""
+                SELECT id FROM auth_event WHERE id IN (9021, 9022, 9023)
+                   AND (account_id = ? OR acting_account_id = ? OR ip_inet IS NOT NULL OR user_agent IS NOT NULL
+                     OR details IS NOT NULL)
+                """, Long.class, erasedId, erasedId))
+                .containsExactly(9023L);
+        assertThat(jdbcTemplate.queryForList("""
+                SELECT id FROM config_audit_event WHERE id IN (?, ?, ?)
+                   AND (actor_account_id = ? OR acting_account_id = ? OR new_value IS NOT NULL)
+                """, Long.class, byErased, throughErased, byRetained, erasedId, erasedId))
+                .containsExactly(byRetained);
+    }
+
+    private long seedConfigAuditEvent(long actorAccountId, @Nullable Long actingAccountId) {
+        return Objects.requireNonNull(jdbcTemplate.queryForObject(
+                """
+                INSERT INTO config_audit_event(occurred_at, actor_kind, actor_account_id, acting_account_id, entity_type,
+                    entity_id, action, changed_keys, new_value)
+                VALUES (now(), ?, ?, ?, 'CATALOG_PRACTICE', '1', 'UPDATED', ARRAY['name'],
+                    '{"name":"Tests"}'::jsonb)
+                RETURNING id
+                """, Long.class, actingAccountId == null ? "USER" : "IMPERSONATED", actorAccountId, actingAccountId));
+    }
+
     @Test
     void shouldRedactAViewOfTheErasedUserWhenTheViewPredatesTheirSignIn() {
         Long erasedId = persistedId(
