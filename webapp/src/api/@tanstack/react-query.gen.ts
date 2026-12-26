@@ -427,6 +427,10 @@ export {
 	getFeedbackModeRollupQueryKey,
 } from "./react-query/getFeedbackModeRollup.gen.js";
 export {
+	getFeedbackSettingsOptions,
+	getFeedbackSettingsQueryKey,
+} from "./react-query/getFeedbackSettings.gen.js";
+export {
 	getFirstAgreementOptions,
 	getFirstAgreementQueryKey,
 } from "./react-query/getFirstAgreement.gen.js";
@@ -1193,6 +1197,7 @@ export { updateCheckInMutation } from "./react-query/updateCheckIn.gen.js";
 export { updateConnectionSyncJobMutation } from "./react-query/updateConnectionSyncJob.gen.js";
 export { updateConversationTurnStatusMutation } from "./react-query/updateConversationTurnStatus.gen.js";
 export { updateFeaturesMutation } from "./react-query/updateFeatures.gen.js";
+export { updateFeedbackSettingsMutation } from "./react-query/updateFeedbackSettings.gen.js";
 export { updateGetStartedMutation } from "./react-query/updateGetStarted.gen.js";
 export { updateGitLabRepositorySelectionMutation } from "./react-query/updateGitLabRepositorySelection.gen.js";
 export { updateMemberOnboardingSettingsMutation } from "./react-query/updateMemberOnboardingSettings.gen.js";

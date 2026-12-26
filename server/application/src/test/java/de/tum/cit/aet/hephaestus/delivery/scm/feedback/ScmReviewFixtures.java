@@ -198,12 +198,14 @@ public final class ScmReviewFixtures {
             UUID copy = FeedbackIds.copy(feedback, FeedbackCopyKind.SUMMARY, 0);
             jdbc.update(
                     "INSERT INTO"
-                            + " feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,checks,created_at,delivered_at)"
-                            + " VALUES (?,?,?,?,?,'ON_WORK','DELIVERED','Fixture feedback','{}'::jsonb,?,?)",
+                            + " feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,checks,created_at,delivered_at)"
+                            + " VALUES (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'ON_WORK','DELIVERED','Fixture feedback','{}'::jsonb,?,?)",
                     feedback,
                     workspaceId,
                     recorded.reviewId(),
                     recorded.itemId(),
+                    recorded.itemId(),
+                    workspaceId,
                     recorded.developerId(),
                     Timestamp.from(at),
                     Timestamp.from(at));

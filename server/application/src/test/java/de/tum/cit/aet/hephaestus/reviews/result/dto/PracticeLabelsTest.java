@@ -137,6 +137,7 @@ class PracticeLabelsTest {
                 ReviewOrigin.REQUEST,
                 ReviewStatus.PARTIAL,
                 Instant.now(),
+                null,
                 null);
 
         assertThat(ref.statusLabel().code()).isEqualTo("review.status.partial");

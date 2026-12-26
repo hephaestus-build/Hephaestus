@@ -8,8 +8,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountContactQuery;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.notification.ClosedWorkspaceEmails.Requested;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailDeliveryResult.Outcome;
@@ -39,7 +39,7 @@ class ClosedWorkspaceEmailsTest extends BaseUnitTest {
     private static final String SETTINGS = EmailTestSupport.WEBAPP_URL + "/w/delivery-team/admin/settings";
 
     private final AccountContactQuery contacts = mock(AccountContactQuery.class);
-    private final AccountDirectory accounts = mock(AccountDirectory.class);
+    private final People accounts = mock(People.class);
     private final AccountMembershipQuery memberships = mock(AccountMembershipQuery.class);
     private final ClosedWorkspaces closed = mock(ClosedWorkspaces.class);
     private final Emails emails = mock(Emails.class);

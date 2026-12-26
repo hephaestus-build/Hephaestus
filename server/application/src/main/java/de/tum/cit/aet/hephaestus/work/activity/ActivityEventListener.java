@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventIdentity;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ActivityScmFacts;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
@@ -18,7 +17,10 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
-/** Writes the act of each SCM event in the transaction of its change, so both stay or neither does. */
+/**
+ * Writes each act that Activity shows in the transaction of its change, so both stay or neither does. An SCM event
+ * whose act Activity does not show has no handler here, and nothing stores it as activity.
+ */
 @Slf4j
 @RequiredArgsConstructor
 @Component
@@ -69,20 +71,8 @@ public class ActivityEventListener {
             @Nullable Long actorId,
             @Nullable Long repositoryId,
             ActivityTargetType targetType,
-            Long targetId,
-            @Nullable String sourceKey) {
-        activityEventService.record(
-                workspaceId, type, occurredAt, actorId, repositoryId, targetType, targetId, sourceKey);
-    }
-
-    private void recordDeleted(
-            Long workspaceId,
-            ActivityEventType type,
-            Instant occurredAt,
-            ActivityTargetType targetType,
-            Long targetId,
-            @Nullable Long repositoryId) {
-        activityEventService.record(workspaceId, type, occurredAt, null, repositoryId, targetType, targetId, null);
+            Long targetId) {
+        activityEventService.record(workspaceId, type, occurredAt, actorId, repositoryId, targetType, targetId);
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
@@ -109,8 +99,7 @@ public class ActivityEventListener {
                 authorId,
                 pr.repository().id(),
                 ActivityTargetType.PULL_REQUEST,
-                pr.id(),
-                null);
+                pr.id());
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
@@ -131,8 +120,7 @@ public class ActivityEventListener {
             occurredAt = event.context().occurredAt();
         }
         final Instant finalOccurredAt = occurredAt;
-        // A close or a merge is its stored moment, so the time key already identifies it on every path and
-        // matches the entries recorded before source keys existed.
+        // A close or a merge is its stored moment, so every path derives the same event key for it.
         record(
                 scopeId,
                 ActivityEventType.PULL_REQUEST_MERGED,
@@ -140,8 +128,7 @@ public class ActivityEventListener {
                 authorId,
                 pr.repository().id(),
                 ActivityTargetType.PULL_REQUEST,
-                pr.id(),
-                null);
+                pr.id());
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
@@ -164,8 +151,7 @@ public class ActivityEventListener {
             occurredAt = event.context().occurredAt();
         }
         final Instant finalOccurredAt = occurredAt;
-        // A close or a merge is its stored moment, so the time key already identifies it on every path and
-        // matches the entries recorded before source keys existed.
+        // A close or a merge is its stored moment, so every path derives the same event key for it.
         record(
                 scopeId,
                 ActivityEventType.PULL_REQUEST_CLOSED,
@@ -173,168 +159,14 @@ public class ActivityEventListener {
                 authorId,
                 pr.repository().id(),
                 ActivityTargetType.PULL_REQUEST,
-                pr.id(),
-                null);
-    }
-
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void onPullRequestReopened(ScmDomainEvent.PullRequestReopened event) {
-        var pr = event.pullRequest();
-        Long scopeId = validScopeId("PR reopened", pr.id(), event.context().scopeId());
-        if (scopeId == null) {
-            return;
-        }
-        Long authorId = pr.authorId();
-        if (authorId == null) {
-            log.debug("Skipping PR reopened event (author may be deleted): prId={}", pr.id());
-            return;
-        }
-        Instant occurredAt =
-                pr.updatedAt() != null ? pr.updatedAt() : event.context().occurredAt();
-        record(
-                scopeId,
-                ActivityEventType.PULL_REQUEST_REOPENED,
-                occurredAt,
-                authorId,
-                pr.repository().id(),
-                ActivityTargetType.PULL_REQUEST,
-                pr.id(),
-                ScmEventIdentity.of(event));
-    }
-
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void onPullRequestReady(ScmDomainEvent.PullRequestReady event) {
-        var pr = event.pullRequest();
-        Long scopeId = validScopeId("PR ready", pr.id(), event.context().scopeId());
-        if (scopeId == null) {
-            return;
-        }
-        Long authorId = pr.authorId();
-        if (authorId == null) {
-            log.debug("Skipping PR ready event (author may be deleted): prId={}", pr.id());
-            return;
-        }
-        Instant occurredAt =
-                pr.updatedAt() != null ? pr.updatedAt() : event.context().occurredAt();
-        record(
-                scopeId,
-                ActivityEventType.PULL_REQUEST_READY,
-                occurredAt,
-                authorId,
-                pr.repository().id(),
-                ActivityTargetType.PULL_REQUEST,
-                pr.id(),
-                ScmEventIdentity.of(event));
-    }
-
-    /**
-     * Handle pull request converted to draft (ready->draft transition).
-     */
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void onPullRequestDrafted(ScmDomainEvent.PullRequestDrafted event) {
-        var pr = event.pullRequest();
-        Long scopeId = validScopeId("PR drafted", pr.id(), event.context().scopeId());
-        if (scopeId == null) {
-            return;
-        }
-        Long authorId = pr.authorId();
-        if (authorId == null) {
-            log.debug("Skipping PR drafted event (author may be deleted): prId={}", pr.id());
-            return;
-        }
-        Instant occurredAt =
-                pr.updatedAt() != null ? pr.updatedAt() : event.context().occurredAt();
-        record(
-                scopeId,
-                ActivityEventType.PULL_REQUEST_DRAFTED,
-                occurredAt,
-                authorId,
-                pr.repository().id(),
-                ActivityTargetType.PULL_REQUEST,
-                pr.id(),
-                ScmEventIdentity.of(event));
-    }
-
-    /** Handle pull request synchronized (new commits pushed to the branch). */
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void onPullRequestSynchronized(ScmDomainEvent.PullRequestSynchronized event) {
-        var pr = event.pullRequest();
-        Long scopeId = validScopeId("PR synchronized", pr.id(), event.context().scopeId());
-        if (scopeId == null) {
-            return;
-        }
-        Long authorId = pr.authorId();
-        if (authorId == null) {
-            log.debug("Skipping PR synchronized event (author may be deleted): prId={}", pr.id());
-            return;
-        }
-        Instant occurredAt =
-                pr.updatedAt() != null ? pr.updatedAt() : event.context().occurredAt();
-        record(
-                scopeId,
-                ActivityEventType.PULL_REQUEST_SYNCHRONIZED,
-                occurredAt,
-                authorId,
-                pr.repository().id(),
-                ActivityTargetType.PULL_REQUEST,
-                pr.id(),
-                ScmEventIdentity.of(event));
-    }
-
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void onPullRequestLabeled(ScmDomainEvent.PullRequestLabeled event) {
-        var pr = event.pullRequest();
-        Long scopeId = validScopeId("PR labeled", pr.id(), event.context().scopeId());
-        if (scopeId == null) {
-            return;
-        }
-        Long authorId = pr.authorId();
-        if (authorId == null) {
-            log.debug("Skipping PR labeled event (author may be deleted): prId={}", pr.id());
-            return;
-        }
-        Instant occurredAt =
-                pr.updatedAt() != null ? pr.updatedAt() : event.context().occurredAt();
-        record(
-                scopeId,
-                ActivityEventType.PULL_REQUEST_LABELED,
-                occurredAt,
-                authorId,
-                pr.repository().id(),
-                ActivityTargetType.PULL_REQUEST,
-                pr.id(),
-                null);
-    }
-
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void onPullRequestUnlabeled(ScmDomainEvent.PullRequestUnlabeled event) {
-        var pr = event.pullRequest();
-        Long scopeId = validScopeId("PR unlabeled", pr.id(), event.context().scopeId());
-        if (scopeId == null) {
-            return;
-        }
-        Long authorId = pr.authorId();
-        if (authorId == null) {
-            log.debug("Skipping PR unlabeled event (author may be deleted): prId={}", pr.id());
-            return;
-        }
-        Instant occurredAt =
-                pr.updatedAt() != null ? pr.updatedAt() : event.context().occurredAt();
-        record(
-                scopeId,
-                ActivityEventType.PULL_REQUEST_UNLABELED,
-                occurredAt,
-                authorId,
-                pr.repository().id(),
-                ActivityTargetType.PULL_REQUEST,
-                pr.id(),
-                null);
+                pr.id());
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void onReviewSubmitted(ScmDomainEvent.ReviewSubmitted event) {
         var reviewData = event.review();
-        if (reviewData.state() == PullRequestReview.State.PENDING) return;
+        ActivityEventType type = submittedType(reviewData.state());
+        if (type == null) return;
         Long scopeId = validScopeId(
                 "Review submitted", reviewData.id(), event.context().scopeId());
         log.debug(
@@ -361,90 +193,7 @@ public class ActivityEventListener {
         if (occurredAt == null) {
             return;
         }
-        record(
-                scopeId,
-                mapReviewState(reviewData.state()),
-                occurredAt,
-                authorId,
-                repositoryId,
-                ActivityTargetType.REVIEW,
-                reviewData.id(),
-                null);
-    }
-
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void onReviewDismissed(ScmDomainEvent.ReviewDismissed event) {
-        var reviewData = event.review();
-        Long scopeId = validScopeId(
-                "Review dismissed", reviewData.id(), event.context().scopeId());
-        if (scopeId == null) {
-            return;
-        }
-        Long authorId = reviewData.authorId();
-        Long repositoryId = reviewData.repositoryId();
-        if (authorId == null || repositoryId == null) {
-            log.debug(
-                    "Skipping review dismissed event (author may be deleted): reviewId={}, authorId={}, repositoryId={}",
-                    reviewData.id(),
-                    reviewData.authorId(),
-                    reviewData.repositoryId());
-            return;
-        }
-        // The dismissal stores its own date on the review; an undated one happened about now, since it just arrived.
-        Instant occurredAt = reviewData.updatedAt() != null
-                ? reviewData.updatedAt()
-                : event.context().occurredAt();
-        record(
-                scopeId,
-                ActivityEventType.REVIEW_DISMISSED,
-                occurredAt,
-                authorId,
-                repositoryId,
-                ActivityTargetType.REVIEW,
-                reviewData.id(),
-                ScmEventIdentity.of(event));
-    }
-
-    /**
-     * Handle review edited events.
-     *
-     * <p>When a review is edited (e.g., body text changes), we record a new event
-     * for audit trail purposes. Read models count the original submission, not the edit.
-     *
-     * <p>Note: This creates a new event rather than updating the original,
-     * maintaining an immutable audit trail of all review activity.
-     */
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void onReviewEdited(ScmDomainEvent.ReviewEdited event) {
-        var reviewData = event.review();
-        Long scopeId =
-                validScopeId("Review edited", reviewData.id(), event.context().scopeId());
-        if (scopeId == null) {
-            return;
-        }
-        Long authorId = reviewData.authorId();
-        Long repositoryId = reviewData.repositoryId();
-        if (authorId == null || repositoryId == null) {
-            log.debug(
-                    "Skipping review edited event (author may be deleted): reviewId={}, authorId={}, repositoryId={}",
-                    reviewData.id(),
-                    reviewData.authorId(),
-                    reviewData.repositoryId());
-            return;
-        }
-        Instant occurredAt = reviewData.submittedAt();
-        if (occurredAt == null) {
-            return;
-        }
-        record(
-                scopeId,
-                ActivityEventType.REVIEW_EDITED,
-                occurredAt,
-                authorId,
-                repositoryId,
-                ActivityTargetType.REVIEW,
-                reviewData.id(),
-                null);
+        record(scopeId, type, occurredAt, authorId, repositoryId, ActivityTargetType.REVIEW, reviewData.id());
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
@@ -475,74 +224,7 @@ public class ActivityEventListener {
                 authorId,
                 repositoryId,
                 ActivityTargetType.ISSUE_COMMENT,
-                commentData.id(),
-                null);
-    }
-
-    /**
-     * Handle comment updated events.
-     *
-     * <p>Records an audit trail event; read models count the original comment, not the edit.
-     */
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void onCommentUpdated(ScmDomainEvent.CommentUpdated event) {
-        var commentData = event.comment();
-        Long scopeId = validScopeId(
-                "Comment updated", commentData.id(), event.context().scopeId());
-        if (scopeId == null) {
-            return;
-        }
-        Long authorId = commentData.authorId();
-        Long repositoryId = commentData.repositoryId();
-        if (authorId == null || repositoryId == null) {
-            log.debug(
-                    "Skipping comment updated event (author may be deleted): commentId={}, authorId={}, repositoryId={}",
-                    commentData.id(),
-                    commentData.authorId(),
-                    commentData.repositoryId());
-            return;
-        }
-        // An undated edit happened about now, since it just arrived.
-        Instant occurredAt = commentData.updatedAt() != null
-                ? commentData.updatedAt()
-                : event.context().occurredAt();
-        record(
-                scopeId,
-                ActivityEventType.COMMENT_UPDATED,
-                occurredAt,
-                authorId,
-                repositoryId,
-                ActivityTargetType.ISSUE_COMMENT,
-                commentData.id(),
-                ScmEventIdentity.of(event));
-    }
-
-    /**
-     * Handle comment deleted events.
-     *
-     * <p>Records audit trail event. Note that we may not have full
-     * comment data since the entity was deleted - we rely on the event metadata.
-     */
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void onCommentDeleted(ScmDomainEvent.CommentDeleted event) {
-        Long commentId = event.commentId();
-        Long scopeId =
-                validScopeId("Comment deleted", commentId, event.context().scopeId());
-        if (scopeId == null) {
-            return;
-        }
-        // For deleted comments, we don't have author info from the event
-        // We record with a null user reference - this is acceptable for audit trail
-        log.debug("Recording comment deleted event: commentId={}", commentId);
-        recordDeleted(
-                scopeId,
-                ActivityEventType.COMMENT_DELETED,
-                event.context().occurredAt(),
-                ActivityTargetType.ISSUE_COMMENT,
-                commentId,
-                event.context().repository() != null
-                        ? event.context().repository().id()
-                        : null);
+                commentData.id());
     }
 
     /**
@@ -578,41 +260,7 @@ public class ActivityEventListener {
                 authorId,
                 repositoryId,
                 ActivityTargetType.REVIEW_COMMENT,
-                commentData.id(),
-                null);
-    }
-
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void onReviewCommentEdited(ScmDomainEvent.ReviewCommentEdited event) {
-        var commentData = event.comment();
-        Long scopeId = validScopeId(
-                "Review comment edited", commentData.id(), event.context().scopeId());
-        if (scopeId == null) {
-            return;
-        }
-        Long authorId = commentData.authorId();
-        Long repositoryId = commentData.repositoryId();
-        if (authorId == null || repositoryId == null) {
-            log.debug(
-                    "Skipping review comment edited event (author may be deleted): commentId={}, authorId={}, repositoryId={}",
-                    commentData.id(),
-                    commentData.authorId(),
-                    commentData.repositoryId());
-            return;
-        }
-        // An undated edit happened about now, since it just arrived.
-        Instant occurredAt = commentData.updatedAt() != null
-                ? commentData.updatedAt()
-                : event.context().occurredAt();
-        record(
-                scopeId,
-                ActivityEventType.REVIEW_COMMENT_EDITED,
-                occurredAt,
-                authorId,
-                repositoryId,
-                ActivityTargetType.REVIEW_COMMENT,
-                commentData.id(),
-                ScmEventIdentity.of(event));
+                commentData.id());
     }
 
     /**
@@ -634,120 +282,6 @@ public class ActivityEventListener {
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void onReviewCommentAuthorCorrected(ScmDomainEvent.ReviewCommentAuthorCorrected event) {
         activityEventService.reattributeComment(ActivityTargetType.REVIEW_COMMENT, event.commentId(), event.authorId());
-    }
-
-    /**
-     * Handle review comment deleted events.
-     *
-     * <p>Records audit trail event. Note that we may not have full
-     * comment data since the entity was deleted.
-     */
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void onReviewCommentDeleted(ScmDomainEvent.ReviewCommentDeleted event) {
-        Long commentId = event.commentId();
-        Long scopeId = validScopeId(
-                "Review comment deleted", commentId, event.context().scopeId());
-        if (scopeId == null) {
-            return;
-        }
-        log.debug("Recording review comment deleted event: commentId={}", commentId);
-        recordDeleted(
-                scopeId,
-                ActivityEventType.REVIEW_COMMENT_DELETED,
-                event.context().occurredAt(),
-                ActivityTargetType.REVIEW_COMMENT,
-                commentId,
-                event.context().repository() != null
-                        ? event.context().repository().id()
-                        : null);
-    }
-
-    // Review Thread Events (Code Review Effectiveness)
-
-    /**
-     * Handle review thread resolved events.
-     *
-     * <p>Resolving a review thread indicates that code review feedback has been addressed.
-     */
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void onReviewThreadResolved(ScmDomainEvent.ReviewThreadResolved event) {
-        var threadData = event.thread();
-        Long scopeId = validScopeId(
-                "Review thread resolved", threadData.id(), event.context().scopeId());
-        if (scopeId == null) {
-            return;
-        }
-        // Fetch the thread to get repository and resolver info
-        var thread = scm.reviewThread(threadData.id()).orElse(null);
-        if (thread == null) {
-            log.debug("Skipping review thread resolved event (thread not found): threadId={}", threadData.id());
-            return;
-        }
-        Long repositoryId = thread.repositoryId();
-        if (repositoryId == null) {
-            log.debug("Skipping review thread resolved event (missing PR or repository): threadId={}", threadData.id());
-            return;
-        }
-        // The resolver might be different from the PR author - use resolvedBy if available
-        Long resolverId = thread.resolvedById() != null ? thread.resolvedById() : thread.pullRequestAuthorId();
-        if (resolverId == null) {
-            log.debug("Skipping review thread resolved event (no resolver found): threadId={}", threadData.id());
-            return;
-        }
-        record(
-                scopeId,
-                ActivityEventType.REVIEW_THREAD_RESOLVED,
-                threadData.resolvedAt() != null
-                        ? threadData.resolvedAt()
-                        : event.context().occurredAt(),
-                resolverId,
-                repositoryId,
-                ActivityTargetType.REVIEW_THREAD,
-                threadData.id(),
-                ScmEventIdentity.of(event));
-    }
-
-    /**
-     * Handle review thread unresolved events.
-     *
-     * <p>Unresolving a review thread reopens feedback that was marked as addressed.
-     */
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void onReviewThreadUnresolved(ScmDomainEvent.ReviewThreadUnresolved event) {
-        var threadData = event.thread();
-        Long scopeId = validScopeId(
-                "Review thread unresolved", threadData.id(), event.context().scopeId());
-        if (scopeId == null) {
-            return;
-        }
-        // Fetch the thread to get repository info
-        var thread = scm.reviewThread(threadData.id()).orElse(null);
-        if (thread == null) {
-            log.debug("Skipping review thread unresolved event (thread not found): threadId={}", threadData.id());
-            return;
-        }
-        Long repositoryId = thread.repositoryId();
-        if (repositoryId == null) {
-            log.debug(
-                    "Skipping review thread unresolved event (missing PR or repository): threadId={}", threadData.id());
-            return;
-        }
-        // The event's sender reopened the thread. A sync reports no sender, so the PR author stands in.
-        Long sender = event.context().actorUserId();
-        Long userId = sender != null ? sender : thread.pullRequestAuthorId();
-        if (userId == null) {
-            log.debug("Skipping review thread unresolved event (no user found): threadId={}", threadData.id());
-            return;
-        }
-        record(
-                scopeId,
-                ActivityEventType.REVIEW_THREAD_UNRESOLVED,
-                event.context().occurredAt(),
-                userId,
-                repositoryId,
-                ActivityTargetType.REVIEW_THREAD,
-                threadData.id(),
-                null);
     }
 
     /**
@@ -786,8 +320,7 @@ public class ActivityEventListener {
                 actor,
                 issueData.repository().id(),
                 ActivityTargetType.ISSUE,
-                issueData.id(),
-                null);
+                issueData.id());
     }
 
     /**
@@ -812,8 +345,7 @@ public class ActivityEventListener {
             occurredAt = event.context().occurredAt();
         }
         final Instant finalOccurredAt = occurredAt;
-        // A close or a merge is its stored moment, so the time key already identifies it on every path and
-        // matches the entries recorded before source keys existed.
+        // A close or a merge is its stored moment, so every path derives the same event key for it.
         record(
                 scopeId,
                 ActivityEventType.ISSUE_CLOSED,
@@ -821,234 +353,17 @@ public class ActivityEventListener {
                 actorIdOrNull(issueData.authorId()),
                 issueData.repository().id(),
                 ActivityTargetType.ISSUE,
-                issueData.id(),
-                null);
+                issueData.id());
     }
 
-    /**
-     * Handle issue reopened events.
-     *
-     * <p>Events are recorded even when author is unknown (null actor).
-     */
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void onIssueReopened(ScmDomainEvent.IssueReopened event) {
-        var issueData = event.issue();
-        // Skip pull requests - they have their own events
-        if (issueData.isPullRequest()) {
-            return;
-        }
-        Long scopeId =
-                validScopeId("Issue reopened", issueData.id(), event.context().scopeId());
-        if (scopeId == null) {
-            return;
-        }
-        Instant occurredAt = issueData.updatedAt() != null
-                ? issueData.updatedAt()
-                : event.context().occurredAt();
-        record(
-                scopeId,
-                ActivityEventType.ISSUE_REOPENED,
-                occurredAt,
-                actorIdOrNull(issueData.authorId()),
-                issueData.repository().id(),
-                ActivityTargetType.ISSUE,
-                issueData.id(),
-                ScmEventIdentity.of(event));
-    }
-
-    /**
-     * Handle issue deleted events.
-     *
-     * <p>Records audit trail event. Note that we only have the issue ID
-     * since the entity was deleted.
-     */
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void onIssueDeleted(ScmDomainEvent.IssueDeleted event) {
-        Long issueId = event.issueId();
-        Long scopeId = validScopeId("Issue deleted", issueId, event.context().scopeId());
-        if (scopeId == null) {
-            return;
-        }
-        log.debug("Recording issue deleted event: issueId={}", issueId);
-        recordDeleted(
-                scopeId,
-                ActivityEventType.ISSUE_DELETED,
-                event.context().occurredAt(),
-                ActivityTargetType.ISSUE,
-                issueId,
-                event.context().repository() != null
-                        ? event.context().repository().id()
-                        : null);
-    }
-
-    /**
-     * Handle label added to issue events.
-     *
-     * <p>Events are recorded even when author is unknown (null actor).
-     */
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void onIssueLabeled(ScmDomainEvent.IssueLabeled event) {
-        var issueData = event.issue();
-        // Skip pull requests - they have their own events
-        if (issueData.isPullRequest()) {
-            return;
-        }
-        Long scopeId =
-                validScopeId("Issue labeled", issueData.id(), event.context().scopeId());
-        if (scopeId == null) {
-            return;
-        }
-        Instant occurredAt = issueData.updatedAt() != null
-                ? issueData.updatedAt()
-                : event.context().occurredAt();
-        record(
-                scopeId,
-                ActivityEventType.ISSUE_LABELED,
-                occurredAt,
-                actorIdOrNull(issueData.authorId()),
-                issueData.repository().id(),
-                ActivityTargetType.ISSUE,
-                issueData.id(),
-                null);
-    }
-
-    /**
-     * Handle label removed from issue events.
-     *
-     * <p>Events are recorded even when author is unknown (null actor).
-     */
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void onIssueUnlabeled(ScmDomainEvent.IssueUnlabeled event) {
-        var issueData = event.issue();
-        // Skip pull requests - they have their own events
-        if (issueData.isPullRequest()) {
-            return;
-        }
-        Long scopeId =
-                validScopeId("Issue unlabeled", issueData.id(), event.context().scopeId());
-        if (scopeId == null) {
-            return;
-        }
-        Instant occurredAt = issueData.updatedAt() != null
-                ? issueData.updatedAt()
-                : event.context().occurredAt();
-        record(
-                scopeId,
-                ActivityEventType.ISSUE_UNLABELED,
-                occurredAt,
-                actorIdOrNull(issueData.authorId()),
-                issueData.repository().id(),
-                ActivityTargetType.ISSUE,
-                issueData.id(),
-                null);
-    }
-
-    /**
-     * Handle issue type assigned events.
-     *
-     * <p>Records workflow tracking event - assigning issue types
-     * (bug, feature, task, etc.) is categorization that helps with work tracking.
-     *
-     * <p>Events are recorded even when author is unknown (null actor).
-     */
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void onIssueTyped(ScmDomainEvent.IssueTyped event) {
-        var issueData = event.issue();
-        // Skip pull requests
-        if (issueData.isPullRequest()) {
-            return;
-        }
-        Long scopeId =
-                validScopeId("Issue typed", issueData.id(), event.context().scopeId());
-        if (scopeId == null) {
-            return;
-        }
-        Instant occurredAt = issueData.updatedAt() != null
-                ? issueData.updatedAt()
-                : event.context().occurredAt();
-        record(
-                scopeId,
-                ActivityEventType.ISSUE_TYPED,
-                occurredAt,
-                actorIdOrNull(issueData.authorId()),
-                issueData.repository().id(),
-                ActivityTargetType.ISSUE,
-                issueData.id(),
-                null);
-    }
-
-    /**
-     * Handle issue type removed events.
-     *
-     * <p>Records workflow tracking event - removing issue types
-     * is a categorization change for work tracking purposes.
-     *
-     * <p>Events are recorded even when author is unknown (null actor).
-     */
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void onIssueUntyped(ScmDomainEvent.IssueUntyped event) {
-        var issueData = event.issue();
-        // Skip pull requests
-        if (issueData.isPullRequest()) {
-            return;
-        }
-        Long scopeId =
-                validScopeId("Issue untyped", issueData.id(), event.context().scopeId());
-        if (scopeId == null) {
-            return;
-        }
-        Instant occurredAt = issueData.updatedAt() != null
-                ? issueData.updatedAt()
-                : event.context().occurredAt();
-        record(
-                scopeId,
-                ActivityEventType.ISSUE_UNTYPED,
-                occurredAt,
-                actorIdOrNull(issueData.authorId()),
-                issueData.repository().id(),
-                ActivityTargetType.ISSUE,
-                issueData.id(),
-                null);
-    }
-
-    private ActivityEventType mapReviewState(PullRequestReview.State state) {
-        if (state == PullRequestReview.State.APPROVED) {
-            return ActivityEventType.REVIEW_APPROVED;
-        }
-        if (state == PullRequestReview.State.CHANGES_REQUESTED) {
-            return ActivityEventType.REVIEW_CHANGES_REQUESTED;
-        }
-        if (state != PullRequestReview.State.COMMENTED && state != PullRequestReview.State.DISMISSED) {
-            return ActivityEventType.REVIEW_UNKNOWN;
-        }
-        return ActivityEventType.REVIEW_COMMENTED;
-    }
-
-    /**
-     * Handle commit created events.
-     *
-     * <p>Records COMMIT_CREATED activity event. If the author is unknown (null),
-     * the event is still recorded for audit purposes.
-     */
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void onCommitCreated(ScmDomainEvent.CommitCreated event) {
-        var commitData = event.commit();
-        Long scopeId =
-                validScopeId("Commit created", commitData.id(), event.context().scopeId());
-        if (scopeId == null) {
-            return;
-        }
-        Long actor = actorIdOrNull(commitData.authorId());
-        Instant occurredAt = commitData.authoredAt();
-        record(
-                scopeId,
-                ActivityEventType.COMMIT_CREATED,
-                occurredAt,
-                actor,
-                commitData.repositoryId(),
-                ActivityTargetType.COMMIT,
-                commitData.id(),
-                null);
+    /** The act of a submitted review; {@code null} for a review that is not submitted or whose state is unknown. */
+    private static @Nullable ActivityEventType submittedType(PullRequestReview.State state) {
+        return switch (state) {
+            case APPROVED -> ActivityEventType.REVIEW_APPROVED;
+            case CHANGES_REQUESTED -> ActivityEventType.REVIEW_CHANGES_REQUESTED;
+            case COMMENTED, DISMISSED -> ActivityEventType.REVIEW_COMMENTED;
+            case PENDING, UNKNOWN -> null;
+        };
     }
 
     /**
@@ -1056,8 +371,8 @@ public class ActivityEventListener {
      * after commit author identities have been resolved (via email lookup, provider
      * user API, or server-side author harvest) for a repository.
      *
-     * <p>COMMIT_CREATED activity events ingested before author resolution were
-     * recorded with {@code actor_id=NULL}. This handler rewrites those ledger rows so the
+     * <p>Commit events are no longer recorded. The stored COMMIT_CREATED events that were
+     * ingested before author resolution have {@code actor_id=NULL}. This handler rewrites those ledger rows so the
      * work is attributed to the resolved contributor. Scoped per-repository to keep the UPDATE bounded.
      *
      * <p>Uses {@link EventListener} (not {@code @TransactionalEventListener}) because

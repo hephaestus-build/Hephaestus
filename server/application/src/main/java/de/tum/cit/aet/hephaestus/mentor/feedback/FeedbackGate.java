@@ -15,9 +15,9 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
-import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
+import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -28,7 +28,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
-import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
@@ -76,7 +75,6 @@ public class FeedbackGate {
     private final SilentModeQuery silentMode;
     private final List<ItemSource> sources;
     private final Clock clock;
-    private final PracticeReviewProperties reviewProperties;
     private final Members members;
 
     /**
@@ -285,8 +283,8 @@ public class FeedbackGate {
                 && !reads.accountSuppressed(feedback.getDeveloperId());
         // The revision rises only when an admin pauses sending, so a resume releases no feedback from before the pause.
         long admitted = review.map(FeedbackReviews.SendFacts::rolloutRevision).orElse(0L);
-        long evaluated = policy.map(FeedbackBasisRepository.PolicyRow::getRolloutRevision)
-                .orElse(0L);
+        long evaluated =
+                policy.map(FeedbackBasisRepository.PolicyRow::getPauseCount).orElse(0L);
         var facts = new FeedbackCheckFacts(
                 admitted,
                 evaluated,
@@ -298,8 +296,7 @@ public class FeedbackGate {
                 current,
                 true,
                 hasWriteFence);
-        var workState = workStateRefusal(
-                feedback, support, reads, policy.map(this::deliversAfterMerge).orElse(false));
+        var workState = workStateRefusal(feedback, support, reads);
         var unreadableWork = unreadableWork(feedback, reads);
         FeedbackStopReason refusal = null;
         if (review.isEmpty() || review.get().status() == ReviewStatus.CANCELLED)
@@ -427,11 +424,6 @@ public class FeedbackGate {
         record Unavailable(FeedbackStopReason reason) implements CurrentWork {}
     }
 
-    private boolean deliversAfterMerge(FeedbackBasisRepository.PolicyRow policy) {
-        var workspaceChoice = policy.getDeliverToMerged();
-        return workspaceChoice != null ? workspaceChoice : reviewProperties.deliverToMerged();
-    }
-
     /** Why the work that feedback on the work names cannot be read now, or null when it can be or is not named. */
     private static @Nullable FeedbackStopReason unreadableWork(Feedback feedback, GateReads reads) {
         Long itemId = feedback.getItemId();
@@ -442,25 +434,24 @@ public class FeedbackGate {
     /**
      * Why the work, as it is now, takes no feedback on it, or null when it does. Only feedback on the work is held:
      * the practice page and the conversation reach the developer alone, so they stay open on merged and draft work.
-     * Merged or closed work takes none unless the workspace posts after merge, because a note there can no longer
-     * change it. A draft takes none: review bots wait for the work to be marked ready, and the ready event starts a
-     * review of every practice again.
+     * Merged or closed work takes none, because a note there can no longer change it. A draft takes none: review bots
+     * wait for the work to be marked ready, and the ready event starts a review of every practice again.
      */
     private static @Nullable FeedbackStopReason workStateRefusal(
-            Feedback feedback, List<Result> support, GateReads reads, boolean deliversAfterMerge) {
+            Feedback feedback, List<Result> support, GateReads reads) {
         Long itemId = feedback.getItemId();
         if (feedback.getDestination() != FeedbackDestination.ON_WORK || itemId == null) return null;
         return switch (reads.work(itemId)) {
             case CurrentWork.Unavailable(FeedbackStopReason reason) -> reason;
-            case CurrentWork.Read(ItemSnapshot snapshot) -> stateRefusal(support, snapshot, reads, deliversAfterMerge);
+            case CurrentWork.Read(ItemSnapshot snapshot) -> stateRefusal(support, snapshot, reads);
         };
     }
 
     private static @Nullable FeedbackStopReason stateRefusal(
-            List<Result> support, ItemSnapshot snapshot, GateReads reads, boolean deliversAfterMerge) {
+            List<Result> support, ItemSnapshot snapshot, GateReads reads) {
         var state = snapshot.state();
-        if (!deliversAfterMerge && "MERGED".equals(state.get("state"))) return FeedbackStopReason.ITEM_MERGED;
-        if (!deliversAfterMerge && "CLOSED".equals(state.get("state"))) return FeedbackStopReason.ITEM_CLOSED;
+        if ("MERGED".equals(state.get("state"))) return FeedbackStopReason.ITEM_MERGED;
+        if ("CLOSED".equals(state.get("state"))) return FeedbackStopReason.ITEM_CLOSED;
         if ("DRAFT".equals(state.get("draftStatus"))) return FeedbackStopReason.ITEM_STATE_INELIGIBLE;
         return eligibleState(support, snapshot, reads) ? null : FeedbackStopReason.ITEM_STATE_INELIGIBLE;
     }

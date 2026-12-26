@@ -141,6 +141,7 @@ class TeamSealRead {
         var earlier = choices.earlier(workspace, team.teamId(), itemReviews).stream()
                 .map(point -> new TeamChoices.Earlier(point.practiceId(), point.problemIdentity()))
                 .toList();
+        var memberNames = names(members);
         var fit = TeamSealPacket.fit(
                 mapper,
                 new TeamSealPacket.Input(
@@ -152,13 +153,14 @@ class TeamSealRead {
                         postable.previous(),
                         current,
                         ended,
-                        postable.guidance()),
+                        postable.guidance(),
+                        memberNames),
                 earlier);
         if (!(fit instanceof TeamSealPacket.Fitted(var called, var ready, var candidates))) {
             return new Silent(ReviewOutcome.TOO_LARGE);
         }
         if (!attempts.recordBasis(lease, edges(called))) return new Lost();
-        return new Packet(review, called, ready, candidates, names(members));
+        return new Packet(review, called, ready, candidates, memberNames);
     }
 
     /** What the read found, before the feedback settings choose what a post may show. */

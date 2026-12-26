@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -22,6 +23,9 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 class AccountControllerIntegrationTest extends RealAuthIntegrationTest {
+    @Autowired
+    private People accountReads;
+
     @Autowired
     private WebTestClient client;
 
@@ -73,7 +77,7 @@ class AccountControllerIntegrationTest extends RealAuthIntegrationTest {
                 .isEqualTo(false)
                 .jsonPath("$.timeZone")
                 .isEqualTo("Europe/Berlin");
-        assertThat(accountDirectory.timeZone(Objects.requireNonNull(account.getId())))
+        assertThat(accountReads.timeZone(Objects.requireNonNull(account.getId())))
                 .as("the time zone is the account's, for every workspace")
                 .contains(ZoneId.of("Europe/Berlin"));
         assertThat(accounts.findById(Objects.requireNonNull(account.getId()))
@@ -100,7 +104,7 @@ class AccountControllerIntegrationTest extends RealAuthIntegrationTest {
                 .expectStatus()
                 .isBadRequest()
                 .expectBody(Void.class);
-        assertThat(accountDirectory.timeZone(accountId)).contains(ZoneId.of("Europe/Berlin"));
+        assertThat(accountReads.timeZone(accountId)).contains(ZoneId.of("Europe/Berlin"));
     }
 
     @Test

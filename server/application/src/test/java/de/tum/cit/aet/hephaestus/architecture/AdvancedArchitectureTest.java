@@ -223,8 +223,8 @@ class AdvancedArchitectureTest extends HephaestusArchitectureTest {
 
                     // Same-module SPI impl, including inherited interfaces: the class lives in the same top-level
                     // module as
-                    // the SPI interface it implements (e.g. activity/ActivityEventService implements
-                    // activity/spi/ActivityRecorder). The module exposes its own contract; this is
+                    // the SPI interface it implements (e.g. activity/ActivityLedgerReconciler implements
+                    // activity/spi/ActivityLedgerRepair). The module exposes its own contract; this is
                     // not an adapter pattern, it's a "this module IS the implementation" pattern.
                     boolean implementsSpiFromSameModule = javaClass.getAllRawInterfaces().stream()
                             .filter(resideInAnyPackage(SPI_FOLDERS))

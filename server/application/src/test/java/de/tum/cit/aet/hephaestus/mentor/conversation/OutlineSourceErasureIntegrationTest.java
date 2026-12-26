@@ -390,7 +390,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     void shouldRefuseAKindOfItemWhoseReadersTheMentorCannotFind() {
         assertThatThrownBy(() -> transactions.executeWithoutResult(status -> modules.forEach(module ->
-                        module.erase(ws, new ItemKind("chat.thread"), List.of(1L), ItemErasure.Reason.REMOVED_HERE))))
+                        module.erase(ws, new ItemKind("other.item"), List.of(1L), ItemErasure.Reason.REMOVED_HERE))))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

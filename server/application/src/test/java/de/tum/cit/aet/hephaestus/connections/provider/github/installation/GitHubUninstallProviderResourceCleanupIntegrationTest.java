@@ -11,6 +11,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -22,6 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
@@ -32,8 +35,8 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
@@ -54,7 +57,10 @@ import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubClosedWorkspaceErasure;
+import de.tum.cit.aet.hephaestus.workspaces.Membership;
+import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
@@ -68,6 +74,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -111,9 +118,6 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
     private IdentityProviderRepository identityProviders;
 
     @Autowired
-    private WorkspaceSetup workspaceSetup;
-
-    @Autowired
     private OrganizationService organizationService;
 
     @Autowired
@@ -135,7 +139,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
     private ConnectionRepository connections;
 
     @Autowired
-    private InstallationConnector connect;
+    private ConnectionProvisioning connect;
 
     @Autowired
     private ConnectionLocks locks;
@@ -163,6 +167,12 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private AccountRepository accounts;
+
+    @Autowired
+    private MembershipService memberships;
 
     @Autowired
     private ClosedWorkspaceErasure closedWorkspaces;
@@ -218,7 +228,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
                 .isEmpty()) {
             identityProviders.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com"));
         }
-        installations = new GitHubInstallationEventHandler(binding, workspaceSetup, appTokens);
+        installations = new GitHubInstallationEventHandler(binding, appTokens);
         when(outlineWebhookClient.listWebhookSubscriptions(anyString(), anyString()))
                 .thenAnswer(call -> outline.entrySet().stream()
                         .map(subscription -> new OutlineWebhookSubscription()
@@ -285,6 +295,59 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
         assertThat(workspaceStatus(workspace)).isEqualTo("ACTIVE");
     }
 
+    /** An earlier release could leave the pause of a removed installation on the workspace. */
+    @Test
+    void shouldEndAPauseOfAnEarlierInstallationWhenTheOrganizationInstallsTheAppAgain() throws Exception {
+        long installationId = newInstallationId();
+        Workspace workspace = installedWorkspace(installationId);
+        long accountId = accountId(workspace);
+        handle(installations, installationEvent("installation.deleted", installationId));
+        jdbc.update("UPDATE workspace SET suspended_by_provider_at = now() WHERE id = ?", workspace.getId());
+
+        handle(installations, installationEvent("installation.created", newInstallationId(), accountId));
+
+        assertThat(workspaceStatus(workspace)).isEqualTo("ACTIVE");
+    }
+
+    /** The new installation reads the workspace, and then waits for the uninstall of the one before it. */
+    @Test
+    void shouldReopenTheWorkspaceWhenTheNewInstallationWaitsForTheUninstall() throws Exception {
+        long installationId = newInstallationId();
+        long replacementId = newInstallationId();
+        Workspace workspace = installedWorkspace(installationId);
+        var uninstall = HeldTransaction.holdIn(transactionTemplate, jdbc, () -> binding.end(installationId));
+
+        var install = CompletableFuture.runAsync(() -> reinstall(replacementId, installationId));
+        uninstall.commitAfter(install, () -> assertThat(install).isNotDone());
+        install.get(20, TimeUnit.SECONDS);
+
+        assertThat(workspaceStatus(workspace)).isEqualTo("ACTIVE");
+        assertThat(jdbc.queryForObject(
+                        "SELECT closing_at IS NULL FROM workspace WHERE id = ?", Boolean.class, workspace.getId()))
+                .isTrue();
+        assertThat(installationState(workspace, replacementId)).isEqualTo("ACTIVE");
+    }
+
+    @Test
+    void shouldNotConnectTheWorkspaceWhenTheNewInstallationWaitsForAnOwnersDeletion() throws Exception {
+        long installationId = newInstallationId();
+        long replacementId = newInstallationId();
+        Workspace workspace = installedWorkspace(installationId);
+        var deletion = HeldTransaction.holdIn(
+                transactionTemplate,
+                jdbc,
+                () -> jdbc.update(
+                        "UPDATE workspace SET deletion_requested_at = now() WHERE id = ?", workspace.getId()));
+
+        var install = CompletableFuture.runAsync(() -> reinstall(replacementId, installationId));
+        deletion.commitAfter(install, () -> assertThat(install).isNotDone());
+        install.get(20, TimeUnit.SECONDS);
+
+        assertThat(recordedConnections.findInstallationWorkspaceId(replacementId))
+                .isEmpty();
+        assertThat(installationState(workspace, installationId)).isEqualTo("ACTIVE");
+    }
+
     @Test
     void shouldLetAWriteOfTheConnectionFinishAndRefuseTheNextOneWhenGitHubReportsTheUninstall() throws Exception {
         long installationId = newInstallationId();
@@ -316,7 +379,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
         Workspace workspace = installedWorkspace(installationId);
         binding.reportSuspension(installationId, true);
 
-        lifecycle.purgeWorkspace(context(workspace));
+        lifecycle.purgeWorkspace(context(workspace), owner(workspace));
 
         assertThat(jdbc.queryForList(
                         "SELECT old_value::text FROM config_audit_event"
@@ -346,7 +409,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
                     return outline.remove(call.<String>getArgument(2)) != null;
                 });
 
-        lifecycle.purgeWorkspace(context(workspace));
+        lifecycle.purgeWorkspace(context(workspace), owner(workspace));
 
         assertThat(during).isNotEmpty().noneMatch(state -> state.endsWith("workspace ACTIVE"));
         assertThat(workspaceStatus(workspace)).isEqualTo("PURGED");
@@ -393,8 +456,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
         Connection outlineConnection = outlineConnection(workspace, subscription);
         handle(installations, installationEvent("installation.deleted", installationId));
 
-        lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(
-                workspaceRepository.findById(workspace.getId()).orElseThrow(), Set.of(), null));
+        lifecycle.purgeWorkspace(context(workspace), owner(workspace));
 
         assertThat(workspaceStatus(workspace)).isEqualTo("PURGED");
         assertThat(jdbc.queryForObject(
@@ -787,6 +849,13 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
                 lifecycle.scheduleErasure(context(workspace)).getEraseAfter());
     }
 
+    /** A new person who owns the workspace. */
+    private long owner(Workspace workspace) {
+        long owner = Objects.requireNonNull(accounts.save(new Account("Owner")).getId());
+        memberships.createMembership(workspace, owner, Membership.WorkspaceRole.OWNER);
+        return owner;
+    }
+
     private WorkspaceContext context(Workspace workspace) {
         return WorkspaceContext.fromWorkspace(
                 workspaceRepository.findById(workspace.getId()).orElseThrow(), Set.of(), null);
@@ -803,12 +872,28 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
     }
 
     private void bindInstallation(Workspace workspace, long currentId) {
-        transactionTemplate.executeWithoutResult(status -> connect.toInstallation(
-                workspace.getId(), 1L, currentId, workspace.getAccountLogin(), "install-bind-" + currentId));
+        transactionTemplate.executeWithoutResult(status -> connect.withInstallation(
+                workspace.getId(),
+                new GitHubAppConfig(currentId, 1L, null),
+                workspace.getAccountLogin(),
+                "install-bind-" + currentId));
     }
 
     private static long newInstallationId() {
         return Math.floorMod(UUID.randomUUID().getMostSignificantBits(), 1_000_000_000L) + 1;
+    }
+
+    /** GitHub reports a new installation on the organization of {@link #installedWorkspace}. */
+    private void reinstall(long installationId, long accountId) {
+        binding.report(
+                new InstallationData(
+                        installationId,
+                        accountId,
+                        "uninstall-" + accountId,
+                        GitHubAccountType.ORGANIZATION,
+                        null,
+                        List.of()),
+                RepositorySelection.ALL);
     }
 
     private Workspace installedWorkspace(long installationId) throws Exception {

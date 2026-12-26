@@ -11,10 +11,6 @@ public final class GateDecisionTestFixtures {
     private GateDecisionTestFixtures() {}
 
     public static GateDecision.Run automaticRun(Workspace workspace, List<PracticeFacts> practices) {
-        return new GateDecision.Run(
-                WorkspacePortFixtures.reviewWorkspace(workspace),
-                practices,
-                workspace.getReviewSettings().getRolloutRevision(),
-                ReviewOrigin.EVENT);
+        return new GateDecision.Run(WorkspacePortFixtures.reviewWorkspace(workspace), practices, ReviewOrigin.EVENT);
     }
 }

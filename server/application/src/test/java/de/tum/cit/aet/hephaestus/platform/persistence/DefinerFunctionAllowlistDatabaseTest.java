@@ -48,6 +48,7 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.erase_person_review_feedback(work_reason character varying)",
             "public.workspaces_with_expired_review_feedback(cutoff timestamp with time zone)",
             "public.workspace_feedback_defaults(p_workspace bigint)",
+            "public.workspace_feedback_sending(p_workspace bigint)",
             "public.repository_reader_keys(identities jsonb)",
             "public.erase_repository_readers(identities jsonb)",
             "public.connection_webhook_holders(p_target text, p_native_id text)",

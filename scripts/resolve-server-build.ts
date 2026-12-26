@@ -11,7 +11,6 @@ const requiredJobs = [
 	"Server test classes",
 	"Build / Generated API",
 	"Build / Database migrations",
-	"Build / PostgreSQL drills",
 	"Browser tests / Webapp",
 	"Images / linux/amd64",
 	"Images / linux/arm64",

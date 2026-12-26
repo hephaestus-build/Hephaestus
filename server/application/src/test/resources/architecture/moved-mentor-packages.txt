@@ -4,7 +4,6 @@
 # or it follows the rules.
 mentor.adapter.ConversationSandboxCopiesAdapter
 mentor.adapter.DefaultConversationReadinessQuery
-mentor.adapter.DeliveredCommentLookupService
 mentor.adapter.FeedbackExportAdapter
 mentor.adapter.FeedbackThreadStateListener
 mentor.adapter.FeedbackThreadStateRepository

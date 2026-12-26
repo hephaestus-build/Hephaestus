@@ -80,17 +80,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.ErrorResponseException;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 
-@TestPropertySource(
-        properties = {
-            "hephaestus.integration.slack.enabled=true",
-            "hephaestus.integration.slack.signing-secret=test-signing-secret",
-        })
 class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String MARKER = "personal-context-42b7";
     private static final String PREPARED = "prepared-feedback-b39a";
@@ -180,12 +174,14 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
         });
         jdbc.update(
                 "INSERT INTO"
-                        + " feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,created_at,delivered_at)"
-                        + " VALUES(?,?,?,?,?,'PRACTICE_PAGE','DELIVERED',?,?,?)",
+                        + " feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,delivered_at)"
+                        + " VALUES(?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'PRACTICE_PAGE','DELIVERED',?,?,?)",
                 feedbackId,
                 workspace,
                 result.getReviewId(),
                 result.getItemId(),
+                result.getItemId(),
+                workspace,
                 account,
                 MARKER,
                 Timestamp.from(at),
@@ -199,12 +195,14 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
                 resultId,
                 account);
         jdbc.update(
-                "INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,created_at)"
-                        + " VALUES(?,?,?,?,?,'CONVERSATION','READY',?,?)",
+                "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at)"
+                        + " VALUES(?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'CONVERSATION','READY',?,?)",
                 preparedId,
                 workspace,
                 result.getReviewId(),
                 result.getItemId(),
+                result.getItemId(),
+                workspace,
                 account,
                 PREPARED,
                 Timestamp.from(at));

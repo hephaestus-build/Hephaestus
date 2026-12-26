@@ -284,6 +284,7 @@ export const LATEST_REVIEW: ProfileReviewRef = {
 	at: LATEST_REVIEW_AT,
 	item: pullRequest(22),
 	status: "COMPLETE",
+	feedbackAfterReview: null,
 	progress: null,
 };
 

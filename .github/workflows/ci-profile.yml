@@ -3,6 +3,11 @@ name: CI / Profile
 # Trial branch only, never for main: main against tests beside each other (#7914), both in two JVMs.
 on:
   workflow_dispatch:
+    inputs:
+      shard:
+        description: The numbered integration shard to compare
+        type: string
+        default: "7"
 
 concurrency:
   group: ci-profile-${{ github.ref }}
@@ -28,7 +33,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ matrix.variant == 'main' && '21664ab2b4cae0a7576f4d547db0183ff95806f7' || github.sha }}
+          ref: ${{ matrix.variant == 'main' && 'ba0c7a3512ac1186e672b2d13d1f5766b6876f4d' || github.sha }}
       # Before Gradle starts: its daemon can keep the PATH that it started with, and the package step runs Node for
       # the agent runtime in the JAR. So the daemon must find the pinned Node, not the one of the runner.
       - uses: ./.github/actions/setup-toolchain
@@ -143,7 +148,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ matrix.variant == 'main' && '21664ab2b4cae0a7576f4d547db0183ff95806f7' || github.sha }}
+          ref: ${{ matrix.variant == 'main' && 'ba0c7a3512ac1186e672b2d13d1f5766b6876f4d' || github.sha }}
       - uses: ./.github/actions/setup-caches
       # The main resources need the installed Node packages, and no test class needs the main resources.
       - name: Compile the test classes
@@ -176,7 +181,7 @@ jobs:
       max-parallel: 3
       matrix:
         sample: [1, 2, 3]
-        shard: ["1"]
+        shard: ["${{ inputs.shard }}"]
         variant: [main, beside]
     env:
       INTEGRATION_SHARD: ${{ matrix.shard }}
@@ -187,11 +192,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ matrix.variant == 'main' && '21664ab2b4cae0a7576f4d547db0183ff95806f7' || github.sha }}
+          ref: ${{ matrix.variant == 'main' && 'ba0c7a3512ac1186e672b2d13d1f5766b6876f4d' || github.sha }}
       - uses: ./.github/actions/postgres-image
         with:
           phase: start
-          base-sha: 21664ab2b4cae0a7576f4d547db0183ff95806f7
+          base-sha: ba0c7a3512ac1186e672b2d13d1f5766b6876f4d
           image-changed: "false"
           tag: hephaestus-postgres:ci
       - uses: ./.github/actions/restore-server-build
@@ -247,10 +252,8 @@ jobs:
           awk '$1>max{max=$1} END {print "Peak used MiB",max; if (max>14848) print "::error::Peak above 14.5 GiB"}' "$RUNNER_TEMP/ram"
           awk '$1>max{max=$1} $2>single{single=$2} END {print "Peak Java RSS MiB",max,single}' "$RUNNER_TEMP/java"
           docker ps -a --format '{{.ID}} {{.Names}} {{.Ports}}'
-          for part in server/application/build/test-results/integrationTest/part*; do
-            node scripts/integration-test-durations.ts summary "$part" "$part"
-            echo "$part $(find "$part" -name 'TEST-*.xml' | wc -l) reports"
-          done
+          lscpu | grep -E "Model name|MHz|L3" || true
+          node scripts/integration-test-durations.ts summary "$INTEGRATION_SHARD" server/application/build/test-results/integrationTest
           node --input-type=module <<'JS'
           import { globSync, readFileSync } from 'node:fs';
           import { XMLParser } from 'fast-xml-parser';

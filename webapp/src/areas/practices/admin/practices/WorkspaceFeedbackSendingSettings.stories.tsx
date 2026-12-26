@@ -3,10 +3,10 @@ import preview from "#.storybook/preview";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
 import { expectUnavailable } from "@/test/controls";
-import { reviewSettings } from "./review/fixtures";
+import { feedbackSettings } from "./review/fixtures";
 import { WorkspaceFeedbackSendingSettings } from "./WorkspaceFeedbackSendingSettings";
 
-const settings = reviewSettings({ deliverToMerged: false });
+const settings = feedbackSettings();
 
 const meta = preview.meta({
 	component: WorkspaceFeedbackSendingSettings,
@@ -16,7 +16,6 @@ const meta = preview.meta({
 		settings,
 		pending: false,
 		onSet: fn(),
-		onClearDeliverToMerged: fn(),
 	},
 	decorators: [
 		(Story) => (
@@ -35,10 +34,6 @@ const meta = preview.meta({
 						args.onSet(update);
 						patch(update);
 					}}
-					onClearDeliverToMerged={() => {
-						args.onClearDeliverToMerged();
-						patch({ deliverToMergedOverride: null });
-					}}
 				/>
 			)}
 		</StatefulPatch>
@@ -49,7 +44,6 @@ export const Sending = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByRole("heading", { name: "Sending feedback" })).toBeVisible();
 		await expect(canvas.getByRole("switch", { name: "Send feedback" })).toBeChecked();
-		await expect(canvas.getByText("Default: Off")).toBeVisible();
 		await userEvent.click(canvas.getByRole("switch", { name: "Send feedback" }));
 		await expect(args.onSet).toHaveBeenCalledWith({ deliveryStatus: "PAUSED" });
 		await expect(canvas.getByText("Sending is paused")).toBeVisible();
@@ -78,25 +72,9 @@ export const SendingPausedInDarkMode = meta.story({
 	},
 });
 
-export const PostAfterMergeSetHere = meta.story({
-	args: {
-		settings: { ...settings, deliverToMerged: true, deliverToMergedOverride: true },
-	},
-	play: async ({ args, canvas, userEvent }) => {
-		await expect(canvas.getByRole("switch", { name: "Post feedback after merge" })).toBeChecked();
-		await expect(canvas.queryByText(/^Default:/u)).not.toBeInTheDocument();
-		await userEvent.click(
-			canvas.getByRole("button", { name: "Use default for Post feedback after merge" }),
-		);
-		await expect(args.onClearDeliverToMerged).toHaveBeenCalledOnce();
-		await expect(canvas.getByText("Default: On")).toBeVisible();
-	},
-});
-
 export const Saving = meta.story({
 	args: { pending: true },
 	play: async ({ canvas }) => {
 		await expectUnavailable(canvas.getByRole("switch", { name: "Send feedback" }));
-		await expectUnavailable(canvas.getByRole("switch", { name: "Post feedback after merge" }));
 	},
 });

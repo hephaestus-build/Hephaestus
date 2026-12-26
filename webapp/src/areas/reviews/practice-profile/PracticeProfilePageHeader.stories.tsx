@@ -21,6 +21,7 @@ const meta = preview.meta({
 			at: inStoryYear("09-09T14:10"),
 			item: conversation("#releases"),
 			status: "COMPLETE",
+			feedbackAfterReview: null,
 			progress: null,
 		},
 		counts: { STRENGTH: 7, MIXED: 3, DEVELOPING: 2, NO_OPPORTUNITY: 1, NOT_OBSERVED: 3 },
@@ -105,6 +106,7 @@ export const LongWorkLabel = meta.story({
 			at: inStoryYear("09-09T14:10"),
 			item: document(1, "Queue retry policy for the notification pipeline"),
 			status: "COMPLETE",
+			feedbackAfterReview: null,
 			progress: null,
 		},
 	},
@@ -123,6 +125,7 @@ export const ReviewInProgress = meta.story({
 			at: inStoryYear("09-27T09:20"),
 			item: pullRequest(905),
 			status: "RUNNING",
+			feedbackAfterReview: null,
 			progress: null,
 		},
 	},
@@ -140,6 +143,7 @@ export const LatestReviewFailed = meta.story({
 			at: inStoryYear("09-25T11:13"),
 			item: pullRequest(890),
 			status: "FAILED",
+			feedbackAfterReview: null,
 			progress: null,
 		},
 	},
@@ -211,6 +215,7 @@ export const RunningBesideLatestReview = meta.story({
 			at: inStoryYear("09-10T14:10"),
 			item: pullRequest(12),
 			status: "RUNNING",
+			feedbackAfterReview: null,
 			progress: null,
 		},
 	},
@@ -229,6 +234,7 @@ export const FirstReviewStopped = meta.story({
 			at: inStoryYear("09-09T14:10"),
 			item: pullRequest(12),
 			status: "FAILED",
+			feedbackAfterReview: null,
 			progress: null,
 		},
 	},
@@ -250,6 +256,7 @@ export const FirstReviewRunning = meta.story({
 			at: inStoryYear("09-09T14:10"),
 			item: pullRequest(12),
 			status: "RUNNING",
+			feedbackAfterReview: null,
 			progress: null,
 		},
 	},
@@ -269,6 +276,7 @@ export const FirstReviewContinuing = meta.story({
 			at: inStoryYear("09-09T14:10"),
 			item: pullRequest(12),
 			status: "QUEUED",
+			feedbackAfterReview: null,
 			progress: {
 				practicesEnded: 76,
 				practicesTotal: 200,
@@ -294,4 +302,21 @@ export const MobileReflow = meta.story({
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
+});
+
+export const FeedbackNotWritten = meta.story({
+	args: {
+		latestReview: {
+			reviewId: "7a1e2a3b-0000-4000-8000-000000000102",
+			at: inStoryYear("09-10T14:10"),
+			item: pullRequest(12),
+			status: "COMPLETE",
+			progress: null,
+			feedbackAfterReview: { work: "NOT_WRITTEN" },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Review complete, feedback not written")).toBeVisible();
+		await expectNoPageOverflow();
+	},
 });

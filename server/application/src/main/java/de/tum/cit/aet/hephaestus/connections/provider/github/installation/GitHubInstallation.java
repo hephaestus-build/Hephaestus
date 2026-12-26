@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.installation;
 
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.AccountType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -43,7 +42,7 @@ public class GitHubInstallation {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "account_type", nullable = false, length = 16)
-    private AccountType accountType;
+    private GitHubAccountType accountType;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)

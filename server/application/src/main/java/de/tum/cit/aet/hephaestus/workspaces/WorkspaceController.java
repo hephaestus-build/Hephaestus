@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
+import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceOwner;
@@ -132,7 +133,7 @@ public class WorkspaceController {
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_STATUS")
     @RequiresRecentSignIn(refusal = "WORKSPACE_DELETION")
     public ResponseEntity<Void> purgeWorkspace(WorkspaceContext workspaceContext) {
-        boolean purged = workspaceLifecycleService.purgeWorkspace(workspaceContext);
+        boolean purged = workspaceLifecycleService.purgeWorkspace(workspaceContext, CurrentAccount.requireId());
         return (purged ? ResponseEntity.noContent() : ResponseEntity.accepted()).build();
     }
 

@@ -110,7 +110,7 @@ public class ReviewAdmissionData {
                 setup,
                 requester(scenario, origin),
                 ReviewVersionKind.ITEM_REVISION,
-                NoSetupAudience.of(ReviewKind.ITEM, origin),
+                NoSetupAudience.of(origin == ReviewOrigin.TRIAL ? ReviewKind.TRIAL : ReviewKind.ITEM),
                 null,
                 resultData.capturedSources(scenario));
     }
@@ -161,7 +161,7 @@ public class ReviewAdmissionData {
                 null,
                 requester(scenario, origin),
                 ReviewVersionKind.ITEM_REVISION,
-                NoSetupAudience.of(ReviewKind.ITEM, origin),
+                NoSetupAudience.of(origin == ReviewOrigin.TRIAL ? ReviewKind.TRIAL : ReviewKind.ITEM),
                 null,
                 resultData.declaredSources(scenario));
     }
@@ -192,6 +192,7 @@ public class ReviewAdmissionData {
                 .lineageSetupId(setup)
                 .workspaceId(scenario.workspace().getId())
                 .itemId(scenario.item().getId())
+                .kind(origin == ReviewOrigin.TRIAL ? ReviewKind.TRIAL : ReviewKind.ITEM)
                 .origin(origin)
                 .requestedById(requestedBy)
                 .versionKind(versionKind)

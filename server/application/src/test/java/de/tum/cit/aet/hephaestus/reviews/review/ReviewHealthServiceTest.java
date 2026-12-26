@@ -20,6 +20,8 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Severity;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.StoppedPracticesEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewTimingDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewTimingStageDTO;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackSending;
+import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewDispatchHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewHoldReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueSnapshot;
@@ -27,7 +29,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.review.PracticeReviewScopeSummaryDTO;
 import de.tum.cit.aet.hephaestus.workspaces.review.PracticeReviewSettingsDTO;
-import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackModeQuery;
 import java.time.Duration;
@@ -54,8 +55,16 @@ class ReviewHealthServiceTest extends BaseUnitTest {
     private final FeedbackModeQuery modes = mock(FeedbackModeQuery.class);
     private final StoppedPractices stopped = mock(StoppedPractices.class);
     private final DefaultListableBeanFactory dispatch = new DefaultListableBeanFactory();
+    private final FeedbackSending sending = mock(FeedbackSending.class);
     private final ReviewHealthService health = new ReviewHealthService(
-            queue, timing, settings, practices, modes, stopped, dispatch.getBeanProvider(ReviewDispatchHolds.class));
+            queue,
+            timing,
+            settings,
+            practices,
+            modes,
+            stopped,
+            dispatch.getBeanProvider(ReviewDispatchHolds.class),
+            sending);
 
     @BeforeEach
     void startWithoutProblems() {
@@ -180,7 +189,7 @@ class ReviewHealthServiceTest extends BaseUnitTest {
                         Code.DELIVERY_PAUSED,
                         Severity.WARNING,
                         new DeliveryEvidenceDTO(PracticeDeliveryStatus.PAUSED),
-                        "get_review_settings"));
+                        "get_feedback_settings"));
     }
 
     @Test
@@ -285,8 +294,8 @@ class ReviewHealthServiceTest extends BaseUnitTest {
 
     private void settings(PracticeDeliveryStatus status, PracticeReviewScopeSummaryDTO scope) {
         var config = mock(PracticeReviewSettingsDTO.class);
-        when(config.deliveryStatus()).thenReturn(status);
         when(config.scopeSummary()).thenReturn(scope);
         when(settings.getSettings(CONTEXT)).thenReturn(config);
+        when(sending.of(WORKSPACE)).thenReturn(new FeedbackSending.State(status, 0));
     }
 }

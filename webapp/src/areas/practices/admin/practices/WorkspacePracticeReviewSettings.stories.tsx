@@ -7,7 +7,7 @@ import { expectGenuinelyDisabled, expectUnavailable } from "@/test/controls";
 import { reviewSettings } from "./review/fixtures";
 import { WorkspacePracticeReviewSettings } from "./WorkspacePracticeReviewSettings";
 
-const settings = reviewSettings({ deliverToMerged: false });
+const settings = reviewSettings();
 const readyBinding: ModelAssignment = {
 	dataHandlingTier: "IN_HOUSE",
 	purpose: "PRACTICE_REVIEW",

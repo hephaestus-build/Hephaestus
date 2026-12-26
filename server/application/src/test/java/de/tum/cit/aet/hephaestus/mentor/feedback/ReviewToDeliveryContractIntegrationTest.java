@@ -15,11 +15,11 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
@@ -98,6 +98,7 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.Outcome;
 import de.tum.cit.aet.hephaestus.mentor.runtime.PrepareResult;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewDecision;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewOutcome;
+import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackRepair;
@@ -284,6 +285,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.LazyInitializationBeanFactoryPostProcessor;
 import org.springframework.boot.convert.ApplicationConversionService;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
@@ -520,7 +522,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     private WorkspaceLifecycleService lifecycle;
 
     @Autowired
-    private AccountDirectory accounts;
+    private People accounts;
 
     @Autowired
     private FeedbackProducerProperties producers;
@@ -1884,6 +1886,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                     .id(UUID.randomUUID())
                                     .workspaceId(review.workspaceId())
                                     .reviewId(earlier)
+                                    .itemKind(review.item().kind().value())
                                     .itemId(review.item().itemId())
                                     .developerId(review.developerId())
                                     .destination(destination)
@@ -3876,6 +3879,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         var conversion = new ApplicationConversionService();
                         application.getEnvironment().setConversionService(conversion);
                         application.getBeanFactory().setConversionService(conversion);
+                        // The child stages one result and renews its lease. It never serves a request.
+                        application.addBeanFactoryPostProcessor(new LazyInitializationBeanFactoryPostProcessor());
                     })
                     .withInitializer(new ConfigDataApplicationContextInitializer())
                     .withInitializer(application -> configuration
@@ -3885,7 +3890,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .withPropertyValues(
                             "spring.profiles.active=test",
                             "spring.config.import=classpath:application-test.yml",
-                            "spring.main.lazy-initialization=false",
+                            "spring.data.jpa.repositories.bootstrap-mode=lazy",
                             "spring.liquibase.enabled=false",
                             "spring.datasource.url=" + System.getenv("LOST_SERVER_JDBC_URL"),
                             "spring.datasource.username=" + System.getenv("LOST_SERVER_JDBC_USER"),
@@ -5448,6 +5453,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .id(UUID.randomUUID())
                     .workspaceId(owner.workspace().getId())
                     .reviewId(ownerReview)
+                    .itemKind(indexed.getKind().value())
                     .itemId(indexed.getId())
                     .developerId(Objects.requireNonNull(owner.account().getId()))
                     .destination(FeedbackDestination.ON_WORK)
@@ -6129,6 +6135,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 .id(UUID.randomUUID())
                 .workspaceId(review.workspaceId())
                 .reviewId(priorReview)
+                .itemKind(review.item().kind().value())
                 .itemId(review.item().itemId())
                 .developerId(review.developerId())
                 .destination(FeedbackDestination.CONVERSATION)
@@ -7060,6 +7067,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         // A workspace with no stored default posts no work copy, and an override cannot widen that, so the
         // scenario stores an Automatic default with work copies on and lets the practice override pick the mode.
         PracticeSettingsFixtures.automaticWithWorkCopy(workspace.getId());
+        FeedbackSettingsFixtures.pauses(workspace.getId(), 0);
         jdbc.update(
                 "UPDATE practice SET feedback_mode=? WHERE workspace_id=? AND id=?",
                 mode.name(),

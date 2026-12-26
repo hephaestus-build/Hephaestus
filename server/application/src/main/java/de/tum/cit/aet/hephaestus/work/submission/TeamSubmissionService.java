@@ -7,7 +7,7 @@ import static de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException.
 import static de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException.Reason.UNAVAILABLE;
 import static de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException.Reason.UNSUPPORTED_KIND;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -75,7 +75,7 @@ class TeamSubmissionService implements TeamSubmissions {
     private final PersonDataCopyFence copies;
     private final Removals removals;
     private final ProjectTeams teams;
-    private final AccountDirectory accounts;
+    private final People accounts;
     private final ItemIndexService itemIndex;
     private final ObjectMapper mapper;
     private final TeamWorkRetentionService retention;
@@ -268,7 +268,7 @@ class TeamSubmissionService implements TeamSubmissions {
     private boolean currentMember(Sender sender) {
         return teamMentorOn(sender.workspaceId())
                 && accounts.find(sender.accountId())
-                        .filter(AccountDirectory.AccountView::active)
+                        .filter(People.AccountView::active)
                         .isPresent()
                 && teams.isCurrentMember(sender.workspaceId(), sender.teamId(), sender.accountId());
     }

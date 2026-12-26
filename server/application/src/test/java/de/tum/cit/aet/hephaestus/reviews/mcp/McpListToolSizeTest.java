@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewTimeSharesDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewTimingDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewTimingStageDTO;
+import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -37,7 +38,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
-import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Instant;
 import java.util.Collections;
@@ -128,7 +128,7 @@ class McpListToolSizeTest {
                         Code.DELIVERY_PAUSED,
                         Severity.WARNING,
                         new DeliveryEvidenceDTO(PracticeDeliveryStatus.PAUSED),
-                        "get_review_settings"),
+                        "get_feedback_settings"),
                 new Problem(
                         Code.FEEDBACK_OFF,
                         Severity.WARNING,
@@ -321,6 +321,7 @@ class McpListToolSizeTest {
                 practices,
                 null,
                 ReviewFeedbackCountsDTO.NONE,
+                null,
                 1,
                 0,
                 null,

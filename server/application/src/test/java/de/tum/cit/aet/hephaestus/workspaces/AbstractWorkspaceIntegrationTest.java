@@ -17,11 +17,13 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OpenConnectAttempts;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubAccountType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationBinding;
+import de.tum.cit.aet.hephaestus.connections.provider.github.installation.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.ConfiguredGitLabInstance;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -120,11 +122,10 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
             long installationId,
             long accountId,
             String login,
-            WorkspaceSetup.AccountType accountType,
+            GitHubAccountType accountType,
             @Nullable String avatarUrl) {
         OwnDoubles.use(connectAttempts, Mockito.mock(OpenConnectAttempts.class));
-        var installation = new WorkspaceSetup.InstallationData(
-                installationId, accountId, login, accountType, avatarUrl, List.of());
+        var installation = new InstallationData(installationId, accountId, login, accountType, avatarUrl, List.of());
         var reported = installations.report(installation, RepositorySelection.ALL);
         return installedWorkspaces
                 .findById(Objects.requireNonNull(reported.workspaceId()))
@@ -214,6 +215,7 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
                 NewWorkspaceBudget.NOT_SET)));
         CurrentTest.owns(Objects.requireNonNull(workspace.getId()));
         PracticeSettingsFixtures.row(fixtureJdbc, workspace.getId());
+        FeedbackSettingsFixtures.row(fixtureJdbc, workspace.getId());
         workspaceMembershipService.createMembership(workspace, accountId(owner), Membership.WorkspaceRole.OWNER);
         return workspace;
     }

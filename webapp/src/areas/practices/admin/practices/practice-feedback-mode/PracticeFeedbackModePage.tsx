@@ -4,10 +4,11 @@ import { useState } from "react";
 import type {
 	FeedbackModeAssignment,
 	FeedbackModeRollup,
+	FeedbackSettings,
 	Practice,
 	PracticeGroup,
-	PracticeReviewSettings,
 	PracticeSettings,
+	UpdateFeedbackSettingsRequest,
 } from "@/api/types.gen";
 import {
 	type BulkReviewer,
@@ -20,10 +21,7 @@ import { WorkspacePracticeDetailHoverCard } from "@/areas/practices/admin/practi
 import { currentDefinition } from "@/areas/practices/admin/practices/practice-definition-fields";
 import { practiceSetupLevel } from "@/areas/practices/admin/practices/practice-search";
 import { PracticeTreeSkeleton } from "@/areas/practices/admin/practices/PracticeSkeletons";
-import {
-	WorkspaceFeedbackSendingSettings,
-	type FeedbackSendingUpdate,
-} from "@/areas/practices/admin/practices/WorkspaceFeedbackSendingSettings";
+import { WorkspaceFeedbackSendingSettings } from "@/areas/practices/admin/practices/WorkspaceFeedbackSendingSettings";
 import { PRACTICE_STATE_DEFS } from "@/areas/practices/vocabulary/practice-state-defs";
 import { WorkTypeLabel } from "@/areas/practices/vocabulary/WorkTypeLabel";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
@@ -139,7 +137,7 @@ export type FeedbackModeTreeState =
 export interface PracticeFeedbackModePageProps {
 	workspaceSlug: string;
 	practiceSettings: PracticeSettings;
-	reviewSettings: PracticeReviewSettings;
+	feedbackSettings: FeedbackSettings;
 	tree: FeedbackModeTreeState;
 	pending: PracticeFeedbackModePendingState;
 	overridesOnly: boolean;
@@ -147,8 +145,7 @@ export interface PracticeFeedbackModePageProps {
 	onSetWorkspaceDefault: (feedbackMode: FeedbackMode) => void;
 	onClearWorkspaceDefault: () => void;
 	onSetWorkspaceWorkCopy: (enabled: boolean) => void;
-	onSetSending: (update: FeedbackSendingUpdate) => void;
-	onClearDeliverToMerged: () => void;
+	onSetSending: (update: UpdateFeedbackSettingsRequest) => void;
 	onSetGroupFeedbackMode: (groupSlug: string, feedbackMode: FeedbackMode) => void;
 	onClearGroupFeedbackMode: (groupSlug: string) => void;
 	/** Saves the mode that the group shows now, with its own choice of posting on the work. */
@@ -165,7 +162,7 @@ export interface PracticeFeedbackModePageProps {
 export function PracticeFeedbackModePage({
 	workspaceSlug,
 	practiceSettings,
-	reviewSettings,
+	feedbackSettings,
 	tree,
 	pending,
 	overridesOnly,
@@ -174,7 +171,6 @@ export function PracticeFeedbackModePage({
 	onClearWorkspaceDefault,
 	onSetWorkspaceWorkCopy,
 	onSetSending,
-	onClearDeliverToMerged,
 	onSetGroupFeedbackMode,
 	onClearGroupFeedbackMode,
 	onSetGroupWorkCopy,
@@ -328,10 +324,9 @@ export function PracticeFeedbackModePage({
 				onSetWorkspaceWorkCopy={onSetWorkspaceWorkCopy}
 			/>
 			<WorkspaceFeedbackSendingSettings
-				settings={reviewSettings}
+				settings={feedbackSettings}
 				pending={pending.sending}
 				onSet={onSetSending}
-				onClearDeliverToMerged={onClearDeliverToMerged}
 			/>
 			{tree.status === "loading" && <PracticeTreeSkeleton groups={3} practicesPerGroup={3} />}
 			{tree.status === "error" && (

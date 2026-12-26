@@ -1299,7 +1299,8 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
                 mapper.valueToTree(new MentorSlackEffectAdapter.Payload(REF.effectId())),
                 null,
                 null,
-                NOW.minusSeconds(60));
+                NOW.minusSeconds(60),
+                false);
     }
 
     private static void assertKept(ActionResult result, String code) {

@@ -126,6 +126,9 @@ export function ownDiff(head: string, base: string): Map<string, string> {
 	return diff;
 }
 
+/** The step of `Build / Database migrations` that runs the database tests. The job also runs for the drills alone. */
+export const DATABASE_TESTS_STEP = "Run database contract tests";
+
 /**
  * Whether a run passed the suites that a rename-only head skips and a ready run selects for a migration:
  * the database tests. A green run of a draft or a stack layer skipped them, so it proves nothing about
@@ -133,10 +136,18 @@ export function ownDiff(head: string, base: string): Map<string, string> {
  * ran passed too. The numbered integration shards wait for the merge group.
  */
 export function passedSkippedSuites(
-	jobs: readonly { readonly name: string; readonly conclusion: string | null }[],
+	jobs: readonly {
+		readonly name: string;
+		readonly conclusion: string | null;
+		readonly passedSteps?: readonly string[];
+	}[],
 ): boolean {
 	const database = jobs.filter((job) => job.name === "Build / Database migrations");
-	return database.length === 1 && database[0]?.conclusion === "success";
+	return (
+		database.length === 1 &&
+		database[0]?.conclusion === "success" &&
+		database[0].passedSteps?.includes(DATABASE_TESTS_STEP) === true
+	);
 }
 
 async function runJobs(repository: string, runId: number) {
@@ -150,6 +161,10 @@ async function runJobs(repository: string, runId: number) {
 			return {
 				name: asString(job.name, "job name"),
 				conclusion: typeof job.conclusion === "string" ? job.conclusion : null,
+				passedSteps: asArray(job.steps ?? [], "job steps")
+					.map((step) => asRecord(step, "job step"))
+					.filter((step) => step.conclusion === "success")
+					.map((step) => asString(step.name, "step name")),
 			};
 		}),
 	);

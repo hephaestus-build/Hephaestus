@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.util.ArrayList;
@@ -11,6 +12,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -28,6 +30,12 @@ class FeedbackOfResultsAdapter implements FeedbackOfResults {
     private final FeedbackRepository feedback;
     private final FeedbackBasisRead basis;
     private final FeedbackCopyRepository copies;
+    private final ReviewFeedbackRead decisions;
+
+    @Override
+    public Map<UUID, FeedbackAfterReviewDTO> afterReviews(long workspaceId, Collection<UUID> reviewIds, boolean own) {
+        return decisions.read(workspaceId, reviewIds, own);
+    }
 
     @Override
     public List<Piece> forStaff(long workspaceId, TeamContent content, Collection<UUID> resultIds) {
