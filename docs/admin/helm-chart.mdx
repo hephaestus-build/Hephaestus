@@ -18,7 +18,7 @@ The chart needs a cluster with these items:
 
 - A [conformant](https://www.cncf.io/training/certification/software-conformance/) Kubernetes cluster at a minor version that the [Kubernetes project](https://kubernetes.io/releases/) supports when the Hephaestus release ships.
   The chart refuses a cluster below 1.35.
-  [ADR 0060](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0060-the-kubernetes-floor-follows-upstream-support.md) gives the reason.
+  [ADR 0091, decision 8](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0091-the-signed-helm-chart-is-the-only-supported-deployment-and-one-host-runs-it-on-k3s.md) gives the reason.
 - A network plugin that enforces NetworkPolicy for egress and for ingress, also on traffic to a Service address.
 - A Gateway API controller for `HTTPRoute` `v1` with the extended feature in [Gateway routes](#gateway-routes).
 - A storage class for `ReadWriteOnce` volumes, for the bundled PostgreSQL.

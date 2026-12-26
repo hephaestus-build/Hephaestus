@@ -357,9 +357,7 @@ the per-parent reconciliation described above removes their mirror rows instead.
 
 There is no entity-level soft-delete filter.
 Each surface decides whether reads honor a tombstone or keep returning the row as a historical record.
-See
-[ADR 0094](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0094-a-provider-mirror-changes-only-on-a-definitive-answer-and-a-tombstone-is-not-an-erasure.md)
-under *Which reads honor a drift tombstone*.
+See [ADR 0094](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0094-a-provider-mirror-changes-only-on-a-definitive-answer-and-a-tombstone-is-not-an-erasure.md), decision 8.
 
 ### Erasure is orphan-guarded
 

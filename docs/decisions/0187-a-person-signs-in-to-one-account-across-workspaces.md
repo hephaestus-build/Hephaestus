@@ -76,8 +76,9 @@ The [alternatives](#already-priced-and-declined) still have the costs that ADR 0
    `AccountErasureIntegrationTest#shouldExportAndEraseAnOidcAccountWithoutTouchingTheSameSubjectAtAnotherIssuerOnTheHost` checks the issuer boundary.
 
 5. **The browser uses one access cookie.** `__Host-HEPHAESTUS_AT` holds an ES256 JWT and has `HttpOnly`, `Secure` and `SameSite=Lax`.
+   On routes that use `CookieBearerTokenResolver` to identify the caller, a nonblank access cookie takes precedence over the bearer header. The resolver ignores a cookie that the stale cookie filter rejected.
    There is no HTTP session. A cookie request that changes state requires the CSRF token. See [session deadlines](../admin/configuration-readiness.mdx#session-deadlines).
-   Enforced by: `CookieAuthenticationIntegrationTest#shouldRejectCookieAuthenticatedMutationWhenCsrfTokenIsMissing`, `CsrfProtectionIntegrationTest` and `AuthPropertiesTest#shouldRejectTheHostPrefixWhenCookiesAreInsecure`.
+   Enforced by: `CookieBearerTokenResolverTest#resolve_cookieAndHeader_returnsCookieToken`, `CookieAuthenticationIntegrationTest#shouldRejectCookieAuthenticatedMutationWhenCsrfTokenIsMissing`, `CsrfProtectionIntegrationTest` and `AuthPropertiesTest#shouldRejectTheHostPrefixWhenCookiesAreInsecure`.
 6. **Every issued token has an `issued_jwt` row.** The decoder checks `jti` on every request.
    It refuses access if PostgreSQL cannot answer or if the token carries `act`. The [rotation contract](../auth-architecture.md#rotation-contract) governs renewal.
    Enforced by: `RevocationAwareJwtDecoderTest#rejectsRevokedJti`, `#failsClosedWhenRevocationStoreErrors`, `#shouldRejectADelegatedTokenWhenItsSignatureIsStillValid` and `#rejectsAlgNoneToken`.

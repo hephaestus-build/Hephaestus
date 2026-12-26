@@ -242,7 +242,7 @@ It hosts its own runs and owns their gateway routes and tools.
 
 No other module may depend on the Mentor.
 `ModulithVerificationTest` checks every module's declaration.
-The Mentor can depend on Operations, and implements its part of the research export ([ADR 0198](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0198-the-server-has-ten-modules-and-each-rule-has-one-owner.md)).
+The Mentor depends on Operations through `operations::research-spi` and supplies its part of the research export ([ADR 0192](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0192-instance-is-a-low-module-and-other-owners-implement-its-report-contracts.md)).
 Connections connects Slack, checks and stores its deliveries, and ends the connection. The Slack adapter of the Mentor handles the messages.
 
 These tests apply the module rules:

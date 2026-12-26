@@ -714,8 +714,8 @@ Durable review records retain admitted results, their problems and citation chec
 model requests or session transcripts. The [payload retention](./data-retention#postgresql) strips diagnostic job output.
 
 The server can separately retain bounded debug session transcripts. The
-[retention decision](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0041-compose-1x-kubernetes-2.md#update--2026-10-09-debug-transcripts)
-defines their ownership checks, metadata fallback, erasure and expiry.
+[ADR 0090, decisions 9, 12 and 13](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0090-a-review-cites-only-captured-bytes-and-admission-verifies-each-citation-once.md)
+describes the ownership checks, the metadata fallback, erasure and expiry.
 
 ## Find the records of one request
 

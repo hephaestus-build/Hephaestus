@@ -43,7 +43,7 @@ On k3s, a `HelmChart` resource in the auto-deploy folder could apply the applica
 
 1. **One supported deployment.** From 1.0, the signed Helm chart is the only supported deployment. A cluster and a single host use the same chart. Hephaestus ships no appliance and no operator.
    Enforced by: `release.yml` signs the chart. `release-chart.test.ts` "a release candidate verifies its signed chart at the candidate version". `kubernetes-chart.test.ts` "the chart ships no image, tag or release identity of its own".
-2. **The operator verifies one artifact.** The operator checks the chart digest with `cosign verify`, then pulls the chart by that digest. The packaged values pin every image by digest. [ADR 0034](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0034-signed-release-image-lock.md) owns the signing.
+2. **The operator verifies one artifact.** The operator checks the chart digest with `cosign verify`, then pulls the chart by that digest. The packaged values pin every image by digest. [ADR 0092](0092-ci-builds-each-image-once-a-release-signs-one-lock-and-hosts-pull-it.md) owns the signing.
    Enforced by: `kubernetes-chart.test.ts` "a released chart's values.yaml pins the release, and changes nothing else". The installer runs the same `cosign verify`.
 3. **Compose is for local development only.** `server/compose.yaml` starts PostgreSQL, NATS and Mailpit for `vp run dev`. No production Compose file exists.
    Enforced by: `check-configuration-reference.test.ts` "the deploy inputs include chart values and no host Compose keys". Review catches a new production Compose file.
@@ -55,15 +55,15 @@ On k3s, a `HelmChart` resource in the auto-deploy folder could apply the applica
    [#4079](https://github.com/hephaestus-build/Hephaestus/pull/4079) removed the worker. [#4100](https://github.com/hephaestus-build/Hephaestus/pull/4100) removed the webhook role. No pull request yet removes the web app container, as ADR 0100 decides.
    On a managed cluster, the `cluster` profile renders namespaced objects only. The cluster's admins apply every cluster-scoped object from `deploy/platform/hephaestus-cluster-admin.yaml`, and the agent-sandbox controller runs in the release namespace ([#4090](https://github.com/hephaestus-build/Hephaestus/pull/4090)).
    Enforced by: the role image and route assertions in `kubernetes-chart-render*.test.ts`.
-7. **cert-manager issues every certificate.** On k3s, a public ACME issuer gives the host certificate through HTTP-01 on the Gateway. Public workspace hosts ([ADR 0155](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0155-one-app-origin-and-a-workspace-host-serves-only-the-public-page.md)) need an operator's DNS-01 `ClusterIssuer` for the wildcard certificate.
-   Enforced by: `k3s-platform.test.ts` "backup Jobs get their own client identity".
+7. **cert-manager issues the host certificate.** On k3s, a public ACME issuer gives the host certificate through HTTP-01 on the Gateway. Workspaces use paths on the instance host ([ADR 0200](0200-a-workspace-is-a-path-on-the-instance-host-and-has-no-host-of-its-own.md)).
+   `k3s-platform.test.ts` checks that the Gateway, its certificate and the installer use the same namespace.
 8. **The Kubernetes floor follows upstream support.** The chart supports the minors that the [Kubernetes project](https://kubernetes.io/releases/) maintains. `kubeVersion` in `deploy/chart/hephaestus/Chart.yaml` is the floor. When upstream ends a minor, the next release raises the floor. While the first managed cluster runs a maintained minor, the floor is that minor.
    Enforced by: Helm refuses a cluster below `kubeVersion`. `ci-contract-kubernetes.test.ts` pins which run tests the floor and which tests the latest minor. No test ties `kubeVersion` to the CI floor or to an upstream end-of-life date.
 9. **CI installs and upgrades the chart on the floor and on the latest minor.** A kind cluster with three nodes, Calico and an external PostgreSQL runs on the floor. The `arm64` run on the floor runs each night. `.github/workflows/ci-kubernetes.yml` holds the matrix.
    Enforced by: the same `ci-contract-kubernetes.test.ts` test.
 10. **Sandbox nodes need user namespaces**, as [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md) rule 6 decides. On the one-host platform, the sandbox templates use gVisor, and gVisor Pods keep host users ([google/gvisor#13303](https://github.com/google/gvisor/issues/13303)). Sandbox nodes need encrypted storage.
     `scripts/sandbox-isolation.test.ts` checks the user namespace proof. `scripts/kubernetes-chart-render-sandboxes.test.ts` checks the template and network policies. The operator must check storage encryption.
-11. **PostgreSQL is the state.** The chart bundles one PostgreSQL StatefulSet with pgBackRest, or it uses an external PostgreSQL. [ADR 0038](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0038-postgresql-18-release-baseline.md) sets the major version. High availability is not a 1.0 promise.
+11. **PostgreSQL is the state.** The chart bundles one PostgreSQL StatefulSet with pgBackRest, or it uses an external PostgreSQL. [ADR 0189](0189-postgresql-19-is-the-release-baseline-and-the-operator-upgrades-a-bundled-cluster.md) sets the major version. High availability is not a 1.0 promise.
     Enforced by: the kind run with an external PostgreSQL. The latest-minor run backs up to S3 and restores to a point in time.
 12. **NATS goes**, as [ADR 0080](0080-provider-events-go-to-a-postgresql-inbox.md) decides. [#4100](https://github.com/hephaestus-build/Hephaestus/pull/4100) removed the webhook role. [#4150](https://github.com/hephaestus-build/Hephaestus/pull/4150) owns its removal from the chart and `server/compose.yaml`.
 13. **One migration owner.** Each Helm revision runs one migration Job, not a hook, because a hook runs before the bundled PostgreSQL exists. `--wait-for-jobs` fails an upgrade whose migration fails. `values.schema.json` refuses unknown keys.
@@ -141,6 +141,5 @@ Each line links the section that priced the option.
 ## Update — 2026-12-24: rule 7, one certificate for the host
 
 [ADR 0200](0200-a-workspace-is-a-path-on-the-instance-host-and-has-no-host-of-its-own.md) removes the public workspace hosts.
-Rule 7 now reads: cert-manager issues every certificate, and on k3s a public ACME issuer gives the host certificate through HTTP-01 on the Gateway.
 The installer no longer takes a DNS-01 `ClusterIssuer`.
 An operator who needs one gives the certificates with `--certificates`.
