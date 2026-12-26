@@ -6,19 +6,14 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows;
-import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ReviewPracticeRow;
-import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchWindow;
+import de.tum.cit.aet.hephaestus.reviews.contract.Reviews.ReviewPracticeRow;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
-class ResearchReviewsAdapterTest extends BaseUnitTest {
-    private static final ResearchWindow WINDOW = new ResearchWindow(
-            7L, List.of(1L), Instant.parse("2026-01-01T00:00:00Z"), Instant.parse("2026-02-01T00:00:00Z"));
-
+class ReviewsAdapterTest extends BaseUnitTest {
     private final ResearchRowsRepository rows = mock(ResearchRowsRepository.class);
 
     /** The person whose setting held a practice back can be one who gave no research consent. */
@@ -27,9 +22,9 @@ class ResearchReviewsAdapterTest extends BaseUnitTest {
         var practices = List.of(ran("CONSENT_WITHHELD"), ran("NO_RECORDED_RESULT"), ran("UNLISTED_CODE"), ran(null));
         when(rows.reviewPractices(eq(7L), any())).thenReturn(practices);
 
-        var read = new ResearchReviewsAdapter(rows).read(WINDOW, ResearchRows.NONE);
+        var read = new ReviewsAdapter(mock(UsageReleaseRepository.class), rows).forResearch(7L, Set.of());
 
-        assertThat(read.reviewPractices())
+        assertThat(read.practices())
                 .extracting(ReviewPracticeRow::reason)
                 .containsExactly("ROLE_UNAVAILABLE", "NO_RECORDED_RESULT", "UNLISTED_CODE", null);
     }

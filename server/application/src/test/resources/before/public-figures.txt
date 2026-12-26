@@ -1,0 +1,12 @@
+2013-04 DISTINCT_PEOPLE workspaces=0 total=43 largest=0
+2013-04 FEEDBACK_DELIVERED workspaces=7 total=56 largest=11
+2013-04 PRACTICE_REVIEWS workspaces=7 total=63 largest=12
+2013-04 REVIEWED_PEOPLE workspaces=7 total=49 largest=10
+2013-04 REVIEWED_WORK workspaces=7 total=63 largest=12
+2013-10 DISTINCT_PEOPLE workspaces=0 total=1 largest=0
+2013-10 FEEDBACK_DELIVERED workspaces=1 total=1 largest=1
+2013-10 PRACTICE_REVIEWS workspaces=1 total=1 largest=1
+2013-10 REVIEWED_PEOPLE workspaces=1 total=1 largest=1
+2013-10 REVIEWED_WORK workspaces=1 total=1 largest=1
+2013-04 {"status":"PUBLISHED","figures":{"WORKSPACES":null,"REVIEWED_PEOPLE":40,"REVIEWED_WORK":60,"PRACTICE_REVIEWS":60,"FEEDBACK_DELIVERED":50}}
+2013-10 {"status":"NOT_ENOUGH_ACTIVITY","figures":{}}

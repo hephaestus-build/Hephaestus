@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
-import de.tum.cit.aet.hephaestus.operations.usage.spi.UsageCount;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
@@ -13,8 +12,8 @@ import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
 /**
- * The counts of the public usage page. Each figure counts reviews, results or the feedback of reviews, and the trial
- * and the team filter of every figure live on the review, so one query counts them.
+ * The counts of reviews and results for the public usage page. The trial and the team filter of every figure live on the
+ * review, so one query counts them.
  */
 interface UsageReleaseRepository extends Repository<Review, UUID> {
 
@@ -59,15 +58,6 @@ interface UsageReleaseRepository extends Repository<Review, UUID> {
             + ReviewRepository.REVIEWED_WORK + " AND res.person_account_id IS NOT NULL AND " + TeamAudience.REVIEW_V
             + "\n" + """
                 GROUP BY p.period, res.workspace_id
-                UNION ALL
-                SELECT p.period, 'FEEDBACK_DELIVERED', f.workspace_id, count(*)
-                FROM feedback f
-                JOIN periods p ON f.delivered_at >= p.starts AND f.delivered_at < p.ends
-                JOIN review v ON v.id = f.review_id AND v.workspace_id = f.workspace_id
-                WHERE v.""" + ReviewRepository.REVIEWED_WORK + " AND f.state = 'DELIVERED' AND " + TeamAudience.REVIEW_V
-            + "\n"
-            + """
-                GROUP BY p.period, f.workspace_id
             )
             SELECT period, figure, count(*) AS workspaces, CAST(sum(n) AS bigint) AS total, max(n) AS largest
             FROM counts
@@ -81,5 +71,8 @@ interface UsageReleaseRepository extends Repository<Review, UUID> {
             + TeamAudience.REVIEW_V + "\n" + """
             GROUP BY p.period
             """)
-    List<UsageCount> count(@Param("from") LocalDateTime from, @Param("through") LocalDateTime through);
+    List<Count> count(@Param("from") LocalDateTime from, @Param("through") LocalDateTime through);
+
+    /** {@code figure} is a name of {@code Reviews.Figure}. */
+    record Count(String period, String figure, long workspaces, long total, long largest) {}
 }

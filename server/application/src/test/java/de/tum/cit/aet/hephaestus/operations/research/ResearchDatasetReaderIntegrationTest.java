@@ -3,18 +3,18 @@ package de.tum.cit.aet.hephaestus.operations.research;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.consent.ResearchConsentTestSupport;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.mentor.contract.MentorFigures;
+import de.tum.cit.aet.hephaestus.mentor.contract.MentorFigures.BasisRow;
+import de.tum.cit.aet.hephaestus.mentor.contract.MentorFigures.FeedbackRow;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchPseudonyms.Kind;
-import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchDatasetSource;
-import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchDatasetSource.Phase;
-import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows;
-import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.FeedbackRow;
-import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ResultRow;
-import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ReviewRow;
-import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchWindow;
 import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalogLoader;
 import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch.ResearchPractice;
 import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch.ResearchVersion;
@@ -24,6 +24,10 @@ import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.reviews.contract.ResearchResults;
+import de.tum.cit.aet.hephaestus.reviews.contract.ResearchResults.ResultRow;
+import de.tum.cit.aet.hephaestus.reviews.contract.Reviews;
+import de.tum.cit.aet.hephaestus.reviews.contract.Reviews.ReviewRow;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
@@ -39,28 +43,31 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.interceptor.BeanFactoryTransactionAttributeSourceAdvisor;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The parts that the owners of the research rows implement return the rows of one window, with the audience rules and
- * the redaction of their owners. A research dataset holds no result, feedback or review of a team review, even for a
+ * What the reader gets from the owners of the research rows, with their audience rules, from one state of the database. A research dataset holds no result, feedback or review of a team review, even for a
  * consenting person (ADR 0167 decision 3). A review from before the audience columns stays in it.
  *
  * <p>What the dataset file says about practices is checked from the stored rows to the bytes of the file.
  */
-class ResearchDatasetSourcesIntegrationTest extends BaseIntegrationTest {
+class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
 
     private static final ResearchDataset.StandardSource SOURCE = new ResearchDataset.StandardSource(
             ResearchDisclosureService.CATALOG_RESOURCE, "0.0.0-development", "DEVELOPMENT", null);
@@ -71,7 +78,13 @@ class ResearchDatasetSourcesIntegrationTest extends BaseIntegrationTest {
     private ReviewIntegrationData data;
 
     @Autowired
-    private List<ResearchDatasetSource> sources;
+    private ResearchResults results;
+
+    @Autowired
+    private MentorFigures mentor;
+
+    @Autowired
+    private Reviews reviews;
 
     @Autowired
     private JdbcClient jdbc;
@@ -111,34 +124,17 @@ class ResearchDatasetSourcesIntegrationTest extends BaseIntegrationTest {
         at = Instant.now().minus(2, ChronoUnit.DAYS).truncatedTo(ChronoUnit.DAYS);
     }
 
-    private List<ResearchDatasetSource> inOrder() {
-        return sources.stream()
-                .sorted(Comparator.comparing(ResearchDatasetSource::phase))
-                .toList();
-    }
-
-    private ResearchRows read(ResearchWindow window) {
-        var rows = ResearchRows.NONE;
-        for (var source : inOrder()) rows = source.read(window, rows);
-        return rows;
-    }
-
-    @Test
-    void shouldHaveOnePartForEachPhaseFromItsOwner() {
-        assertThat(sources)
-                .extracting(
-                        ResearchDatasetSource::phase,
-                        source -> source.getClass().getName().replaceAll(".*hephaestus\\.(\\w+)\\..*", "$1"))
-                .containsExactlyInAnyOrder(
-                        tuple(Phase.RESULTS, "reviews"),
-                        tuple(Phase.FEEDBACK, "mentor"),
-                        tuple(Phase.REVIEWS, "reviews"));
+    /** The rows of the hour before and the ten minutes after now, for the people who take part. */
+    private ResearchRows recentRows() {
+        return reader(results, mentor, workItems)
+                .read(workspace, Instant.now().minusSeconds(4200), Instant.now().plusSeconds(600))
+                .rows();
     }
 
     @Test
     void shouldHoldNothingOfATeamReview() {
         var scm = course;
-        long ws = scm.workspace().getId();
+        long ws = workspace;
         long developer = Objects.requireNonNull(scm.account().getId());
         var teamRows = new TeamReviewRows(jdbc);
         var at = Instant.now().minusSeconds(3600);
@@ -151,8 +147,8 @@ class ResearchDatasetSourcesIntegrationTest extends BaseIntegrationTest {
         var restsOnTeam = teamRows.feedbackAcrossTheBoundary(
                 shown.getReviewId(), ofTeam, "CONVERSATION", "DELIVERED", null, true);
 
-        var rows = read(new ResearchWindow(
-                ws, List.of(developer), at.minusSeconds(600), Instant.now().plusSeconds(600)));
+        participates(scm.account());
+        var rows = recentRows();
 
         assertThat(rows.results()).extracting(ResultRow::id).containsExactly(shown.getId());
         assertThat(rows.feedback())
@@ -163,42 +159,81 @@ class ResearchDatasetSourcesIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReadTheRowsOfEachOwnerForTheAccountsOfTheWindowOnly() {
-        var scm = course;
-        long ws = scm.workspace().getId();
-        long developer = Objects.requireNonNull(scm.account().getId());
-        var other = data.member(ws);
-        var at = Instant.now().minusSeconds(3600);
-        var own = data.result(scm, ResultOutcome.NOT_MET, at);
-        var ownFeedback = new TeamReviewRows(jdbc).feedback(own.getReviewId(), own, "ON_WORK", "DELIVERED", null, true);
-        var window = new ResearchWindow(
-                ws, List.of(developer), at.minusSeconds(600), Instant.now().plusSeconds(600));
-        var rows = read(window);
+    void shouldReadTheRowsOfThePeopleWhoTakePartOnly() {
+        long developer = Objects.requireNonNull(course.account().getId());
+        var recently = Instant.now().minusSeconds(3600);
+        var own = data.result(course, ResultOutcome.NOT_MET, recently);
+        var rows = new TeamReviewRows(jdbc);
+        var ownFeedback = rows.feedback(own.getReviewId(), own, "ON_WORK", "DELIVERED", null, true);
+        var ofAnother = data.result(
+                new Scenario(
+                        course.workspace(),
+                        data.member(workspace),
+                        course.practice(),
+                        data.onOtherWork(course).item()),
+                ResultOutcome.NOT_MET,
+                recently);
+        rows.feedback(ofAnother.getReviewId(), ofAnother, "ON_WORK", "DELIVERED", null, true);
 
-        assertThat(rows.results()).singleElement().satisfies(row -> {
-            assertThat(row.id()).isEqualTo(own.getId());
-            assertThat(row.developerId()).isEqualTo(developer);
-        });
-        assertThat(rows.feedback()).extracting(FeedbackRow::id).containsExactly(ownFeedback);
-        assertThat(rows.basis()).extracting(ResearchRows.BasisRow::feedbackId).containsOnly(ownFeedback);
-        assertThat(rows.reviews()).extracting(ReviewRow::id).containsExactly(own.getReviewId());
-
-        var nobody = read(
-                new ResearchWindow(ws, List.of(Objects.requireNonNull(other.getId())), window.from(), window.to()));
+        var nobody = recentRows();
         assertThat(nobody.results()).isEmpty();
         assertThat(nobody.feedback()).isEmpty();
         assertThat(nobody.reviews()).isEmpty();
+
+        participates(course.account());
+        var read = recentRows();
+        assertThat(read.results())
+                .extracting(ResultRow::id, ResultRow::developerId)
+                .containsExactly(tuple(own.getId(), developer));
+        assertThat(read.feedback()).extracting(FeedbackRow::id).containsExactly(ownFeedback);
+        assertThat(read.basis()).extracting(BasisRow::feedbackId).containsOnly(ownFeedback);
+        assertThat(read.reviews()).extracting(ReviewRow::id).containsExactly(own.getReviewId());
     }
 
     @Test
-    void shouldRefuseAWindowThatHoldsTooManyRecords() {
-        var window = new ResearchWindow(1L, List.of(), Instant.EPOCH, Instant.now());
+    void shouldReadOneStateOfTheDatabaseFromAllOwners() {
+        participates(course.account());
+        var result = data.result(course, ResultOutcome.NOT_MET, Instant.now().minusSeconds(3600));
+        var before =
+                new TeamReviewRows(jdbc).feedback(result.getReviewId(), result, "ON_WORK", "DELIVERED", null, true);
+        var another = new TransactionTemplate(transactions);
+        another.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        // Between the answer of Reviews and the answer of the Mentor, somebody else commits a change.
+        ResearchResults changing = (workspaceId, accounts, from, to, limit) -> {
+            var found = results.read(workspaceId, accounts, from, to, limit);
+            another.executeWithoutResult(status -> jdbc.sql(
+                            "UPDATE feedback SET created_at = '2001-01-01' WHERE workspace_id = ? AND id = ?")
+                    .params(workspace, before)
+                    .update());
+            return found;
+        };
 
-        window.requireWithin(ResearchWindow.Limit.RESULTS, ResearchWindow.Limit.RESULTS.rows());
-        assertThatThrownBy(() -> window.requireWithin(ResearchWindow.Limit.RESULTS, 200_001L))
-                .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> window.requireWithin(ResearchWindow.Limit.FEEDBACK, 100_001L))
-                .isInstanceOf(ResponseStatusException.class);
+        var read = reader(changing, mentor, workItems)
+                .read(workspace, Instant.now().minusSeconds(4200), Instant.now().plusSeconds(600));
+
+        assertThat(read.rows().feedback()).extracting(FeedbackRow::id).containsExactly(before);
+        assertThat(recentRows().feedback()).as("the change is committed").isEmpty();
+    }
+
+    @Test
+    void shouldRefuseAWindowThatHoldsMoreThanAnExportMayHold() {
+        ResearchResults tooManyResults = (workspaceId, accounts, from, to, limit) -> {
+            assertThat(limit).isEqualTo(200_000);
+            return Optional.empty();
+        };
+        var tooMuchFeedback = mock(MentorFigures.class);
+        when(tooMuchFeedback.forResearch(anyLong(), any(), any(), any(), eq(100_000)))
+                .thenReturn(Optional.empty());
+
+        for (var reader :
+                List.of(reader(tooManyResults, mentor, workItems), reader(results, tooMuchFeedback, workItems))) {
+            assertThatThrownBy(() -> reader.read(workspace, at, at.plusSeconds(60)))
+                    .isInstanceOfSatisfying(ResponseStatusException.class, refused -> {
+                        assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+                        assertThat(refused.getReason())
+                                .isEqualTo("The window holds too many records. Choose a shorter window.");
+                    });
+        }
     }
 
     @Test
@@ -290,15 +325,25 @@ class ResearchDatasetSourcesIntegrationTest extends BaseIntegrationTest {
                 .hasMessage("The research dataset could not resolve its items.");
     }
 
+    /** A reader for an instance that runs a research program, behind the transaction that the reader itself declares. */
+    private ResearchDatasetReader reader(ResearchResults results, MentorFigures mentor, WorkItems items) {
+        var proxy = new ProxyFactory(new ResearchDatasetReader(
+                datasetRows,
+                ResearchConsentTestSupport.forOrganization(context, "AET"),
+                results,
+                mentor,
+                reviews,
+                practices,
+                items));
+        proxy.setProxyTargetClass(true);
+        proxy.addAdvisor(context.getBean(BeanFactoryTransactionAttributeSourceAdvisor.class));
+        return (ResearchDatasetReader) proxy.getProxy();
+    }
+
     private String file(WorkItems items) {
-        var reader = new ResearchDatasetReader(
-                datasetRows, ResearchConsentTestSupport.forOrganization(context, "AET"), sources, practices, items);
         var from = at.minus(1, ChronoUnit.DAYS);
         var to = at.plus(1, ChronoUnit.DAYS);
-        var template = new TransactionTemplate(transactions);
-        template.setReadOnly(true);
-        template.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
-        var snapshot = Objects.requireNonNull(template.execute(status -> reader.read(workspace, from, to)));
+        var snapshot = reader(results, mentor, items).read(workspace, from, to);
         var assembled = ResearchDatasetAssembler.assemble(
                 snapshot, new UUID(0, 1), from, to, at.plus(30, ChronoUnit.DAYS), 1, SOURCE, keys);
         return new String(mapper.writeValueAsBytes(assembled.dataset()), StandardCharsets.UTF_8);
