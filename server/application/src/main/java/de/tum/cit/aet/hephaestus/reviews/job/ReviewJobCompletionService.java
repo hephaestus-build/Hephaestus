@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.job;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
+import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
@@ -103,11 +104,12 @@ public class ReviewJobCompletionService {
             transactions.executeWithoutResult(status -> settle(workspaceId, reviewId, jobId, false));
         } catch (RuntimeException failure) {
             reportFailure(jobId, failure);
+            if (TransientFailures.isTransient(failure)) throw failure;
             try {
                 transactions.executeWithoutResult(status -> settle(workspaceId, reviewId, jobId, true));
             } catch (RuntimeException retryFailure) {
-                // A failed review must not prevent removal.
                 reportFailure(jobId, retryFailure);
+                if (TransientFailures.isTransient(retryFailure)) throw retryFailure;
             }
         }
     }
@@ -137,7 +139,7 @@ public class ReviewJobCompletionService {
                         assignment,
                         jobId,
                         ReviewStopReason.EXECUTION_FAILED,
-                        "The execution ended without an admitted result (EXECUTION_FAILED).");
+                        "The server could not finish processing the review job.");
             job.setProcessingStatus(ProcessingStatus.FAILED);
             jobs.saveAndFlush(job);
             if (kind == ReviewKind.ITEM)

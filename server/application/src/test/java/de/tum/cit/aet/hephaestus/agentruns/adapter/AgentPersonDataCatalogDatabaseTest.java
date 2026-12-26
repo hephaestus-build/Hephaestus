@@ -307,12 +307,13 @@ class AgentPersonDataCatalogDatabaseTest {
                 new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
         var plain = jdbc.getJdbcTemplate();
         var cancellation = mock(ReviewJobCancellation.class);
+        var settlement = mock(ReviewJobSettlement.class);
         var catalog = new AgentPersonDataCatalog(
                 jdbc,
                 JsonMapper.builder().findAndAddModules().build(),
                 List.of(mock(PersonEvidenceErasure.class)),
                 cancellation,
-                mock(ReviewJobSettlement.class),
+                settlement,
                 mock(AgentRuns.class));
         var person = new PersonScope(992106L, List.of(), List.of(992103L));
         var job = UUID.fromString("00000000-0000-0000-0000-000000992111");
@@ -324,6 +325,7 @@ class AgentPersonDataCatalogDatabaseTest {
 
         jobs.prepareErasure(selection, person);
         verify(cancellation, never()).cancel(992101L, job);
+        verify(settlement, never()).settleBeforeRemoval(992101L, job, job);
 
         for (String status : List.of("QUEUED", "RUNNING")) {
             RuntimeJobTestData.updateJobs(
@@ -333,7 +335,8 @@ class AgentPersonDataCatalogDatabaseTest {
                     job);
             jobs.prepareErasure(selection, person);
             verify(cancellation, description(status)).cancel(992101L, job);
-            clearInvocations(cancellation);
+            verify(settlement, description(status)).settleBeforeRemoval(992101L, job, job);
+            clearInvocations(cancellation, settlement);
         }
     }
 

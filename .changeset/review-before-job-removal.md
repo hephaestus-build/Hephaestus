@@ -2,4 +2,4 @@
 "hephaestus": patch
 ---
 
-Hephaestus ends a review before it removes the review's job, and answers the comment that asked for the review.
+Hephaestus ends an item review before it removes the job and answers the comment that requested the review. A scan can continue with the next file.

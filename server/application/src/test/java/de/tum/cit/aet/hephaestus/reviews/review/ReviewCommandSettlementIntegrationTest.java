@@ -46,6 +46,8 @@ import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeRepository;
+import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -387,6 +389,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         var target = command(kind);
         var requester = target.scenario();
         var author = data.member(requester.workspace().getId());
+        linkIdentity(author, target.event().providerId());
         var authored = new ReviewIntegrationData.Scenario(
                 requester.workspace(), author, requester.practice(), requester.item());
         var result = commandedReview(
@@ -423,14 +426,10 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         ActionTestSupport.drain(executor, jdbc);
         assertCancelled(target);
         var owner = PostgreSQLTestContainer.ownerJdbc();
-        assertThat(owner.queryForList("SELECT id FROM review_feedback WHERE review_id=? AND account_id=?", id, person))
-                .isEmpty();
-        assertThat(owner.queryForList(
-                        "SELECT id FROM item_event WHERE workspace_id=? AND item_id=? AND (requested_by_id=? OR actor_user_id IS NOT NULL)",
-                        ws,
-                        target.event().itemId(),
-                        person))
-                .isEmpty();
+        var recipients = owner.queryForList(
+                "SELECT account_id FROM review_feedback WHERE review_id=? AND audience='PERSON'", Long.class, id);
+        if (requesterLeaves) assertThat(recipients).containsExactly(author.getId());
+        else assertThat(recipients).isEmpty();
         assertThat(owner.queryForList(
                         "SELECT id FROM agent_action WHERE workspace_id=? AND kind='REVIEW_COMMAND_REPLY' AND (subject_account_id IS NOT NULL OR native_recipient IS NOT NULL)",
                         ws))
@@ -449,22 +448,31 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
     }
 
     @Test
-    void shouldEndTheReviewWhenTheJobNamesAnUnknownPractice() {
+    void shouldEndTheReviewWhenTheJobNamesAnUnknownPractice(@Autowired ReviewRuntimeRepository rows) {
         var scenario = data.scenario();
-        var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now(), ReviewStatus.RUNNING);
-        var job = data.job(result);
-        jdbc.update("""
-                UPDATE review_job SET processing_status='PENDING', admission_attempt=attempt, admission_digest=repeat('a',64),
+        long person = Objects.requireNonNull(scenario.account().getId());
+        var review = data.queuedReviewOfOnePerson(scenario, person);
+        long ws = review.getWorkspaceId();
+        var id = review.getId();
+        jdbc.update(
+                "UPDATE review SET origin='REQUEST', requested_by_id=? WHERE workspace_id=? AND id=?", person, ws, id);
+        var job = RuntimeJobTestData.updateJobs(jdbc, """
+                UPDATE review_job SET status='COMPLETED', completed_at=now(), processing_status='PENDING',
+                    admission_attempt=attempt, admission_digest=repeat('a',64),
                     capture='{"nonResults":[{"practiceSlug":"unknown-practice","reason":"EXECUTION_INCOMPLETE"}]}'::jsonb
-                WHERE id=?
-                """, job);
-        erase(Objects.requireNonNull(scenario.account().getId()));
-        assertThat(jdbc.queryForMap(
-                        "SELECT status, stop_reason FROM review WHERE workspace_id=? AND id=?",
-                        result.getWorkspaceId(),
-                        result.getReviewId()))
+                WHERE workspace_id=? AND review_id=?
+                """, ws, id).getFirst();
+        when(runtime.unsettledJobIds(ws, id)).thenAnswer(call -> rows.unsettledJobIds(ws, id));
+        erase(person);
+        assertThat(jdbc.queryForMap("SELECT status, stop_reason FROM review WHERE workspace_id=? AND id=?", ws, id))
                 .containsEntry("status", "FAILED")
                 .containsEntry("stop_reason", "EXECUTION_FAILED");
+        assertThat(jdbc.queryForList(
+                        "SELECT status, reason FROM review_practice WHERE workspace_id=? AND review_id=?", ws, id))
+                .hasSize(2)
+                .allSatisfy(practice -> assertThat(practice)
+                        .containsEntry("status", "WITHHELD")
+                        .containsEntry("reason", "EXECUTION_FAILED"));
         assertThat(jdbc.queryForList("SELECT id FROM review_job WHERE id=?", job))
                 .isEmpty();
     }
@@ -603,6 +611,16 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
                 .isEmpty();
     }
 
+    private long linkIdentity(Account account, long providerId) {
+        var identity = new Identity();
+        identity.setAccount(account);
+        identity.setProviderId(providerId);
+        long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
+        identity.setProviderUserKey(Long.toString(nativeId));
+        identities.saveAndFlush(identity);
+        return nativeId;
+    }
+
     private ReplyTarget command(IntegrationKind kind) {
         var seed = data.scenario();
         var workspace = seed.workspace();
@@ -612,13 +630,8 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         var provider = providers
                 .findByTypeAndServerUrl(providerType, origin)
                 .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(providerType, origin)));
-        var identity = new Identity();
-        identity.setAccount(seed.account());
         long providerId = Objects.requireNonNull(provider.getId());
-        identity.setProviderId(providerId);
-        long author = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
-        identity.setProviderUserKey(Long.toString(author));
-        identities.saveAndFlush(identity);
+        long author = linkIdentity(seed.account(), providerId);
 
         ConnectionConfig config = isGitHub ? new GitHubPatConfig(null) : new GitLabConfig(origin, author, null);
         connect(workspace.getId(), kind, config);

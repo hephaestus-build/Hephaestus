@@ -148,7 +148,8 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
         }
     }
 
-    private record JobRow(UUID id, long workspaceId, UUID reviewId, boolean active, boolean evidence) {}
+    private record JobRow(
+            UUID id, long workspaceId, UUID reviewId, boolean active, boolean unsettled, boolean evidence) {}
 
     /** One job exactly as the frozen selection names it: its id together with its own workspace. */
     private record JobKey(UUID id, long workspaceId) {}
@@ -228,7 +229,8 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                     .map(row -> UUID.fromString(row.columns().get("id")))
                     .toArray();
             return jdbc.query(
-                    "SELECT id,workspace_id,review_id,status IN ('QUEUED','RUNNING') AS active,capture IS NOT NULL AS evidence"
+                    "SELECT id,workspace_id,review_id,status IN ('QUEUED','RUNNING') AS active,"
+                            + " processing_status IN ('NONE','PENDING') AS unsettled,capture IS NOT NULL AS evidence"
                             + " FROM review_job WHERE id=ANY(:ids) AND workspace_id=ANY(:workspaces)",
                     Map.of(
                             "ids",
@@ -240,6 +242,7 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                             row.getLong("workspace_id"),
                             Objects.requireNonNull(row.getObject("review_id", UUID.class)),
                             row.getBoolean("active"),
+                            row.getBoolean("unsettled"),
                             row.getBoolean("evidence")));
         }
 
@@ -252,7 +255,7 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
         }
 
         /**
-         * Cancels the selected jobs that still run, settles all selected jobs, then detaches their ledger rows. Each step
+         * Cancels the selected jobs that still run, settles the jobs that need it, then detaches their ledger rows. Each step
          * uses the job id together with its own workspace, exactly as the frozen selection names it.
          *
          * <p>The cancellation ends the job's run, which settles its open calls, so no call of the job opens after it.
@@ -266,7 +269,8 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
             for (var row : jobs(selection)) {
                 if (!frozen.contains(new JobKey(row.id(), row.workspaceId()))) continue;
                 if (row.active()) cancellation.cancel(row.workspaceId(), row.id());
-                settlement.settleBeforeRemoval(row.workspaceId(), row.reviewId(), row.id());
+                if (row.active() || row.unsettled())
+                    settlement.settleBeforeRemoval(row.workspaceId(), row.reviewId(), row.id());
             }
             for (var key : frozen) detachLedger(key);
             eraseEvidence(selection);

@@ -215,10 +215,14 @@ A job ends with the job reason of the stop that its review recorded.
 That holds at claim, in the cancellation listener, and for a review that ended before its claim.
 A person's cancellation is `CANCELLED_BY_REQUESTER`. `REPLACED`, `SOURCES_MOVED` and `STALE_ROLLOUT_REVISION` keep their own names. Any other stop is `REVIEW_ENDED`.
 
-Before a person erasure removes a review job, the job goes through the same settlement as on a scheduled pass.
-If settlement fails, a second transaction tries to end the open assignments and the item review with `EXECUTION_FAILED`.
+Before a person erasure removes a review job, it settles the job if its processing status is `NONE` or `PENDING`.
+The first attempt uses the same rules as a scheduled pass.
+After a non-transient failure, a second transaction tries to end the open assignments and the item review with `EXECUTION_FAILED`.
 For a scan, it ends only the assignments of that job. The scan driver decides when the scan ends.
-If both attempts fail, the server counts and logs both failures and continues the removal.
+
+The server counts and logs each failed attempt.
+A transient failure on either attempt stops the pass before removal.
+If both failures are non-transient, removal continues.
 
 Occasions that all continue can leave out a practice until a milestone.
 When every newer occasion continues, such a practice gets `SOURCES_MOVED` instead, because the review of the push does not measure it.
