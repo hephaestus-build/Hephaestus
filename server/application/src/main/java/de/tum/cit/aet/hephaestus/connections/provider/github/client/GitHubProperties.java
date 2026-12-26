@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.client;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import java.io.IOException;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
@@ -79,7 +80,7 @@ public record GitHubProperties(@Valid App app) {
             @Nullable String clientId,
             @Nullable String clientSecret) {
         // application.yml binds `${GITHUB_APP_INSTALLATION_URL:}` and its siblings, so an install that configured
-        // nothing arrives as "" rather than null — treat blank as absent, or GitHubProviderAvailability
+        // nothing arrives as "" rather than null — treat blank as absent, or offeredInstallationUrl
         // offers a wizard option whose link is the empty string.
         public App {
             installationUrl = blankToNull(installationUrl);
@@ -90,6 +91,13 @@ public record GitHubProperties(@Valid App app) {
         /** An installation needs both values to verify the account that authorized it. */
         public boolean hasUserAuthorization() {
             return clientId != null && clientSecret != null;
+        }
+
+        /** The page that installs the App. Empty unless the App can also sync and verify the account that authorized it. */
+        public Optional<String> offeredInstallationUrl() {
+            return id > 0 && hasSigningKey() && hasUserAuthorization()
+                    ? Optional.ofNullable(installationUrl)
+                    : Optional.empty();
         }
 
         /** The App signs its token requests with this key. Without it, an installation cannot sync. */

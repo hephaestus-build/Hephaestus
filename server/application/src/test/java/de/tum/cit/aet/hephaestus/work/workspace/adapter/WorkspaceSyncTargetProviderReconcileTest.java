@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoriesConfirmedEvent;
@@ -25,7 +26,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.SyncedWorkspacesAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCommands;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.TypedQuery;
@@ -64,7 +64,7 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
     private WorkspaceScopeFilter workspaceScopeFilter;
 
     @Mock
-    private WorkspaceSourceConnection sourceConnection;
+    private ActiveConnections sources;
 
     @Mock
     private ApplicationEventPublisher eventPublisher;
@@ -84,7 +84,7 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
                 mock(ResourceReaderRepository.class),
                 mock(Removals.class),
                 workspaceScopeFilter,
-                sourceConnection,
+                sources,
                 mock(WorkspaceCommands.class),
                 eventPublisher,
                 new SimpleMeterRegistry(),

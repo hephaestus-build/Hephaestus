@@ -7,6 +7,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.FirstSourceRules;
 import de.tum.cit.aet.hephaestus.connections.provider.SelectedRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceProvidersDTO.AvailableWorkspaceProviderDTO;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -33,6 +35,18 @@ class WorkspaceTokens {
 
     boolean canStartWorkspace(IntegrationKind tool) {
         return rules.containsKey(tool);
+    }
+
+    /** The tools that a new workspace can start with now, in a stable order. */
+    List<AvailableWorkspaceProviderDTO> available() {
+        return rules.values().stream()
+                .sorted(Comparator.comparing(FirstSourceRules::kind))
+                .flatMap(tool -> tool
+                        .setupUrl()
+                        .filter(url -> !url.isBlank())
+                        .map(url -> new AvailableWorkspaceProviderDTO(tool.kind(), url))
+                        .stream())
+                .toList();
     }
 
     boolean choosesRepositories(IntegrationKind tool) {

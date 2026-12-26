@@ -36,6 +36,7 @@ public class ApiWebTestClient {
             "/workspaces/{workspaceSlug}/setup",
             // Connecting a tool, and what it covers
             "/workspaces",
+            "/workspaces/providers",
             "/workspaces/gitlab/**",
             "/github-installations/**",
             "/admin/github-installations/**",

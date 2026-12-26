@@ -6,12 +6,14 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceQueryService;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceDTO;
+import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceProvidersDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaces;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -20,6 +22,7 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -38,6 +41,18 @@ public class WorkspaceCreationController {
     private final NewWorkspaces workspaces;
     private final WorkspaceCreationService workspaceCreation;
     private final WorkspaceQueryService workspaceQueryService;
+
+    @RateLimited(RateLimit.OPEN_REQUEST)
+    @GetMapping("/providers")
+    @Operation(
+            summary = "List available workspace creation providers",
+            description = "Returns available workspace providers with their configuration. Public"
+                    + " endpoint — no authentication required.")
+    @SecurityRequirements
+    @PreAuthorize("permitAll()")
+    public ResponseEntity<WorkspaceProvidersDTO> getProviders() {
+        return ResponseEntity.ok(workspaceCreation.providers());
+    }
 
     @RateLimited(RateLimit.PROVIDER_CALL)
     @PostMapping

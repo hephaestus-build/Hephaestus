@@ -7,6 +7,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoriesConfirmedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.Observations;
@@ -27,7 +30,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ProofState;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.VisibilityClass;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCommands;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -61,7 +63,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
     private final ResourceReaderRepository resourceReaderRepository;
     private final Removals removals;
     private final WorkspaceScopeFilter workspaceScopeFilter;
-    private final WorkspaceSourceConnection sourceConnection;
+    private final ActiveConnections sources;
     private final ApplicationEventPublisher eventPublisher;
     private final PrivacyJournal journal;
     private final Observations observations;
@@ -78,7 +80,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
             ResourceReaderRepository resourceReaderRepository,
             Removals removals,
             WorkspaceScopeFilter workspaceScopeFilter,
-            WorkspaceSourceConnection sourceConnection,
+            ActiveConnections sources,
             WorkspaceCommands workspaceCommands,
             ApplicationEventPublisher eventPublisher,
             MeterRegistry meterRegistry,
@@ -92,14 +94,14 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
         this.resourceReaderRepository = resourceReaderRepository;
         this.removals = removals;
         this.workspaceScopeFilter = workspaceScopeFilter;
-        this.sourceConnection = sourceConnection;
+        this.sources = sources;
         this.eventPublisher = eventPublisher;
         this.workspaceCommands = workspaceCommands;
     }
 
     /** Whether the source connection lets the scope sync. {@code ConnectionProblemService} logs the change. */
     private boolean syncable(Workspace workspace, IntegrationKind kind) {
-        var pause = sourceConnection.syncPause(workspace.getId());
+        var pause = pauseReason(workspace.getId());
         if (pause.isEmpty()) return true;
         meterRegistry
                 .counter(
@@ -107,12 +109,19 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
                         "kind",
                         kind.name().toLowerCase(Locale.ROOT),
                         "reason",
-                        switch (pause.get()) {
-                            case PROVIDER_SUSPENDED -> "provider_suspended";
-                            case CREDENTIAL_REFUSED -> "credential_revoked";
-                        })
+                        pause.get())
                 .increment();
         return false;
+    }
+
+    /** Why the source cannot sync now, because each call would only repeat the refusal. */
+    private Optional<String> pauseReason(long workspaceId) {
+        return sources.findActive(workspaceId).flatMap(source -> {
+            if (source.has(ConnectionProblemType.PROVIDER_SUSPENDED)) return Optional.of("provider_suspended");
+            return source.has(ConnectionProblemType.CREDENTIAL_REFUSED)
+                    ? Optional.of("credential_revoked")
+                    : Optional.empty();
+        });
     }
 
     private boolean hasActiveProvider(Workspace workspace, IntegrationKind kind) {
@@ -122,7 +131,9 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
     /** The tool of the workspace's source, or {@code null} without one. */
     private @Nullable IntegrationKind source(Workspace workspace) {
         try {
-            return sourceConnection.activeKind(workspace.getId()).orElse(null);
+            return sources.findActive(workspace.getId())
+                    .map(ActiveConnection::kind)
+                    .orElse(null);
         } catch (IllegalStateException e) {
             // Ambiguous provider configuration must exclude only its own tenant from fleet enumeration.
             log.error(
@@ -153,7 +164,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
         return workspaces
                 .find(scopeId)
                 .map(ws -> ws.getStatus() == WorkspaceStatus.ACTIVE
-                        && sourceConnection.syncPause(ws.getId()).isEmpty())
+                        && pauseReason(ws.getId()).isEmpty())
                 .orElse(false);
     }
 

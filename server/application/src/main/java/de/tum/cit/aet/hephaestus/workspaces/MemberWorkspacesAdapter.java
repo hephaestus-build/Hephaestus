@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberWorkspaces;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceConnectionSummaries;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -25,7 +25,7 @@ class MemberWorkspacesAdapter implements MemberWorkspaces {
 
     private final MembershipRepository memberships;
     private final WorkspaceRepository workspaces;
-    private final WorkspaceConnectionSummaries connectionSummaries;
+    private final ConnectedProvider provider;
 
     @Override
     public List<WorkspaceContext> activeScmWorkspaces(long accountId) {
@@ -42,13 +42,13 @@ class MemberWorkspacesAdapter implements MemberWorkspaces {
                                 .map(role -> new Admitted(workspace, role)))
                 .toList();
         Set<Long> withScm =
-                connectionSummaries
-                        .listings(admitted.stream()
+                provider
+                        .findAll(admitted.stream()
                                 .map(entry -> entry.workspace().getId())
                                 .toList())
                         .entrySet()
                         .stream()
-                        .filter(listing -> listing.getValue().sourceKind() != null)
+                        .filter(listing -> listing.getValue().kind() != null)
                         .map(Map.Entry::getKey)
                         .collect(Collectors.toSet());
         return admitted.stream()

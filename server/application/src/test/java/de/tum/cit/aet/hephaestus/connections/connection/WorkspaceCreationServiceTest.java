@@ -33,6 +33,8 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceService;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.NewWorkspacesAdapter;
+import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceProvidersDTO;
+import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceProvidersDTO.AvailableWorkspaceProviderDTO;
 import java.util.List;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -106,7 +108,17 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
     private WorkspaceCreationService service(WorkspaceProperties.CreationPolicy policy) {
         var creation = new NewWorkspacesAdapter(
                 workspaces, mock(), mock(), mock(), mock(), new WorkspaceProperties(policy), mock(), removals, roles);
-        return new WorkspaceCreationService(creation, source, copies, followed, transactionManager);
+        return new WorkspaceCreationService(
+                creation, source, copies, followed, new WorkspaceProperties(policy), transactionManager);
+    }
+
+    @ParameterizedTest
+    @EnumSource(WorkspaceProperties.CreationPolicy.class)
+    void shouldNameTheAvailableToolsAndWhoMayCreateAWorkspace(WorkspaceProperties.CreationPolicy policy) {
+        var gitlab = new AvailableWorkspaceProviderDTO(IntegrationKind.GITLAB, GITLAB);
+        when(source.available()).thenReturn(List.of(gitlab));
+
+        assertThat(service(policy).providers()).isEqualTo(new WorkspaceProvidersDTO(List.of(gitlab), policy));
     }
 
     @AfterEach

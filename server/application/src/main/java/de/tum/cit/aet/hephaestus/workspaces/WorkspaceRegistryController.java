@@ -1,16 +1,12 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceListItemDTO;
-import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceProvidersDTO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
-import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -29,18 +25,6 @@ import org.springframework.web.bind.annotation.RestController;
 public class WorkspaceRegistryController {
 
     private final WorkspaceQueryService workspaceQueryService;
-
-    @RateLimited(RateLimit.OPEN_REQUEST)
-    @GetMapping("/providers")
-    @Operation(
-            summary = "List available workspace creation providers",
-            description = "Returns available workspace providers with their configuration. Public"
-                    + " endpoint — no authentication required.")
-    @SecurityRequirements
-    @PreAuthorize("permitAll()")
-    public ResponseEntity<WorkspaceProvidersDTO> getProviders() {
-        return ResponseEntity.ok(workspaceQueryService.getAvailableProviders());
-    }
 
     @GetMapping
     @Operation(summary = "List all workspaces")
