@@ -935,6 +935,10 @@ The job never links an erased person.
 When the provider names an erased person, the job removes the email from every commit and contributor row of that provider.
 It also removes the message and the file list of each commit that the person wrote or co-wrote, and the links beside the email.
 GitHub commit enrichment does the same for the emails that it asks about.
+
+The commit list of a GitHub pull request does the same for each email beside which it names an erased person.
+A person erasure removes each email that only this person had, on each commit where no link is beside the email.
+
 The commit's line counts stay, without a person.
 Person export and erasure follow the new values from then on, and earlier exports are not recalled.
 

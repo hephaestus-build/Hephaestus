@@ -67,6 +67,11 @@ public class ErasedCommitActors {
         if (providerId != null) erasure.removeEmail(providerId, email);
     }
 
+    /** As {@link #removeEmail(long, String)}, for a caller that knows the provider. */
+    public void removeEmailAtProvider(long providerId, String email) {
+        erasure.removeEmail(providerId, email);
+    }
+
     /** The account id that names an actor, or {@code null} when nothing names a provider account. */
     public @Nullable Long subject(@Nullable Long nativeUserId, @Nullable String email) {
         return nativeUserId != null

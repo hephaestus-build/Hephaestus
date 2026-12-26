@@ -127,6 +127,53 @@ interface CommitErasureRepository extends Repository<Commit, Long> {
             @Param("email") String email,
             @Param("changedAt") Instant changedAt);
 
+    /**
+     * As {@link #markPlacesOfEmail}, but only the places that link nobody, on the commit or on the contributor row of the
+     * same role with this email.
+     *
+     * @return the number of commits with such a place
+     */
+    @WorkspaceAgnostic("Keyed update of commits that hold the email of an erased person")
+    @Modifying
+    @Query(value = """
+        WITH held AS MATERIALIZED (
+          SELECT commit_id,
+                 bool_or(role = 'AUTHOR' AND user_id IS NULL) AS author,
+                 bool_or(role = 'AUTHOR' AND user_id IS NOT NULL) AS author_linked,
+                 bool_or(role = 'COMMITTER' AND user_id IS NULL) AS committer,
+                 bool_or(role = 'COMMITTER' AND user_id IS NOT NULL) AS committer_linked,
+                 bool_or(role <> 'COMMITTER' AND user_id IS NULL) AS wrote
+          FROM commit_contributor WHERE commit_id IN (:commitIds) AND lower(email) = lower(:email)
+          GROUP BY commit_id),
+        place AS MATERIALIZED (
+          SELECT c.id,
+                 c.author_id IS NULL AND NOT COALESCE(held.author_linked, false)
+                   AND COALESCE(lower(c.author_email) = lower(:email), held.author, false) AS author,
+                 c.committer_id IS NULL AND NOT COALESCE(held.committer_linked, false)
+                   AND COALESCE(lower(c.committer_email) = lower(:email), held.committer, false) AS committer,
+                 COALESCE(held.wrote, false) AS wrote
+          FROM git_commit c LEFT JOIN held ON held.commit_id = c.id
+          WHERE c.id IN (:commitIds))
+        UPDATE git_commit c
+        SET authored_text_erased = c.authored_text_erased OR p.wrote,
+            author_erased = c.author_erased OR p.author,
+            committer_erased = c.committer_erased OR p.committer,
+            updated_at = :changedAt
+        FROM place p WHERE c.id = p.id AND (p.wrote OR p.author OR p.committer)
+        """, nativeQuery = true)
+    int markUnlinkedPlacesOfEmail(
+            @Param("commitIds") List<Long> commitIds,
+            @Param("email") String email,
+            @Param("changedAt") Instant changedAt);
+
+    @WorkspaceAgnostic("Keyed removal of the unlinked contributor rows that hold the email of an erased person")
+    @Modifying
+    @Query(value = """
+        DELETE FROM commit_contributor
+        WHERE commit_id IN (:commitIds) AND lower(email) = lower(:email) AND user_id IS NULL
+        """, nativeQuery = true)
+    int deleteUnlinkedContributorsWithEmail(@Param("commitIds") List<Long> commitIds, @Param("email") String email);
+
     @WorkspaceAgnostic("Keyed removal of the contributor rows that hold the email of an erased person")
     @Modifying
     @Query(value = """

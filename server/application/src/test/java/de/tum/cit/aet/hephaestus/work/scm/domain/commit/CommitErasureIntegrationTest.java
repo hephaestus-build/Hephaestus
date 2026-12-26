@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -63,6 +65,9 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private CommitErasure erasure;
+
+    @Autowired
+    private CommitEmailErasure emails;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -304,7 +309,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
                 INSERT INTO git_commit(sha, message, author_email, authored_at, committed_at, additions, deletions,
                                        changed_files, repository_id)
                 SELECT lpad(n::text, 40, '0'), 'Headline', ?, now(), now(), 0, 0, 0, ? FROM generate_series(1, ?) n
-                """, ERASED, repository, CommitErasure.BATCH_SIZE + 2);
+                """, ERASED, repository, CommitEmailErasure.BATCH_SIZE + 2);
         long kept = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT min(id) FROM git_commit WHERE repository_id = ?", Long.class, repository));
 
@@ -315,6 +320,38 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
                         Long.class,
                         repository))
                 .containsExactly(kept);
+    }
+
+    /** The links are how the next pass finds the addresses of the person again if this one stops half way. */
+    @ParameterizedTest
+    @EnumSource(Place.class)
+    void shouldRemoveTheAddressOfAPersonWhereItLinksNobodyAndKeepTheLinksForTheSteps(Place place) {
+        long person = user(provider, ERASED_NATIVE_ID, "erased");
+        jdbc.update("UPDATE \"user\" SET email = NULL WHERE id = ?", person);
+        long linked = commit(repository, "a", place);
+        // The database refuses a link to an erased person, so this one is from before the erasure.
+        jdbc.update("DELETE FROM identity_restriction WHERE provider_id = ?", provider);
+        jdbc.update(
+                "UPDATE commit_contributor SET user_id = ? WHERE commit_id = ? AND role = ?",
+                person,
+                linked,
+                place.name());
+        if (place == Place.AUTHOR) jdbc.update("UPDATE git_commit SET author_id = ? WHERE id = ?", person, linked);
+        if (place == Place.COMMITTER)
+            jdbc.update("UPDATE git_commit SET committer_id = ? WHERE id = ?", person, linked);
+        restrict();
+        long unlinked = commit(secondRepository, "b", place);
+        long unrelated = commit(repository, "c", null);
+        var scope = new PersonScope(
+                null, List.of(new PersonIdentity(provider, Long.toString(ERASED_NATIVE_ID), null)), List.of(person));
+
+        emails.removeUnlinked(scope);
+
+        assertThat(emailsOf(unlinked)).containsOnly(OTHER);
+        assertThat(textOf(unlinked)).isEqualTo(place.wrote() ? " null" : "Headline Body");
+        assertThat(emailsOf(linked)).as("a step of the erasure clears the link").contains(ERASED);
+        assertThat(marksOf(linked)).isEqualTo("false false false");
+        assertThat(marksOf(unrelated)).isEqualTo("false false false");
     }
 
     /** An enrichment that stores a contributor while the erasure runs must not leave the row behind. */

@@ -307,6 +307,10 @@ The provider then names no account for the email.
 
 For this case, an erasure keeps a keyed hash of each email that only this person had on their profile or beside a linked commit.
 It never keeps the email itself.
+
+The erasure also removes these emails from each stored commit of that provider that has no link beside the email.
+It removes the message and the file list of such a commit if the person wrote or co-wrote it.
+
 Hephaestus also keeps the hash when the provider names the erased person beside an email.
 When the provider later says that an email has no account, Hephaestus compares the email with these hashes.
 A match does not count while another person has the email on their profile or beside a linked commit.
@@ -318,8 +322,10 @@ A link beside the email that named someone else goes too.
 
 These limits apply:
 
-- Until the provider answers, the commit keeps the email, the message and the file list.
-  This also applies to a new commit that a local Git capture stores.
+- The erasure can miss an email that it did not know as only this person's.
+  The commit then keeps that email until the provider answers.
+  The message and the file list stay too.
+  A new commit that a local Git capture stores also keeps the email until then.
   A GitHub noreply address that holds the account number of the person needs no answer.
 - The provider can never answer about an email. The email then stays.
 - The provider can name no account for an email that has no hash. The email then stays.
@@ -331,18 +337,19 @@ These limits apply:
   Hephaestus can then take commits of the other person for those of the erased person.
   This happens only if the provider names no account, and no profile and no linked commit shows the other person.
 - GitLab answers only for the email of a commit's author.
-  An email that appears only as a committer or a co-author on GitLab stays.
+  The email of only a committer or a co-author on GitLab stays if the erasure did not know it.
 - One commit can hold the person more than once, for example as its author and as a co-author.
   If the erasure removes the author, it also removes a committer with the same email, and the other way round.
   This also applies when a later sync, push or capture brings that email.
   A committer or author who is linked to another person stays at first.
   Their link and that email go when the provider names the erased person beside the email.
-  An entry without a link to the person can stay if it is a co-author or has another email.
+  An entry without a link can stay if the erasure did not know its email.
 - The correction job asks once about each email that was stored when its queue was filled.
   For later commits, Hephaestus asks about an email only while an entry with it has no link.
   An email beside a link to someone else stays until the provider names the person beside it on some commit.
 - Hephaestus asks GitLab only once in each repository about an email for which GitLab names no account.
-  If GitLab said so before the erasure, the email can stay in that repository, also on later commits.
+  If GitLab said so before the erasure, the email can stay on later commits in that repository.
+  It can also stay on the earlier commits if the erasure did not know it.
 - The name or email of the person in the message of another person's commit stays.
   The exception is a person whom Hephaestus stored as a co-author.
   If the person was only the committer, a later capture can store the email of their `Co-authored-by` line.

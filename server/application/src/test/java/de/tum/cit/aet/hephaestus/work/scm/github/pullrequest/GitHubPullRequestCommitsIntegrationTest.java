@@ -642,6 +642,35 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
         assertThat(!access.partlyErased(List.of(item(pullRequest))).isEmpty()).isEqualTo(wrote);
     }
 
+    /** The list can be the first answer that names the person beside the email, and no later step asks about it again. */
+    @Test
+    void shouldRemoveAnErasedPersonFromTheCommitsThatWereStoredBefore() {
+        User other = users.save(TestUserFactory.createUser(grace.id(), grace.login(), provider));
+        PullRequest pullRequest = pullRequest(1, Issue.State.CLOSED, NOW);
+        lists(pullRequest, commit("a"));
+        storeAsAClone(commit("a"));
+        storeAsAClone(commit("b"));
+        jdbc.update(
+                "UPDATE git_commit SET author_id = ? WHERE repository_id = ? AND sha = ?",
+                other.getId(),
+                repository.getId(),
+                sha("a"));
+        databaseTestUtils.erase(Objects.requireNonNull(provider.getId()), Long.toString(ada.id()), null);
+
+        service.readCommits(workspaceId, repository, null);
+
+        assertThat(linked(pullRequest)).containsExactly(sha("a"));
+        assertThat(traces(ada)).as("on the listed commit and on another one").isEmpty();
+        assertThat(jdbc.queryForList(
+                        "SELECT author_id FROM git_commit WHERE repository_id = ?", Long.class, repository.getId()))
+                .containsOnlyNulls();
+        assertThat(jdbc.queryForList(
+                        "SELECT committer_email FROM git_commit WHERE repository_id = ?",
+                        String.class,
+                        repository.getId()))
+                .containsOnly(grace.email());
+    }
+
     @ParameterizedTest
     @EnumSource(Place.class)
     void shouldNotBringAnErasedPersonBackWhenGitHubNamesNoAccountForTheirEmail(Place gone) {

@@ -30,9 +30,11 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayDeque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
@@ -227,12 +229,33 @@ public class GitHubPullRequestCommitSyncService {
      * Stores a list that was read to its end, if the pull request still has the head and the target that it was read for.
      * The people are held first, then the row of the pull request is locked, as each sync of a pull request does, then the
      * commits in the order of their SHA. Returns whether the list was whole.
+     *
+     * <p>If GitHub names an erased person, their emails first leave every commit of the provider, also one that is
+     * already stored. That needs its own transactions, so the list is then stored in a second attempt. A stop in between
+     * leaves the list unread.
      */
     private boolean store(SourceGrant grant, Repository repository, int number, Listed list) {
         if (!list.whole() && list.total() <= LONGEST_LIST) return false;
+        var removed = new HashSet<Long>();
+        var left = new HashSet<Long>();
+        while (true) {
+            boolean whole = storeUnlessErasedAreLeft(grant, repository, number, list, removed, left);
+            if (left.isEmpty()) return whole;
+            removeEmails(repository, list, left);
+            removed.addAll(left);
+        }
+    }
+
+    /** Stores nothing if {@code left} is not empty at the end: it holds the erased people that are not {@code removed}. */
+    private boolean storeUnlessErasedAreLeft(
+            SourceGrant grant, Repository repository, int number, Listed list, Set<Long> removed, Set<Long> left) {
         // A push stores its commits in another order, so the two can block each other.
         return sourceWrites.writeWithRetry(grant, () -> {
             Set<Long> erased = erasedActors.holdAndFindErased(repository.getProviderId(), accounts(list));
+            left.clear();
+            left.addAll(erased);
+            left.removeAll(removed);
+            if (!left.isEmpty()) return false;
             PullRequest pullRequest = pullRequests
                     .findForUpdateByRepositoryIdAndNumber(repository.getId(), number)
                     .orElse(null);
@@ -252,6 +275,16 @@ public class GitHubPullRequestCommitSyncService {
             pullRequest.setCommitsReadHead(list.head());
             return true;
         });
+    }
+
+    private void removeEmails(Repository repository, Listed list, Set<Long> erased) {
+        list.commits().values().stream()
+                .flatMap(commit -> Stream.of(commit.getAuthor(), commit.getCommitter()))
+                .filter(actor -> account(actor).filter(erased::contains).isPresent())
+                .map(GHGitActor::getEmail)
+                .filter(Objects::nonNull)
+                .distinct()
+                .forEach(email -> erasedActors.removeEmailAtProvider(repository.getProviderId(), email));
     }
 
     private Set<Long> accounts(Listed list) {
