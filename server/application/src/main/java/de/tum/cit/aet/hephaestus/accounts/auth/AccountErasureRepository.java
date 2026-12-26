@@ -78,6 +78,10 @@ interface AccountErasureRepository extends Repository<Account, Long> {
         SELECT a.id FROM account a JOIN config_audit_event c ON c.actor_account_id = a.id WHERE a.status = 'DELETED'
         UNION
         SELECT a.id FROM account a JOIN config_audit_event c ON c.acting_account_id = a.id WHERE a.status = 'DELETED'
+        UNION
+        SELECT a.id FROM account a
+          JOIN config_audit_event c ON c.entity_type = 'WORKSPACE_ROLE' AND c.entity_id = CAST(a.id AS text)
+         WHERE a.status = 'DELETED'
         ORDER BY 1
         """, nativeQuery = true)
     List<Long> findErasedAccountsInAuditRows();
@@ -93,4 +97,13 @@ interface AccountErasureRepository extends Repository<Account, Long> {
          WHERE actor_account_id = :accountId OR acting_account_id = :accountId
         """, nativeQuery = true)
     int unlinkConfigAuditEvents(@Param("accountId") Long accountId);
+
+    /** The changes of the person's own role keep who made them and what changed. */
+    @WorkspaceAgnostic("Account erasure removes a person from the audit entries of every workspace")
+    @Modifying
+    @Query(value = """
+        UPDATE config_audit_event SET entity_id = 'ERASED'
+         WHERE entity_type = 'WORKSPACE_ROLE' AND entity_id = CAST(:accountId AS text)
+        """, nativeQuery = true)
+    int eraseRoleSubject(@Param("accountId") Long accountId);
 }

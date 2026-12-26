@@ -22,7 +22,9 @@ import de.tum.cit.aet.hephaestus.platform.logging.ShippedLogEncoder;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -46,6 +48,9 @@ class AccountHardDeleteSweeperIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private AccountRepository accountRepository;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
 
     @Autowired
     private AccountFeatureRepository accountFeatureRepository;
@@ -231,15 +236,24 @@ class AccountHardDeleteSweeperIntegrationTest extends BaseIntegrationTest {
                 persistedId(newAccount("Erased 4", "erased-4@example.com").getId());
         long retained =
                 persistedId(newAccount("Retained", "retained@example.com").getId());
-        List.of(signedIn, impersonator, settingsAdmin, settingsImpersonator)
+        long member = persistedId(newAccount("Erased 5", "erased-5@example.com").getId());
+        List.of(signedIn, impersonator, settingsAdmin, settingsImpersonator, member)
                 .forEach(id -> markDeleting(id, clock.instant()));
-        assertThat(sweeper.sweepNow()).isEqualTo(4);
+        assertThat(sweeper.sweepNow()).isEqualTo(5);
         seedAuthEvent(9021L, signedIn, null, "LOGIN", "203.0.113.7", "UA-A", "{\"x\":1}");
         seedAuthEvent(9022L, retained, impersonator, "IMPERSONATION_BEGIN", "203.0.113.7", "UA-A", "{\"x\":1}");
         seedAuthEvent(9023L, retained, null, "LOGIN", "198.51.100.9", "UA-B", "{\"x\":1}");
         long byErased = seedConfigAuditEvent(settingsAdmin, null);
         long throughErased = seedConfigAuditEvent(retained, settingsImpersonator);
         long byRetained = seedConfigAuditEvent(retained, null);
+        Long workspaceId = workspaces
+                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("late-role-record"))
+                .getId();
+        jdbcTemplate.update("""
+                INSERT INTO config_audit_event(occurred_at, workspace_id, actor_kind, actor_account_id, entity_type,
+                    entity_id, action, changed_keys, new_value)
+                VALUES (now(), ?, 'USER', ?, 'WORKSPACE_ROLE', ?, 'UPDATED', ARRAY['hidden'], '{"hidden":true}')
+                """, workspaceId, retained, Long.toString(member));
 
         sweeper.sweepNow();
 
@@ -255,6 +269,14 @@ class AccountHardDeleteSweeperIntegrationTest extends BaseIntegrationTest {
                    AND (actor_account_id = ? OR acting_account_id = ? OR old_value IS NOT NULL OR new_value IS NOT NULL)
                 """, Long.class, byErased, throughErased, byRetained, settingsAdmin, settingsImpersonator))
                 .containsExactly(byRetained);
+        // The role record keeps who made the change and what changed.
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT entity_id FROM config_audit_event WHERE workspace_id = ? AND actor_account_id = ?"
+                                + " AND new_value IS NOT NULL",
+                        String.class,
+                        workspaceId,
+                        retained))
+                .isEqualTo("ERASED");
     }
 
     private long seedConfigAuditEvent(long actorAccountId, @Nullable Long actingAccountId) {

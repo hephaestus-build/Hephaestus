@@ -2611,6 +2611,15 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                     workspace.getId(),
                     administrator.getId(),
                     Objects.requireNonNull(targetAccount.getId()).toString());
+            jdbc.update(
+                    """
+                    INSERT INTO config_audit_event(occurred_at,workspace_id,actor_kind,actor_account_id,
+                        entity_type,entity_id,action,changed_keys)
+                    VALUES (CURRENT_TIMESTAMP,?,'USER',?,'ACTIVITY_AUTOMATION',?,'UPDATED',ARRAY['treatAsAutomation'])
+                    """,
+                    workspace.getId(),
+                    administrator.getId(),
+                    Objects.requireNonNull(target.getId()).toString());
             SlackThread shared = slackThread(workspace, "100.1", target, other);
             sharedThreads.add(shared.getId());
             message(workspace, team, "100.1", "100.1", "UTARGET", target, "Target's collected work");
@@ -2975,7 +2984,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(export.path("stores").path("result_mark"))
                 .allSatisfy(row -> assertThat(row.path("reason").asString())
                         .isIn("Correction before access request", PersonErasureAllStoresFixture.CANARY));
-        assertThat(counts.get("config_audit_event_membership_subject")).isEqualTo(3L);
+        assertThat(counts.get("config_audit_event_membership_subject")).isEqualTo(5L);
         assertThat(counts.get("conversation")).isEqualTo(2L);
         assertThat(counts.get("conversation_entry")).isEqualTo(3L);
         // The two team workspaces, and the personal space, whose sandboxes hold the person's own copies.
@@ -3236,6 +3245,12 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                                 + " entity_type='WORKSPACE_ROLE' AND entity_id='ERASED' AND"
                                 + " (old_value::jsonb)->>'role'='MEMBER' AND (new_value::jsonb)->>'role'='ADMIN'"
                                 + " AND actor_account_id=?",
+                        Long.class,
+                        administrator.getId()))
+                .isEqualTo(2L);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM config_audit_event WHERE entity_type='ACTIVITY_AUTOMATION'"
+                                + " AND entity_id='ERASED' AND actor_account_id=?",
                         Long.class,
                         administrator.getId()))
                 .isEqualTo(2L);
