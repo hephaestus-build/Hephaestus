@@ -991,7 +991,6 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
     /** A practice-page feedback without evidence the page shows, so its card is copy-only. */
     private Feedback copyOnlyPage(UUID review, FeedbackState state, @Nullable Instant deliveredAt) {
         return save(row(UUID.randomUUID(), review, FeedbackDestination.PRACTICE_PAGE, state, null)
-                .itemId(null)
                 .deliveredAt(deliveredAt));
     }
 
@@ -1019,8 +1018,8 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
                 .id(id)
                 .workspaceId(workspace.getId())
                 .reviewId(review)
-                .itemKind("scm.pull_request")
-                .itemId(itemId)
+                .itemKind(destination == FeedbackDestination.PRACTICE_PAGE ? null : "scm.pull_request")
+                .itemId(destination == FeedbackDestination.PRACTICE_PAGE ? null : itemId)
                 .developerId(developerId)
                 .destination(destination)
                 .state(state)

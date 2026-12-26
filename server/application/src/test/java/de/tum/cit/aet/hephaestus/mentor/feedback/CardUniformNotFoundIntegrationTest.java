@@ -191,7 +191,7 @@ class CardUniformNotFoundIntegrationTest extends AbstractFeedbackIntegrationTest
                 .id(id)
                 .workspaceId(workspaceId)
                 .reviewId(review)
-                .itemKind("scm.pull_request")
+                .itemKind(item == null ? null : "scm.pull_request")
                 .itemId(item)
                 .developerId(developer)
                 .destination(destination)
