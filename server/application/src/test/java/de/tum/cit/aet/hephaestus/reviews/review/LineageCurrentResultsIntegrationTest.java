@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.ReviewDigests;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
@@ -92,7 +92,7 @@ class LineageCurrentResultsIntegrationTest extends BaseIntegrationTest {
     PracticeVersionService versions;
 
     @Autowired
-    PracticeVersions practiceVersions;
+    ReviewDigests reviewDigests;
 
     @Autowired
     ReviewPracticeQueries practiceQueries;
@@ -364,7 +364,7 @@ class LineageCurrentResultsIntegrationTest extends BaseIntegrationTest {
                 ws,
                 reviewId,
                 practice(),
-                practiceVersions.reviewKeys(ws, Set.of(practice())).alike(Set.of(current)),
+                reviewDigests.reviewKeys(ws, Set.of(practice())).alike(Set.of(current)),
                 item(),
                 Objects.requireNonNull(itemVersion),
                 developer);

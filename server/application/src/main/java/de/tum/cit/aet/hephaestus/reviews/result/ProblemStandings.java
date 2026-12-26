@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.ReviewDigests;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemLineageRepository.ProblemStanding;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -20,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class ProblemStandings {
     private final ProblemStandingRepository standings;
-    private final PracticeVersions practiceVersions;
+    private final ReviewDigests reviewDigests;
 
     /**
      * Where each of {@code problemIds} stands now. The newest lineage row whose problem has the cited problem's
@@ -34,7 +34,7 @@ public class ProblemStandings {
      */
     public List<ProblemStanding> findStanding(long workspaceId, Collection<UUID> problemIds) {
         if (problemIds.isEmpty()) return List.of();
-        var keys = practiceVersions.reviewKeys(
+        var keys = reviewDigests.reviewKeys(
                 workspaceId, Set.copyOf(standings.findPracticeIdsOfProblems(workspaceId, problemIds)));
         var versionIds = new ArrayList<Long>();
         var reviewKeys = new ArrayList<Long>();

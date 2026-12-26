@@ -39,12 +39,6 @@ public interface PracticeVersions {
     /** The kind of item that each version scans, by its name. Empty for a version that scans nothing. */
     Map<Long, Optional<String>> scannedKinds(long workspaceId, Set<Long> versionIds);
 
-    /** Those of these versions that have the review digest of the version that their practice has now. */
-    Set<Long> withCurrentDigest(long workspaceId, Set<Long> versionIds);
-
-    /** Which versions of these practices ask for the same review, drafts and proposed versions included. */
-    PracticeReviewKeys reviewKeys(long workspaceId, Set<Long> practiceIds);
-
     /**
      * When the practice of each version first got a later version with another review digest. A proposed version does not
      * count as a later one. A version whose practice still asks the same is missing from the answer.

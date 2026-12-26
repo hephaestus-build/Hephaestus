@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.practices.practice;
 
 import static java.util.stream.Collectors.toUnmodifiableMap;
 
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeReviewKeys;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
@@ -80,29 +79,6 @@ class PracticeContractAdapter implements PracticeVersions {
         return versions.scanKinds(workspaceId, versionIds).stream()
                 .collect(toUnmodifiableMap(
                         PracticeVersionRepository.ScanKind::getId, row -> Optional.ofNullable(row.getItemKind())));
-    }
-
-    @Override
-    public Set<Long> withCurrentDigest(long workspaceId, Set<Long> versionIds) {
-        if (versionIds.isEmpty()) return Set.of();
-        return Set.copyOf(filters.versionsWithCurrentDigest(workspaceId, versionIds.toArray(Long[]::new)));
-    }
-
-    @Override
-    public PracticeReviewKeys reviewKeys(long workspaceId, Set<Long> practiceIds) {
-        if (practiceIds.isEmpty()) return new PracticeReviewKeys(Map.of());
-        var rows = versions.findReviewDigests(workspaceId, practiceIds);
-        var lowest = new HashMap<String, Long>();
-        for (var row : rows) lowest.merge(digestOf(row), row.versionId(), Math::min);
-        var keys = new HashMap<Long, Long>();
-        for (var row : rows) keys.put(row.versionId(), lowest.getOrDefault(digestOf(row), row.versionId()));
-        return new PracticeReviewKeys(keys);
-    }
-
-    // A version without a digest asks for a review of its own.
-    private static String digestOf(PracticeVersionRepository.ReviewDigestRow row) {
-        var digest = row.reviewDigest();
-        return digest == null ? "version:" + row.versionId() : row.practiceId() + ":" + digest;
     }
 
     @Override

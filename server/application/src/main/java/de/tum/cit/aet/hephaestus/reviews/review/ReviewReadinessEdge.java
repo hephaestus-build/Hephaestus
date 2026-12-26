@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.ReviewDigests;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
@@ -49,7 +49,7 @@ class ReviewReadinessEdge {
     private final ResultRepository results;
     private final ResultFreshness freshness;
     private final ReviewRuntimeQuery runtime;
-    private final PracticeVersions practiceVersions;
+    private final ReviewDigests reviewDigests;
 
     /**
      * The currentness of the item's open results in the request's lineage, for an event review whose occasions a
@@ -130,7 +130,7 @@ class ReviewReadinessEdge {
                         currentness.get(result.getId()) == Currentness.CURRENT && result.getPracticeVersionId() != null)
                 .toList();
         // A current result of a version that asks for the same review still answers the current version.
-        var reviewed = practiceVersions
+        var reviewed = reviewDigests
                 .reviewKeys(
                         workspaceId, current.stream().map(Result::getPracticeId).collect(Collectors.toSet()))
                 .alike(current.stream()

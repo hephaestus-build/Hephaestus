@@ -37,12 +37,10 @@
 				"matching(workspaceId: long, practiceSlug: String?, groupSlug: String?): Set<Long>",
 				"practices(workspaceId: long, practiceIds: Set<Long>): Map<Long, PresentPractice>",
 				"questionChangedAt(workspaceId: long, versionIds: Set<Long>): Map<Long, Instant>",
-				"reviewKeys(workspaceId: long, practiceIds: Set<Long>): PracticeReviewKeys",
 				"sameQuestion(workspaceId: long, versionIds: Set<Long>): Map<Long, Set<Long>>",
 				"scannedKinds(workspaceId: long, versionIds: Set<Long>): Map<Long, Optional<String>>",
 				"slugs(workspaceId: long, practiceIds: Set<Long>): Map<Long, String>",
-				"versions(workspaceId: long, versionIds: Set<Long>): Map<Long, VersionFacts>",
-				"withCurrentDigest(workspaceId: long, versionIds: Set<Long>): Set<Long>"
+				"versions(workspaceId: long, versionIds: Set<Long>): Map<Long, VersionFacts>"
 			]
 		},
 		{
@@ -53,6 +51,15 @@
 				"practices(workspaceId: long, practiceIds: Set<Long>): List<ResearchPractices.ResearchPractice>",
 				"shipped(): Map<String, ResearchPractices.ShippedDefinition>",
 				"versions(workspaceId: long, versionIds: Set<Long>): List<ResearchPractices.ResearchVersion>"
+			]
+		},
+		{
+			"module": "Practices",
+			"contract": "ReviewDigests",
+			"kind": "call",
+			"calls": [
+				"reviewKeys(workspaceId: long, practiceIds: Set<Long>): PracticeReviewKeys",
+				"withCurrentDigest(workspaceId: long, versionIds: Set<Long>): Set<Long>"
 			]
 		},
 		{

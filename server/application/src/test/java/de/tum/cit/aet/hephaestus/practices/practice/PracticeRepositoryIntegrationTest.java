@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLocks;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
+import de.tum.cit.aet.hephaestus.practices.contract.ReviewDigests;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
@@ -44,6 +45,9 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
     PracticeVersions contract;
 
     @Autowired
+    ReviewDigests reviewDigests;
+
+    @Autowired
     PracticeLocks locks;
 
     @Autowired
@@ -69,7 +73,7 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(contract.slugs(workspace, ids)).containsOnlyKeys(id).containsEntry(id, own.getSlug());
         assertThat(queries.versions(workspace, pins)).containsOnlyKeys(pin);
         assertThat(contract.scannedKinds(workspace, pins)).containsOnlyKeys(pin);
-        assertThat(contract.withCurrentDigest(workspace, pins)).containsExactly(pin);
+        assertThat(reviewDigests.withCurrentDigest(workspace, pins)).containsExactly(pin);
         assertThat(queries.reviewDigestsAt(
                         workspace, ids, own.getCurrentVersion().getCreatedAt()))
                 .containsOnlyKeys(id)
@@ -170,7 +174,7 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(trial.current().id()).isEqualTo(pin);
         assertThat(queries.versions(workspace, Set.of(pin))).containsEntry(pin, trial.current());
         assertThat(contract.matching(workspace, slug, null)).containsExactly(id);
-        assertThat(contract.withCurrentDigest(workspace, Set.of(pin))).containsExactly(pin);
+        assertThat(reviewDigests.withCurrentDigest(workspace, Set.of(pin))).containsExactly(pin);
         assertThat(contract.slugs(workspace, Set.of(id))).containsOnly(Map.entry(id, slug));
         assertThat(practices.existsWithDraftsByWorkspaceIdAndSlug(workspace, slug))
                 .isTrue();
@@ -434,7 +438,7 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
                 Objects.requireNonNull(foreign.getCurrentVersion().getId());
         var versionIds = List.of(firstVersionId, latestVersionId, foreignVersionId);
 
-        assertThat(contract.withCurrentDigest(workspaceId, Set.copyOf(versionIds)))
+        assertThat(reviewDigests.withCurrentDigest(workspaceId, Set.copyOf(versionIds)))
                 .containsExactly(latestVersionId);
         assertThat(versionRows.findAt(workspaceId, practiceIds, first.getCreatedAt()))
                 .extracting(v -> v.id())
@@ -454,7 +458,7 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .getId());
         var next = versions.append(practice, DefinitionTestFixtures.definition(), null);
         long newPin = Objects.requireNonNull(next.getId());
-        assertThat(contract.withCurrentDigest(practice.getWorkspace().getId(), Set.of(oldPin, newPin)))
+        assertThat(reviewDigests.withCurrentDigest(practice.getWorkspace().getId(), Set.of(oldPin, newPin)))
                 .containsExactlyInAnyOrder(oldPin, newPin);
     }
 

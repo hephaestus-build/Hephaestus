@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.ReviewDigests;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -32,7 +32,7 @@ public class ReuseCandidateQuery {
     private final EvidenceAuthorization authorization;
     private final ResultSourceAuthorization sourceAuthorization;
     private final JsonMapper json;
-    private final PracticeVersions practiceVersions;
+    private final ReviewDigests reviewDigests;
 
     record ReusableResult(Result result, HistoryCustody custody) {}
 
@@ -44,7 +44,7 @@ public class ReuseCandidateQuery {
     Optional<ReusableResult> find(long workspaceId, ReviewAssignmentId id) {
         var assignment = assignments.find(workspaceId, id).orElseThrow();
         // A result of another version that asks for the same review is as good as one of this version.
-        var alike = practiceVersions
+        var alike = reviewDigests
                 .reviewKeys(workspaceId, Set.of(id.practiceId()))
                 .alike(Set.of(assignment.practice().practiceVersionId()));
         var candidate = results.findReuseCandidate(
