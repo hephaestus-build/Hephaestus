@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.item;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.contract.ScanFiles;
+import de.tum.cit.aet.hephaestus.work.contract.WorkEvents;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
+import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -18,7 +21,7 @@ import org.springframework.data.repository.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-interface WorkItemReads extends Repository<Item, Long>, WorkItems, ScanFiles {
+interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents, ScanFiles {
     @Override
     default Map<Long, String> kinds(long workspaceId, Set<Long> itemIds) {
         if (itemIds.isEmpty()) return Map.of();
@@ -86,8 +89,90 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, ScanFiles {
         """, nativeQuery = true)
     List<Long> scopeItemsInWindow(long workspaceId, String kind, Instant from, Instant to, Pageable page);
 
+    interface AttributionRow {
+        UUID getId();
+
+        long getWorkspaceId();
+
+        boolean getActor();
+    }
+
+    @Override
+    default List<Attribution> attributedEvents(long accountId, Long[] actorIds) {
+        return attributedKeys(accountId, actorIds).stream()
+                .map(row -> new Attribution(row.getId(), row.getWorkspaceId(), row.getActor()))
+                .toList();
+    }
+
+    @WorkspaceAgnostic(
+            "A personal export selects the event keys for the frozen account and provider users across workspaces.")
+    @Query(value = """
+        SELECT id,workspace_id AS "workspaceId",COALESCE(actor_user_id=ANY(CAST(:actorIds AS bigint[])),false) AS actor
+          FROM item_event WHERE requested_by_id=:accountId OR actor_user_id=ANY(CAST(:actorIds AS bigint[]))
+          ORDER BY workspace_id,id
+        """, nativeQuery = true)
+    List<AttributionRow> attributedKeys(long accountId, Long[] actorIds);
+
+    String RECORDED = "SELECT id,item_id AS itemId,name,item_version AS itemVersion,occurred_at AS occurredAt,"
+            + "found_by AS foundBy,pin_due_at AS pinDueAt,name='scm.pull_request.merged' AS merge FROM item_event WHERE workspace_id=:workspaceId";
+
+    interface RecordedRow {
+        UUID getId();
+
+        long getItemId();
+
+        String getName();
+
+        @Nullable
+        String getItemVersion();
+
+        Instant getOccurredAt();
+
+        FoundBy getFoundBy();
+
+        @Nullable
+        Instant getPinDueAt();
+
+        boolean getMerge();
+    }
+
+    private static Recorded recorded(RecordedRow row) {
+        return new Recorded(
+                row.getId(),
+                row.getItemId(),
+                row.getName(),
+                row.getItemVersion(),
+                row.getOccurredAt(),
+                row.getFoundBy().name(),
+                row.getPinDueAt(),
+                row.getMerge());
+    }
+
+    @Query(value = RECORDED + " AND id IN (:ids)", nativeQuery = true)
+    List<RecordedRow> recordedEvents(long workspaceId, List<UUID> ids);
+
+    @Override
+    default List<Recorded> events(long workspaceId, List<UUID> ids) {
+        if (ids.isEmpty()) return List.of();
+        return recordedEvents(workspaceId, ids).stream()
+                .map(WorkItemReads::recorded)
+                .toList();
+    }
+
     @Query(
-            value = "SELECT name,occurred_at AS occurredAt,item_version AS itemVersion,state,"
+            value = RECORDED + " AND item_id=:itemId ORDER BY occurred_at DESC,id DESC",
+            countQuery = "SELECT count(*) FROM item_event WHERE workspace_id=:workspaceId AND item_id=:itemId",
+            nativeQuery = true)
+    Page<RecordedRow> historyRows(long workspaceId, long itemId, Pageable page);
+
+    @Override
+    default History history(long workspaceId, long itemId, int page, int size) {
+        var found = historyRows(workspaceId, itemId, PageRequest.of(page, size));
+        return new History(found.map(WorkItemReads::recorded).getContent(), found.getTotalElements());
+    }
+
+    @Query(
+            value = "SELECT name,occurred_at AS occurredAt,item_version AS itemVersion,"
                     + "evidence_expires_at AS evidenceExpiresAt FROM item_event"
                     + " WHERE workspace_id=:workspaceId AND item_id=:itemId AND id=:eventId",
             nativeQuery = true)
@@ -96,8 +181,7 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, ScanFiles {
     @Override
     default Event event(long workspaceId, long itemId, UUID eventId) {
         var row = eventRow(workspaceId, itemId, eventId);
-        return new Event(
-                row.getName(), row.getState(), row.getOccurredAt(), row.getItemVersion(), row.getEvidenceExpiresAt());
+        return new Event(row.getName(), row.getOccurredAt(), row.getItemVersion(), row.getEvidenceExpiresAt());
     }
 
     @Override
@@ -109,38 +193,8 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, ScanFiles {
                 : scopeItemsInWindow(workspaceId, kind, from, Objects.requireNonNull(to), page);
     }
 
-    @Query(value = """
-        SELECT id, item_id AS itemId,
-               CASE WHEN found_by IN ('WEBHOOK','SYNC') THEN occurred_at END AS occurredAt,
-               name='scm.pull_request.merged' AS merged
-          FROM item_event WHERE workspace_id=:workspaceId AND id=ANY(CAST(:ids AS uuid[]))
-        """, nativeQuery = true)
-    List<EventTimeRow> readEventTimes(long workspaceId, UUID[] ids);
-
-    interface EventTimeRow {
-        UUID getId();
-
-        long getItemId();
-
-        @Nullable
-        Instant getOccurredAt();
-
-        boolean getMerged();
-    }
-
-    @Override
-    default Map<UUID, EventTime> eventTimes(long workspaceId, Set<UUID> eventIds) {
-        if (eventIds.isEmpty()) return Map.of();
-        return readEventTimes(workspaceId, eventIds.toArray(UUID[]::new)).stream()
-                .collect(Collectors.toUnmodifiableMap(
-                        EventTimeRow::getId,
-                        row -> new EventTime(row.getItemId(), row.getOccurredAt(), row.getMerged())));
-    }
-
     interface EventFact {
         String getName();
-
-        String getState();
 
         Instant getOccurredAt();
 

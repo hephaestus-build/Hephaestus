@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewStarts;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
@@ -50,6 +51,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventOffered;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
@@ -61,7 +63,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
-import de.tum.cit.aet.hephaestus.work.itemevent.ItemEvent;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
@@ -80,6 +81,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -98,6 +100,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -108,6 +111,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Transactional
 @TestPropertySource(properties = "hephaestus.integration.slack.enabled=true")
 class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
+    @TestBean
+    ReviewStarts reviewStarts;
+
+    static ReviewStarts reviewStarts() {
+        return new ReviewStarts(true);
+    }
+
     @Autowired
     private ThreadItemSource source;
 
@@ -695,7 +705,14 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
             assertThat(waiting.getState()).isEqualTo(ItemEventState.RECORDED);
             assertThat(waiting.getReason()).isNull();
             assertNoReviewOrResult(recording);
-            assertThat(incompletePublication(recording)).hasSize(1);
+            assertThat(incompletePublication(recording)).isEmpty();
+            assertThat(jdbc.queryForList(
+                            "SELECT event_id FROM public.due_review_wakes(?, 1000) WHERE workspace_id=? AND event_id=?",
+                            UUID.class,
+                            Timestamp.from(clock.instant()),
+                            recording.item().workspaceId(),
+                            recording.eventId()))
+                    .containsExactly(recording.eventId());
 
             jdbc.update(
                     "UPDATE slack_message SET text='Second turn' WHERE workspace_id=? AND"
@@ -829,8 +846,11 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                             null)));
         }
 
-        private ItemEvent occasion(ItemRef item, UUID eventId) {
-            return occasions.findByIdAndWorkspaceId(eventId, item.workspaceId()).orElseThrow();
+        private OccasionHistory occasion(ItemRef item, UUID eventId) {
+            return occasions
+                    .findByIdAndWorkspaceId(eventId, item.workspaceId())
+                    .map(OccasionHistory::of)
+                    .orElseThrow();
         }
 
         private void offer(Recording recording) {

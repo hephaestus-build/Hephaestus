@@ -160,7 +160,21 @@ The window closes when the wait after the newest occasion ends or the cap from t
 For GitHub pull requests and GitLab merge requests, the wait is 30 minutes and the cap is 60 minutes by default.
 For other item kinds, including issues and Slack threads, the defaults are 2 minutes and 10 minutes.
 The [operations guide](../admin/practice-review-operations#quiet-window) gives the defaults.
-`QuietWindowCloser` offers each closed window to `ItemEventReviewListener`.
+
+Reviews stores each decision in `review_occasion`, including the reason and the time of the next check.
+The event keeps the version and the evidence.
+The listener records a request for the worker in the same row.
+
+The worker reads the source after commit.
+If a read fails, Reviews tries again after five minutes.
+If no worker takes the request, Reviews offers it again after one minute.
+An active worker has ten minutes before a new worker can take over.
+Each offer gets a new ID so a late reply cannot clear the new request.
+
+Every 10 seconds, `ReviewJobCompletionService` checks for expired occasions.
+When the agent is enabled, `ReviewOccasionPass` also offers due occasions and one event for each closed window.
+Every 15 minutes, Work retries missing versions and removes expired evidence.
+Reviews checks for missed publications after a minute of grace, at most once every 15 minutes per server.
 
 At the [readiness edge](practice-review-glossary#review-terms), one review runs at the newest event of the window.
 Its practices are the union of what the window's events select, together with every practice whose last membership on the item waits for the checks.
@@ -173,7 +187,7 @@ Capture would withhold such a practice on every review and leave each review Par
 `ReviewPlanner` does step 4.
 
 1. Occasions that all continue leave out a practice in feedback mode Off with a milestone or outcome event. Its feedback reaches no one, so it waits for that moment. A practice that the pinned version still owes, for any carried reason, stays. Thus, it finishes that version but never follows a newer head. A practice in Off with no such event keeps its continuing occasions. If nothing is left, the event is withheld with `FEEDBACK_MODE_OFF`. An earlier review that still measures one of them holds the window first, as in step 2.
-2. A practice that a queued or running review of the item still measures holds the whole window. The events wait with `REVIEW_IN_PROGRESS` and are offered again one window later. An event review that has not started holds the window whatever it lists. Before the window asks for its review, `ItemEventReviewListener` replaces such a review when the window's occasions moved its sources. Its queued job ends without a claim. One that still holds reads current sources. Merged, closed and a submitted review do not wait for it, because they cannot replace it.
+2. A practice that a queued or running review of the item still measures holds the whole window. The events wait with `REVIEW_IN_PROGRESS` and are offered again one window later. An event review that has not started holds the window whatever it lists. Before the window asks for its review, `ReviewOccasionWorker` replaces such a review when the window's occasions moved its sources. Its queued job ends without a claim. One that still holds reads current sources. Merged, closed and a submitted review do not wait for it, because they cannot replace it.
 3. A continuing occasion leaves out each practice with a current result in the review's [setup lineage](practice-review-glossary#review-terms). A [milestone](practice-review-glossary#review-terms) keeps them. If nothing is left, the event is withheld with `ALREADY_CURRENT`.
 4. A practice can need the item's checks source (Required or Complete). If the checks have not settled, it gets a withheld membership. Its [readiness reason](practice-review-glossary#readiness-reasons) says why.
 

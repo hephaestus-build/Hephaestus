@@ -163,6 +163,12 @@ class PracticeHistoryDatabaseTest {
                                 + " WHERE e.id='00000000-0000-0000-0000-000000992181'"))
                 .containsExactly("scm.pull_request_review.submitted|992104|true");
         assertThat(column(database, """
+            SELECT count(*)::text FROM item_event e LEFT JOIN review_occasion q
+              ON q.workspace_id=e.workspace_id AND q.item_id=e.item_id AND q.event_id=e.id
+            WHERE ROW(e.state,e.reason,e.decided_at,e.last_attempted_at,e.retry_at)
+                IS DISTINCT FROM ROW(q.state,q.reason,q.decided_at,q.last_attempted_at,q.retry_at)
+            """)).containsExactly("0");
+        assertThat(column(database, """
             SELECT e.state || '|' || (e.retry_at <= now()) || '|' || e.item_version || '|'
                 || (e.last_attempted_at = '2026-01-02T00:01:00Z'::timestamptz) || '|'
                 || (e.item_id = i.id) || '|' || e.actor_user_id

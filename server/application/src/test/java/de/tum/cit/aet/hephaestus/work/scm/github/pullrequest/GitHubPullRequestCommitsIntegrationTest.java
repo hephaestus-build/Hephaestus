@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
@@ -1022,17 +1023,12 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
     }
 
     private void event(ItemRef item, String state) {
-        jdbc.update(
-                """
-                INSERT INTO item_event(id, workspace_id, item_id, name, item_version, occurred_at, found_by, state,
-                    decided_at, reason)
-                VALUES (?, ?, ?, 'scm.pull_request.opened', 'v1', now(), 'WEBHOOK', ?, now(), ?)
-                """,
-                UUID.randomUUID(),
-                item.workspaceId(),
-                item.itemId(),
-                state,
-                state.equals("WITHHELD") ? "COALESCED" : null);
+        var event = UUID.randomUUID();
+        jdbc.update("""
+            INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by)
+            VALUES(?,?,?,'scm.pull_request.opened','v1',now(),'WEBHOOK')
+            """, event, item.workspaceId(), item.itemId());
+        OccasionHistory.decide(event, state, state.equals("WITHHELD") ? "COALESCED" : null, null);
     }
 
     private List<Integer> unread() {

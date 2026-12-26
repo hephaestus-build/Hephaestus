@@ -162,6 +162,8 @@ public class ReviewAssignmentStoreService
                         ? JsonNodeFactory.instance.objectNode()
                         : (ObjectNode) locked.getDetail().deepCopy();
                 custodies.record(locked, detail, copied);
+                // The pair is the requested scope. Capture and admission can each narrow it independently.
+                detail.put("captureStatus", decision.status().name());
                 if (review.getKind() == ReviewKind.SCAN) detail.set("captureDecision", decision.facts());
                 var reusable = reusable(workspaceId, review, decision, member.getItemId());
                 if (reusable.isPresent()) {

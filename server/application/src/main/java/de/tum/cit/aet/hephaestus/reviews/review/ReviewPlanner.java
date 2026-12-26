@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemChecks;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
-import de.tum.cit.aet.hephaestus.work.spi.ItemEventState;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
@@ -68,6 +67,7 @@ class ReviewPlanner {
     private final AccountIdentityQuery identities;
     private final ReviewModelBindings bindings;
     private final WorkItems itemRows;
+    private final ReviewOccasions occasions;
     private final JsonMapper json;
     private final ReviewReadinessEdge readinessEdge;
 
@@ -91,7 +91,10 @@ class ReviewPlanner {
         if (request.eventId() != null) {
             var fact = itemRows.event(request.workspaceId(), request.itemId(), request.eventId());
             // A concurrent offer of the occasion may have decided it since this one was admitted: it gets no review.
-            if (ItemEventState.valueOf(fact.state()).isTerminal())
+            if (this.occasions
+                    .find(request.workspaceId(), request.eventId())
+                    .map(event -> event.state().isTerminal())
+                    .orElse(true))
                 throw new ReviewRequestRejected(
                         ReviewRequestRejected.Reason.REQUEST_CONFLICT, "The occasion was already decided.");
             if (!pinned.version().value().equals(fact.itemVersion()))

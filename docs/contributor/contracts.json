@@ -1,64 +1,65 @@
 {
 	"contracts": [
 		{
-			"module": "Mentor",
-			"contract": "MentorFigures",
-			"kind": "call",
 			"calls": [
 				"delivered(from: LocalDate, through: LocalDate): List<MentorFigures.Delivered>",
 				"forResearch(workspaceId: long, accounts: Set<Long>, from: Instant, to: Instant, limit: int): Optional<MentorFigures.ForResearch>"
-			]
+			],
+			"contract": "MentorFigures",
+			"kind": "call",
+			"module": "Mentor"
 		},
 		{
-			"module": "Practices",
+			"calls": [
+				"deleteAll(workspaceId: long, practiceId: long): void"
+			],
 			"contract": "DraftErasure",
 			"kind": "port",
-			"calls": ["deleteAll(workspaceId: long, practiceId: long): void"]
+			"module": "Practices"
 		},
 		{
-			"module": "Practices",
-			"contract": "FeedbackModeQuery",
-			"kind": "call",
 			"calls": [
 				"effectivePlaces(workspaceId: long, practiceIds: List<Long>): Map<Long, FeedbackPlaces>"
-			]
+			],
+			"contract": "FeedbackModeQuery",
+			"kind": "call",
+			"module": "Practices"
 		},
 		{
-			"module": "Practices",
+			"calls": [
+				"beforePracticeDeletion(workspaceId: long, practiceId: long): void"
+			],
 			"contract": "PracticeDeletion",
 			"kind": "port",
-			"calls": ["beforePracticeDeletion(workspaceId: long, practiceId: long): void"]
+			"module": "Practices"
 		},
 		{
-			"module": "Practices",
-			"contract": "PracticeLocks",
-			"kind": "call",
 			"calls": [
 				"holdInUse(workspaceId: long, practiceId: long): Optional<PracticeLocks.HeldPractice>"
-			]
+			],
+			"contract": "PracticeLocks",
+			"kind": "call",
+			"module": "Practices"
 		},
 		{
-			"module": "Practices",
-			"contract": "PracticeMeanings",
-			"kind": "call",
 			"calls": [
 				"keys(workspaceId: long, practiceIds: Set<Long>): MeaningKeys",
 				"withCurrentMeaning(workspaceId: long, versionIds: Set<Long>): Set<Long>"
-			]
+			],
+			"contract": "PracticeMeanings",
+			"kind": "call",
+			"module": "Practices"
 		},
 		{
-			"module": "Practices",
-			"contract": "PracticeTrials",
-			"kind": "port",
 			"calls": [
 				"trialTags(workspaceId: long, practiceIds: Set<Long>): Map<Long, String>",
 				"tried(workspaceId: long, versionIds: Set<Long>, readerId: long): Map<Long, PracticeTrials.Tried>"
-			]
+			],
+			"contract": "PracticeTrials",
+			"kind": "port",
+			"module": "Practices"
 		},
 		{
-			"module": "Practices",
-			"contract": "PracticeVersions",
-			"kind": "call",
 			"calls": [
 				"hasGroup(workspaceId: long, slug: String): boolean",
 				"matching(workspaceId: long, practiceSlug: String?, groupSlug: String?): Set<Long>",
@@ -68,12 +69,12 @@
 				"scannedKinds(workspaceId: long, versionIds: Set<Long>): Map<Long, Optional<String>>",
 				"slugs(workspaceId: long, practiceIds: Set<Long>): Map<Long, String>",
 				"versions(workspaceId: long, versionIds: Set<Long>): Map<Long, VersionFacts>"
-			]
+			],
+			"contract": "PracticeVersions",
+			"kind": "call",
+			"module": "Practices"
 		},
 		{
-			"module": "Practices",
-			"contract": "Practices",
-			"kind": "call",
 			"calls": [
 				"bundleMatches(workspaceId: long, practiceIds: Set<Long>, versionIds: Set<Long>): BundleMatch",
 				"bySlug(workspaceId: long, practiceSlug: String?, groupSlug: String?): Set<Long>",
@@ -83,96 +84,127 @@
 				"questionChangedAt(workspaceId: long, versionIds: Set<Long>): Map<Long, Instant>",
 				"versions(workspaceId: long, versionIds: Set<Long>): Map<Long, VersionFacts>",
 				"workspaceFeedbackMode(workspaceId: long): FeedbackMode"
-			]
+			],
+			"contract": "Practices",
+			"kind": "call",
+			"module": "Practices"
 		},
 		{
-			"module": "Practices",
+			"calls": [
+				"withSameDigest(workspaceId: long, versionId: long): Set<Long>"
+			],
 			"contract": "ReviewDigests",
 			"kind": "call",
-			"calls": ["withSameDigest(workspaceId: long, versionId: long): Set<Long>"]
+			"module": "Practices"
 		},
 		{
-			"module": "Reviews",
-			"contract": "ResearchResults",
-			"kind": "call",
 			"calls": [
 				"read(workspaceId: long, accounts: Set<Long>, from: Instant, to: Instant, limit: int): Optional<ResearchResults.Found>"
-			]
+			],
+			"contract": "ResearchResults",
+			"kind": "call",
+			"module": "Reviews"
 		},
 		{
-			"module": "Reviews",
-			"contract": "Reviews",
-			"kind": "call",
 			"calls": [
 				"forResearch(workspaceId: long, reviewIds: Set<UUID>): Reviews.ForResearch",
 				"usage(from: LocalDate, through: LocalDate): List<Reviews.Usage>"
-			]
+			],
+			"contract": "Reviews",
+			"kind": "call",
+			"module": "Reviews"
 		},
 		{
-			"module": "Work",
-			"contract": "Evidence",
-			"kind": "call",
 			"calls": [
 				"place(workspaceId: long, itemId: long, version: String, baseVersion: String?): Optional<Evidence.Place>",
 				"work(workspaceId: long, itemId: long): Optional<Evidence.Work>"
-			]
+			],
+			"contract": "Evidence",
+			"kind": "call",
+			"module": "Work"
 		},
 		{
-			"module": "Work",
+			"calls": [
+				"origin(workspaceId: long, itemId: long): ItemOrigins.Origin?"
+			],
 			"contract": "ItemOrigins",
 			"kind": "call",
-			"calls": ["origin(workspaceId: long, itemId: long): ItemOrigins.Origin?"]
+			"module": "Work"
 		},
 		{
-			"module": "Work",
-			"contract": "ScanFiles",
-			"kind": "call",
 			"calls": [
 				"countSelectedFiles(workspaceId: long, parentId: long, itemIds: Set<Long>): long",
 				"lockPreviousFiles(workspaceId: long, parentId: long, before: Instant): List<Long>"
-			]
+			],
+			"contract": "ScanFiles",
+			"kind": "call",
+			"module": "Work"
 		},
 		{
-			"module": "Work",
+			"calls": [
+				"ofTeam(workspaceId: long, teamId: UUID, versionIds: Set<UUID>): Map<UUID, Long>"
+			],
 			"contract": "SubmittedTeamItems",
 			"kind": "call",
-			"calls": ["ofTeam(workspaceId: long, teamId: UUID, versionIds: Set<UUID>): Map<UUID, Long>"]
+			"module": "Work"
 		},
 		{
-			"module": "Work",
-			"contract": "WorkItems",
+			"calls": [
+				"attributedEvents(accountId: long, actorIds: Long[]): List<WorkEvents.Attribution>",
+				"events(workspaceId: long, ids: List<UUID>): List<WorkEvents.Recorded>",
+				"history(workspaceId: long, itemId: long, page: int, size: int): WorkEvents.History"
+			],
+			"contract": "WorkEvents",
 			"kind": "call",
+			"module": "Work"
+		},
+		{
 			"calls": [
 				"activeRepositoryIds(workspaceId: long, sourceId: long): List<Long>",
 				"directory(workspaceId: long, kind: String?, page: int, size: int): WorkItems.Directory",
 				"event(workspaceId: long, itemId: long, eventId: UUID): WorkItems.Event",
-				"eventTimes(workspaceId: long, eventIds: Set<UUID>): Map<UUID, WorkItems.EventTime>",
 				"items(workspaceId: long, itemIds: Set<Long>): List<WorkItems.Stored>",
 				"kinds(workspaceId: long, itemIds: Set<Long>): Map<Long, String>",
 				"repositoryItemId(workspaceId: long, itemId: long): Long?",
 				"scopeItems(workspaceId: long, kind: String, from: Instant?, to: Instant?, limit: int): List<Long>"
-			]
+			],
+			"contract": "WorkItems",
+			"kind": "call",
+			"module": "Work"
 		}
 	],
 	"values": [
 		{
 			"module": "Mentor",
-			"value": "MentorFigures.BasisRow",
-			"parts": ["feedbackId: UUID", "resultId: UUID", "problemId: UUID?", "ordinal: int"]
+			"parts": [
+				"feedbackId: UUID",
+				"resultId: UUID",
+				"problemId: UUID?",
+				"ordinal: int"
+			],
+			"value": "MentorFigures.BasisRow"
 		},
 		{
 			"module": "Mentor",
-			"value": "MentorFigures.DecisionRow",
-			"parts": ["feedbackId: UUID", "action: String", "decidedAt: Instant"]
+			"parts": [
+				"feedbackId: UUID",
+				"action: String",
+				"decidedAt: Instant"
+			],
+			"value": "MentorFigures.DecisionRow"
 		},
 		{
 			"module": "Mentor",
-			"value": "MentorFigures.Delivered",
-			"parts": ["period: String", "workspaces: long", "total: long", "largest: long"]
+			"parts": [
+				"period: String",
+				"workspaces: long",
+				"total: long",
+				"largest: long"
+			],
+			"value": "MentorFigures.Delivered"
 		},
 		{
 			"module": "Mentor",
-			"value": "MentorFigures.FeedbackRow",
 			"parts": [
 				"id: UUID",
 				"reviewId: UUID",
@@ -184,55 +216,65 @@
 				"createdAt: Instant",
 				"deliveredAt: Instant?",
 				"replacesId: UUID?"
-			]
+			],
+			"value": "MentorFigures.FeedbackRow"
 		},
 		{
 			"module": "Mentor",
-			"value": "MentorFigures.ForResearch",
 			"parts": [
 				"feedback: List<MentorFigures.FeedbackRow>",
 				"basis: List<MentorFigures.BasisRow>",
 				"decisions: List<MentorFigures.DecisionRow>",
 				"responses: List<MentorFigures.ResponseRow>"
-			]
+			],
+			"value": "MentorFigures.ForResearch"
 		},
 		{
 			"module": "Mentor",
-			"value": "MentorFigures.ResponseRow",
 			"parts": [
 				"feedbackId: UUID",
 				"resolution: String?",
 				"usefulness: String?",
 				"createdAt: Instant"
-			]
+			],
+			"value": "MentorFigures.ResponseRow"
 		},
 		{
 			"module": "Practices",
-			"value": "BundleMatch",
 			"parts": [
 				"practices: List<BundleMatch.ResearchPractice>",
 				"versions: List<BundleMatch.ResearchVersion>",
 				"shipped: Map<String, BundleMatch.ShippedDefinition>"
-			]
+			],
+			"value": "BundleMatch"
 		},
 		{
 			"module": "Practices",
-			"value": "BundleMatch.ResearchPractice",
-			"parts": ["id: long", "catalogSlug: String?"]
+			"parts": [
+				"id: long",
+				"catalogSlug: String?"
+			],
+			"value": "BundleMatch.ResearchPractice"
 		},
 		{
 			"module": "Practices",
-			"value": "BundleMatch.ResearchVersion",
-			"parts": ["id: long", "practiceId: long", "reviewDigest: String"]
+			"parts": [
+				"id: long",
+				"practiceId: long",
+				"reviewDigest: String"
+			],
+			"value": "BundleMatch.ResearchVersion"
 		},
 		{
 			"module": "Practices",
-			"value": "BundleMatch.ShippedDefinition",
-			"parts": ["reviewDigest: String", "criteria: String"]
+			"parts": [
+				"reviewDigest: String",
+				"criteria: String"
+			],
+			"value": "BundleMatch.ShippedDefinition"
 		},
 		{
 			"module": "Practices",
-			"value": "CatalogPractice",
 			"parts": [
 				"slug: String",
 				"name: String",
@@ -241,11 +283,11 @@
 				"whatGoodLooksLike: String?",
 				"visualDescription: String?",
 				"guide: String?"
-			]
+			],
+			"value": "CatalogPractice"
 		},
 		{
 			"module": "Practices",
-			"value": "FeedbackContext",
 			"parts": [
 				"name: String?",
 				"reason: String?",
@@ -254,61 +296,90 @@
 				"lineNotes: boolean",
 				"meaningKey: long",
 				"requiredState: Map<String, List<String>>?"
-			]
+			],
+			"value": "FeedbackContext"
 		},
 		{
 			"module": "Practices",
-			"value": "FeedbackDestination",
-			"parts": ["ON_WORK", "PRACTICE_PAGE", "CONVERSATION"]
+			"parts": [
+				"ON_WORK",
+				"PRACTICE_PAGE",
+				"CONVERSATION"
+			],
+			"value": "FeedbackDestination"
 		},
 		{
 			"module": "Practices",
-			"value": "FeedbackMode",
-			"parts": ["OFF", "ON_REQUEST", "AUTOMATIC"]
+			"parts": [
+				"OFF",
+				"ON_REQUEST",
+				"AUTOMATIC"
+			],
+			"value": "FeedbackMode"
 		},
 		{
 			"module": "Practices",
-			"value": "FeedbackModeSource",
-			"parts": ["PRACTICE", "GROUP", "WORKSPACE", "INSTANCE"]
+			"parts": [
+				"PRACTICE",
+				"GROUP",
+				"WORKSPACE",
+				"INSTANCE"
+			],
+			"value": "FeedbackModeSource"
 		},
 		{
 			"module": "Practices",
-			"value": "FeedbackPlaces",
 			"parts": [
 				"mode: FeedbackMode",
 				"destinations: Set<FeedbackDestination>",
 				"onlyOnRequest: boolean",
 				"stopped: boolean"
-			]
+			],
+			"value": "FeedbackPlaces"
 		},
 		{
 			"module": "Practices",
-			"value": "MeaningKeys",
-			"parts": ["keyOfVersion: Map<Long, Long>"]
+			"parts": [
+				"keyOfVersion: Map<Long, Long>"
+			],
+			"value": "MeaningKeys"
 		},
 		{
 			"module": "Practices",
-			"value": "PracticeLevel",
-			"parts": ["ITEM", "MEMBER"]
+			"parts": [
+				"ITEM",
+				"MEMBER"
+			],
+			"value": "PracticeLevel"
 		},
 		{
 			"module": "Practices",
-			"value": "PracticeLocks.HeldPractice",
-			"parts": ["slug: String", "kind: String"]
+			"parts": [
+				"slug: String",
+				"kind: String"
+			],
+			"value": "PracticeLocks.HeldPractice"
 		},
 		{
 			"module": "Practices",
-			"value": "PracticeTrialState",
-			"parts": ["NOT_TRIED", "RUNNING", "NO_ANSWER", "ANSWERED"]
+			"parts": [
+				"NOT_TRIED",
+				"RUNNING",
+				"NO_ANSWER",
+				"ANSWERED"
+			],
+			"value": "PracticeTrialState"
 		},
 		{
 			"module": "Practices",
-			"value": "PracticeTrials.Tried",
-			"parts": ["state: PracticeTrialState", "ownTrialId: UUID?"]
+			"parts": [
+				"state: PracticeTrialState",
+				"ownTrialId: UUID?"
+			],
+			"value": "PracticeTrials.Tried"
 		},
 		{
 			"module": "Practices",
-			"value": "PresentPractice",
 			"parts": [
 				"id: long",
 				"slug: String",
@@ -319,26 +390,38 @@
 				"feedbackMode: String?",
 				"stoppedAt: Instant?",
 				"current: VersionFacts"
-			]
+			],
+			"value": "PresentPractice"
 		},
 		{
 			"module": "Practices",
-			"value": "PresentPractice.Group",
-			"parts": ["slug: String", "name: String", "position: int"]
+			"parts": [
+				"slug: String",
+				"name: String",
+				"position: int"
+			],
+			"value": "PresentPractice.Group"
 		},
 		{
 			"module": "Practices",
-			"value": "ReadNeed",
-			"parts": ["REQUIRED", "COMPLETE", "OPTIONAL"]
+			"parts": [
+				"REQUIRED",
+				"COMPLETE",
+				"OPTIONAL"
+			],
+			"value": "ReadNeed"
 		},
 		{
 			"module": "Practices",
-			"value": "ReviewedByKind",
-			"parts": ["HEPHAESTUS", "PEOPLE", "NOBODY"]
+			"parts": [
+				"HEPHAESTUS",
+				"PEOPLE",
+				"NOBODY"
+			],
+			"value": "ReviewedByKind"
 		},
 		{
 			"module": "Practices",
-			"value": "VersionFacts",
 			"parts": [
 				"id: long",
 				"practiceId: long",
@@ -350,24 +433,29 @@
 				"whyItMatters: String?",
 				"whatGoodLooksLike: String?",
 				"questions: Map<String, String>"
-			]
+			],
+			"value": "VersionFacts"
 		},
 		{
 			"module": "Reviews",
-			"value": "ResearchResults.Found",
 			"parts": [
 				"results: List<ResearchResults.ResultRow>",
 				"problems: List<ResearchResults.ProblemRow>"
-			]
+			],
+			"value": "ResearchResults.Found"
 		},
 		{
 			"module": "Reviews",
-			"value": "ResearchResults.ProblemRow",
-			"parts": ["id: UUID", "resultId: UUID", "position: int", "severity: String"]
+			"parts": [
+				"id: UUID",
+				"resultId: UUID",
+				"position: int",
+				"severity: String"
+			],
+			"value": "ResearchResults.ProblemRow"
 		},
 		{
 			"module": "Reviews",
-			"value": "ResearchResults.ResultRow",
 			"parts": [
 				"id: UUID",
 				"reviewId: UUID",
@@ -385,32 +473,40 @@
 				"endedAt: Instant?",
 				"endReason: String?",
 				"activeMark: String?"
-			]
+			],
+			"value": "ResearchResults.ResultRow"
 		},
 		{
 			"module": "Reviews",
-			"value": "Reviews.Figure",
-			"parts": ["PRACTICE_REVIEWS", "REVIEWED_WORK", "REVIEWED_PEOPLE", "DISTINCT_PEOPLE"]
+			"parts": [
+				"PRACTICE_REVIEWS",
+				"REVIEWED_WORK",
+				"REVIEWED_PEOPLE",
+				"DISTINCT_PEOPLE"
+			],
+			"value": "Reviews.Figure"
 		},
 		{
 			"module": "Reviews",
-			"value": "Reviews.ForResearch",
-			"parts": ["reviews: List<Reviews.ReviewRow>", "practices: List<Reviews.ReviewPracticeRow>"]
+			"parts": [
+				"reviews: List<Reviews.ReviewRow>",
+				"practices: List<Reviews.ReviewPracticeRow>"
+			],
+			"value": "Reviews.ForResearch"
 		},
 		{
 			"module": "Reviews",
-			"value": "Reviews.ReviewPracticeRow",
 			"parts": [
 				"reviewId: UUID",
 				"practiceId: long",
 				"practiceVersionId: Long?",
 				"status: String",
 				"reason: String?"
-			]
+			],
+			"value": "Reviews.ReviewPracticeRow"
 		},
 		{
 			"module": "Reviews",
-			"value": "Reviews.ReviewRow",
 			"parts": [
 				"id: UUID",
 				"kind: String",
@@ -418,22 +514,22 @@
 				"status: String",
 				"orderedAt: Instant",
 				"completedAt: Instant?"
-			]
+			],
+			"value": "Reviews.ReviewRow"
 		},
 		{
 			"module": "Reviews",
-			"value": "Reviews.Usage",
 			"parts": [
 				"period: String",
 				"figure: Reviews.Figure",
 				"workspaces: long",
 				"total: long",
 				"largest: long"
-			]
+			],
+			"value": "Reviews.Usage"
 		},
 		{
 			"module": "Work",
-			"value": "Evidence.Place",
 			"parts": [
 				"provider: String",
 				"serverUrl: String",
@@ -441,11 +537,11 @@
 				"nativeId: long",
 				"base: String?",
 				"head: String?"
-			]
+			],
+			"value": "Evidence.Place"
 		},
 		{
 			"module": "Work",
-			"value": "Evidence.Work",
 			"parts": [
 				"target: String",
 				"serverUrl: String",
@@ -453,37 +549,68 @@
 				"itemId: long",
 				"authorActorId: Long?",
 				"createdAt: Instant?"
-			]
+			],
+			"value": "Evidence.Work"
 		},
 		{
 			"module": "Work",
-			"value": "ItemOrigins.Origin",
-			"parts": ["kind: String", "tool: String?"]
+			"parts": [
+				"kind: String",
+				"tool: String?"
+			],
+			"value": "ItemOrigins.Origin"
 		},
 		{
 			"module": "Work",
-			"value": "WorkItems.Directory",
-			"parts": ["ids: List<Long>", "total: long"]
+			"parts": [
+				"id: UUID",
+				"workspaceId: long",
+				"actor: boolean"
+			],
+			"value": "WorkEvents.Attribution"
 		},
 		{
 			"module": "Work",
-			"value": "WorkItems.Event",
+			"parts": [
+				"events: List<WorkEvents.Recorded>",
+				"total: long"
+			],
+			"value": "WorkEvents.History"
+		},
+		{
+			"module": "Work",
+			"parts": [
+				"id: UUID",
+				"itemId: long",
+				"name: String",
+				"itemVersion: String?",
+				"occurredAt: Instant",
+				"foundBy: String",
+				"pinDueAt: Instant?",
+				"merge: boolean"
+			],
+			"value": "WorkEvents.Recorded"
+		},
+		{
+			"module": "Work",
+			"parts": [
+				"ids: List<Long>",
+				"total: long"
+			],
+			"value": "WorkItems.Directory"
+		},
+		{
+			"module": "Work",
 			"parts": [
 				"name: String",
-				"state: String",
 				"occurredAt: Instant",
 				"itemVersion: String?",
 				"evidenceExpiresAt: Instant?"
-			]
+			],
+			"value": "WorkItems.Event"
 		},
 		{
 			"module": "Work",
-			"value": "WorkItems.EventTime",
-			"parts": ["itemId: long", "occurredAt: Instant?", "merge: boolean"]
-		},
-		{
-			"module": "Work",
-			"value": "WorkItems.Stored",
 			"parts": [
 				"id: long",
 				"kind: String",
@@ -491,7 +618,8 @@
 				"parentId: Long?",
 				"path: String?",
 				"removedAt: Instant?"
-			]
+			],
+			"value": "WorkItems.Stored"
 		}
 	]
 }

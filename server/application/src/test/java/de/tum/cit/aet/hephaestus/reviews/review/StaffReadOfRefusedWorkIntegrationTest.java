@@ -59,6 +59,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.ObjectMapper;
 
@@ -69,6 +70,13 @@ import tools.jackson.databind.ObjectMapper;
  * no Outline.
  */
 class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
+    @TestBean
+    ReviewStarts reviewStarts;
+
+    static ReviewStarts reviewStarts() {
+        return new ReviewStarts(true);
+    }
+
     @Autowired
     ReviewIntegrationData data;
 
@@ -238,9 +246,8 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
         var event = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO item_event (id, workspace_id, item_id, name, item_version, occurred_at,
-                  found_by, state, reason, decided_at, retry_at)
-                VALUES (?,?,?,'chat.thread.settled',?,now()-interval '2 hours','WEBHOOK','WAITING','MODEL_UNAVAILABLE',
-                  now()-interval '1 hour',now()-interval '1 minute')
+                  found_by)
+                VALUES (?,?,?,'chat.thread.settled',?,now()-interval '2 hours','WEBHOOK')
                 """, event, workspace, written.itemId(), version);
         listener.on(new ItemEventRecorded(workspace, event, written.itemId()));
         return get(written, "trace");

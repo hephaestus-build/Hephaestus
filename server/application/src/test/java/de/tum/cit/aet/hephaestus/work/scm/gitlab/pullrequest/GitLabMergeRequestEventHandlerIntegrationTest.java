@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteEventH
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -533,8 +534,9 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
         }
 
         private List<Map<String, @Nullable Object>> submittedReviews() {
-            return jdbcTemplate.queryForList(
-                    "SELECT item_version, state, reason FROM item_event WHERE name = 'scm.pull_request_review.submitted'");
+            return PostgreSQLTestContainer.ownerJdbc()
+                    .queryForList(
+                            "SELECT item_version, state, reason FROM review_occasion WHERE name = 'scm.pull_request_review.submitted'");
         }
 
         @Test
@@ -1993,14 +1995,15 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
                 else service.syncMergeRequests(savedWorkspace.getId(), savedRepo, null);
             });
 
-            assertThat(jdbcTemplate.queryForList(
-                            "SELECT e.state = 'EXPIRED' FROM item_event e"
-                                    + " JOIN item i ON i.workspace_id = e.workspace_id AND i.id = e.item_id"
-                                    + " JOIN issue w ON w.id = i.source_id"
-                                    + " WHERE e.workspace_id = ? AND w.number = ? AND e.name = 'scm.pull_request.opened'",
-                            Boolean.class,
-                            savedWorkspace.getId(),
-                            MR2_IID + 500))
+            assertThat(PostgreSQLTestContainer.ownerJdbc()
+                            .queryForList(
+                                    "SELECT e.state = 'EXPIRED' FROM review_occasion e"
+                                            + " JOIN item i ON i.workspace_id = e.workspace_id AND i.id = e.item_id"
+                                            + " JOIN issue w ON w.id = i.source_id"
+                                            + " WHERE e.workspace_id = ? AND w.number = ? AND e.name = 'scm.pull_request.opened'",
+                                    Boolean.class,
+                                    savedWorkspace.getId(),
+                                    MR2_IID + 500))
                     .containsExactly(old);
         }
 

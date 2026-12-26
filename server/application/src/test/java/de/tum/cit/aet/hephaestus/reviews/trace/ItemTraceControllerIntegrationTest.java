@@ -1,16 +1,20 @@
 package de.tum.cit.aet.hephaestus.reviews.trace;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.PrivateReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewStarts;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamStorageData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -20,10 +24,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
+    @MockitoBean
+    ReviewStarts starts;
+
     @Autowired
     ReviewIntegrationData data;
 
@@ -106,13 +114,19 @@ class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
         var item = scenario.item().getId();
         var event = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by,state,reason,decided_at)"
-                        + " VALUES (?,?,?,'scm.pull_request.updated','trace-v1',now(),'WEBHOOK','WAITING','MODEL_UNAVAILABLE',now())",
+                "INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by) VALUES (?,?,?,'scm.pull_request.updated','trace-v1',now(),'WEBHOOK')",
                 event,
                 workspace,
                 item);
         String path = "/practices/items/" + item + "/trace";
-        assertThat(body(path)).contains("\"state\":\"WAITING\"", "MODEL_UNAVAILABLE");
+        assertThat(body(path))
+                .contains("\"state\":\"RECORDED\"", "\"decidedAt\":null")
+                .doesNotContain("retryAt");
+        OccasionHistory.decide(event, "WAITING", "MODEL_UNAVAILABLE", Instant.parse("2026-09-11T13:15:00Z"));
+        assertThat(body(path)).contains("MODEL_UNAVAILABLE").doesNotContain("retryAt");
+        when(starts.enabled()).thenReturn(true);
+        assertThat(body(path))
+                .contains("\"state\":\"WAITING\"", "MODEL_UNAVAILABLE", "\"retryAt\":\"2026-09-11T13:15:00Z\"");
 
         var shown = new ArrayList<String>();
         for (var stored : List.of(
@@ -120,17 +134,19 @@ class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
                 List.of("EXPIRED", "CONSENT_WITHHELD"),
                 List.of("WITHHELD", "MEMBER_AI_DECLINED"),
                 List.of("WITHHELD", "NO_ACTIVE_PRACTICE"))) {
-            assertThat(jdbc.update(
-                            "UPDATE item_event SET state=?,reason=? WHERE workspace_id=? AND id=?",
-                            stored.get(0),
-                            stored.get(1),
-                            workspace,
-                            event))
+            assertThat(PostgreSQLTestContainer.ownerJdbc()
+                            .update(
+                                    "UPDATE review_occasion SET state=?,reason=? WHERE workspace_id=? AND id=?",
+                                    stored.get(0),
+                                    stored.get(1),
+                                    workspace,
+                                    event))
                     .isEqualTo(1);
             shown.add(body(path));
         }
 
         assertThat(shown).containsOnly(shown.getLast());
+        assertThat(shown.getLast()).doesNotContain("retryAt");
         assertThat(shown.getLast()).contains(event.toString(), "\"state\":\"WITHHELD\"", "NO_ACTIVE_PRACTICE");
     }
 

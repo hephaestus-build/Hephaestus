@@ -280,6 +280,27 @@ erDiagram
         TIMESTAMPTZ started_at
     }
 
+    ReviewOccasion {
+        UUID id PK
+        BIGINT workspace_id FK "NOT NULL"
+        BIGINT item_id FK "NOT NULL"
+        UUID event_id
+        VARCHAR(128) name
+        TEXT item_version
+        TIMESTAMPTZ occurred_at
+        TIMESTAMPTZ wake_retry_at
+        VARCHAR(16) state "NOT NULL"
+        VARCHAR(48) reason
+        TIMESTAMPTZ decided_at "NOT NULL"
+        TIMESTAMPTZ last_attempted_at
+        TIMESTAMPTZ retry_at
+        UUID wake_id
+        TIMESTAMPTZ wake_at
+        TIMESTAMPTZ wake_offered_at
+        TIMESTAMPTZ wake_attempted_at
+        BOOLEAN source_unavailable "NOT NULL"
+    }
+
     ReviewPractice {
         UUID review_id PK,FK,UK
         BIGINT practice_id PK,FK,UK
@@ -387,6 +408,7 @@ erDiagram
     ReviewJob ||--o{ ReviewJobScriptRun : reviewed
     PracticeVersion ||--o{ ReviewJobScriptRun : reviewed
     Workspace ||--o{ ReviewJobScriptRun : reviewed
+    Item ||--o{ ReviewOccasion : reviewed
     Practice ||--o{ ReviewPractice : reviewed
     Review ||--o{ ReviewPractice : reviewed
     PracticeVersion ||--o{ ReviewPractice : reviewed

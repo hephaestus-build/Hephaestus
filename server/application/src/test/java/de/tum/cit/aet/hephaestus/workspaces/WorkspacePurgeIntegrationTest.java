@@ -57,6 +57,7 @@ import de.tum.cit.aet.hephaestus.testconfig.DatabaseTestUtils;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
+import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles.LateFailingWorkspacePurgeContributor;
@@ -111,6 +112,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             "review_feedback",
             "mcp_client_grant",
             "agent_action",
+            "review_occasion",
             "item_event",
             "item");
 
@@ -665,10 +667,11 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 """, ws, work.review().getId(), accountId);
         UUID event = UUID.randomUUID();
         jdbcTemplate.update("""
-                INSERT INTO item_event(id, workspace_id, item_id, name, item_version, occurred_at, found_by, decided_at,
+                INSERT INTO item_event(id, workspace_id, item_id, name, item_version, occurred_at, found_by,
                     requested_by_id, evidence)
-                VALUES (?, ?, ?, 'chat.thread.completed', 'v1', now(), 'REQUEST', now(), ?, '{"text":"test"}')
+                VALUES (?, ?, ?, 'chat.thread.completed', 'v1', now(), 'REQUEST', ?, '{"text":"test"}')
                 """, event, ws, work.item().getId(), accountId);
+        OccasionHistory.decide(event, "STARTED", null, null);
         jdbcTemplate.update(
                 "UPDATE review SET origin = 'EVENT', event_id = ? WHERE workspace_id = ? AND id = ?",
                 event,

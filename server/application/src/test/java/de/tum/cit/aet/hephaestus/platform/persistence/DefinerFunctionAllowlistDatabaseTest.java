@@ -44,6 +44,12 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.workspaces_with_expired_copy_locations(cutoff timestamp with time zone)",
             "public.record_review_feedback(p_workspace bigint, p_review uuid, p_audience character varying,"
                     + " p_account bigint, p_state character varying, p_reason character varying, may_create boolean)",
+            "public.settled_review_occasions(ws bigint, work_id bigint, event_keys uuid[])",
+            "public.event_started_review(ws bigint, work_id bigint, event_key uuid)",
+            "public.oldest_review_wake()",
+            "public.missing_review_occasions(before_time timestamp with time zone, retained_after timestamp with time zone, max_rows integer, skip_rows integer)",
+            "public.due_review_wakes(due timestamp with time zone, max_rows integer)",
+            "public.due_review_occasions(due timestamp with time zone, expired timestamp with time zone, retired timestamp with time zone, enabled boolean, max_rows integer, skip_rows integer)",
             "public.person_review_feedback()",
             "public.erase_person_review_feedback(work_reason character varying)",
             "public.workspaces_with_expired_review_feedback(cutoff timestamp with time zone)",

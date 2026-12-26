@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.trace.ItemTraceQueryService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
@@ -233,8 +234,8 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     private UUID startedByEvent(Result result) {
         var event = UUID.randomUUID();
         jdbc.sql("""
-            INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by,state,decided_at)
-            VALUES(:id,:ws,:item,'scm.pull_request.opened',:version,:at,'WEBHOOK','STARTED',:at)
+            INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by)
+            VALUES(:id,:ws,:item,'scm.pull_request.opened',:version,:at,'WEBHOOK')
             """)
                 .param("id", event)
                 .param("ws", result.getWorkspaceId())
@@ -242,6 +243,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .param("version", result.getItemVersion())
                 .param("at", Timestamp.from(result.getRecordedAt()))
                 .update();
+        OccasionHistory.decide(event, "STARTED", null, null);
         jdbc.sql("UPDATE review SET origin='EVENT',requested_by_id=NULL,event_id=:event WHERE id=:review")
                 .param("event", event)
                 .param("review", result.getReviewId())
@@ -571,9 +573,8 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .param("id", job)
                 .update();
         var event = UUID.randomUUID();
-        jdbc.sql("INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by,state,reason,"
-                        + "decided_at) VALUES (:id,:ws,:item,'scm.pull_request.updated','v1',now(),'WEBHOOK','WITHHELD',"
-                        + "'NO_ACTIVE_PRACTICE',now())")
+        jdbc.sql(
+                        "INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by) VALUES (:id,:ws,:item,'scm.pull_request.updated','v1',now(),'WEBHOOK')")
                 .param("id", event)
                 .param("ws", result.getWorkspaceId())
                 .param("item", result.getItemId())
@@ -607,10 +608,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .param("reason", practiceReason)
                 .param("review", result.getReviewId())
                 .update();
-        jdbc.sql("UPDATE item_event SET reason=:reason WHERE id=:id")
-                .param("reason", eventReason)
-                .param("id", event)
-                .update();
+        OccasionHistory.decide(event, "WITHHELD", eventReason, null);
         jdbc.sql("UPDATE review_job SET status='CANCELLED', cancellation_reason=:reason, error_message=:message"
                         + " WHERE id=:id")
                 .param("reason", jobReason)

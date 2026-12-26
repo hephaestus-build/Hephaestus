@@ -20,8 +20,8 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.api.ItemSourceObserved;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -307,7 +307,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
                         .count())
                 .isEqualTo(1);
         // The changed progress has no provider time, so it starts no review and only ends outdated results, once.
-        assertThat(publications.stream(ItemSourceObserved.class, ItemSourceObserved::itemId, item.itemId())
+        assertThat(publications.stream(ItemEventRecorded.class, ItemEventRecorded::itemId, item.itemId())
                         .filter(event -> event.workspaceId() == item.workspaceId())
                         .count())
                 .isOne();

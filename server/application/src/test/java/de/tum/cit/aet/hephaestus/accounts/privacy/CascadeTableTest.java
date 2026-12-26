@@ -845,6 +845,7 @@ class CascadeTableTest extends BaseUnitTest {
             "review_feedback",
             "review_item_copied_identity",
             "review_job",
+            "review_occasion",
             "review_schedule",
             "silent_mode",
             "slack_channel_consent_event",

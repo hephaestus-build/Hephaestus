@@ -226,7 +226,7 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
               SELECT 1 FROM item work
               JOIN item_event event ON event.workspace_id = work.workspace_id AND event.item_id = work.id
               WHERE work.workspace_id = :workspaceId AND work.kind = 'scm.pull_request' AND work.source_id = i.id
-                AND event.state = 'STARTED'))
+                AND public.event_started_review(:workspaceId,work.id,event.id)))
         ORDER BY random()
         """, nativeQuery = true)
     List<Integer> findNumbersWithUnreadCommits(

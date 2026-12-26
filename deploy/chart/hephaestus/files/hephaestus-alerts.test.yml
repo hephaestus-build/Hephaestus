@@ -5021,6 +5021,42 @@ tests:
         alertname: HephaestusConversationModelWaitLong
         exp_alerts: []
 
+  - name: an unfinished review wake outlives the retry interval
+    interval: 1m
+    input_series:
+      - series: 'practice_review_wake_age_seconds{job="hephaestus"}'
+        values: "0+60x40"
+    alert_rule_test:
+      - eval_time: 34m
+        alertname: HephaestusReviewOccasionStalled
+        exp_alerts: []
+      - eval_time: 36m
+        alertname: HephaestusReviewOccasionStalled
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: An event or its source has waited over 30 minutes for a review check
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: failures to check pending review occasions
+    interval: 1m
+    input_series:
+      - series: 'practice_review_occasion_failures_total{job="hephaestus"}'
+        values: "0+1x10"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HephaestusReviewOccasionCheckFailed
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: HephaestusReviewOccasionCheckFailed
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: The server could not check pending review occasions more than five times in ten minutes
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
   - name: review calls that wait over two minutes fire after 15 minutes
     interval: 1m
     input_series:

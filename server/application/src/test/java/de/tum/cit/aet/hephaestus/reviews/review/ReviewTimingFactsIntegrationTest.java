@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFactsQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.work.spi.ItemMergeTimeQuery;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -113,8 +114,8 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
     private void linkMergeEvent(Result result, long itemId, String foundBy, Instant at) {
         var event = UUID.randomUUID();
         jdbc.sql("INSERT INTO"
-                        + " item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by,state,decided_at)"
-                        + " VALUES(:id,:ws,:item,'scm.pull_request.merged',:version,:at,:foundBy,'STARTED',:at)")
+                        + " item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by)"
+                        + " VALUES(:id,:ws,:item,'scm.pull_request.merged',:version,:at,:foundBy)")
                 .param("id", event)
                 .param("ws", scenario.workspace().getId())
                 .param("item", itemId)
@@ -122,6 +123,7 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
                 .param("at", Timestamp.from(at))
                 .param("version", Objects.requireNonNull(result.getItemVersion()))
                 .update();
+        OccasionHistory.decide(event, "STARTED", null, null);
         jdbc.sql("UPDATE review SET origin='EVENT',requested_by_id=NULL,event_id=:event,ordered_at=:ordered"
                         + " WHERE workspace_id=:ws AND id=:id")
                 .param("event", event)

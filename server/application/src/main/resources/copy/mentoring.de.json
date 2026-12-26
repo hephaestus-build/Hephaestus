@@ -128,6 +128,7 @@
   "review-request.reason.budget-exhausted": "Das Review-Budget des Workspace ist aufgebraucht.",
   "review-request.reason.coalesced": "Es wurde mit einem anderen Ereignis derselben Arbeit zu einem Review zusammengefasst.",
   "review-request.reason.commit-author-unknown": "Hephaestus kann eine E-Mail-Adresse in den Commits dieser Arbeit keinem GitHub- oder GitLab-Konto zuordnen. Die Person kann die Adresse zu ihrem Konto hinzufügen, oder der Commit nutzt eine Adresse dieses Kontos.",
+  "review-request.reason.source-unavailable": "Hephaestus konnte die Arbeit nicht lesen. Es versucht es erneut.",
   "review-request.reason.commits-unreadable": "Hephaestus konnte die Commits dieser Arbeit nicht lesen.",
   "review-request.reason.concurrent-duplicate": "Ein anderes Review derselben Arbeit startete bereits.",
   "review-request.reason.consent-withheld": "Beim letzten Versuch fehlte die Zustimmung, diese Arbeit zu lesen.",

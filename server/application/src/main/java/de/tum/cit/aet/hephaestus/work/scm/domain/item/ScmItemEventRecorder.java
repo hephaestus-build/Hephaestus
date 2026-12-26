@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 import de.tum.cit.aet.hephaestus.platform.metrics.ReviewRefusalRecorder;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
+import de.tum.cit.aet.hephaestus.work.api.ItemEventView.Stop;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.api.OccasionSettlement;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
-import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.util.Collections;
@@ -357,11 +356,7 @@ public class ScmItemEventRecorder {
             } catch (ItemCaptureException unavailable) {
                 if (unavailable.code() == ItemCaptureCode.ITEM_REMOVED) {
                     for (var event : events.unresolved(workspace, item.itemId())) {
-                        withhold(
-                                workspace,
-                                event,
-                                OccasionSettlement.Outcome.ITEM_UNAVAILABLE,
-                                ReviewRequestReason.ITEM_GONE);
+                        events.stop(workspace, item.itemId(), event, Stop.REMOVED);
                     }
                     continue;
                 }
@@ -373,11 +368,7 @@ public class ScmItemEventRecorder {
             }
             for (var event : events.unresolved(workspace, item.itemId())) {
                 if (!event.pendingFence().equals(fence))
-                    withhold(
-                            workspace,
-                            event,
-                            OccasionSettlement.Outcome.REFUSED_NEWEST,
-                            ReviewRequestReason.VERSION_SUPERSEDED);
+                    events.stop(workspace, item.itemId(), event, Stop.VERSION_MOVED);
                 else if (version != null) {
                     String completed;
                     try {
@@ -414,18 +405,6 @@ public class ScmItemEventRecorder {
                 }
             }
         }
-    }
-
-    private void withhold(
-            long workspace,
-            ItemEventService.Unresolved event,
-            OccasionSettlement.Outcome outcome,
-            ReviewRequestReason reason) {
-        // An unresolved event has no window. The refusal applies to the event itself.
-        if (OccasionSettlement.next(event.state(), OccasionSettlement.Role.NEWEST, outcome, reason)
-                        .orElse(null)
-                instanceof OccasionSettlement.Next.Decide withheld)
-            events.decide(workspace, event.id(), event.state(), withheld.state(), withheld.reason());
     }
 
     /** The item's pending fence, or null while the source cannot compose one (no head stored, or not visible). */

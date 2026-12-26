@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.lang.reflect.Modifier;
@@ -182,10 +183,7 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
         }
         var event = startedByAnEvent(result, "scm.pull_request.opened");
         for (var reason : ReviewRequestReason.values()) {
-            jdbc.sql("UPDATE item_event SET state='WITHHELD',reason=:reason WHERE id=:event")
-                    .param("reason", reason.name())
-                    .param("event", event)
-                    .update();
+            OccasionHistory.decide(event, "WITHHELD", reason.name(), null);
             assertNamesNoChoice(trace(result), reason.name());
         }
     }
@@ -337,8 +335,8 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
     private UUID startedByAnEvent(Result result, String name) {
         var id = UUID.randomUUID();
         jdbc.sql("""
-            INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by,state,decided_at)
-            VALUES(:id,:ws,:item,:name,:version,:at,'WEBHOOK','STARTED',:at)
+            INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by)
+            VALUES(:id,:ws,:item,:name,:version,:at,'WEBHOOK')
             """)
                 .param("id", id)
                 .param("ws", result.getWorkspaceId())
@@ -347,6 +345,7 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
                 .param("version", result.getItemVersion())
                 .param("at", Timestamp.from(AT))
                 .update();
+        OccasionHistory.decide(id, "STARTED", null, null);
         jdbc.sql("UPDATE review SET origin='EVENT',event_id=:event,requested_by_id=NULL WHERE id=:review")
                 .param("event", id)
                 .param("review", result.getReviewId())
