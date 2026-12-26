@@ -171,7 +171,9 @@ class StoredRefusalDatabaseTest {
             new Refusal(
                     "a repository that is visible to the workspace without a proof",
                     MONITORED_REPOSITORY,
-                    "UPDATE repository_to_monitor SET visibility_class='WORKSPACE' WHERE id=978120",
+                    """
+                    UPDATE repository_to_monitor
+                    SET visibility_class='WORKSPACE',proof_connection_id=1,proof_access_generation=1 WHERE id=978120""",
                     "ck_repository_to_monitor_readers_proof"),
             new Refusal(
                     "a proven repository with the reason of a failed proof",
