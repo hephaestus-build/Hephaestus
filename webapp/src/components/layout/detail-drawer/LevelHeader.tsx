@@ -76,10 +76,8 @@ export function LevelHeader({
 					    name is its tooltip. */}
 					<DrawerTitle
 						title={!loading && typeof title === "string" ? title : undefined}
-						className={cn(
-							"line-clamp-3 min-w-0 text-2xl font-semibold tracking-tight break-words",
-							loading && "sr-only",
-						)}
+						size="lg"
+						className={cn("line-clamp-3 min-w-0", loading && "sr-only")}
 					>
 						{loading ? `Loading ${current.toLowerCase()}` : title}
 					</DrawerTitle>

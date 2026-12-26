@@ -105,6 +105,7 @@ class RestoreChecksTest extends BaseUnitTest {
                 null,
                 Instant.EPOCH,
                 ID,
-                1);
+                1,
+                false);
     }
 }

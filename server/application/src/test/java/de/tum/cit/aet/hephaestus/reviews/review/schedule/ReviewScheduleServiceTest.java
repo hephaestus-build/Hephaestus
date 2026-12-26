@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
@@ -27,7 +27,7 @@ class ReviewScheduleServiceTest extends BaseUnitTest {
     final ReviewScheduleRepository schedules = mock(ReviewScheduleRepository.class);
     final ReviewBatchService batches = mock(ReviewBatchService.class);
     final ProductReferenceQuery references = mock(ProductReferenceQuery.class);
-    final ConfigAuditPort audit = mock(ConfigAuditPort.class);
+    final AuditLog audit = mock(AuditLog.class);
     final ReviewScheduleService service = new ReviewScheduleService(
             schedules,
             batches,

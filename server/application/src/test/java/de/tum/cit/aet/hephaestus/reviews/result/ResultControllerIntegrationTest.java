@@ -95,8 +95,8 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
         var url = "https://github.com/example/project/pull/1#issuecomment-1";
         jdbc.sql(
                         "INSERT INTO"
-                                + " feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,created_at,delivered_at)"
-                                + " VALUES(:id,:ws,:review,:item,:developer,'ON_WORK','DELIVERED','Review this change.',:at,:at)")
+                                + " feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,delivered_at)"
+                                + " VALUES(:id,:ws,:review,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:developer,'ON_WORK','DELIVERED','Review this change.',:at,:at)")
                 .param("id", feedback)
                 .param("ws", ws)
                 .param("review", result.getReviewId())

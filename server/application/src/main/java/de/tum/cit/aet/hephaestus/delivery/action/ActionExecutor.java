@@ -387,7 +387,7 @@ public class ActionExecutor implements SmartLifecycle {
                     .addKeyValue("action.attempt", claim.attempts())
                     .addKeyValue("error.type", failure.getClass().getName())
                     .log("Action attempt failed");
-            var limit = ProviderReply.causeOf(failure, ProviderReply.ThrottleException.class);
+            var limit = limitOf(failure);
             result = MessageRule.brokeOff(
                     claim.kind(),
                     fenced.get() || claim.writeStarted(),
@@ -517,6 +517,16 @@ public class ActionExecutor implements SmartLifecycle {
     public static Duration untilEndOf(ProviderReply.ThrottleException limit) {
         long seconds = Duration.between(Instant.now(), limit.until()).toSeconds() + 1;
         return Duration.ofSeconds(Math.clamp(seconds, 1, Duration.ofDays(1).toSeconds()));
+    }
+
+    /** How long an attempt that {@code failure} ended waits: until the end of the provider's limit, else the backoff. */
+    public static Duration waitAfter(RuntimeException failure, int attempt) {
+        var limit = limitOf(failure);
+        return limit == null ? backoff(attempt) : untilEndOf(limit);
+    }
+
+    private static ProviderReply.@Nullable ThrottleException limitOf(RuntimeException failure) {
+        return ProviderReply.causeOf(failure, ProviderReply.ThrottleException.class);
     }
 
     /** 30 s, then doubling per attempt, at most an hour. */

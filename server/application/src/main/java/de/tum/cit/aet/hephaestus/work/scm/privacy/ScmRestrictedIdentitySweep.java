@@ -304,7 +304,7 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
      */
     private Set<Long> actors(List<Long> userIds, AtomicInteger deferred) {
         if (userIds.isEmpty()) return Set.of();
-        PersonDataContributor store = Objects.requireNonNull(stores.get(ACTOR));
+        var store = PersonDataCatalog.Store.class.cast(Objects.requireNonNull(stores.get(ACTOR)));
         try {
             var scope = new PersonScope(null, List.of(), userIds);
             var selection = store.select(scope);

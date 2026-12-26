@@ -25,8 +25,9 @@ public class AgentActions {
 
     /**
      * Enqueues the effect in the caller's transaction, if there is one, so it exists exactly when the caller's change
-     * commits. The same
-     * idempotency key returns the action already enqueued and changes nothing.
+     * commits. The same idempotency key returns the action already enqueued and changes nothing.
+     *
+     * @throws IllegalStateException when the action under the key was withdrawn and still runs ({@link #withdraw})
      */
     @Transactional
     public UUID enqueue(ActionRequest request) {
@@ -177,15 +178,23 @@ public class AgentActions {
         return restoreWrites.replaceUnstartedCopy(workspaceId, id);
     }
 
-    /** Cancels the lane's actions that have not started, in the caller's transaction. Their adapter is not told. */
+    /**
+     * Withdraws the lane's actions in the caller's transaction. One that waits ends now, and its adapter is not told. One
+     * whose attempt runs without a mark does not start its write: it ends when the attempt reports, and its adapter
+     * learns of that end. One with a mark goes on, because only the provider can take back what may be there.
+     *
+     * <p>A request under the key of an action that still stops is not taken: {@link #enqueue} throws, and {@link
+     * ActionRevisions#enqueueAgain} returns empty.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
-    public int cancelPending(long workspaceId, String laneKey) {
-        return store.cancelPending(workspaceId, laneKey);
+    public Withdrawal withdraw(long workspaceId, String laneKey) {
+        return store.withdraw(workspaceId, laneKey);
     }
 
+    /** {@link #withdraw} for the actions of one owner, when multiple owners share an execution lane. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public int cancelPendingWithKeyPrefix(long workspaceId, String prefix) {
-        return store.cancelPendingWithKeyPrefix(workspaceId, prefix);
+    public Withdrawal withdrawWithKeyPrefix(long workspaceId, String prefix) {
+        return store.withdrawWithKeyPrefix(workspaceId, prefix);
     }
 
     /** The most attempts of a live action of these kinds; 0 when none is live. */

@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
-import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.io.IOException;
 import java.util.List;
@@ -102,7 +101,7 @@ public final class FeedbackPackageFixtures {
             routes.removeAll();
         }
         var server = new ComposerReplay.Server(basis);
-        if (lastAttempt) RuntimeJobTestData.spent(server.job, server.capacity.reviewRetries());
+        if (lastAttempt) server.spent(server.capacity.reviewRetries());
         var read = server.compositionAdmissions.compositionAdmission(server.job);
         if (!answered.isEmpty()) {
             var problems = read.response().admitted().stream()

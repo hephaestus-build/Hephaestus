@@ -937,3 +937,13 @@ Over 24 hours, 41 of 134 reviews of three practices failed this way. None of tho
 The budget still does what the 2026-11-14 update decided. A practice that rereads large files puts them into the prompt again as new tokens, and it spends the budget.
 
 The default stays 342000. Its basis, the 99th percentile on staging, counted cache reads too. Now the whole 342000 is for new input: uncached input and cache writes. Before, the cache reads of a practice took part of it. For example, 150k new and 100k cached tokens counted 250k, and now they count 150k.
+
+## Update — 2026-12-25: the review of a team's work runs in passes
+
+**One `review` of a program runs two or three passes on a team's work.** It opened one session before. Each pass has its own sessions and the full budget of the practice. The third pass runs only if the first two outcomes differ.
+
+The program still calls `review` once, the call still ends the program, and no byte of a session returns to it. All other work keeps one pass.
+
+The model proxy counts three budgets for each practice of a team's work, and its margin over them stays two.
+
+The reason is that one review of the same board can come to another outcome when it runs again. A result that no other pass shares is no claim about the work.

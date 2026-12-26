@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -206,7 +207,7 @@ public class ReviewServiceImpl implements ReviewService {
      * occasion's version, which {@link ReviewPlanner#plan} checks against the occasion.
      */
     private void requirePinnedVersion(ReviewRequest request, ItemSnapshot pinned) {
-        if (request.kind() != ReviewKind.ITEM || occasion(request) != null) return;
+        if (!request.kind().checksOneItem() || occasion(request) != null) return;
         if (items.currentWorkVersion(request.workspaceId(), request.itemId())
                         instanceof ProductItemQuery.CurrentWorkVersion.Known current
                 && !current.value().equals(pinned.version().value())) throw versionChanged(null);
@@ -230,7 +231,7 @@ public class ReviewServiceImpl implements ReviewService {
      * {@link #requirePinnedVersion}. The listener settles that for an event review.
      */
     private void requireSource(ReviewRequest request, ItemRef item) {
-        if (request.kind() != ReviewKind.ITEM) return;
+        if (!request.kind().checksOneItem()) return;
         try {
             pin(request, item);
         } catch (ItemCaptureException unavailable) {
@@ -267,7 +268,7 @@ public class ReviewServiceImpl implements ReviewService {
 
     /** After the plan, so that a refusal of the request itself comes before a wait that can pass. */
     private void requireNoHold(ReviewRequest request, ItemSnapshot pinned) {
-        if (request.kind() != ReviewKind.ITEM) return;
+        if (!request.kind().checksOneItem()) return;
         items.hold(pinned, occasion(request)).ifPresent(reason -> {
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
@@ -279,7 +280,7 @@ public class ReviewServiceImpl implements ReviewService {
     }
 
     private ReviewSourceReads.UnlockedRead unlockedRead(ReviewRequest request, ItemRef ref, ItemSnapshot pinned) {
-        if (request.kind() != ReviewKind.ITEM) return ReviewSourceReads.UnlockedRead.NONE;
+        if (!request.kind().checksOneItem()) return ReviewSourceReads.UnlockedRead.NONE;
         var currentness = readinessEdge.currentness(request, pinned);
         var kinds = transactions.read(() -> sourceReads.readKinds(
                 pinned,
@@ -313,6 +314,12 @@ public class ReviewServiceImpl implements ReviewService {
     @Transactional(readOnly = true)
     public Map<UUID, List<PinnedPractice>> findPinned(long workspaceId, Collection<UUID> reviewIds) {
         return snapshots.findPinned(workspaceId, reviewIds);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Instant> requestedAt(long workspaceId, UUID reviewId) {
+        return snapshots.requestedAt(workspaceId, reviewId);
     }
 
     @Override
@@ -366,11 +373,9 @@ public class ReviewServiceImpl implements ReviewService {
         if ((r.origin() == ReviewOrigin.EVENT && r.eventId() == null)
                 || ((r.origin() == ReviewOrigin.REQUEST || r.origin() == ReviewOrigin.TRIAL)
                         && r.requestedById() == null)
-                || (r.origin() == ReviewOrigin.TRIAL
-                        && (r.kind() != ReviewKind.ITEM
-                                || r.practiceIds().size() != 1
-                                || r.requestKey() != null
-                                || r.commentAnswer() != null))
+                || (r.kind() == ReviewKind.TRIAL) != (r.origin() == ReviewOrigin.TRIAL)
+                || (r.kind() == ReviewKind.TRIAL
+                        && (r.practiceIds().size() != 1 || r.requestKey() != null || r.commentAnswer() != null))
                 || (r.origin() != ReviewOrigin.TRIAL && r.practiceVersionId() != null)
                 || ((r.origin() == ReviewOrigin.SCHEDULE || r.origin() == ReviewOrigin.BACKFILL)
                         && r.batchId() == null))

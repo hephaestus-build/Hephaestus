@@ -32,9 +32,6 @@ public class InstanceSettings {
     @Id
     private Long id;
 
-    @Column(name = "public_activity_allowed")
-    private @Nullable Boolean publicActivityAllowed;
-
     /** Whether the public usage page answers (ADR 0153). Null: the configured default decides. */
     @Column(name = "public_usage_allowed")
     private @Nullable Boolean publicUsageAllowed;
@@ -94,30 +91,6 @@ public class InstanceSettings {
     /** The recovery point of that restore: the time of the backup that the database came from. */
     @Column(name = "restore_point")
     private @Nullable Instant restorePoint;
-
-    /**
-     * When the migration ran that stopped reviews from reading earlier reviews' records ({@code ReviewHistoryStart}).
-     * The migration writes it once. Null: the instance had no review then.
-     */
-    @Column(name = "review_history_since")
-    private @Nullable Instant reviewHistorySince;
-
-    /**
-     * The public origin that this database belongs to. Hephaestus changes nothing at a provider while its configured
-     * address has another origin, because webhooks and tokens can belong to the server at this address. Null: no server
-     * stored its address yet.
-     */
-    @Column(name = "public_address", length = 512)
-    private @Nullable String publicAddress;
-
-    /** When an instance admin confirmed {@link #publicAddress}. Null: a server start or a webhook check stored it. */
-    @Column(name = "public_address_confirmed_at")
-    private @Nullable Instant publicAddressConfirmedAt;
-
-    /** Whether provider changes wait for an instance admin, whatever address is stored. */
-    @Column(name = "provider_changes_held", nullable = false)
-    @ColumnDefault("false")
-    private boolean providerChangesHeld;
 
     static InstanceSettings failSafeDefault() {
         InstanceSettings settings = new InstanceSettings();

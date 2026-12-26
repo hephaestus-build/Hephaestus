@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.dto.ProviderIdentityRefDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPersonDTO;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
@@ -15,6 +16,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -28,7 +30,8 @@ import org.springframework.transaction.annotation.Transactional;
 @NamedInterface(name = "review", propagate = false)
 public class ProductReferenceQuery {
 
-    private final ProductItemRepository rows;
+    private final WorkItems rows;
+    private final ReviewMemberRepository members;
     private final AccountReferenceService accountReferences;
     private final RegisteredItemLabels labels;
     private final ItemDescriptorRegistry catalog;
@@ -60,8 +63,8 @@ public class ProductReferenceQuery {
         if (ids.isEmpty()) {
             return Map.of();
         }
-        List<StoredItem> stored = rows.items(workspaceId, ids).stream()
-                .map(row -> new StoredItem(row.ref(workspaceId), row.getRemovedAt()))
+        List<StoredItem> stored = rows.items(workspaceId, Set.copyOf(ids)).stream()
+                .map(row -> new StoredItem(ProductItemQuery.ref(workspaceId, row), row.removedAt()))
                 .toList();
         var refs = stored.stream().map(StoredItem::ref).toList();
         Map<Long, ItemLabel> named =
@@ -98,7 +101,7 @@ public class ProductReferenceQuery {
 
     @Transactional(readOnly = true)
     public Map<Long, ReviewPersonDTO> developers(long workspaceId, Collection<Long> ids) {
-        return ids.isEmpty() ? Map.of() : developersOf(workspaceId, rows.memberAccountIds(workspaceId, ids));
+        return ids.isEmpty() ? Map.of() : developersOf(workspaceId, members.memberAccountIds(workspaceId, ids));
     }
 
     private Map<Long, ReviewPersonDTO> developersOf(long workspaceId, Collection<Long> eligible) {

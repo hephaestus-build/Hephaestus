@@ -19,6 +19,7 @@ import type {
 	PracticeGroupStanding,
 	PracticePageFeedback,
 	PracticeProfileOverview,
+	PracticeProposal,
 	PracticeStanding,
 	PracticeStandingResult,
 	ReviewedPractice,
@@ -27,10 +28,17 @@ import type {
 	WorkspaceOnboarding,
 } from "@/api/types.gen";
 import { entry } from "@/areas/mentor/conversation/fixtures";
+import {
+	catalogGroup,
+	catalogPractice,
+	catalogPracticeDefinition,
+} from "@/areas/practices/admin/catalog/fixtures";
+import { catalogOrigin, releaseProposal } from "@/areas/practices/admin/practices/fixtures";
 import { buildFeedbackModeFixture } from "@/areas/practices/admin/practices/practice-feedback-mode/fixtures";
 import type { Wire } from "@/lib/dates";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
+import { mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 
 /** Every screen is captured at this moment, so relative times read the same in every run. */
@@ -246,6 +254,7 @@ const overview: Wire<PracticeProfileOverview> = {
 		},
 	],
 	latestReview: {
+		feedbackAfterReview: null,
 		at: daysAgo(1),
 		item: metrics,
 		reviewId: "review-223",
@@ -530,6 +539,70 @@ const feedbackModes = buildFeedbackModeFixture({
 	})),
 });
 
+const catalog = {
+	groups: groups.map(({ slug, name }, position) =>
+		catalogGroup({ slug, name, position, description: null, icon: null, color: null }),
+	),
+	practices: groups.flatMap((group) =>
+		group.practices.map(({ slug, name }, position) =>
+			catalogPractice({
+				slug,
+				groupSlug: group.slug,
+				position,
+				definition: catalogPracticeDefinition({ name }),
+			}),
+		),
+	),
+};
+
+const setupPractices = feedbackModes.practices.map((practice) => {
+	const catalogEntry = catalog.practices.find(
+		(item) => item.definition.name === practice.currentVersion.name,
+	);
+	if (!catalogEntry) {
+		throw new Error(`Missing catalog entry for ${practice.slug}`);
+	}
+	return {
+		...practice,
+		catalogOrigin: catalogOrigin(
+			catalogEntry.slug,
+			catalogEntry.slug === "describe-what-and-why" ? "UPDATE_WAITING" : "FROM_HEPHAESTUS",
+		),
+	};
+});
+const description = setupPractices.find(
+	(practice) => practice.catalogOrigin.state === "UPDATE_WAITING",
+);
+if (!description || description.currentVersion.name === null) {
+	throw new Error("Missing practice with a catalog update");
+}
+const base = catalogPracticeDefinition({
+	name: description.currentVersion.name,
+	criteria: "Explain why the change is needed.",
+});
+const update = releaseProposal({
+	practiceSlug: description.slug,
+	currentVersionId: description.currentVersion.id,
+	base,
+	current: { ...base, criteria: "Explain why the change is needed and link the issue." },
+	offered: { ...base, criteria: "Describe the change and explain why it is needed." },
+	fields: [{ field: "CRITERIA", changedLocally: true, offeredChanged: true, conflict: true }],
+});
+
+const draft: PracticeProposal = {
+	slug: "scope-one-reviewable-change",
+	kind: "scm.pull_request",
+	state: "DRAFT",
+	definition: catalogPracticeDefinition({
+		name: "Keep the change reviewable",
+		criteria: "Keep the pull request focused on one change.",
+	}),
+	versionId: "505",
+	expectedVersionId: "505",
+	versionNumber: 1,
+	trialState: "NOT_TRIED",
+};
+
 const noReviewFeedback: Wire<OffsetPageDtoReviewFeedback> = {
 	content: [],
 	page: 0,
@@ -541,8 +614,27 @@ const noReviewFeedback: Wire<OffsetPageDtoReviewFeedback> = {
 const ws = `*/workspaces/${WORKSPACE}`;
 
 /** The API answers that the user-guide screens need, for a reader with this workspace role. */
-export const handlers = (role: WorkspaceMembership["role"]) => [
-	http.get("*/user", () => HttpResponse.json(reader)),
+export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = false) => [
+	http.get("*/user", () =>
+		HttpResponse.json(
+			instanceAdmin
+				? { ...reader, appRole: "APP_ADMIN", roles: ["ROLE_USER", "ROLE_ADMIN"] }
+				: reader,
+		),
+	),
+	http.get("*/admin/product-feedback", () =>
+		HttpResponse.json({ content: [], page: 0, size: 1, totalElements: 0, totalPages: 0 }),
+	),
+	http.get("*/admin/settings", () => HttpResponse.json({ silentModeEngaged: false, etag: '"1"' })),
+	http.get("*/admin/practice-catalog", () => HttpResponse.json(catalog)),
+	http.get("*/admin/practice-catalog/definition-options", () =>
+		HttpResponse.json(mockPracticeDefinitionOptions),
+	),
+	http.get(`${ws}/practices/definition-options`, () =>
+		HttpResponse.json(mockPracticeDefinitionOptions),
+	),
+	http.get(`${ws}/practice-drafts/proposals`, () => HttpResponse.json([draft])),
+	http.get(`${ws}/practices/releases`, () => HttpResponse.json([update])),
 	http.get("*/user/consent", () => HttpResponse.json(consent)),
 	http.get("*/user/features", () => HttpResponse.json(features)),
 	// Never restored: no banner shows.
@@ -553,12 +645,10 @@ export const handlers = (role: WorkspaceMembership["role"]) => [
 	http.get(`${ws}/connections/1/sync`, () => HttpResponse.json(githubSync)),
 	http.get(`${ws}/failed-events`, () => HttpResponse.json({ content: [] })),
 	http.get(`${ws}/model-assignments`, () => HttpResponse.json(agents)),
-	http.get(`${ws}/practices`, () => HttpResponse.json(feedbackModes.practices)),
+	http.get(`${ws}/practices`, () => HttpResponse.json(setupPractices)),
 	http.get(`${ws}/practice-groups`, () => HttpResponse.json(feedbackModes.groups)),
 	http.get(`${ws}/practice-settings`, () => HttpResponse.json(feedbackModes.practiceSettings)),
-	http.get(`${ws}/practices/review-settings`, () =>
-		HttpResponse.json(feedbackModes.reviewSettings),
-	),
+	http.get(`${ws}/feedback-settings`, () => HttpResponse.json(feedbackModes.feedbackSettings)),
 	http.get(`${ws}/practices/feedback-modes`, () => HttpResponse.json(feedbackModes.rollup)),
 	http.get(`${ws}/practices/reviews/feedback`, () => HttpResponse.json(noReviewFeedback)),
 	http.get(`${ws}/practices/reviews/tab-counts`, () =>

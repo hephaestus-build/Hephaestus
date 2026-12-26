@@ -123,7 +123,7 @@ public record GitLabIssueEventDTO(
                         .collect(Collectors.toSet());
         return changes.labels().current().stream()
                 // A current label with a null id is treated as added: GitLab's changes.labels diff reliably carries
-                // ids, so this branch is defensive only and deliberately favours an extra activity entry over
+                // ids, so this branch is defensive only and deliberately favours an extra label event over
                 // silently losing a real add on a malformed payload.
                 .filter(label -> label.id() == null || !previousIds.contains(label.id()))
                 .toList();

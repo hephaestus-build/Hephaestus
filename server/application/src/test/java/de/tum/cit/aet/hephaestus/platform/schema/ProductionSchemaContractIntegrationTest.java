@@ -4,10 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.audit.ConfigAuditRetentionJob;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditAction;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditActorKind;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.internal.ConfigAuditRetentionJob;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventPartitionMaintenance;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountFeature;
@@ -20,7 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ShedLockConfig;
-import de.tum.cit.aet.hephaestus.practices.adapter.ReviewPracticeFilterConfiguration;
+import de.tum.cit.aet.hephaestus.practices.practice.ReviewPracticeFilterConfiguration;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
@@ -309,6 +309,13 @@ class ProductionSchemaContractIntegrationTest {
                         workspaceId))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_practice_settings_default_feedback_mode");
+
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                        "INSERT INTO feedback_settings (workspace_id, version, delivery_status)"
+                                + " VALUES (?, 0, 'INVALID')",
+                        workspaceId))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_feedback_settings_delivery_status");
 
         assertThat(jdbcTemplate.queryForObject(
                         "SELECT review_scope_repositories FROM workspace WHERE id = ?", String.class, workspaceId))

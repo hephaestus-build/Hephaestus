@@ -16,8 +16,6 @@ import org.springframework.validation.annotation.Validated;
  *
  * <p>Binds to the {@code hephaestus.practice-review} prefix in application configuration.
  *
- * @param deliverToMerged     Posts feedback on work that is already merged or closed. Without it, that feedback stops
- *                            as ITEM_MERGED or ITEM_CLOSED. The practice page and the conversation do not change.
  * @param cooldownMinutes     minimum minutes between reviews for the same PR. 0 disables cooldown.
  * @param maxRequestsPerRequesterPerHour
  *                            manual review requests per person, workspace and hour. 0 disables the limit.
@@ -34,7 +32,6 @@ import org.springframework.validation.annotation.Validated;
 @ConfigurationProperties(prefix = "hephaestus.practice-review")
 @NamedInterface(name = "review", propagate = false)
 public record PracticeReviewProperties(
-        @DefaultValue("false") boolean deliverToMerged,
         @Min(0) @DefaultValue("15") int cooldownMinutes,
         @Min(0) @DefaultValue("5") int maxRequestsPerRequesterPerHour,
         @Nullable @DecimalMin("0.0") @DecimalMax("2.0") Double samplingTemperature,

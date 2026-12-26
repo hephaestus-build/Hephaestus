@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataReceiptCounts;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
@@ -250,7 +251,7 @@ class ProjectTeamPersonDataIntegrationTest extends BaseIntegrationTest {
 
     private List<JsonNode> export(String name, long account) {
         PersonDataContributor store = Objects.requireNonNull(stores().get(name));
-        return store.export(store.select(scope(account)), scope(account));
+        return PersonDataBundles.records(store, store.select(scope(account)), scope(account));
     }
 
     private long erase(Map<String, PersonDataSelection> frozen, long account) {

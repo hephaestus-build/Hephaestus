@@ -216,7 +216,7 @@ void test("a change selects the text checks of the trees that CI runs for it", (
 	);
 	assert.deepEqual(
 		pushScopes([
-			"server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/model/Practice.java",
+			"server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/practice/Practice.java",
 			"server/application/src/main/resources/db/changelog/next/20261115000000-practice.xml",
 			"docs/contributor/erd/practices.mmd",
 			"docs/contributor/erd/_modules.mdx",

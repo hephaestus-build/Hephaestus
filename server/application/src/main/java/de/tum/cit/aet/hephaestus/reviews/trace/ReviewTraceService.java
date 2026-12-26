@@ -122,6 +122,7 @@ public class ReviewTraceService {
                 detail.runtime(),
                 detail.usage(),
                 results,
+                detail.feedbackAfterReview(),
                 feedback);
     }
 

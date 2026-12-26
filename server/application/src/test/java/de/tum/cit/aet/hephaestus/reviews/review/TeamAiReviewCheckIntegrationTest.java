@@ -7,7 +7,7 @@ import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeAssignments;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -47,7 +47,7 @@ class TeamAiReviewCheckIntegrationTest extends BaseIntegrationTest {
     private ItemIndexService items;
 
     @Autowired
-    private ReviewPracticeAssignments practices;
+    private PracticeVersions practices;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -153,8 +153,8 @@ class TeamAiReviewCheckIntegrationTest extends BaseIntegrationTest {
         var scanned = scans.scenario();
         long owner = Objects.requireNonNull(scanned.owner().workspace().getId());
         UUID scan = scans.scan(scanned, ReviewStatus.RUNNING, Instant.now()).getId();
-        var nothing = mock(ReviewPracticeAssignments.class);
-        when(nothing.scanScopes(anyLong(), anySet())).thenReturn(Map.of());
+        var nothing = mock(PracticeVersions.class);
+        when(nothing.scannedKinds(anyLong(), anySet())).thenReturn(Map.of());
         TeamAiPermission rule = id -> {
             asked.add(id);
             return true;

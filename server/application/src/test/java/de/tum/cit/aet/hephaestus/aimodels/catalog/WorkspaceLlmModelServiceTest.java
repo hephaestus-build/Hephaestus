@@ -12,7 +12,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditAction;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
@@ -59,7 +59,7 @@ class WorkspaceLlmModelServiceTest extends BaseUnitTest {
     private InstanceLlmSettingsService instanceLlmSettingsService;
 
     @Mock
-    private ConfigAuditPort configAudit;
+    private AuditLog configAudit;
 
     @InjectMocks
     private WorkspaceLlmModelService modelService;

@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.CredentialUse;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceClosing;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.time.Clock;
 import java.util.Optional;
@@ -20,7 +19,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(propagation = Propagation.MANDATORY)
 class InstallationAccess {
     private final WorkspaceRoots workspaces;
-    private final WorkspaceClosing closing;
     private final ConnectionRepository connections;
     private final ApplicationEventPublisher events;
     private final Clock clock;
@@ -29,11 +27,6 @@ class InstallationAccess {
         return connections
                 .findByIdAndWorkspaceId(connectionId, workspaceId)
                 .filter(row -> row.getConfig().credentialUse() == CredentialUse.IDENTITY);
-    }
-
-    @EventListener
-    public void onRemovedAtProvider(ConnectionLifecycleEvent.RemovedAtProvider event) {
-        if (installation(event.workspaceId(), event.connectionId()).isPresent()) closing.close(event.workspaceId());
     }
 
     /** The provider's pause ends with the connection. An admin's pause and a closing stay. */

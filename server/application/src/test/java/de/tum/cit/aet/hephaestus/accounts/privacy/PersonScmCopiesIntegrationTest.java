@@ -22,6 +22,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
     @Autowired
+    private ExportRunner exportRunner;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -166,6 +169,7 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
         var preview = service.preview(
                 adminId, null, List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "42", null)));
         var export = PersonDataBundles.of(
+                        exportRunner,
                         service,
                         Objects.requireNonNull(transactions.getTransactionManager()),
                         preview.request().getId())

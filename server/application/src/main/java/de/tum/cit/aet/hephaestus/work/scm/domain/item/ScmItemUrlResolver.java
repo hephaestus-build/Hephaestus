@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -15,7 +15,7 @@ import org.springframework.util.StringUtils;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ScmItemUrlResolver implements ItemUrlResolver {
-    private final SourceConnections connections;
+    private final ActiveConnections connections;
     private final ScmItemQueryRepository items;
 
     @Override

@@ -192,8 +192,8 @@ public class ConversationRedaction {
     }
 
     /** Hold the version and results before the tree, in the order an erasure takes them, until eraseStaleCopies. */
-    void holdSources(ConversationTurn attempt) {
-        basis.holdTeamEvidence(attempt);
+    boolean holdSources(ConversationTurn attempt) {
+        return basis.holdTeamEvidence(attempt);
     }
 
     /**
@@ -208,17 +208,20 @@ public class ConversationRedaction {
      * cannot end after it.
      *
      * @param attempt the turn whose attempt appended the entries, with its start and its basis
+     * @param sourcesAvailable whether the team results still had usable text when the caller locked them
      * @return whether the attempt lost a source of its basis ({@link ConversationBasis#lostSource})
      */
     @Transactional
-    public boolean eraseStaleCopies(ConversationTurn attempt, List<ConversationEntry> appended) {
+    public boolean eraseStaleCopies(
+            ConversationTurn attempt, List<ConversationEntry> appended, boolean sourcesAvailable) {
         Instant attemptStart = Objects.requireNonNull(attempt.getStartedAt(), "A held turn has started");
         UUID attemptBasis = attempt.getBasisId();
-        boolean basisLost = attemptBasis != null
-                && basis.lostSource(
-                        attempt.getWorkspaceId(),
-                        attemptBasis,
-                        !attempt.getAnchors().isEmpty());
+        boolean basisLost = !sourcesAvailable
+                || (attemptBasis != null
+                        && basis.lostSource(
+                                attempt.getWorkspaceId(),
+                                attemptBasis,
+                                !attempt.getAnchors().isEmpty()));
         List<UUID> stale = new ArrayList<>();
         for (ConversationEntry entry : appended) {
             if (isStaleSummary(entry, attemptStart) || quotesChanged(entry, attemptStart)) {

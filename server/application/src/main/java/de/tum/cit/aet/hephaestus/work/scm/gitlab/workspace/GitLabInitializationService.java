@@ -1,8 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabSyncResult;
@@ -57,7 +58,7 @@ public class GitLabInitializationService {
     // Lazy-loaded: optional GitLab beans gated by @ConditionalOnProperty
     private final ObjectProvider<GitLabDataSyncTrigger> dataSyncTriggerProvider;
 
-    private final SourceConnections sources;
+    private final ActiveConnections sources;
     private final GitLabRepositoryMonitors repositoryMonitors;
     private final GitLabOrganizationLinkService organizationLinkService;
 
@@ -65,7 +66,7 @@ public class GitLabInitializationService {
             WorkspaceLookup workspaceLookup,
             @Nullable GitLabGroupSyncService groupSyncService,
             ObjectProvider<GitLabDataSyncTrigger> dataSyncTriggerProvider,
-            SourceConnections sources,
+            ActiveConnections sources,
             GitLabOrganizationLinkService organizationLinkService,
             GitLabRepositoryMonitors repositoryMonitors) {
         this.workspaceLookup = workspaceLookup;
@@ -140,7 +141,7 @@ public class GitLabInitializationService {
             // state that the admin sees as an attention problem, so discovery does not ask GitLab again.
             // Connection looks at a refused credential every 5 minutes, and finds it accepted again.
             boolean credentialRefused = sources.findActive(workspace.getId(), IntegrationKind.GITLAB)
-                    .filter(source -> source.health().credentialRefused())
+                    .filter(source -> source.has(ConnectionProblemType.CREDENTIAL_REFUSED))
                     .isPresent();
             if (credentialRefused) {
                 log.atWarn()
@@ -197,7 +198,7 @@ public class GitLabInitializationService {
             // git_provider row instead of falling back to the global default (which silently fuses
             // cross-instance identities under gitlab.com).
             String serverUrl = sources.findActive(workspace.getId(), IntegrationKind.GITLAB)
-                    .map(SourceConnection::serverUrl)
+                    .map(ActiveConnection::serverUrl)
                     .orElse(null);
             GitLabSyncResult result =
                     groupSyncService.syncGroupProjects(workspace.getId(), workspace.getAccountLogin(), serverUrl);

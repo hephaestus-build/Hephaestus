@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.ExportRunner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
@@ -50,6 +51,9 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private ExportRunner exportRunner;
+
     @Autowired
     private ConnectionRepository connections;
 
@@ -304,7 +308,11 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         long adminId = Objects.requireNonNull(accounts.saveAndFlush(admin).getId());
         var preview = persons.preview(adminId, null, List.of(exact));
         // A document that the person created is their own work: the export carries its title and body.
-        assertThat(PersonDataBundles.of(persons, transactions, preview.request().getId())
+        assertThat(PersonDataBundles.of(
+                                exportRunner,
+                                persons,
+                                transactions,
+                                preview.request().getId())
                         .path("stores")
                         .path("outline_document"))
                 .singleElement()

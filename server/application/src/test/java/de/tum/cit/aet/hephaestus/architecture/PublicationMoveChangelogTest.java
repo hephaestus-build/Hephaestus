@@ -39,6 +39,7 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
     private static final Set<String> WITHOUT_LISTENER = Set.of(
             ROOT + "work.scm.gitlab.workspace." + "GitLabConnectionStateListener",
             ROOT + "connections.api" + ".ConnectionLifecycleEvent$Deactivated",
+            ROOT + "reviews.review.CommentRequestedReviewEnded",
             ROOT + "work.activity" + ".ActivityFact",
             ROOT + "work.activity" + ".ActivityFactDelivery");
 

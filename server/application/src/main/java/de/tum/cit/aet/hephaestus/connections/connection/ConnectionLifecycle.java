@@ -375,9 +375,6 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         if (eraseAfter != null) erasures.recordEnd(workspaceId, connectionId, eraseAfter, finish.removeAtProvider());
         if (finish.keepCredential())
             eventPublisher.publishEvent(new ConnectionProviderResourceCleanupRequested(connectionId, workspaceId));
-        if (finish.removedAtProvider())
-            eventPublisher.publishEvent(
-                    new ConnectionLifecycleEvent.RemovedAtProvider(connectionId, workspaceId, saved.getKind()));
         eventPublisher.publishEvent(new ConnectionLifecycleEvent.Deactivated(
                 connectionId, workspaceId, saved.getKind(), saved.getLifecycleGeneration(), finish.accessEnded()));
     }

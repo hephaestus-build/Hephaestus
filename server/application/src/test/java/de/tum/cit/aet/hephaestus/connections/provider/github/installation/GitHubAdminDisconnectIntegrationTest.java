@@ -14,11 +14,10 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.AccountType;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.InstallationData;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubConnectionStrategy;
@@ -30,7 +29,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLif
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceService;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -73,10 +72,10 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
     private GitHubInstallationBinding binding;
 
     @Autowired
-    private WorkspaceService workspaceService;
+    private AccountWorkspaces accountWorkspaces;
 
     @Autowired
-    private InstallationConnections installationConnections;
+    private RecordedConnections recordedConnections;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -85,7 +84,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connections;
 
     @Autowired
-    private InstallationConnector connect;
+    private ConnectionProvisioning connect;
 
     @Autowired
     private ConnectionLifecycle connectionLifecycle;
@@ -127,7 +126,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
         restart(disconnected, next);
 
         assertThat(state(connection)).isEqualTo(ConnectionState.DISCONNECTED);
-        assertThat(installationConnections.findWorkspaceId(next.id()).flatMap(workspaces::findById))
+        assertThat(recordedConnections.findInstallationWorkspaceId(next.id()).flatMap(workspaces::findById))
                 .as("a disconnected installation does not stop the next one")
                 .isPresent();
     }
@@ -143,7 +142,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
         restart(disconnected, next);
 
         assertThat(state(connection)).isEqualTo(ConnectionState.DISCONNECTED);
-        assertThat(installationConnections.findWorkspaceId(next.id())).isPresent();
+        assertThat(recordedConnections.findInstallationWorkspaceId(next.id())).isPresent();
     }
 
     @Test
@@ -156,7 +155,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
                 installation.id(),
                 installation.accountId(),
                 installation.login(),
-                AccountType.ORGANIZATION,
+                GitHubAccountType.ORGANIZATION,
                 null,
                 List.of());
         assertThat(binding.report(reported, RepositorySelection.SELECTED).workspaceId())
@@ -220,7 +219,15 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
         var before = workspace(connection);
 
         binding.reportSuspension(installation.id(), true);
-        lifecycle.updateRepositorySelection(installation.id(), RepositorySelection.SELECTED);
+        transactions.executeWithoutResult(status -> binding.reportSelection(
+                new InstallationData(
+                        installation.id(),
+                        installation.accountId(),
+                        installation.login(),
+                        GitHubAccountType.ORGANIZATION,
+                        null,
+                        List.of()),
+                "selected"));
         lifecycle.handleAccountRename(
                 installation.id(), installation.login(), "renamed-" + installation.accountId(), Instant.now());
 
@@ -359,10 +366,9 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
         disconnect(connection);
         releaseRemoval(connection);
 
-        assertThatThrownBy(() -> connect.toInstallation(
+        assertThatThrownBy(() -> connect.withInstallation(
                         workspace(connection).getId(),
-                        1L,
-                        installation.id(),
+                        new GitHubAppConfig(installation.id(), 1L, null),
                         installation.login(),
                         "install-bind-" + installation.id()))
                 .isInstanceOf(IllegalStateException.class);
@@ -377,8 +383,9 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
 
         restart(failing, next);
 
-        assertThat(installationConnections.findWorkspaceId(failing.id())).isEmpty();
-        assertThat(installationConnections.findWorkspaceId(next.id())).isPresent();
+        assertThat(recordedConnections.findInstallationWorkspaceId(failing.id()))
+                .isEmpty();
+        assertThat(recordedConnections.findInstallationWorkspaceId(next.id())).isPresent();
     }
 
     @Test
@@ -475,7 +482,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
                                 ? installations
                                 : "{\"id\":1,\"name\":\"Hephaestus\",\"slug\":\"hephaestus\"}")
                 .build());
-        new GitHubInstallationReconciler(appTokens, binding, workspaceService, GitHubAppCallsFixture.over(github))
+        new GitHubInstallationReconciler(appTokens, binding, accountWorkspaces, GitHubAppCallsFixture.over(github))
                 .reconcile();
     }
 
@@ -525,8 +532,8 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
     }
 
     private Connection connection(Installation installation) {
-        var workspace = installationConnections
-                .findWorkspaceId(installation.id())
+        var workspace = recordedConnections
+                .findInstallationWorkspaceId(installation.id())
                 .flatMap(workspaces::findById)
                 .orElseThrow();
         return connections

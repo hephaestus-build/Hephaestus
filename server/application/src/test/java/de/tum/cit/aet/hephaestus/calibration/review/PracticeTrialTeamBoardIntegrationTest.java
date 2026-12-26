@@ -13,11 +13,11 @@ import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialCitationDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.web.MentoringCopy;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeTrialState;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeTrials;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrialState;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrials;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
@@ -198,7 +198,7 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                         "SELECT kind, origin, audience, audience_team_id, version_kind, item_version, requested_by_id"
                                 + " FROM review WHERE id = ?",
                         trial.id()))
-                .containsEntry("kind", "ITEM")
+                .containsEntry("kind", "TRIAL")
                 .containsEntry("origin", "TRIAL")
                 .containsEntry("audience", "TEAM")
                 .containsEntry("audience_team_id", team)

@@ -160,22 +160,6 @@ public class WorkspaceService {
         return workspaceMembershipService.accountIdForUser(ownerUserId);
     }
 
-    @Transactional
-    public Workspace updateAccountLogin(Long workspaceId, String accountLogin) {
-        Workspace workspace = workspaceRepository
-                .findById(workspaceId)
-                .orElseThrow(() -> new InvalidInputException("We could not find that workspace. It may have been"
-                        + " deleted. Reload the page to see what is"
-                        + " current."));
-
-        if (!Objects.equals(workspace.getAccountLogin(), accountLogin)) {
-            workspace.setAccountLogin(accountLogin);
-            workspace = workspaceRepository.save(workspace);
-        }
-
-        return workspace;
-    }
-
     public Workspace updatePublicActivity(WorkspaceContext workspaceContext, PublicActivityChoice choice) {
         return workspaceSettingsService.updatePublicActivity(workspaceContext.id(), choice);
     }

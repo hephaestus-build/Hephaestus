@@ -15,7 +15,6 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewCommandListener;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -102,7 +101,7 @@ class IntegrationSpiBoundariesTest extends HephaestusArchitectureTest {
      * <p>The check is structural, not name-based: it inspects every field access from each
      * class that ran as agent code and fails on any read of an {@code IntegrationKind} enum constant.
      * There are no exemptions: every agent/** class must resolve its kind from context (the
-     * event it consumes, or {@code SourceConnections.findActive}) rather than
+     * event it consumes, or {@code ActiveConnections.findActive}) rather than
      * naming a constant.
      */
     @Test
@@ -112,9 +111,6 @@ class IntegrationSpiBoundariesTest extends HephaestusArchitectureTest {
                 .resideInAnyPackage(AGENT_CODE)
                 .or()
                 .resideInAPackage(BASE_PACKAGE + ".reviews..")
-                .and()
-                // The listener of a command that only GitHub has.
-                .doNotBelongToAnyOf(ReviewCommandListener.class)
                 // Bites for both enums: no constant reads of IntegrationKind, and no dependency at all
                 // on the legacy IdentityProviderType (whose only legitimate agent-side use would itself be a
                 // branch-on-provider). Reading a IdentityProviderType constant is caught by the same

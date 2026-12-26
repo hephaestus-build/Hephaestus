@@ -130,6 +130,18 @@ export function assertCoverage(
 	}
 }
 
+const topLevelClasses = (tests: Set<string>) =>
+	new Set([...tests].map((id) => id.split(/[#$]/u, 1)[0] ?? id));
+
+export function assertIntegrationParts(integration: Set<string>, parts: Set<string>[]): void {
+	assertCoverage(integration, parts, true);
+	// Different methods of one class must not run in different JVMs.
+	assertCoverage(topLevelClasses(integration), parts.map(topLevelClasses), true);
+	const [first, second] = parts;
+	assert.ok(first && second, "Missing a review part");
+	assertArchitectureInReview(integration, first.union(second));
+}
+
 export function assertArchitectureInReview(integration: Set<string>, review: Set<string>): void {
 	const missing = [...integration].filter(
 		(id) => id.startsWith("de.tum.cit.aet.hephaestus.architecture.") && !review.has(id),
@@ -162,9 +174,9 @@ async function main(): Promise<void> {
 	];
 	const shards = committedShards();
 	const shardInventories = [
-		"integrationReviewInventory",
-		...Array.from({ length: shards }, (_, index) => `integrationShard${index + 1}Inventory`),
-	];
+		"Review",
+		...Array.from({ length: shards }, (_, index) => `Shard${index + 1}`),
+	].flatMap((shard) => [1, 2].map((part) => `integration${shard}Part${part}Inventory`));
 	// Dry-run reports are isolated from execution and coverage reports.
 	await rm(reports, { recursive: true, force: true });
 	await run(
@@ -198,10 +210,7 @@ async function main(): Promise<void> {
 	assertCoverage(all, tierTests, false);
 	const integration = await readIdentities("integrationInventory");
 	const groups = await Promise.all(shardInventories.map(readIdentities));
-	assertCoverage(integration, groups, true);
-	const [review] = groups;
-	assert.ok(review);
-	assertArchitectureInReview(integration, review);
+	assertIntegrationParts(integration, groups);
 	console.log(
 		`JUnit discovery: ${all.size} non-live discovery entries covered; ${integration.size} integration entries partitioned exactly once into review and ${shards} shards.`,
 	);

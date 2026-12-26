@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
 /** The sealed rows of a review, for the mentor's review handler. */
 @RawObservationAccess
@@ -60,6 +61,8 @@ public interface SealedReviewReads {
     boolean onlyAbout(long workspaceId, UUID reviewId, long accountId);
 
     /**
+     * @param practiceName the name that the practice had in the version that made the result; a version from before each
+     *     version needed a name gives the practice's slug. Null when the version is unknown.
      * @param teamItemId the team item whose version the result read
      * @param versionId the submitted version that the result read
      * @param recordedAt when the review recorded the result
@@ -70,6 +73,7 @@ public interface SealedReviewReads {
      */
     record SealedTeamResult(
             AdmittedResultSnapshot result,
+            @Nullable String practiceName,
             long teamItemId,
             UUID versionId,
             Instant recordedAt,
@@ -78,6 +82,11 @@ public interface SealedReviewReads {
         public SealedTeamResult {
             problemIdentities = Map.copyOf(problemIdentities);
             places = List.copyOf(places);
+        }
+
+        /** The places in the work that the result itself cites. Its problems cite their own. */
+        public List<EvidenceCitation> citations() {
+            return result.candidate().evidence().citations();
         }
     }
 

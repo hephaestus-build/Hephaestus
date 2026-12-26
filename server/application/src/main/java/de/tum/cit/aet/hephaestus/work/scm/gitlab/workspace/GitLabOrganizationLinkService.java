@@ -1,11 +1,12 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.GroupFacts;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
@@ -36,7 +37,7 @@ public class GitLabOrganizationLinkService {
     private final OrganizationService organizations;
     private final WorkspaceActorSelector actorSelector;
     private final WorkspaceRepositoryMonitors monitors;
-    private final SourceConnections sources;
+    private final ActiveConnections sources;
     private final ConnectionLocks locks;
 
     public GitLabOrganizationLinkService(
@@ -47,7 +48,7 @@ public class GitLabOrganizationLinkService {
             OrganizationService organizations,
             WorkspaceActorSelector actorSelector,
             WorkspaceRepositoryMonitors monitors,
-            SourceConnections sources,
+            ActiveConnections sources,
             ConnectionLocks locks) {
         this.workspaces = workspaces;
         this.workspaceLookup = workspaceLookup;
@@ -66,7 +67,7 @@ public class GitLabOrganizationLinkService {
      */
     @Transactional(readOnly = true)
     public Optional<Long> connectedGroupId(long scopeId) {
-        return sources.findActive(scopeId, IntegrationKind.GITLAB).map(SourceConnection::groupId);
+        return sources.findActive(scopeId, IntegrationKind.GITLAB).flatMap(GroupFacts::groupOf);
     }
 
     /** The stored row of a connected group; empty until the group sync stored it. */
@@ -77,7 +78,7 @@ public class GitLabOrganizationLinkService {
 
     /** The scope's active connection, which names the group; empty without one. */
     @Transactional(readOnly = true)
-    public Optional<SourceConnection> connectedGroup(long scopeId) {
+    public Optional<ActiveConnection> connectedGroup(long scopeId) {
         return sources.findActive(scopeId, IntegrationKind.GITLAB);
     }
 
@@ -99,7 +100,7 @@ public class GitLabOrganizationLinkService {
         workspaces.renameAccount(scopeId, path);
         if (!locks.share(scopeId, fencingToken)) throw new ConnectionEndedException(scopeId);
         Long groupId = sources.findActive(scopeId, IntegrationKind.GITLAB)
-                .map(SourceConnection::groupId)
+                .flatMap(GroupFacts::groupOf)
                 .orElse(null);
         Long providerId = actorSelector.connectedProviderId(scopeId).orElse(null);
         if (groupId != null && providerId != null) {

@@ -28,8 +28,9 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * Files one product-feedback issue on GitHub ({@link ActionKind#FILE_ISSUE}). Each issue body carries the report's id
- * as its marker, so an attempt whose write may have reached GitHub finds that issue before it writes again, and a
- * report never becomes two issues.
+ * as its marker, so an attempt after one that may have reached GitHub looks for that issue. While it finds none, it
+ * writes nothing: a complete read can still miss an issue that GitHub just created. So a report does not become two
+ * issues, and one whose issue does not show up waits for an admin.
  */
 @Component
 @ConditionalOnServerRole
@@ -110,9 +111,8 @@ class FileIssueAdapter implements ActionAdapter {
     }
 
     /**
-     * A filed issue is public or carries a mention only by the reporter's choice, so each create asks for it, also one
-     * after a read that found no earlier issue. A withdrawn action routes a report that still waits for it again
-     * ({@link FilingService#ended}).
+     * A filed issue is public or carries a mention only by the reporter's choice, so the create asks for it. A
+     * withdrawn action routes a report that still waits for it again ({@link FilingService#ended}).
      */
     @Override
     public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
@@ -132,11 +132,14 @@ class FileIssueAdapter implements ActionAdapter {
         boolean fenced = false;
         try {
             IssueText issue = payload.issue();
-            if (issue == null || mayHaveWritten(attempt)) {
+            // An action from before 1.0 can have lost its mark, so a later attempt also looks. Only the mark decides
+            // that nothing is created.
+            if (issue == null || attempt.writeStarted() || attempt.lookFirst() || attempt.attempt() > 1) {
                 Optional<ProductFeedbackIssues.Issue> found = issues.findByMarker(
                         payload.repository(), payload.feedbackId().toString(), payload.since());
                 if (found.isPresent()) return done(found.get());
                 if (issue == null) return new ActionResult.Cancelled(ActionStopReason.ABSENT);
+                if (attempt.writeStarted()) return new ActionResult.Reread(ActionExecutor.backoff(attempt.attempt()));
             }
             ProductFeedbackIssues.Repository repository = payload.repository();
             if (repository.isPrivate() && !issues.isPrivate(repository).orElse(false)) {
@@ -153,21 +156,14 @@ class FileIssueAdapter implements ActionAdapter {
             return new ActionResult.NotWritten(HELD_WAIT);
         } catch (ProductFeedbackIssues.Limited limited) {
             // The executor waits until the limit ends. Before a write that spends no attempt.
-            throw limited;
+            if (!fenced) throw limited;
+            return new ActionResult.NotWritten(ActionExecutor.waitAfter(limited, attempt.attempt()));
         } catch (RuntimeException unclear) {
-            // GitHub may hold the issue: the next attempt looks for it by its marker before it writes again.
+            // GitHub may hold the issue: the next attempt looks for it by its marker and does not write again.
             return fenced || attempt.writeStarted()
                     ? new ActionResult.Reread(ActionExecutor.backoff(attempt.attempt()))
                     : new ActionResult.Retry(ActionExecutor.backoff(attempt.attempt()));
         }
-    }
-
-    /**
-     * Whether an earlier attempt may have reached GitHub. A row from an earlier release can have lost the fence of
-     * its earlier attempt while Silent Mode held a later one, so the fence alone does not answer this.
-     */
-    static boolean mayHaveWritten(ActionAttempt attempt) {
-        return attempt.writeStarted() || attempt.attempt() > 1;
     }
 
     private ActionResult done(ProductFeedbackIssues.Issue issue) {
@@ -188,6 +184,8 @@ class FileIssueAdapter implements ActionAdapter {
      * and creates none. That repair needs the filing, the {@code /publish} comment and a reachable public destination.
      * A report that is erased first, as a replayed erasure is, leaves its public issue with no cleanup record and no
      * maintainer step: {@code docs/contributor/outbox.mdx} names that limit.
+     *
+     * <p>A read that finds nothing proves the issue absent only when no attempt before the restore started a create.
      */
     @Override
     public CheckResult check(ActionCheck check) {
@@ -196,14 +194,20 @@ class FileIssueAdapter implements ActionAdapter {
         var filed = issues.findByMarker(payload.repository(), marker, payload.since());
         if (filed.isPresent()) return new CheckResult.Found(ref(filed.get(), null));
         var destination = destinations.current();
-        if (payload.repository().isPrivate() || destination.getPrivateRepository() == null)
-            return new CheckResult.Absent();
+        if (payload.repository().isPrivate() || destination.getPrivateRepository() == null) return nothingFound(check);
         // The app cannot reach the repository that may hold the moved issue, so its absence is not proved.
         var moved = destination.reachPrivateRepository(issues).orElse(null);
         if (moved == null) return new CheckResult.Unknown();
         return issues.findByMarker(moved, marker, payload.since())
                 .<CheckResult>map(issue -> new CheckResult.Found(ref(issue, moved)))
-                .orElseGet(CheckResult.Absent::new);
+                .orElseGet(() -> nothingFound(check));
+    }
+
+    /** What a complete read without the marker says about an action that writes on GitHub once. */
+    static CheckResult nothingFound(ActionCheck check) {
+        return check.mayHaveWritten()
+                ? new CheckResult.Unprovable(ActionStopReason.WRITE_UNCONFIRMED.name())
+                : new CheckResult.Absent();
     }
 
     @Override

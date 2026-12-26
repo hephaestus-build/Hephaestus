@@ -4,12 +4,13 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
-import de.tum.cit.aet.hephaestus.practices.settings.PracticeSettingsFixtures;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
+import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.practice.Practice;
+import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -157,6 +158,7 @@ public class ReviewIntegrationData {
         workspace.getFeatures().setPracticesEnabled(true);
         workspaces.saveAndFlush(workspace);
         PracticeSettingsFixtures.row(jdbcTemplate, workspace.getId());
+        FeedbackSettingsFixtures.row(jdbcTemplate, workspace.getId());
         var account = accounts.saveAndFlush(new Account("S5 developer"));
         var membership = new Membership();
         membership.setId(new Membership.Id(workspace.getId(), account.getId()));
@@ -618,8 +620,8 @@ public class ReviewIntegrationData {
         }
         var job = UUID.randomUUID();
         jdbc.sql("""
-            INSERT INTO review_job(id,review_id,workspace_id,status,run_id,processing_status,trace_id,input,config_snapshot,submitted_at)
-            VALUES(:id,:review,:ws,'QUEUED',:run,'NONE',:trace,CAST(:input AS jsonb),'{}'::jsonb,now())
+            INSERT INTO review_job(id,review_id,workspace_id,status,run_id,attempt,processing_status,trace_id,input,config_snapshot,submitted_at)
+            VALUES(:id,:review,:ws,'QUEUED',:run,(SELECT lease_epoch-1 FROM agent_run WHERE id=:run),'NONE',:trace,CAST(:input AS jsonb),'{}'::jsonb,now())
             """)
                 .param("id", job)
                 .param("run", RuntimeJobTestData.insertRun(jdbc, s.workspace().getId(), review.getId(), "QUEUED", 3))
@@ -757,8 +759,8 @@ public class ReviewIntegrationData {
     public UUID job(Result result, @Nullable Instant availableAt, int attempt) {
         var id = UUID.randomUUID();
         jdbc.sql("""
-            INSERT INTO review_job(id,review_id,workspace_id,status,run_id,processing_status,trace_id,input,config_snapshot,submitted_at,started_at,completed_at)
-            VALUES(:id,:review,:ws,'COMPLETED',:run,'DONE',:trace,CAST(:input AS jsonb),'{}'::jsonb,:at,:at,:at)
+            INSERT INTO review_job(id,review_id,workspace_id,status,run_id,attempt,processing_status,trace_id,input,config_snapshot,submitted_at,started_at,completed_at)
+            VALUES(:id,:review,:ws,'COMPLETED',:run,(SELECT lease_epoch-1 FROM agent_run WHERE id=:run),'DONE',:trace,CAST(:input AS jsonb),'{}'::jsonb,:at,:at,:at)
             """)
                 .param("id", id)
                 .param(
@@ -794,8 +796,8 @@ public class ReviewIntegrationData {
                     .param("run", run)
                     .update();
         jdbc.sql("""
-            INSERT INTO review_job(id,review_id,workspace_id,status,run_id,processing_status,trace_id,input,config_snapshot,submitted_at,started_at)
-            VALUES(:id,:review,:ws,:status,:run,'NONE',:trace,CAST(:input AS jsonb),'{}'::jsonb,:at,:started)
+            INSERT INTO review_job(id,review_id,workspace_id,status,run_id,attempt,processing_status,trace_id,input,config_snapshot,submitted_at,started_at)
+            VALUES(:id,:review,:ws,:status,:run,(SELECT lease_epoch-1 FROM agent_run WHERE id=:run),'NONE',:trace,CAST(:input AS jsonb),'{}'::jsonb,:at,:started)
             """)
                 .param("id", id)
                 .param("run", run)

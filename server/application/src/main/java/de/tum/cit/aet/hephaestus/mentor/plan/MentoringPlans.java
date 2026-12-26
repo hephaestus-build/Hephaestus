@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.plan;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.plan.MentoringPlanPerson.Role;
@@ -48,7 +48,7 @@ class MentoringPlans {
     private final OwnerScope owners;
     private final WorkspaceLocks workspaceLocks;
     private final Removals removals;
-    private final ConfigAuditPort audit;
+    private final AuditLog audit;
     private final Clock clock;
 
     /** A new plan for the workspace. Only admins see it until one of them publishes it. */

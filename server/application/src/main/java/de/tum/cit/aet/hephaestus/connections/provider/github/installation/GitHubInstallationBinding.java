@@ -4,21 +4,21 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.connection.InstalledAccount;
+import de.tum.cit.aet.hephaestus.connections.connection.InstalledAccounts;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectFailure;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectRefusedException;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.AccountType;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
@@ -54,11 +54,11 @@ public class GitHubInstallationBinding {
     private final WorkspaceSummaryQuery workspaces;
     private final WorkspaceProviderAccounts accounts;
     private final InstallationConnector connector;
-    private final WorkspaceScopeFilter scopeFilter;
+    private final AccountWorkspaces accountWorkspaces;
     private final StoredConnectionQuery connections;
     private final ProviderUninstalls uninstalls;
     private final ConnectionProblemRecorder recorder;
-    private final WorkspaceSetup work;
+    private final InstalledAccounts installedAccounts;
 
     /** What a report led to. An installation that the organization filter excludes is not looked at further. */
     public record Reported(boolean filtered, @Nullable Long workspaceId) {
@@ -89,7 +89,7 @@ public class GitHubInstallationBinding {
 
     private boolean recordIfFiltered(InstallationData installation) {
         String login = installation.accountLogin();
-        if (login == null || scopeFilter.isOrganizationAllowed(login)) return false;
+        if (login == null || accountWorkspaces.allows(login)) return false;
         long installationId = installation.installationId();
         log.debug("Skipped installation: reason=organizationFiltered, installationId={}", installationId);
         gitHubInstallations.recordFiltered(installationId, installation.accountId(), login, installation.accountType());
@@ -104,8 +104,8 @@ public class GitHubInstallationBinding {
 
     /**
      * A person connects the workspace to the installation. The organization filter does not apply to their decision.
-     * The workspace takes the account and its organization before {@code connection} stores the connection row, and the
-     * binding is recorded after it. The caller holds the copy fence and no workspace.
+     * The workspace takes the name of the account before {@code connection} stores the connection row, and its
+     * organization after it. The binding is recorded last. The caller holds the copy fence and no workspace.
      *
      * @throws ConnectRefusedException if the workspace was connected to another account before
      */
@@ -114,13 +114,13 @@ public class GitHubInstallationBinding {
         InstallationData installation = verified.data();
         long installationId = installation.installationId();
         Long accountId = installation.accountId();
-        AccountType accountType = installation.accountType();
+        GitHubAccountType accountType = installation.accountType();
         boolean recordable = gitHubInstallations.hold(installationId, accountId, accountType);
         // Held before the comparison, so that of two people with two accounts the second sees the account of the first.
         workspaces.findStateForUpdate(workspaceId);
         requireSameAccount(workspaceId, installation);
-        work.provision(installation, verified.repositorySelection(), workspaceId, null);
-        T stored = connection.get();
+        T stored = installedAccounts.connectByPerson(
+                installationOf(installation, verified.repositorySelection()), workspaceId, connection);
         recordAccount(installation, recordable, workspaceId);
         return stored;
     }
@@ -173,21 +173,34 @@ public class GitHubInstallationBinding {
      * connection that is in progress commits before this looks for the workspace, and an adoption that has not started
      * finds no record afterwards. Only the installation that the workspace uses ends a connection. An admin can have
      * disconnected it before, or a newer installation replaced it.
+     *
+     * <p>The workspace of the ended connection closes in the same transaction, before a new installation can reopen it.
+     * It keeps all its data, and an owner can still delete it.
      */
     @Transactional
     public void end(long installationId) {
         gitHubInstallations.hold(installationId);
-        boolean ended = lockKnownWorkspace(installationId)
-                .filter(workspace -> uninstalls.record(
-                        workspace.id(),
+        Optional<Long> ended = lockKnownWorkspace(installationId)
+                .map(WorkspaceState::id)
+                .filter(workspaceId -> uninstalls.record(
+                        workspaceId,
                         IntegrationKind.GITHUB,
                         Long.toString(installationId),
                         "PROVIDER_UNINSTALLED",
                         "provider-uninstall-github-" + installationId,
-                        "GitHub reported the installation was deleted"))
-                .isPresent();
+                        "GitHub reported the installation was deleted"));
+        ended.ifPresent(workspaceId -> {
+            accountWorkspaces.close(workspaceId);
+            log.info(
+                    "Closed workspace after vendor-side uninstall: workspaceId={}, installationId={}",
+                    workspaceId,
+                    installationId);
+        });
         gitHubInstallations.forgetUnadopted(installationId);
-        log.info("Completed installation cleanup: installationId={}, connectionEnded={}", installationId, ended);
+        log.info(
+                "Completed installation cleanup: installationId={}, connectionEnded={}",
+                installationId,
+                ended.isPresent());
     }
 
     /**
@@ -210,6 +223,21 @@ public class GitHubInstallationBinding {
     }
 
     /**
+     * GitHub reported which repositories the installation reaches: {@code all}, or the selected ones. The workspace that
+     * uses the installation takes it over, also while it is paused.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void reportSelection(InstallationData installation, String repositorySelection) {
+        var selection =
+                "all".equalsIgnoreCase(repositorySelection) ? RepositorySelection.ALL : RepositorySelection.SELECTED;
+        installedAccounts.update(installationOf(installation, selection));
+        log.debug(
+                "Updated repository selection: installationId={}, selection={}",
+                installation.installationId(),
+                selection);
+    }
+
+    /**
      * What an installation without a workspace waits for.
      *
      * @param joinsWorkspace whether it gets no new workspace, because it belongs to the one that its account already
@@ -224,21 +252,24 @@ public class GitHubInstallationBinding {
      * this answers {@code CONNECTION}.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Outlook foresee(@Nullable Long accountId, @Nullable String accountLogin, AccountType accountType) {
+    public Outlook foresee(@Nullable Long accountId, @Nullable String accountLogin, GitHubAccountType accountType) {
         boolean joins = false;
         boolean usesToken = false;
-        if (accountId != null && accountType == AccountType.ORGANIZATION) {
-            var ofOrganization = work.findForOrganization(accountId).orElse(null);
-            if (ofOrganization != null && (ofOrganization.purged() || ofOrganization.beingDeleted())) {
+        if (accountId != null && accountType == GitHubAccountType.ORGANIZATION) {
+            var holder = installedAccounts
+                    .findHolder(accountOf(accountId, accountLogin, accountType, null), IntegrationKind.GITHUB)
+                    .orElse(null);
+            if (holder != null
+                    && (holder.workspace().purged() || holder.workspace().beingDeleted())) {
                 return new Outlook(GitHubInstallationWait.DELETION, false);
             }
-            joins = ofOrganization != null;
-            usesToken = ofOrganization != null && connector.usesToken(ofOrganization.id());
+            joins = holder != null;
+            usesToken = holder != null && holder.usesToken();
         } else if (accountId != null) {
             joins = gitHubInstallations.joinsWorkspaceOfPerson(accountId);
         }
         // A report about an account that the filter excludes binds nothing, so only an adoption does.
-        boolean filtered = accountLogin != null && !scopeFilter.isOrganizationAllowed(accountLogin);
+        boolean filtered = accountLogin != null && !accountWorkspaces.allows(accountLogin);
         boolean approval = filtered || (gitHubInstallations.requiresApproval() && (!joins || usesToken));
         return new Outlook(approval ? GitHubInstallationWait.APPROVAL : GitHubInstallationWait.CONNECTION, joins);
     }
@@ -250,7 +281,7 @@ public class GitHubInstallationBinding {
         // and a personal account's owner takes their identity, so take the copy fence before either (#6190).
         copies.holdForCapture();
         Long accountId = installation.accountId();
-        AccountType accountType = installation.accountType();
+        GitHubAccountType accountType = installation.accountType();
         boolean recordable = gitHubInstallations.hold(installationId, accountId, accountType);
 
         WorkspaceState known = lockKnownWorkspace(installationId).orElse(null);
@@ -266,35 +297,9 @@ public class GitHubInstallationBinding {
         }
 
         Long workspaceId = known == null ? null : known.id();
-        // A login is not unique, so only the immutable id of the account finds the workspace that the installation
-        // joins.
-        if (workspaceId == null && accountType == AccountType.ORGANIZATION && accountId != null) {
-            var ofOrganization = work.lockForOrganization(accountId).orElse(null);
-            if (ofOrganization != null && ofOrganization.purged()) {
-                log.info(
-                        "Skipped installation: reason=purgedOrganizationWorkspace, workspaceId={}, installationId={}",
-                        ofOrganization.id(),
-                        installationId);
-                return Reported.UNBOUND;
-            }
-            if (ofOrganization != null && ofOrganization.beingDeleted()) {
-                // The deletion ends each connection of the workspace and uninstalls its installation. The erasure of
-                // the connection or the purge frees the organization, and GitHubPendingInstallationJob then decides.
-                recordWaiting(installation);
-                return Reported.UNBOUND;
-            }
-            if (ofOrganization != null && connector.usesToken(ofOrganization.id())) {
-                log.info(
-                        "Skipped installation: reason=workspaceUsesToken, workspaceId={}, installationId={}",
-                        ofOrganization.id(),
-                        installationId);
-                return new Reported(false, ofOrganization.id());
-            }
-            workspaceId = ofOrganization == null ? null : ofOrganization.id();
-        }
         // A declined installation joins a workspace only when an instance admin adopts it after all.
         boolean decided = adminAccountId == null && gitHubInstallations.isDecided(installationId);
-        if (workspaceId == null && accountType == AccountType.USER && recordable && !decided) {
+        if (workspaceId == null && accountType == GitHubAccountType.USER && recordable && !decided) {
             workspaceId = gitHubInstallations
                     .lockWorkspaceOfPerson(Objects.requireNonNull(accountId))
                     .orElse(null);
@@ -307,24 +312,43 @@ public class GitHubInstallationBinding {
                 gitHubInstallations.reopen(workspaceId);
             }
         }
-        if (workspaceId == null && adminAccountId == null && !getsWorkspace(installation)) return Reported.UNBOUND;
-
-        Long bound = work.provision(installation, selection, workspaceId, adminAccountId)
-                .orElse(null);
-        if (bound == null) {
-            log.warn("Skipped installation: reason=accountNotStored, installationId={}", installationId);
-            return Reported.UNBOUND;
-        }
-        connector.toInstallation(
-                bound,
-                appTokens.appId(),
-                installationId,
-                installation.accountLogin(),
-                "install-bind-" + installationId);
-        recordAccount(installation, recordable, bound);
-        // The repositories need the active connection.
-        if (!installation.repositories().isEmpty()) work.addRepositories(installationId, installation.repositories());
-        return new Reported(false, bound);
+        var newWorkspace = adminAccountId != null ? NewWorkspace.ALLOWED : newWorkspace(installation, decided);
+        var result = installedAccounts.connect(
+                installationOf(installation, selection),
+                workspaceId,
+                newWorkspace == NewWorkspace.ALLOWED,
+                adminAccountId);
+        return switch (result.outcome()) {
+            case CONNECTED -> {
+                long bound = Objects.requireNonNull(result.workspaceId());
+                recordAccount(installation, recordable, bound);
+                yield new Reported(false, bound);
+            }
+            case KEEPS_TOKEN -> {
+                log.info(
+                        "Skipped installation: reason=workspaceUsesToken, workspaceId={}, installationId={}",
+                        result.workspaceId(),
+                        installationId);
+                yield new Reported(false, result.workspaceId());
+            }
+            case PURGED -> {
+                log.info(
+                        "Skipped installation: reason=purgedOrganizationWorkspace, workspaceId={}, installationId={}",
+                        result.workspaceId(),
+                        installationId);
+                yield Reported.UNBOUND;
+            }
+            case BEING_DELETED -> {
+                // The deletion ends each connection of the workspace and uninstalls its installation. The erasure of
+                // the connection or the purge frees the organization, and GitHubPendingInstallationJob then decides.
+                recordWaiting(installation);
+                yield Reported.UNBOUND;
+            }
+            case NOT_ALLOWED -> {
+                withoutWorkspace(installation, newWorkspace);
+                yield Reported.UNBOUND;
+            }
+        };
     }
 
     /**
@@ -349,28 +373,63 @@ public class GitHubInstallationBinding {
         return connections.findInstallationWorkspaceId(installationId);
     }
 
-    /** Whether an installation without a workspace gets one now. One that waits is recorded. */
-    private boolean getsWorkspace(InstallationData installation) {
-        long installationId = installation.installationId();
-        String login = installation.accountLogin();
-        if (login == null || login.isBlank()) {
-            throw new IllegalArgumentException(
-                    "Cannot create workspace from installation " + installationId + " without accountLogin.");
-        }
-        if (gitHubInstallations.isDecided(installationId)) {
-            // The installation had its one workspace, which is gone now, or an instance admin declined it.
-            log.info("Skipped installation: reason=alreadyDecided, installationId={}", installationId);
-            return false;
-        }
+    /** Whether an account without a workspace gets a new one from a report of GitHub. */
+    private enum NewWorkspace {
+        ALLOWED,
+        /** The installation had its one workspace, which is gone now, or an instance admin declined it. */
+        DECIDED,
+        /** An instance admin or a person decides first. */
+        WAITS,
+        /** GitHub did not say whose account it is. */
+        NO_ACCOUNT
+    }
+
+    /** It records nothing, because the account can have a workspace, which then takes the installation. */
+    private NewWorkspace newWorkspace(InstallationData installation, boolean decided) {
+        if (decided) return NewWorkspace.DECIDED;
         // While someone connects a workspace to GitHub, the installation can be theirs.
         if (gitHubInstallations.requiresApproval()
                 || gitHubInstallations.isSomeoneConnecting()
                 || gitHubInstallations.belongsToDisconnectedWorkspace(
                         installation.accountId(), installation.accountType())) {
-            recordWaiting(installation);
-            return false;
+            return NewWorkspace.WAITS;
         }
-        return true;
+        return installation.accountId() == null ? NewWorkspace.NO_ACCOUNT : NewWorkspace.ALLOWED;
+    }
+
+    private void withoutWorkspace(InstallationData installation, NewWorkspace reason) {
+        long installationId = installation.installationId();
+        switch (reason) {
+            case DECIDED -> log.info("Skipped installation: reason=alreadyDecided, installationId={}", installationId);
+            case WAITS -> recordWaiting(installation);
+            case NO_ACCOUNT ->
+                log.warn("Skipped installation: reason=accountNotStored, installationId={}", installationId);
+            case ALLOWED -> throw new IllegalStateException("An allowed workspace was not created");
+        }
+    }
+
+    private InstalledAccounts.Installation installationOf(
+            InstallationData installation, @Nullable RepositorySelection selection) {
+        return new InstalledAccounts.Installation(
+                installation.installationId(),
+                new GitHubAppConfig(installation.installationId(), appTokens.appId(), null),
+                accountOf(
+                        installation.accountId(),
+                        installation.accountLogin(),
+                        installation.accountType(),
+                        installation.avatarUrl()),
+                selection,
+                installation.repositories());
+    }
+
+    private InstalledAccount accountOf(
+            @Nullable Long id, @Nullable String login, GitHubAccountType type, @Nullable String avatarUrl) {
+        return new InstalledAccount(
+                gitHubInstallations.gitHubProviderId(),
+                id,
+                login,
+                type == GitHubAccountType.ORGANIZATION ? AccountType.ORG : AccountType.USER,
+                avatarUrl);
     }
 
     private void recordWaiting(InstallationData installation) {

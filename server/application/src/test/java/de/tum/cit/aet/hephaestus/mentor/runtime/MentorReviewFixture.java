@@ -40,9 +40,9 @@ record MentorReviewFixture(JdbcTemplate owner, long account, long workspace) {
                 "UPDATE account SET status = 'ACTIVE', ai_choice = 'CLOUD', ai_choice_at = now(),"
                         + " feedback_delivery_enabled = true WHERE id = ?",
                 account);
-        long workspace = Objects.requireNonNull(workspaces
-                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("mentor-review-" + UUID.randomUUID()))
-                .getId());
+        var space = WorkspaceTestFixtures.activeWorkspace("mentor-review-" + UUID.randomUUID());
+        space.getFeatures().setPracticesEnabled(true);
+        long workspace = Objects.requireNonNull(workspaces.saveAndFlush(space).getId());
         owner.update(
                 "INSERT INTO membership (workspace_id, account_id, role, role_source) VALUES (?, ?, 'MEMBER', 'PERSON')",
                 workspace,
@@ -117,9 +117,9 @@ record MentorReviewFixture(JdbcTemplate owner, long account, long workspace) {
         UUID job = UUID.randomUUID();
         owner.update(
                 """
-                INSERT INTO review_job(id, review_id, workspace_id, status, run_id, processing_status, trace_id, input,
+                INSERT INTO review_job(id, review_id, workspace_id, status, run_id, attempt, processing_status, trace_id, input,
                     config_snapshot, submitted_at, started_at, completed_at, admission_attempt, admission_digest)
-                VALUES (?, ?, ?, 'COMPLETED', ?, 'DONE', 'trace', '{}'::jsonb, '{}'::jsonb, now(), now(), now(), 0, ?)
+                VALUES (?, ?, ?, 'COMPLETED', ?, 0, 'DONE', 'trace', '{}'::jsonb, '{}'::jsonb, now(), now(), now(), 0, ?)
                 """,
                 job,
                 review,

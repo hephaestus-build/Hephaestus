@@ -33,6 +33,7 @@ import { detailSearch } from "@/components/layout/detail-drawer/detail-stack";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
 import {
+	shownReviewStatusDef,
 	REVIEW_STATUS_DEFS,
 	reviewStopReasonSentence,
 } from "@/components/practice-vocabulary/review-status-defs";
@@ -184,11 +185,16 @@ function ReportHeading({ review, report }: { review: ReviewDetail; report?: Scan
 	const { itemVersion } = review;
 	return (
 		<header className="min-w-0 space-y-1">
-			<h1 className="text-2xl font-semibold tracking-tight break-words">
-				{repositoryName(review.item)}
-			</h1>
+			<h1 className="type-display text-2xl break-words">{repositoryName(review.item)}</h1>
 			<p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-				<StatusBadge def={definitionFor(REVIEW_STATUS_DEFS, review.status)} />
+				<StatusBadge
+					def={shownReviewStatusDef(
+						REVIEW_STATUS_DEFS,
+						review.status,
+						null,
+						review.feedbackAfterReview,
+					)}
+				/>
 				{report !== undefined && itemVersion !== null && (
 					<span>
 						{report.ref}
@@ -378,7 +384,7 @@ function StoppedNote({
 		<Alert variant={failed ? "destructive" : "warning"}>
 			<AlertCircleIcon />
 			<AlertTitle>
-				{failed ? "Review failed" : definitionFor(REVIEW_STATUS_DEFS, status).label}
+				{failed ? "Review failed" : shownReviewStatusDef(REVIEW_STATUS_DEFS, status).label}
 			</AlertTitle>
 			<AlertDescription>
 				{nothingCounted
@@ -425,7 +431,7 @@ function ReportNotes({
 	return (
 		<div className="flex flex-col gap-3">
 			{progress === "active" && (
-				<Note title={definitionFor(REVIEW_STATUS_DEFS, report.status).label}>
+				<Note title={shownReviewStatusDef(REVIEW_STATUS_DEFS, report.status).label}>
 					{progressSentence(report)}
 				</Note>
 			)}

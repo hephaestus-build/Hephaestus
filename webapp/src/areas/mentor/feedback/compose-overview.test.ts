@@ -64,6 +64,7 @@ const overview = (partial: Partial<Overview>): Overview => ({
 		at: AT,
 		item: pullRequest(425),
 		status: "COMPLETE",
+		feedbackAfterReview: null,
 		progress: null,
 	},
 	...partial,

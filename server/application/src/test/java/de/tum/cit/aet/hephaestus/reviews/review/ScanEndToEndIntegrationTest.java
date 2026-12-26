@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSandboxStub.Judged;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSandboxStub.Judgement;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCoverageDTO;

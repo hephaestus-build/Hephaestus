@@ -37,8 +37,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryLockManage
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryProperties;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTransportFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubProvisioningAdapter;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.ScmWorkspacePurgeAdapter;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
@@ -127,7 +127,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
     private UserRepository userRepository;
 
     @Autowired
-    private GitHubProvisioningAdapter provisioningAdapter;
+    private WorkspaceRepositoryMonitorService repositoryMonitors;
 
     @Autowired
     private GitHubInstallationBinding installations;
@@ -168,7 +168,9 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
                 Long.class,
                 departingWorkspace);
         if (purge) workspaceLifecycleService.purgeWorkspace(tenantA.getWorkspaceSlug());
-        else provisioningAdapter.onRepositoriesRemoved(5001L, List.of(new RepositoryRemoval(9001L, SHARED_REPO)));
+        else
+            repositoryMonitors.removeRepositoryMonitorsForInstallation(
+                    5001L, List.of(new RepositoryRemoval(9001L, SHARED_REPO)));
 
         if (!purge) {
             assertThat(jdbcTemplate.queryForList(

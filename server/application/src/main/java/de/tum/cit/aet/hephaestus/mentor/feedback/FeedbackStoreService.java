@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
@@ -58,7 +58,7 @@ public class FeedbackStoreService implements FeedbackStore {
     private final FeedbackSendQueue sendQueue;
     private final FeedbackDeliveryPolicy policy;
     private final FeedbackPreparationStore prepared;
-    private final ConfigAuditPort audit;
+    private final AuditLog audit;
 
     @Override
     @Transactional(readOnly = true)

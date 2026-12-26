@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -28,7 +28,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Component
 @RequiredArgsConstructor
 public class ScmRepositoryAccess {
-    private final SourceConnections connections;
+    private final ActiveConnections connections;
     private final ScmItemAccess items;
     private final RepositoryRepository repositories;
     private final GitCredentials credentials;
@@ -57,7 +57,7 @@ public class ScmRepositoryAccess {
                 connection.kind(), workspaceId, connection.providerAccountId(), connection.connectionId());
     }
 
-    private SourceConnection connection(
+    private ActiveConnection connection(
             long workspaceId, Repository repository, IdentityProviderLookup.Provider provider) {
         if (provider.id() != repository.getProviderId()) throw unavailable("Repository provider changed");
         var kind = IntegrationKind.of(provider.type());

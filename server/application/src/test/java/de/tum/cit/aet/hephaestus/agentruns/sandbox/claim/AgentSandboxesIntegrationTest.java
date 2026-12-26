@@ -327,6 +327,23 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldNameTheSandboxOfASubjectOnlyWhileItIsReady() {
+        var sandbox = ensure("review:" + UUID.randomUUID(), AgentSandboxKind.REVIEW);
+        assertThat(state(sandbox)).isEqualTo("REQUESTED");
+        assertThat(sandboxes.ready(workspace, sandbox.subjectKey())).isEmpty();
+
+        sandboxes.authenticate(token(sandbox), ADDRESS);
+        assertThat(sandboxes.ready(workspace, sandbox.subjectKey())).contains(sandbox.id());
+        assertThat(sandboxes.ready(workspace + 1, sandbox.subjectKey()))
+                .as("another workspace")
+                .isEmpty();
+
+        transactions.executeWithoutResult(status -> sandboxes.revoke(sandbox, AgentSandboxes.Revocation.UNISOLATED));
+        assertThat(state(sandbox)).isEqualTo("DELETING");
+        assertThat(sandboxes.ready(workspace, sandbox.subjectKey())).isEmpty();
+    }
+
+    @Test
     void shouldRefuseToChangeTheAddressOfAReadySandbox() {
         var sandbox = ensure("review:" + UUID.randomUUID(), AgentSandboxKind.REVIEW);
         sandboxes.authenticate(token(sandbox), ADDRESS);

@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasure;
@@ -24,7 +24,7 @@ class CommitIdentityResolutionDefaultsTest extends BaseUnitTest {
             .withUserConfiguration(Defaults.class)
             .withBean(CommitIdentityResolutionRepository.class, () -> mock(CommitIdentityResolutionRepository.class))
             .withBean(ProviderCredentialPauseRepository.class, () -> mock(ProviderCredentialPauseRepository.class))
-            .withBean(SourceConnections.class, () -> mock(SourceConnections.class))
+            .withBean(ActiveConnections.class, () -> mock(ActiveConnections.class))
             .withBean(CommitIdentityResolutionService.class, () -> mock(CommitIdentityResolutionService.class))
             .withBean(CommitErasure.class, () -> mock(CommitErasure.class))
             .withBean(IdentityProviderLookup.class, () -> mock(IdentityProviderLookup.class))

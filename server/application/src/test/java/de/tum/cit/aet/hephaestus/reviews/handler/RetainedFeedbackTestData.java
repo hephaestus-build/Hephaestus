@@ -35,6 +35,7 @@ public final class RetainedFeedbackTestData {
                 .workspaceId(item.workspaceId())
                 .reviewId(reviewId)
                 .itemId(item.itemId())
+                .itemKind(item.kind().value())
                 .developerId(developerId)
                 .destination(FeedbackDestination.ON_WORK)
                 .state(state)

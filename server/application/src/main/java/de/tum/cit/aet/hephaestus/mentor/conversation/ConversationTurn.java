@@ -254,6 +254,11 @@ public class ConversationTurn implements Persistable<UUID> {
     @Column(name = "anchors", nullable = false, columnDefinition = "jsonb", updatable = false)
     private JsonNode anchors;
 
+    /** Whether the Slack message of the question also had a file, which Hephaestus does not read. */
+    @ColumnDefault("false")
+    @Column(name = "with_file", nullable = false, updatable = false)
+    private boolean withFile;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -311,6 +316,7 @@ public class ConversationTurn implements Persistable<UUID> {
             Surface surface,
             @Nullable String pageContext,
             JsonNode anchors,
+            boolean withFile,
             UUID runId,
             Instant now) {
         this.id = TimeOrderedIds.next();
@@ -322,6 +328,7 @@ public class ConversationTurn implements Persistable<UUID> {
         this.surface = surface;
         this.pageContext = pageContext;
         this.anchors = anchors;
+        this.withFile = withFile;
         this.status = Status.QUEUED;
         this.createdAt = now;
         this.queuedAt = now;

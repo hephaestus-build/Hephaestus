@@ -64,7 +64,12 @@ class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCa
                 || !runs.isCurrent(new AgentRunRef(caller.runId(), caller.workspaceId()), caller.epoch()))
             return new Ended();
         return new Held(
-                new CallAttempt(CallSource.REVIEW, job.id(), job.attempt(), caller.runId(), job.workspaceId()),
+                new CallAttempt(
+                        CallSource.REVIEW,
+                        job.id(),
+                        ReviewRunKind.attempt(caller.epoch()),
+                        caller.runId(),
+                        job.workspaceId()),
                 job.configSnapshot());
     }
 

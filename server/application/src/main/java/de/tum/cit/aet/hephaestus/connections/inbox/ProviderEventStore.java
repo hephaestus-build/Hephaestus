@@ -339,8 +339,8 @@ public class ProviderEventStore {
     }
 
     /**
-     * Takes back the leases that expired: the server that held them stopped. An event that used its attempts becomes a
-     * failed event, so an event that stops each server that handles it cannot stop them all in turn.
+     * Takes back expired leases, also when a server could not record the outcome. An event that used its attempts
+     * becomes a failed event, so an event that stops each server that handles it cannot stop them all in turn.
      *
      * @return the events taken back
      */

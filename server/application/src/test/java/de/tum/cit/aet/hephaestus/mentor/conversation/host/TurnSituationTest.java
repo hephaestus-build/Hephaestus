@@ -5,11 +5,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.agentruns.conversation.turn.ConversationTurnAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
@@ -44,7 +44,7 @@ class TurnSituationTest extends BaseUnitTest {
     ConversationSituation situations;
 
     @Mock
-    AccountDirectory accounts;
+    People accounts;
 
     @Mock
     AccountIdentityQuery identities;
@@ -76,7 +76,7 @@ class TurnSituationTest extends BaseUnitTest {
         IdentityProviderLookup.Provider slack = provider(20L, IdentityProviderType.SLACK);
         when(accounts.find(5L))
                 .thenReturn(Optional.of(
-                        new AccountDirectory.AccountView(5L, Account.Status.ACTIVE, "Ada Lovelace", null, null, true)));
+                        new People.AccountView(5L, Account.Status.ACTIVE, "Ada Lovelace", null, null, true)));
         AccountIdentityQuery.IdentityView gitLabLink = new AccountIdentityQuery.IdentityView(1L, 10L, "77", "");
         AccountIdentityQuery.IdentityView slackLink = new AccountIdentityQuery.IdentityView(2L, 20L, "U77", "T1");
         when(identities.activeLinksForAccount(5L)).thenReturn(List.of(gitLabLink, slackLink));

@@ -62,6 +62,7 @@ public class HeadCheckRunsRecorder {
             if (runs.finished()) {
                 eventPublisher.publishEvent(new ScmDomainEvent.PullRequestChecksCompleted(
                         ScmEventPayload.PullRequestData.from(stored),
+                        runs.finishedAt(),
                         EventContext.from(context)
                                 .withSourceKey(
                                         ScmEventIdentity.checks(stored.getId(), runs.sha(), runs.runsDigest()))));

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook;
 
+import de.tum.cit.aet.hephaestus.connections.provider.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
@@ -7,7 +8,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup.NewWebhook;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup.Plan;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup.Reason;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookInfo;
-import de.tum.cit.aet.hephaestus.platform.egress.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import java.util.Objects;
 import java.util.Optional;

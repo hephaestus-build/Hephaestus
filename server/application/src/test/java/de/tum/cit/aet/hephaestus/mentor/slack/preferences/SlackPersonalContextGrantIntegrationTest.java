@@ -12,8 +12,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExportRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.ExportGenerationWorker;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountErasureContributor;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPersonalContextExport;
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
@@ -36,6 +34,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackBotT
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenAnswer;
 import de.tum.cit.aet.hephaestus.mentor.slack.adapter.SlackAccountAbsorptionContributor;
+import de.tum.cit.aet.hephaestus.mentor.slack.adapter.SlackPersonalContextErasureAdapter;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
@@ -78,17 +77,12 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.ObjectMapper;
 
 /** The owner's grant of ADR 0161, through the app's routes and the port that the mentor holds it with. */
-@TestPropertySource(
-        properties = {
-            "hephaestus.integration.slack.enabled=true",
-            "hephaestus.integration.slack.signing-secret=test-signing-secret",
-        })
 class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final AtomicLong TEAMS = new AtomicLong(System.nanoTime() % 1_000_000);
 
@@ -126,7 +120,10 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
     private RestoredPersonalContextGrants recovery;
 
     @Autowired
-    private AccountPersonalContextExport export;
+    private SlackPersonalContextErasureAdapter export;
+
+    @Autowired
+    private ObjectMapper mapper;
 
     @Autowired
     private SlackAccountAbsorptionContributor absorption;
@@ -394,15 +391,17 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
         assertThat(recovery.revokeAllAgain()).isPositive();
 
         assertThat(hold("UOWNER")).isInstanceOf(Hold.Missing.class);
-        assertThat(export.grants(account))
-                .filteredOn(grant -> grant.slackTeamId().equals(team))
+        var section = export.sections(account, mapper).getFirst();
+        assertThat(section.name()).isEqualTo("slackPersonalContext");
+        assertThat(section.value())
+                .filteredOn(grant -> grant.path("slackTeamId").asString().equals(team))
                 .singleElement()
                 .satisfies(grant -> {
-                    assertThat(grant.termsVersion()).isEqualTo(1);
-                    assertThat(grant.revokedAt()).isNotNull();
+                    assertThat(grant.path("termsVersion").asInt()).isEqualTo(1);
+                    assertThat(grant.path("revokedAt").isString()).isTrue();
                 });
         // The record holds what the person set and no identity of Slack's: no Slack user.
-        assertThat(Arrays.stream(AccountPersonalContextExport.Grant.class.getRecordComponents())
+        assertThat(Arrays.stream(SlackPersonalContextErasureAdapter.Grant.class.getRecordComponents())
                         .map(RecordComponent::getName))
                 .containsExactly("workspace", "slackTeamId", "termsVersion", "grantedAt", "revokedAt");
     }
@@ -416,7 +415,7 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
         assertThat(rows()).isZero();
 
         put(1).expectStatus().isOk().expectBody(Void.class);
-        ((AccountErasureContributor) export).eraseAccount(account);
+        export.eraseAccount(account);
         assertThat(rows()).isZero();
     }
 

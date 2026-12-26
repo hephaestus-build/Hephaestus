@@ -509,6 +509,9 @@ import type {
 	GetFeedbackModeRollupData,
 	GetFeedbackModeRollupErrors,
 	GetFeedbackModeRollupResponses,
+	GetFeedbackSettingsData,
+	GetFeedbackSettingsErrors,
+	GetFeedbackSettingsResponses,
 	GetFirstAgreementData,
 	GetFirstAgreementErrors,
 	GetFirstAgreementResponses,
@@ -1361,6 +1364,9 @@ import type {
 	UpdateFeaturesData,
 	UpdateFeaturesErrors,
 	UpdateFeaturesResponses,
+	UpdateFeedbackSettingsData,
+	UpdateFeedbackSettingsErrors,
+	UpdateFeedbackSettingsResponses,
 	UpdateGetStartedData,
 	UpdateGetStartedErrors,
 	UpdateGetStartedResponses,
@@ -8271,6 +8277,54 @@ export const updateFeatures = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * Get whether the workspace sends feedback
+ */
+export const getFeedbackSettings = <ThrowOnError extends boolean = false>(
+	options: Options<GetFeedbackSettingsData, ThrowOnError>,
+): RequestResult<GetFeedbackSettingsResponses, GetFeedbackSettingsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetFeedbackSettingsResponses,
+		GetFeedbackSettingsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/feedback-settings",
+		...options,
+	});
+
+/**
+ * Pause or resume the sending of feedback in the workspace
+ */
+export const updateFeedbackSettings = <ThrowOnError extends boolean = false>(
+	options: Options<UpdateFeedbackSettingsData, ThrowOnError>,
+): RequestResult<UpdateFeedbackSettingsResponses, UpdateFeedbackSettingsErrors, ThrowOnError> =>
+	(options.client ?? client).patch<
+		UpdateFeedbackSettingsResponses,
+		UpdateFeedbackSettingsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/feedback-settings",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
  * Find your latest private review of a board
  *
  * The editor made the key and keeps it on the captured node. The answer has no review for a board without one, for an unknown key and for another member's key, and is the same for each.
@@ -9937,7 +9991,7 @@ export const createPracticeGroup = <ThrowOnError extends boolean = false>(
 export const reorderPracticeGroups = <ThrowOnError extends boolean = false>(
 	options: Options<ReorderPracticeGroupsData, ThrowOnError>,
 ): RequestResult<ReorderPracticeGroupsResponses, ReorderPracticeGroupsErrors, ThrowOnError> =>
-	(options.client ?? client).patch<
+	(options.client ?? client).put<
 		ReorderPracticeGroupsResponses,
 		ReorderPracticeGroupsErrors,
 		ThrowOnError
@@ -9949,7 +10003,7 @@ export const reorderPracticeGroups = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/practice-groups/reorder",
+		url: "/workspaces/{workspaceSlug}/practice-groups/order",
 		...options,
 		headers: {
 			"Content-Type": "application/json",

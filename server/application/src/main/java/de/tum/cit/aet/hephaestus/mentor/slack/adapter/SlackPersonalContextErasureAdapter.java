@@ -1,22 +1,27 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountErasureContributor;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPersonalContextExport;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.PortableField;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Section;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
+import de.tum.cit.aet.hephaestus.mentor.export.MentorContent;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackPersonalContextGrantRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import java.time.Instant;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.ObjectMapper;
 
 /** Erases a person's grants with their account, and puts them in the account's own export. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @ErasesColumns({"slack_personal_context_grant.account_id", "slack_personal_context_grant.slack_user_id"})
-class SlackPersonalContextErasureAdapter implements AccountErasureContributor, AccountPersonalContextExport {
+public class SlackPersonalContextErasureAdapter implements AccountErasureContributor, MentorContent {
     private final SlackPersonalContextGrantRepository grants;
     private final WorkspaceSummaryQuery workspaces;
 
@@ -28,7 +33,11 @@ class SlackPersonalContextErasureAdapter implements AccountErasureContributor, A
 
     @Override
     @Transactional(readOnly = true)
-    public List<Grant> grants(long accountId) {
+    public List<Section> sections(long accountId, ObjectMapper mapper) {
+        return List.of(new Section(PortableField.SLACK_PERSONAL_CONTEXT, mapper.valueToTree(grants(accountId))));
+    }
+
+    private List<Grant> grants(long accountId) {
         return grants.findByAccountId(accountId).stream()
                 .map(grant -> new Grant(
                         workspaces
@@ -41,4 +50,16 @@ class SlackPersonalContextErasureAdapter implements AccountErasureContributor, A
                         grant.getRevokedAt()))
                 .toList();
     }
+
+    /**
+     * Name the Slack team but omit the Slack user ID. The grant must not bring back an identity the person unlinked.
+     *
+     * @param revokedAt when the person or Hephaestus ended the grant, or null while it is on
+     */
+    public record Grant(
+            @Nullable String workspace,
+            String slackTeamId,
+            int termsVersion,
+            Instant grantedAt,
+            @Nullable Instant revokedAt) {}
 }

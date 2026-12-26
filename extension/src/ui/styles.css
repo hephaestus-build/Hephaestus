@@ -8,18 +8,15 @@
 @source "../../../webapp/src/components/common/status-def.ts";
 @source "../../../webapp/src/components/brand/Hephaestus{Logo,Mark}.tsx";
 
-/* The focus ring takes the highlight blue rather than the web app's neutral ring, so a focused control
-   inside a provider's page keeps at least 3:1 against its surface. The frame's
-   `color-scheme` must stay the one its iframe element declares for the same palette
+/* A link is ember here. The inline frame below gives links and focus the colours of the provider's page.
+   The frame's `color-scheme` must stay the one its iframe element declares for the same palette
    (`content/report.css` § `.frame`), or the browser paints the frame opaque. */
 :root {
-	--ring: var(--highlight);
 	--link: var(--highlight);
 	color-scheme: light;
 }
 
 .dark {
-	--ring: var(--highlight);
 	--link: var(--highlight);
 	color-scheme: dark;
 }
@@ -103,18 +100,17 @@ html[data-surface="inline"][data-provider="github"][data-palette="dark_dimmed"] 
 	--ring: #316dca;
 }
 
-/* Dimmed's lighter ground: its own accent (#478be6) and the shared outcome colours fall just under
-   4.5:1 for 12px text there, so both dimmed palettes raise them: Primer's earlier dimmed accent, and
-   the same hues a step lighter. */
+/* Dimmed's lighter ground: its own accent (#478be6) and the shared error colour fall just under 4.5:1
+   for 12px text there, and its focus ring (#316dca) just under 3:1. The link and the ring take
+   Primer's earlier dimmed accent, and the error the same hue a step lighter. */
 html[data-surface="inline"][data-provider="github"][data-palette="dark_dimmed"] {
 	--link: #539bf5;
+	--ring: #539bf5;
 }
 
 html[data-surface="inline"][data-provider="github"][data-palette="dark_dimmed"],
 html[data-surface="inline"][data-provider="github"][data-palette="dark_dimmed_high_contrast"] {
-	--success: oklch(0.78 0.152 163.225);
-	--warning: oklch(0.81 0.153 70.08);
-	--destructive: oklch(0.8 0.14 22.216);
+	--destructive: oklch(0.75 0.15 15);
 }
 
 html[data-surface="inline"][data-provider="github"][data-palette="light_high_contrast"] {

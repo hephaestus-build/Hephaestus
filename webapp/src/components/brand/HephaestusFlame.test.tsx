@@ -3,11 +3,18 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { deferred } from "@/test/async";
 import { type LivingFlame, startFlame } from "./flame/flame";
+import { MOODS } from "./flame/moods";
 import { HephaestusFlame } from "./HephaestusFlame";
 
 vi.mock("./flame/flame", () => ({ startFlame: vi.fn<typeof startFlame>() }));
 
-const living = { hold: vi.fn<LivingFlame["hold"]>(), dispose: vi.fn<LivingFlame["dispose"]>() };
+const living = {
+	hold: vi.fn<LivingFlame["hold"]>(),
+	setControls: vi.fn<LivingFlame["setControls"]>(),
+	setView: vi.fn<LivingFlame["setView"]>(),
+	setInteractive: vi.fn<LivingFlame["setInteractive"]>(),
+	dispose: vi.fn<LivingFlame["dispose"]>(),
+};
 
 function setMotion(reduced: boolean) {
 	const query = Object.assign(new EventTarget(), { matches: reduced });
@@ -55,9 +62,20 @@ it("puts the living flame in the place of the still picture", async () => {
 });
 
 it("holds the movement while it is paused", async () => {
-	const { rerender } = render(<HephaestusFlame paused />);
+	const { rerender } = render(<HephaestusFlame paused interactive />);
 	await waitFor(() => expect(living.hold).toHaveBeenLastCalledWith(true));
+	expect(living.setView).toHaveBeenLastCalledWith({ yaw: 0, pitch: 9.5 });
+	expect(living.setInteractive).toHaveBeenLastCalledWith(true);
+	living.setControls.mockClear();
+	rerender(<HephaestusFlame paused yaw={90} pitch={30} />);
+	expect(living.setView).toHaveBeenLastCalledWith({ yaw: 90, pitch: 30 });
+	expect(living.setInteractive).toHaveBeenLastCalledWith(false);
+	expect(living.setControls).not.toHaveBeenCalled();
+	rerender(<HephaestusFlame paused yaw={90} wink={1} />);
+	expect(living.setControls).toHaveBeenCalledWith({ ...MOODS.calm, wink: 1 });
 	rerender(<HephaestusFlame />);
+	expect(living.setView).toHaveBeenLastCalledWith({ yaw: 0, pitch: 9.5 });
+	expect(living.setControls).toHaveBeenLastCalledWith(MOODS.calm);
 	expect(living.hold).toHaveBeenLastCalledWith(false);
 });
 

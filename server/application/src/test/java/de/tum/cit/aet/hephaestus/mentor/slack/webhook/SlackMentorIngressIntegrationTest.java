@@ -88,12 +88,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationContext;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -106,16 +106,13 @@ import tools.jackson.databind.node.ObjectNode;
  * other cases run the real receiver and handoff with the mentor's port stubbed: what it is told, and what the inbox
  * keeps.
  */
-@TestPropertySource(
-        properties = {
-            "hephaestus.integration.slack.enabled=true",
-            "hephaestus.integration.slack.signing-secret=test-signing-secret",
-        })
 class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest {
-    private static final String SECRET = "test-signing-secret";
     private static final String TEAM = "TMENTOR";
     private static final String ACTOR = "UASKER";
     private static final String CHANNEL = "DMENTOR";
+
+    @Value("${hephaestus.integration.slack.signing-secret}")
+    private String signingSecret;
 
     @Autowired
     private ProviderEventHandlerResolver resolver;
@@ -327,8 +324,8 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         send(question, "wrong-secret").expectStatus().isUnauthorized().expectBody(Void.class);
         assertThat(deliveries("EvOwnQuestion")).isZero();
-        send(question, SECRET).expectStatus().isAccepted().expectBody(Void.class);
-        send(delivery("EvOwnDelete", deletion(source)), SECRET)
+        send(question, signingSecret).expectStatus().isAccepted().expectBody(Void.class);
+        send(delivery("EvOwnDelete", deletion(source)), signingSecret)
                 .expectStatus()
                 .isAccepted()
                 .expectBody(Void.class);
@@ -444,7 +441,7 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
         for (var state : ConsentState.values()) {
             seedChannel("C" + state, state);
             String eventId = "EvChannel" + state;
-            send(channelDelivery(eventId, "C" + state, message(SlackTs.ofInstant(Instant.now()))), SECRET)
+            send(channelDelivery(eventId, "C" + state, message(SlackTs.ofInstant(Instant.now()))), signingSecret)
                     .expectStatus()
                     .isAccepted()
                     .expectBody(Void.class);

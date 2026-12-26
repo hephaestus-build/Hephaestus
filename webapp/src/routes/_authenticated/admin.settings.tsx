@@ -24,7 +24,6 @@ import {
 	getEmailStatusQueryKey,
 	getOperatorStatementQueryKey,
 	getPublicActivityPolicyOptions,
-	getPublicActivityPolicyQueryKey,
 	getPublicUsagePolicyOptions,
 	getPublicUsagePolicyQueryKey,
 	getPublicUsageQueryKey,
@@ -35,25 +34,21 @@ import {
 import type { InstanceSettings, PublicAddress, RestoreBarrier } from "@/api/types.gen";
 import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import { PasskeySettings } from "@/areas/accounts/settings/PasskeySettings";
+import {
+	PublicAddressCard,
+	type PublicAddressCardState,
+	type PublicAddressChange,
+	type PublicAddressChangeOutcome,
+} from "@/areas/connections/admin/instance/PublicAddressCard";
 import { InstanceEmailCard } from "@/areas/operations/admin/instance/InstanceEmailCard";
 import {
 	InstanceOperatorStatementCard,
 	type InstanceOperatorStatementState,
 } from "@/areas/operations/admin/instance/InstanceOperatorStatementCard";
 import {
-	InstancePublicActivityCard,
-	type InstancePublicActivityState,
-} from "@/areas/operations/admin/instance/InstancePublicActivityCard";
-import {
 	InstancePublicUsageCard,
 	type InstancePublicUsageState,
 } from "@/areas/operations/admin/instance/InstancePublicUsageCard";
-import {
-	PublicAddressCard,
-	type PublicAddressCardState,
-	type PublicAddressChange,
-	type PublicAddressChangeOutcome,
-} from "@/areas/operations/admin/instance/PublicAddressCard";
 import {
 	RestoreBarrierCard,
 	type RestoreBarrierView,
@@ -62,6 +57,10 @@ import {
 } from "@/areas/operations/admin/instance/RestoreBarrierCard";
 import { SilentModeCard } from "@/areas/operations/admin/instance/SilentModeCard";
 import { setPublicUsagePublished } from "@/areas/operations/hooks/use-public-usage-published";
+import {
+	InstancePublicActivityCard,
+	type InstancePublicActivityState,
+} from "@/areas/workspaces/admin/instance/InstancePublicActivityCard";
 import { panelState, queryLoadState, readRetry } from "@/components/common/panel-state";
 import { QueryErrorAlert, queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -113,14 +112,12 @@ function WorkspaceSettingsPage() {
 	const settingsQuery = useQuery(settingsOptions);
 	useQueryReadRefusal(settingsOptions.queryKey, settingsQuery.isError, settingsQuery.error);
 
-	// The statement, silent mode, the public address and the two public switches are one settings row. Its version is the
+	// The statement, silent mode, and the public usage switch are one settings row. Its version is the
 	// revision of each write except public usage. A change to one makes the revision that the others hold stale.
 	const refreshRevisions = async () => {
 		await Promise.all([
 			queryClient.invalidateQueries({ queryKey: adminGetInstanceSettingsQueryKey() }),
 			queryClient.invalidateQueries({ queryKey: adminGetOperatorStatementQueryKey() }),
-			queryClient.invalidateQueries({ queryKey: adminGetPublicAddressQueryKey() }),
-			queryClient.invalidateQueries({ queryKey: getPublicActivityPolicyQueryKey() }),
 		]);
 	};
 
@@ -187,6 +184,9 @@ function WorkspaceSettingsPage() {
 	const policyQuery = useQuery(policyOptions);
 	const policyLoad = queryLoadState(policyQuery);
 	useQueryReadRefusal(policyOptions.queryKey, policyQuery.isError, policyQuery.error);
+	// The choice has a revision of its own, so no other setting makes it stale.
+	const refreshPolicy = async () =>
+		queryClient.invalidateQueries({ queryKey: policyOptions.queryKey });
 	const policyMutation = useMutation({
 		...updatePublicActivityPolicyMutation(),
 		onSuccess: async (data) => {
@@ -204,7 +204,7 @@ function WorkspaceSettingsPage() {
 			);
 			// The saved setting reaches the card only through a fresh read, so a read that is refused
 			// by the time the change returns stays refused.
-			await refreshRevisions();
+			await refreshPolicy();
 		},
 		onError: (error) => {
 			const stepUp = stepUpChallengeOf(error);
@@ -212,10 +212,10 @@ function WorkspaceSettingsPage() {
 				setChallenge(stepUp);
 				return;
 			}
-			void refreshRevisions();
+			void refreshPolicy();
 			toast.error(
 				problemStatusOf(error) === 412
-					? "The instance settings changed. Check the current state, then try again."
+					? "The public activity setting changed. Check the current state, then try again."
 					: problemDetailOf(error, "We could not change public activity pages. Try again."),
 			);
 		},
@@ -250,8 +250,6 @@ function WorkspaceSettingsPage() {
 			queryClient.setQueryData(adminGetOperatorStatementQueryKey(), data);
 			void queryClient.invalidateQueries({ queryKey: getOperatorStatementQueryKey() });
 			void queryClient.invalidateQueries({ queryKey: adminGetInstanceSettingsQueryKey() });
-			void queryClient.invalidateQueries({ queryKey: adminGetPublicAddressQueryKey() });
-			void queryClient.invalidateQueries({ queryKey: getPublicActivityPolicyQueryKey() });
 			toast.success("Statement saved. People read it in their settings.");
 		},
 		onError: async (error) => {
@@ -357,11 +355,11 @@ function WorkspaceSettingsPage() {
 	const addressQuery = useQuery(addressOptions);
 	useQueryReadRefusal(addressOptions.queryKey, addressQuery.isError, addressQuery.error);
 	const [addressOutcome, setAddressOutcome] = useState<PublicAddressChangeOutcome>();
-	function addressChanged(address: PublicAddress, status: "confirmed" | "held") {
-		// The answer of the write is the saved state with its new revision.
-		queryClient.setQueryData(adminGetPublicAddressQueryKey(), address);
+	async function addressChanged(address: PublicAddress, status: "confirmed" | "held") {
+		// A read started before the decision can still return the previous revision.
+		await queryClient.cancelQueries({ queryKey: addressOptions.queryKey });
+		queryClient.setQueryData(addressOptions.queryKey, address);
 		setAddressOutcome({ status });
-		void refreshRevisions();
 	}
 	function addressFailed(action: PublicAddressChange["action"], error: unknown) {
 		const stepUp = stepUpChallengeOf(error);
@@ -372,7 +370,7 @@ function WorkspaceSettingsPage() {
 		const status = problemStatusOf(error);
 		if (status === 409 || status === 412) {
 			setAddressOutcome({ status: "changed" });
-			void refreshRevisions();
+			void queryClient.invalidateQueries({ queryKey: adminGetPublicAddressQueryKey() });
 			return;
 		}
 		if (status === 503) {
@@ -390,12 +388,12 @@ function WorkspaceSettingsPage() {
 	}
 	const confirmAddressMutation = useMutation({
 		...adminConfirmPublicAddressMutation(),
-		onSuccess: (data) => addressChanged(data, "confirmed"),
+		onSuccess: async (data) => addressChanged(data, "confirmed"),
 		onError: (error) => addressFailed("move", error),
 	});
 	const holdChangesMutation = useMutation({
 		...adminHoldProviderChangesMutation(),
-		onSuccess: (data) => addressChanged(data, "held"),
+		onSuccess: async (data) => addressChanged(data, "held"),
 		onError: (error) => addressFailed("hold", error),
 	});
 	const retryAddress = readRetry(addressQuery);

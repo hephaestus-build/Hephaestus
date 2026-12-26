@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.common;
 
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.work.scm.github.metrics.GitHubMetrics;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -203,11 +203,12 @@ public class GitHubExceptionClassifier {
             return ClassificationResult.of(Category.UNKNOWN, "Null exception");
         }
 
-        // Suspended installation - this is an auth error, not retryable, however deeply it is wrapped
-        InstallationSuspendedException suspended = suspendedInstallation(e);
-        if (suspended != null) {
+        // An installation without a token, suspended or not, is an auth error, however deeply it is wrapped
+        InstallationRefusedException refused = refusedInstallation(e);
+        if (refused != null) {
             return ClassificationResult.of(
-                    Category.AUTH_ERROR, "Installation " + suspended.getInstallationId() + " is suspended");
+                    Category.AUTH_ERROR,
+                    "Installation " + refused.getInstallationId() + " gets no token: " + type(refused));
         }
 
         // Unwrap common wrapper exceptions
@@ -289,12 +290,12 @@ public class GitHubExceptionClassifier {
         return e.getClass().getSimpleName();
     }
 
-    private static @Nullable InstallationSuspendedException suspendedInstallation(Throwable e) {
+    private static @Nullable InstallationRefusedException refusedInstallation(Throwable e) {
         // Each throwable is visited once, so a cyclic cause chain still ends.
         Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
         for (Throwable current = e; current != null && seen.add(current); current = current.getCause()) {
-            if (current instanceof InstallationSuspendedException suspended) {
-                return suspended;
+            if (current instanceof InstallationRefusedException refused) {
+                return refused;
             }
         }
         return null;

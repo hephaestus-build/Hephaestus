@@ -24,11 +24,11 @@ import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentor.handler.CompositionRecords;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.ProblemLineage;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -95,6 +95,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.WithheldItem;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
@@ -449,6 +450,29 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         assertThat(proof.forAttempt(
                         pending.review().getWorkspaceId() + 1, pending.review().getId(), pending.jobId(), 1))
                 .isEmpty();
+    }
+
+    @Test
+    void shouldLeaveTheAssignmentToTheCurrentAttemptWhenAnEarlierAnswerArrives() {
+        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
+        long ws = pending.review().getWorkspaceId();
+        UUID review = pending.review().getId();
+        running(pending, 1);
+        var late = admissions.candidate(pending, ResultOutcome.NOT_MET);
+        running(pending, 2);
+        var before = memberStateAndReason(pending);
+
+        assertThatThrownBy(() -> store.admit(ws, review, pending.jobId(), 1, List.of(late)))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThat(memberStateAndReason(pending)).isEqualTo(before);
+        assertThat(resultsOf(pending)).isZero();
+        var current =
+                store.admit(ws, review, pending.jobId(), 2, List.of(admissions.candidate(pending, ResultOutcome.MET)));
+        assertThat(current.resultIds()).hasSize(1);
+        assertThat(proof.forAttempt(ws, review, pending.jobId(), 1)).isEmpty();
+        assertThat(proof.forAttempt(ws, review, pending.jobId(), 2))
+                .extracting(row -> row.id())
+                .containsExactlyElementsOf(current.resultIds());
     }
 
     @Test
@@ -2387,6 +2411,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 null,
                 null,
                 "{\"retained\":\"the occasion's own record\"}",
+                null,
                 null));
         started(occasion);
         String carried = ItemEventName.carried(scenario.item().getKind()).value();
@@ -2600,13 +2625,13 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                         + " WHERE workspace_id=? AND review_id=?",
                 workspace,
                 owing.review().getId());
-        // A comment at the same version ordered a newer review, which judged that practice.
-        var newer =
-                admissions.pending(scenario, owing.review().getOrderedAt().plusSeconds(60), scenarioAccountId, version);
+        var newer = admissions.pending(
+                scenario,
+                owing.review().getOrderedAt().plusSeconds(60),
+                scenarioAccountId,
+                version,
+                ReviewOrigin.TRIAL);
         admit(newer, ResultOutcome.MET);
-        // A trial measures nothing for the work: it tries the practice out.
-        jdbcTemplate.update(
-                "UPDATE review SET origin='TRIAL' WHERE id=?", newer.review().getId());
 
         settle(owing);
         service.complete(
@@ -2619,7 +2644,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                         owing.review().getOrderedAt()));
 
         assertThat(jdbcTemplate.queryForObject(
-                        "SELECT count(*) FROM review_item WHERE workspace_id=? AND review_id=? AND state='JUDGED'",
+                        "SELECT count(*) FROM review_item WHERE workspace_id=? AND review_id=? AND state='TRIED'",
                         Integer.class,
                         workspace,
                         newer.review().getId()))
@@ -2768,13 +2793,14 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 """, workspace, workspace, scenario.item().getId());
         });
 
-        jdbcTemplate.update(
-                switch (changed) {
-                    case "repository" -> "UPDATE workspace SET review_scope_repositories='SELECTED' WHERE id=?";
-                    case "person" -> "UPDATE workspace SET review_scope_people='SELECTED' WHERE id=?";
-                    default -> "UPDATE workspace SET practice_rollout_revision=practice_rollout_revision+1 WHERE id=?";
-                },
-                workspace);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        switch (changed) {
+                            case "repository" -> "UPDATE workspace SET review_scope_repositories='SELECTED' WHERE id=?";
+                            case "person" -> "UPDATE workspace SET review_scope_people='SELECTED' WHERE id=?";
+                            default -> "UPDATE feedback_settings SET pause_count=pause_count+1 WHERE workspace_id=?";
+                        },
+                        workspace);
         var receipt = admit(pending, ResultOutcome.MET);
 
         assertThat(receipt.resultIds()).hasSize(reason.isEmpty() ? 1 : 0);
@@ -2829,6 +2855,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 null,
                 null,
                 "{\"retained\":\"the comment's record\"}",
+                null,
                 null));
 
         close(owing);
@@ -2909,6 +2936,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 null,
                 null,
                 "{\"retained\":\"the occasion's own record\"}",
+                null,
                 null)));
     }
 

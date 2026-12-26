@@ -400,7 +400,6 @@ void describe("ci-contract: merge-queue", () => {
 		assert.equal(evaluateTierOutput(recorded, "merge_group", {}), "false");
 		assert.deepEqual(guarded.toSorted(), [
 			"extension-e2e",
-			"postgres-drill",
 			"restarts-e2e",
 			"server-database",
 			...Array.from({ length: committedShards() }, (_, index) => `server-integration-${index + 1}`),
@@ -548,12 +547,7 @@ void describe("ci-contract: merge-queue", () => {
 			);
 		}
 		for (const [file, input, queue, fast] of [
-			[
-				".github/workflows/ci-build.yml",
-				"queue_tier",
-				["server-database", "postgres-drill"],
-				["server-api"],
-			],
+			[".github/workflows/ci-build.yml", "queue_tier", ["server-database"], ["server-api"]],
 			[
 				".github/workflows/ci-browser-tests.yml",
 				"queue_tier",
@@ -569,13 +563,11 @@ void describe("ci-contract: merge-queue", () => {
 		] as const) {
 			const workflow = parseDocument(await readFile(file, "utf8"));
 			assert.equal(workflow.getIn(["on", "workflow_call", "inputs", input, "required"]), true);
-			// The database tests also run on every server pull request; the drills follow the migrations
-			// and the files that the drills read.
+			// The job of the database tests and the drills also follows the migrations, the server pull
+			// requests that select the database tests, and the files that the drills read.
 			const conditions: Record<string, RegExp> = {
 				"server-database":
-					/&& \(inputs\.queue_tier == 'true' \|\| inputs\.migrations_changed == 'true' \|\| inputs\.database_tier == 'true'\)$/u,
-				"postgres-drill":
-					/&& \(inputs\.queue_tier == 'true' \|\| inputs\.migrations_changed == 'true' \|\| inputs\.drill_inputs_changed == 'true'\)$/u,
+					/&& \(inputs\.queue_tier == 'true' \|\| inputs\.migrations_changed == 'true' \|\| inputs\.database_tier == 'true' \|\| inputs\.drill_inputs_changed == 'true'\)$/u,
 			};
 			for (const name of queue) {
 				assert.match(
@@ -710,6 +702,17 @@ void describe("ci-contract: merge-queue", () => {
 			/env\.INTEGRATION_SHARD/u,
 			"The shard's selector reaches the task as an environment value",
 		);
+		assert.equal(environment.get("HEPHAESTUS_SPLIT_INTEGRATION"), "true");
+		assert.equal(
+			namedStep(workflow, jobPath, "Upload test results").getIn(["with", "path"]),
+			"server/application/build/test-results/integrationTest/**/TEST-*.xml",
+		);
+		const summary = namedStep(workflow, jobPath, "List the shard's classes");
+		assert.equal(summary.get("continue-on-error"), undefined);
+		assert.equal(
+			summary.get("run"),
+			'node scripts/integration-test-durations.ts summary "$SHARD" server/application/build/test-results/integrationTest',
+		);
 		const steps = workflow.getIn([...jobPath, "steps"]);
 		assert.ok(isSeq(steps));
 		const postgres = steps.items.find(
@@ -724,6 +727,20 @@ void describe("ci-contract: merge-queue", () => {
 		// A broken hand-off would rebuild the Dockerfile in every shard and still pass.
 		const property = "hephaestus.test.postgres-image";
 		const gradle = await readFile("server/application/build.gradle.kts", "utf8");
+		// At startup, each server deletes attempt folders that its database does not know.
+		const profile = parseDocument(
+			await readFile("server/application/src/test/resources/application-test.yml", "utf8"),
+		);
+		assert.equal(
+			profile.getIn(["hephaestus", "fabric", "root"]),
+			`\${java.io.tmpdir}/hephaestus-test-git-repos`,
+			"Attempt folders must stay in the test JVM's temporary directory",
+		);
+		assert.match(
+			gradle,
+			/val scratch = temporaryDir\s+systemProperty\("java\.io\.tmpdir", scratch\.absolutePath\)/u,
+			"Each integration part must use its Gradle task's temporary directory",
+		);
 		assert.match(gradle, /providers\.environmentVariable\("HEPHAESTUS_TEST_POSTGRES_IMAGE"\)/u);
 		assert.ok(gradle.includes(`systemProperty("${property}", testPostgresImage.get())`));
 		const container = await readFile(
@@ -1091,7 +1108,10 @@ void describe("ci-contract: merge-queue", () => {
 					paginate: async (_method: unknown, parameters: unknown) => {
 						listed.push(parameters);
 						return [
-							{ name: "Server tests / Integration (1 of 8)", conclusion: "success" },
+							{
+								name: `Server tests / Integration (1 of ${committedShards()})`,
+								conclusion: "success",
+							},
 							...(conclusion === undefined ? [] : [{ name, conclusion }]),
 						];
 					},
@@ -3743,6 +3763,16 @@ void test("the web app's unit test shards cover the suite once, and one report m
 	assert.deepEqual(
 		shards.map(([, env]) => String(env.NODE_TEST_SHARD)).toSorted((a, b) => a.localeCompare(b)),
 		Array.from({ length: total }, (_, index) => `${String(index + 1)}/${String(total)}`),
+	);
+	// The tooling tests take Node's own sharding, and their jobs must cover each suite once too.
+	const tooling = Object.values(jobs)
+		.map((value) => asRecord(value, "job").env)
+		.filter(isRecord)
+		.filter((env) => env.QUALITY_LEG === "tooling" && env.NODE_TEST_SHARD !== "");
+	assert.ok(tooling.length > 0, "a job runs the tooling tests");
+	assert.deepEqual(
+		tooling.map((env) => String(env.NODE_TEST_SHARD)).toSorted((a, b) => a.localeCompare(b)),
+		tooling.map((_, index) => `${String(index + 1)}/${String(tooling.length)}`),
 	);
 	// The report needs every shard and runs after a failed one; the gate judges the reusable
 	// workflow, so a failed shard or report fails `Quality` and CI Status Gate.

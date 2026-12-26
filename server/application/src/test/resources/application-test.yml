@@ -148,7 +148,7 @@ hephaestus:
     sync:
         run-on-startup: false
     fabric:
-        root: /tmp/hephaestus-test-git-repos
+        root: ${java.io.tmpdir}/hephaestus-test-git-repos
     git:
         enabled: false
     practice-review:

@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
@@ -32,6 +33,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -55,6 +57,9 @@ class SlackThreadProjectorTest extends BaseUnitTest {
     @Mock
     private PersonDataCopyRecorder personCopies;
 
+    @Mock
+    private People accounts;
+
     private SlackThreadProjector projector;
 
     // The default of the live turns reads the stubbed messages on the mock.
@@ -69,6 +74,7 @@ class SlackThreadProjectorTest extends BaseUnitTest {
                 connections,
                 activeConnections,
                 identities,
+                accounts,
                 providers,
                 participantConsent);
         // Every developer has a Slack identity in the workspace's one Slack team unless a test says otherwise.
@@ -207,6 +213,7 @@ class SlackThreadProjectorTest extends BaseUnitTest {
         assertThat(conversation.path("messages").get(1))
                 .as("nothing that leads to the author")
                 .isEqualTo(new ObjectMapper().createObjectNode().put("text", LeftOutWords.MARKER));
+        verify(accounts).findAll(Set.of(DEVELOPER));
     }
 
     @Test
@@ -408,6 +415,6 @@ class SlackThreadProjectorTest extends BaseUnitTest {
     }
 
     private static SlackThreadMessageRow message(String ts, @Nullable Long authorAccountId, @Nullable String text) {
-        return new SlackThreadMessageRow(ts, "T1", "U" + authorAccountId, authorAccountId, null, null, text, null);
+        return new SlackThreadMessageRow(ts, "T1", "U" + authorAccountId, authorAccountId, text, null);
     }
 }

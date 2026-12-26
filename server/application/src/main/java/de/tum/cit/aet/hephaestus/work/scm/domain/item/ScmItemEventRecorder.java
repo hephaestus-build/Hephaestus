@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
@@ -77,6 +78,7 @@ public class ScmItemEventRecorder {
                     null,
                     name,
                     event.context(),
+                    actedAt(event),
                     ScmEventIdentity.of(event),
                     false);
     }
@@ -108,6 +110,7 @@ public class ScmItemEventRecorder {
                     null,
                     name,
                     event.context(),
+                    actedAt(event),
                     ScmEventIdentity.of(event),
                     false);
         if (event instanceof ScmDomainEvent.IssueClosed
@@ -125,6 +128,7 @@ public class ScmItemEventRecorder {
                         null,
                         ScmItemEvents.ISSUE_UPDATED,
                         event.context(),
+                        actedAt(event),
                         ScmEventIdentity.of(event),
                         false);
         }
@@ -143,6 +147,7 @@ public class ScmItemEventRecorder {
                         null,
                         ScmItemEvents.PULL_REQUEST_LINKED_ISSUE_UPDATED,
                         event.context(),
+                        actedAt(event),
                         ScmEventIdentity.of(event),
                         false);
             }
@@ -201,6 +206,7 @@ public class ScmItemEventRecorder {
                     review.pullRequestId(),
                     ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED,
                     event.context(),
+                    review.submittedAt(),
                     ScmEventIdentity.of(event),
                     event.repeated());
     }
@@ -224,6 +230,7 @@ public class ScmItemEventRecorder {
             @Nullable Long parentSourceId,
             ItemEventName name,
             EventContext context,
+            @Nullable Instant actedAt,
             @Nullable String sourceKey,
             boolean repeated) {
         var repository = audience.repository();
@@ -251,6 +258,8 @@ public class ScmItemEventRecorder {
             writer.lock(workspace, item.itemId());
             ItemVersion version;
             FoundBy foundBy = context.isWebhook() ? FoundBy.WEBHOOK : FoundBy.SYNC;
+            // The inbox knows how late a webhook is. For a sync, the time of the act at the provider says it.
+            var providerTime = context.isWebhook() ? null : new ItemEventInput.ProviderTime(actedAt);
             if (repeated) {
                 // The event of the first report can be past its retention, or older than the workspace's monitor.
                 events.recordWithheld(item, name, context.occurredAt(), foundBy, context.actorUserId(), sourceKey);
@@ -282,7 +291,8 @@ public class ScmItemEventRecorder {
                         context.actorUserId(),
                         null,
                         items.retain(item, null, foundBy),
-                        sourceKey));
+                        sourceKey,
+                        providerTime));
                 continue;
             }
             // The occasion keeps the work as this transaction stores it, before its review is admitted later.
@@ -297,8 +307,34 @@ public class ScmItemEventRecorder {
                     context.actorUserId(),
                     null,
                     items.retain(item, version, foundBy),
-                    sourceKey));
+                    sourceKey,
+                    providerTime));
         }
+    }
+
+    /**
+     * When the act happened, as the provider dates it. A push, an edit and a leave of the draft state have no date of
+     * their own in a page of a sync, so they take the last update of the work.
+     */
+    private static @Nullable Instant actedAt(ScmDomainEvent.PullRequestEvent event) {
+        var pull = event.pullRequest();
+        return switch (event) {
+            case ScmDomainEvent.PullRequestCreated ignored -> pull.createdAt();
+            case ScmDomainEvent.PullRequestClosed ignored -> pull.closedAt();
+            case ScmDomainEvent.PullRequestMerged ignored -> pull.mergedAt();
+            case ScmDomainEvent.PullRequestChecksCompleted checks -> checks.finishedAt();
+            default -> pull.updatedAt();
+        };
+    }
+
+    private static @Nullable Instant actedAt(ScmDomainEvent.IssueEvent event) {
+        var issue = Objects.requireNonNull(event.issue());
+        return switch (event) {
+            case ScmDomainEvent.IssueCreated ignored -> issue.createdAt();
+            case ScmDomainEvent.IssueClosed ignored -> issue.closedAt();
+            case ScmDomainEvent.IssueUpdated updated -> updated.actedAt();
+            default -> issue.updatedAt();
+        };
     }
 
     /**

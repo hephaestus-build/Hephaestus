@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.submission;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.submission.dto.TeamProjectWorkEndDTO;
@@ -34,7 +34,7 @@ public class TeamProjectWorkEndService {
     private final TeamProjectWorkEndRepository ends;
     private final TeamWorkRetentionService retention;
     private final ProjectTeams teams;
-    private final ConfigAuditPort audit;
+    private final AuditLog audit;
     private final Clock clock;
 
     @Transactional(readOnly = true)

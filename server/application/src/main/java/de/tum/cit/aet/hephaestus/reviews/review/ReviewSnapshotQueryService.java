@@ -1,19 +1,21 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -38,8 +40,14 @@ public class ReviewSnapshotQueryService implements ReviewSnapshotQuery {
     private final ReviewPracticeRepository assignments;
     private final ReviewPracticeQueries practices;
     private final ProductItemQuery items;
-    private final ProductItemRepository itemRows;
+    private final WorkItems itemRows;
     private final JsonMapper json;
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Instant> requestedAt(long workspaceId, UUID reviewId) {
+        return reviews.findRequestedAt(workspaceId, reviewId);
+    }
 
     @Override
     @Transactional(readOnly = true)
@@ -114,7 +122,7 @@ public class ReviewSnapshotQueryService implements ReviewSnapshotQuery {
                 eventId == null
                         ? null
                         : itemRows.event(workspaceId, review.getItemId(), eventId)
-                                .getEvidenceExpiresAt());
+                                .evidenceExpiresAt());
     }
 
     @Override

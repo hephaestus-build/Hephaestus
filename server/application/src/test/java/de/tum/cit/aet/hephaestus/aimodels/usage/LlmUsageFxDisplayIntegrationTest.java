@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.aimodels.usage;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.agentruns.LlmProperties;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
@@ -49,7 +49,7 @@ class LlmUsageFxDisplayIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private LlmBudgetService budgetService;
 
     @Autowired
-    private ConfigAuditPort configAudit;
+    private AuditLog configAudit;
 
     @Autowired
     private AgentRuns runs;
@@ -104,15 +104,19 @@ class LlmUsageFxDisplayIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     @Test
     void shouldSerializeRateOnceOnAdminEnvelope() throws Exception {
-        seedEvent(workspace("fx-admin-a"), "1.00");
-        seedEvent(workspace("fx-admin-b"), "2.00");
+        Workspace first = workspace("fx-admin-a");
+        Workspace second = workspace("fx-admin-b");
+        seedEvent(first, "1.00");
+        seedEvent(second, "2.00");
         LocalDate today = seedTodaysRate();
 
         AdminLlmUsageReportDTO report = adminService.getReport(CURRENT);
         String json = objectMapper.writeValueAsString(report);
 
         assertThat(report.month()).isEqualTo(CURRENT.toString());
-        assertThat(report.workspaces()).hasSize(2);
+        assertThat(report.workspaces())
+                .extracting(AdminWorkspaceLlmUsageDTO::workspaceSlug)
+                .containsExactlyInAnyOrder(first.getWorkspaceSlug(), second.getWorkspaceSlug());
         assertThat(report.fx()).isNotNull();
         assertThat(report.fx().rateDate()).isEqualTo(today);
         assertThat(report.fx().source()).isEqualTo("ECB");

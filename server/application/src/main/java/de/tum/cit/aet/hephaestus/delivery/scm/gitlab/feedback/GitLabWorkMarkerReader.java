@@ -8,7 +8,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerPages.request;
 import static de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerPages.string;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerReader;
@@ -37,7 +37,7 @@ class GitLabWorkMarkerReader implements WorkMarkerReader {
     }
 
     @Override
-    public void read(long workspaceId, SourceConnection connection, Target target, Consumer<NativePart> consume) {
+    public void read(long workspaceId, ActiveConnection connection, Target target, Consumer<NativePart> consume) {
         var access = gitlab.afterRestore(workspaceId, connection);
         var client = access.graphQl(REQUEST_TIMEOUT);
         long projectId = target.repositoryId();

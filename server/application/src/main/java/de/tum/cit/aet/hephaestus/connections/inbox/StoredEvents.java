@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import java.time.Instant;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
 /**
@@ -50,4 +52,12 @@ public interface StoredEvents {
      * the item of the late event, while one that the handler starts on another thread is a sync like any other.
      */
     boolean isTooLateToRespond();
+
+    /**
+     * {@link #isTooLateToRespond()} for work that a sync found: also true when the provider dates it longer ago than the
+     * limit of a late event, or gives no date.
+     *
+     * @param actedAt when the work happened at the provider, not when the sync read it
+     */
+    boolean isTooLateToRespond(@Nullable Instant actedAt);
 }

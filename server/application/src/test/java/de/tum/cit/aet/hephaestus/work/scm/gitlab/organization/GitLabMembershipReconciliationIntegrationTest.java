@@ -17,11 +17,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookDeliveryAuthority.Proof;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceRequest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
@@ -86,7 +87,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewRepositoryTarget;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
@@ -188,7 +188,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     private ConnectionLocks connectionLocks;
 
     @Autowired
-    private SourceConnections sources;
+    private ActiveConnections sources;
 
     @Autowired
     private MembershipRepository memberships;
@@ -1974,19 +1974,16 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                                 pids -> !pids.isEmpty());
                 int providerPid = blockedProvider.getFirst();
                 var manualBackend = new CompletableFuture<Integer>();
-                var assigning = threads.submit(() -> {
-                    WorkspaceContextHolder.setContext(
-                            WorkspaceContext.fromWorkspace(workspace, Set.of(WorkspaceRole.ADMIN), null));
-                    try {
-                        transactionTemplate.executeWithoutResult(status -> {
+                long acting = ensureAccount(owner);
+                var assigning = threads.submit(() -> WorkspaceRequest.run(
+                        acting,
+                        workspace,
+                        WorkspaceRole.OWNER,
+                        () -> transactionTemplate.executeWithoutResult(status -> {
                             manualBackend.complete(Objects.requireNonNull(
                                     jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
                             membershipService.assignRole(workspaceId, accountId, WorkspaceRole.MEMBER);
-                        });
-                    } finally {
-                        WorkspaceContextHolder.clearContext();
-                    }
-                });
+                        })));
                 int manualPid = manualBackend.get(20, SECONDS);
                 await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
                     assertThat(assigning.isDone())

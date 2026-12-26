@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -64,7 +65,8 @@ class ConnectedRepositoriesAdapterTest extends BaseUnitTest {
     private ConnectedRepositoriesAdapter repositories(Set<String> organizations, Set<String> names) {
         var filter = new FilterProperties(organizations, names);
         var properties = new SyncSchedulerProperties(false, 7, "0 0 3 * * *", 15, null, filter);
-        return new ConnectedRepositoriesAdapter(sources, monitors, new WorkspaceScopeFilter(properties, List.of()));
+        return new ConnectedRepositoriesAdapter(
+                sources, monitors, new WorkspaceScopeFilter(properties, List.of()), mock(), mock());
     }
 
     private static Set<String> only(@Nullable String name) {

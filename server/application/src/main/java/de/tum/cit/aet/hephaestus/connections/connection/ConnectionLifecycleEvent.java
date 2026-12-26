@@ -15,7 +15,5 @@ public final class ConnectionLifecycleEvent {
     public record Deactivated(
             long connectionId, long workspaceId, IntegrationKind kind, long generation, boolean accessEnded) {}
 
-    record RemovedAtProvider(long connectionId, long workspaceId, IntegrationKind kind) {}
-
     record SuspensionReported(long connectionId, long workspaceId, IntegrationKind kind, boolean suspended) {}
 }

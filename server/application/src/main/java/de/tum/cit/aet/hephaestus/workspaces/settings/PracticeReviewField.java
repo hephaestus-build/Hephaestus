@@ -5,7 +5,6 @@ package de.tum.cit.aet.hephaestus.workspaces.settings;
  * inherit.
  */
 public enum PracticeReviewField {
-    DELIVER_TO_MERGED,
     COOLDOWN_MINUTES,
     /** Clears the branch/repository review scope back to unrestricted. */
     REVIEW_SCOPE,

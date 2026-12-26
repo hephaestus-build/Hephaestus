@@ -23,7 +23,10 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewSilences;
 import de.tum.cit.aet.hephaestus.mentor.spi.SilenceReason;
 import de.tum.cit.aet.hephaestus.reviews.handler.FeedbackProducerSelection;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO.Outcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
@@ -31,7 +34,9 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
@@ -52,18 +57,171 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * What a review leaves behind about Hephaestus's feedback: one record for the work and one for each person, which says
  * that there is feedback, that it is still open, or why there is none.
  */
 class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
+    @Autowired
+    private FeedbackOfResults feedbackOfResults;
+
+    @Autowired
+    private JsonMapper json;
+
+    @Test
+    void shouldGiveTheSameAnswerWithNoRecordAsWithTheNeutralReason() {
+        var before = SecurityContextHolder.getContext();
+        try {
+            SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
+                    Long.toString(developerId), new String[0], "review-reader"));
+            long ws = workspace.getId();
+            var ids = List.of(reviewId);
+            var missing = Objects.requireNonNull(
+                    feedbackOfResults.afterReviews(ws, ids, true).get(reviewId));
+            assertThat(missing).isEqualTo(new FeedbackAfterReviewDTO(Outcome.NO_FEEDBACK, Outcome.NO_FEEDBACK));
+            record(reviewId, developerId, "SILENT", "NO_FEEDBACK");
+            inTransaction(() -> silences.onWork(ws, reviewId, SilenceReason.NO_FEEDBACK));
+            assertThat(json.writeValueAsString(Objects.requireNonNull(
+                            feedbackOfResults.afterReviews(ws, ids, true).get(reviewId))))
+                    .isEqualTo(json.writeValueAsString(missing));
+        } finally {
+            SecurityContextHolder.setContext(before);
+        }
+    }
+
+    @Test
+    void shouldShowOnlyTheReadersOwnDecisionOnThePracticePage() {
+        var before = SecurityContextHolder.getContext();
+        try {
+            long ws = workspace.getId();
+            var ids = List.of(reviewId);
+            inTransaction(() -> silences.onWork(ws, reviewId, SilenceReason.NEWER_REVIEW));
+            var staff = feedbackOfResults.afterReviews(ws, ids, false);
+            record(reviewId, developerId, "SILENT", "NOT_WRITTEN");
+            SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
+                    Long.toString(developerId), new String[0], "review-reader"));
+            assertThat(Objects.requireNonNull(
+                            feedbackOfResults.afterReviews(ws, ids, true).get(reviewId)))
+                    .isEqualTo(new FeedbackAfterReviewDTO(Outcome.NEWER_REVIEW, Outcome.NOT_WRITTEN));
+            assertThat(feedbackOfResults.afterReviews(ws, ids, false)).isEqualTo(staff);
+            assertThat(json.writeValueAsString(staff.get(reviewId))).doesNotContain("personal");
+            assertThat(Objects.requireNonNull(staff.get(reviewId)).work()).isEqualTo(Outcome.NEWER_REVIEW);
+            SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
+                    Long.toString(developerId + 1), new String[0], "another-reader"));
+            assertThat(Objects.requireNonNull(feedbackOfResults
+                                    .afterReviews(ws, ids, true)
+                                    .get(reviewId))
+                            .personal())
+                    .isEqualTo(Outcome.NO_FEEDBACK);
+            assertThat(Objects.requireNonNull(feedbackOfResults
+                                    .afterReviews(ws + 1, ids, false)
+                                    .get(reviewId))
+                            .work())
+                    .isEqualTo(Outcome.NO_FEEDBACK);
+        } finally {
+            SecurityContextHolder.setContext(before);
+        }
+    }
+
+    @Test
+    void shouldDistinguishACommentThatMayHaveArrivedFromOneThatWaitsToBeSent() {
+        long ws = workspace.getId();
+        var ids = List.of(reviewId);
+        prepare(false);
+        var waiting = Objects.requireNonNull(
+                feedbackOfResults.afterReviews(ws, ids, false).get(reviewId));
+        assertThat(waiting.work()).isEqualTo(Outcome.NO_FEEDBACK);
+        jdbc.update("UPDATE feedback SET state = 'UNCONFIRMED' WHERE workspace_id = ? AND id = ?", ws, feedbackId);
+        assertThat(Objects.requireNonNull(
+                                feedbackOfResults.afterReviews(ws, ids, false).get(reviewId))
+                        .work())
+                .isEqualTo(Outcome.PENDING);
+        jdbc.update(
+                "UPDATE feedback SET state = 'WITHHELD', stop_reason = 'WORK_COPY_OFF' WHERE workspace_id = ? AND id = ?",
+                ws,
+                feedbackId);
+        assertThat(Objects.requireNonNull(
+                        feedbackOfResults.afterReviews(ws, ids, false).get(reviewId)))
+                .isEqualTo(waiting);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = FeedbackState.class,
+            names = {"READY", "REPLACED", "FAILED"})
+    void shouldShowTheWritingFailureUntilThePersonalTextIsReady(FeedbackState state) {
+        var before = SecurityContextHolder.getContext();
+        try {
+            SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
+                    Long.toString(developerId), new String[0], "review-reader"));
+            long ws = workspace.getId();
+            var ids = List.of(reviewId);
+            var first = negativeResult();
+            store.prepareAll(ws, reviewId, List.of(withheld(first.getId(), FeedbackStopReason.COMPOSER_WITHHELD)));
+            assertThat(Objects.requireNonNull(feedbackOfResults
+                                    .afterReviews(ws, ids, true)
+                                    .get(reviewId))
+                            .personal())
+                    .isEqualTo(Outcome.NO_FEEDBACK);
+            store.prepareAll(
+                    ws, reviewId, List.of(withheld(supportingResult.getId(), FeedbackStopReason.NOT_COMPOSED)));
+            assertThat(Objects.requireNonNull(feedbackOfResults
+                                    .afterReviews(ws, ids, true)
+                                    .get(reviewId))
+                            .personal())
+                    .isEqualTo(Outcome.NOT_WRITTEN);
+            preparations.prepareRepair(ws, reviewId, conversation(supportingResult.getId()));
+            assertThat(jdbc.update("""
+                    UPDATE feedback SET state = ? WHERE workspace_id = ? AND review_id = ?
+                    AND state = 'READY' AND destination = 'CONVERSATION' AND delivered_at IS NULL
+                    """, state.name(), ws, reviewId)).isOne();
+            assertThat(Objects.requireNonNull(feedbackOfResults
+                                    .afterReviews(ws, ids, true)
+                                    .get(reviewId))
+                            .personal())
+                    .isEqualTo(Outcome.FEEDBACK);
+        } finally {
+            SecurityContextHolder.setContext(before);
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = FeedbackStopReason.class,
+            names = {"PERSON_SUPPRESSED", "FEEDBACK_OFF", "FEEDBACK_ON_REQUEST"})
+    @NullSource
+    void shouldGiveOneAnswerWhenThereIsNoPersonalFeedbackToShow(@Nullable FeedbackStopReason reason) {
+        var before = SecurityContextHolder.getContext();
+        try {
+            SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
+                    Long.toString(developerId), new String[0], "review-reader"));
+            long ws = workspace.getId();
+            var ids = List.of(reviewId);
+            var missing = json.writeValueAsString(
+                    feedbackOfResults.afterReviews(ws, ids, true).get(reviewId));
+            if (reason == null) record(reviewId, developerId, "FEEDBACK", null);
+            else store.prepareAll(ws, reviewId, List.of(withheld(supportingResult.getId(), reason)));
+            var decision = Objects.requireNonNull(
+                    feedbackOfResults.afterReviews(ws, ids, true).get(reviewId));
+            assertThat(json.writeValueAsString(decision)).isEqualTo(missing);
+        } finally {
+            SecurityContextHolder.setContext(before);
+        }
+    }
+
     private static final String REFUSES = "ck_test_refuses_review_feedback";
+
+    @Autowired
+    private ItemIndexService itemLocks;
 
     @Autowired
     private ReviewEnded ended;
@@ -105,7 +263,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         ",             CANCELLED, SOURCES_MOVED,        SILENT:WORK_CHANGED,        SILENT:WORK_CHANGED",
         ",             CANCELLED, CANCELLED,            SILENT:NO_FEEDBACK,         SILENT:NO_FEEDBACK",
         ",             PARTIAL,   READINESS_REFUSED,    SILENT:NO_FEEDBACK,         SILENT:NO_FEEDBACK",
-        "LEGACY,       PARTIAL,   COMPOSITION_UNCONFIRMED, SILENT:NOT_WRITTEN,     SILENT:NOT_WRITTEN",
+        "LEGACY,       PARTIAL,   COMPOSITION_UNCONFIRMED, SILENT:NO_FEEDBACK,     SILENT:NO_FEEDBACK",
         ",             CANCELLED, TEAM_AI_NOT_PERMITTED, SILENT:NO_FEEDBACK,    SILENT:NO_FEEDBACK",
         ",             CANCELLED, STALE_ROLLOUT_REVISION, SILENT:NO_FEEDBACK,   SILENT:NO_FEEDBACK",
         ",             CANCELLED, PRACTICES_DISABLED,   SILENT:REVIEW_NOT_FINISHED, SILENT:REVIEW_NOT_FINISHED",
@@ -298,18 +456,28 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         assertThat(settled("practice_page", "not_written")).isEqualTo(page + 1);
     }
 
-    /** A review whose writer lost its server ends with no text and no stored failure. */
+    /**
+     * A review whose writer lost its server ends with no text and no stored failure. The person had a practice that was
+     * not met, so a text for them was due. Nobody knows whether one was due on the work.
+     */
     @Test
-    void shouldCountAReviewWhoseTextNeverCame() {
+    void shouldCountALostTextOnlyForThePersonForWhomOneWasDue() {
+        long met = anotherMember("Second author");
         double work = settled("on_work", "not_written");
+        double page = settled("practice_page", "not_written");
         tell(end(
                 FeedbackProducer.LEGACY,
                 ReviewStatus.PARTIAL,
                 ReviewStopReason.COMPOSITION_UNCONFIRMED,
-                Set.of(),
-                developerId));
+                Set.of(developerId),
+                developerId,
+                met));
 
-        assertThat(settled("on_work", "not_written")).isEqualTo(work + 1);
+        assertThat(ofPerson(developerId)).containsExactly("SILENT:NOT_WRITTEN");
+        assertThat(ofPerson(met)).containsExactly("SILENT:NO_FEEDBACK");
+        assertThat(ofWork()).containsExactly("SILENT:NO_FEEDBACK");
+        assertThat(settled("practice_page", "not_written")).isEqualTo(page + 1);
+        assertThat(settled("on_work", "not_written")).isEqualTo(work);
     }
 
     /** The writer that writes while the review runs stores the failed text, which is counted as withheld feedback. */
@@ -347,7 +515,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 Set.of(developerId),
                 developerId));
 
-        assertThat(ofWork()).containsExactly("SILENT:NOT_WRITTEN");
+        assertThat(ofWork()).containsExactly("SILENT:NO_FEEDBACK");
         assertThat(settled("on_work", "not_written")).isEqualTo(before);
     }
 
@@ -453,6 +621,19 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         assertThat(status(reviewId)).isEqualTo("COMPLETE");
         assertThat(ofWork()).containsExactly("FEEDBACK");
         assertThat(ofPerson(developerId)).containsExactly("SILENT:NO_FEEDBACK");
+    }
+
+    /** Holding just the item distinguishes a wait for it from a wait for the same person's write fence. */
+    @Test
+    void shouldWaitForTheItemBeforeRecordingTheEndOfAReview() throws Exception {
+        aboutTheDeveloper(FeedbackProducer.LEGACY);
+
+        inOrder(
+                () -> itemLocks.lock(workspace.getId(), itemId),
+                () -> reviews.complete(workspace.getId(), reviewId, completion()));
+
+        assertThat(status(reviewId)).isEqualTo("COMPLETE");
+        assertThat(ofWork()).containsExactly("SILENT:NO_FEEDBACK");
     }
 
     @Test
@@ -644,7 +825,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
             ReviewStatus status,
             @Nullable ReviewStopReason reason,
             Set<Long> notMet,
-            long person) {
+            Long... people) {
         pin(reviewId, producer);
         return new ReviewEnded.End(
                 workspace.getId(),
@@ -653,7 +834,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 FeedbackProducerSelection.PULL_REQUEST,
                 status,
                 reason,
-                new TreeSet<>(List.of(person)),
+                new TreeSet<>(List.of(people)),
                 notMet);
     }
 

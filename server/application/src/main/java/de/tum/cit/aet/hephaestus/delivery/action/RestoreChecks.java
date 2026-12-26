@@ -180,7 +180,8 @@ public class RestoreChecks {
                     claim.nativeRecipient() == null
                             ? null
                             : mapper.readValue(claim.nativeRecipient(), PersonIdentity.class),
-                    claim.barrierHeldSince());
+                    claim.barrierHeldSince(),
+                    claim.mayHaveWritten());
             switch (adapter.check(check)) {
                 case CheckResult.Decision checked -> decision = checked;
                 case CheckResult.WithFollowUp checked -> {

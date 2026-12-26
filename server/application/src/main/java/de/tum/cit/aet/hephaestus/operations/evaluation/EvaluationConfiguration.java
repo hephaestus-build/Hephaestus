@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.operations.evaluation;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.LoginProviderQuery;
 import de.tum.cit.aet.hephaestus.platform.evaluation.ConditionalOnEvaluation;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationCredentials;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationProperties;
@@ -10,7 +11,6 @@ import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
-import org.springframework.jdbc.core.simple.JdbcClient;
 
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnEvaluation
@@ -53,11 +53,9 @@ class EvaluationConfiguration {
     }
 
     @Bean
-    SmartInitializingSingleton evaluationLoginCredentialCheck(JdbcClient jdbc) {
+    SmartInitializingSingleton evaluationLoginCredentialCheck(LoginProviderQuery loginProviders) {
         return () -> {
-            if (jdbc.sql("SELECT EXISTS (SELECT 1 FROM login_provider)")
-                    .query(Boolean.class)
-                    .single()) {
+            if (loginProviders.hasStoredProvider()) {
                 throw new IllegalStateException("Controlled clock cannot run with stored login credentials");
             }
         };

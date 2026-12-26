@@ -13,8 +13,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKeyLock;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.UUID;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** What the record of the work says when a request of a work place ends. */
 class ReviewEndingsTest extends BaseUnitTest {
@@ -41,16 +41,15 @@ class ReviewEndingsTest extends BaseUnitTest {
         verify(silences).onWork(WORKSPACE, REVIEW, SilenceReason.NEWER_REVIEW);
     }
 
-    /** Time ran out in both cases. Only a person who allows no feedback from the review makes it no failure. */
     @ParameterizedTest
-    @CsvSource({"true, NOT_WRITTEN", "false, NO_FEEDBACK"})
-    void shouldCallItAFailureOnlyWhileThePeopleOfTheReviewAllowFeedback(boolean allowed, SilenceReason expected) {
+    @ValueSource(booleans = {true, false})
+    void shouldRecordNoCommentWhenTimeRanOutBeforeTheWorkDecision(boolean allowed) {
         when(authority.stillAllowed(PLACE, WORKSPACE, REVIEW)).thenReturn(allowed);
 
         endings.requestEnded(request(), MentorRequest.EndReason.DEADLINE_PASSED, null);
         endings.eventRefused(PLACE, WORKSPACE, REVIEW, MentorEvent.Reason.EXPIRED);
 
-        verify(silences, times(2)).onWork(WORKSPACE, REVIEW, expected);
+        verify(silences, times(2)).onWork(WORKSPACE, REVIEW, SilenceReason.NO_FEEDBACK);
     }
 
     /** A stored text replaces the reason. One that was withheld at once does not, and it says itself why. */

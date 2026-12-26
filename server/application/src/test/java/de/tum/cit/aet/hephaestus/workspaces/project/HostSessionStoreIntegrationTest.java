@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountPurger;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataReceiptCounts;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
@@ -190,7 +191,7 @@ class HostSessionStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<JsonNode> export(PersonDataContributor store, long account) {
-        return store.export(store.select(scope(account)), scope(account));
+        return PersonDataBundles.records(store, store.select(scope(account)), scope(account));
     }
 
     private long erase(PersonDataContributor store, PersonDataSelection selection, PersonScope scope) {

@@ -1,16 +1,15 @@
-import assert from "node:assert/strict";
-
 import type { Response } from "@playwright/test";
 
 import { expect, loginAsDevAdmin, test } from "./fixtures";
 
-function isReviewSettingsWrite(response: Response) {
+function isFeedbackSettingsWrite(response: Response) {
 	return (
-		response.url().includes("/practices/review-settings") && response.request().method() === "PATCH"
+		response.url().includes("/workspaces/e2e/feedback-settings") &&
+		response.request().method() === "PATCH"
 	);
 }
 
-test("practice review settings can be updated", async ({ page }) => {
+test("sending feedback can be paused and resumed", async ({ page }) => {
 	await loginAsDevAdmin(page);
 
 	await page.goto("/w/e2e/admin/practices/review?section=feedback-mode");
@@ -18,13 +17,15 @@ test("practice review settings can be updated", async ({ page }) => {
 	await expect(page.getByRole("tab", { name: "Feedback mode", selected: true })).toBeVisible();
 	await expect(page.getByRole("heading", { name: "Sending feedback", exact: true })).toBeVisible();
 
-	const deliverAfterMerge = page.getByRole("switch", { name: "Post feedback after merge" });
-	const before = await deliverAfterMerge.getAttribute("aria-checked");
-	assert.ok(before !== null, "switch has no checked state");
-	const [response] = await Promise.all([
-		page.waitForResponse(isReviewSettingsWrite),
-		deliverAfterMerge.click(),
-	]);
-	expect(response.status()).toBe(200);
-	await expect(deliverAfterMerge).not.toHaveAttribute("aria-checked", before);
+	const send = page.getByRole("switch", { name: "Send feedback" });
+	await expect(send).toHaveAttribute("aria-checked", "true");
+	// The second change puts the seeded state back for the other tests.
+	for (const sending of ["false", "true"]) {
+		const [response] = await Promise.all([
+			page.waitForResponse(isFeedbackSettingsWrite),
+			send.click(),
+		]);
+		expect(response.status()).toBe(200);
+		await expect(send).toHaveAttribute("aria-checked", sending);
+	}
 });

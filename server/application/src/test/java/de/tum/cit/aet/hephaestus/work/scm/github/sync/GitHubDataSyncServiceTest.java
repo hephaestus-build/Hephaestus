@@ -52,6 +52,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.label.GitHubLabelSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.milestone.GitHubMilestoneSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.organization.GitHubOrganizationSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.organization.GitHubOrganizationSyncService.SyncedOrganization;
+import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.GitHubPullRequestCommitSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.GitHubPullRequestSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.GitHubRepositorySyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.RepositoryIdentityMismatchException;
@@ -166,6 +167,9 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
     private GitHubPullRequestSyncService pullRequestSyncService;
 
     @Mock
+    private GitHubPullRequestCommitSyncService pullRequestCommitSyncService;
+
+    @Mock
     private GitHubTeamSyncService teamSyncService;
 
     @Mock
@@ -222,6 +226,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 issueTypeSyncService,
                 subIssueSyncService,
                 pullRequestSyncService,
+                pullRequestCommitSyncService,
                 teamSyncService,
                 organizationSyncService,
                 repositorySyncService,
@@ -493,7 +498,8 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
 
         verify(syncTargetProvider, never()).recordRepositoryLoss(any());
         verify(syncTargetProvider).retryUnavailableRepository(SCOPE_ID, SYNC_TARGET_ID);
-        verifyNoInteractions(issueSyncService, pullRequestSyncService, commitBackfillService);
+        verifyNoInteractions(
+                issueSyncService, pullRequestSyncService, pullRequestCommitSyncService, commitBackfillService);
     }
 
     @Test
@@ -503,6 +509,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         service.syncSyncTarget(syncTarget(null, null));
         verify(repositorySyncService, never()).syncRepository(any(), any(), anyLong(), any(), any());
         verify(commitBackfillService, never()).backfillCommits(any(), any(), any());
+        verify(pullRequestCommitSyncService, never()).readCommits(any(), any(), any());
     }
 
     @Test
@@ -518,7 +525,12 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         assertThat(service.syncSyncTarget(syncTarget(null, null))).isFalse();
 
         verify(syncTargetProvider).reconcileSyncTargetIdentity(SYNC_TARGET_ID, NATIVE_ID, "acme/renamed");
-        verifyNoInteractions(repositorySyncService, issueSyncService, pullRequestSyncService, commitBackfillService);
+        verifyNoInteractions(
+                repositorySyncService,
+                issueSyncService,
+                pullRequestSyncService,
+                pullRequestCommitSyncService,
+                commitBackfillService);
     }
 
     @ParameterizedTest
@@ -541,7 +553,8 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> service.syncSyncTarget(syncTarget(null, null))).isSameAs(failure);
 
         verify(syncTargetProvider).recordRepositoryLoss(any());
-        verifyNoInteractions(issueSyncService, pullRequestSyncService, commitBackfillService);
+        verifyNoInteractions(
+                issueSyncService, pullRequestSyncService, pullRequestCommitSyncService, commitBackfillService);
     }
 
     @Test
@@ -552,6 +565,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         verify(syncTargetProvider, never()).recordRepositoryLoss(any());
         verify(syncTargetProvider).retryUnavailableRepository(SCOPE_ID, SYNC_TARGET_ID);
         verify(commitBackfillService, never()).backfillCommits(any(), any(), any());
+        verify(pullRequestCommitSyncService, never()).readCommits(any(), any(), any());
     }
 
     @Test
@@ -703,6 +717,29 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         verify(collaboratorSyncService, never()).listCollaborators(any(), any(), anyLong());
     }
 
+    /** The enrichment brings the people and the text of the commits that the lists store. */
+    @Test
+    void shouldReadTheCommitsOfPullRequestsBeforeTheEnrichmentAndNotFailWithThem() {
+        SyncTarget target = recentlySynced().build();
+        doThrow(new IllegalStateException("GitHub gave no data"))
+                .when(pullRequestCommitSyncService)
+                .readCommits(any(), any(), any());
+
+        assertThat(service.syncSyncTarget(target)).isTrue();
+
+        InOrder order = inOrder(
+                pullRequestSyncService,
+                pullRequestCommitSyncService,
+                commitAuthorEnrichmentService,
+                commitMetadataEnrichmentService);
+        order.verify(pullRequestSyncService).readUnknownCounts(eq(SCOPE_ID), any());
+        order.verify(pullRequestCommitSyncService)
+                .readCommits(eq(SCOPE_ID), any(), eq(target.lastPullRequestsSyncedAt()));
+        order.verify(commitAuthorEnrichmentService).enrichCommitAuthors(any(), any(), any(), any(), any());
+        order.verify(commitMetadataEnrichmentService).enrichCommitMetadata(any(), any(), any());
+        verify(syncTargetProvider).updateSyncError(SYNC_TARGET_ID, SyncPass.RECENT, null);
+    }
+
     @Test
     void shouldSyncIssuesAndPullRequestsWhenRepositoryUpdatedAtUnchanged() {
         // A repo that has completed its initial sync and whose updatedAt has not moved — the state in
@@ -841,6 +878,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
 
         verify(pullRequestSyncService).syncForRepository(eq(SCOPE_ID), eq(REPOSITORY_ID), eq("cursor-1"), any());
         verify(pullRequestSyncService, never()).readUnknownCounts(any(), any());
+        verify(pullRequestCommitSyncService, never()).readCommits(any(), any(), any());
         verify(syncTargetProvider)
                 .updateRecentWindow(
                         SYNC_TARGET_ID,

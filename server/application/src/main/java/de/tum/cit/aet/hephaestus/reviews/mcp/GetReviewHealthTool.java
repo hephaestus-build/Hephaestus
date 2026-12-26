@@ -38,7 +38,7 @@ class GetReviewHealthTool implements McpTool {
                  "code": {"type": "string", "enum": ["QUEUE_STALLED", "QUEUE_HELD_FOR_BUDGET", "REVIEWS_OFF", "AUTOMATIC_REVIEWS_OFF", "NO_MODEL", "UNOFFERED_CAPABILITIES", "UNCAPTURABLE_READS", "DELIVERY_PAUSED", "FEEDBACK_OFF", "NOTHING_IN_SCOPE"],
                    "description": "REVIEWS_OFF: no review of the practices can start. Practice reviews are off, or the switch that a practice needs is off: a practice without a review event starts only when requested reviews are on. AUTOMATIC_REVIEWS_OFF: work activity does not start the practices, but requested, scheduled and backfill reviews do. NO_MODEL: no review model is ready. An admin changes these three in the web app: the first two on Review settings, the model on AI models. UNOFFERED_CAPABILITIES: the item kind does not offer an event or the About role that the practice names. UNCAPTURABLE_READS: Hephaestus cannot read a source that the practice declares, for its item kind, or no longer accepts the version of its source contract. These two stop reviews of an item of that kind. A scan of repository files can still use the practice. For these two, change the definition of each practice named in the evidence."},
                  "severity": {"type": "string", "enum": ["CRITICAL", "WARNING"]},
-                 "drillDown": {"type": "string", "enum": ["get_review_queue", "get_review_settings", "list_practices"]},
+                 "drillDown": {"type": "string", "enum": ["get_review_queue", "get_review_settings", "get_feedback_settings", "list_practices"]},
                  "evidence": {"oneOf": [
                    {"type": "object", "additionalProperties": false,
                     "required": ["waiting", "oldestWaitSeconds", "finishedLastHour", "queueP90Seconds", "dispatch"],
@@ -85,7 +85,8 @@ class GetReviewHealthTool implements McpTool {
                         + " It gives current problems with review operation or workspace configuration, and names the"
                         + " practices whose reviews a problem stops."
                         + " An empty list means no known problem. Individual reviews can still fail."
-                        + " Follow drillDown to get_review_queue, get_review_settings, or list_practices."
+                        + " Follow drillDown to get_review_queue, get_review_settings,"
+                        + " get_feedback_settings, or list_practices."
                         + " Use get_review_timing to inspect stage times.",
                 McpTools.NO_INPUT,
                 OUTPUT_SCHEMA);

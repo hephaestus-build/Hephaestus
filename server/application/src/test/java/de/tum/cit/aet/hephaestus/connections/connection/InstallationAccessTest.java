@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceClosingAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceRootsAdapter;
 import java.time.Clock;
 import java.util.Optional;
@@ -45,21 +44,10 @@ class InstallationAccessTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         listener = new InstallationAccess(
-                new WorkspaceRootsAdapter(workspaceRepository, mock(), mock()),
-                new WorkspaceClosingAdapter(workspaceRepository),
+                new WorkspaceRootsAdapter(workspaceRepository, mock()),
                 connections,
                 events,
                 Clock.systemUTC());
-    }
-
-    @Test
-    void shouldCloseTheWorkspaceWhenGitHubRemovedItsInstallation() {
-        Workspace workspace = locked();
-        installation.end();
-        listener.onRemovedAtProvider(
-                new ConnectionLifecycleEvent.RemovedAtProvider(CONNECTION, WORKSPACE, IntegrationKind.GITHUB));
-        assertThat(workspace.getStatus()).isEqualTo(WorkspaceStatus.SUSPENDED);
-        assertThat(workspace.getClosingAt()).isNotNull();
     }
 
     @Test
@@ -82,8 +70,6 @@ class InstallationAccessTest extends BaseUnitTest {
         when(connections.findByIdAndWorkspaceId(CONNECTION, WORKSPACE)).thenReturn(Optional.of(token));
         ConnectionFixtures.reachState(token, ConnectionState.ACTIVE);
         reported(true);
-        listener.onRemovedAtProvider(
-                new ConnectionLifecycleEvent.RemovedAtProvider(CONNECTION, WORKSPACE, IntegrationKind.GITHUB));
         token.end();
         listener.onDeactivated(new ConnectionLifecycleEvent.Deactivated(
                 CONNECTION, WORKSPACE, IntegrationKind.GITHUB, token.getLifecycleGeneration(), true));

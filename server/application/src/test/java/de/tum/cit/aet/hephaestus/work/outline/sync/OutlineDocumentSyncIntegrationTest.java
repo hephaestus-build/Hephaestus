@@ -631,12 +631,14 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
             assertThat(workspaceRepository.findByIdForUpdate(workspaceId)).isPresent();
             var pending = CompletableFuture.supplyAsync(() -> eventRecorder.record(
                     queued, snapshot, "documents.update", T2, FoundBy.WEBHOOK, EventAttempt.none()));
-            Awaitility.await()
-                    .pollInSameThread()
-                    .atMost(Duration.ofSeconds(10))
-                    .until(() -> Boolean.TRUE.equals(eventJdbc.queryForObject(
-                            "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid)))",
-                            Boolean.class)));
+            Awaitility.await().pollInSameThread().atMost(Duration.ofSeconds(10)).until(() -> {
+                // The statistics view keeps the sessions of its first read in a transaction, and the waiter can open a
+                // new one.
+                eventJdbc.execute("SELECT pg_stat_clear_snapshot()");
+                return Boolean.TRUE.equals(eventJdbc.queryForObject(
+                        "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid)))",
+                        Boolean.class));
+            });
             // A purge takes the connection next. The recorder must not hold it while it waits for the workspace.
             assertThat(eventJdbc.queryForObject(
                             "SELECT id FROM connection WHERE workspace_id = ? AND id = ? FOR UPDATE NOWAIT",

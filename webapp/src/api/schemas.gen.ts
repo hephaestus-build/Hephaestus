@@ -2541,6 +2541,7 @@ export const ConnectionProblemTypeSchema = {
 	examples: [
 		"CREDENTIAL_UNREADABLE",
 		"PROVIDER_SUSPENDED",
+		"PROVIDER_REFUSED",
 		"CREDENTIAL_REFUSED",
 		"CREDENTIAL_SHARED",
 		"CREDENTIAL_EXPIRING",
@@ -5099,6 +5100,21 @@ export const FeedbackAccountRefSchema = {
 	required: ["displayName", "id"],
 } as const;
 
+export const FeedbackAfterReviewSchema = {
+	type: "object",
+	description: "What the reader can learn about feedback, even for a review with no feedback text.",
+	properties: {
+		personal: {
+			$ref: "#/components/schemas/ReviewFeedbackOutcome",
+			description: "The reader's own feedback, on personal routes only",
+		},
+		work: {
+			$ref: "#/components/schemas/ReviewFeedbackOutcome",
+		},
+	},
+	required: ["work"],
+} as const;
+
 export const FeedbackBasisSchema = {
 	type: "object",
 	properties: {
@@ -5912,6 +5928,22 @@ export const FeedbackSendStateSchema = {
 	enum: ["PENDING", "SENDING", "UNCERTAIN", "DONE"],
 } as const;
 
+export const FeedbackSettingsSchema = {
+	type: "object",
+	description: "What a workspace sets for the sending of its feedback",
+	properties: {
+		deliveryStatus: {
+			$ref: "#/components/schemas/PracticeDeliveryStatus",
+			description: "Whether new external practice feedback may be sent",
+		},
+		etag: {
+			type: "string",
+			description: "Strong entity tag to send in If-Match when updating these settings",
+		},
+	},
+	required: ["deliveryStatus", "etag"],
+} as const;
+
 export const FeedbackSourceCountSchema = {
 	type: "object",
 	properties: {
@@ -5979,6 +6011,9 @@ export const FeedbackStopReasonSchema = {
 		"BACKFILL_QUIET",
 		"RESULT_MARKED_INCORRECT",
 		"REVIEWED_VERSION_CHANGED",
+		"WORK_CHANGED",
+		"PRACTICE_CHANGED",
+		"WORK_AND_PRACTICE_CHANGED",
 		"SOURCE_BRANCH_MISSING",
 		"REVIEW_CANCELLED",
 		"EVIDENCE_NOT_PERMITTED",
@@ -12841,7 +12876,7 @@ export const PracticeReleaseProposalSchema = {
 
 export const PracticeReviewFieldSchema = {
 	type: "string",
-	enum: ["DELIVER_TO_MERGED", "COOLDOWN_MINUTES", "REVIEW_SCOPE"],
+	enum: ["COOLDOWN_MINUTES", "REVIEW_SCOPE"],
 } as const;
 
 export const PracticeReviewScopePreviewSchema = {
@@ -12921,18 +12956,6 @@ export const PracticeReviewSettingsSchema = {
 			format: "int32",
 			description: "Raw override; null = inheriting the fleet default",
 		},
-		deliverToMerged: {
-			type: "boolean",
-			description: "Effective: deliver feedback to merged PRs/MRs",
-		},
-		deliverToMergedOverride: {
-			type: ["boolean", "null"],
-			description: "Raw override; null = inheriting the fleet default",
-		},
-		deliveryStatus: {
-			$ref: "#/components/schemas/PracticeDeliveryStatus",
-			description: "Whether new external practice feedback may be sent",
-		},
 		etag: {
 			type: "string",
 			description: "Strong entity tag to send in If-Match when updating this rollout",
@@ -12960,9 +12983,6 @@ export const PracticeReviewSettingsSchema = {
 	required: [
 		"cooldownMinutes",
 		"cooldownMinutesOverride",
-		"deliverToMerged",
-		"deliverToMergedOverride",
-		"deliveryStatus",
 		"etag",
 		"generatedPaths",
 		"reviewScope",
@@ -14253,6 +14273,16 @@ export const ProfileReviewRefSchema = {
 			type: "string",
 			format: "date-time",
 		},
+		feedbackAfterReview: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/FeedbackAfterReview",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
 		item: {
 			$ref: "#/components/schemas/ItemRef",
 		},
@@ -14281,7 +14311,7 @@ export const ProfileReviewRefSchema = {
 			],
 		},
 	},
-	required: ["at", "item", "progress", "reviewId", "status"],
+	required: ["at", "feedbackAfterReview", "item", "progress", "reviewId", "status"],
 } as const;
 
 export const ProviderChangesStateSchema = {
@@ -16498,6 +16528,16 @@ export const ReviewSchema = {
 		feedback: {
 			$ref: "#/components/schemas/ReviewFeedbackCounts",
 		},
+		feedbackAfterReview: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/FeedbackAfterReview",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
 		id: {
 			type: "string",
 			format: "uuid",
@@ -16586,6 +16626,7 @@ export const ReviewSchema = {
 		"contentState",
 		"createdAt",
 		"feedback",
+		"feedbackAfterReview",
 		"id",
 		"item",
 		"itemVersion",
@@ -17186,6 +17227,16 @@ export const ReviewDetailSchema = {
 		feedback: {
 			$ref: "#/components/schemas/ReviewFeedbackCounts",
 		},
+		feedbackAfterReview: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/FeedbackAfterReview",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
 		generatedPaths: {
 			anyOf: [
 				{
@@ -17328,6 +17379,7 @@ export const ReviewDetailSchema = {
 		"coverage",
 		"createdAt",
 		"feedback",
+		"feedbackAfterReview",
 		"generatedPaths",
 		"id",
 		"item",
@@ -17685,6 +17737,27 @@ export const ReviewFeedbackDetailSchema = {
 	],
 } as const;
 
+export const ReviewFeedbackOutcomeSchema = {
+	type: "string",
+	description: "Extensible enum: a client accepts a value that the examples do not name.",
+	examples: [
+		"FEEDBACK",
+		"PENDING",
+		"NO_FEEDBACK",
+		"NOT_WRITTEN",
+		"REVIEW_NOT_FINISHED",
+		"NEWER_REVIEW",
+		"WORK_CHANGED",
+		"OBSERVATIONS_ONLY",
+		"WORK_ONLY",
+		"PERSON_ONLY",
+		"NOTHING_TO_SAY",
+		"NOT_ENABLED",
+		"NO_LINKED_AUTHOR",
+		"PERSON_NOT_ELIGIBLE",
+	],
+} as const;
+
 export const ReviewFeedbackSortSchema = {
 	type: "string",
 	enum: ["NEWEST", "OLDEST"],
@@ -17930,7 +18003,7 @@ export const ReviewJobStatusSchema = {
 export const ReviewKindSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: ["ITEM", "SCAN"],
+	examples: ["ITEM", "SCAN", "TRIAL"],
 } as const;
 
 export const ReviewLimitSchema = {
@@ -18872,6 +18945,9 @@ export const ReviewRefSchema = {
 			type: "string",
 			format: "date-time",
 		},
+		feedbackAfterReview: {
+			$ref: "#/components/schemas/FeedbackAfterReview",
+		},
 		id: {
 			type: "string",
 			format: "uuid",
@@ -19611,6 +19687,16 @@ export const ReviewSummarySchema = {
 		feedback: {
 			$ref: "#/components/schemas/ReviewFeedbackCounts",
 		},
+		feedbackAfterReview: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/FeedbackAfterReview",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
 		id: {
 			type: "string",
 			format: "uuid",
@@ -19730,6 +19816,7 @@ export const ReviewSummarySchema = {
 		"coverage",
 		"createdAt",
 		"feedback",
+		"feedbackAfterReview",
 		"id",
 		"item",
 		"itemVersion",
@@ -20035,6 +20122,16 @@ export const ReviewTraceContentSchema = {
 			description:
 				"The feedback that rests on the results shown. It never says how a person reacted.",
 		},
+		feedbackAfterReview: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/FeedbackAfterReview",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
 		item: {
 			$ref: "#/components/schemas/ItemRef",
 		},
@@ -20099,6 +20196,7 @@ export const ReviewTraceContentSchema = {
 		"completedAt",
 		"createdAt",
 		"feedback",
+		"feedbackAfterReview",
 		"item",
 		"itemVersion",
 		"model",
@@ -23353,6 +23451,19 @@ export const UpdateCheckInRequestSchema = {
 	required: ["revision", "state"],
 } as const;
 
+export const UpdateFeedbackSettingsRequestSchema = {
+	type: "object",
+	description:
+		"Update what a workspace sets for the sending of its feedback. Null fields unchanged.",
+	properties: {
+		deliveryStatus: {
+			$ref: "#/components/schemas/PracticeDeliveryStatus",
+			description:
+				"Pause or activate external feedback. Resume never releases work from an older revision.",
+		},
+	},
+} as const;
+
 export const UpdateInstanceLlmSettingsRequestSchema = {
 	type: "object",
 	description: "Update instance-wide LLM governance settings (all fields optional)",
@@ -23737,15 +23848,6 @@ export const UpdatePracticeReviewSettingsRequestSchema = {
 			description: "Minimum minutes between reviews for the same PR; 0 disables the cooldown",
 			maximum: 1440,
 			minimum: 0,
-		},
-		deliverToMerged: {
-			type: "boolean",
-			description: "Deliver feedback to already-merged PRs/MRs",
-		},
-		deliveryStatus: {
-			$ref: "#/components/schemas/PracticeDeliveryStatus",
-			description:
-				"Pause or activate external feedback. Resume never releases work from an older revision.",
 		},
 		generatedPaths: {
 			type: "object",

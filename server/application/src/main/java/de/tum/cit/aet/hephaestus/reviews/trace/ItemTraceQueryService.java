@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.reviews.trace;
 
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.ReviewOn;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
+import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
@@ -75,7 +75,7 @@ public class ItemTraceQueryService {
         var versionById = practices.versions(ws, versionIds);
         var refusals = members.candidateRefusals(
                 ws, history.stream().map(Review::getId).toList(), itemId);
-        var refs = reviewQuery.refs(ws, history);
+        var refs = reviewQuery.refs(ws, history, false);
         var modes = feedbackModes.effectiveModes(
                 ws, practiceRows.stream().map(PracticeFacts::id).toList());
         var trace = practiceRows.stream()

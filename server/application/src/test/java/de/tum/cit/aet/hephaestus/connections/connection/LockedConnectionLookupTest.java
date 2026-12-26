@@ -15,7 +15,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.TestTool;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup.ActiveConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup.Recipient;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup.Recipients;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries.ConnectionView;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
@@ -110,7 +110,7 @@ class LockedConnectionLookupTest extends BaseUnitTest {
 
         assertThat(recipients(kind, sender(kind)))
                 .isEqualTo(new Recipients.Connections(
-                        List.of(new ActiveConnection(
+                        List.of(new Recipient(
                                 WORKSPACE, CONNECTION, serverUrl(kind), connection.getLifecycleGeneration())),
                         List.of()));
 
@@ -314,7 +314,7 @@ class LockedConnectionLookupTest extends BaseUnitTest {
                     .isInstanceOfSatisfying(
                             Recipients.Connections.class,
                             found -> assertThat(found.active())
-                                    .extracting(ActiveConnection::id)
+                                    .extracting(Recipient::id)
                                     .containsExactly(CONNECTION));
         }
         assertRefused(kind, sender(kind), "no-subscription");
@@ -375,7 +375,7 @@ class LockedConnectionLookupTest extends BaseUnitTest {
                 .isInstanceOfSatisfying(
                         Recipients.Connections.class,
                         found -> assertThat(found.active())
-                                .extracting(ActiveConnection::workspaceId, ActiveConnection::id)
+                                .extracting(Recipient::workspaceId, Recipient::id)
                                 .containsExactly(tuple(WORKSPACE, CONNECTION)));
     }
 

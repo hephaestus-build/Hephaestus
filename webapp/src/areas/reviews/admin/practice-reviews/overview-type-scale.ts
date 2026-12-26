@@ -10,7 +10,7 @@
  */
 export const OVERVIEW_TYPE = {
 	/** A card's main figure: "284", "11 min". */
-	hero: "text-2xl leading-none font-semibold tabular-nums text-foreground",
+	hero: "type-display text-2xl leading-none tabular-nums text-foreground",
 	/** The words after the main figure: "reviews", "median, start to comment". */
 	heroNoun: "text-sm text-muted-foreground",
 	/** The main figure set against the period before, and other one-line asides under it. */

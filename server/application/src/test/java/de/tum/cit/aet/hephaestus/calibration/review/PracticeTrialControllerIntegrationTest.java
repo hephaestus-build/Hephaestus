@@ -16,11 +16,11 @@ import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialAnswerCitationDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialQuestionAnswerDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeQuestion;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeTrialState;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeTrials;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeTrials.Tried;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrialState;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrials;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrials.Tried;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileOverviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService;
@@ -595,6 +595,22 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                 .usingRecursiveComparison()
                 .ignoringFields("instance", "properties.requestId")
                 .isEqualTo(unknown);
+    }
+
+    @Test
+    void shouldLeaveACompletedTrialOutOfTheFirstReviewStep() {
+        var token = ReviewIntegrationData.memberToken(scenario);
+        var finished = reviews() + "?size=1&status=COMPLETE&status=PARTIAL&kind=";
+        var before = getJson(finished + "ITEM", token).get("totalElements").asLong();
+        var id = trialEnded("COMPLETE", "DONE", Instant.now()).toString();
+
+        assertThat(getJson(finished + "ITEM", token).get("totalElements").asLong())
+                .isEqualTo(before);
+        assertThat(getJson(finished + "TRIAL", token).at("/content/0/id").asString())
+                .isEqualTo(id);
+        asTheToolsCaller(requester());
+        assertThat(listed(Map.of("kind", "ITEM"))).doesNotContain(id);
+        assertThat(listed(Map.of("kind", "TRIAL"))).contains(id);
     }
 
     /** The MCP review tools answer another admin as the routes do: the trial is not listed and reads as unknown. */

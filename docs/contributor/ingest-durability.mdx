@@ -122,14 +122,17 @@ A row whose attempt failed returns to QUEUED with its retry time and stays the o
 
 The claim increments `attempt` and `lease_epoch` and sets `leased_until` from `clock_timestamp()`.
 Every later write of the claimer names the epoch: `complete`, `retry`, `dead`, `renew` and `release` change nothing under a newer lease.
-The lease is 2 minutes. The claimer renews it every 30 seconds while its handler runs, up to `handler-timeout` (default `30m`).
+The lease lasts 2 minutes. The claimer renews it every 30 seconds while the handler runs.
+At `handler-timeout` (default `30m`), the claimer interrupts the handler.
+If the handler ignores the interrupt, the claimer continues to renew the lease until the handler ends or the server stops.
+
 The reaper takes back an expired lease every 30 seconds on each server.
 A row that used `retry.max-attempts` becomes DEAD with `LeaseExpired`, so an event that stops every server cannot stop them in turn.
 The reaper logs and counts that failed event, because no handler failure reports it.
-A stopping server releases its unfinished leases without counting the attempt.
+When the server stops, it tries to release each unfinished lease without counting the attempt.
 
 A lease row, not an advisory lock, holds the scope.
-A handler runs outside a database transaction for up to its timeout.
+A handler runs outside a database transaction between its write steps.
 A session advisory lock would pin a pooled connection for that time and end with the session, not at a fenced expiry.
 
 ## Retries and failed events
@@ -178,9 +181,34 @@ If the ACTIVE connection of the event has the problem `CREDENTIAL_REFUSED`, the 
 `EventAttempt.isTooLateToRespond` is true when the event arrived, or was replayed, longer ago than `retry.transient-window`.
 A handler then updates what is stored and starts nothing that a person sees:
 
-- `ItemEventService` stores the event of the item as `EXPIRED`, so it starts no review. A sync calls it too, so it asks `StoredEvents` and not an attempt.
+- `ItemEventService` stores the event of the item as `EXPIRED`, so it starts no review. It still ends the results that the change makes out of date. A sync calls it too, so it asks `StoredEvents` and not an attempt.
 - The GitHub and GitLab comment handlers skip the command `/hephaestus review`.
 - `SlackConversationService` neither answers nor stores a direct message.
+
+Work that a GitHub or GitLab sync finds has the same limit, also in the first sync and in the backfill of a repository.
+`ScmItemEventRecorder` measures it from the time of the act at the provider, not from the time of the read:
+
+| What the sync found | Time of the act |
+|---|---|
+| Opened | `createdAt` |
+| Closed | `closedAt` |
+| Merged | `mergedAt` |
+| Review submitted | `submittedAt` |
+| Checks completed | The end of the last check run |
+| Push, edit, or ready for review | `updatedAt` of the pull request |
+| Issue updated or reopened | `updatedAt` of the issue |
+| GitHub sub-issue linked, or its progress read | None |
+| GitLab sub-issue linked or its link removed | The time of the read |
+| Approval of an open GitLab merge request | None |
+
+A change to a linked issue, and a close or reopen of a sub-issue, take the time of that issue, also for the pull request or parent issue that they reach.
+Without a time from the provider, the work counts as old.
+So the first sync starts no review of work that is older than the limit, except for GitLab sub-issue links.
+A commit that was pushed today to an old pull request still gets its review if Hephaestus already stored that pull request.
+On GitLab, only the sync finds sub-issue links, and GitLab gives no time for them. So each new or removed link counts as new and can start a review of the parent issue.
+Thus, a first sync or a backfill can still start a review of a parent issue for an old GitLab link.
+On GitHub, the webhook of a link starts that review, unless a sync stored the same link first.
+**Review past work** is the way to review older work.
 
 Two things have no such limit. A direct message or an edit whose newest text asks for human help still gets the fixed support reply.
 Before it, `SlackConversationService` asks Slack for the person. A refused token then shows while the event can still wait, because the outbox does not repeat a reply that Slack refused.
@@ -294,7 +322,9 @@ After erasure, a missing event stops further writes and completion.
 The consumer records `erased-during-processing` in `integration.event.dropped` and does not retry the event.
 A replaced lease records `lease-lost` and cannot write under the new lease.
 Renewal and reaping use SKIP LOCKED. They do not wait on a fenced write, and reaping leaves that write's lease alone.
-Renewal continues until the outcome is recorded. Outcome checks hold no domain or global copy lock.
+The claimer stops renewal before it records the outcome. If that write stalls, the lease can expire.
+The reaper cannot take back the lease while the stalled transaction holds the row lock.
+Outcome checks hold no domain or global copy lock.
 A committed handler step that deliberately erases its own event is successful handling.
 A caught write-fence failure still reaches the consumer, which can retry the unfinished work.
 
@@ -354,8 +384,8 @@ Therefore a registry redelivery still needs an idempotency rule; the framework c
 | --- | --- |
 | `ItemEventReviewListener.on(ItemEventRecorded)` | The review request replays the review of the same occasion by its event ID under the workspace lock. The occasion decisions read the open occasions again under that lock and compare-and-set their state. Thus a redelivery starts no second review for the same occasion. |
 | `ItemEventReviewListener.on(ItemSourceObserved)` | Reconciles currentness against the stored version; repeated reconciliation retains the same result state. |
-| `ReviewCommandListener.on(BotCommandReceivedEvent)` | The provider, comment id and kind derive the review request key. A refusal reply is an external effect. |
-| `ReviewCommandListener.on(CommentRequestedReviewEnded)` | Reads the recorded review outcome and replies through the provider. The remote reply retains its delivery limitation. |
+| `ReviewCommandListener.on(BotCommandReceivedEvent)` | The provider, comment id and kind derive the review request key. The reply to a refusal has the comment as its key, so a repeat queues no second one. |
+| `CommandAnswers.on(CommentedReviewDecided)` | Reads the ended review and the record of the work, and queues the reply in its own transaction. The reply has the comment as its key, so a repeat queues no second one. |
 | `ReviewJobCompletionService.cancel` | Cancels only queued or running jobs, under the job lifecycle's state guard. |
 | `ConversationTurnCompletion.billTakenBack` | Each model call already has its ledger row, so a repeat bills nothing twice; the cost metric can repeat. |
 | `ConversationTurnCompletion.settle` | Settles the remaining conversation-copy claims by their persisted receipt identity. |

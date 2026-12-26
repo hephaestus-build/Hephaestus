@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -42,6 +43,9 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.ObjectMapper;
@@ -112,6 +116,9 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private AccountIdentityQuery accountIdentities;
+
+    @Autowired
+    private People accounts;
 
     @Autowired
     private SlackParticipantConsentGate participantConsent;
@@ -495,6 +502,96 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
                 .containsExactly("Is the release out?", LeftOutWords.MARKER);
     }
 
+    @ParameterizedTest(name = "link removed: {0}")
+    @ValueSource(booleans = {false, true})
+    void shouldWithholdFromAiOnlyTheWordsOfTheAuthorWhoRefusesInThisTeam(boolean linkRemoved) {
+        long ws = newWorkspace();
+        seedChannel(ws, "C1", "ACTIVE");
+        long refusing = slackMember(ws, "U2");
+        long elsewhere = slackMember(newWorkspace(), "U3");
+        jdbc.update(
+                "UPDATE account SET ai_choice = 'NO_AI', ai_choice_at = now() WHERE id IN (?, ?)", refusing, elsewhere);
+        if (linkRemoved) jdbc.update("UPDATE identity SET disabled_at = now() WHERE account_id = ?", refusing);
+        seedMessage(ws, "C1", "100.1", null, "An author without an account");
+        seedTurnOf(ws, "U2", null, "100.2", "Words of the author who refuses");
+        seedTurnOf(ws, "U3", null, "100.3", "The same Slack user ID refuses in another team");
+
+        var streamed = new ArrayList<String>();
+        projector.forEachWorkspaceMessage(
+                ws, message -> streamed.add(message.path("text").asString()));
+
+        assertThat(streamed)
+                .containsExactly("An author without an account", "The same Slack user ID refuses in another team");
+        assertThat(projector.isMessageReadable(ws, "C1", "100.1")).isTrue();
+        assertThat(projector.isMessageReadable(ws, "C1", "100.2")).isFalse();
+        assertThat(projector.isMessageReadable(ws, "C1", "100.3")).isTrue();
+        assertThat(messageRepository.countReadableTurns(ws, "T" + ws, "C1", "100.1"))
+                .isEqualTo(2);
+        assertThat(messageRepository.countVisibleTurns(ws, "T" + ws, "C1", "100.1"))
+                .isEqualTo(3);
+        assertThat(texts(projector.threadPayload(ws, "C1", "100.1")))
+                .containsExactly(
+                        "An author without an account",
+                        LeftOutWords.MARKER,
+                        "The same Slack user ID refuses in another team");
+    }
+
+    /** Sign-in never stores such a person, so the test moves the identity by SQL. */
+    @ParameterizedTest(name = "{0} at {1}")
+    @CsvSource({"SLACK,https://slack.example", "OIDC,https://slack.com"})
+    void shouldKeepTheWordsOfAnAuthorWhoseIdRefusesAtAnotherProvider(String type, String serverUrl) {
+        long ws = newWorkspace();
+        seedChannel(ws, "C1", "ACTIVE");
+        long refusing = slackMember(ws, "U2");
+        jdbc.update("UPDATE account SET ai_choice = 'NO_AI', ai_choice_at = now() WHERE id = ?", refusing);
+        seedMessage(ws, "C1", "100.1", null, "Is the release out?");
+        seedTurnOf(ws, "U2", null, "100.2", "Tomorrow morning.");
+        assertThat(projector.isMessageReadable(ws, "C1", "100.2")).isFalse();
+
+        Long otherProvider = jdbc.queryForObject(
+                "INSERT INTO identity_provider (type, server_url) VALUES (?, ?) ON CONFLICT (type, server_url)"
+                        + " DO UPDATE SET server_url = EXCLUDED.server_url RETURNING id",
+                Long.class,
+                type,
+                serverUrl);
+        jdbc.update("UPDATE identity SET provider_id = ? WHERE account_id = ?", otherProvider, refusing);
+
+        assertThat(projector.isMessageReadable(ws, "C1", "100.2")).isTrue();
+        assertThat(texts(projector.threadPayload(ws, "C1", "100.1")))
+                .containsExactly("Is the release out?", "Tomorrow morning.");
+    }
+
+    /** The version of a thread is a digest of these bytes: another order or an empty name would review it again. */
+    @Test
+    void shouldWriteTheTurnsOfAThreadInTheirStoredForm() {
+        long ws = newWorkspace();
+        seedChannel(ws, "C1", "ACTIVE");
+        long member = slackMember(ws, "U2");
+        jdbc.update("UPDATE account SET display_name = 'Grace' WHERE id = ?", member);
+        jdbc.update("INSERT INTO membership (workspace_id, account_id, role) VALUES (?, ?, 'MEMBER')", ws, member);
+        seedMessage(ws, "C1", "100.1", null, "Is the release out?");
+        seedTurnOf(ws, "U2", member, "100.2", "Tomorrow");
+        messageRepository.applyEdit(ws, "C1", "100.2", "Tomorrow morning.", Instant.now());
+
+        assertThat(projector.threadPayload(ws, "C1", "100.1").path("messages").toString())
+                .isEqualTo("""
+                        [{"ts":"100.1","author":"U1","accountId":null,"text":"Is the release out?"},\
+                        {"ts":"100.2","author":"U2","accountId":"%d","authorName":"Grace",\
+                        "text":"Tomorrow morning.","edited":true}]""".formatted(member));
+    }
+
+    /** A reply in the thread {@code 100.1} of the channel {@code C1}. */
+    private void seedTurnOf(long ws, String author, @Nullable Long accountId, String ts, String text) {
+        seedMessage(ws, "C1", ts, "100.1", text);
+        jdbc.update(
+                "UPDATE slack_message SET author_slack_user_id = ?, author_account_id = ? WHERE workspace_id = ? AND"
+                        + " slack_ts = ?",
+                author,
+                accountId,
+                ws,
+                ts);
+    }
+
     private SlackThreadProjector projectorReading(SlackMessageRepository messages) {
         return new SlackThreadProjector(
                 threads,
@@ -504,6 +601,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
                 slackConnections,
                 activeConnections,
                 accountIdentities,
+                accounts,
                 providers,
                 participantConsent);
     }

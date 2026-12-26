@@ -414,6 +414,20 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
             nativeQuery = true)
     ReviewSpend reviewSpend(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
+    /**
+     * The mean of what each of these reviews cost ({@link #SPEND}). A review without a call does not count, and one call
+     * of {@link #UNKNOWN} cost leaves the mean unknown.
+     */
+    @Transactional(readOnly = true)
+    @Query(
+            value = "WITH costs AS (SELECT SUM(" + SPEND + ") AS cost, bool_or(" + UNKNOWN + ") AS unknown"
+                    + " FROM llm_usage_event e WHERE e.workspace_id = :workspaceId"
+                    + " AND e.review_id = ANY(CAST(:reviewIds AS uuid[])) GROUP BY e.review_id)"
+                    + " SELECT CASE WHEN bool_or(unknown) THEN NULL ELSE avg(cost) END FROM costs",
+            nativeQuery = true)
+    @Nullable
+    BigDecimal meanReviewCost(@Param("workspaceId") long workspaceId, @Param("reviewIds") UUID[] reviewIds);
+
     /** The calls that one attempt of a source opened at {@code attempt}, open or ended, measured or not. */
     @Query(value = """
         SELECT COUNT(*) FROM llm_usage_event e

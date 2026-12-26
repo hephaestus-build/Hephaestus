@@ -8,13 +8,17 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueProgress;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssue;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHRepository;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHSubIssuesSummary;
 import java.math.BigInteger;
 import java.time.Instant;
 import java.util.List;
@@ -42,6 +46,9 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private TransactionTemplate transactions;
+
+    @Autowired
+    private SharedEventRecorder publications;
 
     @Test
     void shouldSkipAnUnmirroredGitHubParentWhenOnlyGitLabHasItsPathAndNumber() {
@@ -121,6 +128,114 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
         assertThat(parentId(allowedChild)).contains(allowedParent.getId());
         assertThat(parentId(foreignParent)).isEmpty();
         assertThat(recovered).isEqualTo(1);
+    }
+
+    /** A changed evidence version ends the results of the issue, and a sync starts no review that replaces them. */
+    @Test
+    void shouldKeepTheEvidenceOfAParentWhenOnlyTheSourceOfTheSameCountsWouldChange() {
+        var github = IdentityProviderFixtures.gitHub(providers);
+        long nativeId =
+                1_000_000_000L + Integer.toUnsignedLong(UUID.randomUUID().hashCode()) * 10;
+        var repository = repository(github, nativeId + 1, "progress-" + UUID.randomUUID() + "/target");
+        var parent = issue(repository, nativeId + 2, 7);
+        var closed = childOf(parent, issue(repository, nativeId + 3, 8), Issue.State.CLOSED);
+        var open = childOf(parent, issue(repository, nativeId + 4, 9), Issue.State.OPEN);
+        store(parent, 2, 0);
+
+        // The hook of the closed child: the stored summary no longer counts right, so the stored children do.
+        service.invalidateParentCompletionOf(closed.getId());
+        assertThat(progress(parent)).isEqualTo(new IssueProgress(2L, 1L, "children"));
+
+        sync(repository, summary(parent, repository, 2, 1));
+        assertThat(progress(parent)).isEqualTo(new IssueProgress(2L, 1L, "children"));
+        assertThat(updatesOf(parent)).isEmpty();
+
+        // Different counts are a change, and from then on the summary of GitHub is what is stored.
+        sync(repository, summary(parent, repository, 2, 2));
+        assertThat(progress(parent)).isEqualTo(new IssueProgress(2L, 2L, "provider"));
+        assertThat(updatesOf(parent))
+                .hasSize(1)
+                .allSatisfy(update ->
+                        assertThat(update.actedAt()).as("GitHub gives no time").isNull());
+
+        // A child hook that arrives after the sync already counted it changes nothing.
+        childOf(parent, open, Issue.State.CLOSED);
+        service.invalidateParentCompletionOf(open.getId());
+        assertThat(progress(parent)).isEqualTo(new IssueProgress(2L, 2L, "provider"));
+    }
+
+    @Test
+    void shouldKeepTheSummaryOfAParentWhenASyncFindsTheLinkThatItAlreadyCounts() {
+        var github = IdentityProviderFixtures.gitHub(providers);
+        long nativeId =
+                1_000_000_000L + Integer.toUnsignedLong(UUID.randomUUID().hashCode()) * 10;
+        var repository = repository(github, nativeId + 1, "progress-" + UUID.randomUUID() + "/target");
+        var parent = issue(repository, nativeId + 2, 7);
+        childOf(parent, issue(repository, nativeId + 3, 8), Issue.State.CLOSED);
+        var unlinked = issue(repository, nativeId + 4, 9);
+        store(parent, 2, 1);
+        var child = node(unlinked, repository.getNameWithOwner());
+        child.setParent(node(parent, repository.getNameWithOwner()));
+
+        sync(repository, child, summary(parent, repository, 2, 1));
+
+        assertThat(parentId(unlinked)).contains(parent.getId());
+        assertThat(progress(parent)).isEqualTo(new IssueProgress(2L, 1L, "provider"));
+    }
+
+    @Test
+    void shouldStoreThatAnIssueHasNoSubIssuesWhenOnlyGitHubCanSaySo() {
+        var github = IdentityProviderFixtures.gitHub(providers);
+        long nativeId =
+                1_000_000_000L + Integer.toUnsignedLong(UUID.randomUUID().hashCode()) * 10;
+        var repository = repository(github, nativeId + 1, "progress-" + UUID.randomUUID() + "/target");
+        var alone = issue(repository, nativeId + 2, 7);
+
+        sync(repository, summary(alone, repository, 0, 0));
+
+        assertThat(progress(alone)).isEqualTo(new IssueProgress(0L, 0L, "provider"));
+    }
+
+    private Issue childOf(Issue parent, Issue child, Issue.State state) {
+        child.setParentIssue(parent);
+        child.setState(state);
+        return issues.saveAndFlush(child);
+    }
+
+    private void store(Issue parent, int total, int completed) {
+        parent.setSubIssuesTotal(total);
+        parent.setSubIssuesCompleted(completed);
+        issues.saveAndFlush(parent);
+    }
+
+    private static GHIssue summary(Issue issue, Repository repository, int total, int completed) {
+        var summary = new GHSubIssuesSummary();
+        summary.setTotal(total);
+        summary.setCompleted(completed);
+        summary.setPercentCompleted(100 * completed / Math.max(total, 1));
+        var node = node(issue, repository.getNameWithOwner());
+        node.setSubIssuesSummary(summary);
+        return node;
+    }
+
+    private void sync(Repository repository, GHIssue... nodes) {
+        var page = new GHIssueConnection();
+        page.setNodes(List.of(nodes));
+        transactions.executeWithoutResult(status -> service.processIssueNodes(page, repository, 1L));
+    }
+
+    private IssueProgress progress(Issue parent) {
+        return IssueProgress.of(
+                issues.findById(parent.getId()).orElseThrow(),
+                issues.countChildrenByParentIssueId(parent.getId(), Issue.State.CLOSED));
+    }
+
+    private List<ScmDomainEvent.IssueUpdated> updatesOf(Issue parent) {
+        return publications.stream(
+                        ScmDomainEvent.IssueUpdated.class,
+                        event -> event.issue().id(),
+                        parent.getId())
+                .toList();
     }
 
     private Optional<Long> parentId(Issue issue) {

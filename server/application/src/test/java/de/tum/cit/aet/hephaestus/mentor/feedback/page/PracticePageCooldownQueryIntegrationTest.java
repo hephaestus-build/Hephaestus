@@ -71,6 +71,7 @@ class PracticePageCooldownQueryIntegrationTest extends AbstractFeedbackIntegrati
                 .id(UUID.randomUUID())
                 .workspaceId(workspace.getId())
                 .reviewId(reviewId)
+                .itemKind("scm.pull_request")
                 .itemId(itemId)
                 .developerId(developerId)
                 .destination(FeedbackDestination.PRACTICE_PAGE)

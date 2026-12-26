@@ -29,7 +29,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * Persists what JGit captured about one commit, one transaction per commit. A commit that is
  * already captured is left alone; otherwise the row is upserted with its values fitted to the column
- * widths, its file changes replaced, and — when the row did not exist before — a
+ * widths, its file changes replaced, and — for a new row — a
  * {@link ScmDomainEvent.CommitCreated} published for the listeners that fire after commit. One
  * commit's failure is contained here so a walk over thousands of commits reports it and moves on.
  */

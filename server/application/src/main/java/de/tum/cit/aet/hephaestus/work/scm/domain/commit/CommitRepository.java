@@ -387,9 +387,9 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
     /**
      * Link a merge request by its native ID to commits by SHA within the same repository.
      * <p>
-     * Used by the GitLab commit↔MR linker, which gets data MR-first from
-     * GraphQL ({@code Project.mergeRequests { commitsWithoutMergeCommits { sha } }})
-     * — the inverse of the commit-first GitHub path.
+     * Used where the provider lists the commits of a merge request: the GitLab commit↔MR linker
+     * ({@code Project.mergeRequests { commitsWithoutMergeCommits { sha } }}) and GitHub's commit list of a pull
+     * request — the inverse of {@link #linkCommitToPullRequests}.
      * <p>
      * Idempotent: {@code ON CONFLICT DO NOTHING} skips pairs that are already
      * linked. Returns the number of rows inserted.

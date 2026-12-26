@@ -239,6 +239,7 @@ class TeamAudienceIntegrationTest extends BaseIntegrationTest {
                         .id(UUID.randomUUID())
                         .workspaceId(ws)
                         .reviewId(review)
+                        .itemKind("team.board")
                         .itemId(basis.getItemId())
                         .developerId(Objects.requireNonNull(basis.getDeveloperId()))
                         .destination(FeedbackDestination.ON_WORK)

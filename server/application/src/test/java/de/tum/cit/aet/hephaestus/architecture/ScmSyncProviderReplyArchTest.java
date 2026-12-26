@@ -6,43 +6,45 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 class ScmSyncProviderReplyArchTest extends HephaestusArchitectureTest {
 
-    private static final Path SCM = Path.of("src/main/java/de/tum/cit/aet/hephaestus/work/scm");
-    // Connection setup, credential lifecycle, and feedback delivery have separate endpoint contracts.
-    private static final Set<String> OTHER_OPERATIONS =
-            Set.of("app", "connect", "credentials", "feedback", "workspace");
-    private static final Pattern RAW_REPLY = Pattern.compile("\\b(?:getStatusCode|statusCode|rawStatusCode)\\s*\\("
-            + "|\\bWebClientResponseException\\.(?:NotFound|Forbidden|Unauthorized|TooManyRequests)\\b"
-            + "|(?i)\\b(?:getFirst|get|header)\\s*\\(\\s*(?:HEADER_(?:RETRY_AFTER|RATE_(?:LIMIT|RESET|REMAINING))"
-            + "|(?:HttpHeaders\\.)?RETRY_AFTER|\"(?:Retry-After|(?:X-)?RateLimit-[^\"]+)\")");
+    private static final Path MAIN = Path.of("src/main/java/de/tum/cit/aet/hephaestus");
+    // The status itself is the answer here: a collaborator (204), a moved issue (301),
+    // a stored note (2xx), and a deleted issue (410).
+    private static final Map<String, String> MEANT = Map.of(
+            "GitHubAccessReader.java", "response.getStatusCode().isSameCodeAs(HttpStatus.NO_CONTENT)",
+            "GitHubDeletedIssues.java", "catch (WebClientResponseException.Gone deleted)",
+            "GitHubProductFeedbackApi.java", "answer.getStatusCode().isSameCodeAs(HttpStatus.MOVED_PERMANENTLY)",
+            "GitLabNotesApi.java", "answer.getStatusCode().is2xxSuccessful()");
+    private static final Pattern RAW_REPLY =
+            Pattern.compile("\\b(?:getStatusCode|getStatusText|statusCode|rawStatusCode)\\b"
+                    + "|\\b(?:WebClientResponse|HttpClientError|HttpServerError)Exception\\.(?:[A-Z]\\w*|\\*)"
+                    + "|\\b(?:HEADER_)?RETRY_AFTER\\b|\\bHEADER_RATE_(?:LIMIT|RESET|REMAINING)\\b"
+                    + "|(?i)\"(?:Retry-After|(?:X-)?RateLimit-[^\"]+)\"");
 
     @Test
-    void syncReadersUseProviderReply() throws IOException {
+    void callersUseProviderReply() throws IOException {
         var violations = new ArrayList<String>();
-        for (String provider : Set.of("github", "gitlab")) {
-            Path root = SCM.resolve(provider);
+        for (String folder : Set.of("work/scm/github", "work/scm/gitlab", "work/contributors", "delivery/scm")) {
+            Path root = MAIN.resolve(folder);
             try (var files = Files.walk(root)) {
                 for (Path file :
                         files.filter(path -> path.toString().endsWith(".java")).toList()) {
-                    if (OTHER_OPERATIONS.contains(
-                            root.relativize(file).getName(0).toString())) continue;
                     String source = Files.readString(file).replaceAll("(?s)/\\*.*?\\*/", "");
-                    if (file.getFileName().toString().equals("GitHubAccessReader.java")) {
-                        // The collaborator endpoint grants access with exactly 204.
-                        source = source.replace("response.getStatusCode().isSameCodeAs(HttpStatus.NO_CONTENT)", "");
-                    }
+                    String meant = MEANT.get(file.getFileName().toString());
+                    if (meant != null) source = source.replaceFirst(Pattern.quote(meant), "");
                     var reads = RAW_REPLY.matcher(source);
                     while (reads.find()) violations.add(file.getFileName() + " reads " + reads.group());
                 }
             }
         }
         assertThat(violations)
-                .as("SCM sync reads classify provider responses through ProviderReply")
+                .as("Callers learn why a call to GitHub or GitLab failed from ProviderReply")
                 .isEmpty();
     }
 }

@@ -107,7 +107,7 @@ final class ComposerReplayGateway implements AutoCloseable {
                 }
             }
             answer.put("deadline", deadline.toString());
-            answer.put("lastAttempt", closing.lastAttempt(job));
+            answer.put("lastAttempt", closing.lastAttempt(identity));
             send(exchange, 200, answer);
         } else if (route.startsWith("/tools/")) {
             var call = new CompositionSessions.ToolCall(

@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.mentor.gateway.CompositionController;
@@ -39,7 +40,6 @@ import de.tum.cit.aet.hephaestus.reviews.job.CompositionEndFixture;
 import de.tum.cit.aet.hephaestus.reviews.job.RefusalOutcome;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobClaimService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -134,6 +134,18 @@ class CompositionClosedDestinationTest {
         verify(server.compositionAdmissions).markCompositionUnrecorded(identity(server));
     }
 
+    @Test
+    void shouldRefuseTheCloseAsStaleWhenTheJobMovedToANewRun() throws Exception {
+        var server = allPending();
+        when(server.runs.facts(server.job.run())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> server.closing().close(server.job, identity(server), Map.of()))
+                .isInstanceOfSatisfying(
+                        StaleRunException.class,
+                        stale -> assertThat(stale.fence().run()).isEqualTo(server.job.run()));
+        assertThat(server.accepted).isEmpty();
+    }
+
     private enum CloseRefusal {
         RETRYABLE,
         CHECKS_FULL,
@@ -182,7 +194,7 @@ class CompositionClosedDestinationTest {
     void shouldStopThePublishedRepairAndReleaseItsBasisWhenAPrivateWriteFillsTheHistory() throws Exception {
         var server = allPending("UNAVAILABLE");
         // The last attempt writes the unavailable practice-page stop before visiting the published work repair.
-        RuntimeJobTestData.spent(server.job, server.capacity.reviewRetries());
+        server.spent(server.capacity.reviewRetries());
         refuse(server, CloseRefusal.CHECKS_FULL);
         pendingRepair(server);
         markTerminal(server);
@@ -320,10 +332,10 @@ class CompositionClosedDestinationTest {
         var mapper = new JsonMapper();
         when(jobs.findByRunIdAndWorkspaceId(run.fence().runId(), run.fence().workspaceId()))
                 .thenReturn(Optional.of(server.job));
-        when(jobs.saveCompositionClaim(any(), anyLong(), any(), anyInt(), anyInt(), anyString()))
+        when(jobs.saveCompositionClaim(any(), anyLong(), any(), anyInt(), anyString()))
                 .thenAnswer(call -> {
                     server.job.setCapture(mapper.createObjectNode()
-                            .set("compositionClaim", mapper.readTree(call.<String>getArgument(5))));
+                            .set("compositionClaim", mapper.readTree(call.<String>getArgument(4))));
                     return 1;
                 });
         var tx = mock(PlatformTransactionManager.class);
@@ -332,7 +344,8 @@ class CompositionClosedDestinationTest {
         when(locks.call(anyString(), any(), any()))
                 .thenAnswer(call ->
                         Optional.of(call.<Supplier<Object>>getArgument(2).get()));
-        var gateway = new ReviewCompositionClaim(jobs, new TransactionTemplate(tx), mapper, locks);
+        var gateway =
+                new ReviewCompositionClaim(jobs, mock(AgentRuns.class), new TransactionTemplate(tx), mapper, locks);
         boolean lost = stop == CompositionStop.INPUTS_GONE;
         gateway.save(
                 run, server.job, new ReviewCompositionClaim.Decision(Instant.now(), lost ? null : stop, false, null));
@@ -650,7 +663,7 @@ class CompositionClosedDestinationTest {
             if (!kind.privateRoutes.contains(destination)) settled.put(destination, eligible);
         when(server.compositionAdmissions.privateProgress(server.job))
                 .thenReturn(new PrivateFeedbackProgress(eligible, 0, 0, settled));
-        if (path == ReportedPath.FINAL) RuntimeJobTestData.spent(server.job, server.capacity.reviewRetries());
+        if (path == ReportedPath.FINAL) server.spent(server.capacity.reviewRetries());
         boolean inputsLost = path == ReportedPath.MISSING || path == ReportedPath.ERASED;
         if (inputsLost)
             when(server.continuation.requireRetained(server.job))
@@ -755,7 +768,7 @@ class CompositionClosedDestinationTest {
     }
 
     private static void refuse(ComposerReplay.Server server, CloseRefusal refusal) {
-        if (refusal == CloseRefusal.LAST_ATTEMPT) RuntimeJobTestData.spent(server.job, server.capacity.reviewRetries());
+        if (refusal == CloseRefusal.LAST_ATTEMPT) server.spent(server.capacity.reviewRetries());
         var bound = refusal == CloseRefusal.CHECKS_FULL
                 ? new FeedbackStore.ChecksFull("Composition history exceeds the review checks limit.")
                 : null;

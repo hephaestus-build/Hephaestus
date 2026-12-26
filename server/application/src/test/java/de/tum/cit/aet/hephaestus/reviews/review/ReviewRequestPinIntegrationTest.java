@@ -22,15 +22,15 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Caus
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
-import de.tum.cit.aet.hephaestus.practices.PracticeReads;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
-import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
+import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
+import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
+import de.tum.cit.aet.hephaestus.practices.practice.Practice;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
@@ -330,7 +330,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
         var trial = ReviewRequest.builder()
                 .workspaceId(review.workspace())
                 .itemId(review.ref().itemId())
-                .kind(ReviewKind.ITEM)
+                .kind(ReviewKind.TRIAL)
                 .origin(ReviewOrigin.TRIAL)
                 .requestedById(review.request().requestedById())
                 .practiceIds(List.of(review.practice().getId()))
@@ -351,7 +351,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
         var trial = ReviewRequest.builder()
                 .workspaceId(review.workspace())
                 .itemId(review.ref().itemId())
-                .kind(ReviewKind.ITEM)
+                .kind(ReviewKind.TRIAL)
                 .origin(ReviewOrigin.TRIAL)
                 .requestedById(review.request().requestedById())
                 .practiceIds(List.of(review.practice().getId()))
@@ -360,6 +360,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
         var id = service.request(trial);
 
         var row = reviews.findById(id).orElseThrow();
+        assertThat(row.getKind()).isEqualTo(ReviewKind.TRIAL);
         assertThat(row.getOrigin()).isEqualTo(ReviewOrigin.TRIAL);
         assertThat(row.getRequestedById()).isEqualTo(review.request().requestedById());
         assertThat(assignments.findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(review.workspace(), id))
@@ -383,7 +384,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
         var trial = reviews.findById(service.request(ReviewRequest.builder()
                         .workspaceId(review.workspace())
                         .itemId(review.ref().itemId())
-                        .kind(ReviewKind.ITEM)
+                        .kind(ReviewKind.TRIAL)
                         .origin(ReviewOrigin.TRIAL)
                         .requestedById(review.request().requestedById())
                         .practiceIds(List.of(review.practice().getId()))
@@ -502,6 +503,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                 .build();
         doReturn(snapshot).when(productItems).pin(eq(ref), isNull());
         when(budget.canRequest(workspace, ReviewKind.ITEM, null)).thenReturn(true);
+        when(budget.canRequest(workspace, ReviewKind.TRIAL, null)).thenReturn(true);
         when(models.models(eq(workspace), anyList()))
                 .thenReturn(List.of(new BoundModelSlot(
                         "review",

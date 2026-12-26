@@ -7,9 +7,9 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.AccountPreferencesQueryAdapter;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPreferencesQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchParticipationQuery;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJournalTestConfiguration;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -30,7 +30,7 @@ class AccountPreferencesQueryAdapterTest extends BaseUnitTest {
                         ConsentService.class,
                         PrivacyJournalTestConfiguration.class)
                 .withBean(JdbcTemplate.class, () -> new JdbcTemplate(new DriverManagerDataSource()))
-                .withBean(AccountDirectory.class, () -> mock(AccountDirectory.class))
+                .withBean(People.class, () -> mock(People.class))
                 .withBean(ConsentDecisionRepository.class, () -> mock(ConsentDecisionRepository.class))
                 .withBean(AccountRepository.class, () -> mock(AccountRepository.class))
                 .withBean(ConsentProperties.class, () -> new ConsentProperties(null));
@@ -51,7 +51,7 @@ class AccountPreferencesQueryAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldPropagateLookupFailureWhenAccountStorageIsUnavailable() {
-        var accounts = mock(AccountDirectory.class);
+        var accounts = mock(People.class);
         var adapter = new AccountPreferencesQueryAdapter(accounts, mock(ResearchParticipationQuery.class));
         when(accounts.find(7L)).thenThrow(new IllegalStateException("db down"));
         assertThatThrownBy(() -> adapter.preferencesForAccount(7L))

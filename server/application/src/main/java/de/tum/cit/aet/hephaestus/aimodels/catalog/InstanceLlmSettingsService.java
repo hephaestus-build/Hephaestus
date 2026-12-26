@@ -1,22 +1,18 @@
 package de.tum.cit.aet.hephaestus.aimodels.catalog;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.LlmSettingsAudit;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.math.BigDecimal;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Loads on every runtime role, because the workspace BYO gate consumes it. {@link LlmSettingsAudit} is
- * therefore taken as an {@link ObjectProvider} — a hard dependency on its server-role-only
- * implementation would fail the context on the webhook role.
- */
+/** The workspace BYO gate reads these settings on every runtime role. */
 @Service
 @RequiredArgsConstructor
 @WorkspaceAgnostic("Instance LLM settings singleton is global (app_admin-owned), not tenant-scoped")
@@ -25,7 +21,7 @@ public class InstanceLlmSettingsService {
     public static final short SINGLETON_ID = 1;
 
     private final InstanceLlmSettingsRepository settingsRepository;
-    private final ObjectProvider<LlmSettingsAudit> llmSettingsAuditProvider;
+    private final AuditLog audit;
 
     @Transactional(readOnly = true)
     public InstanceLlmSettings get() {
@@ -48,10 +44,7 @@ public class InstanceLlmSettingsService {
 
         InstanceLlmSettings saved = stamped(settings);
 
-        LlmSettingsAudit llmSettingsAudit = llmSettingsAuditProvider.getIfAvailable();
-        if (llmSettingsAudit != null) {
-            llmSettingsAudit.settingsChanged(saved.isAllowWorkspaceConnections());
-        }
+        audit.adminAction(new AdminAction.ModelSettingsChanged(saved.isAllowWorkspaceConnections()));
         return saved;
     }
 

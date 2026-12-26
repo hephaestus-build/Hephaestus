@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.agentruns.run;
 
 import de.tum.cit.aet.hephaestus.accounts.authority.AuthorizationStamp;
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.AccountGenerations;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
@@ -22,13 +23,16 @@ import java.util.Collection;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Function;
 import java.util.random.RandomGenerator;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -83,6 +87,7 @@ public class AgentRuns {
     private @Nullable EvaluationObservations evaluation;
 
     private @Nullable AccountGenerations accounts;
+    private @Nullable Removals removals;
 
     @Autowired(required = false)
     void observeEvaluation(EvaluationObservations observer) {
@@ -91,8 +96,9 @@ public class AgentRuns {
 
     /** Only the server role has accounts. Without them, no run that carries an account stamp is claimed. */
     @Autowired(required = false)
-    void readAccountGenerations(AccountGenerations generations) {
+    void readAccountGenerations(AccountGenerations generations, Removals removals) {
         accounts = generations;
+        this.removals = removals;
     }
 
     @PersistenceContext
@@ -182,7 +188,9 @@ public class AgentRuns {
     }
 
     /**
-     * Queues a run that the server holds: an answer or feedback. Its owner took its owner lock first, and calls {@link
+     * Queues a run that the server holds: an answer or feedback. For an account answer the caller holds the
+     * person's write fence ({@link Removals#holdForAccount}) before it locks its domain row. This method checks
+     * the hold again before it writes. The owner calls {@link
      * #claimServer} for it when the run is next in the owner's order. Its deadline bounds the whole work, across every
      * claim and requeue. No sandbox is offered it, so no claimer is woken.
      *
@@ -197,6 +205,7 @@ public class AgentRuns {
                 new AgentRun(
                         UUID.randomUUID(),
                         workspaceId,
+                        null,
                         kind,
                         band,
                         concurrencyKey,
@@ -206,9 +215,12 @@ public class AgentRuns {
             case RunScope.Account account -> {
                 if (kind != AgentRunKind.ANSWER)
                     throw new IllegalArgumentException("Only an answer runs for an account, not " + kind);
+                if (removals == null || !removals.holdForAccount(account.accountId(), Removals.AccountWrite.RECORD))
+                    throw new IllegalStateException("The account cannot accept a new answer");
                 yield new AgentRun(
                         UUID.randomUUID(),
                         AgentRunRef.INSTANCE_SCOPE,
+                        account.accountId(),
                         kind,
                         band,
                         concurrencyKey,
@@ -259,9 +271,8 @@ public class AgentRuns {
                             .map(members::mayServe)
                             .filter(ServingAnswer.Go.class::isInstance)
                             .isPresent();
-        OptionalLong account = handler.account(run);
-        OptionalLong current =
-                account.isPresent() && accounts != null ? accounts.active(account.getAsLong()) : OptionalLong.empty();
+        Long account = stamped.getAccountId();
+        OptionalLong current = account != null && accounts != null ? accounts.active(account) : OptionalLong.empty();
         return current.isPresent() && current.getAsLong() == requested;
     }
 
@@ -588,7 +599,50 @@ public class AgentRuns {
     /** What the run's row says, for a caller outside Agent Runs; locks nothing. */
     @Transactional(readOnly = true)
     public Optional<AgentRunFacts> facts(AgentRunRef run) {
-        return runs.findByRef(run.id(), run.workspaceId()).map(AgentRunFacts::of);
+        return runs.findFacts(run.id(), run.workspaceId()).map(AgentRunRepository.FactsRow::facts);
+    }
+
+    /** {@link #facts(AgentRunRef)} of a run that a domain row names, whose foreign key keeps the run. */
+    @Transactional(readOnly = true)
+    public AgentRunFacts requireFacts(AgentRunRef run) {
+        return runs.findFacts(run.id(), run.workspaceId())
+                .map(AgentRunRepository.FactsRow::facts)
+                .orElseThrow(() -> new IllegalStateException("The run of a domain row is gone"));
+    }
+
+    /** What the rows of these runs of the workspace say, by run, in one read; locks nothing. */
+    @Transactional(readOnly = true)
+    public Map<UUID, AgentRunFacts> facts(long workspaceId, Collection<UUID> runIds) {
+        if (runIds.isEmpty()) return Map.of();
+        return facts(runs.findAllFacts(workspaceId, runIds.toArray(UUID[]::new))).stream()
+                .collect(Collectors.toUnmodifiableMap(AgentRunFacts::runId, Function.identity()));
+    }
+
+    /**
+     * Of these runs, the first {@code count} by the time from which a claim is offered them, and every run that has the
+     * same time as the last one. The caller orders the runs of one time and cuts.
+     */
+    @Transactional(readOnly = true)
+    public List<AgentRunFacts> earliestAvailable(long workspaceId, Collection<UUID> runIds, int count) {
+        if (runIds.isEmpty()) return List.of();
+        return facts(runs.findEarliestAvailable(workspaceId, runIds.toArray(UUID[]::new), count));
+    }
+
+    /** Of these runs, the last {@code count} that a claim was offered at or after {@code since}, the newest first. */
+    @Transactional(readOnly = true)
+    public List<AgentRunFacts> newestAvailable(long workspaceId, Collection<UUID> runIds, Instant since, int count) {
+        if (runIds.isEmpty()) return List.of();
+        return facts(runs.findNewestAvailable(workspaceId, runIds.toArray(UUID[]::new), since, count));
+    }
+
+    private static List<AgentRunFacts> facts(List<AgentRunRepository.FactsRow> rows) {
+        return rows.stream().map(AgentRunRepository.FactsRow::facts).toList();
+    }
+
+    /** The workspace's queued runs that wait for {@code hold}. */
+    @Transactional(readOnly = true)
+    public UUID[] queuedHeld(long workspaceId, AgentRunHold hold) {
+        return runs.findQueuedHeld(workspaceId, hold).getIds();
     }
 
     /** Whether the run waits on a hold now, as its row says. */
@@ -824,6 +878,12 @@ public class AgentRuns {
         int cancelled = runs.cancelAll(runIds);
         settled(runs.settleOpenCallsOfRuns(runIds));
         return cancelled;
+    }
+
+    /** Removal has fenced new answers. End the account's existing claims before detaching its calls. */
+    @Transactional
+    public void cancelPersonalAnswers(long accountId) {
+        settled(runs.cancelPersonalAnswers(accountId));
     }
 
     private void observeRun(AgentRunFence fence, EvaluationObservations.RunState state, @Nullable Enum<?> reason) {

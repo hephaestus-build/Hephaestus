@@ -89,7 +89,7 @@ class LockedConnectionLookup implements ConnectionLookup {
             refusals.add("connection-not-active");
             return new Recipients.Connections(List.of(), refusals);
         }
-        var active = new ArrayList<ActiveConnection>();
+        var active = new ArrayList<Recipient>();
         for (var candidate : candidates) {
             Connection connection = locked.get(candidate.connectionId());
             if (connection == null) {
@@ -99,7 +99,7 @@ class LockedConnectionLookup implements ConnectionLookup {
             } else if (!matches(connection, sender)) {
                 refusals.add("connection-route-mismatch");
             } else {
-                active.add(new ActiveConnection(
+                active.add(new Recipient(
                         candidate.workspaceId(),
                         candidate.connectionId(),
                         serverUrl(connection, sender),

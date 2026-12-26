@@ -66,6 +66,12 @@ public class Feedback {
     @Column(name = "item_id", nullable = true)
     private @Nullable Long itemId;
 
+    @Column(name = "item_kind", length = 64, updatable = false)
+    private @Nullable String itemKind;
+
+    @Column(name = "item_tool", length = 32, updatable = false)
+    private @Nullable String itemTool;
+
     @Column(name = "person_account_id", nullable = false)
     private long developerId;
 

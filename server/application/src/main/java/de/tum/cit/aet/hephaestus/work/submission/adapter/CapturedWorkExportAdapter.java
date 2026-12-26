@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.submission.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountCapturedWorkExport;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.adapter.CapturedVersions;
 import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedVersionRepository;
 import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedVersionRepository.Held;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class CapturedWorkExportAdapter implements AccountCapturedWorkExport {
+class CapturedWorkExportAdapter implements CapturedVersions {
     private final CapturedVersionRepository captures;
     private final WorkspaceSummaryQuery workspaces;
 

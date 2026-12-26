@@ -74,7 +74,7 @@ import tools.jackson.databind.ObjectMapper;
     "mentor_source.account_id",
     "mentor_owner.account_id"
 })
-public class MentorPersonDataCatalog implements PersonDataCatalog {
+public class MentorPersonDataCatalog implements PersonDataCatalog.MentorStores {
     private static final String PERSONAL = "t.owner_kind = 'PERSONAL' AND t.account_id = :account";
 
     private final NamedParameterJdbcTemplate jdbc;

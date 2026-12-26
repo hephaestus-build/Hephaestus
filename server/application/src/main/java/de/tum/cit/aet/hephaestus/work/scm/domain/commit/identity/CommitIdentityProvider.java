@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import java.util.Map;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -21,7 +21,7 @@ public interface CommitIdentityProvider {
      * @return the answers, and why the provider stopped if it left questions unasked
      */
     Batch answer(
-            String nameWithOwner, long providerId, long scopeId, SourceConnection connection, Set<Question> questions);
+            String nameWithOwner, long providerId, long scopeId, ActiveConnection connection, Set<Question> questions);
 
     record Question(String sha, String email) {}
 

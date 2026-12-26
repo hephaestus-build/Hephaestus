@@ -82,7 +82,7 @@ class WorkPlaceHandoffEnrolmentTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"SCAN, REQUEST", "ITEM, TRIAL", "ITEM, BACKFILL"})
+    @CsvSource({"SCAN, REQUEST", "TRIAL, TRIAL", "ITEM, BACKFILL"})
     void shouldSkipIneligibleReviewsBeforeReadingInputs(ReviewKind kind, ReviewOrigin origin) {
         review(kind, origin);
 

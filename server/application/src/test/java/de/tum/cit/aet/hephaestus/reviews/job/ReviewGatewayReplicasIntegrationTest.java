@@ -205,6 +205,7 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                             ReviewRunKind.subject(saved.getReviewId()),
                             Set.of(AgentRunKind.REVIEW)))
                     .isPresent();
+            RuntimeJobTestData.claimed(jdbc, saved);
             RuntimeJobTestData.leaseUntil(jdbc, saved, Instant.now().plus(RuntimeJobTestData.LEASE));
             ReviewJobFixtures.withStatus(saved, ReviewJobStatus.RUNNING);
             saved.setStartedAt(Instant.now());
@@ -301,8 +302,8 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
             var ended = jobs.findById(job.getId()).orElseThrow();
             assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
             assertThat(ended.getRunId()).isNotEqualTo(fence.runId());
-            assertThat(ended.getAttempt()).isEqualTo(job.getAttempt() + 1);
-            assertThat(ended.spentAttempts()).isEqualTo(job.spentAttempts());
+            assertThat(RuntimeJobTestData.nextAttempt(jdbc, ended)).isEqualTo(job.getAttempt() + 1);
+            assertThat(RuntimeJobTestData.spent(jdbc, ended)).isZero();
             assertThat(runs.isCurrent(fence.run(), fence.epoch())).isFalse();
         }
     }
@@ -362,7 +363,7 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                     .isEqualTo(409);
             var unchanged = jobs.findById(job.getId()).orElseThrow();
             assertThat(unchanged.getCompletedAt()).isEqualTo(stoppedAt);
-            assertThat(unchanged.spentAttempts()).isEqualTo(job.spentAttempts());
+            assertThat(RuntimeJobTestData.spent(jdbc, unchanged)).isZero();
             assertThat(completions).hasValue(1);
             assertThat(captures).hasValue(1);
         }
@@ -379,7 +380,7 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
             assertThat(committed.getStatus()).isEqualTo(ReviewJobStatus.RUNNING);
             assertThat(committed.getRunId()).isEqualTo(fence.runId());
             assertThat(committed.getAttempt()).isEqualTo(job.getAttempt());
-            assertThat(committed.spentAttempts()).isEqualTo(job.spentAttempts());
+            assertThat(RuntimeJobTestData.spent(jdbc, committed)).isZero();
             Instant started = Objects.requireNonNull(committed.getExecutionStartedAt());
             assertThat(Objects.requireNonNull(committed.getCapture()).has("preparationFailure"))
                     .isFalse();
@@ -436,7 +437,13 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
         var copyFence = beans.getBean(PersonDataCopyFence.class);
         var evidenceReceipts = new EvidenceReceipts(layout, jdbc, mapper, copyFence);
         var evidenceCaptures = new EvidenceCaptures(
-                layout, jdbc, mapper, beans.getBean(PersonDataCopyRecorder.class), copyFence, evidenceReceipts);
+                layout,
+                jdbc,
+                mapper,
+                beans.getBean(PersonDataCopyRecorder.class),
+                copyFence,
+                evidenceReceipts,
+                beans.getBeanProvider(AgentSandboxes.class));
         var catalog = new EvidenceFolderPersonDataCatalog(
                 layout,
                 jdbc,

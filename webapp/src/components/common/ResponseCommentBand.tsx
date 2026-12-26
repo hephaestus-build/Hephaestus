@@ -76,7 +76,7 @@ export function ResponseCommentBand({
 				<Button type="button" variant="outline" disabled={pending} onClick={onSkip}>
 					Skip
 				</Button>
-				<Button pending={sending} variant="highlight" type="submit" disabled={pending}>
+				<Button pending={sending} type="submit" disabled={pending}>
 					{sending ? "Sending…" : "Send"}
 				</Button>
 			</div>

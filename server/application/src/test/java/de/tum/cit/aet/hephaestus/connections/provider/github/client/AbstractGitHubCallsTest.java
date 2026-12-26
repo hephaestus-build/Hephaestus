@@ -4,11 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces.Row;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderLimits;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
@@ -55,10 +55,13 @@ abstract class AbstractGitHubCallsTest extends BaseUnitTest {
     @BeforeEach
     void startGitHub() throws Exception {
         var limits = new GitHubLimits(new ProviderLimits(clock), metrics, clock);
-        var tokens = new GitHubAppTokenService(GitHubAppCallsFixture.over(
-                (request, _) -> mintAnswers ? Mono.fromSupplier(this::mint) : Mono.never(),
-                new GitHubAppKey(new GitHubProperties(new GitHubProperties.App(7, null, pem(), null, null, null))),
-                limits));
+        var tokens = new GitHubAppTokenService(
+                GitHubAppCallsFixture.over(
+                        (request, _) -> mintAnswers ? Mono.fromSupplier(this::mint) : Mono.never(),
+                        new GitHubAppKey(
+                                new GitHubProperties(new GitHubProperties.App(7, null, pem(), null, null, null))),
+                        limits),
+                mock(ConnectionProblemRecorder.class));
         calls = GitHubCallsFixture.over(
                 (request, _) -> Mono.fromSupplier(() -> {
                     String authorization =
@@ -82,13 +85,13 @@ abstract class AbstractGitHubCallsTest extends BaseUnitTest {
     }
 
     static Row app(long connectionId) {
-        return new Row(SourceConnectionFixtures.gitHubApp(connectionId, INSTALLATION), null);
+        return new Row(ActiveConnectionFixtures.gitHubApp(connectionId, INSTALLATION), null);
     }
 
     static Row token(long connectionId, long lifecycleGeneration, String token) {
         return new Row(
-                SourceConnectionFixtures.withGrant(
-                        SourceConnectionFixtures.gitHubToken(connectionId, "https://github.com"),
+                ActiveConnectionFixtures.withGrant(
+                        ActiveConnectionFixtures.gitHubToken(connectionId, "https://github.com"),
                         new ConnectionFencingToken(
                                 connectionId, IntegrationKind.GITHUB, lifecycleGeneration, token.hashCode())),
                 new BearerToken(token, null));

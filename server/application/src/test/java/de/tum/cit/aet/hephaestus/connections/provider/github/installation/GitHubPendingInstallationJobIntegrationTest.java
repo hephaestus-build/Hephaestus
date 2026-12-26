@@ -20,13 +20,11 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateProperties;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppUserAuthorizationClient;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppUserAuthorizationClient.UserInstallation;
@@ -40,7 +38,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Duration;
@@ -91,7 +89,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
     private GitHubInstallationRepository requests;
 
     @Autowired
-    private InstallationConnections installationConnections;
+    private RecordedConnections recordedConnections;
 
     @Autowired
     private StoredConnectionQuery storedConnections;
@@ -106,7 +104,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
     private WorkspaceMemberships memberships;
 
     @Autowired
-    private WorkspaceScopeFilter scopeFilter;
+    private AccountWorkspaces accountWorkspaces;
 
     @Autowired
     private AccountIdentityQuery accountIdentities;
@@ -194,7 +192,8 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
 
         reported();
 
-        assertThat(installationConnections.findWorkspaceId(installationId)).isPresent();
+        assertThat(recordedConnections.findInstallationWorkspaceId(installationId))
+                .isPresent();
     }
 
     @Test
@@ -280,7 +279,8 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
 
         pass().decidePending();
 
-        assertThat(installationConnections.findWorkspaceId(installationId)).isEmpty();
+        assertThat(recordedConnections.findInstallationWorkspaceId(installationId))
+                .isEmpty();
         assertThat(requests.findStatus(installationId)).isEmpty();
     }
 
@@ -373,7 +373,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
                 storedConnections,
                 workspaceSummaries,
                 memberships,
-                scopeFilter,
+                accountWorkspaces,
                 transactionManager);
     }
 
@@ -414,8 +414,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
     }
 
     private InstallationData data() {
-        return new InstallationData(
-                installationId, accountId, login, WorkspaceSetup.AccountType.ORGANIZATION, null, List.of());
+        return new InstallationData(installationId, accountId, login, GitHubAccountType.ORGANIZATION, null, List.of());
     }
 
     private void gitHubHasTheInstallation() {
@@ -436,16 +435,20 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
 
     private void assertDeclined() {
         assertThat(requests.findStatus(installationId)).contains(GitHubInstallationStatus.DECLINED);
-        assertThat(installationConnections.findWorkspaceId(installationId)).isEmpty();
+        assertThat(recordedConnections.findInstallationWorkspaceId(installationId))
+                .isEmpty();
     }
 
     private void assertWaits() {
         assertThat(requests.findStatus(installationId)).contains(GitHubInstallationStatus.PENDING);
-        assertThat(installationConnections.findWorkspaceId(installationId)).isEmpty();
+        assertThat(recordedConnections.findInstallationWorkspaceId(installationId))
+                .isEmpty();
     }
 
     private void assertOnlyWorkspace(Workspace workspace) {
-        assertThat(installationConnections.findWorkspaceId(installationId).flatMap(workspaces::findById))
+        assertThat(recordedConnections
+                        .findInstallationWorkspaceId(installationId)
+                        .flatMap(workspaces::findById))
                 .map(Workspace::getId)
                 .contains(workspace.getId());
         assertThat(workspaces.findAllByAccountLoginIgnoreCase(login))
@@ -456,8 +459,8 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
     }
 
     private void assertCreatedOnce() {
-        assertOnlyWorkspace(installationConnections
-                .findWorkspaceId(installationId)
+        assertOnlyWorkspace(recordedConnections
+                .findInstallationWorkspaceId(installationId)
                 .flatMap(workspaces::findById)
                 .orElseThrow());
     }
