@@ -4,10 +4,18 @@ import { ITEM_EVENT_REASON_SENTENCES } from "./item-event-defs";
 import {
 	OWN_REVIEW_STATUS_DEFS,
 	REVIEW_STATUS_DEFS,
+	feedbackPending,
 	shownReviewStatusDef,
 	REVIEW_STOP_REASON_SENTENCES,
 	reviewReasonSentence,
 } from "./review-status-defs";
+
+it("refreshes a finished review until both feedback decisions settle", () => {
+	expect(feedbackPending(undefined)).toBe(false);
+	expect(feedbackPending({ work: "PENDING" })).toBe(true);
+	expect(feedbackPending({ work: "FEEDBACK", personal: "PENDING" })).toBe(true);
+	expect(feedbackPending({ work: "FEEDBACK", personal: "NOT_WRITTEN" })).toBe(false);
+});
 
 describe("reasons that only old rows hold", () => {
 	it("says what was not recorded about a stopped review, and nothing about the work", () => {
@@ -101,7 +109,7 @@ describe("what a completed review says about feedback", () => {
 		});
 		expect(work.label).toBe("Complete, feedback not written");
 		expect(work.description).toContain("The observations still stand.");
-		expect(personal).toEqual(work);
+		expect(personal).toStrictEqual(work);
 	});
 
 	it("keeps the stored status for a later repair or another reason for silence", () => {

@@ -54,9 +54,12 @@ describe("feedback after a review", () => {
 
 	it("keeps the comment separate from the reader's own feedback", () => {
 		expect(feedbackSentence({ work: "NO_FEEDBACK", personal: "NOT_WRITTEN" }, "work")).toBe(
-			"Nothing was posted on the work.",
+			"Hephaestus has no comment on the work to show here.",
 		);
 		expect(feedbackSentence({ work: "NO_FEEDBACK" }, "personal")).toBeUndefined();
+		expect(feedbackSentence({ work: "NO_FEEDBACK", personal: "NOTHING_TO_SAY" }, "personal")).toBe(
+			"Hephaestus has no personal feedback to show for this review.",
+		);
 		expect(feedbackSentence({ work: "FEEDBACK", personal: "NO_LONGER_STORED" }, "personal")).toBe(
 			"What Hephaestus recorded for you is no longer stored.",
 		);

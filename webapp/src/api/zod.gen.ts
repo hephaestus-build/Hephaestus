@@ -5312,6 +5312,19 @@ export const zReviewFeedbackCounts = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export const zReviewFeedbackOutcome = z.string();
+
+/**
+ * What the reader can learn about feedback, even for a review with no feedback text.
+ */
+export const zFeedbackAfterReview = z.object({
+	personal: zReviewFeedbackOutcome.optional(),
+	work: zReviewFeedbackOutcome,
+});
+
 export const zReviewFeedbackSort = z.enum(["NEWEST", "OLDEST"]);
 
 export const zReviewHealthCode = z.enum([
@@ -5801,6 +5814,7 @@ export const zReviewStatus = z.string();
 
 export const zProfileReviewRef = z.object({
 	at: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	feedbackAfterReview: zFeedbackAfterReview.nullable(),
 	item: zItemRef,
 	progress: zReviewProgress.nullable(),
 	reviewId: z.uuid(),
@@ -5846,6 +5860,7 @@ export const zReviewFileCoverage = z.object({
 export const zReviewRef = z.object({
 	completedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	feedbackAfterReview: zFeedbackAfterReview.optional(),
 	id: z.uuid(),
 	item: zItemRef,
 	itemVersion: z.string().optional(),
@@ -6498,6 +6513,7 @@ export const zReview = z.object({
 	contentState: zReviewContentState,
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	feedback: zReviewFeedbackCounts,
+	feedbackAfterReview: zFeedbackAfterReview.nullable(),
 	id: z.uuid(),
 	item: zItemRef,
 	itemVersion: z.string().nullable(),
@@ -6867,6 +6883,7 @@ export const zReviewSummary = z.object({
 	coverage: z.array(zReviewCoverage),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	feedback: zReviewFeedbackCounts,
+	feedbackAfterReview: zFeedbackAfterReview.nullable(),
 	id: z.uuid(),
 	item: zItemRef,
 	itemVersion: z.string().nullable(),
@@ -8517,6 +8534,7 @@ export const zReviewDetail = z.object({
 	coverage: z.array(zReviewCoverage),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	feedback: zReviewFeedbackCounts,
+	feedbackAfterReview: zFeedbackAfterReview.nullable(),
 	generatedPaths: zGeneratedPathReview.nullable(),
 	id: z.uuid(),
 	item: zItemRef,
@@ -8547,6 +8565,7 @@ export const zReviewTraceContent = z.object({
 	completedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	feedback: zReviewTraceFeedback,
+	feedbackAfterReview: zFeedbackAfterReview.nullable(),
 	item: zItemRef,
 	itemVersion: z.string().nullable(),
 	model: z.string().nullable(),

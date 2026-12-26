@@ -26,6 +26,10 @@ import { definitionFor, type StatusDef, type StatusDefs } from "@/components/com
 
 import { BOT_REVIEW_REFUSAL_SENTENCE } from "./bot-review-refusal";
 
+export function feedbackPending(feedback: FeedbackAfterReview | null | undefined): boolean {
+	return feedback?.work === "PENDING" || feedback?.personal === "PENDING";
+}
+
 export type ReviewStatus = ReviewRef["status"];
 /** A review status that this build names, and the ones that a filter can ask for. */
 export type KnownReviewStatus = keyof typeof REVIEW_STATUS_DEFS;

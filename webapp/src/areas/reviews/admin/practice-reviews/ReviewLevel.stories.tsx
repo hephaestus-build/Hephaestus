@@ -1198,7 +1198,7 @@ export const NoComment = meta.story({
 	},
 	play: async () => {
 		const feedback = factValue(await settledDrawerPanel(), "Feedback");
-		await expect(feedback).toHaveTextContent("Nothing was posted on the work.");
+		await expect(feedback).toHaveTextContent("Hephaestus has no comment on the work to show here.");
 	},
 });
 

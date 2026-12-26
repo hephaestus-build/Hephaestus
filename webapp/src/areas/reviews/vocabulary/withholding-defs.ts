@@ -211,7 +211,7 @@ const FEEDBACK_WORDS = {
 		personal: "Your feedback is still pending.",
 	},
 	NO_FEEDBACK: {
-		work: NOTHING_POSTED,
+		work: "Hephaestus has no comment on the work to show here.",
 		personal: "There is no personal feedback for you from this review.",
 	},
 	NOT_WRITTEN: {
@@ -224,7 +224,7 @@ const FEEDBACK_WORDS = {
 	OBSERVATIONS_ONLY: "This review records observations only.",
 	WORK_ONLY: "This review gives feedback only on the work.",
 	PERSON_ONLY: "This review gives personal feedback only.",
-	NOTHING_TO_SAY: "Hephaestus had nothing new to tell you.",
+	NOTHING_TO_SAY: "Hephaestus has no personal feedback to show for this review.",
 	NOT_ENABLED: "Personal feedback was turned off for this work.",
 	NO_LINKED_AUTHOR: "Hephaestus could not link the author to an account.",
 	PERSON_NOT_ELIGIBLE: "You could not receive personal feedback at the time of this review.",
@@ -238,14 +238,23 @@ export function feedbackSentence(
 	withheldReason?: string,
 ): string | undefined {
 	const outcome = feedback?.[destination];
-	if (outcome === undefined) return destination === "work" ? withheldReason : undefined;
-	if (outcome === "NO_FEEDBACK" && destination === "work" && withheldReason !== undefined)
+	if (outcome === undefined) {
+		return destination === "work" ? withheldReason : undefined;
+	}
+	if (outcome === "NO_FEEDBACK" && destination === "work" && withheldReason !== undefined) {
 		return withheldReason;
+	}
 	const words = definitionFor(FEEDBACK_WORDS, outcome, undefined);
-	if (words === undefined) return undefined;
-	if (typeof words !== "string") return words[destination];
+	if (words === undefined) {
+		return undefined;
+	}
+	if (typeof words !== "string") {
+		return words[destination];
+	}
 	// A reason shared by both destinations already follows the work sentence.
-	if (destination === "personal" && feedback?.work === outcome) return undefined;
+	if (destination === "personal" && feedback?.work === outcome) {
+		return undefined;
+	}
 	return destination === "work" ? `${NOTHING_POSTED} ${words}` : words;
 }
 

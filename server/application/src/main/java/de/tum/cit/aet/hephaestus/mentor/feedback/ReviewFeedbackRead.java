@@ -47,7 +47,7 @@ class ReviewFeedbackRead {
     }
 
     /**
-     * A posted copy wins even after a later stop. For a person, a ready text also wins. After pending delivery,
+     * A posted copy wins even after a later stop. For a person, a text that reached READY also wins. After pending delivery,
      * a writing failure takes precedence over other reasons to withhold a personal text.
      */
     private static Outcome outcome(List<Fact> facts, boolean personal) {
@@ -61,8 +61,12 @@ class ReviewFeedbackRead {
             if (fact.getPersonal() != personal) continue;
             var state = fact.getTextState();
             if (state != null) {
-                if (fact.getPosted() || state == FeedbackState.DELIVERED || (personal && state == FeedbackState.READY))
-                    return Outcome.FEEDBACK;
+                if (fact.getPosted()
+                        || state == FeedbackState.DELIVERED
+                        || (personal
+                                && (state == FeedbackState.READY
+                                        || state == FeedbackState.REPLACED
+                                        || state == FeedbackState.FAILED))) return Outcome.FEEDBACK;
                 hasText = true;
                 pending |= state == FeedbackState.UNCONFIRMED;
                 if (personal && state == FeedbackState.WITHHELD) {

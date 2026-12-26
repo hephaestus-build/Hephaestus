@@ -153,8 +153,11 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 .isEqualTo(waiting);
     }
 
-    @Test
-    void shouldShowTheWritingFailureUntilThePersonalTextIsReady() {
+    @ParameterizedTest
+    @EnumSource(
+            value = FeedbackState.class,
+            names = {"READY", "REPLACED", "FAILED"})
+    void shouldShowTheWritingFailureUntilThePersonalTextIsReady(FeedbackState state) {
         var before = SecurityContextHolder.getContext();
         try {
             SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
@@ -176,6 +179,10 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                             .personal())
                     .isEqualTo(Outcome.NOT_WRITTEN);
             preparations.prepareRepair(ws, reviewId, conversation(supportingResult.getId()));
+            assertThat(jdbc.update("""
+                    UPDATE feedback SET state = ? WHERE workspace_id = ? AND review_id = ?
+                    AND state = 'READY' AND destination = 'CONVERSATION' AND delivered_at IS NULL
+                    """, state.name(), ws, reviewId)).isOne();
             assertThat(Objects.requireNonNull(feedbackOfResults
                                     .afterReviews(ws, ids, true)
                                     .get(reviewId))

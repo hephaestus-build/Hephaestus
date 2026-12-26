@@ -87,7 +87,7 @@ export const WithStopReason = meta.story({
 
 export const FeedbackNotWritten = meta.story({
 	args: { def: COMPLETED_WITHOUT_TEXT },
-	play: async ({ canvas, userEvent }) => {
+	play: async ({ canvas }) => {
 		const button = canvas.getByRole("button", { name: "Complete, feedback not written" });
 		await userEvent.tab();
 		await expect(button).toHaveFocus();
