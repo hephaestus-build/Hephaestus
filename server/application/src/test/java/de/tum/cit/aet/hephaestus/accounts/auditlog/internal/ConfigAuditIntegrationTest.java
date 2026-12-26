@@ -299,12 +299,24 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void filteringByChangedKeyNarrowsToOneControl() {
         Workspace workspace = setupWorkspace("audit-filter");
         patchPracticeReview(workspace, Map.of("cooldownMinutes", 45));
-        patchPracticeReview(workspace, Map.of("deliverToMerged", true));
+        patchPracticeReview(
+                workspace,
+                Map.of(
+                        "reviewScope",
+                        Map.of(
+                                "repositories",
+                                "ALL",
+                                "people",
+                                "SELECTED",
+                                "selectedRepositories",
+                                List.of(),
+                                "accountIds",
+                                List.of())));
 
         webTestClient
                 .get()
                 .uri(uri -> uri.path("/workspaces/{slug}/config-audit")
-                        .queryParam("changedKey", "deliverToMerged")
+                        .queryParam("changedKey", "reviewScope.personMode")
                         .build(workspace.getWorkspaceSlug()))
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
@@ -314,7 +326,7 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .jsonPath("$.content.length()")
                 .isEqualTo(1)
                 .jsonPath("$.content[0].changedKeys[0]")
-                .isEqualTo("deliverToMerged");
+                .isEqualTo("reviewScope.personMode");
     }
 
     @Test

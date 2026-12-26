@@ -60,8 +60,7 @@ public class ReviewGate {
                 .toList();
         if (matched.isEmpty())
             return new GateDecision.Skip(ReviewRefusal.NO_PRACTICE, ReviewRequestReason.NO_ACTIVE_PRACTICE);
-        return new GateDecision.Run(
-                workspace, matched, workspace.reviewSettings().rolloutRevision(), origin);
+        return new GateDecision.Run(workspace, matched, origin);
     }
 
     /**
@@ -80,8 +79,7 @@ public class ReviewGate {
                 ? refusal(definition, items.require(item.item().kind()))
                 : TrialRefusal.OTHER_KIND;
         if (trialRefusal != null) return GateDecision.Skip.trial(trialRefusal);
-        return new GateDecision.Run(
-                workspace, List.of(practice), workspace.reviewSettings().rolloutRevision(), ReviewOrigin.TRIAL);
+        return new GateDecision.Run(workspace, List.of(practice), ReviewOrigin.TRIAL);
     }
 
     Optional<GateDecision.Skip> refusal(ReviewWorkspace workspace, ReviewOrigin origin) {

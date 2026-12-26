@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -21,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class MembershipRosterService implements MembershipRoster, MembershipPageQuery {
     private final WorkspaceRepository workspaces;
     private final MembershipRepository memberships;
-    private final AccountDirectory accounts;
+    private final People accounts;
     private final PeopleRegistry people;
     private final Clock clock;
 

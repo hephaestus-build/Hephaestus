@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountContactQuery;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
@@ -54,7 +54,7 @@ class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationT
     private AccountContactQuery contacts;
 
     @Autowired
-    private AccountDirectory accounts;
+    private People accounts;
 
     @Autowired
     private AccountMembershipQuery memberships;

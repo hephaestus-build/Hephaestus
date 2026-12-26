@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceOwnerChangeAssurance;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceRequest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -24,7 +24,7 @@ class MembershipDecisionsTest extends BaseUnitTest {
     private final MembershipRepository memberships = mock(MembershipRepository.class);
     private final MembershipDecisions decisions = new MembershipDecisions(
             memberships,
-            mock(AccountDirectory.class),
+            mock(People.class),
             Clock.systemUTC(),
             new StaticListableBeanFactory().getBeanProvider(WorkspaceOwnerChangeAssurance.class));
 

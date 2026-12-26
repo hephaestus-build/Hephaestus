@@ -14,6 +14,7 @@
             "accounts::auth-dto",
             "accounts::auth-reference",
             "accounts::auth-spi",
+            "accounts::people",
             "accounts::auth-types",
             "accounts::config-audit-spi",
             "accounts::identity",

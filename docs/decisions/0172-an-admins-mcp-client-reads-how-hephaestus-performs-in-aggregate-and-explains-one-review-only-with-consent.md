@@ -114,7 +114,7 @@ Every problem is about Hephaestus's operation or the workspace's configuration, 
 | `UNOFFERED_CAPABILITIES` | a practice names an event or an About role that its item kind does not offer, or its item kind no longer exists | `ReviewGate` |
 | `UNCAPTURABLE_READS` | a practice declares a source that the current source catalog cannot capture for its item kind, or a source contract version that Hephaestus no longer accepts | `ReviewGate` |
 | `PRACTICE_UNDECIDED` | over the last 4 closed weeks, a practice could not determine at least half of its published results | `PracticeInsightService` (decision 2) |
-| `DELIVERY_PAUSED` | feedback delivery is paused | `PracticeReviewSettingsService` (`deliveryStatus`) |
+| `DELIVERY_PAUSED` | feedback delivery is paused | `FeedbackSettingsService` (`deliveryStatus`) |
 | `FEEDBACK_OFF` | every practice in use has the effective feedback mode Off | `PracticeService` (each practice's effective mode) |
 | `NOTHING_IN_SCOPE` | the review scope selects no repository or no person | `PracticeReviewSettingsService` (`scopeSummary`) |
 

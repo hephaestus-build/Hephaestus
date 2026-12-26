@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.delivery.notification;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountContactQuery;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.event.RoleChangedEvent;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailKind;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailMessage;
@@ -40,7 +40,7 @@ public class RoleChangeEmailListener implements EmailNotice<RoleChangeEmailReque
     private static final ZoneId UTC = ZoneId.of("UTC");
 
     private final AccountContactQuery contacts;
-    private final AccountDirectory accounts;
+    private final People accounts;
     private final AccountMembershipQuery memberships;
     private final EmailRenderer renderer;
     private final Emails emails;
@@ -89,11 +89,9 @@ public class RoleChangeEmailListener implements EmailNotice<RoleChangeEmailReque
         if (!clock.instant().isBefore(change.occurredAt().plus(EXPIRES_AFTER))) {
             return Prepared.withhold(Outcome.EXPIRED);
         }
-        var affected = change.accountId() == null
-                ? Optional.<AccountDirectory.AccountView>empty()
-                : active(change.accountId());
+        var affected = change.accountId() == null ? Optional.<People.AccountView>empty() : active(change.accountId());
         Long actorId = change.actorAccountId();
-        var actor = actorId == null ? Optional.<AccountDirectory.AccountView>empty() : active(actorId);
+        var actor = actorId == null ? Optional.<People.AccountView>empty() : active(actorId);
         Long workspaceId = change.workspaceId();
         var workspace = workspaceId == null
                 ? Optional.<AccountMembershipQuery.WorkspaceView>empty()
@@ -107,13 +105,12 @@ public class RoleChangeEmailListener implements EmailNotice<RoleChangeEmailReque
             return Prepared.withhold(Outcome.NO_RECIPIENT);
         }
 
-        String who = self
-                ? "You"
-                : affected.map(AccountDirectory.AccountView::displayName).orElse("An account");
+        String who =
+                self ? "You" : affected.map(People.AccountView::displayName).orElse("An account");
         String where = workspace
                 .map(view -> "the workspace “" + view.workspaceName() + "”")
                 .orElse("this Hephaestus instance");
-        String byWhom = actor.map(AccountDirectory.AccountView::displayName)
+        String byWhom = actor.map(People.AccountView::displayName)
                 .orElse(
                         actorId != null || change.actorAnonymized()
                                 ? "An administrator"
@@ -164,7 +161,7 @@ public class RoleChangeEmailListener implements EmailNotice<RoleChangeEmailReque
                 : Optional.empty();
     }
 
-    private Optional<AccountDirectory.AccountView> active(long accountId) {
+    private Optional<People.AccountView> active(long accountId) {
         return accounts.find(accountId).filter(view -> !view.erased());
     }
 

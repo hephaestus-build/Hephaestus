@@ -63,6 +63,7 @@ import {
 } from "@/areas/practices/admin/catalog/fixtures";
 import { mockDefinitionOptions } from "@/areas/practices/admin/practice-editor/fixtures";
 import {
+	feedbackSettings,
 	practiceSettings,
 	reviewBatch,
 	reviewSchedule,
@@ -978,6 +979,9 @@ export function workspaceHandlers() {
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/review-settings", () =>
 			HttpResponse.json(reviewSettings()),
+		),
+		http.get("*/workspaces/:workspaceSlug/feedback-settings", () =>
+			HttpResponse.json(feedbackSettings()),
 		),
 		http.get("*/workspaces/:workspaceSlug/practice-settings", () =>
 			HttpResponse.json(practiceSettings()),

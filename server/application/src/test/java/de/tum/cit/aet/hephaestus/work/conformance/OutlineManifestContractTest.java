@@ -8,8 +8,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -92,7 +92,7 @@ class OutlineManifestContractTest extends ReadOnlyManifestContractTest implement
                 connections,
                 providers,
                 mock(PersonIdentityResolver.class),
-                mock(AccountDirectory.class),
+                mock(People.class),
                 removals,
                 new OutlineOriginPolicy(Set.of(origin())));
         var reader = new DocumentItemSource(

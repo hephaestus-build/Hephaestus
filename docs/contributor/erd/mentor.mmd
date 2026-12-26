@@ -231,6 +231,13 @@ erDiagram
         TIMESTAMPTZ created_at "NOT NULL"
     }
 
+    FeedbackSetting {
+        BIGINT workspace_id PK,FK
+        BIGINT version "NOT NULL"
+        VARCHAR(16) delivery_status "NOT NULL"
+        BIGINT pause_count "NOT NULL"
+    }
+
     FeedbackThreadResolution {
         UUID id PK
         TEXT actor
@@ -771,6 +778,7 @@ erDiagram
     ReviewJob ||--|| CompositionRecord : has
     ConversationEntry ||--|| Conversation : references
     AgentRun ||--|| ConversationTurn : has
+    Workspace ||--|| FeedbackSetting : has
     AgentRun ||--|| MentorAttempt : has
     MentorAttempt ||--|| MentorAttemptBasi : account_id
     MentorAttempt ||--|| MentorAttemptBasi : team_id

@@ -35,8 +35,8 @@ public sealed interface CheckResult {
     record Located() implements Decision {}
 
     /**
-     * A complete read proved that the effect does not exist. After the barrier lifts, the action runs as any live action
-     * does, so one at its last attempt can end unsent.
+     * A complete read proved that the effect does not exist, or the action has nothing left to write. After the barrier
+     * lifts, the action runs as any live action does, so one at its last attempt can end unsent.
      */
     record Absent() implements Decision {}
 

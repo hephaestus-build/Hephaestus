@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPrice;
@@ -82,6 +83,9 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
     private static final ItemKind BOARD = new ItemKind("team.board");
     private static final String OFFER = "/workspaces/{slug}/admin/team-projects/{team}/review-setup";
     private static final String REQUEST = "/workspaces/{slug}/team-projects/{team}/reviews";
+
+    @Autowired
+    private People accountReads;
 
     @Autowired
     private ReviewIntegrationData data;
@@ -526,7 +530,7 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
         var version = submit(alice);
         jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", alice);
 
-        assertThat(directory.find(alice)).isPresent();
+        assertThat(accountReads.find(alice)).isPresent();
         var refusal =
                 catchThrowable(() -> teamReviewRequests.request(workspace(), team, alice, version.versionId(), null));
 

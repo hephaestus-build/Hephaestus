@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendTransactions;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolverMocks;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PostedCopyCorrector;
+import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
@@ -166,9 +167,10 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     void admitPolicyRevision() {
         // A workspace that stored no default has no copy on the work, so the checks of a work copy store one.
         jdbc.update("""
-            UPDATE workspace SET practices_enabled=true,practice_rollout_revision=4 WHERE id=?
+            UPDATE workspace SET practices_enabled=true WHERE id=?
             """, workspace.getId());
         PracticeSettingsFixtures.automaticWithWorkCopy(workspace.getId());
+        FeedbackSettingsFixtures.pauses(workspace.getId(), 4);
         jdbc.update("UPDATE review SET rollout_revision=4 WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
         piece = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
         supportedItem = new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), 42L, null, null);
@@ -524,7 +526,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     }
 
     @Test
-    void shouldWithholdFeedbackOnMergedOrClosedWorkAndKeepPrivateDestinationsWhenTheWorkspaceDoesNotPostAfterMerge() {
+    void shouldWithholdFeedbackOnMergedOrClosedWorkAndKeepPrivateDestinations() {
         var result = result();
         supportOnWorkFeedback(result);
         var onWork = Objects.requireNonNull(supportedFeedback);
@@ -550,17 +552,16 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     }
 
     @Test
-    void shouldPostFeedbackOnMergedWorkWhenTheWorkspacePostsAfterMerge() {
+    void shouldPostNoFeedbackOnMergedWork() {
         var result = result();
         supportOnWorkFeedback(result);
         var onWork = Objects.requireNonNull(supportedFeedback);
-        jdbc.update("UPDATE workspace SET practice_deliver_to_merged=true WHERE id=?", workspace.getId());
 
         workState(Map.of("state", "MERGED", "draftStatus", "NOT_DRAFT"));
         prepare(onWork);
 
-        assertThat(deliveryOf(onWork)).isEqualTo("READY:-");
-        assertThat(sendsOf(onWork)).containsExactly("POST:PENDING");
+        assertThat(deliveryOf(onWork)).isEqualTo("WITHHELD:ITEM_MERGED");
+        assertThat(sendsOf(onWork)).isEmpty();
     }
 
     @Test
@@ -831,7 +832,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     @Test
     void shouldRefuseFeedbackOfAReviewFromBeforeSendingWasPaused() {
-        jdbc.update("UPDATE workspace SET practice_rollout_revision=5 WHERE id=?", workspace.getId());
+        FeedbackSettingsFixtures.pauses(workspace.getId(), 5);
         var check = gate.evaluate(piece, FeedbackCheckStage.EGRESS);
         assertThat(check.reason()).isEqualTo(FeedbackStopReason.WORKSPACE_DELIVERY_PAUSED);
         assertThat(check.facts().admittedRolloutRevision()).isEqualTo(4);
@@ -863,10 +864,10 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     @CsvSource(
             delimiter = '|',
             value = {
-                "/practices/review-settings | {\"deliverToMerged\":true} | - | -",
+                "/practices/review-settings | {\"cooldownMinutes\":45} | - | -",
                 "/practice-settings | {\"defaultFeedbackMode\":\"ON_REQUEST\"} | - | FEEDBACK_ON_REQUEST",
                 "/practice-settings | {\"workCopyEnabled\":false} | - | WORK_COPY_OFF",
-                "/practices/review-settings | {\"deliveryStatus\":\"PAUSED\"} | - | WORKSPACE_DELIVERY_PAUSED",
+                "/feedback-settings | {\"deliveryStatus\":\"PAUSED\"} | - | WORKSPACE_DELIVERY_PAUSED",
                 "/practices/review-settings | {\"reviewScope\":{\"repositories\":\"SELECTED\",\"people\":\"ALL\",\"selectedRepositories\":[],\"accountIds\":[]}}"
                         + " | OUTSIDE_REVIEW_SCOPE | OUTSIDE_CURRENT_SCOPE"
             })
@@ -1281,7 +1282,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         Feedback beforePause = readyOnWorkAdmittedAt(4, permitted);
 
         setDeliveryStatus("PAUSED");
-        assertThat(workspaceRolloutRevision()).isEqualTo(5);
+        assertThat(FeedbackSettingsFixtures.pauseCount(workspace.getId())).isEqualTo(5);
         Feedback duringPause = readyOnWorkAdmittedAt(5, permitted);
         Feedback notAskedDuringPause = readyOnWorkAdmittedAt(4, permitted);
         Feedback endedAfterResume = readyOnWorkAdmittedAt(5, permitted);
@@ -1292,7 +1293,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(deliveryOf(duringPause)).isEqualTo("WITHHELD:WORKSPACE_DELIVERY_PAUSED");
 
         setDeliveryStatus("ACTIVE");
-        assertThat(workspaceRolloutRevision()).isEqualTo(5);
+        assertThat(FeedbackSettingsFixtures.pauseCount(workspace.getId())).isEqualTo(5);
         Feedback afterResume = readyOnWorkAdmittedAt(5, permitted);
 
         prepare(beforePause);
@@ -1434,13 +1435,8 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                 .toList();
     }
 
-    private long workspaceRolloutRevision() {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT practice_rollout_revision FROM workspace WHERE id=?", Long.class, workspace.getId()));
-    }
-
     private void setDeliveryStatus(String status) {
-        changeSettings("/practices/review-settings", Map.of("deliveryStatus", status));
+        changeSettings("/feedback-settings", Map.of("deliveryStatus", status));
     }
 
     private void changeSettings(String settings, Object change) {

@@ -185,6 +185,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "practice_group",
             // When the workspace got its copy of the catalog, with no person.
             "practice_settings",
+            // Whether a workspace sends feedback, and how often it was paused, with no person.
+            "feedback_settings",
             // Configuration of reviews: practices, item kind, audience and budget, with no person.
             "review_setup",
             "review_setup_practice",

@@ -28,11 +28,10 @@ public class WorkspaceCommandsAdapter implements WorkspaceCommands {
     private final ReviewScopeRepositoryRepository targets;
 
     @Override
-    public PracticeReviewPolicy saveReviewPolicy(long workspaceId, PracticeReviewPolicy policy, boolean sendingPaused) {
+    public PracticeReviewPolicy saveReviewPolicy(long workspaceId, PracticeReviewPolicy policy) {
         var workspace = workspaces.findByIdForUpdate(workspaceId).orElseThrow();
         var settings = workspace.getReviewSettings();
         settings.replaceOverrides(policy);
-        if (sendingPaused) settings.incrementRolloutRevision();
         settings.incrementConfigVersion();
         workspaces.save(workspace);
         return settings.snapshot();
@@ -48,7 +47,7 @@ public class WorkspaceCommandsAdapter implements WorkspaceCommands {
             else target.setBaseBranches(branches);
         }
         desired.forEach((id, branches) -> targets.save(new ReviewScopeRepository(workspaceId, id, branches)));
-        workspaces.findById(workspaceId).orElseThrow().getReviewSettings().applyRollout(repositories, people, null);
+        workspaces.findById(workspaceId).orElseThrow().getReviewSettings().applyRollout(repositories, people);
     }
 
     @Override
