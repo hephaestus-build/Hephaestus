@@ -87,7 +87,7 @@ public class GitLabWebhookSetup implements WebhookSetup {
         WebhookSet stored = binding.stored();
         List<Long> monitored = binding.monitoredProjects().stream().sorted().toList();
         try {
-            // GitLab refused the webhook of this group before, and it still does in the same tier.
+            // GitLab refused the webhook of this group before. Only a new token asks again: inPlaceOfProjectWebhooks.
             if (!stored.projectHooks().isEmpty()) return projectWebhooks(target, stored, monitored, readBack);
             Hook group = stored.single().orElse(null);
             // A stored group webhook that still exists stays in use, whatever the listing answers.
@@ -102,6 +102,24 @@ public class GitLabWebhookSetup implements WebhookSetup {
             logFailure(target, null, failure.getStatusCode());
             return new Plan.Keep(Reason.NO_ANSWER);
         }
+    }
+
+    /** A project webhook that another server can use stops the replacement, as it stops {@link #plan}. */
+    @Override
+    public Optional<Plan.Change> inPlaceOfProjectWebhooks(Binding binding) {
+        GitLabWebhookTarget target = GitLabWebhookTarget.of(binding).orElse(null);
+        if (target == null || refusesGroupWebhooks(target)) return Optional.empty();
+        if (!(projectWebhooks(target, binding.stored(), List.of(), true) instanceof Plan.Change projects)) {
+            return Optional.empty();
+        }
+        UUID registration = UUID.randomUUID();
+        return Optional.of(new Plan.Change(
+                registration,
+                Target.GROUP,
+                List.of(addresses.draft(target, registration, null)),
+                projects.delivering(),
+                Set.of(),
+                Map.of()));
     }
 
     /**
