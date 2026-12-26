@@ -51,6 +51,10 @@ public class InstanceLlmSettingsService {
 
     @Transactional(readOnly = true)
     public PersonalCaps personalCaps() {
+        return currentCaps();
+    }
+
+    private PersonalCaps currentCaps() {
         return settingsRepository.personalCaps().orElse(PersonalCaps.NONE);
     }
 
@@ -58,7 +62,7 @@ public class InstanceLlmSettingsService {
     @Transactional(propagation = Propagation.MANDATORY)
     public PersonalCaps lockPersonalSettings() {
         lockedRow();
-        return personalCaps();
+        return currentCaps();
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

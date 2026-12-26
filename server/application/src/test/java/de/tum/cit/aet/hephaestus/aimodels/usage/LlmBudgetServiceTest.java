@@ -15,8 +15,7 @@ import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.InstanceLlmSettingsService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.time.Instant;
@@ -326,8 +325,7 @@ class LlmBudgetServiceTest extends BaseUnitTest {
             var service = new WorkspaceBudgets(
                     totals,
                     mock(InstanceLlmSettingsService.class),
-                    mock(WorkspaceLocks.class),
-                    mock(WorkspaceLookup.class),
+                    mock(WorkspaceSummaryQuery.class),
                     mock(OwnerScope.class));
             when(totals.lockBudget(WORKSPACE_ID, "INSTANCE")).thenReturn(Optional.of("INSTANCE"));
             when(totals.balance(WORKSPACE_ID, "INSTANCE")).thenReturn(Optional.of(LlmBudget.Balance.empty("INSTANCE")));

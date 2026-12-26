@@ -17,10 +17,9 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.InstanceLlmSettingsService;
 import de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateLookup;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
 import java.math.BigDecimal;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -58,18 +57,15 @@ class LlmBudgetCapWriteTest extends BaseUnitTest {
 
     private LlmUsageAdminService adminService;
     private LlmUsageService workspaceService;
-    private Workspace workspace;
+    private final WorkspaceState workspace = new WorkspaceState(WORKSPACE_ID, SLUG, "ACTIVE", true);
 
     @Mock
-    private WorkspaceLocks locks;
-
-    @Mock
-    private WorkspaceLookup lookup;
+    private WorkspaceSummaryQuery workspaces;
 
     @BeforeEach
     void setUp() {
         var choices = new WorkspaceBudgets(
-                budgetRepository, mock(InstanceLlmSettingsService.class), locks, lookup, mock(OwnerScope.class));
+                budgetRepository, mock(InstanceLlmSettingsService.class), workspaces, mock(OwnerScope.class));
         adminService =
                 new LlmUsageAdminService(usageRepository, budgetRepository, choices, configAudit, runs, fxRateLookup);
         workspaceService = new LlmUsageService(
@@ -80,15 +76,12 @@ class LlmBudgetCapWriteTest extends BaseUnitTest {
                 configAudit,
                 runs,
                 fxRateLookup);
-        workspace = new Workspace();
-        workspace.setId(WORKSPACE_ID);
-        workspace.setWorkspaceSlug(SLUG);
     }
 
     @Test
     @DisplayName("the instance cap write sets the shared-model cap and frees the jobs held on it")
     void theInstanceCapWriteSetsTheSharedModelCapAndFreesTheJobsHeldOnIt() {
-        when(locks.lockTeamBySlug(SLUG)).thenReturn(Optional.of(workspace));
+        when(workspaces.findTeamStateForUpdate(SLUG)).thenReturn(Optional.of(workspace));
 
         adminService.updateBudget(SLUG, new UpdateLlmBudgetRequestDTO(new BigDecimal("250.00"), null));
 
@@ -111,7 +104,7 @@ class LlmBudgetCapWriteTest extends BaseUnitTest {
 
     @Test
     void shouldLeaveTheBudgetAndAuditUntouchedWhenTheRequestHasNoChoice() {
-        when(locks.lockTeamBySlug(SLUG)).thenReturn(Optional.of(workspace));
+        when(workspaces.findTeamStateForUpdate(SLUG)).thenReturn(Optional.of(workspace));
         var request = new UpdateLlmBudgetRequestDTO(null, null);
 
         assertThatThrownBy(() -> adminService.updateBudget(SLUG, request))
@@ -124,7 +117,7 @@ class LlmBudgetCapWriteTest extends BaseUnitTest {
     @Test
     @DisplayName("the own-provider cap write sets the own-provider cap and frees the jobs held on it")
     void theOwnProviderCapWriteSetsTheOwnProviderCapAndFreesTheJobsHeldOnIt() {
-        when(locks.lock(WORKSPACE_ID)).thenReturn(Optional.of(workspace));
+        when(workspaces.findStateForUpdate(WORKSPACE_ID)).thenReturn(Optional.of(workspace));
 
         workspaceService.updateOwnProviderBudget(WORKSPACE_ID, new BigDecimal("40.00"));
 
@@ -144,7 +137,7 @@ class LlmBudgetCapWriteTest extends BaseUnitTest {
     @Test
     @DisplayName("choosing no limit records a person's choice, and the audit names the choice it replaced")
     void choosingNoLimitRecordsAPersonsChoiceAndTheAuditNamesTheChoiceItReplaced() {
-        when(locks.lockTeamBySlug(SLUG)).thenReturn(Optional.of(workspace));
+        when(workspaces.findTeamStateForUpdate(SLUG)).thenReturn(Optional.of(workspace));
 
         adminService.updateBudget(SLUG, new UpdateLlmBudgetRequestDTO(null, true));
 

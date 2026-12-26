@@ -6,8 +6,7 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.InstanceLlmSettingsService;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.events.WorkspaceCreatedEvent;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.function.Supplier;
@@ -26,8 +25,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 public class WorkspaceBudgets {
     private final LlmBudgetRepository budgets;
     private final InstanceLlmSettingsService settings;
-    private final WorkspaceLocks locks;
-    private final WorkspaceLookup workspaces;
+    private final WorkspaceSummaryQuery workspaces;
     private final OwnerScope owners;
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
@@ -47,7 +45,7 @@ public class WorkspaceBudgets {
     /** A personal space is deleted under its account binding. The foreign key removes its budgets. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void purge(long workspaceId) {
-        if (workspaces.find(workspaceId).isEmpty()) return;
+        if (workspaces.findTeamIds(List.of(workspaceId)).isEmpty()) return;
         owners.ofWorkspaceJob(workspaceId);
         budgets.deleteWorkspaceBudgets(workspaceId);
     }
@@ -59,23 +57,25 @@ public class WorkspaceBudgets {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public Change chooseShared(String slug, Supplier<@Nullable BigDecimal> choice) {
-        var workspace = locks.lockTeamBySlug(slug)
-                .filter(w -> w.getStatus() != WorkspaceStatus.PURGED)
+        var workspace = workspaces
+                .findTeamStateForUpdate(slug)
+                .filter(w -> !WorkspaceStatus.PURGED.name().equals(w.status()))
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", slug));
-        return update(workspace.getId(), UsageFundingSource.INSTANCE, choice.get());
+        return update(workspace.id(), UsageFundingSource.INSTANCE, choice.get());
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public Change chooseOwn(long workspaceId, @Nullable BigDecimal amount) {
-        var workspace = locks.lock(workspaceId)
-                .filter(w -> w.getStatus() != WorkspaceStatus.PURGED)
+        var workspace = workspaces
+                .findStateForUpdate(workspaceId)
+                .filter(w -> !WorkspaceStatus.PURGED.name().equals(w.status()))
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", Long.toString(workspaceId)));
-        return update(workspace.getId(), UsageFundingSource.WORKSPACE, amount);
+        return update(workspace.id(), UsageFundingSource.WORKSPACE, amount);
     }
 
     private Change update(long id, UsageFundingSource source, @Nullable BigDecimal amount) {
         owners.ofWorkspaceJob(id);
-        var previous = lock(id, source);
+        var previous = lockedBalance(id, source);
         budgets.choose(id, source.name(), amount, amount == null ? "ADMIN" : null);
         return new Change(id, previous.monthlyUsd(), previous.unlimitedOrigin());
     }
@@ -83,6 +83,10 @@ public class WorkspaceBudgets {
     /** Read the month after the lock wait. Even the last hold before midnight can wait until next month. */
     @Transactional(propagation = Propagation.MANDATORY)
     public LlmBudget.Balance lock(long workspaceId, UsageFundingSource source) {
+        return lockedBalance(workspaceId, source);
+    }
+
+    private LlmBudget.Balance lockedBalance(long workspaceId, UsageFundingSource source) {
         String purse = source.name();
         if (budgets.lockBudget(workspaceId, purse).isEmpty()) return LlmBudget.Balance.empty(purse);
         return budgets.balance(workspaceId, purse).orElseThrow();

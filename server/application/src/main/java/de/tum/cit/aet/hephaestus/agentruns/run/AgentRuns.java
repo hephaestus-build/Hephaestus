@@ -837,7 +837,7 @@ public class AgentRuns {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean cancel(AgentRunRef run) {
-        return cancel(run.workspaceId(), List.of(run.id())) == 1;
+        return cancelRuns(run.workspaceId(), List.of(run.id())) == 1;
     }
 
     /**
@@ -848,6 +848,10 @@ public class AgentRuns {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public int cancel(long workspaceId, List<UUID> runIds) {
+        return cancelRuns(workspaceId, runIds);
+    }
+
+    private int cancelRuns(long workspaceId, List<UUID> runIds) {
         List<UUID> cancelled = new ArrayList<>();
         for (UUID runId : runIds) {
             requireOwnerLock(new AgentRunRef(runId, workspaceId));
