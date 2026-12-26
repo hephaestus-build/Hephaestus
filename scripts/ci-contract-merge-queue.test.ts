@@ -3828,6 +3828,8 @@ void test("the web app's unit test shards cover the suite once, and one report m
 		/"vp -C webapp test --run --merge-reports=\.\/test-results\/blobs --coverage"/u,
 	);
 	const config = await readFile("webapp/vite.config.ts", "utf8");
+	// tools/app-test-shards.test.ts proves that its shards hold each file once.
+	assert.match(config, /sequence: \{ sequencer: AppTestSequencer \}/u);
 	assert.match(
 		config,
 		/thresholds: \{ statements: \d+, branches: \d+, functions: \d+, lines: \d+ \}/u,

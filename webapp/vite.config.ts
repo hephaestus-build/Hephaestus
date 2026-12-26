@@ -7,6 +7,7 @@ import { playwright } from "vite-plus/test/browser-playwright";
 
 import uiSdk from "@ui-sdk/react/package.json" with { type: "json" };
 import pkg from "./package.json" with { type: "json" };
+import { AppTestSequencer } from "./tools/app-test-sequencer.ts";
 import { bundleBudget } from "./tools/bundle-budget/bundle-budget-plugin.ts";
 import { BUNDLE_LICENSE_FILE, bundlePackages } from "./tools/bundle-packages.ts";
 import { loadLintConfig } from "./tools/oxlint/load-config.ts";
@@ -68,6 +69,7 @@ const viteConfig = defineConfig({
 	},
 	test: {
 		globals: true,
+		sequence: { sequencer: AppTestSequencer },
 		reporters: ["default", "junit"],
 		outputFile: {
 			junit: "./test-results/junit-webapp.xml",
