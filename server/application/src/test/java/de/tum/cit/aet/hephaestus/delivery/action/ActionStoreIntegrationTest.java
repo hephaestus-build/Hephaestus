@@ -1170,6 +1170,14 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         store.settle(sending, new ActionResult.Done("ref"), ActionStoreIntegrationTest::ignore);
         assertThat(withdraw(lane)).as("one that was sent").isEqualTo(Withdrawal.MAY_HAVE_BEEN_SENT);
 
+        UUID later = actions.enqueue(notice(lane + ":later", lane, "later"));
+        assertThat(withdraw(lane)).as("one that waits after it").isEqualTo(Withdrawal.MAY_HAVE_BEEN_SENT);
+        assertThat(row(later)).containsEntry("state", "CANCELLED");
+        assertThat(withdraw(lane)).as("the later one ended unsent").isEqualTo(Withdrawal.MAY_HAVE_BEEN_SENT);
+        assertThat(transaction().<Withdrawal>execute(status -> actions.withdrawWithKeyPrefix(workspace(), lane + ":")))
+                .as("the same by key")
+                .isEqualTo(Withdrawal.MAY_HAVE_BEEN_SENT);
+
         assertThat(revisions.enqueueAgain(
                         notice(lane + ":written", lane, "fourth"), Duration.ZERO, Set.of(ActionState.DONE)))
                 .contains(written);

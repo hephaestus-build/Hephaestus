@@ -333,6 +333,28 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         assertThat(row(id)).containsEntry("state", "ADMITTED").containsEntry("restore_outcome", "PENDING");
     }
 
+    /** The check can have found a part of the effect, and the effect that repeats was not looked for. */
+    @Test
+    void shouldNotSayNotSentForAnActionThatTheBarrierMarked() {
+        String checked = "lane:" + UUID.randomUUID();
+        String repeated = "lane:" + UUID.randomUUID();
+        UUID absent = enqueueIn(workspace(), ActionKind.DELIVER_FEEDBACK, checked, "absent");
+        UUID edit = enqueueIn(workspace(), ActionKind.EDIT_FEEDBACK, repeated, "edit");
+        script.put("absent", new CheckResult.Absent());
+        raise(List.of(absent, edit));
+        restoreChecks().runDue();
+        assertThat(row(absent)).containsEntry("restore_outcome", "ABSENT");
+        assertThat(row(edit)).containsEntry("restore_outcome", "REPEATS");
+
+        for (String lane : List.of(checked, repeated)) {
+            Withdrawal withdrawal = transactions.execute(status -> actions.withdraw(WORKSPACE, lane));
+            assertThat(withdrawal).isEqualTo(Withdrawal.MAY_HAVE_BEEN_SENT);
+        }
+
+        assertThat(row(absent)).containsEntry("state", "CANCELLED");
+        assertThat(row(edit)).containsEntry("state", "CANCELLED");
+    }
+
     /** Nothing can have been sent for it, so it holds no lift, and it ends as withdrawn after the lift. */
     @Test
     void shouldNotCheckAnActionThatItsOwnerWithdrewBeforeTheBarrier() {

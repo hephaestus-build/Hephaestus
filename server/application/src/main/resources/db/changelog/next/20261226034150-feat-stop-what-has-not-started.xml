@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="1798222500000-1" author="hephaestus">
-        <comment>The owner of an action can withdraw it while an attempt runs that has not started its write. That attempt starts no write, no later one takes the action, and it ends as withdrawn. No row changes.</comment>
+        <comment>The owner of an action can withdraw it while an attempt runs that has not started its write. That attempt starts no write, no later one takes the action, and it ends as withdrawn. No row changes. NOT VALID adds the wider check without a scan; the next change set validates it.</comment>
         <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
 ALTER TABLE public.agent_action DROP CONSTRAINT ck_agent_action_wanted,
- ADD CONSTRAINT ck_agent_action_wanted CHECK (wanted_revision >= 1 AND (wanted IN ('PRESENT','GONE')
-  OR (wanted = 'NOT_SENT' AND write_started_at IS NULL AND state IN ('EXECUTING','CANCELLED'))));
+ ADD CONSTRAINT ck_agent_action_wanted CHECK (wanted_revision >= 1 AND wanted IN ('PRESENT','GONE','NOT_SENT')
+  AND (wanted <> 'NOT_SENT' OR (write_started_at IS NULL AND state IN ('EXECUTING','CANCELLED')))) NOT VALID;
 CREATE OR REPLACE FUNCTION guard_agent_action() RETURNS trigger LANGUAGE plpgsql AS $_$
 BEGIN
  IF NEW.subject_account_id IS DISTINCT FROM OLD.subject_account_id
@@ -97,5 +97,11 @@ BEGIN
 END $_$;
         ]]></sql>
         <rollback><stop>The previous release cannot read a withdrawn action. Restore the verified pre-upgrade database backup.</stop></rollback>
+    </changeSet>
+    <changeSet id="1798222500000-2" author="hephaestus">
+        <comment>Validates the wider check apart from its change, so the outbox is not locked during the scan.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE public.agent_action VALIDATE CONSTRAINT ck_agent_action_wanted</sql>
+        <!-- Validation adds nothing that the rollback of the change set before it does not undo. -->
+        <rollback><sql>SELECT 1;</sql></rollback>
     </changeSet>
 </databaseChangeLog>
