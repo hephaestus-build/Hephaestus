@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackNotSentException;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ScmFeedbackTargetResolver {
-    private final SourceConnections connections;
+    private final ActiveConnections connections;
 
     public String serverUrl(FeedbackTarget target, IntegrationKind provider) {
         return connection(target, provider).serverUrl();
@@ -31,7 +31,7 @@ public class ScmFeedbackTargetResolver {
         return target.reachable().nativeId();
     }
 
-    private SourceConnection connection(FeedbackTarget target, IntegrationKind provider) {
+    private ActiveConnection connection(FeedbackTarget target, IntegrationKind provider) {
         var place = target.reachable();
         var integration = target.integration();
         long workspaceId = target.item().workspaceId();

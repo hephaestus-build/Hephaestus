@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook;
 
-import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.token;
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.token;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 

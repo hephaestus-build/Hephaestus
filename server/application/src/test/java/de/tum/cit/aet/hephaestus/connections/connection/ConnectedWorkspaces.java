@@ -6,6 +6,8 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.GroupFacts;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.InstallationFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
@@ -20,7 +22,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -39,7 +40,7 @@ public final class ConnectedWorkspaces extends StoredCredentials {
             ConnectionFencingToken fence,
             ConnectionConfig config,
             @Nullable BearerToken token) {
-        public Row(SourceConnection source, @Nullable BearerToken token) {
+        public Row(ActiveConnection source, @Nullable BearerToken token) {
             this(source.fencingToken(), configOf(source), token);
         }
     }
@@ -114,7 +115,7 @@ public final class ConnectedWorkspaces extends StoredCredentials {
         });
     }
 
-    public void connect(long workspaceId, SourceConnection source, @Nullable String token) {
+    public void connect(long workspaceId, ActiveConnection source, @Nullable String token) {
         connect(workspaceId, new Row(source, token == null ? null : new BearerToken(token, null)));
     }
 
@@ -139,13 +140,13 @@ public final class ConnectedWorkspaces extends StoredCredentials {
     }
 
     /** Every workspace that has no row of its own has this one. */
-    public ConnectedWorkspaces connectEverywhere(SourceConnection source, String token) {
+    public ConnectedWorkspaces connectEverywhere(ActiveConnection source, String token) {
         everywhere = new Row(source, new BearerToken(token, null));
         return this;
     }
 
     /** A second active connection, which the database refuses. */
-    void connectBeside(long workspaceId, SourceConnection source) {
+    void connectBeside(long workspaceId, ActiveConnection source) {
         beside.put(workspaceId, new Row(source, null));
     }
 
@@ -198,12 +199,13 @@ public final class ConnectedWorkspaces extends StoredCredentials {
         return connection;
     }
 
-    private static ConnectionConfig configOf(SourceConnection source) {
+    private static ConnectionConfig configOf(ActiveConnection source) {
         if (source.kind() == IntegrationKind.GITLAB) {
-            return new GitLabConfig(source.serverUrl(), Objects.requireNonNullElse(source.groupId(), 41L), null);
+            return new GitLabConfig(
+                    source.serverUrl(), GroupFacts.groupOf(source).orElseThrow(), null);
         }
         return source.authMode() == AuthMode.INSTALLATION_APP
-                ? new GitHubAppConfig(source.installationId(), source.serverUrl())
+                ? new GitHubAppConfig(InstallationFacts.installationOf(source).orElse(null), source.serverUrl())
                 : new GitHubPatConfig(source.serverUrl());
     }
 }

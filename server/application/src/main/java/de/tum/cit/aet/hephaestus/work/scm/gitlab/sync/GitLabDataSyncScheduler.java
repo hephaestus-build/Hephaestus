@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.sync;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
 import de.tum.cit.aet.hephaestus.work.sync.ScopeSyncFanOut;
@@ -58,7 +58,7 @@ public class GitLabDataSyncScheduler {
     private final SyncTargetProvider syncTargetProvider;
     private final SyncSchedulerProperties syncSchedulerProperties;
     private final Executor monitoringExecutor;
-    private final SourceConnections sources;
+    private final ActiveConnections sources;
     private final SyncJobService syncJobService;
     private final GitLabScopeSync scopeSync;
 
@@ -66,7 +66,7 @@ public class GitLabDataSyncScheduler {
             SyncTargetProvider syncTargetProvider,
             SyncSchedulerProperties syncSchedulerProperties,
             @Qualifier("monitoringExecutor") Executor monitoringExecutor,
-            SourceConnections sources,
+            ActiveConnections sources,
             SyncJobService syncJobService,
             GitLabScopeSync scopeSync) {
         this.syncTargetProvider = syncTargetProvider;
@@ -121,7 +121,7 @@ public class GitLabDataSyncScheduler {
      * than racing it; the manual job's own completion will bring watermarks current.
      */
     private void syncScopeWithJobRecording(SyncSession session) {
-        Optional<SourceConnection> connection = sources.findActive(session.scopeId(), IntegrationKind.GITLAB);
+        Optional<ActiveConnection> connection = sources.findActive(session.scopeId(), IntegrationKind.GITLAB);
         if (connection.isEmpty()) {
             log.info("Skipped scheduled GitLab sync, no active connection: scopeId={}", session.scopeId());
             return;
