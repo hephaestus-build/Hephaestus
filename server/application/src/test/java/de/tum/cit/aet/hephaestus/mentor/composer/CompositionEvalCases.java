@@ -811,7 +811,7 @@ final class CompositionEvalCases {
                 null,
                 gitlab ? IntegrationKind.GITLAB : IntegrationKind.GITHUB,
                 (gitlab ? "!" : "#") + number,
-                (earlier == 0 ? "" : "Earlier ") + work.path("title").asString(),
+                null,
                 url,
                 container,
                 null,

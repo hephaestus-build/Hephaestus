@@ -188,8 +188,12 @@ public interface AssessmentPort {
         UNKNOWN
     }
 
+    /**
+     * The reviewed work by its reference, never by its title.
+     *
+     * @param name its number as the provider writes it, such as {@code #41}, for a review {@code Review of #41}, or the
+     *     kind of work that has no number
+     */
     record Work(
-            String title,
-            @Nullable Integer number,
-            @Nullable String url) {}
+            String name, @Nullable Integer number, @Nullable String url) {}
 }
