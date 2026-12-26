@@ -7,7 +7,7 @@ SET LOCAL lock_timeout = '5s';
 CREATE VIEW public.member_view WITH (security_invoker = true) AS
     SELECT workspace_id, account_id, hidden, joined_at, left_at IS NULL AS is_current, NOT never_joined AS has_joined
     FROM public.membership;
-COMMENT ON VIEW public.member_view IS 'The membership records of each workspace. Workspaces owns it. Statements of other modules read it instead of the table membership. It includes people who left and contributors who never joined, so each statement names its workspace and chooses its rows. It gives no access decision and no lock.';
+COMMENT ON VIEW public.member_view IS 'The membership records of each workspace. Workspaces owns it. A new statement of another module reads it instead of the table membership. It includes people who left and contributors who never joined, so each statement names its workspace and chooses its rows. It gives no access decision and no lock.';
 COMMENT ON COLUMN public.member_view.workspace_id IS 'The workspace that holds this record.';
 COMMENT ON COLUMN public.member_view.account_id IS 'The account of the person.';
 COMMENT ON COLUMN public.member_view.hidden IS 'The workspace hides the person from activity. This also applies to a person who left or never joined.';
