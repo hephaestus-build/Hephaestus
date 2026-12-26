@@ -123,6 +123,7 @@ enum TableScope {
                         "feedback_copy_location",
                         "feedback_decision",
                         "feedback_response",
+                        "feedback_settings",
                         "feedback_thread_resolution",
                         "item",
                         "item_event",

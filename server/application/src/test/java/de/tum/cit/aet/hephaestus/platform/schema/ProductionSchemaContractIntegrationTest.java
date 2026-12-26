@@ -310,6 +310,13 @@ class ProductionSchemaContractIntegrationTest {
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_practice_settings_default_feedback_mode");
 
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                        "INSERT INTO feedback_settings (workspace_id, version, delivery_status)"
+                                + " VALUES (?, 0, 'INVALID')",
+                        workspaceId))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_feedback_settings_delivery_status");
+
         assertThat(jdbcTemplate.queryForObject(
                         "SELECT review_scope_repositories FROM workspace WHERE id = ?", String.class, workspaceId))
                 .as("a refused write leaves the last accepted mode in force")

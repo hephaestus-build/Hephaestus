@@ -462,7 +462,7 @@ try {
 	}
 	if (
 		sql(
-			`SELECT current_user || ':' || practice_delivery_status || ':' || ${conversationBindingsEnabled} FROM workspace WHERE slug = 'restore-probe'`,
+			`SELECT current_user || ':' || delivery_status || ':' || ${conversationBindingsEnabled} FROM workspace CROSS JOIN LATERAL workspace_feedback_sending(workspace.id) WHERE slug = 'restore-probe'`,
 			"hephaestus_app",
 		) !== "hephaestus_app:PAUSED:false"
 	) {

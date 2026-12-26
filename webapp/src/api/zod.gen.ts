@@ -3559,6 +3559,14 @@ export const zDeliveryEvidence = z.object({
 });
 
 /**
+ * What a workspace sets for the sending of its feedback
+ */
+export const zFeedbackSettings = z.object({
+	deliveryStatus: zPracticeDeliveryStatus,
+	etag: z.string(),
+});
+
+/**
  * The files of one practice folder, by path relative to the folder
  */
 export const zPracticeFileCheckRequest = z.object({
@@ -3729,11 +3737,7 @@ export const zPracticeReleaseField = z.object({
 	offeredChanged: z.boolean(),
 });
 
-export const zPracticeReviewField = z.enum([
-	"DELIVER_TO_MERGED",
-	"COOLDOWN_MINUTES",
-	"REVIEW_SCOPE",
-]);
+export const zPracticeReviewField = z.enum(["COOLDOWN_MINUTES", "REVIEW_SCOPE"]);
 
 export const zPracticeReviewScopeSummary = z.object({
 	eligiblePeople: z
@@ -8160,6 +8164,13 @@ export const zUpdateCheckInRequest = z.object({
 });
 
 /**
+ * Update what a workspace sets for the sending of its feedback. Null fields unchanged.
+ */
+export const zUpdateFeedbackSettingsRequest = z.object({
+	deliveryStatus: zPracticeDeliveryStatus.optional(),
+});
+
+/**
  * Update instance-wide LLM governance settings (all fields optional)
  */
 export const zUpdateInstanceLlmSettingsRequest = z.object({
@@ -9337,9 +9348,6 @@ export const zPracticeReviewSettings = z.object({
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
 		.nullable(),
-	deliverToMerged: z.boolean(),
-	deliverToMergedOverride: z.boolean().nullable(),
-	deliveryStatus: zPracticeDeliveryStatus,
 	etag: z.string(),
 	generatedPaths: z.record(z.string(), z.array(z.string())),
 	reviewScope: zWorkspaceReviewScope,
@@ -9351,8 +9359,6 @@ export const zPracticeReviewSettings = z.object({
  */
 export const zUpdatePracticeReviewSettingsRequest = z.object({
 	cooldownMinutes: z.int().gte(0).lte(1440).optional(),
-	deliverToMerged: z.boolean().optional(),
-	deliveryStatus: zPracticeDeliveryStatus.optional(),
 	generatedPaths: z.record(z.string(), z.array(z.string())).optional(),
 	reset: z.array(zPracticeReviewField).optional(),
 	reviewScope: zWorkspaceReviewScope.optional(),
