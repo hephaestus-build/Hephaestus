@@ -57,8 +57,7 @@ class PracticeVersionRuntimeRoleContextTest extends BaseUnitTest {
                             TestEntities.practiceVersion(1L, 1, mapper.valueToTree(definition), "v6:" + "b".repeat(64));
                     assertThat(service.definitionOf(version)).isEqualTo(definition);
                     if (role.equals("server")) {
-                        var account =
-                                new People.AccountView(7L, Account.Status.ACTIVE, "Author", null, null, true);
+                        var account = new People.AccountView(7L, Account.Status.ACTIVE, "Author", null, null, true);
                         when(accounts.findAll(List.of(7L))).thenReturn(Map.of(7L, account));
                         when(identities.activeLinksForAccounts(List.of(7L))).thenReturn(Map.of());
                         ReflectionTestUtils.setField(version, "createdByAccountId", 7L);
