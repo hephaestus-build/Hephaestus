@@ -209,12 +209,6 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
 
     boolean existsByWorkspaceIdAndNameWithOwnerAndIdNot(Long workspaceId, String nameWithOwner, Long id);
 
-    /** Deletes all repository monitors for a workspace (workspace purge). */
-    @Modifying
-    @Transactional
-    @Query("DELETE FROM RepositoryToMonitor rtm WHERE rtm.workspace.id = :workspaceId")
-    void deleteAllByWorkspaceId(@Param("workspaceId") Long workspaceId);
-
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
         UPDATE repository_to_monitor SET

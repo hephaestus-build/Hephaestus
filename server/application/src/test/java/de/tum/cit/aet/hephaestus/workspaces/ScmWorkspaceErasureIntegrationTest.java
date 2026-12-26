@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.ScmWorkspacePurgeAdapter;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobStatus;
@@ -85,6 +86,9 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private RepositoryToMonitorRepository repositoryToMonitorRepository;
+
+    @Autowired
+    private RepositoryMonitorCommands monitorCommands;
 
     @Autowired
     private RepositoryRepository repositoryRepository;
@@ -210,7 +214,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
                 Long.class,
                 workspaceId,
                 repositoryId);
-        repositoryToMonitorRepository.deleteAllByWorkspaceId(workspaceId);
+        clearMonitors(workspaceId);
         var retention = retention(mirrorRoot);
 
         assertThat(retention.removeUnretainedMirrors()).isZero();
@@ -234,7 +238,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
                 "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.repository',?,now())",
                 workspaceId,
                 repositoryId);
-        if (stopped) repositoryToMonitorRepository.deleteAllByWorkspaceId(workspaceId);
+        if (stopped) clearMonitors(workspaceId);
 
         disconnect(tenantA);
         Path late = mirrorRoot.resolve(localMirror(workspaceId, repositoryId));
@@ -242,6 +246,10 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
 
         assertThat(retention(mirrorRoot).removeUnretainedMirrors()).isEqualTo(1);
         assertThat(late).doesNotExist();
+    }
+
+    private void clearMonitors(long workspaceId) {
+        transactions.executeWithoutResult(status -> monitorCommands.clear(workspaceId));
     }
 
     private GitMirrorRetention retention(Path root) {
