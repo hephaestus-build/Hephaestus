@@ -43,10 +43,10 @@ class ScmMemberSearch implements MembershipSearch {
                 .addValue("activeOnly", filter.activeOnly())
                 .addValue("size", page.getPageSize())
                 .addValue("offset", page.getOffset());
-        var ids = jdbc.queryForList(
+        var ids = jdbc.query(
                 "SELECT m.account_id " + MEMBERS + orderBy(order) + " LIMIT :size OFFSET :offset",
                 parameters,
-                Long.class);
+                (rs, row) -> rs.getLong(1));
         return PageableExecutionUtils.getPage(
                 ids,
                 page,
