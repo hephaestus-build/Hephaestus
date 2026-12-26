@@ -1290,11 +1290,19 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), prior))
                 .extracting(FeedbackCopy::getReadback)
                 .contains(FeedbackCopyReadback.TRANSIENT);
-        assertThat(Objects.requireNonNull(cards.copies(workspace.getId(), developerId, List.of(card.getId()), false)
-                                .summaries()
-                                .get(card.getId()))
-                        .removable())
-                .isTrue();
+        assertThat(removable(card.getId())).isTrue();
+
+        provider.deletion = CopyUpdateKind.GONE;
+        askToRemove(card.getId());
+        transport.sender().send(workspace.getId(), prior);
+        assertThat(removable(card.getId())).isFalse();
+    }
+
+    private boolean removable(UUID card) {
+        return Objects.requireNonNull(cards.copies(workspace.getId(), developerId, List.of(card), false)
+                        .summaries()
+                        .get(card))
+                .removable();
     }
 
     @Test
