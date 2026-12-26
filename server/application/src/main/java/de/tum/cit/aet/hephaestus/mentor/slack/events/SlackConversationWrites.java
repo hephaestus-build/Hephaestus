@@ -1,14 +1,15 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackEventResources;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.EarlierConnection;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
@@ -28,7 +29,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 class SlackConversationWrites {
 
-    private final SlackStoredConnections slackStoredConnections;
+    private final MessageTeams teams;
+    private final MessageHistory history;
     private final ConnectionQueries connections;
     private final ConnectionLocks locks;
     private final WorkspaceLocks workspaces;
@@ -36,14 +38,16 @@ class SlackConversationWrites {
     private final TransactionTemplate transactions;
 
     SlackConversationWrites(
-            SlackStoredConnections slackStoredConnections,
+            MessageTeams teams,
+            MessageHistory history,
             ConnectionQueries connections,
             ConnectionLocks locks,
             WorkspaceLocks workspaces,
             StoredEvents events,
             TransactionTemplate transactions) {
         this.events = events;
-        this.slackStoredConnections = slackStoredConnections;
+        this.teams = teams;
+        this.history = history;
         this.connections = connections;
         this.locks = locks;
         this.workspaces = workspaces;
@@ -54,11 +58,10 @@ class SlackConversationWrites {
     record Source(long workspaceId, ConnectionFencingToken connection) {}
 
     Optional<Source> source(String teamId) {
-        return slackStoredConnections
-                .resolveWorkspaceId(teamId)
-                .flatMap(workspaceId -> slackStoredConnections
-                        .findGrant(workspaceId, teamId)
-                        .map(grant -> new Source(workspaceId, grant)));
+        return teams.findWorkspaceId(teamId)
+                .flatMap(workspaceId -> teams.findActive(workspaceId)
+                        .filter(team -> team.teamId().equals(teamId))
+                        .map(team -> new Source(workspaceId, team.connection())));
     }
 
     /** What a developer wrote before the current connection gets no answer, also when it is handled only now. */
@@ -70,14 +73,12 @@ class SlackConversationWrites {
     }
 
     boolean refusesToken(long workspaceId) {
-        return slackStoredConnections.refusesToken(workspaceId);
+        return teams.refusesToken(workspaceId);
     }
 
     /** A change that Slack sent before the app was removed still applies while the removed app's data is stored. */
     Optional<Long> storedWorkspace(String teamId) {
-        return slackStoredConnections
-                .resolveWorkspaceId(teamId)
-                .or(() -> slackStoredConnections.resolveRemovedWorkspaceId(teamId));
+        return history.findStoredWorkspaceId(teamId);
     }
 
     /**

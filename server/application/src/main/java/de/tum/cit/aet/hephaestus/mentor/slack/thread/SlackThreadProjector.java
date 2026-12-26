@@ -6,9 +6,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadMessageRow;
@@ -65,7 +66,7 @@ public class SlackThreadProjector implements ThreadProjection {
     private final SlackMessageRepository messageRepository;
     private final ObjectMapper objectMapper;
     private final PersonDataCopyRecorder personCopies;
-    private final SlackConnections connections;
+    private final MessageTeams connections;
     private final ConnectionQueries activeConnections;
     private final AccountIdentityQuery identities;
     private final People accounts;
@@ -77,7 +78,7 @@ public class SlackThreadProjector implements ThreadProjection {
             SlackMessageRepository messageRepository,
             ObjectMapper objectMapper,
             PersonDataCopyRecorder personCopies,
-            SlackConnections connections,
+            MessageTeams connections,
             ConnectionQueries activeConnections,
             AccountIdentityQuery identities,
             People accounts,
@@ -98,7 +99,8 @@ public class SlackThreadProjector implements ThreadProjection {
     @Override
     public boolean isMessageReadable(long workspaceId, String channelId, String messageTs) {
         return connections
-                .findActiveTeamId(workspaceId)
+                .findActive(workspaceId)
+                .map(MessageTeam::teamId)
                 .filter(teamId -> messageRepository.isMessageReadable(workspaceId, teamId, channelId, messageTs))
                 .isPresent();
     }
@@ -106,7 +108,8 @@ public class SlackThreadProjector implements ThreadProjection {
     @Override
     @Transactional(readOnly = true)
     public void forEachWorkspaceMessage(long workspaceId, Consumer<ObjectNode> consumer) {
-        String teamId = connections.findActiveTeamId(workspaceId).orElse(null);
+        String teamId =
+                connections.findActive(workspaceId).map(MessageTeam::teamId).orElse(null);
         if (teamId == null) return;
         try (var messages = messageRepository.streamWorkspaceMessages(workspaceId, teamId)) {
             messages.forEach(message -> {
@@ -321,7 +324,8 @@ public class SlackThreadProjector implements ThreadProjection {
         // A turn with no words would read as an empty reply: a claim about its author.
         if (messageRepository.countWordlessTurns(workspaceId, channelId, threadTs) > 0)
             return ThreadReadability.WORDS_ERASED;
-        String teamId = connections.findActiveTeamId(workspaceId).orElse(null);
+        String teamId =
+                connections.findActive(workspaceId).map(MessageTeam::teamId).orElse(null);
         if (teamId == null) return ThreadReadability.CONSENT_NOT_ACTIVE;
         long readable = messageRepository.countReadableTurns(workspaceId, teamId, channelId, threadTs);
         return readable == live
@@ -369,7 +373,8 @@ public class SlackThreadProjector implements ThreadProjection {
     /** The turns of a thread, oldest first. A turn without text is one whose author chose No AI. */
     private List<SlackThreadMessageRow> turns(long workspaceId, ThreadKey key) {
         return connections
-                .findActiveTeamId(workspaceId)
+                .findActive(workspaceId)
+                .map(MessageTeam::teamId)
                 .map(teamId -> messageRepository.findThreadMessages(
                         workspaceId, teamId, key.channelId(), key.threadTs(), Pageable.unpaged()))
                 .orElse(List.of());

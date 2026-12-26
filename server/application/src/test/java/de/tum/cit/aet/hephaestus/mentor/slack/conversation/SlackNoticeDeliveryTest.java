@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.conversation;
 
+import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures.messageTeam;
 import static de.tum.cit.aet.hephaestus.testconfig.SlackPostTestSupport.admittedPost;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -13,8 +14,8 @@ import static org.mockito.Mockito.when;
 
 import com.slack.api.model.Message;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
@@ -65,7 +66,7 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
     private SlackMessageService client;
 
     @Mock
-    private SlackConnections connections;
+    private MessageTeams connections;
 
     private SlackMessageAdapter adapter;
 
@@ -89,7 +90,7 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
     }
 
     private void connected() {
-        when(connections.findActiveTeamId(WORKSPACE)).thenReturn(Optional.of("T1"));
+        when(connections.findActive(WORKSPACE)).thenReturn(Optional.of(messageTeam("T1", null)));
     }
 
     private static Message message(Message.Metadata metadata) {
@@ -329,7 +330,7 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseANoticeFromThePreviousSlackTeamAfterReconnect() {
-        when(connections.findActiveTeamId(WORKSPACE)).thenReturn(Optional.of("T_REPLACEMENT"));
+        when(connections.findActive(WORKSPACE)).thenReturn(Optional.of(messageTeam("T_REPLACEMENT", null)));
         assertThat(adapter.execute(attempt(false, true)))
                 .isEqualTo(new ActionResult.Cancelled(ActionStopReason.RECIPIENT_UNAVAILABLE));
         verify(client, never()).postAdmitted(any(Long.class), any(), any());

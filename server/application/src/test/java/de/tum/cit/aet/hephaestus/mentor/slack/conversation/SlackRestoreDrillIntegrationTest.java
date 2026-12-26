@@ -11,8 +11,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.slack.api.model.Message;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
@@ -154,7 +154,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
                         guard,
                         context.getBean(SlackReplyRemoval.class),
                         beans.getBeanProvider(SlackOnboardingService.class),
-                        mock(SlackConnections.class),
+                        mock(MessageTeams.class),
                         mock(SlackChannelActivation.class))
                 .adapter(ActionKind.SLACK_POST);
         executor = ActionTestSupport.withAdapter(context, adapter);

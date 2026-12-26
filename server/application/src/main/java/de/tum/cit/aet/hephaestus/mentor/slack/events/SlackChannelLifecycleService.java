@@ -1,7 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -30,12 +31,14 @@ import tools.jackson.databind.JsonNode;
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 public class SlackChannelLifecycleService {
 
-    private final SlackStoredConnections workspaceResolver;
+    private final MessageTeams teams;
+    private final MessageHistory history;
     private final SlackChannelConsentService consentService;
 
     public SlackChannelLifecycleService(
-            SlackStoredConnections workspaceResolver, SlackChannelConsentService consentService) {
-        this.workspaceResolver = workspaceResolver;
+            MessageTeams teams, MessageHistory history, SlackChannelConsentService consentService) {
+        this.teams = teams;
+        this.history = history;
         this.consentService = consentService;
     }
 
@@ -46,7 +49,7 @@ public class SlackChannelLifecycleService {
      */
     public void onBotRemoved(String teamId, JsonNode event, EventAttempt attempt) {
         withChannel(
-                workspaceResolver.resolveWorkspaceId(teamId),
+                teams.findWorkspaceId(teamId),
                 event,
                 (workspaceId, channelId) -> consentService.pauseForPlatformEvent(
                         workspaceId, channelId, occurredAt(event), "bot removed from channel", attempt));
@@ -55,7 +58,7 @@ public class SlackChannelLifecycleService {
     /** {@code channel_archive} / {@code group_archive}: an archived channel receives no further messages. */
     public void onArchived(String teamId, JsonNode event, EventAttempt attempt) {
         withChannel(
-                workspaceResolver.resolveWorkspaceId(teamId),
+                teams.findWorkspaceId(teamId),
                 event,
                 (workspaceId, channelId) -> consentService.pauseForPlatformEvent(
                         workspaceId, channelId, occurredAt(event), "channel archived", attempt));
@@ -68,9 +71,7 @@ public class SlackChannelLifecycleService {
      */
     public void onDeleted(String teamId, JsonNode event, Instant erasedAt, EventAttempt attempt) {
         withChannel(
-                workspaceResolver
-                        .resolveWorkspaceId(teamId)
-                        .or(() -> workspaceResolver.resolveRemovedWorkspaceId(teamId)),
+                history.findStoredWorkspaceId(teamId),
                 event,
                 (workspaceId, channelId) -> consentService.revokeForPlatformEvent(
                         workspaceId, channelId, erasedAt, "channel deleted in Slack", attempt));
@@ -81,7 +82,7 @@ public class SlackChannelLifecycleService {
      * trail do not show a name Slack no longer uses. Not a consent transition.
      */
     public void onRenamed(String teamId, JsonNode event, EventAttempt attempt) {
-        Optional<Long> workspaceId = workspaceResolver.resolveWorkspaceId(teamId);
+        Optional<Long> workspaceId = teams.findWorkspaceId(teamId);
         if (workspaceId.isEmpty()) {
             return;
         }

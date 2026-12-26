@@ -4,12 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.importer.ImportOption;
 import de.tum.cit.aet.hephaestus.Application;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageRequests;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackAccess;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackBotTokenRevocationService;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
@@ -66,8 +67,9 @@ class ModulithVerificationTest {
     @Test
     void shouldExposeSlackContractsWithoutPublishingTheConnectionStore() {
         var connections = MODULES.getModuleByName("connections").orElseThrow();
-        assertThat(connections.isExposed(SlackConnections.class)).isTrue();
-        assertThat(connections.isExposed(SlackAccess.class)).isTrue();
+        assertThat(connections.isExposed(MessageTeams.class)).isTrue();
+        assertThat(connections.isExposed(MessageHistory.class)).isTrue();
+        assertThat(connections.isExposed(MessageRequests.class)).isTrue();
         assertThat(connections.isExposed(SlackCalls.class)).isTrue();
         assertThat(connections.isExposed(SlackGrants.class)).isFalse();
         assertThat(connections.isExposed(SlackBotTokenRevocationService.class)).isFalse();

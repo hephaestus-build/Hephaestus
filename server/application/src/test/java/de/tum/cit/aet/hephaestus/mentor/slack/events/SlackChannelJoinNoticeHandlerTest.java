@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
+import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures.messageTeam;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -10,8 +11,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackInteractiveReplyAdapter;
@@ -42,16 +43,13 @@ class SlackChannelJoinNoticeHandlerTest extends BaseUnitTest {
     private final JsonMapper mapper = JsonMapper.builder().build();
 
     @Mock
-    private SlackConnections workspaceResolver;
-
-    @Mock
     private SlackChannelConsentGate consentGate;
 
     @Mock
     private SlackParticipantConsentGate participantConsentGate;
 
     @Mock
-    private SlackConnections slackConnections;
+    private MessageTeams teams;
 
     @Mock
     private SlackInteractiveReplyAdapter replies;
@@ -63,8 +61,8 @@ class SlackChannelJoinNoticeHandlerTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        handler = new SlackChannelJoinNoticeHandler(
-                workspaceResolver, consentGate, participantConsentGate, slackConnections, replies, consentService);
+        handler =
+                new SlackChannelJoinNoticeHandler(consentGate, participantConsentGate, teams, replies, consentService);
     }
 
     private JsonNode joinEvent(String userId, String channelId) {
@@ -78,11 +76,11 @@ class SlackChannelJoinNoticeHandlerTest extends BaseUnitTest {
 
     @Test
     void activeChannel_realJoiner_postsEphemeralConsentNotice() {
-        when(workspaceResolver.resolveWorkspaceId(TEAM)).thenReturn(Optional.of(WORKSPACE_ID));
+        when(teams.findWorkspaceId(TEAM)).thenReturn(Optional.of(WORKSPACE_ID));
         when(consentGate.ingestAllowed(WORKSPACE_ID, TEAM, CHANNEL)).thenReturn(true);
         when(participantConsentGate.ingestionAllowed(WORKSPACE_ID, TEAM, JOINER))
                 .thenReturn(true);
-        when(slackConnections.findBotUserId(WORKSPACE_ID)).thenReturn(Optional.of(BOT));
+        when(teams.findActive(WORKSPACE_ID)).thenReturn(Optional.of(messageTeam(TEAM, BOT)));
 
         handler.onMemberJoined(TEAM, joinEvent(JOINER, CHANNEL), true, EventAttempt.none());
 
@@ -97,33 +95,33 @@ class SlackChannelJoinNoticeHandlerTest extends BaseUnitTest {
 
     @Test
     void optedOutJoiner_noOp() {
-        when(workspaceResolver.resolveWorkspaceId(TEAM)).thenReturn(Optional.of(WORKSPACE_ID));
+        when(teams.findWorkspaceId(TEAM)).thenReturn(Optional.of(WORKSPACE_ID));
         when(consentGate.ingestAllowed(WORKSPACE_ID, TEAM, CHANNEL)).thenReturn(true);
         when(participantConsentGate.ingestionAllowed(WORKSPACE_ID, TEAM, JOINER))
                 .thenReturn(false);
-        when(slackConnections.findBotUserId(WORKSPACE_ID)).thenReturn(Optional.of(BOT));
+        when(teams.findActive(WORKSPACE_ID)).thenReturn(Optional.of(messageTeam(TEAM, BOT)));
 
         handler.onMemberJoined(TEAM, joinEvent(JOINER, CHANNEL), true, EventAttempt.none());
 
-        verify(slackConnections).findBotUserId(WORKSPACE_ID);
+        verify(teams).findActive(WORKSPACE_ID);
         verify(replies, never()).sendEphemeralForWorkspace(anyLong(), anyString(), anyString(), anyList(), anyString());
     }
 
     @Test
     void nonActiveChannel_noOp_afterCheckingWhetherJoinerIsTheBot() {
-        when(workspaceResolver.resolveWorkspaceId(TEAM)).thenReturn(Optional.of(WORKSPACE_ID));
-        when(slackConnections.findBotUserId(WORKSPACE_ID)).thenReturn(Optional.of(BOT));
+        when(teams.findWorkspaceId(TEAM)).thenReturn(Optional.of(WORKSPACE_ID));
+        when(teams.findActive(WORKSPACE_ID)).thenReturn(Optional.of(messageTeam(TEAM, BOT)));
 
         handler.onMemberJoined(TEAM, joinEvent(JOINER, CHANNEL), true, EventAttempt.none());
 
-        verify(slackConnections).findBotUserId(WORKSPACE_ID);
+        verify(teams).findActive(WORKSPACE_ID);
         verify(replies, never()).sendEphemeralForWorkspace(anyLong(), anyString(), anyString(), anyList(), anyString());
     }
 
     @Test
     void botJoiningNonActiveChannel_registersPendingChannelWithoutNotice() {
-        when(workspaceResolver.resolveWorkspaceId(TEAM)).thenReturn(Optional.of(WORKSPACE_ID));
-        when(slackConnections.findBotUserId(WORKSPACE_ID)).thenReturn(Optional.of(BOT));
+        when(teams.findWorkspaceId(TEAM)).thenReturn(Optional.of(WORKSPACE_ID));
+        when(teams.findActive(WORKSPACE_ID)).thenReturn(Optional.of(messageTeam(TEAM, BOT)));
 
         handler.onMemberJoined(TEAM, joinEvent(BOT, CHANNEL), true, EventAttempt.none());
 
@@ -134,12 +132,12 @@ class SlackChannelJoinNoticeHandlerTest extends BaseUnitTest {
 
     @Test
     void unknownWorkspace_noOp() {
-        when(workspaceResolver.resolveWorkspaceId(TEAM)).thenReturn(Optional.empty());
+        when(teams.findWorkspaceId(TEAM)).thenReturn(Optional.empty());
 
         handler.onMemberJoined(TEAM, joinEvent(JOINER, CHANNEL), true, EventAttempt.none());
 
         verifyNoInteractions(consentGate);
-        verify(slackConnections, never()).findBotUserId(anyLong());
+        verify(teams, never()).findActive(anyLong());
     }
 
     @Test
@@ -147,6 +145,6 @@ class SlackChannelJoinNoticeHandlerTest extends BaseUnitTest {
         handler.onMemberJoined(TEAM, joinEvent("", CHANNEL), true, EventAttempt.none());
         handler.onMemberJoined(TEAM, joinEvent(JOINER, ""), true, EventAttempt.none());
 
-        verifyNoInteractions(workspaceResolver, consentGate, slackConnections);
+        verifyNoInteractions(consentGate, teams);
     }
 }

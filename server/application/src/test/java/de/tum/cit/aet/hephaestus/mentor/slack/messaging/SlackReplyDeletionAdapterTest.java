@@ -10,10 +10,10 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion.Outcome;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.client.LocalSlack;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
@@ -36,7 +36,7 @@ import org.mockito.Mock;
 
 class SlackReplyDeletionAdapterTest extends BaseUnitTest {
     private static final String LOCATOR = "slack:T1/D1/110.000001?question=7c9e6679-7425-40de-944b-e07fc1f90ae7";
-    private static final Grant GRANT = new Grant(7L, 42L, "T1", 1L);
+    private static final MessageGrant GRANT = new MessageGrant(7L, 42L, "T1", 1L, ConnectionPurpose.WORK, null);
 
     @Mock
     private SlackGrants grants;
