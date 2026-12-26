@@ -1,305 +1,139 @@
 name: CI / Profile
 
 on:
-  schedule:
-    - cron: "17 3 * * 1"
   workflow_dispatch:
-    inputs:
-      suite:
-        description: "Server profile or application-integration runner comparison"
-        type: choice
-        default: all
-        options: [all, integration, verification, runner-comparison]
 
-concurrency:
-  group: ci-profile-${{ github.ref }}
-  cancel-in-progress: true
-
-permissions: {}
+permissions:
+  contents: read
+  actions: read
 
 jobs:
-  # The shards mirror the ci-tests.yml matrix, pinned by scripts/ci-contract*.test.ts. Each keeps its own history.
-  server-integration:
-    name: "Server integration profile (${{ matrix.shard }})"
-    if: github.event_name != 'workflow_dispatch' || (inputs.suite != 'verification' && inputs.suite != 'runner-comparison')
+  trial:
+    name: Shard ${{ matrix.shard }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     strategy:
       fail-fast: false
-      max-parallel: 1
+      max-parallel: 3
       matrix:
-        include:
-          - shard: review
-          - shard: "1"
-          - shard: "2"
-          - shard: "3"
-          - shard: "4"
-          - shard: "5"
-          - shard: "6"
-          - shard: "7"
-          - shard: "8"
-    permissions:
-      contents: read
-      actions: read
+        shard: ["5", "4", "8", "1", "2", "3", "6", "7", "review"]
     env:
-      HEPHAESTUS_INTEGRATION_SHARD: ${{ matrix.shard }}
-      HISTORY_ARTIFACT: ci-profile-history-gradle-jfr-${{ matrix.shard }}
+      INTEGRATION_SHARD: ${{ matrix.shard }}
+      ORG_GRADLE_PROJECT_packagedServer: "true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - uses: ./.github/actions/setup-toolchain
+      - uses: ./.github/actions/postgres-image
         with:
-          install: "frozen"
-
-      - uses: ./.github/actions/setup-caches
-
-      - name: Find performance history
-        if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-        id: history
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+          phase: start
+          base-sha: c0d76da9c5b3dd3301038e7bf9da0157478b237e
+          image-changed: "false"
+          tag: hephaestus-postgres:ci
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          script: |
-            const repository = context.repo;
-            for await (const { data } of github.paginate.iterator(github.rest.actions.listWorkflowRuns, {
-              ...repository,
-              workflow_id: 'ci-profile.yml',
-              branch: context.payload.repository.default_branch,
-              status: 'completed',
-              per_page: 100,
-            })) {
-              for (const run of data) {
-                if (run.id === context.runId || run.head_branch !== context.payload.repository.default_branch || run.head_repository?.full_name !== `${repository.owner}/${repository.repo}`) continue;
-                const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, {
-                  ...repository,
-                  run_id: run.id,
-                  per_page: 100,
-                });
-                const history = artifacts.find((artifact) => artifact.name === process.env.HISTORY_ARTIFACT && !artifact.expired);
-                if (history) {
-                  core.setOutput('run-id', run.id);
-                  return;
-                }
-              }
-            }
-            core.info('No retained profile history; collecting a new baseline.');
-
-      - name: Restore performance history
-        if: steps.history.outputs.run-id != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ${{ env.HISTORY_ARTIFACT }}
-          run-id: ${{ steps.history.outputs.run-id }}
           github-token: ${{ github.token }}
-          path: ci-profile-history
-
-      - name: Run integration shard with JFR
-        id: profile
-        shell: bash
-        run: |
-          mkdir -p ci-metrics
-          /usr/bin/time -v -o ci-metrics/server-integration-resource.txt \
-            vp run test:server:integration \
-            -PprofileTests=true \
-            --profile --no-daemon \
-            2>&1 | tee ci-metrics/server-integration.log
-
-      - name: Validate profile artifacts
-        id: recording
-        if: ${{ !cancelled() && steps.profile.outcome == 'success' }}
-        run: |
-          test -n "$(find server/build/reports/profile -name '*.html' -print -quit)"
-          jfr summary server/application/build/integrationTest-profile.jfr > ci-metrics/jfr-summary.txt
-          jfr print --events hephaestus.test.DatabaseCleanup \
-            server/application/build/integrationTest-profile.jfr > ci-metrics/database-cleanup.jfr.txt
-
-      - name: Summarize integration results
-        id: summary
-        if: always()
-        run: >-
-          vp run report:test-results "Server Integration Profile (${{ matrix.shard }})"
-          server/application/build/test-results/integrationTest ci-metrics/server-integration-profile.json
-          ci-metrics/server-integration.log ci-metrics/server-integration-resource.txt
-
-      - name: Report performance budgets
-        if: success() && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-        run: |
-          # Do not compare a rerun against its own previous attempt.
-          rm -f "ci-profile-history/${{ github.run_id }}.json"
-          node scripts/check-ci-performance.ts ci-metrics/server-integration-profile.json ci-profile-history
-
-      # Retain valid out-of-budget samples so sustained regressions remain detectable.
-      - name: Record completed profile
-        id: record
-        if: ${{ !cancelled() && steps.profile.outcome == 'success' && steps.recording.outcome == 'success' && steps.summary.outcome == 'success' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
-        run: |
-          mkdir -p ci-profile-history
-          cp ci-metrics/server-integration-profile.json "ci-profile-history/${{ github.run_id }}.json"
-
-      - name: Save performance history
-        if: ${{ !cancelled() && steps.record.outcome == 'success' }}
-        uses: ./.github/actions/upload-artifact-retry
+          run-id: 51874952933
+          artifact-ids: 17883111791
+          merge-multiple: true
+          path: server
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ${{ env.HISTORY_ARTIFACT }}
-          path: ci-profile-history
-          if-no-files-found: error
-          retention-days: 90
-
-      - name: Upload profile
-        if: always()
-        uses: ./.github/actions/upload-artifact-retry
-        with:
-          name: server-integration-profile-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            server/application/build/integrationTest-profile.jfr
-            server/application/build/test-results/integrationTest
-            ci-metrics/server-integration-profile.json
-            ci-metrics/server-integration.log
-            ci-metrics/server-integration-resource.txt
-            ci-metrics/database-cleanup.jfr.txt
-            ci-metrics/jfr-summary.txt
-            server/build/reports/profile
-          if-no-files-found: warn
-          retention-days: 14
-
-  server-verification:
-    name: "Server unit and architecture profile"
-    needs: server-integration
-    if: ${{ !cancelled() && (github.event_name != 'workflow_dispatch' || (inputs.suite != 'integration' && inputs.suite != 'runner-comparison')) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+          github-token: ${{ github.token }}
+          run-id: 51874952933
+          artifact-ids: 17882339119
+          merge-multiple: true
+          path: server/application/build/classes/java/test
       - uses: ./.github/actions/setup-toolchain
         with:
           install: "frozen"
+      # The Docker Hub images that integration fixtures start. A pull at test time can stall past the
+      # test's timeout when Docker Hub fails, so the job loads them first and fails here if it cannot.
+      # JournalMinio.java and EmailSmtpIntegrationTest.java pin the same references.
+      - uses: ./.github/actions/pinned-images
+        with:
+          images: |
+            bitnamilegacy/minio:2025.7.23-debian-12-r5@sha256:6dabb4a2088c9a79908de3bc05f4586c23ad2182c8908e7e3acbf61c1467fb20
+            axllent/mailpit:v1.31.1@sha256:98b916bd3c8d61f7633a52d3ea2f58d00620cb01ca57ab59edde68c347a95365
       - uses: ./.github/actions/setup-caches
-
-      - name: Run unit and architecture verification with JFR
-        id: profile
-        shell: bash
-        run: |
-          mkdir -p ci-metrics
-          /usr/bin/time -v -o ci-metrics/server-verification-resource.txt \
-            vp run test:server:verification \
-            -PprofileTests=true \
-            --profile --no-daemon \
-            2>&1 | tee ci-metrics/server-verification.log
-
-      - name: Validate profile artifacts
-        if: ${{ !cancelled() && steps.profile.outcome == 'success' }}
-        run: |
-          test -n "$(find server/build/reports/profile -name '*.html' -print -quit)"
-          jfr summary server/application/build/test-profile.jfr > ci-metrics/jfr-summary.txt
-          jfr summary server/application/build/architectureTest-profile.jfr >> ci-metrics/jfr-summary.txt
-
-      - name: Summarize verification results
-        if: ${{ !cancelled() }}
-        run: >-
-          vp run report:test-results "Server Unit and Architecture Profile"
-          server/application/build/test-results ci-metrics/server-verification-profile.json
-          ci-metrics/server-verification.log ci-metrics/server-verification-resource.txt verification
-
-      - name: Upload profile
-        if: ${{ !cancelled() }}
-        uses: ./.github/actions/upload-artifact-retry
+      - uses: ./.github/actions/postgres-image
         with:
-          name: server-verification-profile-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            server/application/build/test-profile.jfr
-            server/application/build/architectureTest-profile.jfr
-            server/application/build/test-results
-            ci-metrics
-          if-no-files-found: error
-          retention-days: 14
-
-  ci-latency:
-    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-    name: CI latency report
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      actions: read
-      pull-requests: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-toolchain
-        with:
-          install: "none"
-      - name: Measure completed CI verdicts
+          phase: wait
+      - name: Run integration tests
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/report-ci-latency.ts
-      - name: Upload latency evidence
-        if: ${{ !cancelled() }}
-        uses: ./.github/actions/upload-artifact-retry
-        with:
-          name: ci-latency-${{ github.run_id }}-${{ github.run_attempt }}
-          path: tmp/ci-metrics/ci-latency.json
-          if-no-files-found: error
-          retention-days: 30
-
-  runner-comparison:
-    name: "Application integration (${{ matrix.runner }}, sample ${{ matrix.sample }})"
-    if: github.event_name == 'workflow_dispatch' && inputs.suite == 'runner-comparison'
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        include:
-          - runner: ubuntu-24.04
-            sample: 1
-          - runner: ubuntu-24.04-arm
-            sample: 1
-          - runner: ubuntu-24.04-arm
-            sample: 2
-          - runner: ubuntu-24.04
-            sample: 2
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-toolchain
-        with:
-          install: "frozen"
-      - uses: ./.github/actions/setup-caches
-      - name: Record runner hardware
+          HEPHAESTUS_INTEGRATION_SHARD: ${{ env.INTEGRATION_SHARD }}
+          HEPHAESTUS_TEST_POSTGRES_IMAGE: hephaestus-postgres:ci
+          # Ryuk removes a JVM's containers after the JVM exits. A hosted runner is discarded after the
+          # job, so CI starts no Ryuk and pulls no Ryuk image from Docker Hub. Local runs keep Ryuk.
+          TESTCONTAINERS_RYUK_DISABLED: "true"
         run: |
-          mkdir -p ci-metrics
-          lscpu > ci-metrics/cpu.txt
-          free -m > ci-metrics/memory.txt
-      - name: Prepare compiled tests
-        working-directory: server
-        run: ./gradlew :application:testClasses --profile
-      - name: Run application integration tests
-        env:
-          HEPHAESTUS_INTEGRATION_SHARD: "1"
-        run: vp run test:server:integration --profile
-      - name: Summarize test results
+          set -euo pipefail
+          test -d server/application/build/classes/java/test/de
+          test -d server/application/build/classes/java/main/de
+          file=server/application/src/test/resources/pinned-virtual-threads.jfc
+          sed -i '/<\/configuration>/d' "$file"
+          for event in jdk.ThreadSleep jdk.ThreadPark jdk.JavaMonitorWait jdk.SocketRead hephaestus.test.DatabaseCleanup; do
+            threshold=5
+            if [[ "$event" == hephaestus.test.DatabaseCleanup ]]; then threshold=0; fi
+            printf '<event name="%s"><setting name="enabled">true</setting><setting name="stackTrace">true</setting><setting name="threshold">%s ms</setting></event>\n' "$event" "$threshold" >> "$file"
+          done
+          echo '</configuration>' >> "$file"
+          vp run test:server:integration
+      - name: Summarize the test thread
         if: ${{ !cancelled() }}
-        run: >-
-          vp run report:test-results "Application integration runner comparison"
-          server/application/build/test-results/integrationTest ci-metrics/test-results.json
-      - name: Retain comparison evidence
+        run: |
+          cat > "$RUNNER_TEMP/Costs.java" <<'JAVA'
+          import java.nio.file.*;
+          import java.util.*;
+          import jdk.jfr.consumer.*;
+          class Costs {
+              public static void main(String[] args) throws Exception {
+                  try (var recording = new RecordingFile(Path.of(args[0]))) {
+                      while (recording.hasMoreEvents()) {
+                          var event = recording.readEvent();
+                          String name = event.getEventType().getName();
+                          if (event.getThread() == null || !"Test worker".equals(event.getThread().getJavaName())) continue;
+                          if (!Set.of("hephaestus.test.DatabaseCleanup", "jdk.ThreadSleep", "jdk.ThreadPark",
+                                  "jdk.JavaMonitorWait", "jdk.SocketRead").contains(name)) continue;
+                          if (event.getStackTrace() == null) continue;
+                          String test = "-", reason = "-", detail = "-";
+                          boolean cleanup = false;
+                          for (var frame : event.getStackTrace().getFrames()) {
+                              String type = frame.getMethod().getType().getName();
+                              String method = frame.getMethod().getName();
+                              if (type.endsWith(".DatabaseTestUtils") && method.equals("cleanDatabase")) cleanup = true;
+                              if (test.equals("-") && type.startsWith("de.tum.cit.aet.hephaestus.") && type.contains("Test"))
+                                  test = type.substring(type.lastIndexOf('.') + 1) + "." + method;
+                              if (detail.equals("-") && type.startsWith("de.tum.cit.aet.hephaestus."))
+                                  detail = type.substring(type.lastIndexOf('.') + 1) + "." + method;
+                              if (!reason.equals("-")) continue;
+                              if (type.startsWith("org.awaitility.")) reason = "poll";
+                              else if (type.startsWith("org.postgresql.")) reason = "postgres";
+                              else if (type.startsWith("java.lang.Process") || type.contains("ProcessHandle")) reason = "child";
+                              else if (type.endsWith("CountDownLatch") || type.endsWith("CyclicBarrier")) reason = "barrier";
+                          }
+                          if (name.equals("hephaestus.test.DatabaseCleanup")) reason = "cleanup";
+                          else if (cleanup) continue;
+                          if (reason.equals("-")) reason = switch (name) {
+                              case "jdk.ThreadSleep" -> "sleep";
+                              case "jdk.SocketRead" -> "otherIO";
+                              default -> "otherWait";
+                          };
+                          System.out.printf("%d\t%d\t%s\t%s\t%s\t%s%n", event.getStartTime().toEpochMilli(),
+                                  event.getDuration().toNanos(), reason, test, detail, name);
+                      }
+                  }
+              }
+          }
+          JAVA
+          java "$RUNNER_TEMP/Costs.java" server/application/build/integrationTest-pinned-virtual-threads.jfr > server/application/build/costs.tsv
+          awk -F '\t' '{ seconds[$3]+=$2/1e9; calls[$3]++ } END {for (k in seconds) print k,calls[k],seconds[k]}' server/application/build/costs.tsv
+      - uses: ./.github/actions/upload-artifact-retry
         if: ${{ !cancelled() }}
-        uses: ./.github/actions/upload-artifact-retry
         with:
-          name: runner-comparison-${{ matrix.runner }}-${{ matrix.sample }}-${{ github.run_attempt }}
+          name: costs-${{ matrix.shard }}
           path: |
-            ci-metrics
-            server/application/build/test-results/integrationTest
-            server/build/reports/profile
+            server/application/build/costs.tsv
+            server/application/build/test-results/integrationTest/TEST-*.xml
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 1
