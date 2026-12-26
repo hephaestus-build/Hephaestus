@@ -140,6 +140,8 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
         respond(onPage, result, "DISAGREE");
         noteKeptBackAfterAReaction(onWork);
 
+        assertThat(before.path("content").path("feedbackAfterReview"))
+                .isEqualTo(json.readTree("{\"work\":\"FEEDBACK\"}"));
         assertThat(before.path("content").path("feedback").path("onPracticePage"))
                 .singleElement()
                 .satisfies(page -> assertThat(page.propertyNames()).containsExactlyInAnyOrder("id", "resultIds"));
