@@ -107,7 +107,7 @@ de/tum/cit/aet/hephaestus/delivery/notification/WorkspaceAlertEmailListener.java
 de/tum/cit/aet/hephaestus/delivery/notification/WorkspaceAlertEmailListener.java GITLAB x1
 de/tum/cit/aet/hephaestus/delivery/notification/WorkspaceAlertEmailListener.java OUTLINE x1
 de/tum/cit/aet/hephaestus/delivery/notification/WorkspaceAlertEmailListener.java SLACK x1
-de/tum/cit/aet/hephaestus/practices/PracticeFiles.java scm.pull_request x1
+de/tum/cit/aet/hephaestus/practices/version/PracticeFiles.java scm.pull_request x1
 de/tum/cit/aet/hephaestus/mentor/adapter/CopiedIdentityMatch.java OUTLINE x1
 de/tum/cit/aet/hephaestus/mentor/feedback/CommandAnswers.java GITHUB x2 | moved from ReviewCommandListener: the provider's own word for the work and its name
 de/tum/cit/aet/hephaestus/mentor/feedback/FeedbackQueryRepository.java GITHUB x3

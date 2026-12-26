@@ -83,6 +83,7 @@ final class MessageRule {
         if (leasedUntil != null && leasedUntil.isAfter(message.now()))
             return new Step.Wait(
                     Duration.between(message.now(), leasedUntil), message.writeStarted(), true, message.seen());
+        if (message.wanted() == Wanted.NOT_SENT) return withdrawn(message.seen());
         if (message.checkPending()) return new Step.Check(Duration.ZERO, message.writeStarted(), message.seen());
         Instant startBefore = message.startBefore();
         boolean expired = startBefore != null && !startBefore.isAfter(message.now());
@@ -104,6 +105,9 @@ final class MessageRule {
 
     /** The step after an attempt reported; null when the attempt no longer holds the message. */
     static @Nullable Step after(Message message, ActionResult result) {
+        // The message has no mark, so the attempt wrote nothing. It can have found the effect of an earlier revision.
+        if (message.wanted() == Wanted.NOT_SENT && !(result instanceof ActionResult.Abandoned))
+            return withdrawn(result instanceof ActionResult.Done ? Seen.UNKNOWN : message.seen());
         return switch (result) {
             case ActionResult.Done _ ->
                 new Step.End(ActionState.DONE, ActionStopReason.COMPLETED, Seen.confirmed(message.wanted()));
@@ -135,6 +139,10 @@ final class MessageRule {
         if (!mayHaveWritten) return limit != null ? new ActionResult.Defer(limit) : new ActionResult.Retry(backoff);
         if (kind.atMostOnce()) return new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED);
         return new ActionResult.Reread(limit != null && limit.compareTo(backoff) > 0 ? limit : backoff);
+    }
+
+    private static Step withdrawn(Seen seen) {
+        return new Step.End(ActionState.CANCELLED, ActionStopReason.WITHDRAWN, seen);
     }
 
     /** Waits, or ends when no attempt may follow: the last one is spent, or nobody can read the message back. */
