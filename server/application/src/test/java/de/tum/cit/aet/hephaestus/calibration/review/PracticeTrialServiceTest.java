@@ -261,7 +261,7 @@ class PracticeTrialServiceTest {
         var ended = new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, "The version is no longer available");
         when(reviews.request(any())).thenThrow(ended);
 
-        assertThatThrownBy(() -> service.start(WORKSPACE, request(), 3))
+        assertThatThrownBy(() -> service.start(WORKSPACE, request(), 3, UUID.randomUUID()))
                 .isInstanceOfSatisfying(ReviewRequestRejected.class, rejected -> {
                     assertThat(rejected.reason()).isEqualTo(ReviewRequestRejected.Reason.ITEM_INELIGIBLE);
                     assertThat(rejected.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
@@ -280,7 +280,8 @@ class PracticeTrialServiceTest {
         var removed = new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, "The pull request was deleted");
         when(reviews.request(any())).thenThrow(removed);
 
-        assertThatThrownBy(() -> service.start(WORKSPACE, request(), 3)).isSameAs(removed);
+        assertThatThrownBy(() -> service.start(WORKSPACE, request(), 3, UUID.randomUUID()))
+                .isSameAs(removed);
         assertWorkUnreadable(removed, "work-unreadable.item-removed");
     }
 
@@ -290,7 +291,8 @@ class PracticeTrialServiceTest {
         var unavailable = new ItemCaptureException(ItemCaptureCode.VERSION_UNAVAILABLE, "The pin failed");
         when(reviews.request(any())).thenThrow(unavailable);
 
-        assertThatThrownBy(() -> service.start(WORKSPACE, request(), 3)).isSameAs(unavailable);
+        assertThatThrownBy(() -> service.start(WORKSPACE, request(), 3, UUID.randomUUID()))
+                .isSameAs(unavailable);
         assertWorkUnreadable(unavailable, "work-unreadable.version-unavailable");
     }
 

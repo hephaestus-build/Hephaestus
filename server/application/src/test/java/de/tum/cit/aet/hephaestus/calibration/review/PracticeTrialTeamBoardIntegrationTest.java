@@ -187,6 +187,74 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldReplayTheSameTrialWhileRunningAndAfterThePracticeChanges() {
+        var version = submit(student, team, null);
+        var body = trialOf(board(version), null);
+        var key = UUID.randomUUID();
+        var first = started(body, key);
+        assertThat(started(body, key)).isEqualTo(read(first.id()));
+        completed(first);
+        versions.append(
+                course.practice(),
+                DefinitionTestFixtures.withCriteria(DefinitionTestFixtures.teamBoard(), "Show each step."),
+                requester());
+        var replay = started(body, key);
+        assertThat(replay).isEqualTo(read(first.id()));
+        assertThat(replay.currentVersion()).isFalse();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM review WHERE workspace_id = ?", Long.class, workspace()))
+                .isOne();
+        assertThat(started(body).id()).isNotEqualTo(first.id());
+    }
+
+    @Test
+    void shouldReplayOnlyWhatRemainsReadableAfterWithdrawal() {
+        var version = submit(student, team, null);
+        var body = trialOf(board(version), version.versionId());
+        var key = UUID.randomUUID();
+        var id = completed(started(body, key));
+        submit(student, team, version.itemId());
+        withdraw(version);
+        var replay = started(body, key);
+        assertThat(replay).isEqualTo(read(id));
+        assertThat(replay.outcome()).isNull();
+    }
+
+    @Test
+    void shouldBindTheKeyToItsRequestAndRequester() {
+        var version = submit(student, team, null);
+        var body = trialOf(board(version), null);
+        var key = UUID.randomUUID();
+        var trial = started(body, key);
+        String token = ReviewIntegrationData.memberToken(course);
+        for (var change : Map.of(
+                        "itemId",
+                        "999999999",
+                        "practiceSlug",
+                        "another",
+                        "versionId",
+                        version.versionId().toString(),
+                        "practiceVersionId",
+                        trial.practiceVersionId())
+                .entrySet()) {
+            var changed = new HashMap<>(body);
+            changed.put(change.getKey(), change.getValue());
+            conflict(start(changed, key, token), trial.id());
+        }
+        conflict(start(body, key, "mock-jwt-member-" + admin()), trial.id());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM review WHERE workspace_id = ?", Long.class, workspace()))
+                .isOne();
+    }
+
+    private static void conflict(WebTestClient.ResponseSpec response, UUID id) {
+        response.expectStatus()
+                .isEqualTo(422)
+                .expectBody(String.class)
+                .value(body -> assertThat(body)
+                        .contains("trial.refused.request-conflict", "Use a new key for a different trial.")
+                        .doesNotContain(id.toString()));
+    }
+
+    @Test
     void shouldTryTheNewestVersionOfTheBoardForTheTeamAndRecordNothing() {
         var first = submit(student, team, null);
         var newest = submit(student, team, first.itemId());
@@ -1008,9 +1076,14 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     }
 
     private WebTestClient.ResponseSpec start(Map<String, String> body) {
+        return start(body, UUID.randomUUID(), ReviewIntegrationData.memberToken(course));
+    }
+
+    private WebTestClient.ResponseSpec start(Map<String, String> body, UUID key, String token) {
         return http.post()
                 .uri("/workspaces/" + course.workspace().getWorkspaceSlug() + "/practice-trials")
-                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(course)))
+                .header("Idempotency-Key", key.toString())
+                .headers(h -> h.setBearerAuth(token))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(body)
                 .exchange();
@@ -1093,7 +1166,11 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     }
 
     private TrialDTO started(Map<String, String> body) {
-        return Objects.requireNonNull(start(body)
+        return started(body, UUID.randomUUID());
+    }
+
+    private TrialDTO started(Map<String, String> body, UUID key) {
+        return Objects.requireNonNull(start(body, key, ReviewIntegrationData.memberToken(course))
                 .expectStatus()
                 .isAccepted()
                 .expectBody(TrialDTO.class)

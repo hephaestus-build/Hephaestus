@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 /** Trials of practices: workspace admins only (ADR 0118 decision 10). */
@@ -45,12 +46,18 @@ public class PracticeTrialController {
     @Operation(
             operationId = "startPracticeTrial",
             summary = "Try a practice on one item",
-            description = "Runs the practice on the item as a review does, but records no observation and sends no"
-                    + " feedback. The trial counts against the workspace's AI budget.")
+            description =
+                    "Runs the practice on the item as a review does, but records no observation and sends no"
+                            + " feedback. The trial counts against the workspace's AI budget. Retry with the same Idempotency-Key to read the same trial. Use a new UUID for a new trial.")
     @ApiResponse(
             responseCode = "202",
-            description = "The trial, queued or running",
+            description = "The new or existing trial",
             content = @Content(schema = @Schema(implementation = TrialDTO.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description = "The workspace is inactive, has too many active trials or is busy with an update or erasure."
+                    + " The work may also have changed, or the practice may now need another source.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "404",
             description = "The practice, the version or the item does not exist in this workspace",
@@ -58,7 +65,7 @@ public class PracticeTrialController {
     @ApiResponse(
             responseCode = "422",
             description = "Hephaestus cannot try this version on this item. The problem type and the label code name"
-                    + " the cause. trial-refused: trial.refused.other-kind, trial.refused.not-reviewed-by-hephaestus,"
+                    + " the cause. trial-refused: trial.refused.request-conflict, trial.refused.other-kind, trial.refused.not-reviewed-by-hephaestus,"
                     + " trial.refused.unoffered-capabilities or trial.refused.uncapturable-reads. review-refused:"
                     + " review.refused.address-unknown, review.refused.trial-kind-unreadable,"
                     + " review.refused.version-not-nameable, review.refused.no-readable-version,"
@@ -78,9 +85,12 @@ public class PracticeTrialController {
                     + " work-unreadable.capture-failed or work-unreadable.checkout-unverified. Another attempt can"
                     + " pass, and no time is known",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    public ResponseEntity<TrialDTO> start(WorkspaceContext context, @Valid @RequestBody StartTrialRequestDTO request) {
+    public ResponseEntity<TrialDTO> start(
+            WorkspaceContext context,
+            @RequestHeader("Idempotency-Key") UUID key,
+            @Valid @RequestBody StartTrialRequestDTO request) {
         long accountId = SecurityUtils.getCurrentAccountId().orElseThrow();
-        var id = trials.start(context.id(), request, accountId);
+        var id = trials.start(context.id(), request, accountId, key);
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(trials.get(context.id(), id, accountId));
     }
 

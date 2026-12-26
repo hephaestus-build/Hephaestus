@@ -191,7 +191,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
     @Test
     void shouldReturnTheReviewThatAReplayRecordedWhileThePinFetched() throws Exception {
         var key = UUID.randomUUID();
-        var pin = blockFirstPin();
+        var pin = blockFirstPin(repository, pinned);
         var executor = Executors.newSingleThreadExecutor();
         try {
             var first = executor.submit(() -> service.request(scan(key)));
@@ -211,7 +211,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
 
     @Test
     void shouldRefuseAScanWhenAnotherScanStartedWhileThePinFetched() throws Exception {
-        var pin = blockFirstPin();
+        var pin = blockFirstPin(repository, pinned);
         var executor = Executors.newSingleThreadExecutor();
         try {
             var first = executor.submit(() -> service.request(scan(UUID.randomUUID())));
@@ -331,6 +331,8 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                 .workspaceId(review.workspace())
                 .itemId(review.ref().itemId())
                 .kind(ReviewKind.TRIAL)
+                .requestKey(UUID.randomUUID())
+                .requestDigest("d".repeat(64))
                 .origin(ReviewOrigin.TRIAL)
                 .requestedById(review.request().requestedById())
                 .practiceIds(List.of(review.practice().getId()))
@@ -345,7 +347,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
     }
 
     @Test
-    void shouldRecordATrialOfOnePracticeForItsRequesterAndRefuseASecondWhileItRuns() {
+    void shouldReplayATrialRecordedWhileTheFirstRequestPinsTheItem() throws Exception {
         var review = itemReview();
         recordFingerprintReads(review.ref());
         var trial = ReviewRequest.builder()
@@ -355,6 +357,41 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                 .origin(ReviewOrigin.TRIAL)
                 .requestedById(review.request().requestedById())
                 .practiceIds(List.of(review.practice().getId()))
+                .requestKey(UUID.randomUUID())
+                .requestDigest("d".repeat(64))
+                .build();
+        var pin = blockFirstPin(review.ref(), review.pinned());
+        var executor = Executors.newSingleThreadExecutor();
+        try {
+            var first = executor.submit(() -> service.request(trial));
+            assertThat(pin.pinning().await(30, TimeUnit.SECONDS)).isTrue();
+            var id = service.request(trial);
+            pin.release().countDown();
+            assertThat(first.get(30, TimeUnit.SECONDS)).isEqualTo(id);
+            assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(
+                            review.workspace(), review.ref().itemId()))
+                    .singleElement()
+                    .satisfies(row -> assertThat(row.getId()).isEqualTo(id));
+        } finally {
+            pin.release().countDown();
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void shouldRecordATrialOfOnePracticeForItsRequesterAndRefuseASecondWhileItRuns() {
+        var review = itemReview();
+        recordFingerprintReads(review.ref());
+        var builder = ReviewRequest.builder()
+                .workspaceId(review.workspace())
+                .itemId(review.ref().itemId())
+                .kind(ReviewKind.TRIAL)
+                .origin(ReviewOrigin.TRIAL)
+                .requestedById(review.request().requestedById())
+                .practiceIds(List.of(review.practice().getId()));
+        assertThatThrownBy(() -> service.request(builder.build())).isInstanceOf(IllegalArgumentException.class);
+        var trial = builder.requestKey(UUID.randomUUID())
+                .requestDigest("d".repeat(64))
                 .build();
 
         var id = service.request(trial);
@@ -367,7 +404,9 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                 .singleElement()
                 .satisfies(assignment -> assertThat(assignment.getPracticeId())
                         .isEqualTo(review.practice().getId()));
-        assertThatThrownBy(() -> service.request(trial))
+        assertThat(service.request(trial)).isEqualTo(id);
+        var second = builder.requestKey(UUID.randomUUID()).build();
+        assertThatThrownBy(() -> service.request(second))
                 .isInstanceOfSatisfying(
                         ReviewRequestRejected.class,
                         refusal -> assertThat(refusal.reason()).isEqualTo(ReviewRequestRejected.Reason.TRIAL_ACTIVE));
@@ -385,6 +424,8 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                         .workspaceId(review.workspace())
                         .itemId(review.ref().itemId())
                         .kind(ReviewKind.TRIAL)
+                        .requestKey(UUID.randomUUID())
+                        .requestDigest("d".repeat(64))
                         .origin(ReviewOrigin.TRIAL)
                         .requestedById(review.request().requestedById())
                         .practiceIds(List.of(review.practice().getId()))
@@ -585,7 +626,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
     private record BlockedPin(CountDownLatch pinning, CountDownLatch release) {}
 
     /** The first pin of the repository waits for {@code release}; later pins return at once. */
-    private BlockedPin blockFirstPin() {
+    private BlockedPin blockFirstPin(ItemRef item, ItemSnapshot snapshot) {
         var pin = new BlockedPin(new CountDownLatch(1), new CountDownLatch(1));
         var calls = new AtomicInteger();
         doAnswer(call -> {
@@ -593,10 +634,10 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                         pin.pinning().countDown();
                         assertThat(pin.release().await(30, TimeUnit.SECONDS)).isTrue();
                     }
-                    return pinned;
+                    return snapshot;
                 })
                 .when(productItems)
-                .pin(eq(repository), isNull());
+                .pin(eq(item), isNull());
         return pin;
     }
 
