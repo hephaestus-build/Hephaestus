@@ -103,9 +103,8 @@ class FeedbackCopyCleanupCustodyTest {
         when(row.getId()).thenReturn(FEEDBACK);
         when(row.getItemId()).thenReturn(5L);
         when(feedback.findByWorkspaceIdAndIdIn(anyLong(), any())).thenReturn(List.of(row));
-        // A comment can still be on work that Hephaestus knows as removed.
         when(work.items(WORKSPACE, Set.of(5L)))
-                .thenReturn(List.of(new WorkItems.Stored(5, "scm.pull_request", 50L, null, null, Instant.EPOCH)));
+                .thenReturn(List.of(new WorkItems.Stored(5, "scm.pull_request", 50L, null, null, null)));
         when(labels.labels(
                         WORKSPACE,
                         List.of(new ItemRef(WORKSPACE, 5, new ItemKind("scm.pull_request"), 50L, null, null))))
