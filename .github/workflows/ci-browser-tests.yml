@@ -306,8 +306,8 @@ jobs:
           retention-days: 7
 
       # It stops its server, restores its database, and expects that nobody else writes to it: leftover work of the
-      # tests above could fail it. So it starts a server and a database of its own, after the step above removed
-      # both with the volume: docs/contributor/e2e-testing.mdx § Promises.
+      # tests above could fail it. So it removes their database, and starts a server and a database of its own:
+      # docs/contributor/e2e-testing.mdx § Promises.
       - name: Run the test that restarts the built server
         # Also after a failed test above, but not after a failed setup, which already fails the job.
         if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
@@ -339,6 +339,9 @@ jobs:
           echo "::add-mask::${SPRING_DATASOURCE_PASSWORD}"
           echo "::add-mask::${HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY}"
           export POSTGRES_PASSWORD SPRING_LIQUIBASE_PASSWORD SPRING_DATASOURCE_PASSWORD HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY
+          # The database is a bind mount, which `down -v` keeps. PostgreSQL would start on it with the old passwords.
+          docker compose -f server/compose.yaml down -v
+          sudo rm -rf server/postgres-data
           docker compose -f server/compose.yaml up -d --wait --no-build postgres
           docker compose -f server/compose.yaml run --rm -T postgres-roles
           mapfile -t SERVER_JARS < <(find server/application/build/libs -maxdepth 1 -name 'hephaestus-application-*.jar')
