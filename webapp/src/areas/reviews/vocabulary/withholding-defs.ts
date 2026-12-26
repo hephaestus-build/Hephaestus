@@ -5,7 +5,7 @@ import {
 	EyeOffIcon,
 	VolumeOffIcon,
 } from "lucide-react";
-import type { ReviewFeedback } from "@/api/types.gen";
+import type { FeedbackAfterReview, ReviewFeedback, ReviewFeedbackOutcome } from "@/api/types.gen";
 import { definitionFor, type StatusDefs } from "@/components/common/status-def";
 
 export type WithholdingReason = NonNullable<ReviewFeedback["stopReason"]>;
@@ -198,6 +198,42 @@ export function withholdingReasonSentence(reason: WithholdingReason): string {
 	);
 }
 
+const NOTHING_POSTED = "Nothing was posted on the work.";
+
+/** The text on the work and the reader's own text have separate destinations. */
+const FEEDBACK_WORDS = {
+	FEEDBACK: { work: "Hephaestus posted feedback on the work.", personal: "Hephaestus wrote feedback for you." },
+	PENDING: { work: "Hephaestus has not confirmed a comment on the work yet.", personal: "Your feedback is still pending." },
+	NO_FEEDBACK: { work: NOTHING_POSTED, personal: "There is no personal feedback for you from this review." },
+	NOT_WRITTEN: { work: "Hephaestus could not write its comment on the work.", personal: "Hephaestus could not write your personal feedback." },
+	REVIEW_NOT_FINISHED: "The review stopped before it finished.",
+	NEWER_REVIEW: "A newer review took its place.",
+	WORK_CHANGED: "The work changed during the review.",
+	OBSERVATIONS_ONLY: "This review records observations only.",
+	WORK_ONLY: "This review gives feedback only on the work.",
+	PERSON_ONLY: "This review gives personal feedback only.",
+	NOTHING_TO_SAY: "Hephaestus had nothing new to tell you.",
+	NOT_ENABLED: "Personal feedback was turned off for this work.",
+	NO_LINKED_AUTHOR: "Hephaestus could not link the author to an account.",
+	PERSON_NOT_ELIGIBLE: "You could not receive personal feedback at the time of this review.",
+	WITHHELD: "Hephaestus withheld your personal feedback.",
+	NO_LONGER_STORED: "What Hephaestus recorded for you is no longer stored.",
+} satisfies Record<ReviewFeedbackOutcome, string | Record<"work" | "personal", string>>;
+
+export function feedbackSentence(
+	feedback: FeedbackAfterReview | null | undefined,
+	destination: "work" | "personal",
+	withheldReason?: string,
+): string | undefined {
+	const outcome = feedback?.[destination];
+	if (outcome === undefined) return destination === "work" ? withheldReason : undefined;
+	if (outcome === "NO_FEEDBACK" && destination === "work" && withheldReason !== undefined) return withheldReason;
+	const words = definitionFor(FEEDBACK_WORDS, outcome, undefined);
+	if (words === undefined) return undefined;
+	if (typeof words !== "string") return words[destination];
+	return destination === "work" ? `${NOTHING_POSTED} ${words}` : words;
+}
+
 /**
  * Why the work got nothing from a review, given all of that review's feedback for the work. Undefined when something
  * was posted or can still be posted, and when the review has no feedback for the work.
@@ -215,8 +251,8 @@ export function nothingPostedSentence(
 	);
 	const [reason] = reasons;
 	return reasons.size === 1 && reason !== undefined
-		? `Nothing was posted on the work. ${reason === REASON_NOT_SHOWN ? "Hephaestus does not show the reason here." : reason}`
-		: "Nothing was posted on the work. The withheld feedback gives each reason that Hephaestus shows here.";
+		? `${NOTHING_POSTED} ${reason === REASON_NOT_SHOWN ? "Hephaestus does not show the reason here." : reason}`
+		: `${NOTHING_POSTED} The withheld feedback gives each reason that Hephaestus shows here.`;
 }
 
 function isWithholdingReason(value: string): value is WithholdingReason {

@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 
 import type {
+	FeedbackAfterReview,
 	ReviewJob,
 	ReviewPractice,
 	ReviewProgress,
@@ -383,12 +384,23 @@ export const REVIEW_CONTINUING_DEF: StatusDef = {
 		"An attempt finished some practices, and the review continues with the rest. A slow AI provider can take several attempts. Observations appear when the whole review finishes.",
 };
 
-/** The status words a review shows, where its progress says more than its status. */
+const COMPLETED_WITHOUT_TEXT: StatusDef = {
+	label: "Complete, feedback not written",
+	icon: CircleAlertIcon,
+	badgeVariant: "warning",
+	description: "The review finished. Hephaestus could not write the feedback. The observations still stand.",
+};
+
+/** Filters count the stored status. Only a reader who can see a writing failure sees it beside that status. */
 export function shownReviewStatusDef(
 	defs: StatusDefs<ReviewStatus>,
 	status: ReviewStatus,
-	progress: ReviewProgress | null | undefined,
+	progress?: ReviewProgress | null,
+	feedback?: FeedbackAfterReview | null,
 ): StatusDef {
+	if (status === "COMPLETE" && (feedback?.work === "NOT_WRITTEN" || feedback?.personal === "NOT_WRITTEN")) {
+		return COMPLETED_WITHOUT_TEXT;
+	}
 	return progress?.continuing === true ? REVIEW_CONTINUING_DEF : definitionFor(defs, status);
 }
 
