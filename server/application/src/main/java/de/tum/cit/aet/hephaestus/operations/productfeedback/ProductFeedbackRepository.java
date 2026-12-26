@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.operations.productfeedback;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -28,6 +29,12 @@ interface ProductFeedbackRepository extends JpaRepository<ProductFeedback, UUID>
                     + " WHERE account_id = :accountId AND workspace_id IS NOT NULL",
             nativeQuery = true)
     List<Long> findWorkspacesOfReports(@Param("accountId") long accountId);
+
+    @WorkspaceAgnostic("An instance administrator changes a report from any workspace")
+    @Query(
+            value = "SELECT workspace_id FROM product_feedback WHERE id = :id AND workspace_id IS NOT NULL",
+            nativeQuery = true)
+    Optional<Long> findWorkspaceOfReport(@Param("id") UUID id);
 
     void deleteAllByWorkspaceId(Long workspaceId);
 

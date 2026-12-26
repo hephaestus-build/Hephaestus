@@ -23,17 +23,24 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.server.ResponseStatusException;
 
-/** What a report and a sharing choice need, and how they take turns with an erasure and a workspace purge. */
+/**
+ * What a report, a sharing choice and a change by an admin need, and how they take turns with an erasure and a workspace
+ * purge.
+ */
 class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegrationTest {
     private static final String SEND_HOLDS_THE_QUOTA = "product-feedback-submit";
     private static final String CHOICE_READ_THE_SETTINGS = "from product_feedback_destination";
     private static final String CHOICE_READ_THE_WORKSPACES = "SELECT DISTINCT workspace_id FROM product_feedback";
     private static final String HOLDS_THE_ACCOUNT = "SELECT status = 'ACTIVE' OR";
+    private static final String ADMIN_IS_HELD = "SELECT status FROM account WHERE id =";
     private static final String ERASURE_DELETED_THE_REPORTS = "DELETE FROM identity WHERE account_id";
     private static final String REMOVAL_HOLDS_THE_FILINGS = "FROM product_feedback_filing f JOIN product_feedback p";
     private static final String HOLDS_THE_FILING = "for no key update";
@@ -45,6 +52,9 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
 
     @Autowired
     private MyReportsService reports;
+
+    @Autowired
+    private DestinationService destinationSettings;
 
     @Autowired
     private FeedbackAccountErasureAdapter accountStep;
@@ -218,6 +228,89 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
         assertThat(met.second()).isEqualTo(HttpStatus.CONFLICT);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldNeedAnActiveAccountToTriageAReport(boolean resolved) {
+        UUID report = savedForAdmins(null);
+        long admin = account();
+        jdbc.update("UPDATE product_feedback SET resolved_at = now() WHERE id = ? AND NOT ?", report, resolved);
+        var before = triaged(report);
+
+        var met = meetings.meet(
+                Tx.stopping(() -> erase(admin), ERASURE_DELETED_THE_REPORTS),
+                Tx.running(triaging(report, resolved, admin)));
+
+        assertThat(triaged(report)).isEqualTo(before);
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(met.second()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void shouldNeedAnActiveAccountToChangeTheDestinations() {
+        long admin = account();
+        var before = destinationRow();
+
+        var met = meetings.meet(
+                Tx.stopping(() -> erase(admin), ERASURE_DELETED_THE_REPORTS),
+                Tx.running(() -> answer(() -> destinationSettings.update(
+                        new FilingDTOs.UpdateProductFeedbackDestinationsDTO(null, null, null, 7, false, false, false),
+                        admin))));
+
+        assertThat(destinationRow()).isEqualTo(before);
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(met.second()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void shouldTakeTurnsWithThePurgeOfAReportsWorkspaceWhenTheTriageComesFirst() {
+        Workspace workspace = workspaceOfAuthor();
+        UUID report = savedForAdmins(workspace);
+
+        var met = meetings.meet(
+                Tx.stopping(triaging(report, true, author), ADMIN_IS_HELD), Tx.running(() -> purge(workspace)));
+
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(met.first()).isEqualTo(HttpStatus.OK);
+        assertThat(left()).isEqualTo(NOTHING);
+    }
+
+    @Test
+    void shouldTakeTurnsWithThePurgeOfAReportsWorkspaceWhenATriageComesSecond() {
+        Workspace workspace = workspaceOfAuthor();
+        UUID report = savedForAdmins(workspace);
+
+        var met = meetings.meet(
+                Tx.stopping(() -> purge(workspace), REMOVAL_HOLDS_THE_FILINGS),
+                Tx.running(triaging(report, true, author)));
+
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(met.second()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(left()).isEqualTo(NOTHING);
+    }
+
+    /** An admin can triage only a report that does not go to GitHub. */
+    private UUID savedForAdmins(@Nullable Workspace workspace) {
+        UUID report = send(workspace, false);
+        assertThat(jdbc.update(
+                        "UPDATE product_feedback_filing SET state = 'SAVED', route = 'ADMINS' WHERE feedback_id = ?",
+                        report))
+                .isOne();
+        return report;
+    }
+
+    private Supplier<HttpStatus> triaging(UUID report, boolean resolved, long admin) {
+        return () -> answer(() -> feedback.triage(report, resolved, admin));
+    }
+
+    private Map<String, @Nullable Object> triaged(UUID report) {
+        return jdbc.queryForMap(
+                "SELECT resolved_at, resolved_by_account_id FROM product_feedback WHERE id = ?", report);
+    }
+
+    private Map<String, @Nullable Object> destinationRow() {
+        return jdbc.queryForMap("SELECT * FROM product_feedback_destination");
+    }
+
     /** A report with the box ticked, so it also records a choice. */
     private Supplier<HttpStatus> sending(@Nullable Workspace workspace) {
         return () -> answer(() -> send(workspace, true));
@@ -257,6 +350,8 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
         try {
             request.run();
             return HttpStatus.OK;
+        } catch (AccessDeniedException refused) {
+            return HttpStatus.FORBIDDEN;
         } catch (EntityNotFoundException refused) {
             return HttpStatus.NOT_FOUND;
         } catch (ResponseStatusException refused) {
@@ -275,8 +370,12 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
     }
 
     private Boolean eraseAuthor() {
-        deletions.requestDeletion(author);
-        personData.eraseForAccount(author);
+        return erase(author);
+    }
+
+    private Boolean erase(long account) {
+        deletions.requestDeletion(account);
+        personData.eraseForAccount(account);
         return true;
     }
 
