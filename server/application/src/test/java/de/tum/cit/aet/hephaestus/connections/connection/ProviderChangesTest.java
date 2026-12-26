@@ -129,7 +129,7 @@ class ProviderChangesTest extends BaseUnitTest {
     }
 
     private double stopped() {
-        return meters.get(ProviderChangesMetrics.PROVIDER_CHANGES_STOPPED)
+        return meters.get(ConnectionMetricNames.PROVIDER_CHANGES_STOPPED)
                 .gauge()
                 .value();
     }

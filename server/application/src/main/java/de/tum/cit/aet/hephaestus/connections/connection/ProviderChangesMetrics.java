@@ -10,10 +10,11 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 class ProviderChangesMetrics {
-    static final String PROVIDER_CHANGES_STOPPED = "instance.provider.changes.stopped";
-
     ProviderChangesMetrics(InstanceWebhooks providerChanges, MeterRegistry meters) {
-        Gauge.builder(PROVIDER_CHANGES_STOPPED, providerChanges, query -> query.providerChangesAllowed() ? 0 : 1)
+        Gauge.builder(
+                        ConnectionMetricNames.PROVIDER_CHANGES_STOPPED,
+                        providerChanges,
+                        query -> query.providerChangesAllowed() ? 0 : 1)
                 .description("1 while Hephaestus changes nothing at a provider, because its database belongs to another"
                         + " public address or changes are held")
                 .register(meters);

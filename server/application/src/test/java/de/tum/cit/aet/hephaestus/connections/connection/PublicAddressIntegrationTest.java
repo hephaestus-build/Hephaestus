@@ -282,7 +282,7 @@ class PublicAddressIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(held.state()).isEqualTo(ProviderChangesState.HELD);
         assertThat(held.storedAddress()).isEqualTo(held.configuredAddress());
         assertThat(installation.providerChangesAllowed()).isFalse();
-        assertThat(meters.get(ProviderChangesMetrics.PROVIDER_CHANGES_STOPPED)
+        assertThat(meters.get(ConnectionMetricNames.PROVIDER_CHANGES_STOPPED)
                         .gauge()
                         .value())
                 .isEqualTo(1);
@@ -293,7 +293,7 @@ class PublicAddressIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(confirmed(held).state()).isEqualTo(ProviderChangesState.ALLOWED);
         assertThat(installation.providerChangesAllowed()).isTrue();
-        assertThat(meters.get(ProviderChangesMetrics.PROVIDER_CHANGES_STOPPED)
+        assertThat(meters.get(ConnectionMetricNames.PROVIDER_CHANGES_STOPPED)
                         .gauge()
                         .value())
                 .isZero();
