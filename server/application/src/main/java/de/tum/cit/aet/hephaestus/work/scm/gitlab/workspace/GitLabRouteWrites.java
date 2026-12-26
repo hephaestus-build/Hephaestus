@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookDeliveryAuthority;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
@@ -61,7 +61,7 @@ public class GitLabRouteWrites {
     private final GitLabRepositoryMonitors repositoryMonitors;
     private final GitLabProjectSyncService projectSyncService;
     private final SyncTargetProvider syncTargetProvider;
-    private final GitLabInstance gitLabInstance;
+    private final GitLabCalls gitLabInstance;
     private final TransactionTemplate transaction;
     private final GitLabProjectAdmission projectAdmission;
     private final RepositoryObservationStore observations;
@@ -75,7 +75,7 @@ public class GitLabRouteWrites {
             GitLabRepositoryMonitors repositoryMonitors,
             GitLabProjectSyncService projectSyncService,
             SyncTargetProvider syncTargetProvider,
-            GitLabInstance gitLabInstance,
+            GitLabCalls gitLabInstance,
             PlatformTransactionManager transactionManager,
             GitLabProjectAdmission projectAdmission,
             RepositoryObservationStore observations,
@@ -227,13 +227,14 @@ public class GitLabRouteWrites {
             log.info("Skipped GitLab delivery: reason=projectNotReported, connectionId={}", route.connectionId());
             return false;
         }
+        String serverUrl = gitLabInstance.defaultServerUrl();
         Boolean admitted = transaction.execute(status -> holdActive(route, read)
                 && projectAdmission
                         .discover(
                                 read,
                                 extractId(reported),
                                 Objects.requireNonNull(reported.fullPath()),
-                                gitLabInstance.defaultServerUrl(),
+                                serverUrl,
                                 () -> {
                                     if (!attempt.claim("gitlab.route.discover." + extractId(reported))) {
                                         return repositoryRepository
@@ -276,6 +277,7 @@ public class GitLabRouteWrites {
         }
         boolean inside = route.contains(reported.fullPath());
         boolean left = !inside && leftGroup(route, read, nativeId, reported.fullPath(), presentGroupPath);
+        String serverUrl = gitLabInstance.defaultServerUrl();
         Boolean applied = transaction.execute(status -> {
             if (!holdActive(route, read)) {
                 return false;
@@ -294,7 +296,7 @@ public class GitLabRouteWrites {
                                     read,
                                     nativeId,
                                     Objects.requireNonNull(reported.fullPath()),
-                                    gitLabInstance.defaultServerUrl(),
+                                    serverUrl,
                                     () -> projectSyncService
                                             .persistProject(reported, metadata)
                                             .orElse(null))

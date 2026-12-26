@@ -7,11 +7,10 @@ import static org.mockito.Mockito.mock;
 
 import com.jayway.jsonpath.JsonPath;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient.PageReader;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
@@ -102,9 +101,9 @@ class OutlineApiClientPagingTest extends BaseUnitTest {
     }
 
     private static void assertStopsAfterFirstAttempt(OutlineApiClient client, AtomicInteger calls) {
-        var access = mock(OutlineAccess.class);
-        var grant =
-                new Grant(42L, "team", SERVER_URL, new ConnectionFencingToken(71L, IntegrationKind.OUTLINE, 2L, 3L));
+        var access = mock(OutlineKeys.class);
+        var grant = new DocumentGrant(
+                42L, "team", SERVER_URL, new ConnectionFencingToken(71L, IntegrationKind.OUTLINE, 2L, 3L));
         doAnswer(_ -> {
                     if (calls.get() > 0) throw new ConnectionEndedException(42L);
                     return null;
@@ -112,8 +111,8 @@ class OutlineApiClientPagingTest extends BaseUnitTest {
                 .when(access)
                 .requireCurrent(grant);
 
-        assertThatThrownBy(() ->
-                        grant.call(access, () -> client.listDocuments(SERVER_URL, TOKEN, COLLECTION_ID, Supplier::get)))
+        assertThatThrownBy(() -> OutlineKeys.Attempt.call(
+                        access, grant, () -> client.listDocuments(SERVER_URL, TOKEN, COLLECTION_ID, Supplier::get)))
                 .isInstanceOf(ConnectionEndedException.class);
         assertThat(calls).hasValue(1);
     }

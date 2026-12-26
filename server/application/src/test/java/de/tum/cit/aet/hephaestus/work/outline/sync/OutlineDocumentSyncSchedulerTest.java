@@ -13,12 +13,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentRequests;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
@@ -46,10 +44,7 @@ class OutlineDocumentSyncSchedulerTest extends BaseUnitTest {
     private static final long CONNECTION_2 = 81L;
 
     @Mock
-    private ConnectionQueries queries;
-
-    @Mock
-    private OutlineAccess access;
+    private DocumentRequests access;
 
     @Mock
     private OutlineDocumentSyncService syncService;
@@ -73,12 +68,11 @@ class OutlineDocumentSyncSchedulerTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        scheduler =
-                new OutlineDocumentSyncScheduler(queries, access, syncService, collectionRepository, syncJobService);
+        scheduler = new OutlineDocumentSyncScheduler(access, syncService, collectionRepository, syncJobService);
     }
 
-    private static Grant grant(WorkspaceConnectionRef ref) {
-        return new Grant(
+    private static DocumentGrant grant(WorkspaceConnectionRef ref) {
+        return new DocumentGrant(
                 ref.workspaceId(),
                 Objects.requireNonNull(ref.providerAccountId()),
                 "https://wiki.example.test",
@@ -101,8 +95,7 @@ class OutlineDocumentSyncSchedulerTest extends BaseUnitTest {
 
     @Test
     void syncAllNow_recordsAReconciliationScheduledJob_perActiveWorkspace_andRunsTheWorkspacePass() {
-        when(queries.findWorkspaceIdsByKindAndState(IntegrationKind.OUTLINE, ConnectionState.ACTIVE))
-                .thenReturn(List.of(WORKSPACE_1, WORKSPACE_2));
+        when(access.findActiveWorkspaceIds()).thenReturn(List.of(WORKSPACE_1, WORKSPACE_2));
         active(FIRST);
         active(SECOND);
         runJobsSynchronously();
@@ -127,8 +120,7 @@ class OutlineDocumentSyncSchedulerTest extends BaseUnitTest {
 
     @Test
     void syncAllNow_oneWorkspaceHasAnActiveJobAlready_isSkipped_theOtherStillRuns() {
-        when(queries.findWorkspaceIdsByKindAndState(IntegrationKind.OUTLINE, ConnectionState.ACTIVE))
-                .thenReturn(List.of(WORKSPACE_1, WORKSPACE_2));
+        when(access.findActiveWorkspaceIds()).thenReturn(List.of(WORKSPACE_1, WORKSPACE_2));
         active(FIRST);
         active(SECOND);
 
@@ -157,8 +149,7 @@ class OutlineDocumentSyncSchedulerTest extends BaseUnitTest {
 
     @Test
     void syncAllNow_workspaceLostItsActiveConnectionMeanwhile_isSilentlySkipped() {
-        when(queries.findWorkspaceIdsByKindAndState(IntegrationKind.OUTLINE, ConnectionState.ACTIVE))
-                .thenReturn(List.of(WORKSPACE_1));
+        when(access.findActiveWorkspaceIds()).thenReturn(List.of(WORKSPACE_1));
         when(access.findActive(WORKSPACE_1)).thenReturn(Optional.empty());
 
         int attempted = scheduler.syncAllNow();

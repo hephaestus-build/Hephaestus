@@ -20,6 +20,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentRequests;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -40,8 +42,6 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
@@ -214,7 +214,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     private long connectionId;
 
     @Autowired
-    private OutlineAccess access;
+    private DocumentRequests access;
 
     @Autowired
     private ConnectionProblemRecorder problems;
@@ -222,7 +222,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private StoredCredentials storedCredentials;
 
-    private Grant grant() {
+    private DocumentGrant grant() {
         return access.require(workspaceId);
     }
 
@@ -287,7 +287,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         long other = otherTeam(ConnectionState.ACTIVE);
 
         assertThat(access.find(held)).isEmpty();
-        assertThat(access.findActive(workspaceId).map(Grant::connectionId)).contains(other);
+        assertThat(access.findActive(workspaceId).map(DocumentGrant::connectionId))
+                .contains(other);
     }
 
     @Test
