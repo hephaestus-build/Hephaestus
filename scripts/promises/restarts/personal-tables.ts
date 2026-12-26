@@ -27,7 +27,6 @@ type Reasons = Readonly<Record<string, readonly string[]>>;
 export const WITHOUT_A_ROW: Reasons = {
 	"It needs an agent, and none runs on this server.": [
 		"agent_action",
-		"agent_run",
 		"composer_transcript_part",
 		"feedback_copied_identity",
 		"feedback_copy_location",
