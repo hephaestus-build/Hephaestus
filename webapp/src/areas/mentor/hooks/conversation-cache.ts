@@ -27,11 +27,8 @@ import type {
 	ConversationTurn,
 	ProblemDetail,
 } from "@/api/types.gen";
-import {
-	isModelAnswer,
-	isRemovedEntry,
-	turnRequestOf,
-} from "@/areas/mentor/lib/conversation-entry";
+import { isRemovedEntry, turnRequestOf } from "@/areas/mentor/lib/conversation-entry";
+import { isModelAnswer } from "@/areas/mentor/lib/is-model-answer";
 import { isRecord } from "@/lib/is-record";
 import { queryOperationId } from "@/lib/query-operation-id";
 import {

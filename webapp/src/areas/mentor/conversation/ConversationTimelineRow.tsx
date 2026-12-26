@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import type { ConversationEntry, ConversationThreadSummary } from "@/api/types.gen";
-import { isModelAnswer } from "@/areas/mentor/lib/conversation-entry";
+import { isModelAnswer } from "@/areas/mentor/lib/is-model-answer";
 import { useNow } from "@/components/common/use-now";
 import { Button } from "@/components/ui/button";
 import { Marker, MarkerContent } from "@/components/ui/marker";

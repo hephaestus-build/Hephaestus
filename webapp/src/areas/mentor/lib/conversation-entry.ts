@@ -93,13 +93,6 @@ export type PendingMessage = {
 	createdAt: Date;
 } & ({ status: "sending" } | { status: "failed"; reason: string });
 
-/** A system message outside a turn is a date line. Every part of a recap belongs to its turn. */
-export function isModelAnswer(
-	entry: Pick<ConversationEntry, "kind" | "surface" | "turnId">,
-): boolean {
-	return entry.kind === "ANSWER" && (entry.surface !== "SYSTEM" || entry.turnId !== undefined);
-}
-
 /** An erased system message still opens the replies that outlive it. */
 export function isRemovedEntry(
 	entry: Pick<ConversationEntry, "kind" | "deleted" | "surface" | "thread">,

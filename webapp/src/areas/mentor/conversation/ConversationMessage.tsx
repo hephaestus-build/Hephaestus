@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 import type { ConversationEntry, ConversationLink } from "@/api/types.gen";
-import { isModelAnswer } from "@/areas/mentor/lib/conversation-entry";
+import { isModelAnswer } from "@/areas/mentor/lib/is-model-answer";
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { InlineLink } from "@/components/common/InlineLink";
 import { UNKNOWN_STATUS_DEF } from "@/components/common/status-def";
