@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -76,6 +77,9 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private RecordedConnections recordedConnections;
+
+    @Autowired
+    private ActiveConnections sources;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -238,7 +242,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepThePauseWhenGitHubSuspendsTheInstallationDuringTheServerStart() {
+    void shouldKeepTheSuspensionWhenTheServerStarts() {
         var installation = installation();
         var connection = connectedByAPerson(installation);
         binding.reportSuspension(installation.id(), true);
@@ -247,7 +251,8 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
 
         restart(appTokens, installation);
 
-        assertThat(workspace(connection).getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
+        assertThat(providerSuspends(connection)).isTrue();
+        assertThat(workspace(connection).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
     }
 
     @Test
@@ -263,19 +268,6 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
         assertThat(state(connection)).isEqualTo(ConnectionState.DISCONNECTED);
     }
 
-    /** The disconnect also deletes the installation at GitHub, so GitHub never reports the end of the suspension. */
-    @Test
-    void shouldEndGitHubsPauseWhenAnAdminDisconnectsTheSuspendedInstallation() {
-        var installation = installation();
-        var connection = connectedByAPerson(installation);
-        binding.reportSuspension(installation.id(), true);
-        assertThat(workspace(connection).getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
-
-        disconnect(connection);
-
-        assertThat(workspace(connection).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
-    }
-
     @Test
     void shouldKeepAnAdminsPauseWhenTheSuspendedInstallationIsDisconnected() {
         var installation = installation();
@@ -287,49 +279,11 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
 
         disconnect(connection);
 
-        assertThat(workspace(connection))
-                .extracting(Workspace::getStatus, Workspace::getSuspendedByProviderAt)
-                .containsExactly(Workspace.WorkspaceStatus.SUSPENDED, null);
-    }
-
-    /**
-     * An upgrade from a release that recorded no cause stores each pause as an admin's. GitHub's next report adds its own
-     * pause, and only that one ends with the suspension.
-     */
-    @Test
-    void shouldKeepAPauseWithoutARecordedCauseWhenGitHubEndsItsSuspension() {
-        var installation = installation();
-        var connection = connectedByAPerson(installation);
-        binding.reportSuspension(installation.id(), true);
-        var upgraded = workspace(connection);
-        upgraded.suspend();
-        upgraded.resumeByProvider();
-        workspaces.saveAndFlush(upgraded);
-
-        binding.reportSuspension(installation.id(), true);
-        assertThat(workspace(connection).getSuspendedByProviderAt()).isNotNull();
-
-        binding.reportSuspension(installation.id(), false);
-        assertThat(workspace(connection))
-                .extracting(Workspace::getStatus, Workspace::getSuspendedByProviderAt)
-                .containsExactly(Workspace.WorkspaceStatus.SUSPENDED, null);
-        assertThat(workspace(connection).getSuspendedByAdminAt()).isNotNull();
+        assertThat(workspace(connection).getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
     }
 
     @Test
-    void shouldEndGitHubsPauseAlsoWhenTheConnectionStoresNoSuspension() {
-        var installation = installation();
-        var connection = connectedByAPerson(installation);
-        binding.reportSuspension(installation.id(), true);
-        jdbc.update("UPDATE connection SET problems = '{}' WHERE id = ?", connection.getId());
-
-        binding.reportSuspension(installation.id(), false);
-
-        assertThat(workspace(connection).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
-    }
-
-    @Test
-    void shouldKeepThePauseOfTheCurrentInstallationWhenGitHubReportsTheDisconnectedOneAsActive() {
+    void shouldKeepTheSuspensionOfTheCurrentInstallationWhenGitHubReportsTheDisconnectedOneAsActive() {
         var earlier = installation();
         var disconnected = connectedByAPerson(earlier);
         disconnect(disconnected);
@@ -338,14 +292,14 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
         binding.reportSuspension(current.id(), true);
 
         binding.reportSuspension(earlier.id(), false);
-        assertThat(workspace(disconnected).getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
+        assertThat(providerSuspends(disconnected)).isTrue();
 
         binding.reportSuspension(current.id(), false);
-        assertThat(workspace(disconnected).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
+        assertThat(providerSuspends(disconnected)).isFalse();
     }
 
     @Test
-    void shouldNotPauseTheWorkspaceForTheDisconnectedInstallationWhileGitLabIsActive() {
+    void shouldNotSuspendGitLabWhenGitHubSuspendsTheDisconnectedInstallation() {
         var installation = installation();
         var ended = connectedByAPerson(installation);
         binding.reportSuspension(installation.id(), true);
@@ -353,7 +307,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
         connectGitLab(workspace(ended));
 
         binding.reportSuspension(installation.id(), true);
-        assertThat(workspace(ended).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
+        assertThat(providerSuspends(ended)).isFalse();
     }
 
     /** {@code boundBefore}: the installation was once connected automatically, and the same bind arrives again. */
@@ -460,6 +414,11 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
             }
             for (Future<Void> run : runs) run.get();
         }
+    }
+
+    /** Whether the active connection of the workspace of {@code connection} is suspended. */
+    private boolean providerSuspends(Connection connection) {
+        return sources.providerSuspended(connection.getWorkspaceId());
     }
 
     /** The server start: it reads the installations from GitHub and connects each one. */

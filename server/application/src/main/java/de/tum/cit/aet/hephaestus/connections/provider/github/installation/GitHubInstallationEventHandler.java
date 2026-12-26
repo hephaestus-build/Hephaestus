@@ -163,7 +163,7 @@ public class GitHubInstallationEventHandler implements ProviderEventHandler<GitH
             log.info(
                     "Installation created event received but installation is currently suspended: installationId={}",
                     installationId);
-            // It gets no workspace. The workspace that it already has pauses.
+            // It gets no workspace. The connection that it already has pauses.
             binding.reportSuspended(installationData);
             binding.reportSelection(installationData, repositorySelection);
             binding.reportSuspension(installationId, true);
@@ -173,7 +173,7 @@ public class GitHubInstallationEventHandler implements ProviderEventHandler<GitH
         binding.report(installationData, RepositorySelection.SELECTED);
         binding.reportSelection(installationData, repositorySelection);
 
-        // A failed status read must not release a pause.
+        // A failed status read must not end a suspension.
         if (action == GitHubInstallationAction.Installation.CREATED && status == ProviderStatus.ACTIVE) {
             binding.reportSuspension(installationId, false);
         }
@@ -181,7 +181,7 @@ public class GitHubInstallationEventHandler implements ProviderEventHandler<GitH
 
     /**
      * An installation that GitHub created while it was suspended got no workspace, so this event binds it. Work starts
-     * the sync, of a workspace that was paused and of one that the event binds.
+     * the sync, of a connection that was suspended and of one that the event binds.
      */
     private void unsuspended(InstallationData installation, String repositorySelection) {
         long installationId = installation.installationId();

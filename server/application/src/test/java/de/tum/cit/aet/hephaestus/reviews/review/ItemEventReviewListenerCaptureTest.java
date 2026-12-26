@@ -174,6 +174,29 @@ class ItemEventReviewListenerCaptureTest {
         verify(events, never()).decide(anyLong(), any(), any(), any(), any());
     }
 
+    /** Neither the unread work nor its unread commits is a reason against the work while its provider pauses the tool. */
+    @Test
+    void shouldCompleteThePublicationAndDecideNothingWhileTheProviderPausesTheTool() {
+        offer(ItemCaptureCode.SOURCE_NOT_READY);
+        when(items.toolPaused(new ItemRef(WORKSPACE, ITEM, KIND, 1L, null, null)))
+                .thenReturn(true);
+
+        assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM)))
+                .doesNotThrowAnyException();
+
+        doThrow(new ReviewRequestRejected(
+                        ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
+                        ReviewRefusal.NO_PRACTICE,
+                        ReviewRequestReason.COMMITS_UNREADABLE))
+                .when(reviews)
+                .request(any());
+
+        assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM)))
+                .doesNotThrowAnyException();
+
+        verify(events, never()).decide(anyLong(), any(), any(), any(), any());
+    }
+
     @Test
     void shouldPassOnTheSameFailureWhenAReviewDependencyIsMissingAndTheItemRemainsVisible() {
         offer(ItemCaptureCode.CAPTURE_FAILED);

@@ -215,7 +215,12 @@ public class ItemEventReviewListener {
         // Nothing is decided: the ledger offers the open occasions again until the tool accepts this server.
         if (refusal instanceof ItemCaptureException unread
                 && unread.code() == ItemCaptureCode.SOURCE_NOT_READY
-                && items.find(workspaceId, itemId).filter(items::refusedForNow).isPresent()) return;
+                && items.find(workspaceId, itemId)
+                        .filter(item -> items.refusedForNow(item) || items.toolPaused(item))
+                        .isPresent()) return;
+        if (refusal instanceof ReviewRequestRejected unread
+                && unread.eventReason() == ReviewRequestReason.COMMITS_UNREADABLE
+                && items.find(workspaceId, itemId).filter(items::toolPaused).isPresent()) return;
         var settlement = settlement(refusal);
         if (refusal instanceof ItemCaptureException invalid && invalid.code() == ItemCaptureCode.STORED_RECORD_INVALID)
             events.reportInvalidRecord(workspaceId, itemId, newest.id(), invalid);

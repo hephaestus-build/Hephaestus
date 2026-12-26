@@ -174,7 +174,10 @@ public class ReviewStartService implements ReviewStart {
     }
 
     @Override
-    public boolean waitsForSource(long workspaceId, long itemId) {
-        return items.find(workspaceId, itemId).filter(items::refusedForNow).isPresent();
+    public @Nullable SourceWait sourceWait(long workspaceId, long itemId) {
+        var item = items.find(workspaceId, itemId).orElse(null);
+        if (item == null) return null;
+        if (items.toolPaused(item)) return SourceWait.PAUSED;
+        return items.refusedForNow(item) ? SourceWait.REFUSED : null;
     }
 }

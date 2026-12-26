@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
@@ -56,6 +57,7 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
     private final ScmCommentReplySink sink = mock(ScmCommentReplySink.class);
     private final ActionAttempt.Fence fence = mock(ActionAttempt.Fence.class);
     private final ConnectionQueries.Activity connections = mock(ConnectionQueries.Activity.class);
+    private final ActiveConnections sources = mock(ActiveConnections.class);
     private final WorkDeliveryTarget targets = mock(WorkDeliveryTarget.class);
     private final ReviewCommandReplyAdapter adapter = adapter(List.of(sink), ScmFeedbackFixtures.formatter());
 
@@ -64,6 +66,7 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
                 actions,
                 sinks,
                 connections,
+                sources,
                 targets,
                 answerText,
                 JsonMapper.shared(),

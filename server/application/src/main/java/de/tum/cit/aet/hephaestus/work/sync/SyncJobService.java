@@ -153,6 +153,10 @@ public class SyncJobService implements SmartLifecycle {
                     throw new SyncStateConflictException(
                             "Cannot start sync for connection " + connectionId + " in state " + connection.state());
                 }
+                if (syncConnections.providerSuspended(workspaceId, connectionId)) {
+                    throw new SyncStateConflictException(
+                            "Cannot start sync for connection " + connectionId + " while its provider suspends it");
+                }
                 Optional<SyncJob> active =
                         syncJobRepository.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
                                 workspaceId, connectionId, SyncJobStatus.ACTIVE);

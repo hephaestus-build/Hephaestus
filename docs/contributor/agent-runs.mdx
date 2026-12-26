@@ -75,6 +75,7 @@ A queued run can wait for a reason that is not a retry's backoff. `hold_reason` 
 | `SANDBOX_ROOM` | the sandbox runtime has room for its sandbox. Nothing of the attempt ran, so it spends no retry. |
 | `MODEL_POOL` | the model's pool has room for the review ([What a caller sees](#what-a-caller-sees)). |
 | `SOURCE` | the tool accepts this server's access to the reviewed work again. The dispatch asks before it starts a sandbox (`ReviewSourceHold`), and the claim asks again. The run waits one hour between two questions, and it spends no retry. |
+| `SOURCE_PAUSED` | the provider ends the suspension of the tool, for example when GitHub unsuspends the app. Its end releases the holds of the workspace at once (`SuspensionHoldRelease`). The server also asks again after one hour. The run spends no retry. |
 
 Only a queued run has a hold, and the claim clears it. The checks `ck_agent_run_hold_reason` and `ck_agent_run_hold_queued` enforce both rules.
 A retry's backoff is a later `available_at` with no hold, and no release brings it forward.

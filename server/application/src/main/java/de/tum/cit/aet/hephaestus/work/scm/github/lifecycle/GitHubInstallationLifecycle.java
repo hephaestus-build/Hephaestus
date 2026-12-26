@@ -2,11 +2,9 @@ package de.tum.cit.aet.hephaestus.work.scm.github.lifecycle;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.InstallationFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
@@ -26,15 +24,10 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * How the workspace of a GitHub App installation follows the end of the connection, which Connections publishes, and a
- * rename of the account.
- */
+/** How the workspace of a GitHub App installation follows a rename of the account. */
 @Component
 @ConditionalOnServerRole
 public class GitHubInstallationLifecycle {
@@ -72,17 +65,6 @@ public class GitHubInstallationLifecycle {
         this.observations = observations;
         this.identityProviders = identityProviders;
         this.connections = connections;
-    }
-
-    /** GitHub's pause ends with the connection: no later report of GitHub applies to the workspace. */
-    @EventListener
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void onDeactivated(ConnectionLifecycleEvent.Deactivated event) {
-        if (event.kind() != IntegrationKind.GITHUB || !workspaces.resume(event.workspaceId())) return;
-        log.info(
-                "Resumed workspace because the connection that GitHub suspended ended: workspaceId={}, connectionId={}",
-                event.workspaceId(),
-                event.connectionId());
     }
 
     /**

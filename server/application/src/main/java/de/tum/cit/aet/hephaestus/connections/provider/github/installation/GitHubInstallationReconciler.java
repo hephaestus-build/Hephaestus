@@ -143,7 +143,7 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
         }
     }
 
-    /** A failure here must not keep the installation from its sync, which also pauses a suspended one. */
+    /** A failure here must not keep the installation from its sync, which also records its suspension. */
     private void recordApp(long installationId) {
         try {
             binding.recordApp(installationId);
@@ -160,7 +160,6 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
 
         if (installation.suspendedAt() != null) {
             log.info("Skipped installation sync: reason=suspended, installationId={}", installation.id());
-            // A workspace already paused by an admin must also remember the provider pause.
             binding.reportSuspension(installation.id(), true);
             return;
         }

@@ -85,7 +85,6 @@ function AdminSettings() {
 			<SuspendedSettings
 				workspaceSlug={adminWorkspaceSlug}
 				workspaceName={workspace.displayName}
-				github={workspace.providerType === "GITHUB"}
 				closed={workspace.closingAt != null}
 				deleting={workspace.deletionRequestedAt != null}
 				eraseAfter={workspace.eraseAfter ?? undefined}
@@ -98,14 +97,12 @@ function AdminSettings() {
 function SuspendedSettings({
 	workspaceSlug,
 	workspaceName,
-	github,
 	closed,
 	deleting,
 	eraseAfter,
 }: {
 	workspaceSlug: string;
 	workspaceName: string;
-	github: boolean;
 	closed: boolean;
 	deleting: boolean;
 	eraseAfter?: Date;
@@ -129,7 +126,6 @@ function SuspendedSettings({
 			<div className="max-w-4xl space-y-8">
 				<SuspendedWorkspaceCard
 					workspaceName={workspaceName}
-					github={github}
 					closed={closed}
 					deleting={deleting}
 					resuming={resume.isPending}

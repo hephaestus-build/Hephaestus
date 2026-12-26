@@ -363,7 +363,8 @@ class ActionStore {
                                         wait.keepsMark(),
                                         wait.counts(),
                                         wait.seen().name(),
-                                        false));
+                                        false,
+                                        wait.movesStartBefore()));
                     case MessageRule.Step.Check check ->
                         actions.pause(
                                 id,
@@ -373,7 +374,8 @@ class ActionStore {
                                         check.keepsMark(),
                                         false,
                                         check.seen().name(),
-                                        true));
+                                        true,
+                                        false));
                     case MessageRule.Step.Write _, MessageRule.Step.LookFirst _, MessageRule.Step.ReadFirst _ ->
                         Optional.<AgentActionRepository.SettledRow>empty();
                 })

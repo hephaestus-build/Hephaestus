@@ -32,6 +32,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -342,7 +343,7 @@ public class ActionExecutor implements SmartLifecycle {
     private ActionResult attempt(ActionStore.Claim claim, ActionAdapter adapter) {
         var fenced = new AtomicBoolean();
         var withdrawn = new AtomicBoolean();
-        var stoppedAtFence = new AtomicBoolean();
+        var refusal = new AtomicReference<@Nullable ActionResult>();
         var payload = mapper.readTree(claim.payload());
         var attempt = new ActionAttempt(
                 claim.id(),
@@ -364,8 +365,8 @@ public class ActionExecutor implements SmartLifecycle {
                                 () -> adapter.sourceIsCurrent(
                                         claim.workspaceId(), payload, claim.writeStarted() || fenced.get()),
                                 () -> {
-                                    stoppedAtFence.set(whileInactive(claim, adapter, payload, false) != null);
-                                    return !stoppedAtFence.get() && additionalProof.getAsBoolean();
+                                    refusal.set(stopped(claim, adapter, payload, false));
+                                    return refusal.get() == null && additionalProof.getAsBoolean();
                                 });
                         if (begun) fenced.set(true);
                         return begun;
@@ -379,8 +380,8 @@ public class ActionExecutor implements SmartLifecycle {
                         : mapper.readValue(claim.nativeRecipient(), PersonIdentity.class));
         ActionResult result;
         try {
-            var inactive = whileInactive(claim, adapter, payload, claim.writeStarted());
-            result = inactive != null ? inactive : adapter.execute(attempt);
+            var stopped = stopped(claim, adapter, payload, claim.writeStarted());
+            result = stopped != null ? stopped : adapter.execute(attempt);
         } catch (RuntimeException failure) {
             // The class only: a provider's exception message can carry the payload it refused.
             event(log.atWarn(), "action.attempt.failed", claim.id(), claim.workspaceId(), claim.kind())
@@ -394,11 +395,14 @@ public class ActionExecutor implements SmartLifecycle {
                     backoff(claim.attempts()),
                     limit == null ? null : untilEndOf(limit));
         }
-        // The workspace stopped during the attempt: the fence refused, or the provider could not be reached any more.
+        // The workspace or its tool stopped during the attempt: the fence refused, or the provider could not be reached
+        // any more. What the fence saw counts, because the stop can have ended since.
         boolean unread = result instanceof ActionResult.Reread;
-        if (unread || (!fenced.get() && (stoppedAtFence.get() || (!claim.writeStarted() && reachedNobody(result))))) {
-            var inactive = whileInactive(claim, adapter, payload, unread);
-            if (inactive != null) result = inactive;
+        if (unread || !fenced.get()) {
+            var stopped = unread ? null : refusal.get();
+            if (stopped == null && (unread || (!claim.writeStarted() && reachedNobody(result))))
+                stopped = stopped(claim, adapter, payload, unread);
+            if (stopped != null) result = stopped;
         }
         // The adapter sees only a refused fence, whatever it returns for that.
         if (withdrawn.get()) result = new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
@@ -435,24 +439,33 @@ public class ActionExecutor implements SmartLifecycle {
     }
 
     /**
-     * The result of an action while its workspace is not active; null when it may run.
+     * The result of an action that its workspace or the provider of its tool stops now; null when it may run. The
+     * workspace decides first, so an admin's pause withholds an action also while the provider pauses the tool.
      *
      * @param mayHaveWritten a write of the action may have reached the provider, and no readback settled it
      */
-    private @Nullable ActionResult whileInactive(
+    private @Nullable ActionResult stopped(
             ActionStore.Claim claim, ActionAdapter adapter, JsonNode payload, boolean mayHaveWritten) {
         Long workspace = claim.workspaceId();
-        if (workspace == null
-                || workspaces
+        if (workspace != null
+                && workspaces
                         .findState(workspace)
                         .filter(WorkspaceState::active)
-                        .isPresent()) return null;
-        return switch (adapter.whileInactive(claim.idempotencyKey(), payload)) {
-            // Only a readback can settle a write that may have started.
-            case WITHHELD -> mayHaveWritten ? null : new ActionResult.Cancelled(ActionStopReason.WORKSPACE_INACTIVE);
-            case WAITS -> new ActionResult.Defer(UNTIL_RESUME);
-            case ADAPTER_DECIDES -> null;
-        };
+                        .isEmpty()) {
+            switch (adapter.whileInactive(claim.idempotencyKey(), payload)) {
+                case WITHHELD -> {
+                    // Only a readback can settle a write that may have started.
+                    if (!mayHaveWritten) return new ActionResult.Cancelled(ActionStopReason.WORKSPACE_INACTIVE);
+                }
+                case WAITS -> {
+                    return new ActionResult.Defer(UNTIL_RESUME);
+                }
+                case ADAPTER_DECIDES -> {}
+            }
+        }
+        return adapter instanceof ToolActionAdapter tool && tool.toolPaused(workspace, payload)
+                ? new ActionResult.ToolPaused(UNTIL_RESUME)
+                : null;
     }
 
     private static boolean reachedNobody(ActionResult result) {
@@ -463,6 +476,7 @@ public class ActionExecutor implements SmartLifecycle {
             case ActionResult.Done done -> false;
             case ActionResult.NotWritten refused -> false;
             case ActionResult.Defer defer -> false;
+            case ActionResult.ToolPaused paused -> false;
             case ActionResult.Reread reread -> false;
             case ActionResult.Absent absent -> false;
             case ActionResult.Uncertain uncertain -> false;

@@ -109,7 +109,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
                         "description",
                         description(change, action, tool, ended),
                         "path",
-                        path(change, action, tool),
+                        path(tool),
                         "providerUrl",
                         providerUrl(change, action),
                         "workspaceSlug",
@@ -172,7 +172,8 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
                 "Another workspace uses the same %1$s " + tool.credential()
                         + ", so Hephaestus does not renew it. Create a separate one for this workspace in %1$s.";
             case CREDENTIAL_REFUSED -> tool.refused();
-            case PROVIDER_SUSPENDED -> "The workspace is suspended too, so nothing syncs and members cannot open it.";
+            case PROVIDER_SUSPENDED ->
+                "Until the suspension ends, Hephaestus syncs nothing from %1$s and posts no feedback there. The rest of the workspace keeps working.";
             case PROVIDER_REFUSED ->
                 "%1$s refuses the Hephaestus app, so nothing new syncs. In %1$s, check that the organization or account allows the app and the IP address of the Hephaestus server. If it allows both, the server log helps to find the reason.";
             case WEBHOOK_UNAVAILABLE ->
@@ -187,7 +188,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
             case REPLACE_TOKEN -> "Replace the " + tool.credential() + ".";
             case RECONNECT -> "To replace the " + tool.credential() + ", connect %1$s again.";
             case RESTORE_AT_PROVIDER ->
-                "First unsuspend the app in %1$s. If an admin also suspended the workspace, select Resume workspace in its settings afterwards.";
+                "Unsuspend the app in %1$s. A sync then starts by itself. If an admin also suspended the workspace, select Resume workspace in its settings afterwards.";
             case GRANT_WEBHOOK_ACCESS -> tool.webhookAccess();
             case ASK_OPERATOR -> "Ask the operator of your Hephaestus instance to fix it.";
         };
@@ -230,12 +231,11 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
     }
 
     /** The page with the control that fixes the problem, below the workspace address. */
-    private static String path(ConnectionProblemChangedEvent change, ConnectionProblemAction action, Tool tool) {
-        // A suspended app suspends the workspace, and a suspended workspace opens only its settings.
-        return restoresAtProvider(change, action) ? "/admin/settings" : "/admin/integrations" + tool.page();
+    private static String path(Tool tool) {
+        return "/admin/integrations" + tool.page();
     }
 
-    /** Where someone unsuspends the app. Until then, Hephaestus refuses to resume the workspace. */
+    /** Where someone unsuspends the app. */
     private static String providerUrl(ConnectionProblemChangedEvent change, ConnectionProblemAction action) {
         return restoresAtProvider(change, action) ? "https://github.com/settings/installations" : "";
     }

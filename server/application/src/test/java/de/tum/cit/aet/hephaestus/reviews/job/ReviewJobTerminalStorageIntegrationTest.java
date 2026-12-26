@@ -2,10 +2,13 @@ package de.tum.cit.aet.hephaestus.reviews.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
@@ -59,6 +62,9 @@ class ReviewJobTerminalStorageIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private AgentRuns runs;
+
+    @Autowired
+    private ReviewRunKind reviewRuns;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -143,6 +149,7 @@ class ReviewJobTerminalStorageIntegrationTest extends BaseIntegrationTest {
         var failures = new AttemptCaptureFailures(
                 jobs,
                 runs,
+                mock(ReviewRunKind.class),
                 new ReviewJobTelemetry(new SimpleMeterRegistry(), Tracer.NOOP),
                 new JsonMapper(),
                 transactionManager);
@@ -152,6 +159,31 @@ class ReviewJobTerminalStorageIntegrationTest extends BaseIntegrationTest {
         assertThat(jobs.findById(job.getId()).orElseThrow().getStatus()).isEqualTo(ReviewJobStatus.FAILED);
         assertThat(jdbc.queryForObject("SELECT stop_reason FROM agent_run WHERE id=?", String.class, job.getRunId()))
                 .isEqualTo("FAILED");
+    }
+
+    @Test
+    void shouldHoldARunWhoseCapturedInputsCannotBeReadWhileTheProviderPausesTheTool() {
+        var job = running("runtime-capture-paused");
+        var paused = mock(ReviewRunKind.class, delegatesTo(reviewRuns));
+        doReturn(true).when(paused).toolPaused(any());
+        var failures = new AttemptCaptureFailures(
+                jobs,
+                runs,
+                paused,
+                new ReviewJobTelemetry(new SimpleMeterRegistry(), Tracer.NOOP),
+                new JsonMapper(),
+                transactionManager);
+        var identity = new AdmissionIdentity(job.getId(), job.getWorkspaceId(), job.getAttempt(), job.getRunId());
+
+        assertThat(failures.fail(
+                        identity,
+                        new CheckoutUnverifiedException(
+                                CheckoutUnverifiedException.Reason.UNAVAILABLE, "No captured checkout")))
+                .isTrue();
+        var waiting = jobs.findById(job.getId()).orElseThrow();
+        assertThat(waiting.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
+        assertThat(RuntimeJobTestData.hold(jdbc, waiting)).isEqualTo(AgentRunHold.SOURCE_PAUSED.name());
+        assertThat(RuntimeJobTestData.spent(jdbc, waiting)).isZero();
     }
 
     @Test

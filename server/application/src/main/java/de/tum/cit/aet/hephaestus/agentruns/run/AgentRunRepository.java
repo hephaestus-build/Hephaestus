@@ -379,7 +379,7 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
     @WorkspaceAgnostic("The runs of the whole instance; the gauges name no workspace")
     @Query(value = TURN_STIMULI + """
             SELECT o.kind AS "kind", o.band AS "band", o.state AS "state",
-                   CASE WHEN o.hold_reason = 'SOURCE' AND due.id IS NOT NULL THEN NULL ELSE o.hold_reason END
+                   CASE WHEN o.hold_reason IN ('SOURCE', 'SOURCE_PAUSED') AND due.id IS NOT NULL THEN NULL ELSE o.hold_reason END
                        AS "holdReason",
                    count(*) AS "runs",
                    count(due.id) AS "due",
@@ -390,7 +390,7 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
               FROM agent_run o
               LEFT JOIN (SELECT r.id AS id
             """ + CLAIMABLE + """
-                          AND (r.hold_reason IS NULL OR r.hold_reason = 'SOURCE'
+                          AND (r.hold_reason IS NULL OR r.hold_reason IN ('SOURCE', 'SOURCE_PAUSED')
                                OR (r.hold_reason = 'MODEL_POOL' AND r.deferred_until <= clock_timestamp()))
                         ) due ON due.id = o.id
              WHERE o.state <> 'ENDED'

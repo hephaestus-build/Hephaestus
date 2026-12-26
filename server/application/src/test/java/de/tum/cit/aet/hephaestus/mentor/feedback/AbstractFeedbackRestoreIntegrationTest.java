@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
@@ -30,6 +31,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
 
 abstract class AbstractFeedbackRestoreIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
+    @Autowired
+    private ActiveConnections sourceConnections;
+
     @Autowired
     private FeedbackRestoreLookup lookup;
 
@@ -190,8 +194,8 @@ abstract class AbstractFeedbackRestoreIntegrationTest extends AbstractFeedbackDe
                 Objects.requireNonNull(held),
                 false);
         var restore = new FeedbackRestoreCheck(lookup, List.of(reader), Optional.of(generationStore), writes);
-        var adapter =
-                new FeedbackSendAdapter(ActionKind.DELIVER_FEEDBACK, sendService, transactions, feedback, restore);
+        var adapter = new FeedbackSendAdapter(
+                ActionKind.DELIVER_FEEDBACK, sendService, transactions, feedback, sourceConnections, restore);
         return ActionTestSupport.restoreCheck(context, adapter, action, token, beforeFollowUp);
     }
 

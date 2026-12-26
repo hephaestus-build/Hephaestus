@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798218000000-1" author="hephaestus">
+        <preConditions onFail="HALT" onError="HALT">
+            <columnExists tableName="workspace" columnName="status"/>
+            <columnExists tableName="workspace" columnName="suspended_by_provider_at"/>
+            <columnExists tableName="workspace" columnName="suspended_by_admin_at"/>
+            <columnExists tableName="workspace" columnName="closing_at"/>
+            <columnExists tableName="workspace" columnName="deletion_requested_at"/>
+        </preConditions>
+        <comment>The previous release also suspended a workspace when GitHub suspended the app. Only its connection waits now, so a workspace that only GitHub suspended is active again. A workspace that an admin suspended, or that closes, keeps its status.</comment>
+        <sql>
+UPDATE workspace SET status = 'ACTIVE'
+WHERE status = 'SUSPENDED' AND suspended_by_provider_at IS NOT NULL AND suspended_by_admin_at IS NULL
+    AND closing_at IS NULL AND deletion_requested_at IS NULL;
+        </sql>
+        <!-- Nothing to restore: the connection still holds the suspension, and an active workspace is valid in the previous release. -->
+        <rollback>SELECT 1;</rollback>
+    </changeSet>
+    <changeSet id="1798218000000-2" author="hephaestus">
+        <comment>The connection holds the suspension by its provider, so the copy at the workspace goes.</comment>
+        <dropColumn tableName="workspace" columnName="suspended_by_provider_at"/>
+        <rollback>
+            <addColumn tableName="workspace">
+                <column name="suspended_by_provider_at" type="TIMESTAMP WITH TIME ZONE"/>
+            </addColumn>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798218000000-3" author="hephaestus">
+        <comment>A review whose tool suspends its connection waits with the hold SOURCE_PAUSED, so its reason does not read as missing access.</comment>
+        <sql>
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE agent_run DROP CONSTRAINT ck_agent_run_hold_reason;
+ALTER TABLE agent_run ADD CONSTRAINT ck_agent_run_hold_reason
+    CHECK (hold_reason IS NULL OR hold_reason IN ('BUDGET', 'SANDBOX_ROOM', 'MODEL_POOL', 'SOURCE', 'SOURCE_PAUSED'));
+        </sql>
+        <rollback>
+SET LOCAL lock_timeout = '5s';
+UPDATE agent_run SET hold_reason = NULL WHERE hold_reason = 'SOURCE_PAUSED';
+ALTER TABLE agent_run DROP CONSTRAINT ck_agent_run_hold_reason;
+ALTER TABLE agent_run ADD CONSTRAINT ck_agent_run_hold_reason
+    CHECK (hold_reason IS NULL OR hold_reason IN ('BUDGET', 'SANDBOX_ROOM', 'MODEL_POOL', 'SOURCE'));
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

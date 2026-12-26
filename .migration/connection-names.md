@@ -26,7 +26,7 @@ If you have your own reports or scripts on the database, change these names in t
 | `connection.provider_repair_capture_generation`                   | `provider_resource_cleanup_recorded_for_generation`                                                      |
 | `orgLogin` in `connection.config`                                 | Gone. `display_name` holds the name of the GitHub account.                                               |
 | `identity.team_key`, `identity_restriction.team_key`              | `provider_team_id`                                                                                       |
-| `workspace.paused_by_admin_at`, `workspace.paused_by_provider_at` | `suspended_by_admin_at`, `suspended_by_provider_at`                                                      |
+| `workspace.paused_by_admin_at`, `workspace.paused_by_provider_at` | `suspended_by_admin_at`. The column of the provider is gone: the connection holds the suspension.        |
 
 The new column `connection.credentials_associated_data` holds the text that a stored credential is encrypted with.
 Never change it. The credential then becomes unreadable.

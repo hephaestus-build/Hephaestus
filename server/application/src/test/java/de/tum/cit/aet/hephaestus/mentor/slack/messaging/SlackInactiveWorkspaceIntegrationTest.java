@@ -7,11 +7,14 @@ import com.slack.api.model.view.View;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.client.LocalSlack;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
@@ -55,6 +58,9 @@ class SlackInactiveWorkspaceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConnectionRepository connections;
+
+    @Autowired
+    private ConnectionProblemRecorder problems;
 
     @Autowired
     private SlackGrants grants;
@@ -127,6 +133,19 @@ class SlackInactiveWorkspaceIntegrationTest extends BaseIntegrationTest {
                 ConnectionPurpose.RESTORE_READBACK,
                 _ -> true);
         assertThat(called).containsExactly("chat.delete", "chat.postEphemeral", "conversations.history");
+    }
+
+    @Test
+    void shouldPostAnAnswerAndReadAChannelWhileGitHubSuspendsTheApp() {
+        var github = new Connection(workspace, IntegrationKind.GITHUB, new GitHubAppConfig(System.nanoTime(), null));
+        ConnectionFixtures.reachState(github, ConnectionState.ACTIVE);
+        long githubId = Objects.requireNonNull(connections.saveAndFlush(github).getId());
+        problems.report(githubId, workspace, ConnectionProblemType.PROVIDER_SUSPENDED, false);
+
+        assertThat(messages.postAdmitted(workspace, ANSWER, () -> true).ts()).isEqualTo("101.000001");
+        messages.fetchHistoryPage(messages.connection(workspace).orElseThrow(), "C1", "100.0", "102.0", null, 10);
+
+        assertThat(called).containsExactly("chat.postMessage", "conversations.history");
     }
 
     @Test

@@ -203,6 +203,7 @@ A started review, a person's requested review, a trial, a scheduled or backfill 
 
 The dispatch asks whether the tool refuses this server's access to the work for now (`ItemSource.refusedForNow`), for example while Slack refuses the token.
 The run then waits for one hour with the hold `SOURCE`. It spends no retry and no sandbox starts for it.
+While the provider suspends the tool (`ItemToolPause`), the hold is `SOURCE_PAUSED` instead.
 The claim asks again, because the refusal can start while the sandbox starts. The run then waits in the same way and gives its sandbox back.
 
 Only the claim ends a queued review that a person declined or that became obsolete. Such a review also waits here before it ends, and no model reads it.
@@ -378,7 +379,9 @@ A scheduled review batch or a backfill saves its target list before it offers wo
 Each offer checks the current review scope and practices.
 If the request skips a target, the batch adds one to the total and one to its [skip reason](./practice-review-glossary#review-batch-skip-reasons).
 The counts and the cursor change in the same row update.
+
 A pause or a deferral leaves the cursor at the last target that the batch processed.
+If the provider suspended the connection that a target needs, the batch defers the target and offers it again later.
 The batch starts from that cursor after a restart.
 
 A person's AI choice is private, so it skips no target.
@@ -449,6 +452,7 @@ A missing capture record makes the result unverifiable with `RECORD_MISSING` ([C
 Neither reason establishes a change to the work.
 For changed sources, the practice-start gateway records `REPLACED` when a newer review measured the practice or can still measure it.
 It records `SOURCES_MOVED` when none does, and `READINESS_REFUSED` for sources it cannot verify.
+While the provider suspends the tool, the gateway ends no practice for unverified sources. The review waits with the hold `SOURCE_PAUSED`.
 
 A start that cannot verify its sources always names why, on its `Practice start` log line as `unreadReason` and in the withheld membership's message.
 The reason is the capture code of the read that failed, such as `OCCASION_EVIDENCE_UNAVAILABLE`.
@@ -871,6 +875,7 @@ For GitHub and GitLab reviews, a Git transport failure records `UNAVAILABLE` wit
 A fetch whose provider sends nothing for 60 seconds is such a failure.
 So is a capture that waits 5 minutes for another fetch of the same mirror.
 Either way the fetch releases the mirror, and the next capture of the repository fetches again.
+If the provider suspends the access when the fetch fails, the capture stops with `SOURCE_NOT_READY` instead, and the review waits.
 An unreadable pinned base or head records `REVIEW_VERSION_UNAVAILABLE`.
 
 The pinned diff, file citations and commit records currently require the same Git objects.
@@ -2982,6 +2987,7 @@ Its stop reason is that of a person's cancellation.
 
 Each tick reads the identities of the active scans once, and nothing else about them.
 The driver then loads each scan separately under its review lock.
+A tick advances at most 20 scans. A scan whose tool the provider paused does not count, so it takes no turn from another scan.
 A scan that cannot be loaded waits for a later tick, logs `practice_review.scan_load_failed`, and does not stop the other scans.
 A scan that fails later in the tick does not stop the other scans either.
 
