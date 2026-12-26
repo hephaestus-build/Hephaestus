@@ -5,14 +5,11 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelBudgets;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
-import java.util.function.BooleanSupplier;
-import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -38,14 +35,13 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Service
 public class LlmBudgetService implements RunModelBudgets {
 
-    private final LlmUsageEventRepository usageRepository;
-    private final WorkspaceQueries workspaceQueries;
+    private final LlmBudgetRepository totals;
+    private final WorkspaceBudgets budgets;
     private final ModelCharges modelCharges;
 
-    public LlmBudgetService(
-            LlmUsageEventRepository usageRepository, WorkspaceQueries workspaceQueries, ModelCharges modelCharges) {
-        this.usageRepository = usageRepository;
-        this.workspaceQueries = workspaceQueries;
+    public LlmBudgetService(LlmBudgetRepository totals, WorkspaceBudgets budgets, ModelCharges modelCharges) {
+        this.totals = totals;
+        this.budgets = budgets;
         this.modelCharges = modelCharges;
     }
 
@@ -57,19 +53,10 @@ public class LlmBudgetService implements RunModelBudgets {
     @Override
     @Transactional(readOnly = true)
     public LlmBudgetBlockReason verdict(long workspaceId, @Nullable ModelRoute route) {
-        var budgets = workspaceQueries.llmBudgets(workspaceId).orElse(null);
-        if (budgets == null) return LlmBudgetBlockReason.NONE;
-        // An unchosen purse has no amount, so its cap verdict is NONE and the choice decides alone.
-        if (route != null && !chosen(budgets, route.funding()) && !modelCharges.free(route))
+        var pair = budgets.read(workspaceId);
+        if (route != null && !pair.forSource(route.funding()).chosen() && !modelCharges.free(route))
             return LlmBudgetBlockReason.NOT_CHOSEN;
-        return headroom(budgets).decide().forFunding(route == null ? null : route.funding());
-    }
-
-    /** Whether a person or the upgrade chose the purse's budget: an amount, or no limit with its origin. */
-    private static boolean chosen(WorkspaceQueries.LlmBudgets budgets, UsageFundingSource purse) {
-        return purse == UsageFundingSource.INSTANCE
-                ? budgets.instanceBudgetUsd() != null || budgets.instanceUnlimitedOrigin() != null
-                : budgets.ownProviderBudgetUsd() != null || budgets.ownProviderUnlimitedOrigin() != null;
+        return headroom(pair).decide().forFunding(route == null ? null : route.funding());
     }
 
     /** The same month-window reads as {@link #decide}, handed back as numbers. */
@@ -85,18 +72,15 @@ public class LlmBudgetService implements RunModelBudgets {
      */
     @Transactional(readOnly = true)
     public LlmBudgetHeadroom settledHeadroom(Long workspaceId) {
-        LlmBudgetHeadroom headroom = loadHeadroom(workspaceId);
-        if (headroom.instanceSpentUsd() == null && headroom.workspaceSpentUsd() == null) return headroom;
-        MonthWindow window = MonthWindow.of(YearMonth.now(ZoneOffset.UTC));
-        var open = usageRepository.openBounds(workspaceId, window.from(), window.to());
-        return headroom.withoutOpenCalls(open.getInstanceUsd(), open.getOwnProviderUsd());
+        var pair = budgets.read(workspaceId);
+        return headroom(pair)
+                .withoutOpenCalls(pair.instance().openUsd(), pair.own().openUsd());
     }
 
     /**
      * Holds a call's upper bound against the cap of the purse that pays for it, in the transaction that then opens the
-     * call's row: the row is the hold. One hold of a workspace runs at a time, from its spend read until its row commits,
-     * so two calls can never both fit into the same headroom. A purse without a cap takes no lock, and neither does a
-     * purse that nobody chose: it refuses a paid call and lets a free one or a capability probe open.
+     * call's row. The lock on that budget orders the hold with other calls and changes to the limit.
+     * A budget without a choice admits only free calls and capability probes.
      *
      * <p>Call it last, after every row lock that the call's path takes, and immediately before the row's insert.
      *
@@ -120,42 +104,15 @@ public class LlmBudgetService implements RunModelBudgets {
         Integer isolation = TransactionSynchronizationManager.getCurrentTransactionIsolationLevel();
         if (isolation != null && isolation != Connection.TRANSACTION_READ_COMMITTED)
             throw new IllegalStateException("A hold reads the spend after its lock, so it needs READ COMMITTED");
-        // The caps are read before the lock, so an uncapped purse never waits for it. An administrator edits a cap
-        // without this lock, so a read after the lock would not order the edit with the hold either.
-        var caps = workspaceQueries.llmBudgets(workspaceId).orElse(null);
-        if (caps == null) return LlmBudgetHold.FITS;
-        // An admin tests a model before choosing its budget, so a capability probe is the one paid call that opens.
-        if (!chosen(caps, purse))
+        var balance = budgets.lock(workspaceId, purse);
+        if (!balance.chosen())
             return pricing == UsagePricingState.NO_CHARGE || source == UsageSourceType.PROBE
                     ? LlmBudgetHold.FITS
                     : LlmBudgetHold.NOT_CHOSEN;
-        BigDecimal capUsd =
-                purse == UsageFundingSource.INSTANCE ? caps.instanceBudgetUsd() : caps.ownProviderBudgetUsd();
-        if (capUsd == null) return LlmBudgetHold.FITS;
+        var limit = balance.monthlyUsd();
+        if (limit == null) return LlmBudgetHold.FITS;
         if (boundUsd == null) return LlmBudgetHold.UNBOUNDED;
-
-        usageRepository.lockPurse(workspaceId);
-        // The clock after the lock: the transaction's start can lie in the previous month while the lock waited.
-        MonthWindow month =
-                MonthWindow.of(YearMonth.from(usageRepository.databaseClock().atOffset(ZoneOffset.UTC)));
-        // A new statement after the lock. Under READ COMMITTED, the default, each statement reads what committed before
-        // it started, so it sees the row of the hold that released the lock. REPEATABLE READ would read the snapshot
-        // of the transaction's first statement, before the lock, and two holds would both fit into the same headroom:
-        // the guard above refuses it.
-        var spend = usageRepository.purseSpend(workspaceId, month.from(), month.to());
-        return purse == UsageFundingSource.INSTANCE
-                ? judge(
-                        spend.getInstanceUsd(),
-                        spend.getInstanceOpenUsd(),
-                        spend.getInstanceUnknown(),
-                        capUsd,
-                        boundUsd)
-                : judge(
-                        spend.getOwnProviderUsd(),
-                        spend.getOwnProviderOpenUsd(),
-                        spend.getOwnProviderUnknown(),
-                        capUsd,
-                        boundUsd);
+        return judge(balance.spent(), balance.openUsd(), balance.unknown(), limit, boundUsd);
     }
 
     /** The caller holds the installation row and dates the call by the same clock as this spend read. */
@@ -169,9 +126,8 @@ public class LlmBudgetService implements RunModelBudgets {
         Integer isolation = TransactionSynchronizationManager.getCurrentTransactionIsolationLevel();
         if (isolation != null && isolation != Connection.TRANSACTION_READ_COMMITTED)
             throw new IllegalStateException("The installation hold needs READ COMMITTED to see the preceding call");
-        var month = MonthWindow.of(YearMonth.from(at.atOffset(ZoneOffset.UTC)));
-        var spend = usageRepository.installationSpend(month.from(), month.to());
-        return judge(spend.getHeldUsd(), spend.getOpenUsd(), spend.getUnknown(), limit, bound) == LlmBudgetHold.FITS;
+        var spend = totals.installationBalance(at).orElseThrow();
+        return judge(spend.spent(), spend.openUsd(), spend.unknown(), limit, bound) == LlmBudgetHold.FITS;
     }
 
     /**
@@ -199,63 +155,28 @@ public class LlmBudgetService implements RunModelBudgets {
      */
     @Transactional(readOnly = true)
     public @Nullable MeasuredSpend measuredInstanceSpend(Long workspaceId) {
-        BigDecimal budgetUsd = workspaceQueries
-                .llmBudgets(workspaceId)
-                .map(WorkspaceQueries.LlmBudgets::instanceBudgetUsd)
-                .orElse(null);
-        if (budgetUsd == null) return null;
-        MonthWindow window = MonthWindow.of(YearMonth.now(ZoneOffset.UTC));
-        return new MeasuredSpend(usageRepository.sumConfirmedCost(workspaceId, window.from(), window.to()), budgetUsd);
+        var row = budgets.read(workspaceId).instance();
+        var limit = row.monthlyUsd();
+        return limit == null ? null : new MeasuredSpend(row.confirmedUsd(), limit);
     }
 
     /** What a purse's measured calls cost this month, and its cap. */
     public record MeasuredSpend(BigDecimal spentUsd, BigDecimal budgetUsd) {}
 
-    private LlmBudgetHeadroom loadHeadroom(Long workspaceId) {
-        return workspaceQueries.llmBudgets(workspaceId).map(this::headroom).orElse(LlmBudgetHeadroom.UNCAPPED);
+    private LlmBudgetHeadroom loadHeadroom(long workspaceId) {
+        return headroom(budgets.read(workspaceId));
     }
 
-    private LlmBudgetHeadroom headroom(WorkspaceQueries.LlmBudgets workspace) {
-        return headroom(workspace.workspaceId(), workspace.instanceBudgetUsd(), workspace.ownProviderBudgetUsd());
-    }
-
-    private LlmBudgetHeadroom headroom(
-            Long workspaceId, @Nullable BigDecimal instanceBudgetUsd, @Nullable BigDecimal byoBudgetUsd) {
-        MonthWindow window = MonthWindow.of(YearMonth.now(ZoneOffset.UTC));
-        BigDecimal instanceSpent = spentIfCapped(
-                instanceBudgetUsd, () -> usageRepository.sumCost(workspaceId, window.from(), window.to()));
-        BigDecimal byoSpent =
-                spentIfCapped(byoBudgetUsd, () -> usageRepository.sumByoCost(workspaceId, window.from(), window.to()));
+    private static LlmBudgetHeadroom headroom(WorkspaceBudgets.Pair pair) {
+        var instance = pair.instance();
+        var own = pair.own();
         return new LlmBudgetHeadroom(
-                instanceSpent,
-                instanceBudgetUsd,
-                probeUnpriced(
-                        instanceSpent,
-                        instanceBudgetUsd,
-                        () -> usageRepository.existsUnpricedInstanceFunded(workspaceId, window.from(), window.to())),
-                byoSpent,
-                byoBudgetUsd,
-                probeUnpriced(
-                        byoSpent,
-                        byoBudgetUsd,
-                        () -> usageRepository.existsUnpricedWorkspaceFunded(workspaceId, window.from(), window.to())));
-    }
-
-    /** An uncapped purse is never blocked, so its month-window SUM is never run. */
-    private static @Nullable BigDecimal spentIfCapped(@Nullable BigDecimal budgetUsd, Supplier<BigDecimal> pricedCost) {
-        return budgetUsd == null ? null : pricedCost.get();
-    }
-
-    /**
-     * A purse already exhausted on recorded spend alone skips the probe: EXHAUSTED outranks
-     * UNVERIFIABLE, and unknown spend can only keep it exhausted.
-     */
-    private static boolean probeUnpriced(
-            @Nullable BigDecimal spentUsd, @Nullable BigDecimal budgetUsd, BooleanSupplier hasUnpriced) {
-        if (spentUsd == null || budgetUsd == null || capReached(spentUsd, budgetUsd)) {
-            return false;
-        }
-        return hasUnpriced.getAsBoolean();
+                instance.monthlyUsd() == null ? null : instance.spent(),
+                instance.monthlyUsd(),
+                instance.monthlyUsd() != null && instance.unknown(),
+                own.monthlyUsd() == null ? null : own.spent(),
+                own.monthlyUsd(),
+                own.monthlyUsd() != null && own.unknown());
     }
 
     /**

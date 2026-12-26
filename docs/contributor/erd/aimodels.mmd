@@ -22,17 +22,24 @@ erDiagram
         BOOLEAN allow_workspace_connections "NOT NULL"
         TIMESTAMPTZ updated_at
         BIGINT updated_by_account_id FK
-        NUMERIC(10,2) personal_monthly_budget_usd
-        NUMERIC(10,2) personal_account_monthly_budget_usd
         NUMERIC(10,2) new_workspace_monthly_llm_budget_usd
         BOOLEAN new_workspace_llm_budget_unlimited "NOT NULL"
     }
 
     LlmBudget {
-        VARCHAR(32) purse PK
+        VARCHAR(32) purse UK "NOT NULL"
         NUMERIC(12,2) monthly_usd
         VARCHAR(16) origin
         BIGINT version "NOT NULL"
+        UUID id PK
+        BIGINT workspace_id FK,UK
+        NUMERIC(10,2) account_limit_usd
+        DATE month_start "NOT NULL"
+        NUMERIC(24,6) confirmed_usd "NOT NULL"
+        NUMERIC(24,6) upper_bound_usd "NOT NULL"
+        NUMERIC(24,6) open_usd "NOT NULL"
+        BIGINT unmeasured_calls "NOT NULL"
+        BIGINT unknown_calls "NOT NULL"
     }
 
     LlmCallPermit {
@@ -254,6 +261,7 @@ erDiagram
     %% Relationships
     %% One-to-Many relationships
     Account ||--o{ InstanceLlmSetting : has
+    Workspace ||--o{ LlmBudget : has
     LlmCallPool ||--o{ LlmCallPermit : has
     LlmConnection ||--o{ LlmModel : has
     LlmCallPool ||--o{ LlmModel : has

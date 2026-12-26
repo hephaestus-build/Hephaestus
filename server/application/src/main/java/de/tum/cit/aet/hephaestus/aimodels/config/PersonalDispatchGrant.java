@@ -37,8 +37,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The dispatch grant of one personal model call, in one transaction with its locks in a fixed order: the account's
- * person-data write fence and then its row, the attempt's lease, the instance settings row, then the frozen model and
- * its connection. The open usage row that it writes is the grant and the hold, and it commits before the call leaves.
+ * person-data write fence and then its row, the attempt's lease, the instance settings row, the frozen model and
+ * its connection, a reused usage row, then the personal budget. The open usage row that it writes is the grant and the hold, and it commits before the call leaves.
  * Which changes refuse the call, and the cutoff for each: docs/contributor/transactions.mdx § 6, Concurrent writers.
  */
 @Service
@@ -70,8 +70,9 @@ class PersonalDispatchGrant {
         if (consent != null) return refused(consent);
 
         // One personal debit at a time: every edit of the slots and the caps locks this row too.
-        var caps = settings.lockPersonalCaps(InstanceLlmSettingsService.SINGLETON_ID)
-                .orElse(null);
+        if (settings.findByIdForUpdate(InstanceLlmSettingsService.SINGLETON_ID).isEmpty())
+            return refused(PersonalGrant.Reason.OPERATOR_STOPPED);
+        var caps = settings.personalCaps().orElse(InstanceLlmSettingsRepository.PersonalCaps.NONE);
         // The frozen model and its connection, against an operator edit, a disable or a price change.
         boolean held = assignments
                 .shareModelAndConnection(route.modelId(), route.connectionId())
@@ -87,8 +88,8 @@ class PersonalDispatchGrant {
                         route,
                         assignments.slotModel(route.tier().name()).orElse(null),
                         current(route, model),
-                        caps == null ? null : caps.getShared(),
-                        caps == null ? null : caps.getAccount())) return refused(PersonalGrant.Reason.OPERATOR_STOPPED);
+                        caps.shared(),
+                        caps.account())) return refused(PersonalGrant.Reason.OPERATOR_STOPPED);
 
         // The sign before the rounding: a negative fraction of a microdollar rounds up to zero.
         if (boundUsd == null || boundUsd.signum() < 0) return refused(PersonalGrant.Reason.UNBOUNDED);
@@ -101,6 +102,8 @@ class PersonalDispatchGrant {
                     .orElse(null);
             if (reused == null) return refused(PersonalGrant.Reason.UNBOUNDED);
         }
+
+        if (settings.lockPersonalBudget().isEmpty()) return refused(PersonalGrant.Reason.OPERATOR_STOPPED);
 
         // One clock, after every lock: it sets the month, the reuse rule's month and the row's date. now() is the
         // transaction's start, which can lie before midnight while the locks waited.
@@ -130,8 +133,8 @@ class PersonalDispatchGrant {
                 increment,
                 spend.getShared(),
                 spend.getAccount(),
-                Objects.requireNonNull(Objects.requireNonNull(caps).getShared()),
-                Objects.requireNonNull(caps.getAccount()))) return refused(PersonalGrant.Reason.CAPACITY);
+                Objects.requireNonNull(caps.shared()),
+                Objects.requireNonNull(caps.account()))) return refused(PersonalGrant.Reason.CAPACITY);
 
         if (sameMonth != null) {
             // The resend's hold is the earlier send's, raised by the increment that was checked.

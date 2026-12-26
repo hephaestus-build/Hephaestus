@@ -218,7 +218,7 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
                 FROM result WHERE id = ?
                 """, id, basis);
         jdbc.update("""
-                INSERT INTO feedback_basis (id, workspace_id, feedback_id, result_id, person_account_id, ordinal)
+                INSERT INTO text_source (id, workspace_id, feedback_id, result_id, person_account_id, ordinal)
                 SELECT ?, workspace_id, ?, id, person_account_id, 0 FROM result WHERE id = ?
                 """, UUID.randomUUID(), id, basis);
         return id;

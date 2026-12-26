@@ -31,7 +31,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle;
-import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaceBudget;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -178,7 +177,7 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
     /**
      * A workspace without a connection and without practices, as a test that brings its own needs it. The ways in which
      * a workspace is created in production also copy the practice catalog into it. Each budget has no limit
-     * ({@link WorkspaceTestFixtures#withBudgetsChosen}). A test of the unchosen state calls {@code workspaceService}.
+     * ({@link WorkspaceTestFixtures#chooseTestBudgets}). A test of the unchosen state calls {@code workspaceService}.
      */
     protected Workspace createWorkspace(
             String slug, String displayName, String accountLogin, AccountType accountType, User owner) {
@@ -186,10 +185,7 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
             throw new IllegalArgumentException("Owner user must be persisted before creating a workspace");
         }
         Workspace workspace = WorkspaceTestFixtures.saveWithSettings(
-                fixtureWorkspaces,
-                fixtureJdbc,
-                WorkspaceTestFixtures.withBudgetsChosen(
-                        Workspace.create(slug, displayName, accountLogin, accountType, NewWorkspaceBudget.NOT_SET)));
+                fixtureWorkspaces, fixtureJdbc, Workspace.create(slug, displayName, accountLogin, accountType));
         workspaceMembershipService.createMembership(workspace, accountId(owner), Membership.WorkspaceRole.OWNER);
         return workspace;
     }
@@ -219,9 +215,11 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
         signedIn.setAuthentication(new PreAuthenticatedAuthenticationToken(principal, null));
         SecurityContextHolder.setContext(signedIn);
         try {
-            return fixtureWorkspaces.save(WorkspaceTestFixtures.withBudgetsChosen(fixtureWorkspaces
+            var workspace = fixtureWorkspaces
                     .findById(workspaceCreation.create(request))
-                    .orElseThrow()));
+                    .orElseThrow();
+            WorkspaceTestFixtures.chooseTestBudgets(fixtureJdbc, workspace.getId());
+            return workspace;
         } finally {
             SecurityContextHolder.setContext(previous);
         }

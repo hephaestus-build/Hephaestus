@@ -2,10 +2,12 @@ package de.tum.cit.aet.hephaestus.aimodels.usage;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
@@ -25,6 +27,12 @@ class LlmUsageRetentionIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     @Autowired
     private TransactionTemplate transactionTemplate;
+
+    @Autowired
+    private LlmUsageService reports;
+
+    @Autowired
+    private LlmUsageAdminService adminReports;
 
     @Test
     void deletesOnlyEventsBeforeTheCutoffAcrossWorkspaces() {
@@ -52,7 +60,10 @@ class LlmUsageRetentionIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 LlmBudgetService.MonthWindow.of(YearMonth.now(ZoneOffset.UTC)).from();
         var previous = event(null, start.minusSeconds(1));
         var current = event(null, start);
-        var workspaceCall = event(workspace("usage-retention-installation"), start);
+        var charged = workspace("usage-retention-installation");
+        var workspaceCall = event(charged, start);
+        workspaceCall.setPricingState(UsagePricingState.PRICED);
+        workspaceCall.setCostUsd(BigDecimal.TEN);
         repository.saveAllAndFlush(List.of(previous, current, workspaceCall));
 
         deleteExpired(start.plusSeconds(1), 500);
@@ -60,6 +71,14 @@ class LlmUsageRetentionIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(repository.findAllById(List.of(previous.getId(), current.getId(), workspaceCall.getId())))
                 .extracting(LlmUsageEvent::getId)
                 .containsExactly(current.getId());
+        var month = YearMonth.now(ZoneOffset.UTC);
+        var report = reports.getWorkspaceReport(charged.getId(), month);
+        assertThat(report.byDay()).isEmpty();
+        assertThat(report.instanceTotalCostUsd()).isEqualByComparingTo(BigDecimal.TEN);
+        assertThat(adminReports.getReport(month).workspaces())
+                .filteredOn(row -> row.workspaceSlug().equals(charged.getWorkspaceSlug()))
+                .singleElement()
+                .satisfies(row -> assertThat(row.instanceTotalCostUsd()).isEqualByComparingTo(BigDecimal.TEN));
     }
 
     @Test

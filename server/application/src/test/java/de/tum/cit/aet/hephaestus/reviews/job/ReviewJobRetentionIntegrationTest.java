@@ -236,6 +236,23 @@ class ReviewJobRetentionIntegrationTest extends BaseIntegrationTest {
 
     @Test
     @Transactional
+    void shouldLetGoOfACompletedJobsInputsWhenOnlyItsReadWasRecorded() {
+        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("basis-read"));
+        var job = jobRepository.saveAndFlush(oldTerminalJob(workspace));
+        basisRepository.save(basis(job, Instant.now().plus(Duration.ofHours(1))));
+        assertThat(basisRepository.appendTool(
+                        workspace.getId(),
+                        job.getId(),
+                        "{\"attempt\":1,\"privateDestination\":\"PRACTICE_PAGE\",\"sources\":{}}"))
+                .isOne();
+
+        basisRepository.deleteUnusable(Instant.now(), 1000);
+
+        assertThat(basisRepository.findTrace(workspace.getId(), job.getId())).isEmpty();
+    }
+
+    @Test
+    @Transactional
     void shouldAppendEachToolCallToTheTraceAndLeaveTheRetainedFilesAsTheyWere() {
         Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("basis-trace"));
         ReviewJob job = jobRepository.saveAndFlush(oldTerminalJob(workspace));

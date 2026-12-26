@@ -623,7 +623,7 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
     private UUID feedbackOnMigratedResult(Result result) {
         UUID id = feedback(result);
         jdbc.update(
-                "INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+                "INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
                         + " VALUES(?,?,?,?,?,0)",
                 UUID.randomUUID(),
                 result.getWorkspaceId(),

@@ -14,12 +14,9 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
-import java.math.BigDecimal;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import org.junit.jupiter.api.Test;
@@ -35,13 +32,7 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
     ReviewIntegrationData data;
 
     @Autowired
-    WorkspaceQueries queries;
-
-    @Autowired
     WorkspaceProviderAccounts providerAccounts;
-
-    @Autowired
-    WorkspaceCommands commands;
 
     @Autowired
     WorkspaceRoots roots;
@@ -66,43 +57,6 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     PlatformTransactionManager transactions;
-
-    @Test
-    void shouldKeepBothBudgetCapsScopedAndRollThemBackWithTheCaller() {
-        var own = data.scenario().workspace();
-        var other = data.scenario().workspace();
-        var before = queries.llmBudgets(own.getId()).orElseThrow();
-        var otherBefore = queries.llmBudgets(other.getId()).orElseThrow();
-        var transaction = new TransactionTemplate(transactions);
-        transaction.executeWithoutResult(status -> {
-            var instance = commands.updateInstanceLlmBudget(own.getWorkspaceSlug(), () -> new BigDecimal("12.00"));
-            var provider = commands.updateOwnProviderLlmBudget(own.getId(), new BigDecimal("3.50"));
-            assertThat(instance.workspaceId()).isEqualTo(own.getId());
-            assertThat(instance.previousLimit()).isEqualTo(before.instanceBudgetUsd());
-            assertThat(provider.workspaceId()).isEqualTo(own.getId());
-            assertThat(provider.previousLimit()).isEqualTo(before.ownProviderBudgetUsd());
-        });
-        var stored = queries.llmBudgets(own.getId()).orElseThrow();
-        assertThat(stored.instanceBudgetUsd()).isEqualByComparingTo("12.00");
-        assertThat(stored.ownProviderBudgetUsd()).isEqualByComparingTo("3.50");
-        assertThat(jdbc.sql("SELECT monthly_llm_budget_usd FROM workspace WHERE id = :workspace")
-                        .param("workspace", own.getId())
-                        .query(BigDecimal.class)
-                        .single())
-                .isEqualByComparingTo("12.00");
-        assertThat(jdbc.sql("SELECT monthly_byo_llm_budget_usd FROM workspace WHERE id = :workspace")
-                        .param("workspace", own.getId())
-                        .query(BigDecimal.class)
-                        .single())
-                .isEqualByComparingTo("3.50");
-        transaction.executeWithoutResult(status -> {
-            commands.updateInstanceLlmBudget(own.getWorkspaceSlug(), () -> null);
-            commands.updateOwnProviderLlmBudget(own.getId(), null);
-            status.setRollbackOnly();
-        });
-        assertThat(queries.llmBudgets(own.getId()).orElseThrow()).isEqualTo(stored);
-        assertThat(queries.llmBudgets(other.getId()).orElseThrow()).isEqualTo(otherBefore);
-    }
 
     @Autowired
     WorkspaceMemberships members;

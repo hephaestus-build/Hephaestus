@@ -76,7 +76,7 @@ interface ReviewLineageRepository extends Repository<Result, UUID> {
 
     @Query(value = """
         SELECT b.feedback_id AS "feedbackId", b.result_id AS "resultId", b.problem_id AS "problemId"
-        FROM feedback_basis b JOIN result r ON r.id = b.result_id AND r.workspace_id = b.workspace_id
+        FROM text_source b JOIN result r ON r.id = b.result_id AND r.workspace_id = b.workspace_id
         WHERE b.workspace_id = :workspaceId AND b.feedback_id IN (:feedbackIds) AND\s""" + TeamAudience.STAFF_RESULT + """
         GROUP BY b.feedback_id, b.result_id, b.problem_id
         ORDER BY b.feedback_id, min(b.ordinal), b.result_id, b.problem_id

@@ -66,7 +66,7 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
 
         assertThat(deleted).isOne();
         assertThat(count("SELECT count(*) FROM feedback WHERE id=?", citing)).isZero();
-        assertThat(count("SELECT count(*) FROM feedback_basis WHERE feedback_id=?", citing))
+        assertThat(count("SELECT count(*) FROM text_source WHERE feedback_id=?", citing))
                 .isZero();
         assertThat(count("SELECT count(*) FROM feedback_copy WHERE id=?", copy)).isZero();
         assertThat(count("SELECT count(*) FROM feedback WHERE id=?", remaining))
@@ -141,7 +141,7 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(count("SELECT count(*) FROM feedback WHERE id IN (?, ?)", mine, second))
                 .isZero();
         assertThat(count(
-                        "SELECT count(*) FROM feedback_basis WHERE workspace_id=?",
+                        "SELECT count(*) FROM text_source WHERE workspace_id=?",
                         scenario.workspace().getId()))
                 .isZero();
         assertThat(count("SELECT count(*) FROM feedback_copy WHERE id=?", copy)).isZero();
@@ -182,7 +182,7 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
                 result.get("person_account_id"),
                 Timestamp.from(Instant.now()));
         jdbc.update(
-                "INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+                "INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
                         + " VALUES(?,?,?,?,?,0)",
                 UUID.randomUUID(),
                 in.workspace().getId(),

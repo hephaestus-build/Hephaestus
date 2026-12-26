@@ -16,10 +16,10 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasis;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSupersession;
 import de.tum.cit.aet.hephaestus.mentor.feedback.PreviousPracticePageFeedback;
+import de.tum.cit.aet.hephaestus.mentor.feedback.TextSource;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationDecision;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
@@ -75,11 +75,12 @@ class FeedbackPreparationServiceTest {
     final Instant now = Instant.parse("2026-10-14T00:00:00Z");
     final Practices practices = mock(Practices.class);
     final RepeatedSummaryCheck repeated = mock(RepeatedSummaryCheck.class);
+    final Results holds = mock(Results.class);
     final FeedbackPreparationService service = new FeedbackPreparationService(
             reviews,
             results,
             new ResultFactsQuery(results, mock(ProblemRepository.class)),
-            mock(Results.class),
+            holds,
             basis,
             catalog,
             Clock.fixed(now, ZoneOffset.UTC),
@@ -88,6 +89,19 @@ class FeedbackPreparationServiceTest {
             mock(FeedbackSupersession.class),
             support,
             composition);
+
+    @Test
+    void shouldHoldTheResultOfAnotherPracticeThatTheSameCallRead() {
+        var read = Set.of(resultId);
+        for (var state : List.<Results.Held>of(
+                new Results.Held.Deleted(), new Results.Held.Emptied(), new Results.Held.MarkedIncorrect())) {
+            when(holds.hold(1, read)).thenReturn(Map.of(resultId, state));
+            assertThatThrownBy(() -> service.hold(1, List.of(), read)).isInstanceOf(ResponseStatusException.class);
+        }
+        var ended = new Results.Held.Ended(ResultEndReason.REPLACED);
+        when(holds.hold(1, read)).thenReturn(Map.of(resultId, ended));
+        assertThat(service.hold(1, List.of(), read)).containsEntry(resultId, ended);
+    }
 
     @BeforeEach
     void setup() {
@@ -378,8 +392,8 @@ class FeedbackPreparationServiceTest {
         var stored = Feedback.builder().id(draft(List.of(resultId)).id()).build();
         when(basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(1, stored.getId()))
                 .thenReturn(List.of(
-                        FeedbackBasis.builder().resultId(resultId).build(),
-                        FeedbackBasis.builder().resultId(retained).build()));
+                        TextSource.builder().resultId(resultId).build(),
+                        TextSource.builder().resultId(retained).build()));
         when(results.findByWorkspaceIdAndIdIn(1, List.of(resultId, retained)))
                 .thenReturn(List.of(result(resultId, 3), result(retained, 4)));
         var prepared =

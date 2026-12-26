@@ -981,10 +981,13 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private void spendTheBudget(Work work) {
-        assertThat(jdbc.update(
-                        "UPDATE workspace SET monthly_llm_budget_usd = 0, monthly_byo_llm_budget_usd = 0 WHERE id = ?",
-                        work.workspace().getId()))
-                .isEqualTo(1);
+        WorkspaceTestFixtures.inWorkspace(
+                jdbc,
+                work.workspace().getId(),
+                bound -> assertThat(bound.update(
+                                "UPDATE llm_budget SET monthly_usd = 0, origin = NULL WHERE workspace_id = ?",
+                                work.workspace().getId()))
+                        .isEqualTo(2));
     }
 
     @Test

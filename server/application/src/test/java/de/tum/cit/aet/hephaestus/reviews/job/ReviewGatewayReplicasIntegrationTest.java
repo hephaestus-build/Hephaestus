@@ -195,6 +195,7 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void leaseTheReview() {
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("gateway-" + UUID.randomUUID()));
+        WorkspaceTestFixtures.chooseTestBudgets(jdbc, workspace.getId());
         var kind = new ItemKind("scm.pull_request");
         var definition = DefinitionTestFixtures.withAbout(
                 DefinitionTestFixtures.definition(kind, "Practice", "Check.", null), null);

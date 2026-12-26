@@ -1,18 +1,13 @@
 package de.tum.cit.aet.hephaestus.workspaces.adapter;
 
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepository;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCommands;
-import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,7 +16,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
 public class WorkspaceCommandsAdapter implements WorkspaceCommands {
-    private final WorkspaceRepository workspaces;
     private final ReviewScopeRepositoryRepository targets;
 
     @Override
@@ -53,32 +47,5 @@ public class WorkspaceCommandsAdapter implements WorkspaceCommands {
         var branches = new LinkedHashSet<>(own);
         branches.addAll(carried);
         return List.copyOf(branches);
-    }
-
-    // The lock makes the previous choice in the audit entry the one that this choice replaces.
-    @Override
-    public BudgetChange updateInstanceLlmBudget(String workspaceSlug, Supplier<@Nullable BigDecimal> chosenAmountUsd) {
-        var workspace = workspaces
-                .findByWorkspaceSlugForUpdate(workspaceSlug)
-                .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceSlug));
-        var change = new BudgetChange(
-                workspace.getId(), workspace.getMonthlyLlmBudgetUsd(), workspace.getMonthlyLlmBudgetUnlimitedOrigin());
-        workspace.chooseInstanceLlmBudget(chosenAmountUsd.get());
-        workspaces.save(workspace);
-        return change;
-    }
-
-    @Override
-    public BudgetChange updateOwnProviderLlmBudget(long workspaceId, @Nullable BigDecimal monthlyBudgetUsd) {
-        var workspace = workspaces
-                .findByIdForUpdate(workspaceId)
-                .orElseThrow(() -> new EntityNotFoundException("Workspace", Long.toString(workspaceId)));
-        var change = new BudgetChange(
-                workspace.getId(),
-                workspace.getMonthlyByoLlmBudgetUsd(),
-                workspace.getMonthlyByoLlmBudgetUnlimitedOrigin());
-        workspace.chooseOwnProviderLlmBudget(monthlyBudgetUsd);
-        workspaces.save(workspace);
-        return change;
     }
 }

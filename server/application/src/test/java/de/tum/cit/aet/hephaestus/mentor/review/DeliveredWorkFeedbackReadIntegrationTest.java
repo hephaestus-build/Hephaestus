@@ -210,7 +210,7 @@ class DeliveredWorkFeedbackReadIntegrationTest extends BaseIntegrationTest {
                 .update();
         for (int ordinal = 0; ordinal < basis.length; ordinal++)
             jdbc.sql("""
-                INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)
+                INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)
                 VALUES(:id,:ws,:feedback,:result,:developer,:ordinal)
                 """)
                     .param("id", UUID.randomUUID())

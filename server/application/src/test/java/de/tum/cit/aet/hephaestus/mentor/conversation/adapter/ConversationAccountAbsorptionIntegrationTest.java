@@ -450,6 +450,44 @@ class ConversationAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
                 });
     }
 
+    /** Each turn that is taken back locks the budgets of its workspace, so two absorptions need the same order. */
+    @Test
+    void shouldTakeRunningTurnsBackInWorkspaceOrderWhateverTheConversationIds() {
+        long claimed = claimedAccount("Claimed developer");
+        long unclaimed = unclaimedSlackAccount();
+        Workspace first;
+        Workspace second;
+        Conversation inFirst;
+        Conversation inSecond;
+        do {
+            first = workspace("absorb-first");
+            second = workspace("absorb-second");
+            inSecond = conversations.findOrCreateMain(second.getId(), unclaimed);
+            inFirst = conversations.findOrCreateMain(first.getId(), unclaimed);
+        } while (inSecond.getId().toString().compareTo(inFirst.getId().toString()) > 0);
+        conversations.findOrCreateMain(first.getId(), claimed);
+        conversations.findOrCreateMain(second.getId(), claimed);
+        UUID firstTurn = ask(first, inFirst, ConversationTurn.Surface.SLACK, "Asked in one team", "17.01")
+                .turn()
+                .getId();
+        start(firstTurn);
+        UUID secondTurn = ask(second, inSecond, ConversationTurn.Surface.SLACK, "Asked in another team", "17.02")
+                .turn()
+                .getId();
+        start(secondTurn);
+        turnRepository.flush();
+
+        people.absorbUnclaimed(verifiedClaim(claimed, unclaimed, identityOf(unclaimed)));
+
+        var running = List.of(firstTurn, secondTurn);
+        assertThat(events.stream(
+                        ConversationLedgerEvents.AttemptTakenBack.class,
+                        taken -> running.contains(taken.turnId()),
+                        true))
+                .extracting(ConversationLedgerEvents.AttemptTakenBack::turnId)
+                .containsExactly(firstTurn, secondTurn);
+    }
+
     @Test
     void shouldStartMergedQuestionsInLedgerOrderRatherThanTheirOriginalRunOrder() {
         Workspace shared = workspace("absorb-order");

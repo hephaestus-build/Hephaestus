@@ -128,7 +128,6 @@ public class WorkspaceScopedTables {
             "notification_subscription",
             // Instance LLM-config catalog — app_admin-owned, curated, shared across all
             // workspaces
-            "llm_budget",
             "llm_connection",
             // Instance-curated models behind a catalog connection; global, not
             // tenant-scoped

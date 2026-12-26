@@ -43,8 +43,9 @@ public class ConversationHistoryRemoval {
         // The receipt of a taken-back attempt settles the claims written up to this time, by the database's clock,
         // which wrote them. A host clock that trails it would leave a claim outside the window for good (#5449).
         Instant lostAt = turns.databaseClock();
+        runs.cancel(
+                workspaceId, affected.stream().map(ConversationTurn::getRunId).toList());
         for (ConversationTurn turn : affected) {
-            runs.cancel(workspaceId, turn.getRunId());
             events.publishEvent(ConversationLedgerEvents.TurnChanged.of(turn));
             Instant startedAt = turn.getStartedAt();
             if (startedAt != null) {

@@ -453,7 +453,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         feedbackId))
                 .containsExactly("Add a focused regression test.");
         assertThat(jdbc.queryForList(
-                        "SELECT result_id FROM feedback_basis WHERE workspace_id=? AND" + " feedback_id=?",
+                        "SELECT result_id FROM text_source WHERE workspace_id=? AND" + " feedback_id=?",
                         UUID.class,
                         workspace.getId(),
                         feedbackId))
@@ -508,7 +508,8 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         "Add the steps that reproduce the failure."));
         var card = FeedbackDraftBuilder.build(
                         job,
-                        new FeedbackPackage(List.of(supportingResult.getId()), List.of(composed), false, null),
+                        new FeedbackPackage(
+                                List.of(supportingResult.getId()), List.of(composed), false, null, null, null),
                         List.of(snapshot(supportingResult)),
                         Set.of(),
                         List.of(),
@@ -1014,7 +1015,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         inTransaction(() -> onWork.submit(ws, newest.getReviewId(), List.of(card)));
 
         var edges = basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(ws, card.id());
-        assertThat(edges).extracting(FeedbackBasis::getResultId).contains(unread.getId());
+        assertThat(edges).extracting(TextSource::getResultId).contains(unread.getId());
         assertThat(current(card.id()).getComposition().path("omittedEvidenceOrdinals"))
                 .extracting(JsonNode::asString)
                 .containsExactlyElementsOf(edges.stream()
@@ -1374,7 +1375,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(tx -> {
             var receipt = store.prepareAll(ws, reviewId, List.of(card), window);
             assertThat(basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(ws, card.id()))
-                    .extracting(FeedbackBasis::getResultId)
+                    .extracting(TextSource::getResultId)
                     .containsExactlyInAnyOrderElementsOf(original);
             assertThat(store.prepareAll(ws, reviewId, List.of(card), window)).isEqualTo(receipt);
             var reads = completeStaffRead(card, occurrence, problemId);
@@ -1623,7 +1624,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
             assertThat(current(oldCard.id()).getState()).isEqualTo(FeedbackState.REPLACED);
             assertThat(current(next.id()).getReplacesId()).isEqualTo(oldCard.id());
             assertThat(basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(ws, next.id()))
-                    .extracting(FeedbackBasis::getResultId)
+                    .extracting(TextSource::getResultId)
                     .contains(earlierEvidence.getId());
             var cards = pageCards(ws);
             var evidence =
@@ -2061,7 +2062,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     private void disagreeWith(Problem... answered) {
         var prior = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
         for (int ordinal = 0; ordinal < answered.length; ordinal++)
-            basis.saveAndFlush(FeedbackBasis.builder()
+            basis.saveAndFlush(TextSource.builder()
                     .id(FeedbackIds.basis(prior.getId(), supportingResult.getId(), answered[ordinal].getId()))
                     .workspaceId(workspace.getId())
                     .feedbackId(prior.getId())
@@ -2428,7 +2429,12 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         var proposal = FeedbackDraftBuilder.build(
                         job,
                         new FeedbackPackage(
-                                List.copyOf(Set.of(supportingResult.getId())), List.of(composed), false, null),
+                                List.copyOf(Set.of(supportingResult.getId())),
+                                List.of(composed),
+                                false,
+                                null,
+                                null,
+                                null),
                         List.of(snapshot(supportingResult)),
                         Set.of(),
                         List.of(),
@@ -2523,6 +2529,8 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         List.of(named.getId(), grouped.getId(), carded.getId()),
                         List.of(conversation, withheld, card),
                         false,
+                        null,
+                        null,
                         null),
                 admitted,
                 Set.of(),
@@ -2607,7 +2615,8 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         "Add a test that reaches the failure case."));
         var draft = FeedbackDraftBuilder.build(
                         job,
-                        new FeedbackPackage(List.of(supportingResult.getId()), List.of(composed), false, null),
+                        new FeedbackPackage(
+                                List.of(supportingResult.getId()), List.of(composed), false, null, null, null),
                         List.of(snapshot(supportingResult)),
                         Set.of(),
                         List.of(),

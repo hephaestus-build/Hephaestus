@@ -11,8 +11,8 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * Inserts a row into a physical table by asking the database what the table requires: every NOT NULL
- * column without a default that the caller did not supply is filled with a type-appropriate dummy,
+ * Inserts a row into a physical table by asking the database what the table requires: every writable
+ * NOT NULL column without a default that the caller did not supply is filled with a type-appropriate dummy,
  * sized to the column. A schema test seeding through this keeps working when a table it does not
  * care about gains a column.
  *
@@ -30,7 +30,8 @@ public final class SchemaRowSeeder {
     public void insert(String table, Map<String, ?> overrides) {
         List<Map<String, @Nullable Object>> columns = jdbcTemplate.queryForList(
                 "SELECT column_name, data_type, is_nullable, column_default, is_identity, character_maximum_length "
-                        + "FROM information_schema.columns WHERE table_schema = 'public' AND table_name = ?",
+                        + "FROM information_schema.columns WHERE table_schema = 'public' AND table_name = ?"
+                        + " AND is_generated = 'NEVER'",
                 table);
 
         Map<String, Object> values = new LinkedHashMap<>(overrides);

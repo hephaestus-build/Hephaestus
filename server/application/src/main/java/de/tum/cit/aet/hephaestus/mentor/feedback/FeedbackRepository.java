@@ -96,7 +96,7 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
     @Query(value = """
         SELECT f.id FROM feedback f WHERE f.workspace_id = :workspaceId
         AND (f.id = ANY(CAST(:ids AS uuid[]))
-            OR EXISTS(SELECT 1 FROM feedback_basis b WHERE b.workspace_id = f.workspace_id AND b.feedback_id = f.id
+            OR EXISTS(SELECT 1 FROM text_source b WHERE b.workspace_id = f.workspace_id AND b.feedback_id = f.id
                 AND b.result_id = ANY(CAST(:resultIds AS uuid[]))))
         ORDER BY f.id
         """, nativeQuery = true)
@@ -112,7 +112,7 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
 
     /** The feedback whose basis cites one of these results. */
     @Query(value = """
-        SELECT DISTINCT f.id FROM feedback f JOIN feedback_basis b ON b.feedback_id = f.id AND b.workspace_id = f.workspace_id
+        SELECT DISTINCT f.id FROM feedback f JOIN text_source b ON b.feedback_id = f.id AND b.workspace_id = f.workspace_id
         WHERE f.workspace_id = :workspaceId AND b.result_id = ANY(CAST(:resultIds AS uuid[]))
         """, nativeQuery = true)
     List<UUID> idsBasedOn(@Param("workspaceId") long workspaceId, @Param("resultIds") UUID[] resultIds);
@@ -422,7 +422,7 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
     @Query(value = """
         SELECT f.* FROM feedback f WHERE f.workspace_id = :workspaceId AND f.person_account_id = :developerId
           AND f.destination = 'PRACTICE_PAGE' AND f.state IN ('READY','DELIVERED')
-          AND EXISTS(SELECT 1 FROM feedback_basis b JOIN result r ON r.id = b.result_id AND r.workspace_id = b.workspace_id
+          AND EXISTS(SELECT 1 FROM text_source b JOIN result r ON r.id = b.result_id AND r.workspace_id = b.workspace_id
             WHERE b.feedback_id = f.id AND b.workspace_id = f.workspace_id AND r.practice_id = :practiceId
               AND (f.delivered_at IS NOT NULL OR CAST(:stoppedAt AS timestamptz) IS NULL OR f.created_at > :stoppedAt))
           AND\s""" + TeamAudience.FEEDBACK + """

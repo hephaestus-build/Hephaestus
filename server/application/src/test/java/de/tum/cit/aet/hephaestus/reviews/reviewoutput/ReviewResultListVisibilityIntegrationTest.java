@@ -272,7 +272,7 @@ class ReviewResultListVisibilityIntegrationTest extends BaseIntegrationTest {
 
     private void basis(Result result, UUID feedbackId, @Nullable UUID problemId, int ordinal) {
         jdbc.sql("""
-            INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,problem_id,person_account_id,ordinal)
+            INSERT INTO text_source(id,workspace_id,feedback_id,result_id,problem_id,person_account_id,ordinal)
             VALUES(:id,:ws,:feedback,:result,:problem,:developer,:ordinal)
             """)
                 .param("id", UUID.randomUUID())

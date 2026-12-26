@@ -27,7 +27,7 @@ class LegacyOutlineContextRemovalTest {
                 WHERE t.outline_context IS NOT NULL
               UNION
                 SELECT r.id FROM legacy l
-                JOIN basis_edge b ON b.source_kind = 'ENTRY' AND b.source_id = l.id
+                JOIN text_source b ON b.source_kind = 'ENTRY' AND b.entry_id = l.id
                 JOIN conversation_entry r ON r.basis_id = b.basis_id
             )
             SELECT count(*) FROM conversation_entry e JOIN legacy l ON l.id = e.id WHERE e.redacted_at IS NULL

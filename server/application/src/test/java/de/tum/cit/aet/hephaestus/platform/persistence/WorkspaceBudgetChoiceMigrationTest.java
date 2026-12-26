@@ -50,15 +50,16 @@ class WorkspaceBudgetChoiceMigrationTest {
                 }
             }
             case "before" -> PracticeMigrationFixture.upgradeBefore(owner, "prod", CHANGELOG);
-            default -> PostgreSQLTestContainer.migrateDatabase(owner, "prod");
+            default -> PracticeMigrationFixture.upgradeBefore(owner, "prod", MonthlyBudgetMigrationTest.CHANGELOG);
         }
         PracticeMigrationFixture.execute(owner, seed("workspace-budget-choice.seed.sql"));
 
-        PostgreSQLTestContainer.migrateDatabase(owner, "prod");
+        PracticeMigrationFixture.upgradeBefore(owner, "prod", MonthlyBudgetMigrationTest.CHANGELOG);
         // A second run of each change set, as after a run that stopped before Liquibase recorded it, changes nothing.
         PracticeMigrationFixture.execute(owner, "DELETE FROM databasechangelog WHERE id IN (" + CHANGE_SETS + ")");
-        PostgreSQLTestContainer.migrateDatabase(owner, "prod");
+        PracticeMigrationFixture.upgradeBefore(owner, "prod", MonthlyBudgetMigrationTest.CHANGELOG);
 
+        PostgreSQLTestContainer.migrateDatabase(owner, "prod");
         PracticeMigrationFixture.execute(owner, seed("workspace-budget-choice.expect.sql"));
     }
 
@@ -69,7 +70,7 @@ class WorkspaceBudgetChoiceMigrationTest {
     @Test
     void shouldRefuseAnUnknownOriginAndAcceptThePreviousReleasesAmountBesideAnOrigin() throws Exception {
         var owner = database("budget_choice_check_");
-        PostgreSQLTestContainer.migrateDatabase(owner, "prod");
+        PracticeMigrationFixture.upgradeBefore(owner, "prod", MonthlyBudgetMigrationTest.CHANGELOG);
         PracticeMigrationFixture.execute(owner, seed("workspace-budget-choice.seed.sql"));
 
         // Both budgets of 979611 were empty, so the upgrade marked them; the previous release then sets amounts.

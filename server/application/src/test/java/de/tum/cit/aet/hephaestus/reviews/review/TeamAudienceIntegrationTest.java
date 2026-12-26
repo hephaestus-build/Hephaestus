@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasis;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.TeamFeedbackAudience;
+import de.tum.cit.aet.hephaestus.mentor.feedback.TextSource;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -223,7 +223,7 @@ class TeamAudienceIntegrationTest extends BaseIntegrationTest {
 
     private UUID feedbackOn(UUID review, Result basis) {
         UUID piece = feedbackRow(review, basis);
-        bases.saveAndFlush(FeedbackBasis.builder()
+        bases.saveAndFlush(TextSource.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(ws)
                 .feedbackId(piece)
