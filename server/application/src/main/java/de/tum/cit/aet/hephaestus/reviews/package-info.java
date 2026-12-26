@@ -16,7 +16,7 @@
             "accounts::auth-spi",
             "accounts::people",
             "accounts::auth-types",
-            "accounts::config-audit-spi",
+            "accounts::auditlog",
             "accounts::identity",
             "accounts::mcp-spi",
             "accounts::person-data",

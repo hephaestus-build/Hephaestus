@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -36,7 +36,7 @@ class PracticeGroupServiceTest extends BaseUnitTest {
                 repository,
                 mock(PracticeRepository.class),
                 WorkspacePortFixtures.queries(workspaces),
-                mock(ConfigAuditPort.class),
+                mock(AuditLog.class),
                 JsonMapper.builder().build());
         var saved = service.updateGroup(
                 new WorkspaceContext(10L, "workspace", "Workspace", null, null, Set.of()),
@@ -63,7 +63,7 @@ class PracticeGroupServiceTest extends BaseUnitTest {
                 repository,
                 mock(PracticeRepository.class),
                 WorkspacePortFixtures.queries(workspaces),
-                mock(ConfigAuditPort.class),
+                mock(AuditLog.class),
                 JsonMapper.builder().build());
         var ctx = new WorkspaceContext(10L, "workspace", "Workspace", null, null, Set.of());
 
@@ -109,7 +109,7 @@ class PracticeGroupServiceTest extends BaseUnitTest {
                 repository,
                 practices,
                 WorkspacePortFixtures.queries(workspaces),
-                mock(ConfigAuditPort.class),
+                mock(AuditLog.class),
                 JsonMapper.builder().build());
         service.restoreCatalogBinding(
                 new WorkspaceContext(10L, "workspace", "Workspace", null, null, Set.of()), practice, "destination");

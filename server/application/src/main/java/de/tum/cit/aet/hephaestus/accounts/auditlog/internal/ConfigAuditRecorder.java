@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.accounts.auditlog.internal;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditAction;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.PersonalSpaceAuditErasure;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
@@ -19,14 +18,14 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import tools.jackson.databind.JsonNode;
 
 /**
- * Writes {@link ConfigAuditEvent} rows. Sole implementation of {@link ConfigAuditPort}.
+ * Writes {@link ConfigAuditEvent} rows. Routes instance actions to Sign-In.
  *
  * <p>Not {@code @ConditionalOnServerRole}: the trail accepts writes from every context, also one without the server
  * role.
  */
 @Component
 @RequiredArgsConstructor
-class ConfigAuditRecorder implements AuditLog, ConfigAuditPort, PersonalSpaceAuditErasure {
+class ConfigAuditRecorder implements AuditLog, PersonalSpaceAuditErasure {
 
     private final ConfigAuditEventRepository repository;
     private final Clock clock;

@@ -8,7 +8,7 @@
             "accounts::audited",
             "accounts::auth-dto",
             "accounts::auth-reference",
-            "accounts::config-audit-spi",
+            "accounts::auditlog",
             "accounts::identity",
             "accounts::mcp-spi",
             "accounts::person-data",
