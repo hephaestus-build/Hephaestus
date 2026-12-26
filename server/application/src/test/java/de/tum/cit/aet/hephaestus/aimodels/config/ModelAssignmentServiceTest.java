@@ -11,7 +11,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditAction;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.config.ModelAssignmentLimits;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.DataHandlingFacts;
@@ -54,7 +54,7 @@ class ModelAssignmentServiceTest extends BaseUnitTest {
     private LlmModelResolver llmModelResolver;
 
     @Mock
-    private ConfigAuditPort configAudit;
+    private AuditLog configAudit;
 
     private ModelAssignmentService service;
 

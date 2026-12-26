@@ -8,9 +8,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncStateChangedEvent;
@@ -39,7 +39,7 @@ class SyncPushServiceTest extends BaseUnitTest {
     private SyncJobRepository syncJobs;
 
     @Mock
-    private SourceConnections connections;
+    private ActiveConnections connections;
 
     private SyncPushService service() {
         return new SyncPushService(hub, new ObjectMapper(), new DataSourceProperties(), syncJobs, connections, meters);
@@ -120,7 +120,7 @@ class SyncPushServiceTest extends BaseUnitTest {
     @Test
     void shouldPublishStoppedRepositoriesAsAResourcesInvalidationOfTheActiveConnection() {
         when(connections.findActive(42))
-                .thenReturn(Optional.of(SourceConnectionFixtures.gitLab(7L, 42L, "https://gitlab.example.test")));
+                .thenReturn(Optional.of(ActiveConnectionFixtures.gitLab(7L, 42L, "https://gitlab.example.test")));
         service().onStoppedRepositoriesChanged(new StoppedRepositoriesChangedEvent(42));
         verify(syncJobs)
                 .notifySyncStatus(

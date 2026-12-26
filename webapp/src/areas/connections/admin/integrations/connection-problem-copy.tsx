@@ -123,6 +123,11 @@ export const PROBLEM_COPY = {
 		title: `The app is suspended in ${name}`,
 		happened: `Nothing syncs from ${name} while the app is suspended.`,
 	}),
+	PROVIDER_REFUSED: ({ name }) => ({
+		title: `${name} refuses the Hephaestus app`,
+		happened: `Nothing new syncs from ${name} while it refuses the app. Your synced work stays.`,
+		repair: `In ${name}, check that the organization or account allows the app and the IP address of the Hephaestus server. If it allows both, ask your instance operator to check the server log.`,
+	}),
 	CREDENTIAL_REFUSED: ({ name, credential, refused }) =>
 		refused ?? {
 			title: `${name} no longer accepts this ${credential}`,

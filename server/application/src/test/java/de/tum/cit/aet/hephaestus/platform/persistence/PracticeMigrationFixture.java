@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.IntStream;
+import javax.xml.parsers.DocumentBuilderFactory;
 import liquibase.Contexts;
 import liquibase.LabelExpression;
 import liquibase.Liquibase;
@@ -18,10 +19,12 @@ import liquibase.database.jvm.JdbcConnection;
 import liquibase.exception.LiquibaseException;
 import liquibase.resource.ClassLoaderResourceAccessor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.w3c.dom.Element;
 
 public final class PracticeMigrationFixture {
     private PracticeMigrationFixture() {}
@@ -128,6 +131,21 @@ public final class PracticeMigrationFixture {
             throw new IllegalStateException("Cannot roll back " + changelog + " while later changesets remain");
         }
         liquibase.rollback(count, new Contexts(context), new LabelExpression());
+    }
+
+    /** The statement of the change set at {@code position}, from 1, of the one changelog whose name ends so. */
+    public static String statement(String changelog, int position) throws Exception {
+        var files =
+                new PathMatchingResourcePatternResolver().getResources("classpath*:db/changelog/next/*" + changelog);
+        if (files.length != 1) throw new IllegalStateException(changelog + " names " + files.length + " changelogs");
+        try (var input = files[0].getInputStream()) {
+            var changeSet = (Element) DocumentBuilderFactory.newInstance()
+                    .newDocumentBuilder()
+                    .parse(input)
+                    .getElementsByTagName("changeSet")
+                    .item(position - 1);
+            return changeSet.getElementsByTagName("sql").item(0).getTextContent();
+        }
     }
 
     private static DriverManagerDataSource dataSource(TestDatabase database) {

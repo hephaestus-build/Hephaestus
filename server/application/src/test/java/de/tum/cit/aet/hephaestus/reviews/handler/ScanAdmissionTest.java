@@ -38,8 +38,10 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
@@ -155,6 +157,7 @@ class ScanAdmissionTest extends BaseUnitTest {
     @BeforeEach
     void setup() {
         job.setRunId(LEASE);
+        ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
         when(captures.finishCapture(job)).thenReturn(() -> {});
         var assigned = assignment();
         when(assignments.admissible(job)).thenReturn(List.of(assigned));

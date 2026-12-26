@@ -11,9 +11,6 @@ src/main/java/de/tum/cit/aet/hephaestus/work/activity/ActivityLedgerRepository.j
 # src/main/java/de/tum/cit/aet/hephaestus/reviews/adapter/EvidenceFolderPersonDataCatalog.java:237 i.subject=k.subject
 src/main/java/de/tum/cit/aet/hephaestus/reviews/adapter/EvidenceFolderPersonDataCatalog.java | i.subject=k.subject | abc62509fbf1a13256c677118a18bbefb088356d1a0a613729322d567138d0fb
 
-# src/main/java/de/tum/cit/aet/hephaestus/reviews/adapter/EvidenceReceipts.java:402 s.provider_user_key=
-src/main/java/de/tum/cit/aet/hephaestus/reviews/adapter/EvidenceReceipts.java | s.provider_user_key= | 6011cad1e87fcd6b03c65851bf7741e0ceaf470bd33951c0fc7a3b399bcd8b4f
-
 # src/main/java/de/tum/cit/aet/hephaestus/accounts/privacy/CorePrivacyPersonDataCatalog.java:100 p.subject =
 src/main/java/de/tum/cit/aet/hephaestus/accounts/privacy/CorePrivacyPersonDataCatalog.java | p.subject = | 0f932495754b2b4c78cf91cf0f4cd77f601a9074c7b3d4df3f28d8e6b369e301
 

@@ -24,6 +24,9 @@ import tools.jackson.databind.node.ObjectNode;
  * stores froze. Another person's share to another recipient stays.
  */
 class SupportSharePersonErasureIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    @Autowired
+    private ExportRunner exportRunner;
+
     private static final String OWN = "support_share";
     private static final String RECEIVED = "support_share_received";
 
@@ -117,8 +120,8 @@ class SupportSharePersonErasureIntegrationTest extends AbstractWorkspaceIntegrat
         UUID received = share(other, person);
         var preview = personData.preview(administrator, person, List.of());
 
-        JsonNode stores = Objects.requireNonNull(transactions.execute(
-                        status -> personData.bundle(preview.request().getId())))
+        JsonNode stores = Objects.requireNonNull(transactions.execute(status -> exportRunner.render(
+                        personData.previewRecords(preview.request().getId()), null)))
                 .path("stores");
 
         assertThat(stores.path(OWN)).singleElement().satisfies(row -> {

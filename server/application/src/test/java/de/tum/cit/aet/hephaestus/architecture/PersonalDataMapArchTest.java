@@ -530,7 +530,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
 
     /** A store with erasure code of its own, which declares the columns that it erases. */
     @ErasesColumns("conversation.reviewer_account_id")
-    private static final class DeclaringStore implements PersonDataContributor {
+    private static final class DeclaringStore implements PersonDataCatalog.Store {
         @Override
         public String store() {
             return "conversation_reviewer";

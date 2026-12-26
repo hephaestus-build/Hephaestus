@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.AccountDeletionAdmission;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
@@ -755,8 +756,8 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
         return practices.contributors().stream()
                 .collect(Collectors.toMap(
                         PersonDataContributor::store,
-                        store -> Objects.requireNonNull(
-                                transactions.execute(status -> store.export(store.select(person), person)))));
+                        store -> Objects.requireNonNull(transactions.execute(
+                                status -> PersonDataBundles.records(store, store.select(person), person)))));
     }
 
     private void erase(PersonScope person) {

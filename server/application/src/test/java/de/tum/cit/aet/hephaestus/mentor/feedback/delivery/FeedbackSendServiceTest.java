@@ -68,6 +68,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -748,6 +749,53 @@ class FeedbackSendServiceTest {
                         List.of(
                                 CopyReceipt.notSent(copyId, CopyNotSentReason.FENCE_REFUSED),
                                 CopyReceipt.notSent(noteId, CopyNotSentReason.FENCE_REFUSED)));
+    }
+
+    /** The deadline passes while the copies refuse: their stop reason is not stored, so the outbox ends the action. */
+    @Test
+    void shouldAbandonTheSendWhenTheRefusalOfItsCopiesRollsBack() {
+        var late = new ActionAttempt(
+                owner.id(),
+                1L,
+                ActionKind.DELIVER_FEEDBACK,
+                owner.idempotencyKey(),
+                "v0:key",
+                JsonNodeFactory.instance.objectNode(),
+                1,
+                1,
+                false,
+                false,
+                null,
+                proof -> {
+                    TransactionSynchronizationManager.initSynchronization();
+                    try {
+                        return proof.getAsBoolean();
+                    } finally {
+                        TransactionSynchronizationManager.clearSynchronization();
+                    }
+                },
+                null);
+        when(item.kind()).thenReturn(new ItemKind("scm.pull_request"));
+        when(transactions.claim(eq(1L), eq(id), eq(late)))
+                .thenReturn(new FeedbackSendTransactions.Attempt(
+                        feedback, FeedbackSendAction.POST, List.of(copy(FeedbackCopyState.PLANNED)), 1));
+        when(transactions.fencePackage(anyLong(), any(), eq(late), anyList(), anyList()))
+                .thenReturn(false);
+        var sender = new FeedbackSendService(
+                transactions,
+                targets,
+                List.of(new StagingWriter(new ArrayList<>())),
+                mock(PostedCopyCorrector.class),
+                new FeedbackReadbackMeters(meters),
+                mock(FeedbackProviderReadback.class),
+                mock(FeedbackOwnCopyEditor.class),
+                gate,
+                mock(SilentModeQuery.class),
+                Clock.systemUTC());
+
+        assertThat(sender.send(late)).isEqualTo(new ActionResult.Abandoned());
+
+        verify(transactions, never()).finish(anyLong(), any(), any());
     }
 
     /** Stages each note behind a staging check, then sends one notifying write behind the notifying check. */

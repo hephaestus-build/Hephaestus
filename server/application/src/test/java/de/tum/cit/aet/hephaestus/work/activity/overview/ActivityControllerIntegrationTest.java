@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPublicActivity;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
@@ -1181,12 +1182,12 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .filter(store -> store.store().equals("membership"))
                     .findFirst()
                     .orElseThrow();
-            assertThat(accountStore.export(accountStore.select(scope), scope))
+            assertThat(PersonDataBundles.records(accountStore, accountStore.select(scope), scope))
                     .singleElement()
                     .satisfies(row -> assertThat(
                                     row.path("public_activity_visible").asBoolean(true))
                             .isFalse());
-            assertThat(membershipStore.export(membershipStore.select(scope), scope))
+            assertThat(PersonDataBundles.records(membershipStore, membershipStore.select(scope), scope))
                     .singleElement()
                     .satisfies(row -> {
                         assertThat(row.path("public_activity_seen").asBoolean()).isTrue();
@@ -3221,7 +3222,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .filter(candidate -> candidate.store().equals("activity_event"))
                     .findFirst()
                     .orElseThrow();
-            return store.export(store.select(scope), scope).stream()
+            return PersonDataBundles.records(store, store.select(scope), scope).stream()
                     .map(row -> row.path("event_type").asString())
                     .toList();
         }

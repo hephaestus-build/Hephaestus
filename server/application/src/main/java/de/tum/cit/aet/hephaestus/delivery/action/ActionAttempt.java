@@ -43,8 +43,9 @@ public record ActionAttempt(
         }
 
         /**
-         * Checks the additional database proof under the action lock after source admission. Hold any proof locks until
-         * the marker commits. The predicate must not call the provider. A false result denies the write.
+         * Checks the additional database proof after source admission and before the action is locked. Hold any proof
+         * locks until the marker commits. The predicate must not call the provider. A false result denies the write.
+         * If the attempt no longer holds the action, what the predicate wrote rolls back.
          */
         boolean beginWrite(BooleanSupplier additionalProof);
     }

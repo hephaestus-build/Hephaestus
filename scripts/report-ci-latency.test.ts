@@ -6,6 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { numberedIntegrationJobs } from "./ci-contract-support.ts";
 import { asArray, asRecord, asString, parseJson } from "./lib/json.ts";
 import {
 	cancellationBudget,
@@ -116,7 +117,12 @@ void test("PR latency includes the shards and database checks while browser runs
 	assert.equal(isFastTier([unit, review, ...database]), true, "mixed migration/source PRs");
 	assert.equal(isFastTier(database), false, "a run that exercised no server test is not sampled");
 	assert.equal(
-		isFastTier([unit, review, ...database, { name: "Server tests / Integration (1 of 8)" }]),
+		isFastTier([
+			unit,
+			review,
+			...database,
+			{ name: `Server tests / Integration (1 of ${numberedIntegrationJobs.length})` },
+		]),
 		false,
 		"a run with the numbered shards ran the merge group's server suites",
 	);
@@ -235,7 +241,7 @@ void test("the revert criterion counts groups a queue-tier job failed, apart fro
 	// so the merge group's failure of one of them is the queue tier's catch. `review` is not numbered.
 	for (const [name, queue] of [
 		["Server tests / Integration (review)", 0],
-		["Server tests / Integration (3 of 8)", 1],
+		[`Server tests / Integration (3 of ${numberedIntegrationJobs.length})`, 1],
 		["Build / Database migrations", 1],
 	] as const) {
 		assert.deepEqual(
@@ -270,9 +276,7 @@ const verificationJobs = [
 	"Server tests / Unit",
 	"Server tests / Architecture",
 	"Server tests / Integration (review)",
-	...["1", "2", "3", "4", "5", "6", "7", "8"].map(
-		(shard) => `Server tests / Integration (${shard} of 8)`,
-	),
+	...numberedIntegrationJobs,
 	"Quality / Webapp",
 	"Quality / Webapp stories (1 of 2)",
 	"Quality / Webapp stories (2 of 2)",

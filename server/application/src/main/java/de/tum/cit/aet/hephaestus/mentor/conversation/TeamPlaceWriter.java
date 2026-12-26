@@ -7,8 +7,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamPost;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamPostResult;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamThreadSequence;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultHolds;
-import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
+import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.ProjectTeams;
 import de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock;
 import java.nio.charset.StandardCharsets;
@@ -52,8 +51,7 @@ class TeamPlaceWriter implements TeamPlacePosts, TeamThreadSequence {
 
     private final TeamPlaceRepository store;
     private final ProjectTeams teams;
-    private final SubmittedVersions versions;
-    private final ResultHolds results;
+    private final Results results;
     private final TeamRedactionLock redaction;
     private final ObjectMapper mapper;
 
@@ -83,16 +81,16 @@ class TeamPlaceWriter implements TeamPlacePosts, TeamThreadSequence {
         }
         // Before the thread: a redaction takes these rows first and the messages after them. Only the team's own rows:
         // the database refuses another team's source, and the post must not wait for it first.
-        versions.holdAll(post.workspaceId(), post.teamId(), ids(post, TeamMessageSourceKind.VERSION));
-        results.holdInIdOrder(
+        var held = results.holdForTeam(
                 post.workspaceId(),
                 post.teamId(),
+                ids(post, TeamMessageSourceKind.VERSION),
                 ids(post, TeamMessageSourceKind.RESULT),
                 ids(post, TeamMessageSourceKind.PROBLEM));
         boolean created = createThreadIfMissing(post.workspaceId(), post.teamId(), post.reviewId());
         var thread = store.lockThread(post.workspaceId(), post.teamId(), post.reviewId())
                 .orElseThrow();
-        return writeInto(post, thread, created);
+        return writeInto(post, thread, created, held);
     }
 
     @Override
@@ -122,7 +120,7 @@ class TeamPlaceWriter implements TeamPlacePosts, TeamThreadSequence {
         if (teams.tryHold(post.workspaceId(), post.teamId()).isEmpty()) return new TeamPostResult.Busy();
         boolean created = createThreadIfMissing(post.workspaceId(), post.teamId(), post.reviewId());
         return store.tryLockThread(post.workspaceId(), post.teamId(), post.reviewId())
-                .map(thread -> writeInto(post, thread, created))
+                .map(thread -> writeInto(post, thread, created, Map.of()))
                 .orElseGet(TeamPostResult.Busy::new);
     }
 
@@ -139,8 +137,8 @@ class TeamPlaceWriter implements TeamPlacePosts, TeamThreadSequence {
      * Writes into the locked thread. A new thread that gets no message goes again: a request that another review took
      * while this call waited must leave nothing behind.
      */
-    private TeamPostResult writeInto(TeamPost post, UUID thread, boolean created) {
-        var result = write(post, thread);
+    private TeamPostResult writeInto(TeamPost post, UUID thread, boolean created, Map<UUID, Results.Held> held) {
+        var result = write(post, thread, held);
         if (created && !(result instanceof TeamPostResult.Written)) {
             store.deleteThread(post.workspaceId(), thread);
         }
@@ -148,7 +146,7 @@ class TeamPlaceWriter implements TeamPlacePosts, TeamThreadSequence {
     }
 
     /** Writes under the thread lock, unless a post that committed before the lock already holds the place. */
-    private TeamPostResult write(TeamPost post, UUID thread) {
+    private TeamPostResult write(TeamPost post, UUID thread, Map<UUID, Results.Held> held) {
         var asked = answerToRequest(post);
         if (asked.isPresent()) return asked.get();
         var digest = digest(post.content());
@@ -171,6 +169,10 @@ class TeamPlaceWriter implements TeamPlacePosts, TeamThreadSequence {
             if (!gone.isEmpty()) {
                 throw new TeamPlacePosts.SourceNotStanding("Sources of kinds " + gone + " do not stand", null);
             }
+        }
+        // A repeat keeps its original answer even when a result has since been marked.
+        if (!held.values().stream().allMatch(Results.Held::hasUnmarkedText)) {
+            throw new TeamPlacePosts.SourceNotStanding("A result of the post no longer stands", null);
         }
         UUID id = UUID.randomUUID();
         long seq = take(post.workspaceId(), thread);

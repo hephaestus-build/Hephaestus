@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.GitRefusal;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.GitTokenCredential;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import java.time.Duration;
 import lombok.RequiredArgsConstructor;
@@ -82,7 +82,7 @@ class GitHubGitCredentials implements GitCredentialSource {
         if (installationId == null) return new GitAccess.None();
         try {
             return new GitAccess.Granted(signIn(workspaceId, cloneUrl, appTokens.installationToken(installationId)));
-        } catch (InstallationNotFoundException | InstallationSuspendedException e) {
+        } catch (InstallationNotFoundException | InstallationRefusedException e) {
             log.warn(
                     "GitHub ended the access of the installation: scopeId={}, installationId={}, error={}",
                     workspaceId,

@@ -2,11 +2,13 @@ package de.tum.cit.aet.hephaestus.delivery.action;
 
 import static de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport.fixtureScope;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.delivery.adapter.ActionPersonDataCatalog;
@@ -27,7 +29,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Consumer;
+import java.util.function.BooleanSupplier;
 import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -261,7 +263,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldCheckAdditionalProofUnderTheActionLockBeforeWritingTheMarker() {
+    void shouldCheckTheSourceAndTheProofBeforeItLocksTheActionAndWritesTheMarker() {
         String key = "proof:" + UUID.randomUUID();
         UUID id = actions.enqueue(request(key, key, null, 3));
         var claim = claimOwn(List.of(id)).getFirst();
@@ -270,7 +272,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         assertThat(store.beginWrite(claim, MARGIN, () -> checks.add("source"), () -> {
                     checks.add("proof");
                     assertThat(row(id)).containsEntry("write_started_at", null);
-                    assertThatThrownBy(() -> {
+                    assertThatCode(() -> {
                                 try (var connection = dataSource.getConnection();
                                         var statement = connection.prepareStatement(
                                                 "SELECT id FROM agent_action WHERE id = ? FOR UPDATE NOWAIT")) {
@@ -278,9 +280,8 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                                     statement.executeQuery();
                                 }
                             })
-                            .isInstanceOfSatisfying(
-                                    SQLException.class,
-                                    error -> assertThat(error.getSQLState()).isEqualTo("55P03"));
+                            .as("the domain rows are locked first, so the action is still free")
+                            .doesNotThrowAnyException();
                     return false;
                 }))
                 .isFalse();
@@ -328,15 +329,20 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         expireLease(id);
 
         var current = claimOwn(List.of(id)).getFirst();
+        UUID domain = actions.enqueue(request("lane:" + UUID.randomUUID(), "key:" + UUID.randomUUID(), null, 3));
+        var due = Objects.requireNonNull(row(domain).get("next_attempt_at"));
+        BooleanSupplier proof =
+                () -> jdbc.update("UPDATE agent_action SET next_attempt_at = 'epoch' WHERE id = ?", domain) == 1;
 
         assertThat(current.epoch()).isEqualTo(stale.epoch() + 1);
-        assertThat(store.beginWrite(stale, MARGIN, () -> true, () -> {
-                    throw new AssertionError("Additional proof ran for the stale lease");
-                }))
-                .isFalse();
+        assertThat(store.beginWrite(stale, MARGIN, () -> true, proof)).isFalse();
+        assertThat(row(domain))
+                .as("what the proof of a lost lease stored is taken back")
+                .containsEntry("next_attempt_at", due);
         assertThat(store.settle(stale, new ActionResult.Done("stale"), ActionStoreIntegrationTest::ignore))
                 .isEmpty();
-        assertThat(store.beginWrite(current, MARGIN, () -> true, () -> true)).isTrue();
+        assertThat(store.beginWrite(current, MARGIN, () -> true, proof)).isTrue();
+        assertThat(row(domain).get("next_attempt_at")).isNotEqualTo(due);
         assertThat(store.settle(current, new ActionResult.Done("current"), ActionStoreIntegrationTest::ignore))
                 .as("the settled action names itself, so its events can")
                 .get()
@@ -546,11 +552,8 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRefuseTheWriteFenceOfAnExpiredUnstartedAction() {
         var claim = startedBy(Instant.now().minusSeconds(1));
-        var proved = new ArrayList<String>();
 
-        assertThat(store.beginWrite(claim, MARGIN, () -> true, () -> proved.add("proof")))
-                .isFalse();
-        assertThat(proved).isEmpty();
+        assertThat(store.beginWrite(claim, MARGIN, () -> true, () -> true)).isFalse();
         assertThat(row(claim.id())).containsEntry("write_started_at", null);
     }
 
@@ -837,7 +840,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         var scope = new PersonScope(actor, List.of(), List.of());
         var contributor = erasure.contributors().getFirst();
 
-        var exported = contributor.export(contributor.select(scope), scope);
+        var exported = PersonDataBundles.records(contributor, contributor.select(scope), scope);
 
         assertThat(exported)
                 .filteredOn(row -> row.path("id").asString().equals(other.toString()))
@@ -1366,10 +1369,10 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     private static void ignore(ActionEnded ended) {}
 
     /** Ends every stale action, as one reaper run does. */
-    private List<ActionStore.Settled> endStale(Consumer<ActionEnded> onEnd) {
+    private List<ActionStore.Settled> endStale(ActionOwners owners) {
         var ended = new ArrayList<ActionStore.Settled>();
         for (UUID id : store.findStale(1000, admission()))
-            store.endStale(id, admission(), onEnd).ifPresent(ended::add);
+            store.endStale(id, admission(), owners).ifPresent(ended::add);
         return ended;
     }
 
@@ -1416,7 +1419,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     private Map<String, @Nullable Object> row(UUID id) {
         return jdbc.queryForMap(
                 "SELECT state, stop_reason, readback_ref, payload::text AS payload, attempts, write_started_at,"
-                        + " expires_at FROM agent_action WHERE id = ?",
+                        + " expires_at, next_attempt_at FROM agent_action WHERE id = ?",
                 id);
     }
 

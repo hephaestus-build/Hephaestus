@@ -54,11 +54,17 @@ final class IssueRenderer {
 
     /**
      * The marker that {@code /publish} gave every public issue of a report before each publication got its own. A copy
-     * that the reporter made private keeps it, so it is read only in a public repository: in the private destination it
-     * can find an earlier publication instead of the issue that a read looks for.
+     * that the reporter made private keeps it. So a read that looks for one publication by its own marker falls back to
+     * this one only in a public repository: in the private destination it can find an earlier publication. The search
+     * for all private issues of an erased report reads it there too.
      */
     static UUID earlierPromotionMarker(UUID feedbackId) {
         return UUID.nameUUIDFromBytes((feedbackId + "-public").getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Whether the marker is a promotion's, not a report's own: a derived id has version 3, a report's id is random. */
+    static boolean isPromotionMarker(UUID marker) {
+        return marker.version() == 3;
     }
 
     /**

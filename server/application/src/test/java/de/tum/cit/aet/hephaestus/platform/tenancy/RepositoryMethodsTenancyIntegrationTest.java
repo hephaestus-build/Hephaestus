@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.platform.tenancy;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewDecision;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewOutcome;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
@@ -177,6 +178,8 @@ class RepositoryMethodsTenancyIntegrationTest extends BaseIntegrationTest {
         if (type == TeamContent.class) return TeamContent.NONE;
         // An identity refuses a provider id of zero.
         if (type == PersonIdentity.class) return new PersonIdentity(1, "x", null);
+        // A fence refuses an epoch of zero.
+        if (type == AgentRunFence.class) return new AgentRunFence(new UUID(0, 0), 0L, 1);
         // Only a refused check names its refusal step, so a component-wise placeholder breaks the decision's rule.
         if (type == ReviewDecision.class) return new ReviewDecision(ReviewOutcome.NOT_RUN, null, null, null);
         if (type.isAnnotationPresent(Entity.class)) return reference(type);

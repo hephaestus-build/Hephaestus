@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798236420000-1" author="hephaestus">
+        <comment>account_view also says whether the person wants feedback posted on their work, so the check before a feedback is sent does not read the table account. The columns before it stay as they are.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+CREATE OR REPLACE VIEW public.account_view WITH (security_invoker = true) AS
+    SELECT id AS account_id, status, COALESCE(ai_choice = 'NO_AI', false) AS refuses_ai, feedback_delivery_enabled
+    FROM public.account;
+COMMENT ON COLUMN public.account_view.feedback_delivery_enabled IS 'The person lets Hephaestus post feedback on their work. It says nothing about the practice page or a conversation.';
+        ]]></sql>
+        <rollback><sql splitStatements="false"><![CDATA[
+DROP VIEW public.account_view;
+CREATE VIEW public.account_view WITH (security_invoker = true) AS
+    SELECT id AS account_id, status, COALESCE(ai_choice = 'NO_AI', false) AS refuses_ai
+    FROM public.account;
+COMMENT ON VIEW public.account_view IS 'One row for each account. Accounts owns it. A statement of another module that lists people reads it instead of the table account.';
+COMMENT ON COLUMN public.account_view.status IS 'The status of the account. Each list has its own rule about the statuses that it shows.';
+COMMENT ON COLUMN public.account_view.refuses_ai IS 'The person chose that AI does not read their text. An account without a choice does not refuse.';
+        ]]></sql></rollback>
+    </changeSet>
+</databaseChangeLog>

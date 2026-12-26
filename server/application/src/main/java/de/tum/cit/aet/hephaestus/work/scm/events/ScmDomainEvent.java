@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.events;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -49,8 +50,20 @@ public final class ScmDomainEvent {
 
     public record IssueCreated(ScmEventPayload.IssueData issue, EventContext context) implements IssueEvent {}
 
-    public record IssueUpdated(ScmEventPayload.IssueData issue, Set<String> changedFields, EventContext context)
-            implements IssueEvent {}
+    /**
+     * @param actedAt when the change happened, as far as the provider dates it, or null if it gives no time
+     */
+    public record IssueUpdated(
+            ScmEventPayload.IssueData issue,
+            Set<String> changedFields,
+            @Nullable Instant actedAt,
+            EventContext context) implements IssueEvent {
+
+        /** An edit has no date of its own, so it takes the last update of the issue. */
+        public IssueUpdated(ScmEventPayload.IssueData issue, Set<String> changedFields, EventContext context) {
+            this(issue, changedFields, issue.updatedAt(), context);
+        }
+    }
 
     public record IssueClosed(
             ScmEventPayload.IssueData issue, @Nullable String stateReason, EventContext context)
@@ -131,9 +144,15 @@ public final class ScmDomainEvent {
     public record PullRequestSynchronized(ScmEventPayload.PullRequestData pullRequest, EventContext context)
             implements PullRequestEvent {}
 
-    /** Every check run of the pull request's head has ended, as a read of the provider listed them. */
-    public record PullRequestChecksCompleted(ScmEventPayload.PullRequestData pullRequest, EventContext context)
-            implements PullRequestEvent {}
+    /**
+     * Every check run of the pull request's head has ended, as a read of the provider listed them.
+     *
+     * @param finishedAt when the last run ended, or null if the provider dates none
+     */
+    public record PullRequestChecksCompleted(
+            ScmEventPayload.PullRequestData pullRequest,
+            @Nullable Instant finishedAt,
+            EventContext context) implements PullRequestEvent {}
 
     public sealed interface LabelEvent extends Event, ContextualEvent
             permits LabelCreated, LabelUpdated, LabelDeleted {}

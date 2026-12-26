@@ -149,9 +149,16 @@ Thus, the scheduled sync, a manual sync, the backfills and the push fetches stop
 A GitLab run that sees the refusal stops before its next repository.
 
 A GitHub refusal is an HTTP 401 on a REST or GraphQL call made with the stored personal access token (`GitHubCredentials.refused`).
-A 403 refuses one call, not the token, and an installation token has no stored copy, so neither records a problem.
+A 403 refuses one call, not the token, and an installation token has no stored copy, so neither records `CREDENTIAL_REFUSED`.
 `ConnectionProblemService.observeCredential` ignores a refusal of a token that was already replaced.
 `ConnectionProblemService` logs the change once, and `workspace.sync.paused` counts each paused sync.
+
+GitHub also answers 403 when an App installation gets no token.
+If the answer names no limit, `GitHubAppTokenService` reads the installation to learn why.
+A suspended installation gives `InstallationSuspendedException`, and GitHub sends an event that suspends the workspace.
+Any other one gives `InstallationRefusedException`, and the connection reports `PROVIDER_REFUSED`.
+This problem does not stop the sync, because only the next request for a token can end it.
+It ends with a new token, or when that request finds that the installation is suspended.
 
 A replaced credential clears the problem.
 For each tool, a new credential in place of a refused or unreadable one also starts a `RECONCILIATION` job, if the workspace is active.

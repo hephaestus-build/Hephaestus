@@ -5,10 +5,12 @@ import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.dto.ExportStatusDTO;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import org.springframework.context.ApplicationEventPublisher;
@@ -44,6 +46,7 @@ public class AccountExportService {
     private final AuthEventLogger authEventLogger;
     private final Clock clock;
     private final OwnerScope ownerScope;
+    private final Removals removals;
 
     public AccountExportService(
             AccountExportRepository accountExportRepository,
@@ -51,7 +54,9 @@ public class AccountExportService {
             ApplicationEventPublisher events,
             AuthEventLogger authEventLogger,
             Clock clock,
-            OwnerScope ownerScope) {
+            OwnerScope ownerScope,
+            Removals removals) {
+        this.removals = removals;
         this.accountExportRepository = accountExportRepository;
         this.writer = writer;
         this.events = events;
@@ -99,7 +104,8 @@ public class AccountExportService {
                 .filter(e -> e.getStatus() == AccountExport.Status.READY)
                 .filter(e -> e.getExpiresAt() == null || e.getExpiresAt().isAfter(Instant.now(clock)))
                 .flatMap(export -> Optional.<byte[]>ofNullable(export.getPayload()))
-                .filter(payload -> payload.length > 0);
+                .filter(payload -> payload.length > 0)
+                .filter(payload -> removals.removedAccounts(List.of(accountId)).isEmpty());
     }
 
     /**
