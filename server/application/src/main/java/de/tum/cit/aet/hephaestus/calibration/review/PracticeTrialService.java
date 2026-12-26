@@ -80,7 +80,7 @@ public class PracticeTrialService {
         var trial = ReviewRequest.builder()
                 .workspaceId(workspaceId)
                 .itemId(item.itemId())
-                .kind(ReviewKind.ITEM)
+                .kind(ReviewKind.TRIAL)
                 .origin(ReviewOrigin.TRIAL)
                 .requestedById(accountId)
                 .practiceIds(List.of(practice))

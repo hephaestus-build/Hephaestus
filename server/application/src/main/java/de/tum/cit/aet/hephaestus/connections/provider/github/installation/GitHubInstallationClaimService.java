@@ -7,8 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppUserAuthorizationClient;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubUserAuthorizationException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.util.Objects;
@@ -42,7 +41,7 @@ public class GitHubInstallationClaimService {
     private final StoredConnectionQuery connections;
     private final WorkspaceSummaryQuery workspaces;
     private final WorkspaceMemberships memberships;
-    private final WorkspaceScopeFilter scopeFilter;
+    private final AccountWorkspaces accountWorkspaces;
     private final TransactionTemplate transactions;
 
     GitHubInstallationClaimService(
@@ -55,7 +54,7 @@ public class GitHubInstallationClaimService {
             StoredConnectionQuery connections,
             WorkspaceSummaryQuery workspaces,
             WorkspaceMemberships memberships,
-            WorkspaceScopeFilter scopeFilter,
+            AccountWorkspaces accountWorkspaces,
             PlatformTransactionManager transactionManager) {
         this.userAuthorization = userAuthorization;
         this.identities = identities;
@@ -66,7 +65,7 @@ public class GitHubInstallationClaimService {
         this.connections = connections;
         this.workspaces = workspaces;
         this.memberships = memberships;
-        this.scopeFilter = scopeFilter;
+        this.accountWorkspaces = accountWorkspaces;
         this.transactions = new TransactionTemplate(transactionManager);
     }
 
@@ -111,8 +110,11 @@ public class GitHubInstallationClaimService {
             gate.hold(installationId, live.accountId(), live.kind());
             Optional<WorkspaceSummaryQuery.WorkspaceState> workspace = connections
                     .findInstallationWorkspaceId(installationId)
-                    .flatMap(workspaces::findState)
-                    .filter(w -> !Workspace.WorkspaceStatus.PURGED.name().equals(w.status()));
+                    .filter(id -> accountWorkspaces
+                            .find(id)
+                            .filter(state -> !state.purged())
+                            .isPresent())
+                    .flatMap(workspaces::findState);
             if (workspace.isPresent()) {
                 // Access to the installation is not membership: only a member or an instance admin learns where it is.
                 var ready = workspace.get();
@@ -137,7 +139,7 @@ public class GitHubInstallationClaimService {
                         HttpStatus.CONFLICT,
                         "An admin disconnected GitHub from the workspace of this GitHub account. An admin of that workspace must connect GitHub again there.");
             }
-            if (!gate.requiresApproval() && !scopeFilter.isOrganizationAllowed(login)) {
+            if (!gate.requiresApproval() && !accountWorkspaces.allows(login)) {
                 throw new ResponseStatusException(
                         HttpStatus.CONFLICT, "This instance does not sync the GitHub account " + login + ".");
             }
