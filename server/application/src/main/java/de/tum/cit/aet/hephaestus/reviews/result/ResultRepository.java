@@ -251,9 +251,13 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
             @Param("reviewId") UUID reviewId,
             @Param("accountId") long accountId);
 
+    String MARKED_INCORRECT = "EXISTS (SELECT 1 FROM result_mark m WHERE m.workspace_id = r.workspace_id"
+            + " AND m.result_id = r.id AND m.kind = 'INCORRECT' AND m.removed_at IS NULL)";
+
     /**
      * The results among {@code ids} that a team review of {@code teamId} recorded on version {@code versionId} and
-     * linked to the team, with no person. A scan and a trial never qualify. The caller checks the reviewed item.
+     * linked to the team, with no person or active incorrect mark. A rebuilt context must leave out observations
+     * that the handoff would refuse again. A scan and a trial never qualify. The caller checks the reviewed item.
      */
     @Query(value = """
         SELECT r.* FROM team_result t
@@ -262,8 +266,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         WHERE t.workspace_id = :workspaceId AND t.team_id = :teamId AND r.id IN (:ids)
           AND r.item_version = :versionId AND r.person_account_id IS NULL
           AND v.audience = 'TEAM' AND v.audience_team_id = :teamId AND v.kind = 'ITEM'
-        ORDER BY r.recorded_at, r.id
-        """, nativeQuery = true)
+          AND NOT (""" + MARKED_INCORRECT + ") ORDER BY r.recorded_at, r.id", nativeQuery = true)
     List<Result> findOfTeamVersion(
             @Param("workspaceId") long workspaceId,
             @Param("teamId") UUID teamId,
@@ -349,8 +352,8 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
     /** What decides whether each result stands, read after the caller locked it, past the loaded entities. */
     @Query(value = """
         SELECT r.id AS "id", r.end_reason AS "endReason",
-          EXISTS (SELECT 1 FROM result_mark m WHERE m.workspace_id = r.workspace_id AND m.result_id = r.id
-                    AND m.kind = 'INCORRECT' AND m.removed_at IS NULL) AS "markedIncorrect",
+          (""" + MARKED_INCORRECT + """
+          ) AS "markedIncorrect",
           (""" + EMPTIED + """
           ) AS "emptied"
         FROM result r WHERE r.workspace_id = :workspaceId AND r.id = ANY(CAST(:ids AS uuid[]))

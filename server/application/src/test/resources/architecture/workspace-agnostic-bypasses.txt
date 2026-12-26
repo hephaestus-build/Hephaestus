@@ -87,8 +87,8 @@ de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRepository.databaseClock()
 de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRepository.deleteAllEndedById(java.util.Collection)
 de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRepository.findDue(java.util.Collection, int, int, long, de.tum.cit.aet.hephaestus.agentruns.run.AgentRunTiming$Reading)
 de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRepository.findDueOfSubjects(java.util.Collection, java.util.Collection, java.util.Collection, de.tum.cit.aet.hephaestus.agentruns.run.AgentRunTiming$Reading)
-de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRepository.findExpired(java.lang.String, java.util.Collection, de.tum.cit.aet.hephaestus.agentruns.run.AgentRunTiming$Reading)
-de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRepository.findOverdueQueued(java.lang.String, java.util.Collection, de.tum.cit.aet.hephaestus.agentruns.run.AgentRunTiming$Reading)
+de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRepository.findExpired(java.lang.String, int, de.tum.cit.aet.hephaestus.agentruns.run.AgentRunTiming$Reading)
+de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRepository.findOverdueQueued(java.lang.String, int, de.tum.cit.aet.hephaestus.agentruns.run.AgentRunTiming$Reading)
 de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRepository.lockKindClaims(java.lang.String)
 de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRepository.notifyQueued(java.lang.String, java.lang.String)
 de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRepository.open(de.tum.cit.aet.hephaestus.agentruns.run.AgentRunTiming$Reading)
@@ -214,10 +214,10 @@ de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierRepository.mark(java.tim
 de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierRepository.raise(java.time.Instant)
 de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierRepository.unknown(java.util.UUID, java.util.UUID, long)
 de.tum.cit.aet.hephaestus.delivery.action.RestoreChecks
-de.tum.cit.aet.hephaestus.accounts.audit.ConfigAuditEventRepository.countForAdmin(java.lang.Long, de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditFilter)
-de.tum.cit.aet.hephaestus.accounts.audit.ConfigAuditEventRepository.deleteOlderThan(int)
-de.tum.cit.aet.hephaestus.accounts.audit.ConfigAuditEventRepository.findForAdmin(java.lang.Long, de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditFilter, java.time.Instant, java.lang.Long, org.springframework.data.domain.Pageable)
-de.tum.cit.aet.hephaestus.accounts.audit.ConfigAuditRetentionJob.sweep()
+de.tum.cit.aet.hephaestus.accounts.auditlog.internal.ConfigAuditEventRepository.countForAdmin(java.lang.Long, de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditFilter)
+de.tum.cit.aet.hephaestus.accounts.auditlog.internal.ConfigAuditEventRepository.deleteOlderThan(int)
+de.tum.cit.aet.hephaestus.accounts.auditlog.internal.ConfigAuditEventRepository.findForAdmin(java.lang.Long, de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditFilter, java.time.Instant, java.lang.Long, org.springframework.data.domain.Pageable)
+de.tum.cit.aet.hephaestus.accounts.auditlog.internal.ConfigAuditRetentionJob.sweep()
 de.tum.cit.aet.hephaestus.accounts.auth.AccountBootstrapService
 de.tum.cit.aet.hephaestus.accounts.auth.AccountContactQueryService
 de.tum.cit.aet.hephaestus.accounts.auth.AccountDirectoryService
@@ -307,6 +307,7 @@ de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRetentionJ
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataSweeper
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookRepository.findHolders(java.lang.String, java.lang.String)
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionQuery.findWorkspaceIdsByKindAndState(de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind, de.tum.cit.aet.hephaestus.connections.connection.ConnectionState)
+de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findActiveByInstallation(long)
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findActiveRows(java.util.Collection)
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findAllByKindAndProviderAccountIdAndStateIn(de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind, java.lang.String, java.util.Collection)
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findAllByKindAndState(de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind, de.tum.cit.aet.hephaestus.connections.connection.ConnectionState)

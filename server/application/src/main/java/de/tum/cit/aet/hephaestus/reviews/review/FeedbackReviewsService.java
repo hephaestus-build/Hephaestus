@@ -3,13 +3,14 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -17,9 +18,9 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 class FeedbackReviewsService implements FeedbackReviews {
     private final ReviewRepository reviews;
-    private final ApplicationEventPublisher events;
     private final WorkspaceQueries workspaces;
     private final PracticeReviewCoverageService coverage;
+    private final ReviewItemRepository memberships;
 
     @Override
     public Optional<Timing> timing(long workspaceId, UUID reviewId) {
@@ -52,10 +53,23 @@ class FeedbackReviewsService implements FeedbackReviews {
     }
 
     @Override
-    public void settledOnWork(long workspaceId, UUID reviewId) {
-        reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
-                .filter(review -> review.getChecks().has(Review.COMMENT_ANSWER))
-                .ifPresent(review -> events.publishEvent(new CommentedReviewWorkSettled(reviewId, workspaceId)));
+    public Optional<CommentedReview> endedForComment(long workspaceId, UUID reviewId) {
+        return reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
+                .filter(review -> review.getStatus().isTerminal())
+                .flatMap(review ->
+                        review.command().map(command -> new CommentedReview(review.getItemId(), command, did(review))));
+    }
+
+    private CommentedReview.Did did(Review review) {
+        var counts = memberships.stateCounts(review.getWorkspaceId(), review.getId());
+        boolean complete = review.getStatus() == ReviewStatus.COMPLETE;
+        if (counts.getJudged() > 0 && (complete || review.getStatus() == ReviewStatus.PARTIAL))
+            return review.getStopReason() == ReviewStopReason.COMPOSITION_UNCONFIRMED
+                    ? CommentedReview.Did.WRITING_UNCONFIRMED
+                    : CommentedReview.Did.REVIEWED;
+        return complete && counts.getReused() > 0 && counts.getReused() == counts.getListed()
+                ? CommentedReview.Did.KEPT_EVERY_RESULT
+                : CommentedReview.Did.NOT_REVIEWED;
     }
 
     @Override

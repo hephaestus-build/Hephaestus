@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.workspaces.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipByLink;
@@ -29,7 +29,7 @@ public class WorkspaceMembershipsAdapter implements WorkspaceMemberships, Worksp
     private final WorkspaceRepository workspaces;
     private final MembershipService memberVisibility;
     private final MembershipByLink byLink;
-    private final ConfigAuditPort audit;
+    private final AuditLog audit;
 
     @Override
     public Optional<WorkspaceRole> activeRole(long workspaceId, long accountId) {
