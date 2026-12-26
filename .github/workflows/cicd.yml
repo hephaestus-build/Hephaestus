@@ -981,7 +981,7 @@ jobs:
             postgres-image:
               - 'docker/postgres/**'
             # What the PostgreSQL drills read: the image, the pgBackRest configuration, the chart's role
-            # setup and restore lockdown, and the drills with every library they import. The chart's
+            # setup and its two restore files, and the drills with every library they import. The chart's
             # templates do not reach them; the cluster legs test those.
             postgres-drill:
               - 'docker/postgres/**'
@@ -990,6 +990,7 @@ jobs:
               - 'deploy/chart/hephaestus/files/database-roles.sh'
               - 'deploy/chart/hephaestus/files/database-roles.sql'
               - 'deploy/chart/hephaestus/files/restore-clone-lockdown.sql'
+              - 'deploy/chart/hephaestus/files/restore-close-public-pages.sql'
               - 'deploy/chart/hephaestus/files/scram-sha-256.pl'
               - 'scripts/postgres-backup-restore-test.ts'
               - 'scripts/postgres-pitr-test.ts'
