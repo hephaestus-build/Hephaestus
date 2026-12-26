@@ -11,9 +11,11 @@ import static org.mockito.Mockito.when;
 import com.slack.api.model.Message;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageGrant;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Grant;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelLocks;
@@ -113,7 +115,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
     private SlackHistoryReconciler reconciler;
     private SlackMonitoredChannel channel;
     private long workspaceId;
-    private Grant connection;
+    private MessageGrant connection;
     private long otherWorkspaceId;
 
     @BeforeEach
@@ -126,15 +128,17 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
                 .save(WorkspaceTestFixtures.activeWorkspace("slack-reconcile-other"))
                 .getId();
         channel = active(workspaceId, TEAM);
-        connection = new Grant(workspaceId, 17L, TEAM, 1L);
+        connection = new MessageGrant(workspaceId, 17L, TEAM, 1L, ConnectionPurpose.WORK, null);
         active(otherWorkspaceId, OTHER_TEAM);
-        SlackStoredConnections resolver = mock(SlackStoredConnections.class);
-        when(resolver.resolveWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
+        MessageTeams teams = mock(MessageTeams.class);
+        MessageHistory storedMessages = mock(MessageHistory.class);
+        when(teams.findWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
+        when(storedMessages.findStoredWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
         var ingest = new SlackIngestService(
-                resolver,
+                storedMessages,
                 workspaceLocks,
                 channels,
-                new SlackChannelConsentGate(channels),
+                new SlackChannelConsentGate(teams, channels),
                 new SlackParticipantConsentGate(participantConsents, providers, removals),
                 messages,
                 threads,

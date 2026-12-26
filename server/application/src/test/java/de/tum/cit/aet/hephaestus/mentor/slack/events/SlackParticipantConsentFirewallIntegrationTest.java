@@ -20,15 +20,16 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
@@ -150,7 +151,8 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
     @Autowired
     private SlackDataEraser dataEraser;
 
-    private SlackStoredConnections workspaceResolver;
+    private MessageTeams teams;
+    private MessageHistory history;
     private SlackRosterIdentityResolver identityResolver;
     private SlackIngestService ingestService;
     private long workspaceId;
@@ -175,8 +177,10 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
         monitoredChannelRepository.save(channel);
 
         // The two resolvers are pure lookups — mocked so the test exercises the REAL gates + REAL persistence.
-        workspaceResolver = mock(SlackStoredConnections.class);
-        when(workspaceResolver.resolveWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
+        teams = mock(MessageTeams.class);
+        history = mock(MessageHistory.class);
+        when(teams.findWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
+        when(history.findStoredWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
         identityResolver = mock(SlackRosterIdentityResolver.class);
         humanAccountId = Objects.requireNonNull(
                 accounts.save(new Account("Allowed human")).getId());
@@ -189,10 +193,10 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
 
     private SlackIngestService service(SlackMessageRepository messages) {
         return new SlackIngestService(
-                workspaceResolver,
+                history,
                 workspaceLocks,
                 monitoredChannelRepository,
-                new SlackChannelConsentGate(monitoredChannelRepository),
+                new SlackChannelConsentGate(teams, monitoredChannelRepository),
                 consentGate(),
                 messages,
                 threadRepository,
@@ -364,7 +368,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                         threadRepository,
                         conversationFeedbackErasure,
                         mock(AgentActions.class),
-                        workspaceResolver,
+                        history,
                         mock(GitProviderRegistry.class),
                         contextFence,
                         event -> {},

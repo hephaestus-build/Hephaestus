@@ -10,6 +10,8 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageGrant;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -19,6 +21,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
@@ -30,11 +33,10 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandlerResolver;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.client.LocalSlack;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackSubjectKeyDeriver;
@@ -131,7 +133,10 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     private ConversationService conversations;
 
     @Autowired
-    private SlackStoredConnections workspaceResolver;
+    private MessageTeams teams;
+
+    @Autowired
+    private MessageHistory history;
 
     @Autowired
     private ConnectionQueries connectionQueries;
@@ -279,7 +284,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                     new Connection(each.getId(), IntegrationKind.SLACK, new SlackConfig(team, "Slack", null));
             ConnectionFixtures.reachState(slackConnection, ConnectionState.ACTIVE);
             connectionRepository.save(slackConnection);
-            var grant = new Grant(each.getId(), slackConnection.getId(), team, 1L);
+            var grant = new MessageGrant(each.getId(), slackConnection.getId(), team, 1L, ConnectionPurpose.WORK, null);
             when(grants.find(each.getId())).thenReturn(Optional.of(grant));
             when(grants.token(grant)).thenReturn(new BearerToken("xoxb-test-" + team, null));
             when(identities.resolveActiveAccountId(each.getId(), team, SLACK_USER))
@@ -289,7 +294,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         }
         service = new SlackConversationService(
                 new SlackConversationWrites(
-                        workspaceResolver, connectionQueries, locks, workspaceLocks, storedEvents, transactionTemplate),
+                        teams, history, connectionQueries, locks, workspaceLocks, storedEvents, transactionTemplate),
                 slack,
                 new SlackInteractiveReplyAdapter(slack),
                 new SlackNoticeActions(actions, revisions, mapper, registry),

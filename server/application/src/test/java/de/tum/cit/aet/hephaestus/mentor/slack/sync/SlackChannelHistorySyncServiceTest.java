@@ -14,8 +14,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.slack.api.model.Message;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Grant;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageGrant;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackLiveMessage;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
@@ -53,7 +54,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
 
     private static final long WS = 42L;
     private static final String TEAM = "T1";
-    private static final Grant CONNECTION = new Grant(WS, 17L, TEAM, 1L);
+    private static final MessageGrant CONNECTION = new MessageGrant(WS, 17L, TEAM, 1L, ConnectionPurpose.WORK, null);
     private static final String CHANNEL = "C1";
     private static final Instant NOW = Instant.parse("2026-07-10T00:00:00Z");
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
@@ -73,7 +74,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
     private SlackIngestService ingestService;
 
     @Mock
-    private SlackStoredConnections slackStoredConnections;
+    private MessageHistory retention;
 
     @Mock
     private SlackMessageRepository messageRepository;
@@ -84,7 +85,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
     void setUp() {
         service = serviceWith(new SlackSyncProperties("0 0 4 * * *", 10, 15, Duration.ZERO, true, 5, true, 10));
         lenient().when(slackMessageService.connection(WS)).thenReturn(Optional.of(CONNECTION));
-        lenient().when(slackStoredConnections.retentionDays(WS)).thenReturn(30);
+        lenient().when(retention.retentionDays(WS)).thenReturn(30);
         lenient()
                 .when(monitoredChannelRepository.findConsentState(WS, TEAM, CHANNEL))
                 .thenReturn(Optional.of(ConsentState.ACTIVE));
@@ -103,7 +104,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
                 threadRepository,
                 slackMessageService,
                 ingestService,
-                slackStoredConnections,
+                retention,
                 new SlackHistoryReconciler(
                         messageRepository,
                         monitoredChannelRepository,
@@ -160,7 +161,8 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
         stubChannels(replacement);
         assertThat(service.syncChannel(WS, 51L, () -> false).channels()).isZero();
 
-        when(slackMessageService.connection(WS)).thenReturn(Optional.of(new Grant(WS, 18L, "T2", 1L)));
+        when(slackMessageService.connection(WS))
+                .thenReturn(Optional.of(new MessageGrant(WS, 18L, "T2", 1L, ConnectionPurpose.WORK, null)));
         assertThat(service.syncWorkspace(WS).channels()).isZero();
         verify(slackMessageService, never())
                 .fetchHistoryPage(any(), anyString(), anyString(), anyString(), any(), anyInt());

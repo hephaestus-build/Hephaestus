@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventArrival;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventAdmission;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackEventResources;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.SlackAnswerDeletions;
@@ -64,7 +64,7 @@ class SlackMentorHandoff implements ProviderEventAdmission<JsonNode> {
     private static final Answer AS_IT_CAME = new Answer.Later(null);
 
     private final SlackAnswerDeletions deletions;
-    private final SlackConnections slack;
+    private final MessageTeams slack;
     private final ConnectionQueries connections;
     private final SlackConversationIdentityResolver identities;
     private final MentorIngress mentor;
@@ -74,7 +74,7 @@ class SlackMentorHandoff implements ProviderEventAdmission<JsonNode> {
 
     SlackMentorHandoff(
             SlackAnswerDeletions deletions,
-            SlackConnections slack,
+            MessageTeams slack,
             ConnectionQueries connections,
             SlackConversationIdentityResolver identities,
             MentorIngress mentor,
@@ -110,13 +110,12 @@ class SlackMentorHandoff implements ProviderEventAdmission<JsonNode> {
     @Transactional(propagation = Propagation.MANDATORY)
     public Answer receive(JsonNode envelope, EventArrival arrival) {
         long workspaceId = arrival.workspaceId();
-        String team = slack.findActiveTeamId(workspaceId).orElse(null);
+        var connected = slack.findActive(workspaceId).orElse(null);
+        String team = connected == null ? null : connected.teamId();
         var body = envelope.path("event");
         boolean channel = needsConsent(body);
         boolean deleted = "message_deleted".equals(body.path("subtype").asString(""));
-        String bot = team == null || (channel && !deleted)
-                ? null
-                : slack.findBotUserId(workspaceId).orElse(null);
+        String bot = connected == null || (channel && !deleted) ? null : connected.botUserId();
         var event = team == null || (channel && !deleted)
                 ? null
                 : SlackMentorEvent.from(envelope, team, bot).orElse(null);

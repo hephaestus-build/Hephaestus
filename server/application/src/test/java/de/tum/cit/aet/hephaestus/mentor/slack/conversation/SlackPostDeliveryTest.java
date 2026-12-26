@@ -6,7 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
@@ -52,7 +52,7 @@ class SlackPostDeliveryTest extends BaseUnitTest {
                         EgressGuards.open(),
                         mock(SlackReplyRemoval.class),
                         beans.getBeanProvider(SlackOnboardingService.class),
-                        mock(SlackConnections.class),
+                        mock(MessageTeams.class),
                         mock(SlackChannelActivation.class))
                 .adapter(ActionKind.SLACK_POST);
     }

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import de.tum.cit.aet.hephaestus.platform.provider.SourceControlContract;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
@@ -57,5 +58,28 @@ public interface RecordedConnections {
         public String providerTeamId() {
             return teamId == null ? "" : teamId;
         }
+    }
+
+    /**
+     * The messages that stay stored after the provider removed the connection, until their erasure or a reconnect. It
+     * serves only the erasure, the retention, the export and the changes of stored messages. New messages use {@link
+     * ActiveConnections.MessageTeams}.
+     */
+    @NamedInterface(name = "connection", propagate = false)
+    interface MessageHistory {
+        /** The team of the active connection, else of the removed one whose messages are still stored. */
+        Optional<String> findStoredTeamId(long workspaceId);
+
+        /**
+         * The workspace that stores the messages of this team: the one with the only active connection, else the one that
+         * keeps the messages of a removed connection until their erasure.
+         */
+        Optional<Long> findStoredWorkspaceId(String teamId);
+
+        /** For each team, the workspaces that ever had a connection to it. A team without one is absent. */
+        Map<String, List<Long>> findWorkspaceIdsByTeam(Collection<String> teamIds);
+
+        /** The installation default applies when no connection holds messages or the connection has no override. */
+        int retentionDays(long workspaceId);
     }
 }

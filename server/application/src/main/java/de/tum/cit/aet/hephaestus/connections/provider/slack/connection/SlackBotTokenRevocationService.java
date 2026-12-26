@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.slack.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls.Report;
@@ -11,7 +12,6 @@ import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenAnswer;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenEndedEvent;
 import de.tum.cit.aet.hephaestus.platform.egress.RestoreBarrierHistory;
@@ -44,7 +44,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * answer about the stored token decides, outside a transaction, and the removal rechecks that token under the row lock.
  *
  * <p>Only the answer that the token has ended removes the connection. If Slack does not accept the token and does not say
- * so, the connection gets a problem: the admins get a warning, nothing uses the data ({@link SlackConnections}), and
+ * so, the connection gets a problem: the admins get a warning, nothing uses the data ({@link MessageTeams}), and
  * nothing dates its erasure. {@link #checkRefusedTokens} asks until Slack accepts the token or says that it has ended. An
  * admin can end the wait with a reconnect or a disconnect.
  *

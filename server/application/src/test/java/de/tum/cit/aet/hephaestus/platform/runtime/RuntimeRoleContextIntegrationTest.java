@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.agentruns.gateway.GatewayLimits;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatcher;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.ReviewSandboxDefaults;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -33,7 +34,6 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventAdmission;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationReconciler;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackBotTokenRevocationService;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackEventsApiSignatureVerifier;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackSignatureVerifier;
@@ -312,7 +312,7 @@ class RuntimeRoleContextIntegrationTest {
      * change before it answers Slack.
      */
     private static void assertSlackIngress(AssertableWebApplicationContext application) throws Exception {
-        assertThat(application).hasSingleBean(SlackConnections.class);
+        assertThat(application).hasSingleBean(MessageTeams.class);
         assertThat(application.getBeansOfType(ProviderEventAdmission.class))
                 .as("one admission for the messages, one for the clicks")
                 .hasSize(2);
