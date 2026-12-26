@@ -435,8 +435,9 @@ This connection does not support a manual sync.
 
 ### trial-refused
 
-A trial cannot run this practice version on this item, and the gate stays closed. The answer is 422. The `label` code names the cause, and its text gives the next step:
+A trial cannot start. The answer is 422. The `label` code names the cause, and its text gives the next step:
 
+- `trial.refused.request-conflict`: the key belongs to a different request. Use a new key for a new trial.
 - `trial.refused.other-kind`: the practice reviews another kind of work.
 - `trial.refused.not-reviewed-by-hephaestus`: the version's reviewer is not Hephaestus, such as a copy of a practice that nobody reviews.
 - `trial.refused.unoffered-capabilities`: the version asks for a review event or an About role that the item kind does not offer.

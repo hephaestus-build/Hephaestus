@@ -42,8 +42,9 @@ class TryPracticeTool implements McpTool {
     private static final Duration POLL = Duration.ofSeconds(1);
 
     private static final String INPUT_SCHEMA = """
-            {"type": "object", "required": ["practiceSlug"], "additionalProperties": false,
+            {"type": "object", "required": ["practiceSlug", "requestKey"], "additionalProperties": false,
              "properties": {
+               "requestKey": {"type": "string", "format": "uuid"},
                "practiceSlug": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"},
                "practiceVersionId": {"type": "string", "pattern": "^[1-9][0-9]*$",
                                      "description": "Use versionId from create_practice or save_practice_draft, or proposedVersionId from update_practice. Defaults to the current version."},
@@ -78,7 +79,7 @@ class TryPracticeTool implements McpTool {
                                 + " For a team's board, give itemId. submittedVersionId is optional: without it the trial"
                                 + " reads the newest submitted version that can still be read. practiceVersionId still"
                                 + " names the practice version to try, such as a draft or a proposal. Without it the"
-                                + " trial runs the current version."
+                                + " trial runs the current version. Retry with the same requestKey to get the same trial. Use a new UUID for a new trial."
                                 + " The trial counts against the workspace's AI budget, and a workspace runs only a"
                                 + " few trials at once. It needs no undo: it changes no configuration, and its trial output"
                                 + " expires. If the trial is still running after waitSeconds, read it later with"
@@ -100,6 +101,15 @@ class TryPracticeTool implements McpTool {
         int waitSeconds = Math.clamp(McpTools.optionalInt(arguments, "waitSeconds", 30), 0, MAX_WAIT_SECONDS);
         var request = new HashMap<>(arguments);
         request.remove("waitSeconds");
+        String rawKey = McpTools.requiredString(arguments, "requestKey");
+        request.remove("requestKey");
+        UUID key;
+        try {
+            key = UUID.fromString(rawKey);
+            if (!key.toString().equalsIgnoreCase(rawKey)) throw new IllegalArgumentException();
+        } catch (IllegalArgumentException malformed) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use a UUID for requestKey.", malformed);
+        }
         // The handler's field is versionId. The tool names it submittedVersionId, so that a client never confuses it
         // with practiceVersionId. A refusal must name it the same way, so the tool reads it before the handler's type.
         Object submitted = request.remove("submittedVersionId");
@@ -108,7 +118,7 @@ class TryPracticeTool implements McpTool {
         long workspaceId = WorkspaceContextHolder.getContext().id();
         long account = SecurityUtils.getCurrentAccountId()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
-        UUID id = trials.start(workspaceId, start, account);
+        UUID id = trials.start(workspaceId, start, account, key);
         TrialDTO trial = awaitEnd(workspaceId, id, account, Instant.now().plusSeconds(waitSeconds));
         return output.result(trial, account);
     }
