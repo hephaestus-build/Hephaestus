@@ -1,18 +1,24 @@
 package de.tum.cit.aet.hephaestus.mentor.settings;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import java.time.Duration;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class FeedbackSettingsControllerIntegrationTest extends BaseIntegrationTest {
     private static final String FEEDBACK = "/feedback-settings";
@@ -23,6 +29,12 @@ class FeedbackSettingsControllerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     WebTestClient http;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    PlatformTransactionManager transactions;
 
     Scenario scenario;
     String admin;
@@ -70,6 +82,30 @@ class FeedbackSettingsControllerIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.cooldownMinutesOverride")
                 .isEqualTo(45);
 
+        assertStored("PAUSED");
+    }
+
+    /** A send holds the row of the workspace shared while it checks the pause and records the start of a copy. */
+    @Test
+    void shouldPauseOnlyAfterASendThatPassedTheCheck() {
+        String feedback = etag(FEEDBACK);
+        long workspaceId = scenario.workspace().getId();
+
+        var pause = new TransactionTemplate(transactions).execute(send -> {
+            jdbc.queryForObject("SELECT id FROM workspace WHERE id=? FOR SHARE", Long.class, workspaceId);
+            var change = CompletableFuture.supplyAsync(
+                    () -> patch(admin, FEEDBACK, feedback, Map.of("deliveryStatus", "PAUSED")));
+            await().atMost(Duration.ofSeconds(10))
+                    .pollInSameThread()
+                    .until(() -> Boolean.TRUE.equals(jdbc.queryForObject("""
+                            SELECT EXISTS (SELECT FROM pg_locks
+                            WHERE NOT granted AND pg_backend_pid() = ANY (pg_blocking_pids(pid)))
+                            """, Boolean.class)));
+            assertStored("ACTIVE");
+            return change;
+        });
+
+        pause.join().expectStatus().isOk();
         assertStored("PAUSED");
     }
 

@@ -34,9 +34,9 @@ public class FeedbackSettingsService {
     }
 
     /**
-     * The row of the workspace is locked before the settings are read. A send holds that row shared from the check of the
-     * setting until the start of its write is recorded. So a change waits for a send that passes the check now, and no
-     * write starts after the pause is saved.
+     * The row of the workspace is locked before the settings are read. A send that begins a new copy holds that row
+     * shared from the check of the setting until the start of the copy is recorded. So a change waits for a send that
+     * passes the check now, and no new copy begins after the pause is saved.
      */
     @Transactional
     public FeedbackSettingsDTO update(

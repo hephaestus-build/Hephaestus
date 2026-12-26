@@ -9,8 +9,8 @@
 -- hephaestus_reader holds no role attribute and no membership. It reads only the columns of the allowlist below: the
 -- identifiers, states, reasons, counts and times of the review queue, its runs and attempts, the practices they
 -- measure and the model connections that serve them. Functions of the schema diagnosis add narrow projections
--- of the runner's timings, a job's limits and model calls, a script run's calls, composition times, a composition basis's size and a
--- connection's host. It reads no free text, no feedback, no evidence and no credential, it writes nothing, and its
+-- of the runner's timings, a job's limits and model calls, a script run's calls, composition times, a composition basis's size, a
+-- connection's host and the pause of sending in a workspace. It reads no free text, no feedback, no evidence and no credential, it writes nothing, and its
 -- access ends on the given day. PostgreSQL logs each of its statements. Each statement is idempotent: a new run sets
 -- a new verifier and a new last day, and grants the allowlist again.
 \set ON_ERROR_STOP on
@@ -252,6 +252,14 @@ AS $function$
           SELECT 'workspace', id, workspace_id, base_url FROM public.workspace_llm_connection) AS c
 $function$;
 
+-- Whether each workspace sends feedback or has paused it. The row-level security of the table hides its rows from the reader.
+CREATE OR REPLACE FUNCTION diagnosis.feedback_sending()
+    RETURNS TABLE (workspace_id bigint, delivery_status text, pause_count bigint)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $function$
+    SELECT s.workspace_id, s.delivery_status::text, s.pause_count FROM public.feedback_settings AS s
+$function$;
+
 ALTER FUNCTION diagnosis.code(jsonb) OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.typed(jsonb, text) OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.numbers(jsonb) OWNER TO hephaestus_owner;
@@ -262,11 +270,12 @@ ALTER FUNCTION diagnosis.review_job_llm_calls(timestamptz) OWNER TO hephaestus_o
 ALTER FUNCTION diagnosis.review_composition_times() OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.review_composition_basis_sizes() OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.model_connection_hosts() OWNER TO hephaestus_owner;
+ALTER FUNCTION diagnosis.feedback_sending() OWNER TO hephaestus_owner;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA diagnosis FROM PUBLIC, hephaestus_reader;
 GRANT EXECUTE ON FUNCTION diagnosis.review_job_runner_timing(timestamptz), diagnosis.review_job_limits(timestamptz),
     diagnosis.review_job_script_run_calls(timestamptz), diagnosis.review_job_llm_calls(timestamptz),
     diagnosis.review_composition_times(), diagnosis.review_composition_basis_sizes(),
-    diagnosis.model_connection_hosts() TO hephaestus_reader;
+    diagnosis.model_connection_hosts(), diagnosis.feedback_sending() TO hephaestus_reader;
 
 DO $$
 DECLARE
@@ -312,7 +321,6 @@ DECLARE
             "merged_at", "deleted_at", "last_sync_at"],
         "workspace": ["id", "kind", "status", "practices_enabled", "practice_review_event_enabled",
             "practice_review_request_enabled", "practice_cooldown_minutes", "practice_config_version"],
-        "feedback_settings": ["workspace_id", "version", "delivery_status", "pause_count"],
         "workspace_model_assignment": ["id", "workspace_id", "purpose", "enabled", "timeout_seconds",
             "instance_model_id", "workspace_model_id", "data_handling_tier", "created_at", "updated_at"],
         "workspace_llm_connection": ["id", "workspace_id", "slug", "api_protocol", "auth_mode", "connection_platform",
