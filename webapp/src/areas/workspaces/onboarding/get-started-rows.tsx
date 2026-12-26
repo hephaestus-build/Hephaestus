@@ -351,7 +351,8 @@ export function getStartedState({
 			{
 				...facts,
 				onboarding: onboarding.data,
-				workspaceSetupOpen: workspaceSetup?.open,
+				// A query keeps its last answer when a refresh fails, and that answer can be out of date.
+				workspaceSetupOpen: setupState?.status === "ready" ? workspaceSetup?.open : undefined,
 				review:
 					review === undefined || reviewFacts === undefined
 						? undefined

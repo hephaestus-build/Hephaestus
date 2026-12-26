@@ -300,11 +300,14 @@ describe("Get started's rows", () => {
 		const onRetry = vi.fn<() => void>();
 		const list = listFor(overviewOf(null, { reviewed: true }), undefined, {
 			isAdmin: true,
+			// The last answer, from before the refresh failed.
+			setupOpen: true,
 			setupState: { status: "error", error: new Error("no answer"), pending: false, onRetry },
 		});
 		expect(list.setup.map(({ id, status }) => [id, status])).toStrictEqual([
 			["first-review", "done"],
 		]);
+		expect(list.next).toBeUndefined();
 		expect(list.learn).not.toHaveLength(0);
 		expect(list.failure).toStrictEqual({ pending: false, onRetry });
 		expect(getStartedDone(list)).toBe(false);
