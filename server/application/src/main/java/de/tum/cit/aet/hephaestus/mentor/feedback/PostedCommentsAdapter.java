@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 @RequiredArgsConstructor
-public class PostedCommentReferences implements PostedComments {
+public class PostedCommentsAdapter implements PostedComments {
     private static final List<String> CONFIRMED_STATES =
             List.of(FeedbackCopyState.POSTED.name(), FeedbackCopyState.RETRACTED.name());
     private final FeedbackQueryRepository queries;
@@ -23,14 +23,14 @@ public class PostedCommentReferences implements PostedComments {
         return queries
                 .issueReceipts(itemIds.toArray(Long[]::new), FeedbackCopyKind.SUMMARY.name(), CONFIRMED_STATES)
                 .stream()
-                .map(PostedCommentReferences::comment)
+                .map(PostedCommentsAdapter::comment)
                 .toList();
     }
 
     @Override
     public List<DeliveredComment> onPullRequest(long workspaceId, long itemId) {
         return queries.pullRequestReceipts(workspaceId, itemId, CONFIRMED_STATES).stream()
-                .map(PostedCommentReferences::comment)
+                .map(PostedCommentsAdapter::comment)
                 .toList();
     }
 
