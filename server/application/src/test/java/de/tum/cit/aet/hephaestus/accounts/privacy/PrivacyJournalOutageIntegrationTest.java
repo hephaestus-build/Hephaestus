@@ -245,7 +245,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
         client.put()
                 .uri(WORK_END, teamWorkspace.getWorkspaceSlug(), u)
                 .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + admin))
-                .bodyValue(Map.of("endsOn", "2099-02-28", "confirm", true))
+                .bodyValue(Map.of("endsOn", "2099-02-28"))
                 .exchange()
                 .expectStatus()
                 .isOk()

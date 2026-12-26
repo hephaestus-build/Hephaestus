@@ -21405,9 +21405,9 @@ export const SetTeamProjectWorkEndRequestSchema = {
 	type: "object",
 	properties: {
 		confirm: {
-			type: "boolean",
+			$ref: "#/components/schemas/TeamWorkShortening",
 			description:
-				"Set to true to apply a change that ends the project's submitted work earlier than planned. Such a change cannot be undone; without it the request answers 409 retention-shortens.",
+				"Confirms a change that ends the project's submitted work earlier than planned, which cannot be undone. Omit it from the first request. To accept the change, send the three values from the 409 retention-shortens answer. If the change still ends work earlier and they differ from the current values, the request answers 409 again with the current ones. If the change ends no work earlier, a complete confirm is ignored.",
 		},
 		endsOn: {
 			type: "string",
@@ -21422,9 +21422,9 @@ export const SetTeamWorkRetentionRequestSchema = {
 	type: "object",
 	properties: {
 		confirm: {
-			type: "boolean",
+			$ref: "#/components/schemas/TeamWorkShortening",
 			description:
-				"Set to true to apply a change that ends submitted work earlier than planned. Such a change cannot be undone; without it the request answers 409 retention-shortens.",
+				"Confirms a change that ends submitted work earlier than planned, which cannot be undone. Omit it from the first request. To accept the change, send the three values from the 409 retention-shortens answer. If the change still ends work earlier and they differ from the current values, the request answers 409 again with the current ones. If the change ends no work earlier, a complete confirm is ignored.",
 		},
 		defaultProjectEndsOn: {
 			type: "string",
@@ -23040,6 +23040,30 @@ export const TeamWorkRetentionSchema = {
 		},
 	},
 	required: ["keepAfterProjectEnd"],
+} as const;
+
+export const TeamWorkShorteningSchema = {
+	type: "object",
+	description:
+		"The submitted work that the change ends earlier than planned, with the values from the retention-shortens answer.",
+	properties: {
+		keepUntil: {
+			type: "string",
+			format: "date-time",
+			description: "The new end of these versions.",
+		},
+		versionsEndedNow: {
+			type: "integer",
+			format: "int64",
+			description: "How many of them end at once.",
+		},
+		versionsShortened: {
+			type: "integer",
+			format: "int64",
+			description: "How many submitted versions end earlier than planned.",
+		},
+	},
+	required: ["keepUntil", "versionsEndedNow", "versionsShortened"],
 } as const;
 
 export const TimeBucketSizeSchema = {

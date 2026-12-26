@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions.Draft;
 import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions.Sender;
 import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions.Submitted;
 import de.tum.cit.aet.hephaestus.work.submission.dto.TeamProjectWorkEndDTO;
+import de.tum.cit.aet.hephaestus.work.submission.dto.TeamWorkShorteningDTO;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -114,9 +115,12 @@ class TeamProjectWorkEndIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     void shouldLetProjectVSubmitAndReadWhenProjectTHasEnded() {
         Submitted ofT = submit(teamWorkspace, t, p3, "figma-v1.json");
-        put(teamWorkspace, t, today().minusYears(2), true).expectStatus().isOk().expectBody(Void.class);
+        put(teamWorkspace, t, today().minusYears(2), endingNow(today().minusYears(2)))
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
         UUID u = team(teamWorkspace, p1);
-        put(teamWorkspace, u, today().minusDays(1), true).expectStatus().isOk().expectBody(Void.class);
+        put(teamWorkspace, u, today().minusDays(1), null).expectStatus().isOk().expectBody(Void.class);
 
         assertRefused(() -> submit(teamWorkspace, t, p3, "figma-v2.json"), Reason.RETENTION_ENDED);
         Submitted ofV = submit(teamWorkspace, v, p1, "figma-v1.json");
@@ -163,7 +167,7 @@ class TeamProjectWorkEndIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .jsonPath("$.versionsShortened")
                 .isEqualTo(1);
         assertThat(stored(teamWorkspace, t)).isNull();
-        var set = read(put(teamWorkspace, t, endsOn, true));
+        var set = read(put(teamWorkspace, t, endsOn, shortening(1, endsOn)));
         delete(teamWorkspace, t).expectStatus().isNoContent().expectBody(Void.class);
 
         assertThat(set.endsOn()).isEqualTo(endsOn);
@@ -190,10 +194,10 @@ class TeamProjectWorkEndIntegrationTest extends AbstractWorkspaceIntegrationTest
         LocalDate workspaceEndsOn = today().plusDays(20);
         LocalDate later = today().plusDays(40);
         LocalDate earlier = today().plusDays(5);
-        putWorkspace(teamWorkspace, workspaceEndsOn);
+        putWorkspace(teamWorkspace, admin, workspaceEndsOn, 2);
 
         var capped = read(put(teamWorkspace, t, later, null));
-        var own = read(put(teamWorkspace, u, earlier, true));
+        var own = read(put(teamWorkspace, u, earlier, shortening(1, earlier)));
         var inherited = read(teamWorkspace, v);
 
         assertThat(capped.endsOn()).isEqualTo(later);
@@ -213,7 +217,7 @@ class TeamProjectWorkEndIntegrationTest extends AbstractWorkspaceIntegrationTest
         UUID ofT = version(teamWorkspace, item(teamWorkspace, t), p3, "300 days");
         LocalDate early = today().plusDays(5);
         LocalDate later = today().plusDays(30);
-        put(teamWorkspace, t, early, true).expectStatus().isOk().expectBody(Void.class);
+        put(teamWorkspace, t, early, shortening(1, early)).expectStatus().isOk().expectBody(Void.class);
 
         var moved = read(put(teamWorkspace, t, later, null));
         assertThat(expiresAt(ofT)).isEqualTo(keepUntil(early));
@@ -251,10 +255,16 @@ class TeamProjectWorkEndIntegrationTest extends AbstractWorkspaceIntegrationTest
             UUID ofEarly = version(workspace, item(workspace, early), person, "300 days");
             UUID ofLate = version(workspace, item(workspace, late), person, "300 days");
 
-            if (workspaceFirst) putWorkspace(workspace, owner, workspaceEndsOn);
-            put(workspace, owner, early, earlier, true).expectStatus().isOk().expectBody(Void.class);
-            put(workspace, owner, late, later, true).expectStatus().isOk().expectBody(Void.class);
-            if (!workspaceFirst) putWorkspace(workspace, owner, workspaceEndsOn);
+            if (workspaceFirst) putWorkspace(workspace, owner, workspaceEndsOn, 3);
+            put(workspace, owner, early, earlier, shortening(1, earlier))
+                    .expectStatus()
+                    .isOk()
+                    .expectBody(Void.class);
+            put(workspace, owner, late, later, workspaceFirst ? null : shortening(1, later))
+                    .expectStatus()
+                    .isOk()
+                    .expectBody(Void.class);
+            if (!workspaceFirst) putWorkspace(workspace, owner, workspaceEndsOn, 2);
 
             String order = workspaceFirst ? "workspace first" : "projects first";
             assertThat(expiresAt(ofSibling)).as(order).isEqualTo(keepUntil(workspaceEndsOn));
@@ -269,7 +279,10 @@ class TeamProjectWorkEndIntegrationTest extends AbstractWorkspaceIntegrationTest
     void shouldChangeNothingWhenTheSameEndIsSetAgain() {
         UUID ofT = version(teamWorkspace, item(teamWorkspace, t), p3, "300 days");
         LocalDate endsOn = today().plusDays(5);
-        put(teamWorkspace, t, endsOn, true).expectStatus().isOk().expectBody(Void.class);
+        put(teamWorkspace, t, endsOn, shortening(1, endsOn))
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
         Instant end = expiresAt(ofT);
         Instant updated = updatedAt(teamWorkspace, t);
 
@@ -302,14 +315,14 @@ class TeamProjectWorkEndIntegrationTest extends AbstractWorkspaceIntegrationTest
                 id(teamWorkspace));
 
         read(teamWorkspace, t, token(p3), 403);
-        put(teamWorkspace, token(p3), t, endsOn, true)
+        put(teamWorkspace, token(p3), t, endsOn, null)
                 .expectStatus()
                 .isForbidden()
                 .expectBody(Void.class);
         delete(teamWorkspace, token(p3), t).expectStatus().isForbidden().expectBody(Void.class);
         for (UUID missing : List.of(abroad, removed, UUID.randomUUID())) {
             read(teamWorkspace, missing, token(admin), 404);
-            put(teamWorkspace, token(admin), missing, endsOn, true)
+            put(teamWorkspace, token(admin), missing, endsOn, null)
                     .expectStatus()
                     .isNotFound()
                     .expectBody(Void.class);
@@ -320,7 +333,7 @@ class TeamProjectWorkEndIntegrationTest extends AbstractWorkspaceIntegrationTest
         }
         jdbc.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", id(teamWorkspace));
         read(teamWorkspace, t, token(admin), 404);
-        put(teamWorkspace, token(admin), t, endsOn, true)
+        put(teamWorkspace, token(admin), t, endsOn, null)
                 .expectStatus()
                 .isNotFound()
                 .expectBody(Void.class);
@@ -346,7 +359,7 @@ class TeamProjectWorkEndIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .expectBody()
                 .jsonPath("$.versionsEndedNow")
                 .isEqualTo(1);
-        put(teamWorkspace, t, longAgo, true).expectStatus().isOk().expectBody(Void.class);
+        put(teamWorkspace, t, longAgo, endingNow(longAgo)).expectStatus().isOk().expectBody(Void.class);
         transactions.executeWithoutResult(status -> versions.expireDue(20));
 
         assertThat(expiresAt(ofT.versionId())).isEqualTo(keepUntil(longAgo));
@@ -379,7 +392,7 @@ class TeamProjectWorkEndIntegrationTest extends AbstractWorkspaceIntegrationTest
                 p3,
                 TeamWorkRetentionService.keepUntil(workspaceEndsOn, Period.ofMonths(7)));
 
-        var set = read(put(teamWorkspace, t, endsOn, true));
+        var set = read(put(teamWorkspace, t, endsOn, shortening(1, endsOn)));
 
         assertThat(expiresAt(ofT)).isEqualTo(keepUntil(endsOn));
         assertThat(set.endsOn()).isEqualTo(endsOn);
@@ -404,7 +417,7 @@ class TeamProjectWorkEndIntegrationTest extends AbstractWorkspaceIntegrationTest
     void shouldWaitForAProjectEndChangeAndThenEndTheVersionAtItsKeepUntil() throws Exception {
         LocalDate endsOn = today().plusDays(3);
         var holding =
-                HeldTransaction.holdIn(transactions, jdbc, () -> workEnds.set(id(teamWorkspace), t, endsOn, true));
+                HeldTransaction.holdIn(transactions, jdbc, () -> workEnds.set(id(teamWorkspace), t, endsOn, null));
 
         var submitting = CompletableFuture.supplyAsync(() -> submit(teamWorkspace, t, p3, "figma-v1.json"));
         holding.commitAfter(submitting);
@@ -416,7 +429,7 @@ class TeamProjectWorkEndIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     void shouldRecordEachProjectEndChangeWithItsTeamProject() {
         LocalDate endsOn = LocalDate.of(2099, 2, 28);
-        put(teamWorkspace, t, endsOn, true).expectStatus().isOk().expectBody(Void.class);
+        put(teamWorkspace, t, endsOn, null).expectStatus().isOk().expectBody(Void.class);
         delete(teamWorkspace, t).expectStatus().isNoContent().expectBody(Void.class);
 
         List<JsonNode> facts = jdbc.query(
@@ -440,8 +453,8 @@ class TeamProjectWorkEndIntegrationTest extends AbstractWorkspaceIntegrationTest
     /** A removed team project and a purged workspace keep no project end. */
     @Test
     void shouldDeleteAProjectEndWithItsRemovedTeamProjectAndWithAPurgedWorkspace() {
-        put(teamWorkspace, t, today().plusDays(5), true).expectStatus().isOk().expectBody(Void.class);
-        put(teamWorkspace, v, today().plusDays(5), true).expectStatus().isOk().expectBody(Void.class);
+        put(teamWorkspace, t, today().plusDays(5), null).expectStatus().isOk().expectBody(Void.class);
+        put(teamWorkspace, v, today().plusDays(5), null).expectStatus().isOk().expectBody(Void.class);
 
         client.delete()
                 .uri("/workspaces/{slug}/admin/team-projects/{teamId}", teamWorkspace.getWorkspaceSlug(), t)
@@ -458,17 +471,17 @@ class TeamProjectWorkEndIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     private WebTestClient.ResponseSpec put(
-            Workspace workspace, UUID team, LocalDate endsOn, @Nullable Boolean confirm) {
+            Workspace workspace, UUID team, LocalDate endsOn, @Nullable TeamWorkShorteningDTO confirm) {
         return put(workspace, token(admin), team, endsOn, confirm);
     }
 
     private WebTestClient.ResponseSpec put(
-            Workspace workspace, long account, UUID team, LocalDate endsOn, @Nullable Boolean confirm) {
+            Workspace workspace, long account, UUID team, LocalDate endsOn, @Nullable TeamWorkShorteningDTO confirm) {
         return put(workspace, token(account), team, endsOn, confirm);
     }
 
     private WebTestClient.ResponseSpec put(
-            Workspace workspace, String token, UUID team, LocalDate endsOn, @Nullable Boolean confirm) {
+            Workspace workspace, String token, UUID team, LocalDate endsOn, @Nullable TeamWorkShorteningDTO confirm) {
         Map<String, Object> body = new HashMap<>();
         body.put("endsOn", endsOn.toString());
         if (confirm != null) body.put("confirm", confirm);
@@ -479,15 +492,12 @@ class TeamProjectWorkEndIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .exchange();
     }
 
-    private void putWorkspace(Workspace workspace, LocalDate endsOn) {
-        putWorkspace(workspace, admin, endsOn);
-    }
-
-    private void putWorkspace(Workspace workspace, long account, LocalDate endsOn) {
+    private void putWorkspace(Workspace workspace, long account, LocalDate endsOn, long versionsShortened) {
         client.put()
                 .uri(WORKSPACE_ROUTE, workspace.getWorkspaceSlug())
                 .headers(headers -> headers.setBearerAuth(token(account)))
-                .bodyValue(Map.of("defaultProjectEndsOn", endsOn.toString(), "confirm", true))
+                .bodyValue(Map.of(
+                        "defaultProjectEndsOn", endsOn.toString(), "confirm", shortening(versionsShortened, endsOn)))
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -676,6 +686,16 @@ class TeamProjectWorkEndIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     private long count(String sql, Object... arguments) {
         return Objects.requireNonNull(jdbc.queryForObject(sql, Long.class, arguments));
+    }
+
+    /** The confirmation of an end that shortens this many versions, none of them at once. */
+    private static TeamWorkShorteningDTO shortening(long versions, LocalDate endsOn) {
+        return new TeamWorkShorteningDTO(versions, 0L, keepUntil(endsOn));
+    }
+
+    /** The confirmation of a past end that ends one version at once. */
+    private static TeamWorkShorteningDTO endingNow(LocalDate endsOn) {
+        return new TeamWorkShorteningDTO(1L, 1L, keepUntil(endsOn));
     }
 
     private static Instant keepUntil(LocalDate endsOn) {
