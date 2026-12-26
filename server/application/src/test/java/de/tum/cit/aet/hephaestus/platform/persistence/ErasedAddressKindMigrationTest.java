@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
 class ErasedAddressKindMigrationTest {
     private static final String CHANGELOG = "db/changelog/next/20261225130500-fix-erased-people-stay-off-commits.xml";
     private static final String REQUEST_CHANGELOG =
-            "db/changelog/next/20261226111500-fix-running-erasure-knows-its-emails.xml";
+            "db/changelog/next/20261226132004-fix-running-erasure-knows-its-emails.xml";
     private static final String ADDRESS = "INSERT INTO identity_restriction VALUES ('~hash', 'ERASED_ADDRESS')";
     private static final String KEYS = "SELECT provider_user_key FROM identity_restriction ORDER BY provider_user_key";
 
