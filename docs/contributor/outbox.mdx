@@ -107,9 +107,10 @@ It is also `MAY_HAVE_BEEN_SENT` in these cases:
 
 The answer does not count these sends:
 
-- A send whose action was deleted by retention.
+- A send whose action was deleted, for example by retention or by an erasure.
 - A send after the recovery point of a restored backup, if the restore barrier did not mark its action.
 - A send of an earlier revision that only the mark of the restore barrier shows. A new revision does not keep that mark.
+- For `withdraw`: a send of an earlier revision in this lane, if a new revision moved the action to another lane.
 
 If the answer is `MAY_HAVE_BEEN_SENT`, send a removal to take back what may be there.
 
