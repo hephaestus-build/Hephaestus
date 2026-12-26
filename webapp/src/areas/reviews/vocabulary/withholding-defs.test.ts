@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+	feedbackSentence,
 	nothingPostedSentence,
 	reasonsInFamilies,
 	withholdingFamily,
@@ -63,4 +64,45 @@ describe("feedback withheld after a version check", () => {
 			"Hephaestus could not confirm that the result still applied, so it did not send this feedback.",
 		);
 	});
+});
+
+describe("feedback after a review", () => {
+	it("makes no claim about a new outcome from a newer server", () => {
+		expect(feedbackSentence({ work: "LATER_OUTCOME" }, "work")).toBeUndefined();
+	});
+
+	it("keeps one reason for staff, only while the comment has not been posted", () => {
+		const reason = nothingPostedSentence([withheld("WORK_COPY_OFF")]);
+		expect(feedbackSentence({ work: "NO_FEEDBACK" }, "work", reason)).toBe(reason);
+		expect(feedbackSentence({ work: "FEEDBACK" }, "work", reason)).toBe(
+			"Hephaestus posted feedback on the work.",
+		);
+		expect(feedbackSentence({ work: "PENDING" }, "work", reason)).not.toContain(
+			"Nothing was posted",
+		);
+	});
+
+	it("keeps the comment separate from the reader's own feedback", () => {
+		expect(feedbackSentence({ work: "NO_FEEDBACK", personal: "NOT_WRITTEN" }, "work")).toBe(
+			"Hephaestus has no comment on the work to show here.",
+		);
+		expect(feedbackSentence({ work: "NO_FEEDBACK" }, "personal")).toBeUndefined();
+		expect(feedbackSentence({ work: "NO_FEEDBACK", personal: "NOTHING_TO_SAY" }, "personal")).toBe(
+			"Hephaestus has no personal feedback to show for this review.",
+		);
+		expect(feedbackSentence({ work: "FEEDBACK", personal: "NO_FEEDBACK" }, "personal")).toBe(
+			"Hephaestus has no personal feedback from this review to show here.",
+		);
+	});
+});
+
+it("says a shared reason once and keeps two distinct failures", () => {
+	const changed = { work: "WORK_CHANGED", personal: "WORK_CHANGED" } as const;
+	expect(feedbackSentence(changed, "work")).toBe(
+		"Nothing was posted on the work. The work changed during the review.",
+	);
+	expect(feedbackSentence(changed, "personal")).toBeUndefined();
+	expect(feedbackSentence({ work: "NOT_WRITTEN", personal: "NOT_WRITTEN" }, "personal")).toBe(
+		"Hephaestus could not write your personal feedback.",
+	);
 });

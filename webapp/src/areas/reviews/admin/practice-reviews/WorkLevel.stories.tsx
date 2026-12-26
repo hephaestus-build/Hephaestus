@@ -457,3 +457,13 @@ export const RequestedReviewComplete = meta.story({
 		);
 	},
 });
+
+export const FeedbackNotWritten = meta.story({
+	args: {
+		reviewList: {
+			status: "ready",
+			total: 1,
+			reviews: [{ ...reviewDetailCompleted, feedbackAfterReview: { work: "NOT_WRITTEN" } }],
+		},
+	},
+});

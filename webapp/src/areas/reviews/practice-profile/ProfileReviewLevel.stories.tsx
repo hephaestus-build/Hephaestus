@@ -1,5 +1,6 @@
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import type { FeedbackAfterReview } from "@/api/types.gen";
 
 import { ROW_LINK_CLASS, RowLinkArrow } from "@/areas/reviews/vocabulary/PracticeTable";
 import { InlineLink } from "@/components/common/InlineLink";
@@ -351,4 +352,81 @@ export const DocumentLink = meta.story({
 			"https://example.com/documents/architecture",
 		);
 	},
+});
+
+const withFeedback = (feedbackAfterReview: FeedbackAfterReview) => ({
+	state: readyWith({
+		review: {
+			...review,
+			status: feedbackAfterReview.work === "REVIEW_NOT_FINISHED" ? "FAILED" : "COMPLETE",
+			feedbackAfterReview,
+		},
+	}),
+});
+
+export const PersonalFeedbackNotWritten = meta.story({
+	args: withFeedback({ work: "FEEDBACK", personal: "NOT_WRITTEN" }),
+	play: async () => {
+		const panel = await settledReviewPanel();
+		await expect(panel).toHaveTextContent("Complete, feedback not written");
+		await expect(panel).toHaveTextContent("Hephaestus posted feedback on the work.");
+		await expect(panel).toHaveTextContent("Hephaestus could not write your personal feedback.");
+		await expectNoPanelOverflow(panel);
+	},
+});
+
+export const PersonalFeedbackReady = meta.story({
+	args: withFeedback({ work: "NO_FEEDBACK", personal: "FEEDBACK" }),
+});
+
+export const StillWriting = meta.story({
+	args: withFeedback({ work: "PENDING", personal: "PENDING" }),
+});
+
+export const NoFeedback = meta.story({
+	args: withFeedback({ work: "NO_FEEDBACK", personal: "NO_FEEDBACK" }),
+});
+
+export const CommentNotWritten = meta.story({
+	args: withFeedback({ work: "NOT_WRITTEN", personal: "FEEDBACK" }),
+});
+
+export const ReviewNotFinished = meta.story({
+	args: withFeedback({ work: "REVIEW_NOT_FINISHED", personal: "REVIEW_NOT_FINISHED" }),
+});
+
+export const NewerReview = meta.story({
+	args: withFeedback({ work: "NEWER_REVIEW", personal: "NEWER_REVIEW" }),
+});
+
+export const WorkChanged = meta.story({
+	args: withFeedback({ work: "WORK_CHANGED", personal: "WORK_CHANGED" }),
+});
+
+export const ObservationsOnly = meta.story({
+	args: withFeedback({ work: "OBSERVATIONS_ONLY", personal: "OBSERVATIONS_ONLY" }),
+});
+
+export const OnlyOnWork = meta.story({
+	args: withFeedback({ work: "FEEDBACK", personal: "WORK_ONLY" }),
+});
+
+export const OnlyPersonal = meta.story({
+	args: withFeedback({ work: "PERSON_ONLY", personal: "FEEDBACK" }),
+});
+
+export const NothingToSay = meta.story({
+	args: withFeedback({ work: "NO_FEEDBACK", personal: "NOTHING_TO_SAY" }),
+});
+
+export const FeedbackOff = meta.story({
+	args: withFeedback({ work: "NO_FEEDBACK", personal: "NOT_ENABLED" }),
+});
+
+export const NoLinkedAuthor = meta.story({
+	args: withFeedback({ work: "NO_FEEDBACK", personal: "NO_LINKED_AUTHOR" }),
+});
+
+export const PersonNotEligible = meta.story({
+	args: withFeedback({ work: "NO_FEEDBACK", personal: "PERSON_NOT_ELIGIBLE" }),
 });

@@ -246,6 +246,7 @@ const overview: Wire<PracticeProfileOverview> = {
 		},
 	],
 	latestReview: {
+		feedbackAfterReview: null,
 		at: daysAgo(1),
 		item: metrics,
 		reviewId: "review-223",

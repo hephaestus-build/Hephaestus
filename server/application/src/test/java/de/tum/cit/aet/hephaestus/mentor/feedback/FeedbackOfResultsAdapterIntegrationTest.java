@@ -41,6 +41,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 class FeedbackOfResultsAdapterIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private ReviewFeedbackRead decisions;
+
     private static final Instant AT = Instant.parse("2026-01-01T00:00:00Z");
     private static final String URL = "https://github.com/example/repository/pull/1#comment-1";
 
@@ -261,7 +264,8 @@ class FeedbackOfResultsAdapterIntegrationTest extends BaseIntegrationTest {
                         anyCollection(),
                         eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
                 .thenReturn(permitted.stream().map(Result::getId).collect(Collectors.toSet()));
-        return new FeedbackOfResultsAdapter(feedback, new FeedbackBasisRead(basisRows, results, policy, views), copies)
+        return new FeedbackOfResultsAdapter(
+                        feedback, new FeedbackBasisRead(basisRows, results, policy, views), copies, decisions)
                 .forStaff(
                         asked[0].getWorkspaceId(),
                         TeamContent.NONE,

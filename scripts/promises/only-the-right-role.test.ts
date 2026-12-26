@@ -18,9 +18,11 @@ const MEMBER_MAY = [
 	`DELETE ${HERE}/mentoring-plans/{planId}/contact`,
 	`DELETE ${HERE}/practices/feedback/{feedbackId}/response`,
 	`DELETE ${HERE}/reviews/{reviewId}/discussion/questions/{messageId}`,
+	`DELETE ${HERE}/slack/me/personal-context`,
 	`DELETE ${HERE}/team-projects/{teamId}/members/me`,
 	`DELETE ${HERE}/team-projects/{teamProjectId}/versions/{versionId}`,
 	`PATCH ${HERE}/conversation/turns/{turnId}/status`,
+	`PATCH ${HERE}/slack/me/preferences`,
 	`POST ${HERE}/conversation/turns`,
 	`POST ${HERE}/practices/review-requests`,
 	`POST ${HERE}/product-feedback`,
@@ -34,6 +36,7 @@ const MEMBER_MAY = [
 	`PUT ${HERE}/onboarding/me/dismissal`,
 	`PUT ${HERE}/onboarding/me/get-started`,
 	`PUT ${HERE}/practices/feedback/{feedbackId}/response`,
+	`PUT ${HERE}/slack/me/personal-context`,
 ];
 
 /** What an admin of the workspace may not change, because it is for its owner. */
@@ -46,7 +49,7 @@ const ONLY_THE_OWNER = [
 ];
 
 /** Features that the server of this suite runs without: it answers these like an address that does not exist. */
-const NOT_HERE = /\/(?:slack|outline)(?:\/|$)/u;
+const NOT_HERE = /\/outline(?:\/|$)/u;
 
 /** The editor's own API takes no session of a browser, whatever the role. A member hands in the work of a team there. */
 const FOR_THE_EDITOR = `${HERE}/host/`;

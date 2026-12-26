@@ -41,7 +41,6 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -49,11 +48,6 @@ import tools.jackson.databind.ObjectMapper;
  * the channel, and the end of the channel's consent announcement. Each pair meets with the first one stopped while it
  * holds some of its rows, so two that took the rows in opposite orders would stop each other.
  */
-@TestPropertySource(
-        properties = {
-            "hephaestus.integration.slack.enabled=true",
-            "hephaestus.integration.slack.signing-secret=test-signing-secret",
-        })
 class SlackChannelRemovalLockOrderIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String CHANNEL = "C1";
 
