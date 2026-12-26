@@ -473,14 +473,13 @@ function split(sources: ReadonlyMap<string, string>) {
 	return { java: new Map(java), web: new Map(web) };
 }
 
-/** What the checkout adds to the base, and how many test files it changes. */
 /** The tests that moved to another folder under their own name, from their old path to their new one. */
 function movedTests(cwd: string, base: string) {
 	const fields = git(cwd, [
 		"diff",
 		"--name-status",
 		"-z",
-		"-M",
+		"-M90%",
 		"--diff-filter=R",
 		base,
 		"--",
@@ -499,6 +498,7 @@ function movedTests(cwd: string, base: string) {
 	return moved;
 }
 
+/** What the checkout adds to the base, and how many test files it changes. */
 export function check(cwd: string) {
 	const base = debtBase("check-test-faults", cwd);
 	const present = presentPaths(cwd);
