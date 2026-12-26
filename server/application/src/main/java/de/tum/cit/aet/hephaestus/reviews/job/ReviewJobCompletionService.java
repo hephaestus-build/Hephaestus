@@ -105,12 +105,17 @@ public class ReviewJobCompletionService {
         } catch (RuntimeException failure) {
             reportFailure(jobId, failure);
             if (TransientFailures.isTransient(failure)) throw failure;
-            try {
-                transactions.executeWithoutResult(status -> settle(workspaceId, reviewId, jobId, true));
-            } catch (RuntimeException retryFailure) {
-                reportFailure(jobId, retryFailure);
-                if (TransientFailures.isTransient(retryFailure)) throw retryFailure;
-            }
+            failBeforeRemoval(workspaceId, reviewId, jobId);
+        }
+    }
+
+    private void failBeforeRemoval(long workspaceId, UUID reviewId, UUID jobId) {
+        try {
+            transactions.executeWithoutResult(status -> settle(workspaceId, reviewId, jobId, true));
+        } catch (RuntimeException failure) {
+            // A failed review must not prevent removal.
+            reportFailure(jobId, failure);
+            if (TransientFailures.isTransient(failure)) throw failure;
         }
     }
 
