@@ -55,11 +55,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredTeamWork;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredWorkspacePurges;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestrictedRowRepair;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentServers;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
@@ -3082,7 +3082,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         }
 
         long workspaceId = Objects.requireNonNull(workspace.getId());
-        var outlineSources = beans.getBean(OutlineSources.class);
+        var outlineSources = beans.getBean(DocumentServers.class);
         OutlineDocument row = documents
                 .findByWorkspaceIdAndIdForProjection(
                         workspaceId, outlineSources.findActive(workspaceId).getFirst(), documentId)

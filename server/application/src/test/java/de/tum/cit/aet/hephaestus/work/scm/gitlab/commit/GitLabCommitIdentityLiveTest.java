@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.LiveGitLabTest;
@@ -59,7 +59,7 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
     private ObjectMapper mapper;
 
     @Autowired
-    private GitLabInstance gitlab;
+    private GitLabCalls gitlab;
 
     @Autowired
     private CommitIdentityResolutionProperties properties;

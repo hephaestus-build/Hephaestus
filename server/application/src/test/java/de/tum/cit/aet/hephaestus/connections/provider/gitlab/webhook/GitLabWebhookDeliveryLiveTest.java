@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -61,7 +61,7 @@ class GitLabWebhookDeliveryLiveTest extends BaseIntegrationTest {
     private ObjectMapper mapper;
 
     @Autowired
-    private GitLabInstance gitlab;
+    private GitLabCalls gitlab;
 
     @Autowired
     private GitLabWebhookSecretToken webhookSecretToken;

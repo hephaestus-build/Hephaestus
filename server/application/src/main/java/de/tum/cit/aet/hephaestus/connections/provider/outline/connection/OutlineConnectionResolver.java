@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentRequests;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
@@ -10,10 +12,11 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineKeys;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -26,7 +29,7 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true")
-public class OutlineConnectionResolver implements OutlineAccess, OutlineKeys {
+public class OutlineConnectionResolver implements DocumentRequests, OutlineKeys {
     private static final Logger log = LoggerFactory.getLogger(OutlineConnectionResolver.class);
 
     private final StoredConnectionQuery connections;
@@ -35,12 +38,23 @@ public class OutlineConnectionResolver implements OutlineAccess, OutlineKeys {
     private final ConnectionProblemRecorder recorder;
 
     @Override
-    public Optional<Grant> findActive(long workspaceId) {
+    public List<Long> findActiveWorkspaceIds() {
+        return connections.findActiveWorkspaceIds(IntegrationKind.OUTLINE);
+    }
+
+    @Override
+    public DocumentGrant require(long workspaceId) {
+        return findActive(workspaceId)
+                .orElseThrow(() -> new EntityNotFoundException("Outline connection", Long.toString(workspaceId)));
+    }
+
+    @Override
+    public Optional<DocumentGrant> findActive(long workspaceId) {
         return active(workspaceId).map(OutlineConnectionResolver::grantOf);
     }
 
     @Override
-    public Optional<Grant> find(WorkspaceConnectionRef ref) {
+    public Optional<DocumentGrant> find(WorkspaceConnectionRef ref) {
         if (ref.kind() != IntegrationKind.OUTLINE) return Optional.empty();
         return active(ref.workspaceId())
                 .filter(connection -> connection.id() == ref.connectionId())
@@ -49,9 +63,9 @@ public class OutlineConnectionResolver implements OutlineAccess, OutlineKeys {
                         || ref.providerAccountId().equals(grant.teamId()));
     }
 
-    private static Grant grantOf(StoredConnection connection) {
+    private static DocumentGrant grantOf(StoredConnection connection) {
         var config = (OutlineConfig) connection.config();
-        return new Grant(
+        return new DocumentGrant(
                 connection.workspaceId(),
                 Objects.requireNonNull(config.teamId()),
                 Objects.requireNonNull(config.serverUrl()),
@@ -59,14 +73,14 @@ public class OutlineConnectionResolver implements OutlineAccess, OutlineKeys {
     }
 
     @Override
-    public Optional<BearerToken> keyOf(Grant grant) {
+    public Optional<BearerToken> keyOf(DocumentGrant grant) {
         return Optional.ofNullable(credentials
                 .require(grant.workspaceId(), grant.connection(), ConnectionPurpose.WORK)
                 .token());
     }
 
     @Override
-    public boolean isUsable(Grant grant) {
+    public boolean isUsable(DocumentGrant grant) {
         try {
             return keyOf(grant).isPresent();
         } catch (ConnectionEndedException ended) {
@@ -75,17 +89,17 @@ public class OutlineConnectionResolver implements OutlineAccess, OutlineKeys {
     }
 
     @Override
-    public boolean isCurrent(Grant grant) {
+    public boolean isCurrent(DocumentGrant grant) {
         return credentials.isCurrent(grant.workspaceId(), grant.connection(), ConnectionPurpose.WORK);
     }
 
     @Override
-    public void requireCurrent(Grant grant) {
+    public void requireCurrent(DocumentGrant grant) {
         credentials.requireCurrent(grant.workspaceId(), grant.connection(), ConnectionPurpose.WORK);
     }
 
     @Override
-    public void observeKey(Grant grant, Instant askedAt, boolean refused) {
+    public void observeKey(DocumentGrant grant, Instant askedAt, boolean refused) {
         try {
             recorder.observeCredential(grant.workspaceId(), grant.connection(), askedAt, refused);
         } catch (RuntimeException e) {
@@ -101,7 +115,7 @@ public class OutlineConnectionResolver implements OutlineAccess, OutlineKeys {
      * The subscription ID comes from the body of the delivery, so it costs one indexed read and never a scan of all
      * connections.
      */
-    public Optional<Grant> forDelivery(String subscriptionId, @Nullable String route) {
+    public Optional<DocumentGrant> forDelivery(String subscriptionId, @Nullable String route) {
         if (subscriptionId.isBlank() || route == null) return Optional.empty();
         var grant = connections
                 .findActive(IntegrationKind.OUTLINE, WebhookSet.Target.SUBSCRIPTION, subscriptionId, route)

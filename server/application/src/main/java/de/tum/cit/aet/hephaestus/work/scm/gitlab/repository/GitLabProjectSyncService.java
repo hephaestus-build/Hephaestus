@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
@@ -60,7 +59,6 @@ public class GitLabProjectSyncService {
     private final GitLabGraphQlResponseHandler responseHandler;
     private final GitLabProjectProcessor projectProcessor;
     private final GitLabGroupProcessor groupProcessor;
-    private final GitLabInstance gitLabInstance;
     private final GitLabSyncProperties gitLabProperties;
     private final IdentityProviderLookup identityProviders;
     private final GitLabProjectAdmission admission;
@@ -72,7 +70,6 @@ public class GitLabProjectSyncService {
             GitLabGraphQlResponseHandler responseHandler,
             GitLabProjectProcessor projectProcessor,
             GitLabGroupProcessor groupProcessor,
-            GitLabInstance gitLabInstance,
             GitLabSyncProperties gitLabProperties,
             IdentityProviderLookup identityProviders,
             GitLabProjectAdmission admission,
@@ -83,7 +80,6 @@ public class GitLabProjectSyncService {
         this.admission = admission;
         this.projectProcessor = projectProcessor;
         this.groupProcessor = groupProcessor;
-        this.gitLabInstance = gitLabInstance;
         this.gitLabProperties = gitLabProperties;
         this.identityProviders = identityProviders;
         this.gitlab = gitlab;
@@ -92,9 +88,9 @@ public class GitLabProjectSyncService {
 
     private long resolveProviderId() {
         return identityProviders
-                .findId(IdentityProviderType.GITLAB, gitLabInstance.defaultServerUrl())
+                .findId(IdentityProviderType.GITLAB, gitlab.defaultServerUrl())
                 .orElseThrow(() -> new IllegalStateException(
-                        "IdentityProvider not found for type=GITLAB, serverUrl=" + gitLabInstance.defaultServerUrl()));
+                        "IdentityProvider not found for type=GITLAB, serverUrl=" + gitlab.defaultServerUrl()));
     }
 
     /**
@@ -129,7 +125,7 @@ public class GitLabProjectSyncService {
                             read,
                             extractEntityId(project.id()),
                             Objects.requireNonNull(project.fullPath()),
-                            gitLabInstance.defaultServerUrl(),
+                            gitlab.defaultServerUrl(),
                             () -> persistProject(
                                             project, providerId, metadata.forRepository(extractEntityId(project.id())))
                                     .orElse(null)));
@@ -192,7 +188,7 @@ public class GitLabProjectSyncService {
 
     /** Checks whether the configured instance reports a project-specific miss without a workspace credential. */
     public boolean isPublicProjectMissing(long nativeId) {
-        String origin = ScmOrigin.of(gitLabInstance.defaultServerUrl()).orElseThrow();
+        String origin = ScmOrigin.of(gitlab.defaultServerUrl()).orElseThrow();
         try {
             gitlab.withoutToken(origin).read(gitLabProperties.graphqlTimeout(), Void.class, "/projects/{id}", nativeId);
             return false;
@@ -216,7 +212,7 @@ public class GitLabProjectSyncService {
                 || identityProviders
                         .findId(
                                 IdentityProviderType.GITLAB,
-                                ScmOrigin.of(gitLabInstance.defaultServerUrl()).orElseThrow())
+                                ScmOrigin.of(gitlab.defaultServerUrl()).orElseThrow())
                         .filter(id -> id == read.connection().providerId())
                         .isEmpty()
                 || !observations.isPublic(read.repositoryId())) return;
