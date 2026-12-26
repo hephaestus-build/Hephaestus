@@ -61,7 +61,7 @@ public class FeedbackCopiedIdentities {
                 throw new ResponseStatusException(
                         HttpStatus.CONFLICT, "An earlier feedback text is no longer available.");
             complete &= texts.stream().allMatch(Feedback::isCopiedIdentitiesRecorded);
-            recorded(workspaceId, ids).values().forEach(people::addAll);
+            readCopies(workspaceId, ids).values().forEach(people::addAll);
         }
         if (!complete) people.addAll(of(workspaceId, reviewId, null, resultIds).people());
         return new CopiedPeople(complete, people);
@@ -183,6 +183,10 @@ public class FeedbackCopiedIdentities {
     /** The recorded people of each of these pieces that names any. */
     @Transactional(readOnly = true)
     public Map<UUID, List<PersonCopyIdentity>> recorded(long workspaceId, Collection<UUID> feedbackIds) {
+        return readCopies(workspaceId, feedbackIds);
+    }
+
+    private Map<UUID, List<PersonCopyIdentity>> readCopies(long workspaceId, Collection<UUID> feedbackIds) {
         if (feedbackIds.isEmpty()) return Map.of();
         return copies.findByWorkspaceIdAndFeedbackIdInOrderById(workspaceId, feedbackIds).stream()
                 .collect(Collectors.groupingBy(

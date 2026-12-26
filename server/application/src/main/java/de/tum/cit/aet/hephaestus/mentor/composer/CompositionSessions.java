@@ -295,7 +295,7 @@ public class CompositionSessions {
         var sources = PrivateRead.of(
                 state,
                 basis.files(),
-                scoped.destination(),
+                scoped.request(),
                 prior.map(CompositionAdmissions.PreparedReview::id).orElse(null),
                 mapper);
         String turn = ComposerTurns.privateTurn(

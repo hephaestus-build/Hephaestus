@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.composer;
 
 import de.tum.cit.aet.hephaestus.mentor.basis.PrivateSources;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
@@ -16,7 +15,7 @@ final class PrivateRead {
     static PrivateSources of(
             Admission state,
             ComposerFiles files,
-            FeedbackDestination destination,
+            PrivateFeedback.Request request,
             @Nullable UUID prior,
             ObjectMapper mapper) {
         var results = new HashSet<UUID>();
@@ -25,7 +24,7 @@ final class PrivateRead {
         for (var result : state.results()) complete &= add(results, result.path("resultId"));
         if (prior != null) feedback.add(prior);
         else if (state.publicReviewed()) complete = false;
-        if (destination == FeedbackDestination.PRACTICE_PAGE) {
+        if (request.open("PRACTICE_PAGE")) {
             var support = state.practicePageSupport();
             if (support == null || !state.complete("PRACTICE_PAGE") || !shown(files, ComposerFiles.SUPPORT))
                 complete = false;
