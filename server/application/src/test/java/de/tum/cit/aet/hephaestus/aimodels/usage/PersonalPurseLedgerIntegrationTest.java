@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.agentruns.adapter.AgentPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -25,6 +26,8 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -298,6 +301,52 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
         store.erase(store.select(scope), scope);
 
         assertThat(column(probe, "source_id")).isEqualTo(source.toString());
+    }
+
+    @Test
+    void shouldLockPersonalCallsBeforeAnErasureSettlesADraft() throws Exception {
+        long account = accountId(persistUser("purse-draft-owner"));
+        UUID call = personal(account, "OPEN", "UNPRICED", null, "0.50", Instant.now());
+        UUID report = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO product_feedback(id,account_id,kind,message,submission_minute,created_at)
+                VALUES (?,?,'BUG','Synthetic report',clock_timestamp(),clock_timestamp())
+                """, report, account);
+        UUID run = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO agent_run(id,kind,band,concurrency_key,state,lease_epoch,started_at,leased_until,deadline)
+                VALUES (?,'DRAFT_REPORT','BACKGROUND',?,'LEASED',1,clock_timestamp(),
+                    clock_timestamp()+interval '2 minutes',clock_timestamp()+interval '10 minutes')
+                """, run, "draft:" + report + ":1");
+        UUID draft = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO llm_usage_event(id,job_type,source_type,source_id,source_attempt,model_kind,funding_source,
+                    run_id,lease_epoch,initial_pricing_state,pricing_state,call_state,cost_bound_usd,occurred_at,started_at)
+                VALUES (?,'REPORT_DRAFT','PRODUCT_FEEDBACK_DRAFT',?,1,'CHAT','INSTANCE',?,1,'PRICED','UNPRICED',
+                    'OPEN',0.25,clock_timestamp(),clock_timestamp())
+                """, draft, report, run);
+        var scope = new PersonScope(account, List.of(), List.of());
+        var store = ledgerStore();
+        var selection = store.select(scope);
+        var transactions = new TransactionTemplate(transactionManager);
+        // Recovery can settle both a personal call and an instance probe in one statement.
+        var recovery = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> assertThat(ledger.lockCall(call, null)).isPresent(),
+                () -> assertThat(jdbc.queryForObject(
+                                "SELECT purse FROM llm_budget WHERE workspace_id IS NULL AND purse = 'INSTALLATION' FOR UPDATE NOWAIT",
+                                String.class))
+                        .isEqualTo("INSTALLATION"));
+        var removal = CompletableFuture.runAsync(
+                () -> transactions.executeWithoutResult(tx -> store.erase(selection, scope)),
+                Thread::startVirtualThread);
+        recovery.commitAfter(removal, () -> assertThat(removal).isNotDone());
+        removal.get(20, TimeUnit.SECONDS);
+
+        assertThat(column(draft, "call_state")).isEqualTo("SETTLED");
+        assertThat(column(call, "call_state")).isEqualTo("SETTLED");
+        assertThat(column(call, "payer_account_id")).isNull();
     }
 
     @Test
