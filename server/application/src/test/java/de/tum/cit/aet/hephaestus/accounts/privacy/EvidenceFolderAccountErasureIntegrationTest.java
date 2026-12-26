@@ -70,6 +70,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executors;
@@ -176,7 +177,14 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
                         lifecycles,
                         new DefaultListableBeanFactory().getBeanProvider(UnattributedResults.class)),
                 receipts,
-                new EvidenceCaptures(layout, jdbc, mapper, recorder, captureFence, receipts));
+                new EvidenceCaptures(
+                        layout,
+                        jdbc,
+                        mapper,
+                        recorder,
+                        captureFence,
+                        receipts,
+                        new DefaultListableBeanFactory().getBeanProvider(AgentSandboxes.class)));
     }
 
     private Evidence failingCloseEvidence(RuntimeException provenanceFailure, RuntimeException admissionFailure) {
@@ -271,7 +279,8 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     void shouldNameTheWritersOfTheLatestCaptureApartFromTheOtherPeopleOfItsReceipt() throws Exception {
-        var job = RuntimeJobTestData.attempt(job("capture-writers"), 1);
+        var job = job("capture-writers");
+        RuntimeJobTestData.reclaim(jdbc, job);
         var writer = writer("42");
         var named = writer("43");
         var quoted = writer("44");
@@ -477,6 +486,32 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldWriteNothingForAnAttemptThatLostItsJob(boolean claimedAgain) throws Exception {
+        var evidence = evidence(root, new ExactPersonDataCopyRecorder());
+        var held = job("lost-attempt-" + claimedAgain);
+        RuntimeJobTestData.updateJobs(jdbc, "UPDATE review_job SET status='QUEUED' WHERE id=?", held.getId());
+        if (claimedAgain)
+            RuntimeJobTestData.updateJobs(jdbc, "UPDATE review_job SET status='RUNNING' WHERE id=?", held.getId());
+
+        assertThatThrownBy(() -> evidence.captures().beginCapture(held))
+                .hasMessage("This review attempt is no longer admitted");
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM person_evidence_copy WHERE job_id=?", Long.class, held.getId()))
+                .isZero();
+        try (var released = EvidenceFolderLease.tryAcquire(root, held.getWorkspaceId(), held.getId())
+                .orElseThrow()) {
+            assertThat(released).isNotNull();
+        }
+        if (claimedAgain) {
+            var holder = jobs.findById(held.getId()).orElseThrow();
+            evidence.captures().beginCapture(holder);
+            evidence.captures().abortCapture(holder);
+        }
+    }
+
     @Test
     void shouldDeferTheCaptureUntilTheHolderOfTheJobsEvidenceFolderReleasesIt() throws Exception {
         databaseTestUtils.cleanDatabase();
@@ -612,11 +647,11 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         UUID first = evidence.receipts()
                 .completeReceipt(job.getId(), job.getWorkspaceId(), 0)
                 .orElseThrow();
-        var second = RuntimeJobTestData.attempt(job, 1);
-        evidence.captures().beginCapture(second);
-        evidence.captures().inheritReceipt(second, first, 0);
+        RuntimeJobTestData.reclaim(jdbc, job);
+        evidence.captures().beginCapture(job);
+        evidence.captures().inheritReceipt(job, first, 0);
         recorder.recordIdentity(maker);
-        evidence.captures().finishCapture(second).close();
+        evidence.captures().finishCapture(job).close();
         jdbc.update("DELETE FROM person_evidence_copy WHERE id=?", first);
         assertThat(evidence.receipts()
                         .custody(job.getWorkspaceId(), List.of(job.getId()))
@@ -1303,7 +1338,14 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
                         lifecycles,
                         new DefaultListableBeanFactory().getBeanProvider(UnattributedResults.class)),
                 receipts,
-                new EvidenceCaptures(layout, jdbc, mapper, recorder, fence, receipts));
+                new EvidenceCaptures(
+                        layout,
+                        jdbc,
+                        mapper,
+                        recorder,
+                        fence,
+                        receipts,
+                        runtime.getBeanProvider(AgentSandboxes.class)));
         var job = job("folder-runtime-removal");
         UUID sandboxId = UUID.randomUUID();
         String subject = ReviewRunKind.subject(job.getReviewId());
@@ -1314,6 +1356,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
                 subject,
                 "agent-" + sandboxId);
         jdbc.update("UPDATE agent_sandbox SET state = 'READY', address = '10.42.0.7' WHERE id = ?", sandboxId);
+        when(sandboxOwner.ready(job.getWorkspaceId(), subject)).thenReturn(Optional.of(sandboxId));
         var captured = copy(
                 root, owner, recorder, job, new PersonCopyIdentity("GITLAB", "https://runtime.example", "42", null));
         Path copiedPerson = Objects.requireNonNull(captured.filesOnDisk().get("context/people/person.json"));

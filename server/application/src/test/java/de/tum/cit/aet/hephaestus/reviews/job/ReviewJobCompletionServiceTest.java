@@ -2,9 +2,11 @@ package de.tum.cit.aet.hephaestus.reviews.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -13,6 +15,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
@@ -56,6 +59,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 class ReviewJobCompletionServiceTest extends BaseUnitTest {
     private final ReviewJobRepository jobs = mock(ReviewJobRepository.class);
+    private final AgentRuns runs = mock(AgentRuns.class);
     private final ReviewJobAssignments assignments = mock(ReviewJobAssignments.class);
     private final ReviewJobOutputs outputs = mock(ReviewJobOutputs.class);
     private final ReviewAssignmentStore members = mock(ReviewAssignmentStore.class);
@@ -88,8 +92,10 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
     private ReviewJobCompletionService service(Clock clock) {
         var manager = mock(PlatformTransactionManager.class);
         when(manager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        when(runs.requireFacts(any())).thenReturn(RuntimeJobTestData.facts(RuntimeReviewTestData.job(), 0));
         return new ReviewJobCompletionService(
                 jobs,
+                runs,
                 mock(ReviewWriteGuard.class),
                 assignments,
                 outputs,
@@ -778,11 +784,11 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
             ReviewStopReason ended, ReviewJobCancellationReason expected) {
         var job = RuntimeReviewTestData.job();
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.QUEUED);
-        when(jobs.findByReviewIdAndWorkspaceIdOrderByAvailableAtAsc(job.getReviewId(), 1L))
-                .thenReturn(List.of(job));
+        when(jobs.findActiveId(eq(job.getReviewId()), eq(1L), anyCollection())).thenReturn(Optional.of(job.getId()));
         var lifecycle = mock(ReviewJobLifecycleService.class);
         var service = new ReviewJobCompletionService(
                 jobs,
+                runs,
                 mock(ReviewWriteGuard.class),
                 assignments,
                 outputs,

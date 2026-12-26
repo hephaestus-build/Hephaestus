@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
-import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitLab;
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 import static org.mockito.AdditionalAnswers.delegatesTo;
@@ -20,11 +20,11 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
@@ -98,7 +98,7 @@ import reactor.core.publisher.Mono;
 /** Runs the lifecycle trigger over the one GitLab sync body and real job transactions; provider responses are controlled. */
 class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
-    private SourceConnections sources;
+    private ActiveConnections sources;
 
     @Autowired
     private GitLabProjectAdmission projectAdmission;
@@ -170,7 +170,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     private final GitLabIssueSyncService issues = mock(GitLabIssueSyncService.class);
     private final GitLabMergeRequestSyncService mergeRequests = mock(GitLabMergeRequestSyncService.class);
     private final GitLabTeamSyncService teams = mock(GitLabTeamSyncService.class);
-    private final SourceConnections discoveryConfig = mock(SourceConnections.class, CALLS_REAL_METHODS);
+    private final ActiveConnections discoveryConfig = mock(ActiveConnections.class, CALLS_REAL_METHODS);
     private GitLabProjectSyncService projects = mock(GitLabProjectSyncService.class);
     // The sync services a test adds; each one it leaves null skips its phase.
     private @Nullable GitLabGroupSyncService groupSync;
@@ -362,7 +362,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 })
                 .when(failingTargets)
                 .isScopeActiveForSync(workspace.getId());
-        trigger = triggerWith(failingTargets, mock(SourceConnections.class, CALLS_REAL_METHODS));
+        trigger = triggerWith(failingTargets, mock(ActiveConnections.class, CALLS_REAL_METHODS));
 
         trigger.syncAllRepositories(workspace.getId());
 
@@ -384,7 +384,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     void shouldWarnAndCallNoProviderWhenTheScopeCannotSyncAfterInitialization() {
         SyncTargetProvider refusedTargets = mock(SyncTargetProvider.class, delegatesTo(syncTargetProvider));
         doReturn(Optional.empty()).when(refusedTargets).getSyncSession(workspace.getId(), IntegrationKind.GITLAB);
-        trigger = triggerWith(refusedTargets, mock(SourceConnections.class, CALLS_REAL_METHODS));
+        trigger = triggerWith(refusedTargets, mock(ActiveConnections.class, CALLS_REAL_METHODS));
 
         trigger.syncAllRepositories(workspace.getId());
 
@@ -758,8 +758,8 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 null);
     }
 
-    private SourceConnections activeDiscoveryConfig() {
-        SourceConnections config = mock(SourceConnections.class, CALLS_REAL_METHODS);
+    private ActiveConnections activeDiscoveryConfig() {
+        ActiveConnections config = mock(ActiveConnections.class, CALLS_REAL_METHODS);
         when(config.findActive(workspace.getId()))
                 .thenReturn(Optional.of(
                         gitLab(connection.getId(), gitLabConfig.gitlabGroupId(), gitLabConfig.serverUrl())));
@@ -787,7 +787,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
      * discovery configuration keeps discovery outside this controlled-loop proof. Each project's metadata answers from
      * its stored row.
      */
-    private GitLabDataSyncTrigger triggerWith(SyncTargetProvider targets, SourceConnections discoveryConfig) {
+    private GitLabDataSyncTrigger triggerWith(SyncTargetProvider targets, ActiveConnections discoveryConfig) {
         StaticListableBeanFactory absent = new StaticListableBeanFactory();
         GitLabInitializationService initialization = new GitLabInitializationService(
                 workspaceLookup,

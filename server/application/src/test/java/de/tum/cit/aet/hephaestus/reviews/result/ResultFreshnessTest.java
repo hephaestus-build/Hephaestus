@@ -17,7 +17,9 @@ import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewWriters;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultValidity;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.UnverifiableReason;
@@ -150,7 +152,8 @@ class ResultFreshnessTest {
         assertThat(freshness.freshness(1, facts(List.of(result)), Map.of(7L, item)))
                 .containsEntry(
                         result.getId(),
-                        new Freshness(Currentness.UNVERIFIABLE, UnverifiableReason.WORK_UNREADABLE, CAPTURED_AT));
+                        new Freshness(
+                                new ResultValidity.Unverifiable(UnverifiableReason.WORK_UNREADABLE), CAPTURED_AT));
         assertThat(freshness.states(1, List.of(result))).containsEntry(result.getId(), Currentness.UNVERIFIABLE);
 
         when(items.read(eq(item), eq(Set.of(LINKED)), any(), isNull()))
@@ -234,8 +237,23 @@ class ResultFreshnessTest {
                         .freshness(1, facts(List.of(diffResult, recordResult)), Map.of(7L, item)))
                 .containsEntry(
                         recordResult.getId(),
-                        new Freshness(Currentness.UNVERIFIABLE, UnverifiableReason.WORK_UNREADABLE, CAPTURED_AT))
+                        new Freshness(new ResultValidity.Unverifiable(UnverifiableReason.WORK_UNREADABLE), CAPTURED_AT))
                 .containsEntry(diffResult.getId(), Freshness.current(CAPTURED_AT));
+    }
+
+    @Test
+    void shouldDistinguishAReplacementFromMissingWork() {
+        var ended = result();
+        ended.end(ResultEndReason.REPLACED, ended.getRecordedAt().plusSeconds(1));
+        var missing = result();
+        var rows = facts(List.of(ended, missing));
+        var states = freshness.freshness(1, rows, Map.of());
+        assertThat(states.get(ended.getId()))
+                .extracting(Freshness::validity)
+                .isEqualTo(new ResultValidity.Old(ResultEndReason.REPLACED, false));
+        assertThat(states.get(missing.getId()))
+                .extracting(Freshness::validity)
+                .isEqualTo(new ResultValidity.Old(ResultEndReason.REMOVED, false));
     }
 
     @Test
@@ -246,7 +264,7 @@ class ResultFreshnessTest {
                 .thenReturn(new ProductItemQuery.FingerprintRead(Map.of(LINKED, "b".repeat(64)), null));
 
         assertThat(freshness.freshness(1, facts(List.of(result)), Map.of(7L, item)))
-                .containsEntry(result.getId(), Freshness.stale(CAPTURED_AT));
+                .containsEntry(result.getId(), Freshness.compared(Currentness.STALE, CAPTURED_AT));
     }
 
     @Test
@@ -267,7 +285,8 @@ class ResultFreshnessTest {
         assertThat(freshness
                         .freshness(1, facts(List.of(result)), Map.of(7L, item))
                         .get(result.getId()))
-                .isEqualTo(new Freshness(Currentness.UNVERIFIABLE, UnverifiableReason.WORK_UNREADABLE, CAPTURED_AT));
+                .isEqualTo(new Freshness(
+                        new ResultValidity.Unverifiable(UnverifiableReason.WORK_UNREADABLE), CAPTURED_AT));
     }
 
     @Test
@@ -374,7 +393,7 @@ class ResultFreshnessTest {
         });
         var refs = Map.of(7L, item);
         assertThat(freshness.freshness(1, facts(List.of(both)), refs))
-                .containsEntry(both.getId(), Freshness.stale(CAPTURED_AT));
+                .containsEntry(both.getId(), Freshness.compared(Currentness.STALE, CAPTURED_AT));
 
         var actual = freshness.asOneRead(1, () -> {
             assertThat(freshness.freshness(1, facts(List.of(commentsOnly)), refs))
@@ -384,8 +403,8 @@ class ResultFreshnessTest {
         });
 
         assertThat(freshness.freshness(1, facts(List.of(both)), refs))
-                .containsEntry(both.getId(), Freshness.stale(CAPTURED_AT));
-        assertThat(actual).containsEntry(both.getId(), Freshness.stale(CAPTURED_AT));
+                .containsEntry(both.getId(), Freshness.compared(Currentness.STALE, CAPTURED_AT));
+        assertThat(actual).containsEntry(both.getId(), Freshness.compared(Currentness.STALE, CAPTURED_AT));
     }
 
     private void capturedAll(Map<Result, ObjectNode> decisions) {

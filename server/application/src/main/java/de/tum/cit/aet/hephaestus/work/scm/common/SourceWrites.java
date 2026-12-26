@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.scm.common;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
 import java.time.Duration;
@@ -36,7 +36,7 @@ public class SourceWrites {
             .maxDelay(Duration.ofSeconds(1))
             .build();
 
-    private final SourceConnections sources;
+    private final ActiveConnections sources;
     private final WorkspaceSummaryQuery workspaces;
     private final ConnectionLocks locks;
     private final TransactionTemplate transactions;
@@ -65,7 +65,7 @@ public class SourceWrites {
                         .findState(workspaceId)
                         .filter(WorkspaceState::active)
                         .isPresent())
-                .map(SourceConnection::fencingToken)
+                .map(ActiveConnection::fencingToken)
                 .map(grant -> new SourceGrant(workspaceId, grant));
     }
 

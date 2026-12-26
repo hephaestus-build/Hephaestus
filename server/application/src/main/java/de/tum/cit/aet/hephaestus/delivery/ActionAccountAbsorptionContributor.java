@@ -12,13 +12,11 @@ import org.springframework.stereotype.Component;
  *
  * <p>An action keeps its lane and its keys, which the markers at the provider carry. Only its subject moves.
  *
- * <p>After the owners that queue actions (25), so the claim locks an owner before its actions. A send that ends or
- * settles locks its action first and then its owner. The two meet only on one owner, and the database ends a rare
- * cycle between them by aborting one transaction. Nothing is half moved. If the claim aborts, that sign-in fails and
- * the claim runs again at the next sign-in.
+ * <p>After the feedback (25) and the conversations (30), so the claim locks an owner before its actions, as a send
+ * does.
  */
 @Component
-@Order(28)
+@Order(35)
 @RequiredArgsConstructor
 class ActionAccountAbsorptionContributor implements AccountAbsorptionContributor {
     private final AgentActions actions;

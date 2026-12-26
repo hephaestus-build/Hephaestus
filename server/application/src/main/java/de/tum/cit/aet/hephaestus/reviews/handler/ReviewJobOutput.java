@@ -55,8 +55,7 @@ public class ReviewJobOutput {
         JsonNode capture = Objects.requireNonNull(job.getCapture()).deepCopy();
         return owned -> {
             if (!job.getId().equals(owned.getId())
-                    || attempt != owned.getAttempt()
-                    || !runId.equals(owned.getRunId())
+                    || !owned.isHeldBy(runId, attempt)
                     || !capture.equals(owned.getCapture())) {
                 throw new ResultAdmissionService.StaleAttemptException();
             }

@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798195193970-1" author="hephaestus">
+        <comment>A review job stores the attempt of the last claim that took it, or -1 before the first claim. The constant default rewrites no row, and NOT VALID adds the check without a table scan. The lock timeout fails the step fast behind a long transaction, so that it can run again.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.review_job
+    ADD COLUMN IF NOT EXISTS attempt integer NOT NULL DEFAULT -1,
+    DROP CONSTRAINT IF EXISTS ck_review_job_attempt,
+    ADD CONSTRAINT ck_review_job_attempt CHECK (attempt >= -1) NOT VALID;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.review_job DROP COLUMN attempt;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798195193970-2" author="hephaestus">
+        <comment>Each job gets the attempt of the last claim of its run, which is one less than the run's count of claims. The previous release calculated its attempt numbers from the same count. Every role is stopped, so no claim changes a run between the two statements. If one does, the step fails and changes nothing. A second run changes nothing. The rollback has nothing to restore, because the run keeps its count.</comment>
+        <sql splitStatements="false"><![CDATA[
+UPDATE public.review_job j
+SET attempt = r.lease_epoch - 1
+FROM public.agent_run r
+WHERE r.id = j.run_id AND j.attempt <> r.lease_epoch - 1;
+DO $$
+DECLARE
+    wrong bigint;
+BEGIN
+    SELECT count(*) INTO wrong
+    FROM public.review_job j LEFT JOIN public.agent_run r ON r.id = j.run_id
+    WHERE j.attempt IS DISTINCT FROM r.lease_epoch - 1;
+    IF wrong > 0 THEN
+        RAISE EXCEPTION '% review jobs have another attempt than their run. Stop every role, then run the migration again.', wrong;
+    END IF;
+END $$;
+        ]]></sql>
+        <rollback>
+            <sql>SELECT 1</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798195193970-3" author="hephaestus">
+        <comment>Validation reads every row without blocking reads or writes.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.review_job VALIDATE CONSTRAINT ck_review_job_attempt;
+        ]]></sql>
+        <rollback>
+            <sql>SELECT 1</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

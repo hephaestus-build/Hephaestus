@@ -34,8 +34,10 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackOutcomes;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
-import de.tum.cit.aet.hephaestus.mentor.spi.OnWorkFeedback;
+import de.tum.cit.aet.hephaestus.mentor.spi.ReviewSilences;
+import de.tum.cit.aet.hephaestus.mentor.spi.SilenceReason;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.practices.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
@@ -44,7 +46,9 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedCommentThreads;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
@@ -111,16 +115,13 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
     private ReviewTermination termination;
 
     @Autowired
-    private FeedbackReviews feedbackReviews;
-
-    @Autowired
     private FeedbackRepository feedback;
 
     @Autowired
     private FeedbackOutcomes outcomes;
 
     @Autowired
-    private OnWorkFeedback onWork;
+    private ReviewSilences silences;
 
     @BeforeEach
     void allowReplies() {
@@ -255,14 +256,16 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         ActionTestSupport.drain(executor, jdbc);
         assertNothingToPost(target);
 
-        // A report that is delivered again finds the answer.
-        transactions.executeWithoutResult(
-                transaction -> feedbackReviews.settledOnWork(target.event().workspaceId(), result.getReviewId()));
+        // A later change finds the answer.
+        silent(result, SilenceReason.NO_FEEDBACK);
         ActionTestSupport.drain(executor, jdbc);
         assertNothingToPost(target);
     }
 
-    /** The mentor decides after the review ended. A decision to post nothing stores no feedback. */
+    /**
+     * The mentor decides after the review ended. A decision to post nothing stores no feedback. The answer does not wait
+     * for the text to the person, because the wait would show the readers of the work that one is still to come.
+     */
     @ParameterizedTest
     @EnumSource(
             value = IntegrationKind.class,
@@ -270,21 +273,35 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
     void shouldAnswerOnceWhenTheMentorDecidesToPostNothing(IntegrationKind kind) {
         var target = command(kind);
         var result = commandedReview(target, ResultOutcome.NOT_MET);
-        jdbc.update(
-                "UPDATE review SET feedback_producer = 'MENTOR', sealed_at = now() WHERE workspace_id = ? AND id = ?",
-                target.event().workspaceId(),
-                result.getReviewId());
+        writesAfterTheEnd(result);
 
         end(result);
         ActionTestSupport.drain(executor, jdbc);
         assertThat(answers(target)).as("the mentor has not decided").isEmpty();
+        assertThat(records(result)).contains("PERSON:OPEN", "WORK:OPEN");
 
         for (int report = 0; report < 2; report++) {
-            transactions.executeWithoutResult(
-                    transaction -> onWork.decided(target.event().workspaceId(), result.getReviewId()));
+            silent(result, SilenceReason.NO_FEEDBACK);
             ActionTestSupport.drain(executor, jdbc);
             assertNothingToPost(target);
+            assertThat(records(result)).contains("PERSON:OPEN");
         }
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IntegrationKind.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldAnswerThatTheCommentCouldNotBeWritten(IntegrationKind kind) {
+        var target = command(kind);
+        var result = commandedReview(target, ResultOutcome.NOT_MET);
+        writesAfterTheEnd(result);
+        end(result);
+
+        silent(result, SilenceReason.NOT_WRITTEN);
+        ActionTestSupport.drain(executor, jdbc);
+
+        assertAnswer(target, "Hephaestus reviewed this " + work(target) + " but could not write its comment.");
     }
 
     @ParameterizedTest
@@ -300,8 +317,59 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         assertNothingToPost(target);
     }
 
+    @ParameterizedTest
+    @EnumSource(
+            value = IntegrationKind.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldAnswerWhenWorkCopiesAreOffAndTheWriterDidNotConfirmAnOutcome(IntegrationKind kind) {
+        var target = command(kind);
+        var result = commandedReview(target, ResultOutcome.NOT_MET);
+        PracticeSettingsFixtures.workCopyOff(result.getWorkspaceId());
+        jdbc.update(
+                "UPDATE review SET feedback_producer = 'LEGACY', sealed_at = now() WHERE workspace_id = ? AND id = ?",
+                result.getWorkspaceId(),
+                result.getReviewId());
+        var now = Instant.now();
+
+        transactions.executeWithoutResult(transaction -> termination.complete(
+                result.getWorkspaceId(),
+                result.getReviewId(),
+                new ReviewCompletion(ReviewStatus.PARTIAL, ReviewStopReason.COMPOSITION_UNCONFIRMED, now, now)));
+        ActionTestSupport.drain(executor, jdbc);
+
+        assertNothingToPost(target);
+    }
+
+    private void writesAfterTheEnd(Result result) {
+        jdbc.update(
+                "UPDATE review SET feedback_producer = 'MENTOR', sealed_at = now() WHERE workspace_id = ? AND id = ?",
+                result.getWorkspaceId(),
+                result.getReviewId());
+    }
+
+    private void silent(Result result, SilenceReason reason) {
+        transactions.executeWithoutResult(
+                transaction -> silences.onWork(result.getWorkspaceId(), result.getReviewId(), reason));
+    }
+
+    /** The application's role reads these rows only for a bound workspace. */
+    private static List<@Nullable String> records(Result result) {
+        return PostgreSQLTestContainer.ownerJdbc()
+                .queryForList(
+                        "SELECT audience || ':' || state FROM review_feedback WHERE review_id = ?",
+                        String.class,
+                        result.getReviewId());
+    }
+
+    private static String work(ReplyTarget target) {
+        return target.event().kind() == IntegrationKind.GITHUB ? "pull request" : "merge request";
+    }
+
     private void assertNothingToPost(ReplyTarget target) {
-        String work = target.event().kind() == IntegrationKind.GITHUB ? "pull request" : "merge request";
+        assertAnswer(target, "Hephaestus reviewed this " + work(target) + " and has no comment to post here.");
+    }
+
+    private void assertAnswer(ReplyTarget target, String text) {
         // The link is on each answer, and it does not say that feedback exists.
         String link = "[Open this work in Hephaestus](http://localhost:4200/w/"
                 + target.scenario().workspace().getWorkspaceSlug() + "/feedback/"
@@ -310,8 +378,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
                 .singleElement()
                 .satisfies(reply -> assertThat(
                                 reply.body().lines().filter(line -> !line.isBlank() && !line.startsWith("<!--")))
-                        .containsExactly(
-                                "Hephaestus reviewed this " + work + " and has no comment to post here.", link));
+                        .containsExactly(text, link));
     }
 
     private static List<ScriptedCommentThreads.Comment> answers(ReplyTarget target) {

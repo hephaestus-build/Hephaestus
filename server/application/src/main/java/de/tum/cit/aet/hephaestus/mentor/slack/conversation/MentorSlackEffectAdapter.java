@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
@@ -420,6 +421,13 @@ class MentorSlackEffectAdapter implements ActionAdapter {
     /** The workspace stopped during this attempt, before anything left. */
     private boolean stopped(ActionAttempt attempt, SlackSendException failure) {
         return failure.isNotConnected() && !attempt.writeStarted() && !workspaceActive(failure.workspaceId());
+    }
+
+    @Override
+    public void holdOwner(ActionRef action) {
+        var proof = runtime.getIfAvailable();
+        if (proof == null) throw new IllegalStateException("Mentor effect settlement is unavailable");
+        proof.holdAction(action.id());
     }
 
     @Override

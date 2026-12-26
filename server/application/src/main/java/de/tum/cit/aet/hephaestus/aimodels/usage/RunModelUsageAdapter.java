@@ -3,10 +3,12 @@ package de.tum.cit.aet.hephaestus.aimodels.usage;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.AttemptWork;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ProviderOutage;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewCallUsage;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewCosts;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewSpend;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
 import java.math.BigDecimal;
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -21,7 +23,7 @@ import org.springframework.web.reactive.function.client.WebClientRequestExceptio
  */
 @Service
 @RequiredArgsConstructor
-class RunModelUsageAdapter implements RunModelUsage {
+class RunModelUsageAdapter implements RunModelUsage, ReviewCosts {
 
     private final LlmUsageRecorder recorder;
     private final LlmUsageEventRepository events;
@@ -68,6 +70,12 @@ class RunModelUsageAdapter implements RunModelUsage {
         return events.reviewUsage(workspaceId, reviewIds.toArray(UUID[]::new)).stream()
                 .map(LlmUsageEventRepository.ReviewUsageRow::usage)
                 .toList();
+    }
+
+    @Override
+    public @Nullable BigDecimal meanReviewCost(long workspaceId, Collection<UUID> reviewIds) {
+        if (reviewIds.isEmpty()) return null;
+        return events.meanReviewCost(workspaceId, reviewIds.toArray(UUID[]::new));
     }
 
     @Override
