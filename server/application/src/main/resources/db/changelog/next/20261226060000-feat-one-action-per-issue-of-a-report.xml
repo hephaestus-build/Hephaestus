@@ -408,7 +408,8 @@ BEGIN
      AND starts_with(NEW.lane_key, OLD.lane_key || ':')
      AND NEW.readback_ref IS NOT NULL AND NEW.readback_ref = COALESCE(OLD.readback_ref, NEW.readback_ref)
      AND NEW.seen <> 'NOTHING' AND NEW.seen = (CASE WHEN (OLD.ended_at IS NULL AND OLD.write_started_at IS NOT NULL)
-       OR COALESCE(OLD.restore_outcome IN ('PENDING','LOCATED'), false) THEN 'UNKNOWN' ELSE OLD.seen END)
+       OR COALESCE(OLD.restore_outcome = 'PENDING' OR (OLD.restore_outcome = 'LOCATED'
+         AND (OLD.ended_at IS NULL OR OLD.readback_ref IS NOT NULL)), false) THEN 'UNKNOWN' ELSE OLD.seen END)
      AND NEW.next_attempt_at >= COALESCE(OLD.leased_until, NEW.next_attempt_at) THEN
    RETURN NEW;
   END IF;

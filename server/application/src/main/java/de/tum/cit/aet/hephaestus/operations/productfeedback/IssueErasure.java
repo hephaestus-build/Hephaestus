@@ -72,8 +72,9 @@ public class IssueErasure {
 
     /**
      * Whether a restored backup can predate the first issue of this report. The replay of an erasure runs before the
-     * barrier marks an action, so the action shows no possible write. Without a restore the search finds nothing and
-     * leaves no step.
+     * barrier marks an action, so the action shows no possible write. Without a restore the search finds nothing. It
+     * then leaves a step only if no complete read succeeds, for example because the app lost its access to the
+     * repository.
      */
     private static boolean mayHaveFiledAfterTheBackup(ProductFeedbackFiling filing) {
         return filing.getRepositoryId() != null

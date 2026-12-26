@@ -143,6 +143,9 @@ class ReportIssuesMigrationTest {
                 {"kind": "TRANSFER_ISSUE", "lane_key": "file_issue:%1$s", "state": "ADMITTED",
                  "idempotency_key": "transfer_issue:%1$s:I_99:1769936400000", "payload": {"nodeId": "I_99"}}""".formatted(REPORT));
         assertStops(database, "A waiting action belongs to no issue of its report: transfer_issue:" + REPORT);
+
+        filing(database, REPORT, privateIssue(16).replace("\"installation_id\": 7, ", ""));
+        assertStops(database, "An issue that can exist names no repository: issue:" + REPORT);
     }
 
     /** An admin removed the public repository, and the server stopped while it commented the refusal of a command. */

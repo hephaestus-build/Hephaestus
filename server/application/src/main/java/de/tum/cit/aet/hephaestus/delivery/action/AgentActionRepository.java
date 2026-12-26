@@ -933,8 +933,8 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     /**
      * Deletes ended actions of a known kind after retention, except Slack outcomes needed by their conversation and
      * replay key. A reply that was taken back has no such conversation. The action of a report's issue stays with the
-     * report, and after an erasure until an instance admin finished its step; only a removal that found no issue goes.
-     * A newer build's kind may keep its outcomes longer or shorter, so this build never decides it.
+     * report, and after an erasure until an instance admin finished its step. Only a removal whose search showed that
+     * nothing is left goes. A newer build's kind may keep its outcomes longer or shorter, so this build never decides it.
      */
     @WorkspaceAgnostic("The retention sweep deletes ended actions of every workspace")
     @Modifying

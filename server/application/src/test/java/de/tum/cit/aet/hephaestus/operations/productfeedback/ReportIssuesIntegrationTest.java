@@ -244,6 +244,33 @@ class ReportIssuesIntegrationTest extends AbstractProductFeedbackFilingIntegrati
         assertThat(stored(located)).containsEntry("seen", "UNKNOWN");
     }
 
+    /** A refusal drops the place, because its read found no issue. Another end says nothing against the restore check. */
+    @Test
+    void shouldRemoveAnEndedPublicationThatARestoreCheckFoundOnlyIfItKeepsItsPlace() {
+        UUID report = report();
+        UUID refused = endedAfterARestoreCheckFoundIt(report, null);
+        UUID kept = endedAfterARestoreCheckFoundIt(report, place());
+
+        assertThat(rows.get(report, refused).mayExist()).isFalse();
+        assertThat(rows.get(report, kept).mayExist()).isTrue();
+
+        eraseReporter();
+
+        assertThat(rows.of(report)).extracting(IssueAction::id).doesNotContain(refused);
+        assertThat(rows.get(report, kept).wanted()).isEqualTo(Wanted.GONE);
+        assertThat(stored(kept)).containsEntry("seen", "UNKNOWN");
+    }
+
+    private UUID endedAfterARestoreCheckFoundIt(UUID report, @Nullable IssuePlace place) {
+        UUID id = rows.heldByRestore(report, ReportIssues.key(UUID.randomUUID()), place, reporter);
+        jdbc.update("UPDATE agent_action SET restore_outcome = 'LOCATED' WHERE id = ?", id);
+        jdbc.update("""
+                UPDATE agent_action SET state = 'CANCELLED', stop_reason = 'WITHDRAWN', payload = NULL, ended_at = now()
+                 WHERE id = ?
+                """, id);
+        return id;
+    }
+
     @Test
     void shouldStartANewWishAfterTheWriteThatMayStillRun() {
         UUID report = report();

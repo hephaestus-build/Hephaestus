@@ -22,7 +22,8 @@ interface IssueActionRepository extends Repository<AgentAction, UUID> {
              a.state AS state,
              ((a.readback_ref IS NOT NULL AND (a.seen <> 'NOTHING'
                  OR (a.ended_at IS NULL AND a.write_started_at IS NOT NULL)))
-               OR COALESCE(a.restore_outcome IN ('PENDING', 'LOCATED'), false)) AS "mayExist",
+               OR COALESCE(a.restore_outcome = 'PENDING' OR (a.restore_outcome = 'LOCATED'
+                    AND (a.ended_at IS NULL OR a.readback_ref IS NOT NULL)), false)) AS "mayExist",
              a.stop_reason AS reason, a.readback_ref AS place, a.created_at AS "createdAt", a.ended_at AS "endedAt"
             """;
 
@@ -102,6 +103,7 @@ interface IssueActionRepository extends Repository<AgentAction, UUID> {
      * The wait after the lease lets a request that already left arrive before the removal looks. A live action can wait
      * for that already ({@link #replace}), so its next attempt does not come sooner. A row that waits for its restore
      * check counts as possibly written, because the backup can predate the mark, and so does one that the check found.
+     * Once it ended, that needs a place: a refused publication drops its place, because its read found no issue.
      */
     @WorkspaceAgnostic("Turns one instance-owned issue action into its removal by its id")
     @Modifying
@@ -110,7 +112,8 @@ interface IssueActionRepository extends Repository<AgentAction, UUID> {
                SET state = 'ADMITTED', wanted = 'GONE', wanted_revision = wanted_revision + 1, lane_key = :#{#r.lane()},
                    payload = CAST(:#{#r.payload()} AS jsonb), subject_account_id = NULL, native_recipient = NULL,
                    seen = CASE WHEN (ended_at IS NULL AND write_started_at IS NOT NULL)
-                                 OR COALESCE(restore_outcome IN ('PENDING', 'LOCATED'), false)
+                                 OR COALESCE(restore_outcome = 'PENDING' OR (restore_outcome = 'LOCATED'
+                                      AND (ended_at IS NULL OR readback_ref IS NOT NULL)), false)
                                THEN 'UNKNOWN' ELSE seen END,
                    readback_ref = COALESCE(readback_ref, :#{#r.place()}), attempts = 0,
                    max_attempts = :#{#r.maxAttempts()},

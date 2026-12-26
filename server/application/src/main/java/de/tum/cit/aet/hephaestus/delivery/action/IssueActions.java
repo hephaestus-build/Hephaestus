@@ -18,9 +18,10 @@ import tools.jackson.databind.JsonNode;
  */
 public interface IssueActions {
     /**
-     * @param mayExist a write may have made the issue, a restore check found it, or one still has to look for it. False
-     *     proves nothing after a restore: before the barrier marks an action, and after an admin stopped its check, the
-     *     issue can exist. The caller then has to look for it where the report was filed
+     * @param mayExist a write may have made the issue, a restore check found it and no later read missed it, or a
+     *     check still has to look for it. False proves nothing after a restore: before the barrier marks an action, and
+     *     after an admin stopped its check, the issue can exist. The caller then has to look for it where the report was
+     *     filed
      * @param place where the issue is or can be, once a write may have started
      */
     record IssueAction(
