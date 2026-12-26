@@ -9,7 +9,7 @@ import org.springframework.modulith.NamedInterface;
  * {@link RunOwner} answers the recheck itself instead.
  */
 @NamedInterface(name = "runs", propagate = false)
-public interface WorkspaceRunHandler extends AgentRunHandler {
+public non-sealed interface WorkspaceRunHandler extends RecheckedRunHandler {
 
     /**
      * The work that a run in a workspace does, and for whom, so that a recheck can ask whether it may go on. It names a

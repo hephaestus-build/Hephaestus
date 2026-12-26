@@ -79,6 +79,10 @@ public class ReviewStartService implements ReviewStart {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public @Nullable ReviewStopReason replaceByNewerOccasion(long workspaceId, UUID reviewId) {
+        return endReplaced(workspaceId, reviewId);
+    }
+
+    private @Nullable ReviewStopReason endReplaced(long workspaceId, UUID reviewId) {
         var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();
         if (review.getStatus() != ReviewStatus.QUEUED
                 || review.getChecks().has("startedAt")
@@ -156,7 +160,7 @@ public class ReviewStartService implements ReviewStart {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public @Nullable ReviewStopReason endIfUnwanted(long workspaceId, UUID reviewId) {
-        var replaced = replaceByNewerOccasion(workspaceId, reviewId);
+        var replaced = endReplaced(workspaceId, reviewId);
         return replaced != null ? replaced : endBeforeStart(workspaceId, reviewId);
     }
 

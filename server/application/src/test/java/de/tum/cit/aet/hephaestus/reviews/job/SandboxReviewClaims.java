@@ -24,7 +24,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.EnumSet;
 import org.springframework.context.ApplicationContext;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The claim and the terminal writes of a sandbox's review run, as the worker role builds them, from a test context in
@@ -50,7 +49,6 @@ public final class SandboxReviewClaims {
                 permission,
                 mock(ReviewMethodVerifier.class),
                 context.getBean(ReviewJobAssignments.class),
-                context.getBean(JsonMapper.class),
                 context.getBean(ReviewStart.class),
                 budgets,
                 RunModelPortFixtures.keepingFrozenModels(context.getBean(RunModelAdmission.class)),

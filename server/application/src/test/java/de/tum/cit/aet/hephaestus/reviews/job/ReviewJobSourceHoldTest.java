@@ -36,7 +36,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
-import tools.jackson.databind.json.JsonMapper;
 
 /** A review waits for a tool that refuses this server for now, before its claim starts or composes anything. */
 class ReviewJobSourceHoldTest extends BaseUnitTest {
@@ -58,7 +57,6 @@ class ReviewJobSourceHoldTest extends BaseUnitTest {
             permission,
             mock(ReviewMethodVerifier.class),
             assignments,
-            new JsonMapper(),
             starts,
             budgets,
             models,

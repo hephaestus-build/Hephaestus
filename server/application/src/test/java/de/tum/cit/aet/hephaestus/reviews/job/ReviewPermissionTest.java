@@ -12,7 +12,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.ReviewedPerson;
@@ -20,6 +19,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Later;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.May;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Never;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Why;
+import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
@@ -176,7 +176,7 @@ class ReviewPermissionTest extends BaseUnitTest {
         assertThat(permission.askHeld(job.run())).as("the job").isEqualTo(new Later(WaitReason.BUSY));
 
         verifyNoInteractions(members);
-        assertThat(meters.get(AgentMetrics.AGENT_REVIEW_PERMISSION)
+        assertThat(meters.get(PracticeMetrics.REVIEW_PERMISSION)
                         .tags("form", "held", "answer", "busy")
                         .timer()
                         .count())
@@ -200,7 +200,7 @@ class ReviewPermissionTest extends BaseUnitTest {
         doThrow(new IllegalStateException("no connection")).when(policy).refusesTeamWork(anyLong(), any());
         assertThatThrownBy(() -> permission.askBeforeClaim(job.run()))
                 .isInstanceOf(ReviewMemberAiPolicy.TeamAiRuleUnreadable.class);
-        assertThat(meters.get(AgentMetrics.AGENT_REVIEW_PERMISSION)
+        assertThat(meters.get(PracticeMetrics.REVIEW_PERMISSION)
                         .tags("form", "plain", "answer", "failed")
                         .timer()
                         .count())

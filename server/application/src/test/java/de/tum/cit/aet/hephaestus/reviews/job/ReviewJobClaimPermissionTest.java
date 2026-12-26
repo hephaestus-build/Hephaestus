@@ -41,7 +41,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import tools.jackson.databind.json.JsonMapper;
 
 /** What the claim of a queued review does with each answer to whether the review may start. */
 class ReviewJobClaimPermissionTest extends BaseUnitTest {
@@ -65,7 +64,6 @@ class ReviewJobClaimPermissionTest extends BaseUnitTest {
             permission,
             mock(ReviewMethodVerifier.class),
             assignments,
-            new JsonMapper(),
             starts,
             budgets,
             models,

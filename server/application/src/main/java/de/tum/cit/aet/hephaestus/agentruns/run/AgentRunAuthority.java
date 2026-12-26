@@ -112,7 +112,9 @@ public class AgentRunAuthority {
                 status.setRollbackOnly();
                 return false;
             }
-            handler.refused(fence.run(), fence.epoch(), refused.cause());
+            if (handler instanceof RecheckedRunHandler owner)
+                owner.refused(fence.run(), fence.epoch(), refused.cause());
+            else handler.ended(fence.run(), fence.epoch(), AgentRunStopReason.AUTHORITY_CHANGED);
             if (runs.end(fence, AgentRunStopReason.AUTHORITY_CHANGED) == AgentRuns.EndOutcome.ENDED) return true;
             status.setRollbackOnly();
             return false;

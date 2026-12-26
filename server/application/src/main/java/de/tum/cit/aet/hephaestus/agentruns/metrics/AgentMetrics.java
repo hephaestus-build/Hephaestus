@@ -4,13 +4,6 @@ public final class AgentMetrics {
     public static final String AGENT_JOB_BUDGET_HELD = "agent.job.budget.held";
     public static final String AGENT_JOB_BUDGET_REFUSED = "agent.job.budget.refused";
     public static final String AGENT_JOB_COMPOSITION_STOPPED = "agent.job.composition.stopped";
-
-    /**
-     * How long a review waited for the answer whether it may go on, by {@code form} ({@code plain}, or {@code held} for
-     * a send or a start) and {@code answer} ({@code go}, {@code busy}, {@code wait}, {@code end}, {@code failed}).
-     */
-    public static final String AGENT_REVIEW_PERMISSION = "agent.review.permission";
-
     public static final String AGENT_JOB_COMPOSITION_INPUTS_READ = "agent.job.composition.inputs.read";
     public static final String AGENT_JOB_DURATION = "agent.job.duration";
     public static final String AGENT_JOB_INFRA_RETRY_REQUEUED = "agent.job.infra.retry.requeued";

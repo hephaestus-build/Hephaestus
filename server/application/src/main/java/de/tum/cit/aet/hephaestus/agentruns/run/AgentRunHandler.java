@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.agentruns.run;
 
-import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import java.time.Duration;
-import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
 /**
@@ -80,15 +78,4 @@ public interface AgentRunHandler {
 
     /** The run ends without its holder: its leases were lost too often, or its deadline passed. */
     void ended(AgentRunRef run, int lastEpoch, AgentRunStopReason reason);
-
-    /**
-     * A recheck refused the run's work, and the run ends with {@link AgentRunStopReason#AUTHORITY_CHANGED}. A kind that
-     * records a cause of its own overrides this.
-     *
-     * @param cause what every reader of the work may learn. Null for a cause that is private to one person, and for a
-     *     workspace that is paused or closing
-     */
-    default void refused(AgentRunRef run, int lastEpoch, ServingAnswer.@Nullable EndReason cause) {
-        ended(run, lastEpoch, AgentRunStopReason.AUTHORITY_CHANGED);
-    }
 }

@@ -172,7 +172,6 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.json.JsonMapper;
 
 /** Verifies orphan recovery, retry fencing, and claim eligibility against PostgreSQL. */
 @DisplayName("Orphan recovery over PostgreSQL Integration")
@@ -1605,7 +1604,6 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                 SandboxReviewClaims.permission(context, policy, assignments),
                 mock(ReviewMethodVerifier.class),
                 assignments,
-                context.getBean(JsonMapper.class),
                 context.getBean(ReviewStart.class),
                 budgets,
                 RunModelPortFixtures.keepingFrozenModels(context.getBean(RunModelAdmission.class)),

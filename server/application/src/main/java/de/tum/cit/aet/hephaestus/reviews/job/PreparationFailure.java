@@ -20,7 +20,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DataAccessException;
 import org.springframework.transaction.TransactionException;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
  * A preparation operation and a cause classified by type, without sensitive exception text. A capture failure keeps its
@@ -81,14 +81,15 @@ record PreparationFailure(
     }
 
     /** The bounded facts that the job row keeps for operators: never the exception's message. */
-    String diagnosis(ObjectMapper mapper, int attempt) {
-        var diagnosis = mapper.createObjectNode()
+    String diagnosis(int attempt) {
+        var diagnosis = JsonNodeFactory.instance
+                .objectNode()
                 .put("attempt", attempt)
                 .put("stage", stage().name())
                 .put("kind", kind().name())
                 .put("reason", reason().name());
         if (captureCode != null) diagnosis.put("captureCode", captureCode.name());
-        return mapper.writeValueAsString(diagnosis);
+        return diagnosis.toString();
     }
 
     /**

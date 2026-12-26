@@ -43,7 +43,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 
 @Component
 @ConditionalOnAgentRuntime
@@ -65,7 +64,6 @@ public class ReviewJobClaimService {
     private final ReviewPermission permission;
     private final ReviewMethodVerifier methods;
     private final ReviewJobAssignments assignments;
-    private final ObjectMapper objectMapper;
     private final ReviewStart reviewStart;
     private final RunModelBudgets budgets;
     private final RunModelAdmission models;
@@ -80,7 +78,6 @@ public class ReviewJobClaimService {
             ReviewPermission permission,
             ReviewMethodVerifier methods,
             ReviewJobAssignments assignments,
-            ObjectMapper objectMapper,
             ReviewStart reviewStart,
             RunModelBudgets budgets,
             RunModelAdmission models,
@@ -96,7 +93,6 @@ public class ReviewJobClaimService {
         this.permission = permission;
         this.methods = methods;
         this.assignments = assignments;
-        this.objectMapper = objectMapper;
         this.reviewStart = reviewStart;
         this.budgets = budgets;
         this.models = models;
@@ -244,7 +240,7 @@ public class ReviewJobClaimService {
                 job.getWorkspaceId(),
                 job.getAttempt(),
                 job.getRunId(),
-                preparation.diagnosis(objectMapper, job.getAttempt()));
+                preparation.diagnosis(job.getAttempt()));
         jobTelemetry.preparationFailed(job, preparation, "FAILED");
         return new TerminalClaim(job, ReviewJobStatus.FAILED);
     }

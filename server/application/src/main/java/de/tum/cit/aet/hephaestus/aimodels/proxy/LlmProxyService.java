@@ -92,10 +92,6 @@ class LlmProxyService {
     /** Time for other calls. The caller needs time for retries and must end a failed attempt on time. */
     static final Duration REVIEW_ABSORB_WINDOW = Duration.ofMinutes(2);
 
-    private static final String AI_CHOICE_REFUSED = "Your AI choice no longer permits this model in this workspace.";
-
-    private static final String INPUTS_GONE = "The inputs of this review can no longer be used.";
-
     /** Names the rule that refused the call so an in-process caller can ignore the response text. */
     static final String REFUSAL_HEADER = "Hephaestus-Proxy-Refusal";
 
@@ -129,6 +125,7 @@ class LlmProxyService {
     private final ProxyRequestPolicy requestPolicy;
     private final Tracer tracer;
     private final ProxyRoutingService routingService;
+    private final ProxyRefusals refusals;
     private final ProxyCallsInFlight callsInFlight;
     private final LlmConnectionHealth health;
     private final Bounds silenceBounds;
@@ -156,6 +153,7 @@ class LlmProxyService {
         this.requestPolicy = requestPolicy;
         this.attemptCalls = attemptCalls;
         this.routingService = routingService;
+        this.refusals = new ProxyRefusals(accounting, requestPolicy, routingService);
         this.callsInFlight = callsInFlight;
         this.health = health;
         this.silenceBounds =
@@ -199,9 +197,9 @@ class LlmProxyService {
         if (routing.attempt().sourceType() == UsageSourceType.PRODUCT_FEEDBACK_DRAFT
                 && !Objects.toString(routing.modelId(), "")
                         .equals(incomingHeaders.getFirst(ProxyRouting.DRAFT_MODEL_HEADER)))
-            return refusal(HttpStatus.FORBIDDEN, ProxyRefusal.AI_CHOICE, AI_CHOICE_REFUSED);
+            return refusals.of(HttpStatus.FORBIDDEN, ProxyRefusal.AI_CHOICE, ProxyRefusals.AI_CHOICE_REFUSED);
         if (!requestsStream(body))
-            return refusal(HttpStatus.BAD_REQUEST, ProxyRefusal.NOT_STREAMED, NOT_STREAMED_MESSAGE);
+            return refusals.of(HttpStatus.BAD_REQUEST, ProxyRefusal.NOT_STREAMED, NOT_STREAMED_MESSAGE);
         return serve(routing, protocol, response, incomingHeaders, body, capture);
     }
 
@@ -411,7 +409,7 @@ class LlmProxyService {
             @Nullable Consumer<byte[]> capture,
             Span span,
             ProxyCallsInFlight.Call call) {
-        if (workTimeOver(routing)) return refusal(HttpStatus.FORBIDDEN, ProxyRefusal.WORK_TIME, WORK_TIME_OVER);
+        if (workTimeOver(routing)) return refusals.of(HttpStatus.FORBIDDEN, ProxyRefusal.WORK_TIME, WORK_TIME_OVER);
         // Before the scan lock, so a call past the cap holds no thread while the attempt's previous call runs.
         if (call.isOverCap()) {
             // A refused client asks again each second, so the counter carries the signal, not this line.
@@ -443,7 +441,7 @@ class LlmProxyService {
                 return ResponseEntity.badRequest().body("Request body must be valid JSON");
             }
             row = new CallRow(routing, body.length, outputBound, call, ProxyCallLedger.namedPractice(incomingHeaders));
-            if (workTimeOver(routing)) return refusal(HttpStatus.FORBIDDEN, ProxyRefusal.WORK_TIME, WORK_TIME_OVER);
+            if (workTimeOver(routing)) return refusals.of(HttpStatus.FORBIDDEN, ProxyRefusal.WORK_TIME, WORK_TIME_OVER);
             // A provider's limit should slow a call, not fail it. It must still be heard: past this, or when the
             // provider
             // asks for longer, its answer reaches the caller as the failure it is.
@@ -478,16 +476,16 @@ class LlmProxyService {
             Instant absorbUntil) {
         ProxyRouting.BilledAttempt attempt = routing.attempt();
         if (!routingService.ownsAttempt(routing)) {
-            return refusal(HttpStatus.CONFLICT, ProxyRefusal.ATTEMPT_ENDED, "This turn attempt has ended");
+            return refusals.of(HttpStatus.CONFLICT, ProxyRefusal.ATTEMPT_ENDED, "This turn attempt has ended");
         }
 
-        ResponseEntity<String> beforeWait = policyRefusal(routing);
+        ResponseEntity<String> beforeWait = refusals.policy(routing);
         if (beforeWait != null) return beforeWait;
 
         HttpStatus spendingRefusal = HttpStatus.TOO_MANY_REQUESTS;
         // Before any credential is resolved or the network touched. Never interrupts a live stream.
         if (accounting.refuseForBudget(routing)) {
-            return refusal(
+            return refusals.of(
                     spendingRefusal,
                     accounting.budgetRefusal(routing),
                     ProxyAccounting.budgetReachedMessage(routing.connectionScope()));
@@ -548,7 +546,7 @@ class LlmProxyService {
         LlmCallPermits.Permit poolPermit = callPermits.acquire(
                 credential.callPoolId(), routingService.band(routing), caller, attemptEnded, routing.workDeadline());
         if (poolPermit == null) {
-            return refusal(
+            return refusals.of(
                     HttpStatus.SERVICE_UNAVAILABLE,
                     ProxyRefusal.CAPACITY,
                     "The model capacity was unavailable before this attempt ended.");
@@ -557,7 +555,7 @@ class LlmProxyService {
         try {
             // A wait for capacity can outlast the check above, while other calls of the workspace settle.
             if (accounting.refuseForBudget(routing)) {
-                return refusal(
+                return refusals.of(
                         spendingRefusal,
                         accounting.budgetRefusal(routing),
                         ProxyAccounting.budgetReachedMessage(routing.connectionScope()));
@@ -591,7 +589,7 @@ class LlmProxyService {
             Instant deadline = routing.workDeadline();
             if (workTimeOver(routing)) {
                 permit.released();
-                return refusal(HttpStatus.FORBIDDEN, ProxyRefusal.WORK_TIME, WORK_TIME_OVER);
+                return refusals.of(HttpStatus.FORBIDDEN, ProxyRefusal.WORK_TIME, WORK_TIME_OVER);
             }
             if (poolPermit.isRevoked()) {
                 permit.released();
@@ -600,7 +598,7 @@ class LlmProxyService {
             }
             try {
                 // The rechecks, after every wait.
-                ResponseEntity<String> refused = refusalAtDispatch(routing);
+                ResponseEntity<String> refused = refusals.atDispatch(routing);
                 if (refused != null) {
                     permit.released();
                     return refused;
@@ -608,26 +606,26 @@ class LlmProxyService {
                 row.sending(credential.upstreamModelId());
             } catch (ProxyCallLedger.ClaimLost lost) {
                 permit.released();
-                return refusal(HttpStatus.CONFLICT, ProxyRefusal.ATTEMPT_ENDED, ProxyAttempt.ATTEMPT_ENDED);
+                return refusals.of(HttpStatus.CONFLICT, ProxyRefusal.ATTEMPT_ENDED, ProxyAttempt.ATTEMPT_ENDED);
             } catch (ProxyCallLedger.PersonalRefused refused) {
                 permit.released();
                 // The body is the grant's reason, which the in-process caller reads; the grant counts it itself.
-                return refusal(HttpStatus.FORBIDDEN, ProxyRefusal.PERSONAL_NOT_GRANTED, refused.reason.name());
+                return refusals.of(HttpStatus.FORBIDDEN, ProxyRefusal.PERSONAL_NOT_GRANTED, refused.reason.name());
             } catch (ProxyCallLedger.BudgetHeld held) {
                 permit.released();
                 if (held.purse == null)
-                    return refusal(spendingRefusal, held.refusal, "The report draft allowance is unavailable.");
+                    return refusals.of(spendingRefusal, held.refusal, "The report draft allowance is unavailable.");
                 accounting.budgetHeld(held.purse, routing.workspaceId());
                 // A turn at unknown rates is instance-funded even on an own-provider route.
                 if (routing.workspaceId() != null)
-                    return refusal(
+                    return refusals.of(
                             spendingRefusal,
                             held.refusal,
                             held.reason == LlmBudgetHold.NOT_CHOSEN
                                     ? held.purse.budgetNotChosenMessage()
                                     : ProxyAccounting.budgetReachedMessage(held.purse));
                 if (attempt.sourceType() == UsageSourceType.PROBE)
-                    return refusal(
+                    return refusals.of(
                             spendingRefusal,
                             held.refusal,
                             "The installation budget blocked this test. Check AI usage.");
@@ -649,7 +647,7 @@ class LlmProxyService {
                 if (workTimeOver(routing)) {
                     permit.released();
                     row.notSent();
-                    return refusal(HttpStatus.FORBIDDEN, ProxyRefusal.WORK_TIME, WORK_TIME_OVER);
+                    return refusals.of(HttpStatus.FORBIDDEN, ProxyRefusal.WORK_TIME, WORK_TIME_OVER);
                 }
                 if (poolPermit.isRevoked()) {
                     permit.released();
@@ -669,18 +667,18 @@ class LlmProxyService {
                     accounting.recordStreamUsageUnsupported(routing.apiProtocol());
                     if (workTimeOver(routing)) {
                         permit.released();
-                        return refusal(HttpStatus.FORBIDDEN, ProxyRefusal.WORK_TIME, WORK_TIME_OVER);
+                        return refusals.of(HttpStatus.FORBIDDEN, ProxyRefusal.WORK_TIME, WORK_TIME_OVER);
                     }
                     if (!callPermits.beforeRetry(poolPermit, () -> !routingService.ownsAttempt(routing), deadline)) {
                         permit.released();
-                        return refusal(
+                        return refusals.of(
                                 HttpStatus.SERVICE_UNAVAILABLE,
                                 ProxyRefusal.CAPACITY,
                                 "Model capacity is unavailable for this retry.");
                     }
                     // The rechecks, after every wait.
                     rechecking = true;
-                    ResponseEntity<String> refused = refusalAtDispatch(routing);
+                    ResponseEntity<String> refused = refusals.atDispatch(routing);
                     rechecking = false;
                     if (refused != null) {
                         permit.released();
@@ -701,14 +699,14 @@ class LlmProxyService {
                 if (e instanceof ProxyRoutingService.ModelRequestRefused refused) {
                     permit.released();
                     row.notSent();
-                    if (refused.busy()) return busy();
+                    if (refused.busy()) return refusals.busy();
                     if (routingService.decidesAtSend(routing)) {
                         // The fence said only that the call may not go. This asks for the reason that the run records.
                         // It never lets the call go: when nothing refuses any more, the caller asks again.
-                        ResponseEntity<String> reason = refusalNow(routing);
-                        return reason == null ? busy() : reason;
+                        ResponseEntity<String> reason = refusals.now(routing);
+                        return reason == null ? refusals.busy() : reason;
                     }
-                    return refusal(HttpStatus.CONFLICT, ProxyRefusal.ATTEMPT_ENDED, ProxyAttempt.ATTEMPT_ENDED);
+                    return refusals.of(HttpStatus.CONFLICT, ProxyRefusal.ATTEMPT_ENDED, ProxyAttempt.ATTEMPT_ENDED);
                 }
                 if (rechecking) {
                     // The retry failed before it left, so the provider's health takes no failure from it.
@@ -762,7 +760,8 @@ class LlmProxyService {
                             e.getClass().getSimpleName());
                 accounting.recordError(routing.apiProtocol());
                 // The work deadline is answered as such; any other failure as before.
-                if (workTimeOver(routing)) return refusal(HttpStatus.FORBIDDEN, ProxyRefusal.WORK_TIME, WORK_TIME_OVER);
+                if (workTimeOver(routing))
+                    return refusals.of(HttpStatus.FORBIDDEN, ProxyRefusal.WORK_TIME, WORK_TIME_OVER);
                 ResponseEntity<String> failed = ResponseEntity.status(502).body("Upstream request failed");
                 return unsent ? failed : ProxyStallErrors.unanswered(failed);
             }
@@ -1174,62 +1173,10 @@ class LlmProxyService {
         };
     }
 
-    /**
-     * The policy's refusal, or null if the call may proceed. If no team AI rule permits the work, report an ended
-     * attempt. Each runner then stops and stages nothing more. {@code pi-model-failure.ts} reads this text.
-     * No member made this choice, so the text must not attribute it to a member.
-     * If the inputs of a review have to be captured again, the answer is the same, and only the refusal's name differs.
-     */
-    private @Nullable ResponseEntity<String> policyRefusal(ProxyRouting routing) {
-        ProxyRefusal refused = requestPolicy.refusal(routing);
-        if (refused == null) return null;
-        if (refused == ProxyRefusal.TEAM_AI_NOT_PERMITTED) {
-            log.warn(
-                    "Refused a model call of team work that no team AI rule permits: principal={}",
-                    routing.principalDescription());
-            requestPolicy.teamWorkRefused(routing);
-            return refusal(HttpStatus.CONFLICT, refused, ProxyAttempt.ATTEMPT_ENDED);
-        }
-        if (refused == ProxyRefusal.INPUTS_OUTDATED) {
-            requestPolicy.inputsOutdated(routing);
-            return refusal(HttpStatus.CONFLICT, refused, ProxyAttempt.ATTEMPT_ENDED);
-        }
-        if (refused == ProxyRefusal.INPUTS_GONE) return refusal(HttpStatus.GONE, refused, INPUTS_GONE);
-        return refusal(HttpStatus.FORBIDDEN, refused, AI_CHOICE_REFUSED);
-    }
-
-    /** Why the call may not be sent after its waits. None for a source whose fence decides that at the send. */
-    private @Nullable ResponseEntity<String> refusalAtDispatch(ProxyRouting routing) {
-        return routingService.decidesAtSend(routing) ? null : refusalNow(routing);
-    }
-
-    /** Each rule of the call, and then the authorization recheck. An ended attempt's text stops every runner. */
-    private @Nullable ResponseEntity<String> refusalNow(ProxyRouting routing) {
-        ResponseEntity<String> refused = policyRefusal(routing);
-        if (refused != null) return refused;
-        ProxyRefusal narrowed = routingService.dispatchRefusal(routing);
-        return narrowed == null ? null : refusal(HttpStatus.CONFLICT, narrowed, ProxyAttempt.ATTEMPT_ENDED);
-    }
-
-    /** 503, so the runtime asks again while the attempt still runs. */
-    private ResponseEntity<String> busy() {
-        accounting.refused(ProxyRefusal.CONTEXT_BUSY);
-        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                .header(HttpHeaders.RETRY_AFTER, "1")
-                .header(REFUSAL_HEADER, ProxyRefusal.CONTEXT_BUSY.name())
-                .body("The server cannot decide yet whether this call may go. Ask again.");
-    }
-
-    /** As {@link #policyRefusal}, for a recorded answer served again: its tool calls could still publish. */
+    /** As {@link ProxyRefusals#policy}, for a recorded answer served again: its tool calls could still publish. */
     @Nullable
     ResponseEntity<String> replayRefusal() {
-        return policyRefusal(authenticatedRouting());
-    }
-
-    /** The proxy's own refusal, before the call reaches a provider. */
-    private ResponseEntity<String> refusal(HttpStatus status, ProxyRefusal rule, String message) {
-        accounting.refused(rule);
-        return ResponseEntity.status(status).header(REFUSAL_HEADER, rule.name()).body(message);
+        return refusals.policy(authenticatedRouting());
     }
 
     /** Narrow on purpose: a blanket retry on 4xx would double every bad request the runner makes. */

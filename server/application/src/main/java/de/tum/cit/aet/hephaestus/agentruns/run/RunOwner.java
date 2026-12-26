@@ -11,7 +11,7 @@ import org.springframework.modulith.NamedInterface;
  * step whether it may go on. A read that fails throws: it is no answer, so nothing starts and nothing is sent.
  */
 @NamedInterface(name = "runs", propagate = false)
-public interface RunOwner extends AgentRunHandler {
+public non-sealed interface RunOwner extends RecheckedRunHandler {
     /** Whether the run may start or go on now. It takes no lock, so the answer can change right after it. */
     Answer mayGo(AgentRunRef run);
 

@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
-import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.RunOwner;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.ReviewedPerson;
+import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
@@ -245,7 +245,7 @@ public class ReviewPermission {
             };
             return decision;
         } finally {
-            sample.stop(Timer.builder(AgentMetrics.AGENT_REVIEW_PERMISSION)
+            sample.stop(Timer.builder(PracticeMetrics.REVIEW_PERMISSION)
                     .description("How long a review waited for the answer whether it may go on")
                     .tag("form", form)
                     .tag("answer", answer)

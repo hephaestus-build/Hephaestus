@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -80,6 +81,7 @@ public class ReviewRunKind implements RunOwner {
     private final ReviewStart reviewStart;
     private final ReviewFeedbackRepairs repairs;
     private final MeterRegistry meters;
+    private final Meter.MeterProvider<Counter> compositionUnconfirmed;
     private final ApplicationEventPublisher events;
     private final ReviewJobLifecycleService lifecycle;
     private final ReviewPermission permission;
@@ -109,8 +111,13 @@ public class ReviewRunKind implements RunOwner {
         this.events = events;
         this.lifecycle = lifecycle;
         this.permission = permission;
-        compositionUnconfirmed(AgentRunStopReason.ATTEMPTS_EXHAUSTED);
-        compositionUnconfirmed(AgentRunStopReason.DEADLINE);
+        this.compositionUnconfirmed = Counter.builder(AgentMetrics.AGENT_JOB_COMPOSITION_STOPPED)
+                .description("Admitted reviews whose runs ended before they confirmed each destination")
+                .tag("outcome", "unrecorded")
+                .withRegistry(meters);
+        // Both series exist before the first loss, so an increase shows it.
+        compositionUnconfirmed.withTag("cause", "retries_exhausted");
+        compositionUnconfirmed.withTag("cause", "deadline");
     }
 
     @Override
@@ -289,7 +296,8 @@ public class ReviewRunKind implements RunOwner {
                     RefusalOutcome.COMPOSITION_UNCONFIRMED);
             // Counted and logged once the reaper's take-back commits; a run that another replica took back rolls this
             // back.
-            var counter = compositionUnconfirmed(reason);
+            var counter = compositionUnconfirmed.withTag(
+                    "cause", reason == AgentRunStopReason.DEADLINE ? "deadline" : "retries_exhausted");
             UUID reviewId = job.getReviewId();
             UUID jobId = job.getId();
             TransactionCallbacks.afterCommit(() -> {
@@ -458,14 +466,6 @@ public class ReviewRunKind implements RunOwner {
                     .log("A review's composition passed its deadline before it closed; another attempt continues it");
         });
         return new Continued(next);
-    }
-
-    private Counter compositionUnconfirmed(AgentRunStopReason reason) {
-        return Counter.builder(AgentMetrics.AGENT_JOB_COMPOSITION_STOPPED)
-                .description("Admitted reviews whose runs ended before they confirmed each destination")
-                .tag("cause", reason == AgentRunStopReason.DEADLINE ? "deadline" : "retries_exhausted")
-                .tag("outcome", "unrecorded")
-                .register(meters);
     }
 
     /** The work deadline shared by the model, composer and provider readback, before the driver's abort. */
