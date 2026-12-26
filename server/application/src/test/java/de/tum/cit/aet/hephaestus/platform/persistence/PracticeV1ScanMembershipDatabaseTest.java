@@ -5,11 +5,25 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.sql.SQLException;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 @Tag("database")
 class PracticeV1ScanMembershipDatabaseTest {
+    @Test
+    void shouldKeepTheWriterInChargeOfScanFilesAfterAllMigrations() throws Exception {
+        // The trial migration also replaces this function. If it runs last it restores both reads.
+        var database = PracticeMigrationFixture.migratedDatabase("prod");
+        assertThat(PracticeMigrationFixture.column(database, """
+                SELECT pg_get_functiondef(tgfoid) FROM pg_trigger
+                WHERE tgrelid = 'public.result'::regclass AND tgname = 'result_insert'
+                """))
+                .singleElement()
+                .asString()
+                .doesNotContainPattern("(?i)\\b(?:FROM|JOIN)\\s+(?:public\\.)?(?:item|practice_version)\\b");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"prod", "dev"})
     void shouldKeepScanMembershipAndReuseIndependentOfJobRetention(String context) throws Exception {
@@ -57,8 +71,7 @@ class PracticeV1ScanMembershipDatabaseTest {
                 .hasMessageContaining("uk_review_job_active_review");
         assertThatThrownBy(() -> PracticeMigrationFixture.execute(database, """
             INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_version)
-            SELECT '00000000-0000-0000-0000-000000999811',978001,978004,item_id,'not-a-file'
-            FROM review WHERE id='00000000-0000-0000-0000-000000978011'
+            VALUES('00000000-0000-0000-0000-000000978011',978001,978004,999841,'file-a-head')
             """))
                 .hasRootCauseInstanceOf(SQLException.class)
                 .hasMessageContaining("outside review scope");

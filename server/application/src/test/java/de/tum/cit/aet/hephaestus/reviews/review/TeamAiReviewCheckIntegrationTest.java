@@ -115,7 +115,7 @@ class TeamAiReviewCheckIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * The database confines each assignment of a scan to an item of the kind that its practice declares. A scan whose
+     * The scan writer checks each file against the kind that the pinned practice declares. A scan whose
      * practice lists team items is therefore team work, read from the practice without the assignments. No practice
      * lists team items yet, and a practice version never changes, so the fixture writes the declared kind, and the kind of
      * the file that matches it, past the triggers in its own transaction. An item review of the same practice stays

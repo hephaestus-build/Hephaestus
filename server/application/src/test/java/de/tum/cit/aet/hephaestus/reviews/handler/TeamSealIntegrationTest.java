@@ -222,7 +222,7 @@ class TeamSealIntegrationTest extends BaseIntegrationTest {
         assertWithheld(review(ReviewOrigin.REQUEST, another), FeedbackProducerReason.NO_CURRENT_TEAM); // T7
         var empty = team();
         assertWithheld(review(ReviewOrigin.REQUEST, empty), FeedbackProducerReason.NO_CURRENT_TEAM); // T7
-        // A team of another workspace never reaches a seal: admit_review_audience_team refuses the review.
+        // A team of another workspace never reaches a seal: ReviewRecorder refuses the review.
     }
 
     @Test

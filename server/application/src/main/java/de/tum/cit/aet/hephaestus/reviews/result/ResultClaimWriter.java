@@ -142,8 +142,9 @@ public class ResultClaimWriter {
 
     /**
      * Each problem's identity by its id, as a later comparison matches it: a file's against its own file, a problem of
-     * the reviewed item itself by its first citation. A problem that has none is absent. A pair is on the reviewed item
-     * exactly when its practice is item-level, which the review's scope rule holds (check_review_item_scope).
+     * the reviewed item itself by its first citation. A problem that has none is absent. The database confines an item-level
+     * pair to the reviewed item. ReviewScanStoreService and ResultAdmissionWriter check that a scan member is a file
+     * of the reviewed repository.
      */
     private Map<UUID, String> identities(long ws, Review review, UUID resultId, ResultCandidate c, List<UUID> ids) {
         var snapshots = new ArrayList<AdmittedProblemSnapshot>();
