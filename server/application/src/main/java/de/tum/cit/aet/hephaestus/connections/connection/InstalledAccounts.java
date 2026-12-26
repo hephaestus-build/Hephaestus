@@ -6,9 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.CredentialUse;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.util.List;
 import java.util.Optional;
@@ -37,7 +35,6 @@ public class InstalledAccounts {
     private static final Logger log = LoggerFactory.getLogger(InstalledAccounts.class);
 
     private final AccountWorkspaces accountWorkspaces;
-    private final WorkspaceRoots workspaceRoots;
     private final WorkspaceSummaryQuery workspaces;
     private final ConnectionProvisioning provisioning;
     private final StoredConnectionQuery connections;
@@ -48,14 +45,9 @@ public class InstalledAccounts {
      * An installation of our app.
      *
      * @param config the settings of its connection
-     * @param selection null keeps the workspace's selection
      */
     public record Installation(
-            long id,
-            ConnectionConfig config,
-            InstalledAccount account,
-            @Nullable RepositorySelection selection,
-            List<FirstRepository> repositories) {}
+            long id, ConnectionConfig config, InstalledAccount account, List<FirstRepository> repositories) {}
 
     /** What the report of an installation led to. */
     public enum Outcome {
@@ -113,7 +105,6 @@ public class InstalledAccounts {
             connected = create(installation, ownerAccountId);
         }
         accountWorkspaces.renameAccount(connected, account.login());
-        select(connected, installation.selection());
         provisioning.withInstallation(
                 connected, installation.config(), account.login(), "install-bind-" + installation.id());
         repositories.follow(
@@ -127,27 +118,17 @@ public class InstalledAccounts {
      */
     public <T> T connectByPerson(Installation installation, long workspaceId, Supplier<T> connection) {
         accountWorkspaces.renameAccount(workspaceId, installation.account().login());
-        select(workspaceId, installation.selection());
         T stored = connection.get();
         repositories.follow(installation.id(), installation.account(), workspaceId, false, List.of());
         return stored;
     }
 
     /**
-     * The provider reported the account of the installation and its selection of repositories. A paused workspace takes
-     * the selection too. Work stores an organization also when no workspace uses the installation.
+     * The provider reported the account of the installation. Work stores an organization also when no workspace uses the
+     * installation. The workspace is locked before the organization, as in {@link #connect}.
      */
     public void update(Installation installation) {
-        String providerAccountId = installation.config().providerAccountId();
-        connections
-                .findInstallationWorkspaceId(installation.id())
-                .flatMap(workspaces::findStateForUpdate)
-                .filter(workspace -> connections
-                        .findActive(workspace.id(), installation.config().kind())
-                        .filter(active -> active.config().providerAccountId() != null
-                                && active.config().providerAccountId().equals(providerAccountId))
-                        .isPresent())
-                .ifPresent(workspace -> select(workspace.id(), installation.selection()));
+        connections.findInstallationWorkspaceId(installation.id()).ifPresent(workspaces::findStateForUpdate);
         repositories.follow(installation.id(), installation.account(), null, false, List.of());
     }
 
@@ -157,10 +138,6 @@ public class InstalledAccounts {
         return organizationId(account)
                 .flatMap(accountWorkspaces::findForOrganization)
                 .map(workspace -> new Holder(workspace, usesToken(workspace.id(), kind)));
-    }
-
-    private void select(long workspaceId, @Nullable RepositorySelection selection) {
-        if (selection != null) workspaceRoots.selectRepositories(workspaceId, selection);
     }
 
     private Optional<Long> organizationId(InstalledAccount account) {

@@ -61,7 +61,6 @@ import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -854,7 +853,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
     }
 
     private static GitHubAppTokenService.AppInstallation installation(long id) {
-        return new GitHubAppTokenService.AppInstallation(id, "Organization", null, null, null);
+        return new GitHubAppTokenService.AppInstallation(id, "Organization", null, null);
     }
 
     private void bindInstallation(Workspace workspace, long currentId) {
@@ -871,15 +870,8 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
 
     /** GitHub reports a new installation on the organization of {@link #installedWorkspace}. */
     private void reinstall(long installationId, long accountId) {
-        binding.report(
-                new InstallationData(
-                        installationId,
-                        accountId,
-                        "uninstall-" + accountId,
-                        GitHubAccountType.ORGANIZATION,
-                        null,
-                        List.of()),
-                RepositorySelection.ALL);
+        binding.report(new InstallationData(
+                installationId, accountId, "uninstall-" + accountId, GitHubAccountType.ORGANIZATION, null, List.of()));
     }
 
     private Workspace installedWorkspace(long installationId) throws Exception {

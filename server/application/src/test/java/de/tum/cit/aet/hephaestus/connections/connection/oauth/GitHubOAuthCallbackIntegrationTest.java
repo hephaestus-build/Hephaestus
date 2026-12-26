@@ -32,7 +32,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.net.URI;
@@ -147,7 +146,9 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
         var connected = workspaceRepository.findById(workspace.getId()).orElseThrow();
         assertThat(connected.getOrganizationId()).isNotNull().isEqualTo(organizationId());
         assertThat(connected.getAccountLogin()).isEqualTo(login);
-        assertThat(connected.getRepositorySelection()).isEqualTo(RepositorySelection.ALL);
+        assertThat(connected.getRepositorySelection())
+                .as("GitHub keeps the choice")
+                .isNull();
         assertThat(recordedWorkspace()).containsExactly(workspace.getId());
     }
 
@@ -162,10 +163,8 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
                         .queryParam("installation_id", installationId)
                         .queryParam("setup_action", "install"));
 
-        var reported = binding.report(
-                new InstallationData(
-                        installationId, organization, login, GitHubAccountType.ORGANIZATION, null, List.of()),
-                RepositorySelection.SELECTED);
+        var reported = binding.report(new InstallationData(
+                installationId, organization, login, GitHubAccountType.ORGANIZATION, null, List.of()));
 
         assertThat(reported.workspaceId()).isEqualTo(workspace.getId());
         assertThat(workspaceRepository.findAllByAccountLoginIgnoreCase(login))
@@ -496,11 +495,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
                         installationId, "Organization", new UserInstallation.Account(organization, login))));
         when(userAuthorization.ownsOrganization("ghu_user", login)).thenReturn(true);
         doReturn(new AppInstallation(
-                        installationId,
-                        "Organization",
-                        new AppInstallation.Account(organization, login, null),
-                        "all",
-                        null))
+                        installationId, "Organization", new AppInstallation.Account(organization, login, null), null))
                 .when(appTokens)
                 .installation(installationId);
     }

@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold.HeldRole;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.util.Optional;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -56,13 +55,13 @@ class GitHubInstallationAdoptionServiceTest extends BaseUnitTest {
         when(requests.findStatus(5L)).thenReturn(Optional.of(GitHubInstallationStatus.PENDING));
         when(github.read(5L))
                 .thenReturn(new GitHubInstallationReader.Installation(
-                        5L, 7L, "acme", GitHubAccountType.ORGANIZATION, null, RepositorySelection.ALL));
+                        5L, 7L, "acme", GitHubAccountType.ORGANIZATION, null));
         when(gate.admit(7L, GitHubAccountType.ORGANIZATION)).thenReturn(true);
         when(requests.findForUpdate(5L)).thenReturn(Optional.of(request));
         when(request.getStatus()).thenReturn(GitHubInstallationStatus.PENDING);
         when(request.getAccountType()).thenReturn(GitHubAccountType.ORGANIZATION);
         when(request.getAccountId()).thenReturn(7L);
-        when(binding.adopt(any(), any(), anyLong())).thenReturn(Optional.of(3L));
+        when(binding.adopt(any(), anyLong())).thenReturn(Optional.of(3L));
         when(roles.hold(42L)).thenReturn(role);
         var service = new GitHubInstallationAdoptionService(
                 requests, gate, github, binding, workspaces, roles, audit, transactionManager);

@@ -16,13 +16,11 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPa
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -66,39 +64,16 @@ public class GitHubInstallationBinding {
         private static final Reported UNBOUND = new Reported(false, null);
     }
 
-    /**
-     * GitHub reported the installation.
-     *
-     * @param selection null keeps the workspace's selection
-     */
+    /** GitHub reported the installation, or listed it at the start of the server. */
     @Transactional
-    public Reported report(InstallationData installation, @Nullable RepositorySelection selection) {
-        return bindReported(installation, selection);
-    }
-
-    private Reported bindReported(InstallationData installation, @Nullable RepositorySelection selection) {
+    public Reported report(InstallationData installation) {
         if (installation.accountLogin() == null) {
             log.debug(
                     "Skipped installation: reason=missingAccountLogin, installationId={}",
                     installation.installationId());
             return Reported.UNBOUND;
         }
-        return recordIfFiltered(installation) ? new Reported(true, null) : bind(installation, selection, null);
-    }
-
-    /**
-     * GitHub listed the installation at the start of the server.
-     *
-     * @param repositorySelection {@code all} or {@code selected}. Any other value keeps the workspace's selection
-     */
-    @Transactional
-    public Reported reportListed(InstallationData installation, @Nullable String repositorySelection) {
-        var selection = switch (repositorySelection == null ? "" : repositorySelection.toLowerCase(Locale.ROOT)) {
-            case "all" -> RepositorySelection.ALL;
-            case "selected" -> RepositorySelection.SELECTED;
-            default -> null;
-        };
-        return bindReported(installation, selection);
+        return recordIfFiltered(installation) ? new Reported(true, null) : bind(installation, null);
     }
 
     /** GitHub reported an installation that it suspends. It binds no workspace, because a bound one starts to sync. */
@@ -139,8 +114,7 @@ public class GitHubInstallationBinding {
         // Held before the comparison, so that of two people with two accounts the second sees the account of the first.
         workspaces.findStateForUpdate(workspaceId);
         requireSameAccount(workspaceId, installation);
-        T stored = installedAccounts.connectByPerson(
-                installationOf(installation, verified.repositorySelection()), workspaceId, connection);
+        T stored = installedAccounts.connectByPerson(installationOf(installation), workspaceId, connection);
         recordAccount(installation, recordable, workspaceId);
         return stored;
     }
@@ -184,8 +158,8 @@ public class GitHubInstallationBinding {
      * @return the workspace, or empty if the installation cannot have one
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Optional<Long> adopt(InstallationData installation, RepositorySelection selection, long adminAccountId) {
-        return Optional.ofNullable(bind(installation, selection, adminAccountId).workspaceId());
+    public Optional<Long> adopt(InstallationData installation, long adminAccountId) {
+        return Optional.ofNullable(bind(installation, adminAccountId).workspaceId());
     }
 
     /**
@@ -242,19 +216,10 @@ public class GitHubInstallationBinding {
                                 !suspended)));
     }
 
-    /**
-     * GitHub reported which repositories the installation reaches: {@code all}, or the selected ones. The workspace that
-     * uses the installation takes it over, also while it is paused.
-     */
+    /** GitHub reported the account of the installation. Work stores its organization, also without a workspace. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void reportSelection(InstallationData installation, String repositorySelection) {
-        var selection =
-                "all".equalsIgnoreCase(repositorySelection) ? RepositorySelection.ALL : RepositorySelection.SELECTED;
-        installedAccounts.update(installationOf(installation, selection));
-        log.debug(
-                "Updated repository selection: installationId={}, selection={}",
-                installation.installationId(),
-                selection);
+    public void reportAccount(InstallationData installation) {
+        installedAccounts.update(installationOf(installation));
     }
 
     /**
@@ -294,8 +259,7 @@ public class GitHubInstallationBinding {
         return new Outlook(approval ? GitHubInstallationWait.APPROVAL : GitHubInstallationWait.CONNECTION, joins);
     }
 
-    private Reported bind(
-            InstallationData installation, @Nullable RepositorySelection selection, @Nullable Long adminAccountId) {
+    private Reported bind(InstallationData installation, @Nullable Long adminAccountId) {
         long installationId = installation.installationId();
         // An erasure takes the copy fence and then the person's identity. The connection below takes the copy fence,
         // and a personal account's owner takes their identity, so take the copy fence before either (#6190).
@@ -334,10 +298,7 @@ public class GitHubInstallationBinding {
         }
         var newWorkspace = adminAccountId != null ? NewWorkspace.ALLOWED : newWorkspace(installation, decided);
         var result = installedAccounts.connect(
-                installationOf(installation, selection),
-                workspaceId,
-                newWorkspace == NewWorkspace.ALLOWED,
-                adminAccountId);
+                installationOf(installation), workspaceId, newWorkspace == NewWorkspace.ALLOWED, adminAccountId);
         return switch (result.outcome()) {
             case CONNECTED -> {
                 long bound = Objects.requireNonNull(result.workspaceId());
@@ -428,8 +389,7 @@ public class GitHubInstallationBinding {
         }
     }
 
-    private InstalledAccounts.Installation installationOf(
-            InstallationData installation, @Nullable RepositorySelection selection) {
+    private InstalledAccounts.Installation installationOf(InstallationData installation) {
         return new InstalledAccounts.Installation(
                 installation.installationId(),
                 new GitHubAppConfig(installation.installationId(), appTokens.appId(), null),
@@ -438,7 +398,6 @@ public class GitHubInstallationBinding {
                         installation.accountLogin(),
                         installation.accountType(),
                         installation.avatarUrl()),
-                selection,
                 installation.repositories());
     }
 
