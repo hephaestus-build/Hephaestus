@@ -230,6 +230,8 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         var resultIds = new HashSet<UUID>();
         if (read != null) {
             resultIds.addAll(read.results());
+            // A cut support file can leave a cited result out of the read. Its job receipt still counts.
+            for (var draft : drafts) draft.basis().forEach(input -> resultIds.add(input.resultId()));
             if (!read.feedback().isEmpty())
                 basis.findReadRows(workspaceId, read.feedback()).forEach(row -> resultIds.add(row.resultId()));
         }

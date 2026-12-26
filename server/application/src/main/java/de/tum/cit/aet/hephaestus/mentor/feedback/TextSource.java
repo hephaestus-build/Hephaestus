@@ -23,7 +23,8 @@ import org.jspecify.annotations.Nullable;
  * Exactly one column owns a row. A citation has {@code feedback_id} and names a result and optionally a problem.
  * Other sources that the call read for a card have {@code composed_id}. An answer's reads have {@code basis_id}.
  * Only citations have {@code result_id}, even when a call or an answer read a result. The database derives
- * the common source id from the typed keys. External references survive deletion so erasure can find the answers.
+ * the common source id from the typed keys. An answer keeps its external references after the source is deleted
+ * so erasure can find the answer.
  */
 @Entity
 @RawObservationAccess

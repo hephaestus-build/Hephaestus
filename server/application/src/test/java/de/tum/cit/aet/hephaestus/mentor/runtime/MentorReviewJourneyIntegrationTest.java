@@ -1496,6 +1496,64 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldKeepThePeopleOfACitedResultJobWhenThePrivateReadIsIncomplete() {
+        var person = commenter();
+        try (var first = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            var earlier = finding(first).admitted().getFirst().resultId();
+            // The read comes after the seal, so only the job receipt names the person.
+            receipts.indexLateRead(
+                    first.identity(),
+                    () -> "read",
+                    value -> new AttemptCopyReceipts.LateCopies(
+                            List.of(new HistoryCopy(true, List.of(person.identity()), List.of(), List.of()))));
+            close(first);
+            try (var second = anotherPullRequest(first)) {
+                var admitted = finding(second);
+                var current = admitted.admitted().getFirst();
+                var cited = List.of(current.resultId(), earlier);
+                var support = List.of(
+                        new FeedbackCompositionTrace.Support(
+                                current.resultId(),
+                                current.problems().getFirst().id()),
+                        new FeedbackCompositionTrace.Support(earlier, null));
+                var piece = new ComposedFeedback(
+                        FeedbackDestination.PRACTICE_PAGE,
+                        cited,
+                        null,
+                        List.of(),
+                        null,
+                        new FeedbackCompositionTrace(
+                                List.of(new FeedbackCompositionTrace.CopySupport(FeedbackCopyKind.SUMMARY, 0, support)),
+                                List.of(),
+                                null,
+                                current.resultId()),
+                        new ComposedFeedback.Page("Keep the cause", SUMMARY, "Pass the cause to the next handler."));
+                var read = new PrivateSources(Set.of(current.resultId()), Set.of(), false);
+                var card = compositionAdmissions
+                        .publishPackage(
+                                second.identity(), new FeedbackPackage(cited, List.of(piece), false, null, null, read))
+                        .pieces()
+                        .getFirst()
+                        .feedbackId();
+                close(second);
+                assertThat(receiptNames(first, person)).isTrue();
+                assertThat(receiptNames(second, person)).isFalse();
+                assertThat(feedback(second)).extracting(Feedback::id).containsExactly(card);
+                assertThat(owner.queryForList(
+                                "SELECT subject FROM feedback_copied_identity WHERE feedback_id = ?",
+                                String.class,
+                                card))
+                        .contains(person.identity().subject());
+
+                erase(person, Erasure.BY_AN_ADMINISTRATOR);
+
+                assertThat(resultsLeft(first)).isOne();
+                assertThat(feedback(second)).isEmpty();
+            }
+        }
+    }
+
+    @Test
     void shouldEraseBothPracticesOfTheSameCallWhenOneReadThePerson() {
         var person = commenter();
         alsoCopied = List.of(person.identity());
