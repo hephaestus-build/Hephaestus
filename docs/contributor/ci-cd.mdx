@@ -2215,6 +2215,20 @@ Such an entry never leaves out a test of a merge group. It can put a class on an
 It can also raise the estimate of `scripts/affected-integration-tests.ts`. A pull request then leaves more of its affected classes to the merge group.
 To correct an entry, change `contexts` or `dirties` in the file.
 
+In CI, Gradle applies the same rule again inside `review` and each numbered shard.
+Two test tasks run together in one Gradle build.
+Each task has a separate JVM, PostgreSQL container, temporary directory and test report.
+The `affected` shard uses one JVM because a pull request can select as few as one class.
+
+For a class without seconds, Gradle first divides its hash by the number of numbered shards.
+It rounds down and takes the remainder modulo two to select the JVM.
+For `review`, the first selection uses names, so Gradle takes the remainder of the original hash.
+
+Architecture checks that each integration test belongs to exactly one part across all shards.
+A class and its nested tests must stay in one part.
+Each split job also checks that both parts report results and that no class appears in both.
+The XML reports are in the `part1` and `part2` directories of the shard artifact.
+
 The CI matrix lists `review` and each numbered shard, and `scripts/ci-contract*.test.ts` pins the matrix to the file.
 To change the number of shards, change `shards` in the file and the three matrices.
 
@@ -2222,9 +2236,15 @@ Locally, `vp run test:server:integration` runs `review` and each numbered shard 
 One JVM for the whole tier would cache more test contexts than its 4 GB heap holds.
 Each shard's reports move to `server/application/build/test-results/integrationTest-<shard>` and `build/reports/tests/integrationTest-<shard>`.
 The command runs every shard and then names the reports of each failed shard.
-With `HEPHAESTUS_INTEGRATION_SHARD` set, as in a CI job, or with a test selection (`--tests` or `-PcriteriaCases`), the command makes one Gradle run with the default report locations.
+With `HEPHAESTUS_INTEGRATION_SHARD` set or with a test selection (`--tests` or `-PcriteriaCases`), the command makes one Gradle run with the default report locations.
 
-The file is committed, so every run of a commit partitions the same way, locally too.
+To reproduce a split job, use these steps.
+
+1. Set `HEPHAESTUS_INTEGRATION_SHARD` to `review` or the shard number.
+2. Set `HEPHAESTUS_SPLIT_INTEGRATION=true`.
+3. Run `vp run test:server:integration`.
+
+The committed file keeps the same classes on each shard for a given commit.
 A partition that changed on each push would move hundreds of classes into new JVMs at once.
 A test that relies on a row of an earlier test would then fail in some unrelated merge group.
 
@@ -2236,6 +2256,7 @@ A weekly maintainer job runs `node scripts/integration-test-durations.ts drift`.
 The command measures the last ten green merge groups that kept the reports of every numbered shard.
 It exits with code 3 when the file names less than 95% of the measured classes.
 It also exits with code 3 when the slowest numbered shard, boots included, takes more than 10% over the median shard.
+For a split shard, the command uses the larger of the two totals of class seconds.
 For shard balance, it counts only the runs that started after the file last changed.
 
 With `--write`, the command also rebuilds the file from the mean seconds of each class over the measured runs.

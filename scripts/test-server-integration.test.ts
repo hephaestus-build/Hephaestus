@@ -4,7 +4,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { integrationRuns, keepShardReports, selectsTests } from "./test-server-integration.ts";
+import {
+	integrationRuns,
+	integrationTasks,
+	keepShardReports,
+	selectsTests,
+} from "./test-server-integration.ts";
 
 void test("a local run takes the review shard and each numbered shard, one after another", () => {
 	assert.deepEqual(integrationRuns(undefined, [], 3), ["review", "1", "2", "3"]);
@@ -18,6 +23,20 @@ void test("a local run takes the review shard and each numbered shard, one after
 void test("a CI job's shard and a run that selects its tests are one Gradle run", () => {
 	assert.deepEqual(integrationRuns("4", [], 8), [undefined]);
 	assert.deepEqual(integrationRuns(undefined, ["--tests", "*FooIntegrationTest"], 8), [undefined]);
+});
+
+void test("one Gradle invocation runs both complete shard parts, but an affected selection can have only one class", () => {
+	for (const shard of ["review", "5"]) {
+		assert.deepEqual(integrationTasks(shard, true), [
+			":application:integrationTestPart1",
+			":application:integrationTestPart2",
+			"--parallel",
+			"--continue",
+		]);
+	}
+	assert.deepEqual(integrationTasks("affected", true), [":application:integrationTest"]);
+	assert.deepEqual(integrationTasks("5", false), [":application:integrationTest"]);
+	assert.throws(() => integrationTasks(undefined, true), /explicit shard/u);
 });
 
 void test("every spelling of a test selection selects the tests", () => {

@@ -192,6 +192,7 @@ jobs:
           phase: wait
       - name: Run integration tests
         env:
+          HEPHAESTUS_SPLIT_INTEGRATION: "true"
           HEPHAESTUS_INTEGRATION_SHARD: ${{ env.INTEGRATION_SHARD }}
           HEPHAESTUS_TEST_POSTGRES_IMAGE: hephaestus-postgres:ci
           # Ryuk removes a JVM's containers after the JVM exits. A hosted runner is discarded after the
@@ -208,7 +209,7 @@ jobs:
         uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a # v3.2.0
         with:
           name: "Test Results - Integration (${{ (env.INTEGRATION_SHARD == 'review' || env.INTEGRATION_SHARD == 'affected') && env.INTEGRATION_SHARD || format('{0} of {1}', env.INTEGRATION_SHARD, env.INTEGRATION_COUNT) }})"
-          path: "server/application/build/test-results/integrationTest/TEST-*.xml"
+          path: "server/application/build/test-results/integrationTest/**/TEST-*.xml"
           reporter: java-junit
           list-suites: failed
           list-tests: failed

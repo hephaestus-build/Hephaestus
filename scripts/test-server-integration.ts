@@ -62,6 +62,16 @@ export function keepShardReports(build: string, shard: string): readonly string[
 	});
 }
 
+export function integrationTasks(shard: string | undefined, split: boolean): string[] {
+	if (!split || shard === "affected") {
+		return [TASK];
+	}
+	if (shard === undefined || shard === "") {
+		throw new Error("Two integration JVMs need an explicit shard");
+	}
+	return [`${TASK}Part1`, `${TASK}Part2`, "--parallel", "--continue"];
+}
+
 function main(): void {
 	const gradleArguments = process.argv.slice(2);
 	const runs = integrationRuns(
@@ -69,12 +79,16 @@ function main(): void {
 		gradleArguments,
 		committedShards(),
 	);
+	const tasks = integrationTasks(
+		process.env.HEPHAESTUS_INTEGRATION_SHARD,
+		process.env.HEPHAESTUS_SPLIT_INTEGRATION === "true",
+	);
 	const failed: string[] = [];
 	// Every shard runs, also after a failed one: the run reports all of the tier's failures at once.
 	for (const shard of runs) {
 		const result = spawnSync(
 			process.execPath,
-			[path.join(import.meta.dirname, "run-gradlew.ts"), TASK, ...gradleArguments],
+			[path.join(import.meta.dirname, "run-gradlew.ts"), ...tasks, ...gradleArguments],
 			{
 				stdio: "inherit",
 				env:
