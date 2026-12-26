@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.SealedTeamResult;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -232,7 +231,6 @@ class TeamCiLoopTest {
                         decisions,
                         Set.of(),
                         List.of(),
-                        new TeamSealReply.MemberNames(Set.of(), Set.of()),
-                        Map.of()));
+                        new TeamSealReply.MemberNames(Set.of(), Set.of())));
     }
 }

@@ -108,8 +108,7 @@ class TeamSealToolSchemaTest {
                     List.of(decision),
                     Set.of(),
                     List.of(),
-                    new TeamSealReply.MemberNames(Set.of(), Set.of()),
-                    Map.of()));
+                    new TeamSealReply.MemberNames(Set.of(), Set.of())));
     private final List<TeamChoices.Candidate> candidates = TeamChoices.of(packet, List.of());
 
     @Test

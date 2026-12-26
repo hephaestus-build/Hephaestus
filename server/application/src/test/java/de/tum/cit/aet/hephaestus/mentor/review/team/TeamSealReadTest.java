@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.review.team;
 
+import static de.tum.cit.aet.hephaestus.mentor.review.team.TeamPacketFixtures.named;
 import static de.tum.cit.aet.hephaestus.mentor.review.team.TeamPacketFixtures.result;
-import static de.tum.cit.aet.hephaestus.practices.PracticeContractFixtures.version;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -27,8 +27,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamDecisionReads;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceReads;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceReads.TeamGuidanceSince;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
-import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.PreviousTeamReview;
@@ -118,7 +116,6 @@ class TeamSealReadTest {
         var reads = mock(SealedReviewReads.class);
         var feedbackModes = mock(FeedbackModeQuery.class);
         var stoppedPractices = mock(StoppedPractices.class);
-        var practices = mock(PracticeVersions.class);
         var team = new ReviewScope.Team(41, UUID.randomUUID());
         var review = new SealedReviewRef(41, UUID.randomUUID(), UUID.randomUUID(), "admission");
         var lease = new TeamAttemptLease(
@@ -135,9 +132,9 @@ class TeamSealReadTest {
         when(attempts.recordBasis(eq(lease), anyList())).thenReturn(true);
         when(reads.sealedAt(41, team.teamId(), review.reviewId())).thenReturn(Optional.of(AT));
         when(reads.forTeam(41, team.teamId(), review.reviewId()))
-                .thenReturn(List.of(result(SHOWN, ResultOutcome.NOT_MET, "The route has no fallback", version, AT)));
-        when(practices.versions(41, Set.of(SHOWN + 100)))
-                .thenReturn(Map.of(SHOWN + 100, version(SHOWN + 100, 1, "Plan a fallback", null)));
+                .thenReturn(List.of(named(
+                        result(SHOWN, ResultOutcome.NOT_MET, "The route has no fallback", version, AT),
+                        "Plan a fallback")));
         when(feedbackModes.effectivePlaces(41, List.of(SHOWN))).thenReturn(PLACES);
         when(stoppedPractices.ofReview(41, review.reviewId()))
                 .thenReturn(Set.of())
@@ -149,7 +146,6 @@ class TeamSealReadTest {
                 mock(TeamGuidanceReads.class),
                 feedbackModes,
                 stoppedPractices,
-                practices,
                 mock(TeamChoicePoints.class),
                 mock(AccountSummaryQuery.class),
                 mock(AccountIdentityQuery.class),
@@ -161,23 +157,6 @@ class TeamSealReadTest {
                         TeamSealRead.Packet.class,
                         packet -> assertThat(packet.ready().payload()).contains("Plan a fallback"));
         assertThat(read.read(lease)).isEqualTo(new TeamSealRead.Silent(ReviewOutcome.NOT_ENABLED));
-    }
-
-    /** Each review keeps the name it was made with; a version from before names gives the practice's slug. */
-    @Test
-    void shouldNameThePracticesOfBothReviewsWithOneRead() {
-        var practices = mock(PracticeVersions.class);
-        var now = result(SHOWN, ResultOutcome.MET, "a", version, AT);
-        var before = result(OFF, ResultOutcome.MET, "b", UUID.randomUUID(), AT);
-        var unnamed = new VersionFacts(OFF + 100, OFF, "clear-labels", 1, null, "v6:0", null, null, null, Map.of());
-        when(practices.versions(41, Set.of(SHOWN + 100, OFF + 100)))
-                .thenReturn(Map.of(SHOWN + 100, version(SHOWN + 100, 2, "Plan a fallback", null), OFF + 100, unnamed));
-
-        var names = TeamSealRead.practiceNames(
-                practices, 41, List.of(now), new PreviousTeamReview(UUID.randomUUID(), AT, List.of(before)));
-
-        assertThat(names)
-                .containsExactlyInAnyOrderEntriesOf(Map.of(SHOWN + 100, "Plan a fallback", OFF + 100, "clear-labels"));
     }
 
     /** A seal whose results are all of an ON_REQUEST practice has nothing to post, so the post stays silent. */
@@ -241,7 +220,6 @@ class TeamSealReadTest {
                 mock(TeamGuidanceReads.class),
                 mock(FeedbackModeQuery.class),
                 mock(StoppedPractices.class),
-                mock(PracticeVersions.class),
                 mock(TeamChoicePoints.class),
                 accounts,
                 identities,
@@ -267,8 +245,7 @@ class TeamSealReadTest {
                         List.of(),
                         Set.of(),
                         List.of(),
-                        new TeamSealReply.MemberNames(Set.of(), Set.of()),
-                        Map.of()));
+                        new TeamSealReply.MemberNames(Set.of(), Set.of())));
         var reply = "{\"body\":\"asmith42's section skips the threat model.\",\"citations\":[\""
                 + row.result().id() + "\"],\"choice\":null,\"revisits\":[]}";
         assertThat(TeamSealReply.check(new ObjectMapper(), reply, packet, List.of(), names))

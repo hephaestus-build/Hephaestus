@@ -75,6 +75,7 @@ final class TeamPacketFixtures {
         var identities = seeded.stream().collect(Collectors.toMap(Problem::id, Problem::identity));
         return new SealedTeamResult(
                 new AdmittedResultSnapshot(id, candidate, problems),
+                null,
                 TEAM_ITEM,
                 versionId,
                 recordedAt,
@@ -118,11 +119,24 @@ final class TeamPacketFixtures {
                 List.of(problem));
         return new SealedTeamResult(
                 new AdmittedResultSnapshot(UUID.randomUUID(), candidate, problems),
+                null,
                 TEAM_ITEM,
                 versionId,
                 recordedAt,
                 Map.of(problems.getFirst().id(), "key:route-fallback-" + practiceId),
                 List.of());
+    }
+
+    /** The row of a practice with this name. */
+    static SealedTeamResult named(SealedTeamResult row, String practiceName) {
+        return new SealedTeamResult(
+                row.result(),
+                practiceName,
+                row.teamItemId(),
+                row.versionId(),
+                row.recordedAt(),
+                row.problemIdentities(),
+                row.places());
     }
 
     /** The row with these quotes as its places: each problem's, or the observation's own when it has none. */
@@ -172,6 +186,7 @@ final class TeamPacketFixtures {
                 problems.stream().map(AdmittedProblemSnapshot::candidate).toList());
         return new SealedTeamResult(
                 new AdmittedResultSnapshot(row.result().id(), candidate, problems),
+                row.practiceName(),
                 row.teamItemId(),
                 row.versionId(),
                 row.recordedAt(),

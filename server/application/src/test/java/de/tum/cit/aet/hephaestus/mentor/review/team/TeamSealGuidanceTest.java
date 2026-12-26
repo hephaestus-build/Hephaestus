@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.PreviousTeamReview;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -233,8 +232,7 @@ class TeamSealGuidanceTest {
                         List.of(),
                         Set.of(),
                         List.of(),
-                        new TeamSealReply.MemberNames(Set.of(), Set.of()),
-                        Map.of()));
+                        new TeamSealReply.MemberNames(Set.of(), Set.of())));
         String revise = "[{\"practice\":3,\"change\":\"REVISE\",\"text\":\"Plan a fallback route.\","
                 + "\"observations\":[%s],\"decisions\":[]}]";
 
@@ -331,7 +329,6 @@ class TeamSealGuidanceTest {
                         List.of(),
                         Set.of(),
                         guidance,
-                        new TeamSealReply.MemberNames(Set.of(), Set.of()),
-                        Map.of()));
+                        new TeamSealReply.MemberNames(Set.of(), Set.of())));
     }
 }

@@ -89,7 +89,6 @@ public record TeamSealPacket(
      *     available
      * @param guidance the team's current guidance, whatever its age: every current member reads it (V35)
      * @param memberNames the names that the reply must not hold, so the packet quotes no place that holds one
-     * @param practiceNames the name of each practice version that a row was reviewed with, by the version's id
      */
     public record Input(
             long workspaceId,
@@ -101,14 +100,12 @@ public record TeamSealPacket(
             List<TeamDecisionReads.Head> decisions,
             Set<UUID> endedVersions,
             List<TeamGuidanceSince> guidance,
-            TeamSealReply.MemberNames memberNames,
-            Map<Long, String> practiceNames) {
+            TeamSealReply.MemberNames memberNames) {
         public Input {
             results = List.copyOf(results);
             decisions = List.copyOf(decisions);
             endedVersions = Set.copyOf(endedVersions);
             guidance = List.copyOf(guidance);
-            practiceNames = Map.copyOf(practiceNames);
         }
     }
 
@@ -245,9 +242,8 @@ public record TeamSealPacket(
 
     /** Puts the practice's name beside its number, which a change of the guidance names. */
     private static void practice(ObjectNode text, SealedTeamResult row, Input input, int max) {
-        var candidate = row.result().candidate();
-        text.put("practice", candidate.practiceId());
-        Optional.ofNullable(input.practiceNames().get(candidate.practiceVersionId()))
+        text.put("practice", row.result().candidate().practiceId());
+        Optional.ofNullable(row.practiceName())
                 .flatMap(name -> quotable(name, max, input.memberNames()))
                 .ifPresent(name -> text.put("practiceName", name));
     }
@@ -394,7 +390,7 @@ public record TeamSealPacket(
                 }
                 // Without a problem, the message can still name what the work does well, with its place.
                 if (result.problems().isEmpty()) {
-                    quote(text, result.candidate().evidence().citations());
+                    quote(text, row.citations());
                 }
                 // Nothing is pinned here: the budget keeps the review's own observations, in order, while they fit.
                 if (add(Section.EVIDENCE, false, BasisKind.RESULT, result.id(), at, text)) {

@@ -977,8 +977,7 @@ class TeamSealHandlerTest {
                         decisions,
                         Set.of(),
                         List.of(),
-                        new TeamSealReply.MemberNames(Set.of(), Set.of()),
-                        Map.of()));
+                        new TeamSealReply.MemberNames(Set.of(), Set.of())));
         var assembled = ContextPacket.assemble(
                 mapper, packet.items(), ContextPacket.MAX_TOKENS, ContextPacket::estimatedTokens);
         assertThat(assembled).isInstanceOf(ContextPacket.Ready.class);

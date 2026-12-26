@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.PreviousTeamRevie
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.SealedTeamResult;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -591,8 +590,7 @@ class TeamJourneyLoopTest {
                         decisions,
                         Set.of(),
                         List.of(),
-                        new TeamSealReply.MemberNames(Set.of(), Set.of()),
-                        Map.of()));
+                        new TeamSealReply.MemberNames(Set.of(), Set.of())));
     }
 
     private TeamSealReply.Checked check(

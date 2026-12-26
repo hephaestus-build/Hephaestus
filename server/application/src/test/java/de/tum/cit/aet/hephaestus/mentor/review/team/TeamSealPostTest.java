@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.PreviousTeamRevie
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.SealedTeamResult;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -198,6 +197,7 @@ class TeamSealPostTest {
     private static SealedTeamResult at(SealedTeamResult row, Place... places) {
         return new SealedTeamResult(
                 row.result(),
+                row.practiceName(),
                 row.teamItemId(),
                 row.versionId(),
                 row.recordedAt(),
@@ -246,7 +246,6 @@ class TeamSealPostTest {
                         List.of(),
                         Set.of(),
                         List.of(),
-                        new TeamSealReply.MemberNames(Set.of(), Set.of()),
-                        Map.of()));
+                        new TeamSealReply.MemberNames(Set.of(), Set.of())));
     }
 }
