@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -91,6 +92,26 @@ class CleanupService {
             boolean publicIssue,
             Instant since,
             Instant createdAt) {
+        static Job of(ProductFeedbackCleanup row) {
+            return new Job(
+                    row.getId(),
+                    row.getRepository(),
+                    row.getRepositoryId() == null || row.getInstallationId() == null
+                            ? null
+                            : new ProductFeedbackIssues.Repository(
+                                    row.getRepositoryId(),
+                                    "",
+                                    row.getRepository(),
+                                    row.getInstallationId(),
+                                    !row.isPublicIssue()),
+                    row.getMarker(),
+                    row.getIssueNumber(),
+                    row.getIssueNodeId(),
+                    row.isPublicIssue(),
+                    row.getSince(),
+                    row.getCreatedAt());
+        }
+
         Job at(ProductFeedbackIssues.Repository resolved) {
             return new Job(id, name, resolved, marker, number, nodeId, publicIssue, since, createdAt);
         }
@@ -121,9 +142,12 @@ class CleanupService {
         Job job = job(recordId);
         if (job == null) return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
         // The action expires at this time too, and the outbox starts no attempt after it. This check covers an attempt
-        // that it claimed just before.
-        if (!job.createdAt().plus(MANUAL_AFTER).isAfter(clock.instant()))
+        // that it claimed just before. After a write, the search for the earlier issues is done, so only this record
+        // goes to a maintainer.
+        if (!job.createdAt().plus(MANUAL_AFTER).isAfter(clock.instant())) {
+            if (attempt.writeStarted()) handOver(job.id(), ProductFeedbackCleanup.ManualStep.UNFINISHED);
             return new ActionResult.Cancelled(ActionStopReason.EXPIRED);
+        }
         boolean fenced = false;
         try {
             if (job.repository() == null) {
@@ -140,6 +164,8 @@ class CleanupService {
                 resolved(job.id(), resolved);
                 job = job.at(resolved);
             }
+            // The scrub removes the marker that this search starts from, so it runs only before the first write.
+            if (!attempt.writeStarted()) keepEarlierIssues(job);
             Long number = job.number();
             String nodeId = job.nodeId();
             var repository = job.home();
@@ -209,12 +235,13 @@ class CleanupService {
                 log.warn("Product feedback cleanup scrubbed a public issue it could not move: cleanupId={}", job.id());
             }
             // The text is gone, but the edit history still shows it; only a maintainer can delete that.
-            handOver(job.id());
+            handOver(job.id(), ProductFeedbackCleanup.ManualStep.EDIT_HISTORY);
             meters.step("cleanup", "ok");
             return new ActionResult.Done(null);
         } catch (ProductFeedbackIssues.Refused refused) {
             // GitHub refuses the step for good: retrying cannot finish it, so a maintainer takes over now.
             meters.step("cleanup", "refused");
+            if (fenced || attempt.writeStarted()) handOver(job.id(), ProductFeedbackCleanup.ManualStep.UNFINISHED);
             return new ActionResult.Failed(ActionStopReason.REJECTED);
         } catch (ProductFeedbackIssues.Limited limited) {
             // The executor waits until the limit ends. Before a write that spends no attempt.
@@ -234,23 +261,7 @@ class CleanupService {
     private @Nullable Job job(UUID recordId) {
         return transactions.execute(status -> cleanups.findById(recordId)
                 .filter(row -> row.getManualSince() == null)
-                .map(row -> new Job(
-                        row.getId(),
-                        row.getRepository(),
-                        row.getRepositoryId() == null || row.getInstallationId() == null
-                                ? null
-                                : new ProductFeedbackIssues.Repository(
-                                        row.getRepositoryId(),
-                                        "",
-                                        row.getRepository(),
-                                        row.getInstallationId(),
-                                        !row.isPublicIssue()),
-                        row.getMarker(),
-                        row.getIssueNumber(),
-                        row.getIssueNodeId(),
-                        row.isPublicIssue(),
-                        row.getSince(),
-                        row.getCreatedAt()))
+                .map(Job::of)
                 .orElse(null));
     }
 
@@ -301,6 +312,89 @@ class CleanupService {
         return new CheckResult.Unprovable(MARKER_REMOVED);
     }
 
+    /**
+     * Keeps a record for each private issue that the report had before this one. Each publication creates a public issue
+     * whose marker derives from the private issue that it starts from, and a move to private keeps that marker. The
+     * filing names only the private issue of its last publication, under the report's own marker. So the search starts
+     * at that marker, which the first private issue carries, and follows the publications to the record's issue.
+     *
+     * <p>If an issue on this way is gone, no read can find the ones after it, so a maintainer gets the marker of the
+     * missing one. The records and that step commit together, after all reads: a scrub removes the marker of its issue.
+     */
+    private void keepEarlierIssues(Job job) {
+        if (!mayHaveEarlierIssues(job)) return;
+        long own = Objects.requireNonNull(job.number());
+        var earlier = new ArrayList<Carried>();
+        UUID marker = job.marker();
+        Carried next = carrying(marker, job);
+        while (next != null && next.number() != own && !contains(earlier, next.number())) {
+            earlier.add(next);
+            marker = IssueRenderer.promotionMarker(job.marker(), next.issue().nodeId());
+            next = carrying(marker, job);
+            // An older publication carries the marker that all publications of the report shared.
+            if (next == null) next = carrying(IssueRenderer.earlierPromotionMarker(job.marker()), job);
+        }
+        UUID missing = next != null && next.number() == own ? null : marker;
+        if (earlier.isEmpty() && missing == null) return;
+        transactions.executeWithoutResult(status -> {
+            // Another attempt may have run if this one lost its lease during the reads. If it kept the records, or its
+            // scrub removed the marker, this result is out of date.
+            boolean open = cleanups.lock(job.id())
+                    .filter(row -> row.getManualSince() == null)
+                    .isPresent();
+            if (!open || !mayHaveEarlierIssues(job)) return;
+            for (Carried issue : earlier)
+                records.keepEarlierIssue(job.home(), issue.marker(), issue.issue(), job.since(), job.createdAt());
+            if (missing != null) askFor(missing, job);
+        });
+    }
+
+    /** An issue of the report, with the marker that found it. */
+    private record Carried(UUID marker, ProductFeedbackIssues.Issue issue) {
+        long number() {
+            return issue.number();
+        }
+    }
+
+    private @Nullable Carried carrying(UUID marker, Job job) {
+        return issues.findByMarker(job.home(), marker.toString(), job.since())
+                .map(issue -> new Carried(marker, issue))
+                .orElse(null);
+    }
+
+    private static boolean contains(List<Carried> issues, long number) {
+        return issues.stream().anyMatch(issue -> issue.number() == number);
+    }
+
+    /**
+     * Whether the report may have private issues that no record names. Only a private record with a known issue under
+     * the report's own marker can follow others. Another private record with that marker shows that the search is done.
+     * A public one does not: a record kept before this release names a published issue by the report's marker.
+     */
+    private boolean mayHaveEarlierIssues(Job job) {
+        return !job.publicIssue()
+                && job.number() != null
+                && !IssueRenderer.isPromotionMarker(job.marker())
+                && !Boolean.TRUE.equals(transactions.execute(
+                        status -> cleanups.existsByMarkerAndPublicIssueFalseAndIdNot(job.marker(), job.id())));
+    }
+
+    /** Asks a maintainer to look for the issue that carries the marker, since the app could not find it. */
+    private void askFor(UUID marker, Job job) {
+        var repository = job.home();
+        var row = new ProductFeedbackCleanup(
+                repository.fullName(),
+                repository.id(),
+                repository.installationId(),
+                marker,
+                null,
+                false,
+                job.since(),
+                job.createdAt());
+        needsMaintainer(row, ProductFeedbackCleanup.ManualStep.UNFINISHED, clock.instant());
+        cleanups.save(row);
+    }
+
     /** Records where a restore check found the issue, in the settle transaction. */
     void located(UUID recordId, FoundIssue found) {
         remember(recordId, found.repository(), found.number(), found.nodeId(), found.publicIssue());
@@ -311,12 +405,22 @@ class CleanupService {
         cleanups.lock(recordId);
     }
 
-    /** A scrub that ends unfinished, after {@link #MANUAL_AFTER} or its attempts, goes to a maintainer. */
+    /**
+     * A scrub that ends unfinished, after {@link #MANUAL_AFTER} or its attempts, goes to a maintainer. One that ends
+     * before its first write may not have finished the search for the report's earlier issues. If no record shows that it
+     * did, a maintainer also gets the marker to look for. An {@link ActionState#UNCERTAIN} end gives no marker: it follows
+     * a write, and so a finished search, or a restore check, which does not say whether a search ran.
+     */
     void ended(UUID recordId, ActionState state) {
         if (state == ActionState.DONE) return;
         transactions.executeWithoutResult(status -> cleanups.findById(recordId)
                 .filter(row -> row.getManualSince() == null)
-                .ifPresent(row -> needsMaintainer(row, ProductFeedbackCleanup.ManualStep.UNFINISHED, clock.instant())));
+                .ifPresent(row -> {
+                    Job job = Job.of(row);
+                    if (state != ActionState.UNCERTAIN && job.repository() != null && mayHaveEarlierIssues(job))
+                        askFor(job.marker(), job);
+                    needsMaintainer(row, ProductFeedbackCleanup.ManualStep.UNFINISHED, clock.instant());
+                }));
     }
 
     /**
@@ -403,10 +507,9 @@ class CleanupService {
         transactions.executeWithoutResult(status -> cleanups.deleteById(id));
     }
 
-    private void handOver(UUID id) {
-        transactions.executeWithoutResult(status -> cleanups.findById(id)
-                .ifPresent(
-                        row -> needsMaintainer(row, ProductFeedbackCleanup.ManualStep.EDIT_HISTORY, clock.instant())));
+    private void handOver(UUID id, ProductFeedbackCleanup.ManualStep step) {
+        transactions.executeWithoutResult(
+                status -> cleanups.findById(id).ifPresent(row -> needsMaintainer(row, step, clock.instant())));
     }
 
     private void needsMaintainer(ProductFeedbackCleanup row, ProductFeedbackCleanup.ManualStep step, Instant now) {
