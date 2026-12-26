@@ -52,7 +52,10 @@ class RestoreNoticeIntegrationTest extends RealAuthIntegrationTest {
     @BeforeEach
     @AfterEach
     void clearRestore() {
-        jdbc.update("UPDATE instance_settings SET restored_at = NULL, restore_point = NULL");
+        jdbc.update("""
+            INSERT INTO instance_settings (id) VALUES (1)
+            ON CONFLICT (id) DO UPDATE SET restored_at = NULL, restore_point = NULL
+            """);
     }
 
     @Test

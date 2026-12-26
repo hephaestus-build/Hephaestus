@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.model;
 
-import de.tum.cit.aet.hephaestus.practices.version.EvidenceSources;
 import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;

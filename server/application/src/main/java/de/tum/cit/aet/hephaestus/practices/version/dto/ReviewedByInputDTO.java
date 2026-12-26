@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.version.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
+import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.version.ClosedPracticeInput;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewedBy;
 import io.swagger.v3.oas.annotations.media.Schema;

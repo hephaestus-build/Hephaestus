@@ -45,6 +45,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.mentor.proxy.dto.AdmissionResponseDTO;
+import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
@@ -61,6 +62,8 @@ import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsService;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
@@ -106,8 +109,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -1332,9 +1333,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
             assertThat(runner.run(review.developerId())).isOne();
             assertThat(requests(review)).containsExactly("ANSWERED REVIEWED SUBMITTED");
 
-            if (change.equals("paused"))
-                jdbc.update(
-                        "UPDATE workspace SET practice_delivery_status = 'PAUSED' WHERE id = ?", review.workspaceId());
+            if (change.equals("paused")) FeedbackSettingsFixtures.pause(review.workspaceId());
             else revoke(review, change);
             drain();
 
@@ -1830,6 +1829,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         var workspace = scenario.workspace();
         // A practice override cannot turn on a copy on the work that the workspace keeps off.
         PracticeSettingsFixtures.automaticWithWorkCopy(workspace.getId());
+        FeedbackSettingsFixtures.pauses(workspace.getId(), 0);
         jdbc.update(
                 "UPDATE practice SET feedback_mode = ? WHERE workspace_id = ? AND id = ?",
                 mode.name(),

@@ -1,6 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.handler;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPlaces;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
@@ -12,10 +15,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackModeQuery;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackPlaces;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -102,7 +101,7 @@ public class PublicReviewEligibility {
                                         && places.getOrDefault(
                                                         result.candidate().practiceId(),
                                                         FeedbackPlaces.of(FeedbackMode.OFF))
-                                                .allowsUnasked(FeedbackDestination.ON_WORK))
+                                                .allowsOnWork())
                                 == onWork)
                 .toList();
     }

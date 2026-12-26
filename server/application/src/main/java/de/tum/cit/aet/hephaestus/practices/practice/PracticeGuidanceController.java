@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.practices.practice;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeGuidanceDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.ReviewedPracticeDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.GroupRefDTO;
-import de.tum.cit.aet.hephaestus.practices.version.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;

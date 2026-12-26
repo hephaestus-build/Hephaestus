@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.mentor.feedback.page;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.mentor.feedback.AbstractFeedbackIntegrationTest;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import org.junit.jupiter.api.Test;
 
 class PracticePageFeedbackLifecycleIntegrationTest extends AbstractFeedbackIntegrationTest {

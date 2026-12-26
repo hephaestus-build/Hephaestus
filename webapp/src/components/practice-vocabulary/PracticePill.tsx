@@ -69,17 +69,14 @@ export function PracticeTextPill({ name, onOpen, className }: Omit<PracticePillP
 }
 
 /**
- * A practice's name as its level's heading: the row's gray pill at the heading's size, with the
- * practice icon before the words, in the group's color where the group is known. Drawn as an inline span rather than a `Badge`, which is a box of one
- * line: inside the header's three-line limit the pill flows as text, so a long name wraps inside it.
- * The full name is its `title`, as the limit can cut it short.
+ * A practice's name as its level's heading: the practice icon in the group's color where the group is
+ * known, then the words, on the page's ground, as a group's level is headed. It flows as text, so a
+ * long name wraps inside the header's three-line limit. The full name is its `title`, as the limit
+ * can cut it short.
  */
-export function PracticeTitlePill({ name, group }: Pick<PracticePillProps, "name" | "group">) {
+export function PracticeTitle({ name, group }: Pick<PracticePillProps, "name" | "group">) {
 	return (
-		<span
-			title={name}
-			className="rounded-2xl bg-secondary [box-decoration-break:clone] px-3.5 py-1 text-secondary-foreground"
-		>
+		<span title={name}>
 			<PracticeIcon
 				aria-hidden
 				className={cn("mr-2 inline-block size-6 align-[-0.2em]", group?.ink ?? NO_GROUP_INK)}

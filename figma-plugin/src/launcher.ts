@@ -33,9 +33,11 @@ export function enclosingSection<N extends Placed<N>>(node: N): N | undefined {
 	return undefined;
 }
 
-const INK = "#1F2328";
-const MUTED = "#59636E";
-const BRAND = "#315FDC";
+/** The light colours of `webapp/src/styles/theme-tokens.css`; a Figma widget takes hex values only. */
+const INK = "#120E0C";
+const MUTED = "#6B635E";
+const EDGE = "#E4E1DF";
+const WASH = "#FFF2E6";
 
 /**
  * The card on the board. A click calls `open` with the widget's node ID. The returned promise keeps the widget running
@@ -59,9 +61,9 @@ export function launcherCard<E>(
 				padding: { vertical: 16, horizontal: 20 },
 				cornerRadius: 16,
 				fill: "#FFFFFF",
-				stroke: BRAND,
-				strokeWidth: 2,
-				hoverStyle: { fill: "#EEF3FF" },
+				stroke: EDGE,
+				strokeWidth: 1,
+				hoverStyle: { fill: WASH },
 				tooltip: "Open Hephaestus for this section",
 				onClick: async () => {
 					await open(widgetId);

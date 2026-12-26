@@ -24,16 +24,18 @@ import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
+import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackIngestService.MessageChange;
 import de.tum.cit.aet.hephaestus.mentor.slack.identity.SlackRosterIdentityResolver;
-import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal.Fact;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
+import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Instant;
 import java.util.List;
@@ -78,7 +80,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
     private SlackRosterIdentityResolver identityResolver;
 
     @Mock
-    private ConversationFeedbackErasure conversationFeedbackErasure;
+    private ItemErasure erasure;
 
     /**
      * The start of the current monitoring period ({@code ingest_after}), well before the test messages (ts "100.1"),
@@ -107,7 +109,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
                         threadRepository,
                         monitoredChannelRepository,
                         mock(SlackChannelConsentEventRepository.class),
-                        conversationFeedbackErasure,
+                        List.of(erasure),
                         messageRepository,
                         mock(ConversationEntryService.class),
                         mock(ConversationContextFence.class),
@@ -441,9 +443,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
 
         // Consent flip stops future ingestion + drops threads out of the ACTIVE-consent projectors…
         verify(monitoredChannelRepository).revokeConsent(7L, "C1");
-        // …the derived chat.thread results/feedback are hard-deleted through the practices port
-        // (true erasure, not inert-by-gate)…
-        verify(conversationFeedbackErasure).eraseForThreads(7L, List.of(11L, 22L));
+        verify(erasure).erase(7L, ThreadEvents.THREAD, List.of(11L, 22L), ItemErasure.Reason.REMOVED_HERE);
         // …and the channel's raw content (messages) + thread aggregates are deleted now, not left for the sweep.
         verify(messageRepository).deleteByWorkspaceIdAndSlackChannelId(7L, "C1");
         verify(threadRepository).deleteByWorkspaceIdAndSlackChannelId(7L, "C1");

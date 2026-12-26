@@ -6,7 +6,7 @@ import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalog;
 import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalogLoader;
-import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
+import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCatalogTestRegistries;

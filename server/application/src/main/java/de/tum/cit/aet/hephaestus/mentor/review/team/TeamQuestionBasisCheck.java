@@ -8,12 +8,13 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamDecisionReads;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceReads;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPlaces;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackModeQuery;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackPlaces;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -109,7 +110,7 @@ class TeamQuestionBasisCheck implements TeamQuestionBasis {
         var practices = new HashSet<>(requested);
         practices.addAll(unasked);
         if (practices.isEmpty()) return true;
-        Map<Long, FeedbackPlaces> places = feedbackModes.effectivePlaces(workspace, practices);
+        Map<Long, FeedbackPlaces> places = feedbackModes.effectivePlaces(workspace, List.copyOf(practices));
         var none = FeedbackPlaces.of(FeedbackMode.OFF);
         return requested.stream().allMatch(practice -> onRequest(places.getOrDefault(practice, none)))
                 && unasked.stream().allMatch(practice -> unasked(places.getOrDefault(practice, none)));

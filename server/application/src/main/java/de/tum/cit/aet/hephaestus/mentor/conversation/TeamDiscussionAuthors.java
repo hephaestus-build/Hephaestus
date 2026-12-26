@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.ProjectTeams;
 import java.util.Map;
 import java.util.Set;
@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class TeamDiscussionAuthors {
 
-    private final AccountDirectory accounts;
+    private final People accounts;
     private final ProjectTeams teams;
 
     /**
@@ -21,10 +21,10 @@ class TeamDiscussionAuthors {
      * author outside the current members reads as a former member.
      */
     Authors read(long workspaceId, UUID teamId, Set<Long> authorIds, boolean pageHasAuthors) {
-        var views = authorIds.isEmpty() ? Map.<Long, AccountDirectory.AccountView>of() : accounts.findAll(authorIds);
+        var views = authorIds.isEmpty() ? Map.<Long, People.AccountView>of() : accounts.findAll(authorIds);
         var current = pageHasAuthors ? Set.copyOf(teams.currentMemberAccounts(workspaceId, teamId)) : Set.<Long>of();
         return new Authors(views, current);
     }
 
-    record Authors(Map<Long, AccountDirectory.AccountView> views, Set<Long> current) {}
+    record Authors(Map<Long, People.AccountView> views, Set<Long> current) {}
 }

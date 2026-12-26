@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.thread;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
@@ -68,7 +68,7 @@ public class SlackThreadProjector implements ThreadProjection {
     private final SlackConnections connections;
     private final ConnectionQueries activeConnections;
     private final AccountIdentityQuery identities;
-    private final AccountDirectory accounts;
+    private final People accounts;
     private final GitProviderRegistry providers;
     private final SlackParticipantConsentGate participantConsent;
 
@@ -80,7 +80,7 @@ public class SlackThreadProjector implements ThreadProjection {
             SlackConnections connections,
             ConnectionQueries activeConnections,
             AccountIdentityQuery identities,
-            AccountDirectory accounts,
+            People accounts,
             GitProviderRegistry providers,
             SlackParticipantConsentGate participantConsent) {
         this.threadRepository = threadRepository;

@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.LiveJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
@@ -30,14 +29,9 @@ import tools.jackson.databind.ObjectMapper;
     "slack_message",
     "slack_participant_consent",
     "slack_channel_consent_event",
-    "slack_monitored_channel",
-    "slack_personal_context_grant"
+    "slack_monitored_channel"
 })
-@ErasesColumns({
-    "slack_message.author_slack_user_id",
-    "slack_participant_consent.slack_user_id",
-    "slack_personal_context_grant.slack_user_id"
-})
+@ErasesColumns({"slack_message.author_slack_user_id", "slack_participant_consent.slack_user_id"})
 public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.MentorStores {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
@@ -58,16 +52,6 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.Ment
                         "id",
                         "",
                         -60),
-                new LiveJdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "slack_personal_context_grant",
-                        "slack_personal_context_grant",
-                        "t.account_id = :account",
-                        "id,workspace_id,account_id,connection_id,team_id,slack_user_id,generation,terms_version,granted_at,revoked_at",
-                        "id",
-                        "",
-                        -45),
                 participantConsent(),
                 new JdbcPersonDataStore(
                         jdbc,

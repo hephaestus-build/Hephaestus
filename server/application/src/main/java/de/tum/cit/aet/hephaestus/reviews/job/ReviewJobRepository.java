@@ -143,7 +143,7 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
             CASE WHEN
         """ + PrivateReviews.REVIEW_V + """
                  THEN v.requested_by_id
-                 WHEN v.kind = 'ITEM' THEN CAST(m.detail ->> 'developerId' AS bigint) END AS "accountId"
+                 WHEN v.kind IN ('ITEM','TRIAL') THEN CAST(m.detail ->> 'developerId' AS bigint) END AS "accountId"
         FROM review_job j
         JOIN review v ON v.id = j.review_id AND v.workspace_id = j.workspace_id
         LEFT JOIN review_item m ON m.review_id = v.id AND m.workspace_id = v.workspace_id

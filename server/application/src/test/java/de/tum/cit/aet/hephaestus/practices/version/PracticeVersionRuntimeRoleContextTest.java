@@ -6,9 +6,9 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountReferenceService;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
 import de.tum.cit.aet.hephaestus.practices.practice.CatalogOriginPresenter;
@@ -27,7 +27,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 class PracticeVersionRuntimeRoleContextTest extends BaseUnitTest {
     private final JsonMapper mapper = JsonMapper.builder().build();
-    private final AccountDirectory accounts = mock(AccountDirectory.class);
+    private final People accounts = mock(People.class);
     private final AccountIdentityQuery identities = mock(AccountIdentityQuery.class);
     private final ApplicationContextRunner context = new ApplicationContextRunner()
             .withUserConfiguration(
@@ -41,7 +41,7 @@ class PracticeVersionRuntimeRoleContextTest extends BaseUnitTest {
             .withBean(PracticeVersionRepository.class, () -> mock(PracticeVersionRepository.class))
             .withBean(SourceContractPins.class, () -> mock(SourceContractPins.class))
             .withBean(JsonMapper.class, () -> mapper)
-            .withBean(AccountDirectory.class, () -> accounts)
+            .withBean(People.class, () -> accounts)
             .withBean(AccountIdentityQuery.class, () -> identities)
             .withBean(GitProviderRegistry.class, () -> mock(GitProviderRegistry.class))
             .withBean(Removals.class, () -> mock(Removals.class));
@@ -58,8 +58,7 @@ class PracticeVersionRuntimeRoleContextTest extends BaseUnitTest {
                             TestEntities.practiceVersion(1L, 1, mapper.valueToTree(definition), "v6:" + "b".repeat(64));
                     assertThat(service.definitionOf(version)).isEqualTo(definition);
                     if (role.equals("server")) {
-                        var account =
-                                new AccountDirectory.AccountView(7L, Account.Status.ACTIVE, "Author", null, null, true);
+                        var account = new People.AccountView(7L, Account.Status.ACTIVE, "Author", null, null, true);
                         when(accounts.findAll(List.of(7L))).thenReturn(Map.of(7L, account));
                         when(identities.activeLinksForAccounts(List.of(7L))).thenReturn(Map.of());
                         ReflectionTestUtils.setField(version, "createdByAccountId", 7L);

@@ -181,6 +181,10 @@ class ActionStore {
         actions.lockByKeys(workspaceId, keys);
     }
 
+    void lockLiveByKeyPrefix(long workspaceId, String prefix) {
+        actions.lockKeyPrefixToWithdraw(workspaceId, prefix);
+    }
+
     private Optional<UUID> add(ActionRequest request, Duration delay) {
         return actions.insertAdmitted(
                         TimeOrderedIds.next(),
@@ -359,7 +363,8 @@ class ActionStore {
                                         wait.keepsMark(),
                                         wait.counts(),
                                         wait.seen().name(),
-                                        false));
+                                        false,
+                                        wait.movesStartBefore()));
                     case MessageRule.Step.Check check ->
                         actions.pause(
                                 id,
@@ -369,7 +374,8 @@ class ActionStore {
                                         check.keepsMark(),
                                         false,
                                         check.seen().name(),
-                                        true));
+                                        true,
+                                        false));
                     case MessageRule.Step.Write _, MessageRule.Step.LookFirst _, MessageRule.Step.ReadFirst _ ->
                         Optional.<AgentActionRepository.SettledRow>empty();
                 })

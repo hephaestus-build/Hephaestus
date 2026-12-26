@@ -515,12 +515,14 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
     private UUID delivered(Result result, String body, Instant deliveredAt) {
         UUID id = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,"
-                        + "created_at,delivered_at) VALUES (?,?,?,?,?,'ON_WORK','DELIVERED',?,?,?)",
+                "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,"
+                        + "created_at,delivered_at) VALUES (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'ON_WORK','DELIVERED',?,?,?)",
                 id,
                 result.getWorkspaceId(),
                 result.getReviewId(),
                 result.getItemId(),
+                result.getItemId(),
+                result.getWorkspaceId(),
                 teammate,
                 body,
                 Timestamp.from(AT),

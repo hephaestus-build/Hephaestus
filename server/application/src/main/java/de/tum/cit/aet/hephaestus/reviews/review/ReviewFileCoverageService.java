@@ -2,9 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeAssignments;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeAssignments.AssignedPractice;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
@@ -62,7 +61,7 @@ public class ReviewFileCoverageService {
 
     private final ReviewRepository reviews;
     private final ReviewPracticeRepository assignments;
-    private final ReviewPracticeAssignments labels;
+    private final PracticeVersions labels;
     private final ReviewPracticeQueries practices;
     private final ReviewItemRepository members;
     private final ReviewContentStates contentStates;
@@ -96,7 +95,7 @@ public class ReviewFileCoverageService {
         var readable = review.getAudience() == ReviewAudience.TEAM
                 ? readableObservations(workspaceId, resultIds, readerAccountId)
                 : results.readableByStaff(workspaceId, resultIds, TeamContent.NONE);
-        var practicesById = labels.assignedPractices(
+        var slugs = labels.slugs(
                 workspaceId,
                 Stream.concat(
                                 rows.stream().map(ReviewPractice::getPracticeId),
@@ -106,8 +105,7 @@ public class ReviewFileCoverageService {
         // Path order, the same on every read, so the cap always keeps the same files.
         Map<String, List<ReviewPairDTO>> files = new TreeMap<>();
         for (var row : pairs) {
-            var slug = Objects.requireNonNull(practicesById.get(row.getPracticeId()))
-                    .slug();
+            var slug = Objects.requireNonNull(slugs.get(row.getPracticeId()));
             var pair = pair(review, row, slug, readable);
             if (row.getOnReviewedItem()) itemPairs.put(row.getPracticeId(), pair);
             else
@@ -119,7 +117,7 @@ public class ReviewFileCoverageService {
                 review.getId(),
                 review.getStatus(),
                 ReviewContentState.SHOWN,
-                practices(review, rows, practicesById, counts, itemPairs),
+                practices(review, rows, slugs, counts, itemPairs),
                 files.entrySet().stream()
                         .limit(CAP)
                         .map(file -> new ReviewCoverageFileDTO(
@@ -189,7 +187,7 @@ public class ReviewFileCoverageService {
     private List<ReviewCoveragePracticeDTO> practices(
             Review review,
             List<ReviewPractice> rows,
-            Map<Long, AssignedPractice> practicesById,
+            Map<Long, String> slugs,
             Map<Long, ReviewItemRepository.ReviewPracticeCounts> counts,
             Map<Long, ReviewPairDTO> itemPairs) {
         var versionIds = rows.stream()
@@ -199,12 +197,12 @@ public class ReviewFileCoverageService {
         var versionsById = practices.versions(review.getWorkspaceId(), versionIds);
         return rows.stream()
                 .map(row -> {
-                    var practice = Objects.requireNonNull(practicesById.get(row.getPracticeId()));
+                    var slug = Objects.requireNonNull(slugs.get(row.getPracticeId()));
                     var version =
                             PracticeVersionFacts.pinned(versionsById, row.getPracticeId(), row.getPracticeVersionId());
                     var level = row.getLevel();
                     return new ReviewCoveragePracticeDTO(
-                            practice.slug(),
+                            slug,
                             ReviewSummaryQueryService.practiceName(version),
                             level,
                             ReviewSummaryQueryService.itemCounts(review, counts.get(row.getPracticeId())),

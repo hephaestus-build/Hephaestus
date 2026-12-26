@@ -11,8 +11,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
@@ -44,7 +44,7 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
     private final OutlineSources connections = mock(OutlineSources.class);
     private final GitProviderRegistry providers = mock(GitProviderRegistry.class);
     private final PersonIdentityResolver identities = mock(PersonIdentityResolver.class);
-    private final AccountDirectory accounts = mock(AccountDirectory.class);
+    private final People accounts = mock(People.class);
     private final Removals removals = mock(Removals.class);
     private final OutlineDocumentPermission permission = new OutlineDocumentPermission(
             documents,
@@ -97,8 +97,8 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
         when(identities.accountFor(new PersonIdentity(PROVIDER_ID, subject, TEAM)))
                 .thenReturn(Optional.of(51L));
         when(accounts.find(51L))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        51L, Account.Status.ACTIVE, "Person", AiChoice.NO_AI, null, true)));
+                .thenReturn(Optional.of(
+                        new People.AccountView(51L, Account.Status.ACTIVE, "Person", AiChoice.NO_AI, null, true)));
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isFalse();
     }
 
@@ -109,10 +109,10 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
         var editor = new PersonIdentity(PROVIDER_ID, "editor", TEAM);
         when(identities.accountsAtOtherAddresses(editor)).thenReturn(List.of(52L));
         when(accounts.find(52L))
+                .thenReturn(
+                        Optional.of(new People.AccountView(52L, Account.Status.BLOCKED, "Person", null, null, true)))
                 .thenReturn(Optional.of(
-                        new AccountDirectory.AccountView(52L, Account.Status.BLOCKED, "Person", null, null, true)))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        52L, Account.Status.ACTIVE, "Person", AiChoice.NO_AI, null, true)));
+                        new People.AccountView(52L, Account.Status.ACTIVE, "Person", AiChoice.NO_AI, null, true)));
 
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isTrue();
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isFalse();
@@ -126,8 +126,8 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
         when(identities.accountFor(new PersonIdentity(PROVIDER_ID, "editor", TEAM)))
                 .thenReturn(Optional.of(51L));
         when(accounts.find(51L))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        51L, Account.Status.ACTIVE, "Person", AiChoice.NO_AI, null, true)));
+                .thenReturn(Optional.of(
+                        new People.AccountView(51L, Account.Status.ACTIVE, "Person", AiChoice.NO_AI, null, true)));
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isFalse();
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID, SourceReadAudience.PROCESSING))
                 .isFalse();
@@ -142,12 +142,12 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
         when(identities.accountFor(new PersonIdentity(PROVIDER_ID, "editor", TEAM)))
                 .thenReturn(Optional.of(51L));
         when(accounts.find(51L))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        51L, Account.Status.BLOCKED, "Person", AiChoice.NO_AI, null, true)));
+                .thenReturn(Optional.of(
+                        new People.AccountView(51L, Account.Status.BLOCKED, "Person", AiChoice.NO_AI, null, true)));
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID, human)).isFalse();
         when(accounts.find(51L))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        51L, Account.Status.ACTIVE, "Person", AiChoice.NO_AI, null, true)));
+                .thenReturn(Optional.of(
+                        new People.AccountView(51L, Account.Status.ACTIVE, "Person", AiChoice.NO_AI, null, true)));
         when(removals.removedAccounts(Set.of(51L))).thenReturn(Set.of(51L));
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID, human)).isFalse();
         when(removals.removedAccounts(Set.of(51L))).thenReturn(Set.of());
@@ -179,7 +179,7 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
         when(identities.accountFor(new PersonIdentity(PROVIDER_ID, "creator", TEAM)))
                 .thenReturn(Optional.of(51L));
         when(accounts.find(51L))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(51L, status, "Person", null, null, true)));
+                .thenReturn(Optional.of(new People.AccountView(51L, status, "Person", null, null, true)));
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isFalse();
     }
 
@@ -200,8 +200,8 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
         when(removals.removedAccounts(Set.of(51L))).thenReturn(Set.of());
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isFalse();
         when(accounts.find(51L))
-                .thenReturn(Optional.of(
-                        new AccountDirectory.AccountView(51L, Account.Status.ACTIVE, "Person", null, null, true)));
+                .thenReturn(
+                        Optional.of(new People.AccountView(51L, Account.Status.ACTIVE, "Person", null, null, true)));
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isTrue();
     }
 

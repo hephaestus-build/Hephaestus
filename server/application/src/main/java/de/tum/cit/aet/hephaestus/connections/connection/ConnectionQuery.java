@@ -79,6 +79,13 @@ public class ConnectionQuery
     }
 
     @Override
+    public boolean providerSuspended(long workspaceId, long connectionId) {
+        return connections.findActiveOrNamed(workspaceId, connectionId).stream()
+                .anyMatch(row -> row.id() == connectionId
+                        && row.reported().containsKey(ConnectionProblemType.PROVIDER_SUSPENDED));
+    }
+
+    @Override
     public Optional<Long> findActiveId(long workspaceId, IntegrationKind kind) {
         return findActive(workspaceId, kind).map(ConnectionView::id);
     }

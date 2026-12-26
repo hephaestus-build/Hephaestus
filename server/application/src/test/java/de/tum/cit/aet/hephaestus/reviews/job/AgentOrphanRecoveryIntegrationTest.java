@@ -70,11 +70,14 @@ import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.mentor.handler.FeedbackCompositionService;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation;
+import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionContext;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.PreparedFeedback;
 import de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
@@ -134,8 +137,6 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusedException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.tracing.Tracer;
@@ -341,6 +342,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         workspace.getFeatures().setPracticesEnabled(true);
         workspace = workspaceRepository.save(workspace);
         PracticeSettingsFixtures.row(jdbc, workspace.getId());
+        FeedbackSettingsFixtures.row(jdbc, workspace.getId());
 
         LlmConnection connection = connectionRepository.save(LlmCatalogTestFixtures.connection("orphan-recovery"));
         instanceModel =
@@ -754,6 +756,25 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         EndsAReview(String change) {
             this.change = change;
         }
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = EndsAReview.class,
+            names = {"LEFT", "CHOSE_NO_AI"})
+    void shouldRecheckTheDeveloperOfATrialWhileItRuns(EndsAReview cause) {
+        UUID jobId = jobWithRun("trial-owner", Instant.now(), 0, null, ReviewJobStatus.RUNNING, ReviewOrigin.TRIAL);
+        var job = jobRepository.findById(jobId).orElseThrow();
+        jdbc.update("UPDATE review_item SET job_id = ? WHERE review_id = ?", jobId, job.getReviewId());
+        long person = reviewedPerson(jobId);
+        var fence = RuntimeJobTestData.fence(jdbc, job);
+        assertThatCode(() -> authority.require(fence, AuthorityBoundary.CONTEXT_READ))
+                .doesNotThrowAnyException();
+
+        jdbc.update(cause.change.formatted(workspace.getId(), person));
+
+        assertThatThrownBy(() -> authority.require(fence, AuthorityBoundary.CONTEXT_READ))
+                .isInstanceOf(AuthorityRefusedException.class);
     }
 
     @ParameterizedTest
@@ -2228,10 +2249,11 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         }
         jdbc.update(
                 "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,ordered_at,version_kind,audience) VALUES"
-                        + " (?,?,?,'ITEM',?,?,now(),'ITEM_REVISION',?)",
+                        + " (?,?,?,?,?,?,now(),'ITEM_REVISION',?)",
                 job.getReviewId(),
                 workspace.getId(),
                 itemId,
+                origin == ReviewOrigin.TRIAL ? "TRIAL" : "ITEM",
                 itemVersion,
                 origin.name(),
                 origin == ReviewOrigin.TRIAL ? "OPERATIONAL" : "PERSONAL");

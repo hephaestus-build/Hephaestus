@@ -22,6 +22,9 @@ import de.tum.cit.aet.hephaestus.mentor.spi.TeamDecisionReads;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceReads;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceWrites;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceWrites.Receipt;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPlaces;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.Results;
@@ -31,9 +34,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.SealedTeamResult;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamFeedbackPort;
 import de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackModeQuery;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackPlaces;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -541,6 +541,6 @@ class TeamSealCommitTest {
         var candidate = mock(ResultCandidate.class);
         when(candidate.practiceId()).thenReturn(PRACTICE);
         when(snapshot.candidate()).thenReturn(candidate);
-        return new SealedTeamResult(snapshot, 70, UUID.randomUUID(), SEALED, Map.of(), List.of());
+        return new SealedTeamResult(snapshot, null, 70, UUID.randomUUID(), SEALED, Map.of(), List.of());
     }
 }

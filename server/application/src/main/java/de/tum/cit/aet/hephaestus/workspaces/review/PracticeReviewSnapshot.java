@@ -14,21 +14,12 @@ import org.jspecify.annotations.Nullable;
  * an override is a real change and must show in the diff rather than look like an absent key.
  */
 public record PracticeReviewSnapshot(
-        @Nullable Boolean deliverToMerged,
         @Nullable Integer cooldownMinutes,
         @Nullable WorkspaceReviewScope reviewScope,
-        String deliveryStatus,
-        long revision,
         Map<String, List<String>> generatedPaths)
         implements ConfigAuditSnapshot {
     public static PracticeReviewSnapshot of(
             PracticeReviewPolicy s, WorkspaceReviewScope scope, Map<String, List<String>> generatedPaths) {
-        return new PracticeReviewSnapshot(
-                s.deliverToMerged(),
-                s.cooldownMinutes(),
-                scope,
-                s.deliveryStatus().name(),
-                s.rolloutRevision(),
-                generatedPaths);
+        return new PracticeReviewSnapshot(s.cooldownMinutes(), scope, generatedPaths);
     }
 }

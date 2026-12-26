@@ -51,7 +51,7 @@ interface TeamReviewOutputRepository extends Repository<Result, UUID> {
           AND r.audience_team_id IS NOT DISTINCT FROM current.audience_team_id
           AND (r.ordered_at, r.created_at, r.id) < (current.ordered_at, current.created_at, current.id)
         WHERE current.workspace_id = :workspaceId AND current.id = :reviewId
-          AND r.kind = 'ITEM' AND r.origin <> 'TRIAL' AND r.completed_at IS NOT NULL
+          AND r.kind = 'ITEM' AND r.completed_at IS NOT NULL
         ORDER BY r.ordered_at DESC, r.created_at DESC, r.id DESC LIMIT 1
         """, nativeQuery = true)
     Optional<UUID> findBaseline(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);

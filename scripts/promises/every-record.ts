@@ -131,10 +131,15 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		await owner.json("GET", `${place}/practices/${ids.practiceSlug}`),
 		"practice",
 	);
-	const trial = await made("/practice-trials", {
-		practiceSlug: ids.practiceSlug,
-		itemId: ids.itemId,
-	});
+	const trial = await made(
+		"/practice-trials",
+		{
+			practiceSlug: ids.practiceSlug,
+			itemId: ids.itemId,
+		},
+		owner,
+		{ "idempotency-key": randomUUID() },
+	);
 	const job = await startSync(owner, workspace);
 	const conversation = asRecord(await developer.json("GET", `${place}/conversation`), "answer");
 	const [turn] = asArray(conversation.activeTurns, "turns");
@@ -197,6 +202,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 	});
 
 	const reviewSettings = await owner.json("GET", `${place}/practices/review-settings`);
+	const feedbackSettings = await owner.json("GET", `${place}/feedback-settings`);
 	const practiceSettings = await owner.json("GET", `${place}/practice-settings`);
 	const onboarding = await owner.json("GET", `${place}/onboarding/settings`);
 	const draft = `draft-${workspace.id}`;
@@ -250,6 +256,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		result: ids.resultId,
 		review: ids.reviewId,
 		reviewSettingsEtag: idOf(asRecord(reviewSettings, "review settings"), "etag"),
+		feedbackSettingsEtag: idOf(asRecord(feedbackSettings, "feedback settings"), "etag"),
 		practiceSettingsEtag: idOf(asRecord(practiceSettings, "practice settings"), "etag"),
 		schedule: idOf(schedule),
 		setup: idOf(setup),

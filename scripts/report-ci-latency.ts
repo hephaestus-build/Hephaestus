@@ -77,18 +77,13 @@ export function isLatencySample(jobs: readonly { name: string }[]) {
 const QUEUE_ONLY_JOBS = [
 	/^Browser tests \/ Webapp$/u,
 	/^Browser tests \/ Extension$/u,
-	/^Browser tests \/ Restarts$/u,
 	/^Server tests \/ Integration \(\d+ of \d+\)$/u,
 ];
 
 // The jobs that a same-repository pull request outside the light tier can skip while its merge group runs
-// them: the browser suites, the numbered shards, and the database tests and the drills unless it changes
-// a migration. ci-contract-merge-queue.test.ts ties this list to the tier guards.
-export const QUEUE_TIER_JOBS = [
-	...QUEUE_ONLY_JOBS,
-	/^Build \/ Database migrations$/u,
-	/^Build \/ PostgreSQL drill/u,
-];
+// them: the browser suites, the numbered shards, and the job of the database tests and the drills unless it
+// changes a migration. ci-contract-merge-queue.test.ts ties this list to the tier guards.
+export const QUEUE_TIER_JOBS = [...QUEUE_ONLY_JOBS, /^Build \/ Database migrations$/u];
 
 /**
  * A PR that ran `review` without browser suites or numbered integration shards. Every fast-tier run with

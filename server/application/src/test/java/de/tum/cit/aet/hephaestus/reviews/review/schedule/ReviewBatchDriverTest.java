@@ -221,6 +221,31 @@ class ReviewBatchDriverTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldKeepItsPlaceAndOfferTheItemAgainWhenAnOfferIsDeferred() {
+        batch.setCursorItemId(5L);
+        batch.setUpdatedAt(now.minusSeconds(3600));
+        when(scope.next(1, batch.getId(), 5L, 2)).thenReturn(List.of(6L));
+        when(submitter.offer(batch, 6, null))
+                .thenReturn(
+                        new ReviewBatchSubmitter.SubmissionOutcome.Deferred(),
+                        new ReviewBatchSubmitter.SubmissionOutcome.Submitted());
+
+        driver.advance(batch);
+
+        assertThat(batch.getStatus()).isEqualTo(ReviewBatchStatus.RUNNING);
+        assertThat(batch.getCursorItemId()).isEqualTo(5L);
+        assertThat(batch.getFailedCount()).isZero();
+        assertThat(batch.getSkippedCount()).isZero();
+        // The driver takes the batches that waited longest, so a deferred batch goes behind the others.
+        assertThat(batch.getUpdatedAt()).isEqualTo(now);
+
+        driver.advance(batch);
+
+        assertThat(batch.getCursorItemId()).isEqualTo(6L);
+        assertThat(batch.getSubmittedCount()).isOne();
+    }
+
+    @Test
     void oneFailedItemDoesNotStopTheNextTarget() {
         when(scope.next(1, batch.getId(), null, 2)).thenReturn(List.of(1L, 2L));
         when(submitter.offer(batch, 1, null)).thenThrow(new IllegalStateException("unavailable"));

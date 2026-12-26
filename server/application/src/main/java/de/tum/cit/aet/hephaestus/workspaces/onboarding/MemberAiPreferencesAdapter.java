@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces.onboarding;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiPreferences;
 import lombok.RequiredArgsConstructor;
@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 class MemberAiPreferencesAdapter implements MemberAiPreferences {
-    private final AccountDirectory choices;
+    private final People choices;
 
     @Override
     @Transactional(readOnly = true)

@@ -1,7 +1,10 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 
-import { definitionFor } from "@/components/common/status-def";
-import { OWN_REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
+import {
+	COMPLETED_WITHOUT_TEXT,
+	shownReviewStatusDef,
+	OWN_REVIEW_STATUS_DEFS,
+} from "@/components/practice-vocabulary/review-status-defs";
 
 import { cn } from "cn";
 import { Button } from "~/components/common/Button";
@@ -68,12 +71,20 @@ function reviewedSentence(context: ReadyContext): string {
 	if (hasUnknownReviewStatus(context)) {
 		return "Review status unavailable.";
 	}
+	const { review } = context.trace;
+	const status = shownReviewStatusDef(
+		OWN_REVIEW_STATUS_DEFS,
+		review.status,
+		null,
+		review.feedbackAfterReview,
+	);
 	const reviewed = reviewedAt(context);
 	if (reviewed === undefined) {
-		return definitionFor(OWN_REVIEW_STATUS_DEFS, context.trace.review.status).description;
+		return status.description;
 	}
 	const version = reviewedVersion(context);
-	return `Reviewed ${formatDateTime(reviewed) ?? reviewed}${version === undefined ? "" : ` at ${version}`}.`;
+	const date = `Reviewed ${formatDateTime(reviewed) ?? reviewed}${version === undefined ? "" : ` at ${version}`}.`;
+	return status === COMPLETED_WITHOUT_TEXT ? `${date} ${status.description}` : date;
 }
 
 /** The AI label, in the words the web app uses. */

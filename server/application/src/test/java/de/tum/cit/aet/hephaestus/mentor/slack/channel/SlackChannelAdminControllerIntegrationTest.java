@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.channel;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
@@ -32,6 +33,7 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
@@ -55,7 +57,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
@@ -68,11 +69,6 @@ import org.springframework.test.web.reactive.server.WebTestClient;
  * announcement and writes an audit row without enabling ingestion; a non-admin is 403; an illegal edge is 409;
  * revoke erases raw + derived data; the audit trail lists chronologically; and another workspace's channel is 404.
  */
-@TestPropertySource(
-        properties = {
-            "hephaestus.integration.slack.enabled=true",
-            "hephaestus.integration.slack.signing-secret=test-signing-secret",
-        })
 class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
@@ -129,11 +125,12 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
     @AfterEach
     void resetSlackMessageService() {
         reset(slackMessageService);
+        SharedTestDoubles.declareSlackMessaging(slackMessageService);
     }
 
     @BeforeEach
     void setUp() {
-        reset(slackMessageService);
+        clearInvocations(slackMessageService);
         owner = persistUser("slack-chan-owner-" + System.nanoTime());
         workspace = createWorkspace(
                 "slack-chan-" + System.nanoTime(), "Slack Channel Test", "slack-chan-org", AccountType.ORG, owner);

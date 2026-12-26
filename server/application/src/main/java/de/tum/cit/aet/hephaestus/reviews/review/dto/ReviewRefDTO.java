@@ -23,6 +23,7 @@ public record ReviewRefDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant createdAt,
 
         @Nullable Instant completedAt,
+        @Nullable FeedbackAfterReviewDTO feedbackAfterReview,
         LabelDTO originLabel,
         LabelDTO statusLabel) {
 
@@ -34,7 +35,8 @@ public record ReviewRefDTO(
             ReviewOrigin origin,
             ReviewStatus status,
             Instant createdAt,
-            @Nullable Instant completedAt) {
+            @Nullable Instant completedAt,
+            @Nullable FeedbackAfterReviewDTO feedbackAfterReview) {
         this(
                 id,
                 kind,
@@ -44,6 +46,7 @@ public record ReviewRefDTO(
                 status,
                 createdAt,
                 completedAt,
+                feedbackAfterReview,
                 PracticeLabels.reviewOrigin(origin),
                 PracticeLabels.reviewStatus(status));
     }

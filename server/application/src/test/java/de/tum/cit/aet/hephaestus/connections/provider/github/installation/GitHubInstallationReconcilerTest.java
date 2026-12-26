@@ -11,14 +11,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.AccountType;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationBinding.Reported;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceService;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.List;
@@ -41,7 +39,7 @@ import reactor.core.publisher.Mono;
 class GitHubInstallationReconcilerTest extends BaseUnitTest {
 
     private static final InstallationData INSTALLATION =
-            new InstallationData(5001L, 99L, "acme", AccountType.ORGANIZATION, null, List.of());
+            new InstallationData(5001L, 99L, "acme", GitHubAccountType.ORGANIZATION, null, List.of());
 
     @Mock
     private GitHubAppTokenService appTokens;
@@ -50,7 +48,7 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
     private GitHubInstallationBinding binding;
 
     @Mock
-    private WorkspaceService workspaceService;
+    private AccountWorkspaces accountWorkspaces;
 
     @Test
     void shouldReleaseThePauseWhenTheInstallationIsActive() {
@@ -59,7 +57,7 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
         start("null");
 
         verify(binding).reportSuspension(5001L, false);
-        verify(workspaceService).updateAccountLogin(11L, "acme");
+        verify(accountWorkspaces).renameAccount(11L, "acme");
     }
 
     @Test
@@ -69,7 +67,7 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
         start("null");
 
         verify(binding).reportSuspension(5001L, false);
-        verifyNoInteractions(workspaceService);
+        verifyNoInteractions(accountWorkspaces);
     }
 
     @Test
@@ -90,7 +88,7 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
         start("null");
 
         verify(binding, never()).reportSuspension(anyLong(), anyBoolean());
-        verify(workspaceService).updateAccountLogin(11L, "acme");
+        verify(accountWorkspaces).renameAccount(11L, "acme");
     }
 
     @Test
@@ -99,7 +97,7 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
 
         verify(binding).reportSuspension(5001L, true);
         verify(binding, never()).report(any(), any());
-        verifyNoInteractions(workspaceService);
+        verifyNoInteractions(accountWorkspaces);
     }
 
     @Test
@@ -118,7 +116,7 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
         start("null");
 
         verify(binding, never()).reportSuspension(anyLong(), anyBoolean());
-        verifyNoInteractions(workspaceService);
+        verifyNoInteractions(accountWorkspaces);
     }
 
     @Test
@@ -129,7 +127,7 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
 
         start("null", "null");
 
-        verify(workspaceService).updateAccountLogin(12L, "acme");
+        verify(accountWorkspaces).renameAccount(12L, "acme");
     }
 
     @Test
@@ -147,7 +145,7 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
     void shouldChangeNothingWhenALaterPageFails() {
         start(github(installations(101), 2));
 
-        verifyNoInteractions(binding, workspaceService);
+        verifyNoInteractions(binding, accountWorkspaces);
     }
 
     private List<Long> boundInstallations() {
@@ -169,7 +167,7 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
     }
 
     private void start(ExchangeFilterFunction github) {
-        new GitHubInstallationReconciler(appTokens, binding, workspaceService, GitHubAppCallsFixture.over(github))
+        new GitHubInstallationReconciler(appTokens, binding, accountWorkspaces, GitHubAppCallsFixture.over(github))
                 .reconcile();
     }
 

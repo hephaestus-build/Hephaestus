@@ -18,5 +18,10 @@ public enum AgentRunHold {
      */
     MODEL_POOL,
     /** The tool refuses this server's access to the reviewed work for now. The dispatch or the claim asks it again. */
-    SOURCE
+    SOURCE,
+    /**
+     * The provider paused this server's access to the tool of the reviewed work, as GitHub does while its App is
+     * suspended. The end of that pause lifts it.
+     */
+    SOURCE_PAUSED
 }

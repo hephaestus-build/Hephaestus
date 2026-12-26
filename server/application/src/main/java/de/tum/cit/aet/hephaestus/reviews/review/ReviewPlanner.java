@@ -3,12 +3,12 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
-import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
+import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
@@ -131,7 +131,7 @@ class ReviewPlanner {
                         ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
                         ReviewRefusal.PRACTICES_NOT_ELIGIBLE,
                         ReviewRequestReason.NO_ACTIVE_PRACTICE);
-        } else if (request.origin() == ReviewOrigin.TRIAL) {
+        } else if (request.kind() == ReviewKind.TRIAL) {
             // Loaded by its id, as a draft practice is loaded nowhere else; the trial tries the version it names. A
             // practice deleted since the trial named it answers as a practice that never existed.
             long practiceId = request.practiceIds().getFirst();
@@ -178,7 +178,7 @@ class ReviewPlanner {
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.PRACTICES_NOT_ELIGIBLE);
         var checksOfItem =
-                request.kind() == ReviewKind.ITEM ? items.checks(ref.kind()).orElse(null) : null;
+                request.kind().checksOneItem() ? items.checks(ref.kind()).orElse(null) : null;
         var checksSource = checksOfItem == null ? null : checksOfItem.source();
         // Read once, and only when a selected practice needs the checks settled: the checks its capture will read.
         ItemChecks headChecks = checksOfItem != null
@@ -187,7 +187,7 @@ class ReviewPlanner {
                 ? checksOfItem.checks(pinned, occasion)
                 : ItemChecks.SETTLED;
         // Read once for every practice: the review scope, the eligible members, the item's repository and its people.
-        var itemCoverage = request.kind() == ReviewKind.ITEM ? itemCoverage(workspace, pinned) : null;
+        var itemCoverage = request.kind().checksOneItem() ? itemCoverage(workspace, pinned) : null;
         var planned = selected.stream()
                 .map(p -> selection(
                         p, versionFor.apply(p), request.kind(), pinned, itemCoverage, checksSource, headChecks))
@@ -201,7 +201,7 @@ class ReviewPlanner {
                     ReviewRefusal.SCAN_NEEDS_FILE_PRACTICE,
                     ReviewRequestReason.NO_ACTIVE_PRACTICE);
         // A trial with nothing to try would end at once; it is refused instead, with the reason it could not run.
-        if (request.origin() == ReviewOrigin.TRIAL && planned.getFirst().reason() != null) {
+        if (request.kind() == ReviewKind.TRIAL && planned.getFirst().reason() != null) {
             var refusal =
                     new ReviewRequestRejected(ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.CANNOT_TRY);
             refusal.getBody().setProperty("withheldReason", planned.getFirst().reason());

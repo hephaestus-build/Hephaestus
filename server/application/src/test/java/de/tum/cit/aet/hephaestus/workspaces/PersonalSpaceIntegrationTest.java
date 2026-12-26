@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository;
+import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -244,6 +245,7 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long teamTrail = auditRow(team.getId());
         var databaseOwner = PostgreSQLTestContainer.ownerJdbc();
         PracticeSettingsFixtures.row(jdbc, team.getId());
+        FeedbackSettingsFixtures.row(jdbc, team.getId());
 
         personDataService.eraseForAccount(ownerId);
 
@@ -256,9 +258,11 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     .isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM conversation WHERE id = ?", Long.class, conversation))
                 .isZero();
-        assertThat(databaseOwner.queryForList("SELECT workspace_id FROM practice_settings", Long.class))
-                .contains(team.getId())
-                .doesNotContain(spaceId);
+        for (String settings : List.of("practice_settings", "feedback_settings"))
+            assertThat(databaseOwner.queryForList("SELECT workspace_id FROM " + settings, Long.class))
+                    .as(settings)
+                    .contains(team.getId())
+                    .doesNotContain(spaceId);
         assertThat(reserved(slug)).isFalse();
         assertThat(reserved(namespaceReservation.slugToken(slug))).isTrue();
         assertThat(slugs.isReserved(slug))

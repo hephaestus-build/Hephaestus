@@ -31,9 +31,10 @@ const shipped = shippedPractice({
 	...mockMergeReviewFields,
 	about: "REVIEWER",
 	appliesWhen: {
-		anyOf: [{ changedPath: ["**/*.swift"] }],
+		anyOf: [{ changedPath: ["**/*.swift"] }, { merged: true }],
 		otherwise: "The change has no Swift code.",
 	},
+	questions: [{ key: "reason", text: "Does the change explain why?" }],
 	criteria: "The updated default criteria.",
 	script: "export default function practiceScript() { return {}; }",
 	lineNotes: false,
@@ -78,13 +79,15 @@ export const UpdateChangesReviewRules = meta.story({
 		await expect(canvas.getByText(/would change review rules/u)).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Review Hephaestus update" }));
 		await expect(await canvas.findByText("The updated default criteria.")).toBeVisible();
+		await expect(canvas.getByText(/The work has merged/u)).toBeVisible();
+		await expect(canvas.getByText(/Does the change explain why.*key: reason/u)).toBeVisible();
 		await expect(canvas.getByText("Merged")).toBeVisible();
 		await expect(canvas.queryByText(/scm\.pull_request\.merged/u)).not.toBeInTheDocument();
 		await expect(
-			canvas.getByText(/Review threads and decisions · required and captured whole/u),
+			canvas.getByText(/Review threads and decisions \(required in full\)/u),
 		).toBeVisible();
 		await expect(canvas.getByText("Reviewer")).toBeVisible();
-		await expect(canvas.getByText(/Changed path matches \*\*\/\*\.swift/u)).toBeVisible();
+		await expect(canvas.getByText(/Changes a path matching \*\*\/\*\.swift/u)).toBeVisible();
 		await expect(canvas.getByText(/Otherwise: The change has no Swift code\./u)).toBeVisible();
 		await expect(
 			canvas.getByText("Feedback stays in the summary, not on a changed line."),
@@ -122,7 +125,7 @@ export const ReviewedByPeople = meta.story({
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "View Hephaestus default" }));
 		await expect(
-			await canvas.findByText("People: Only the team knows the product context."),
+			await canvas.findByText("People Only the team knows the product context."),
 		).toBeVisible();
 	},
 });

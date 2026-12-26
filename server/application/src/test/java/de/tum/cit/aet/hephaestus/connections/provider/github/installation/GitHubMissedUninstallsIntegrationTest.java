@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.provider.github.AppInstallations;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -25,6 +27,9 @@ class GitHubMissedUninstallsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private InstallationConnector connector;
+
+    @Autowired
+    private ConnectionProvisioning connect;
 
     @Autowired
     private StoredConnectionQuery connections;
@@ -76,8 +81,11 @@ class GitHubMissedUninstallsIntegrationTest extends BaseIntegrationTest {
 
     private Workspace connectedWorkspace(long appId, long installationId) {
         Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("missed-" + newId()));
-        connector.toInstallation(
-                workspace.getId(), appId, installationId, "missed-" + installationId, "install-bind-" + installationId);
+        connect.withInstallation(
+                workspace.getId(),
+                new GitHubAppConfig(installationId, appId, null),
+                "missed-" + installationId,
+                "install-bind-" + installationId);
         return workspace;
     }
 

@@ -30,6 +30,8 @@ An MCP client with permission to change practices can try a folder on one pull r
    A new slug becomes a draft practice, which reviews nothing until you put it in use.
    For a practice in use, the folder becomes a version beside the current one, and reviews keep using the current version.
 2. `try_practice` runs the saved version on the work and waits up to 50 seconds.
+   Your client sends a new UUID as `requestKey` for each new trial.
+   If the answer gets lost, your client can repeat the same request with the same key without paying twice.
    A trial records no observation and sends no feedback. It counts against the workspace's AI budget.
    To try a practice on a team's board, you must belong to that team.
    The trial reads the newest available submitted version, or the version that `submittedVersionId` names.

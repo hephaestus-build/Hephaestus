@@ -1,16 +1,6 @@
-import {
-	body,
-	clamp,
-	drift,
-	hash,
-	HEIGHTS,
-	type Limb,
-	mix,
-	SAMPLES,
-	sample,
-	smooth,
-	tongue,
-} from "./form";
+import { body, HEIGHTS, type Limb, SAMPLES, sample, tongue } from "./form";
+import { clamp, mix, drift, hash, smooth } from "./math";
+import { sweep, type Tip } from "./tips";
 
 /**
  * The calm rise of the flame. Gas leaves the shoulder of a limb and climbs, slowly first, then faster.
@@ -34,7 +24,10 @@ export const LEAN = 0.0375;
 export const RISE = 0.09;
 
 /** What the drawing reads: per limb one row of [x, z, half width, depth] and one of [color height, warmth, 0, 0]. */
-export const PROFILE_ROWS = 4;
+export const LIMB_ROWS = [0, 2, 4] as const;
+// The last pair belongs to the free flame. It moves in the world after the body bends.
+export const WISP_ROW = LIMB_ROWS.length * 2;
+export const PROFILE_ROWS = WISP_ROW + 2;
 export const createProfile = () => new Float32Array(SAMPLES * 4 * PROFILE_ROWS);
 
 interface Puff {
@@ -76,10 +69,47 @@ const stream = (limb: Limb, seed: number, every: number, due: number): Stream =>
 	length: 1,
 });
 
+/** Last ring with a positive radius on this limb, or -1 if it is hidden. */
+export function tipOf(profile: Float32Array, row: number) {
+	for (let i = SAMPLES - 1; i >= 0; i -= 1) {
+		if ((profile[(row * 2 * SAMPLES + i) * 4 + 2] ?? 0) > 0) {
+			return i;
+		}
+	}
+	return -1;
+}
+
 export interface Movement {
 	step: (seconds: number) => void;
 	/** Writes the outline of this moment. */
-	shape: (profile: Float32Array) => void;
+	shape: (profile: Float32Array, flare?: number, tips?: Tip[]) => void;
+}
+
+/** A lick rolls out of the right shoulder. Its root stays inside the body.
+ * The radius continues below zero beyond each end for the distance field.
+ */
+function liftCrown(profile: Float32Array, flare: number, clock: number, motion?: Tip) {
+	const start = 1.02;
+	const height = 0.42 + (1.21 + (motion?.lift ?? 0)) * flare;
+	const curl = 0.36 + 0.12 * Math.sin(4 * clock);
+	for (const [i, y] of HEIGHTS.entries()) {
+		const t = (y - start) / height;
+		const u = clamp(t);
+		const x =
+			0.29 +
+			(motion ? sweep(motion.x, u) * flare : 0) +
+			flare * (0.22 * smooth(u * 1.65) + curl * smooth((u - 0.59) / 0.45));
+		const taper = (1 - t) * (0.88 - 0.5 * u);
+		const width = (t < 0 ? t : taper * smooth(t / 0.52)) * (0.48 + 0.52 * flare);
+		profile.set(
+			[x, 0.015 + 0.13 * u + (motion ? sweep(motion.z, u) * flare : 0), width, 0.85],
+			(4 * SAMPLES + i) * 4,
+		);
+		profile.set([mix(start, 2.79, u), 0.08 * u], (5 * SAMPLES + i) * 4);
+		// Make room at the fork. The long tip curls back as the new tongue rises.
+		const main = i * 4;
+		profile[main] = (profile[main] ?? 0) - 0.22 * flare * smooth((y - 1.53) / 1.06);
+	}
 }
 
 export function createMovement(): Movement {
@@ -99,7 +129,13 @@ export function createMovement(): Movement {
 			clock + Math.max(0.9, 3.6 * s.every * (0.62 + 0.9 * hash(s.count * 7.7 + s.seed)) * 0.835);
 	};
 
-	const shapeLimb = (profile: Float32Array, s: Stream, row: number, shown: number) => {
+	const shapeLimb = (
+		profile: Float32Array,
+		s: Stream,
+		row: number,
+		shown: number,
+		motion?: Tip,
+	) => {
 		const { limb } = s;
 		const seed = row * 20;
 		const leftAt = (y: number) => clock - climbTime(limb, y);
@@ -134,6 +170,7 @@ export function createMovement(): Movement {
 			1 - (0.525 * side) / (1 + side) + RISE + carried + 0.1 * fullness(clock - 0.5, 9 + row),
 		);
 		s.length = row === 0 ? own : mix(0.5, 1, shown) * mix(own, main.length * 1.02, 0.75);
+		s.length += motion?.lift ?? 0;
 		const crown = SHOULDER + (limb.end - SHOULDER) * s.length;
 		const blunt = 0.012 + 0.24 * clamp(1 - shown);
 
@@ -201,14 +238,21 @@ export function createMovement(): Movement {
 			if (width > 0) {
 				tip = y;
 			}
+			const travel = clamp((b - 1.55) / (limb.end - 1.55));
 			const x =
 				sample(limb.x, b) +
+				(motion ? sweep(motion.x, travel) : 0) +
 				room +
 				LEAN * smooth(y / 1.5) +
 				sway(y) * (row === 0 ? 1 : 0.85) +
 				(row === 0 ? 0 : (1 - shown) * 0.22);
 			profile.set(
-				[x, sample(limb.z, b), width, sample(limb.depth, b)],
+				[
+					x,
+					sample(limb.z, b) + (motion ? sweep(motion.z, travel) : 0),
+					width,
+					sample(limb.depth, b),
+				],
 				(row * 2 * SAMPLES + i) * 4,
 			);
 			profile.set([limb.colorHeight(b), warmth(y)], ((row * 2 + 1) * SAMPLES + i) * 4);
@@ -248,10 +292,15 @@ export function createMovement(): Movement {
 			lickSpeed += ((goal - lick) * 190 - lickSpeed * 25) * seconds;
 			lick += lickSpeed * seconds;
 		},
-		shape(profile) {
+		shape(profile, flare, tips) {
 			const shown = clamp(lick, 0, 1.1);
-			shapeLimb(profile, main, 0, shown);
-			shapeLimb(profile, second, 1, shown);
+			shapeLimb(profile, main, 0, shown, tips?.[0]);
+			shapeLimb(profile, second, 1, shown, tips?.[1]);
+			if (flare !== undefined && flare > 0) {
+				liftCrown(profile, flare, clock, tips?.[2]);
+			} else {
+				profile.fill(0, 4 * SAMPLES * 4, WISP_ROW * SAMPLES * 4);
+			}
 		},
 	};
 }

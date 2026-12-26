@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackSending;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
@@ -12,6 +13,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ProjectTeamMembership;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
 import java.time.Clock;
 import java.util.List;
@@ -31,7 +33,9 @@ class ReviewRecorderTeamItemTest extends BaseUnitTest {
             Clock.systemUTC(),
             mock(ReviewClosure.class),
             mock(ApplicationEventPublisher.class),
-            mock(ReviewSourceReads.class));
+            mock(ReviewSourceReads.class),
+            mock(FeedbackSending.class),
+            mock(ProjectTeamMembership.class));
 
     @Test
     void shouldRecordNoReviewOfATeamsItemWithoutTheTeamAsItsAudience() {

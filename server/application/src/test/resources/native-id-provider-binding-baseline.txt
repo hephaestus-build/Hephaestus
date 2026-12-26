@@ -32,7 +32,7 @@ src/main/java/de/tum/cit/aet/hephaestus/work/scm/domain/item/ScmItemQueryReposit
 # src/main/java/de/tum/cit/aet/hephaestus/work/scm/domain/item/ScmItemQueryRepository.java:127 m.native_id=r.native_id
 src/main/java/de/tum/cit/aet/hephaestus/work/scm/domain/item/ScmItemQueryRepository.java | m.native_id=r.native_id | 4bc80d913120d8ec10617a22ce41b8e0be63a4b86a958eb65c2e8ea8dfa74a50
 
-# src/main/java/de/tum/cit/aet/hephaestus/mentor/slack/adapter/IntegrationSlackPersonDataCatalog.java:56 i.subject=
+# src/main/java/de/tum/cit/aet/hephaestus/mentor/slack/adapter/IntegrationSlackPersonDataCatalog.java:50 i.subject=
 src/main/java/de/tum/cit/aet/hephaestus/mentor/slack/adapter/IntegrationSlackPersonDataCatalog.java | i.subject= | fb19e679abe062f9c2e714d7daffaa355b0e0db2da908cc54b4fb8d07dfc72af
 
 # src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java:113 rtm.native_id in

@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceCatalog;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContract;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContractVersion;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestReviewItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
@@ -33,7 +34,7 @@ import tools.jackson.databind.json.JsonMapper;
 class PracticeDefinitionOptionsServiceTest extends BaseUnitTest {
     @Test
     void shouldUseTheRegisteredProviderAndConnectedCoverageForEventOptions() {
-        var items = mock(PracticeItemOptions.class);
+        var items = mock(ItemDescriptorRegistry.class);
         var sources = mock(ClasspathSourceCatalogRegistry.class);
         var catalog = mock(SourceCatalog.class);
         var coverage = mock(ItemEventCoverage.class);
@@ -88,7 +89,7 @@ class PracticeDefinitionOptionsServiceTest extends BaseUnitTest {
                 tree.citation());
         var sources = mock(ClasspathSourceCatalogRegistry.class);
         when(sources.current()).thenReturn(new SourceCatalog(registry.current().version(), List.of(fileOnly)));
-        var items = mock(PracticeItemOptions.class);
+        var items = mock(ItemDescriptorRegistry.class);
         when(items.all()).thenReturn(List.of(new PullRequestItemDescriptor()));
         var result = new PracticeDefinitionOptionsService(items, sources, mock(ItemEventCoverage.class)).options(null);
         assertThat(result.itemTypes()).singleElement().satisfies(type -> {
@@ -99,7 +100,7 @@ class PracticeDefinitionOptionsServiceTest extends BaseUnitTest {
 
     @Test
     void shouldSayThatOnlyWorkOnTheCodeHostAboutItsAuthorCarriesFeedbackOnTheWork() {
-        var items = mock(PracticeItemOptions.class);
+        var items = mock(ItemDescriptorRegistry.class);
         when(items.all())
                 .thenReturn(List.of(
                         new PullRequestItemDescriptor(),

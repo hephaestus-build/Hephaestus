@@ -372,12 +372,14 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest {
         var result = data.result(scenario, ResultOutcome.NOT_MET, AT);
         UUID derived = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,created_at,"
-                        + "delivered_at) VALUES (?,?,?,?,?,'ON_WORK','DELIVERED',?,?,?)",
+                "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,"
+                        + "delivered_at) VALUES (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'ON_WORK','DELIVERED',?,?,?)",
                 derived,
                 result.getWorkspaceId(),
                 result.getReviewId(),
                 result.getItemId(),
+                result.getItemId(),
+                result.getWorkspaceId(),
                 developer,
                 "Feedback derived from the erased person's review.",
                 Timestamp.from(AT),
@@ -404,12 +406,14 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest {
         var result = data.result(scenario, ResultOutcome.NOT_MET, AT);
         UUID feedback = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,created_at,"
-                        + "delivered_at) VALUES (?,?,?,?,?,'ON_WORK','DELIVERED','Kept feedback.',?,?)",
+                "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,"
+                        + "delivered_at) VALUES (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'ON_WORK','DELIVERED','Kept feedback.',?,?)",
                 feedback,
                 result.getWorkspaceId(),
                 result.getReviewId(),
                 result.getItemId(),
+                result.getItemId(),
+                result.getWorkspaceId(),
                 developer,
                 Timestamp.from(AT),
                 Timestamp.from(AT));
@@ -442,12 +446,14 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest {
         var result = data.result(scenario, ResultOutcome.NOT_MET, AT);
         UUID withdrawn = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,created_at,"
-                        + "delivered_at) VALUES (?,?,?,?,?,'ON_WORK','DELIVERED',?,?,?)",
+                "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,"
+                        + "delivered_at) VALUES (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'ON_WORK','DELIVERED',?,?,?)",
                 withdrawn,
                 result.getWorkspaceId(),
                 result.getReviewId(),
                 result.getItemId(),
+                result.getItemId(),
+                result.getWorkspaceId(),
                 developer,
                 "Feedback that turned out to be wrong.",
                 Timestamp.from(AT),
@@ -626,12 +632,14 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest {
     private UUID deliveredFeedback(Result result, long developer, String state, @Nullable UUID replaces, String body) {
         UUID id = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,created_at,"
-                        + "delivered_at,replaces_id,composition) VALUES (?,?,?,?,?,'ON_WORK',?,?,?,?,?,CAST(? AS jsonb))",
+                "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,"
+                        + "delivered_at,replaces_id,composition) VALUES (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'ON_WORK',?,?,?,?,?,CAST(? AS jsonb))",
                 id,
                 result.getWorkspaceId(),
                 result.getReviewId(),
                 result.getItemId(),
+                result.getItemId(),
+                result.getWorkspaceId(),
                 developer,
                 state,
                 body,

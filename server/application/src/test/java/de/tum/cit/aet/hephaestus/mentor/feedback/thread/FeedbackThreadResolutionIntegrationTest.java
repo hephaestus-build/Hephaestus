@@ -21,10 +21,12 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrier;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
@@ -42,6 +44,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackVisibilityService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolverMocks;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -78,7 +81,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewThreadChangedEvent;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
@@ -99,8 +101,11 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -166,6 +171,12 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
 
     @Autowired
     ActionExecutor executor;
+
+    @Autowired
+    RestoreBarrier barrier;
+
+    @Autowired
+    ApplicationContext context;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -251,6 +262,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 (TransactionManager) transactionManager, new AnnotationTransactionAttributeSource()));
         adapter = new FeedbackThreadResolutionAdapter(
                 new FeedbackThreadResolutionService((FeedbackThreadSteps) proxy.getProxy(), targets, List.of(provider)),
+                mock(ActiveConnections.class),
                 mapper);
     }
 
@@ -504,6 +516,46 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         assertThat(withdrawn.getState()).isEqualTo(FeedbackThreadResolutionState.DONE);
         assertThat(run(pending)).isEmpty();
         assertThat(provider.changes).isEmpty();
+    }
+
+    @ParameterizedTest(name = "replaced by a newer ask: {0}, or its note is gone")
+    @ValueSource(booleans = {true, false})
+    void shouldLiftTheRestoreBarrierWhenAnAskHasNothingLeftToWrite(boolean replaced) {
+        var first = sealed("r1", 40, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        String thread = note(first, problems(first));
+        sealed("r2", 30, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        String lane = "feedback-thread:" + resolution(thread).getId();
+        ActionTestSupport.raiseBarrier(context, adapter);
+        if (replaced) {
+            // The problem is back and gone again, so the thread has a newer ask that waits behind the first.
+            sealed("r3", 20, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+            sealed(
+                    "r4",
+                    10,
+                    ResultOutcome.MET,
+                    c -> withProblems(c, List.of()),
+                    cited -> CapturedTextProbe.Presence.GONE);
+        } else {
+            jdbc.update("UPDATE feedback_copy SET state = 'RETRACTED' WHERE id = ?", copyOf(thread));
+        }
+
+        var checks = ActionTestSupport.restoreChecksWith(context, adapter);
+        checks.runDue();
+        checks.runDue();
+
+        assertThat(jdbc.queryForList(
+                        "SELECT restore_outcome FROM agent_action WHERE lane_key = ? ORDER BY id LIMIT 1",
+                        String.class,
+                        lane))
+                .containsExactly("ABSENT");
+        assertThat(barrier.isUp()).isFalse();
+        assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Cancelled.class);
+        assertThat(provider.changes).isEmpty();
+        if (replaced) {
+            assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Done.class);
+            assertThat(provider.changes).containsExactly(thread);
+        }
+        assertThat(run(resolution(thread))).isEmpty();
     }
 
     @Test
@@ -960,6 +1012,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 .id(UUID.randomUUID())
                 .workspaceId(workspaceId)
                 .reviewId(result.getReviewId())
+                .itemKind(scenario.item().getKind().value())
                 .itemId(scenario.item().getId())
                 .developerId(developer)
                 .destination(FeedbackDestination.ON_WORK)

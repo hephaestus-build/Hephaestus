@@ -68,54 +68,6 @@ interface InstanceSettingsRepository extends JpaRepository<InstanceSettings, Lon
             nativeQuery = true)
     boolean readSilentModeEngaged();
 
-    /** What decides whether Hephaestus may change something at a provider. */
-    interface ProviderChanges {
-        boolean getHeld();
-
-        @Nullable
-        String getPublicAddress();
-
-        /** Whether an instance admin confirmed an address. A backup carries this too, so alone it proves nothing. */
-        boolean getConfirmed();
-    }
-
-    @Query(
-            value = "SELECT provider_changes_held AS \"held\", public_address AS \"publicAddress\","
-                    + " public_address_confirmed_at IS NOT NULL AS \"confirmed\""
-                    + " FROM instance_settings WHERE id = 1",
-            nativeQuery = true)
-    Optional<ProviderChanges> readProviderChanges();
-
-    /**
-     * Stores the address that a recorded webhook showed, only while none is stored and no hold is set. The first of two
-     * decisions at once stands.
-     */
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(
-            value = "UPDATE instance_settings SET public_address = :address, version = version + 1"
-                    + " WHERE id = 1 AND public_address IS NULL AND NOT provider_changes_held",
-            nativeQuery = true)
-    int storePublicAddressIfMissing(@Param("address") String address);
-
-    /**
-     * {@link #storePublicAddressIfMissing} for a server that starts: also only while no connection has a recorded
-     * webhook, because a webhook shows the address that the database belongs to.
-     */
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(
-            value = "UPDATE instance_settings SET public_address = :address, version = version + 1"
-                    + " WHERE id = 1 AND public_address IS NULL AND NOT provider_changes_held"
-                    + " AND NOT public.connection_webhook_recorded()",
-            nativeQuery = true)
-    int storePublicAddressIfMissingWithoutWebhooks(@Param("address") String address);
-
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(
-            value = "UPDATE instance_settings SET provider_changes_held = TRUE, version = version + 1"
-                    + " WHERE id = 1 AND public_address IS NULL AND NOT provider_changes_held",
-            nativeQuery = true)
-    int holdProviderChangesIfAddressMissing();
-
     @Modifying
     @Query(
             value = "INSERT INTO instance_settings (id, silent_mode_engaged, version) VALUES (1, TRUE, 0) "

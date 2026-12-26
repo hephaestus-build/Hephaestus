@@ -298,8 +298,6 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
      *
      * <p>A turn whose author chose No AI comes back without its text: the words stay in the database. One read gives
      * both kinds of turn: with a second read, a message that arrives in between would look like a refused one.
-     *
-     * @param pageable caller passes {@code PageRequest.of(0, limit)} for the per-thread message cap
      */
     @Query(
             value = """

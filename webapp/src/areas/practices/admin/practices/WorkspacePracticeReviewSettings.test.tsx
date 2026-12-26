@@ -14,7 +14,7 @@ const readyBinding: ModelAssignment = {
 	instanceModelId: 20,
 	servedTiers: ["IN_HOUSE", "CLOUD", "UNDECLARED"],
 };
-const settings = reviewSettings({ deliverToMerged: false, cooldownMinutes: 15 });
+const settings = reviewSettings({ cooldownMinutes: 15 });
 const repositories = {
 	status: "ready" as const,
 	options: [

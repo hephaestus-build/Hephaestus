@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
-import de.tum.cit.aet.hephaestus.practices.version.PracticeItemOptions;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventCoverage;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import java.util.LinkedHashSet;
@@ -22,7 +22,7 @@ class PracticeItemEventCoverageIntegrationTest extends BaseIntegrationTest {
     private ItemEventCoverage declaredCoverage;
 
     @Autowired
-    private PracticeItemOptions options;
+    private ItemDescriptorRegistry options;
 
     @Test
     @DisplayName("every event an author can bind to is one a shipped integration declares it raises")

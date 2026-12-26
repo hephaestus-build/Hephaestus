@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageSupport;
 import de.tum.cit.aet.hephaestus.mentor.spi.PreparedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.PreparedPackage;
 import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackProgress;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
@@ -47,7 +48,6 @@ import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
@@ -403,7 +403,7 @@ final class ComposerReplay {
                 Duration.ofMinutes(15),
                 Duration.ofHours(2));
         final PracticeReviewProperties properties =
-                new PracticeReviewProperties(false, 15, 5, null, 12, 16000, 342_000, Duration.ofMinutes(10));
+                new PracticeReviewProperties(15, 5, null, 12, 16000, 342_000, Duration.ofMinutes(10));
         final ReviewJob job = RuntimeReviewTestData.job();
         final AgentRuns runs = mock(AgentRuns.class);
         final List<FeedbackPackage> accepted = new ArrayList<>();

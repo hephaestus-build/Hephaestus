@@ -194,8 +194,8 @@ public class ConnectionAdminService {
     }
 
     /**
-     * Ends the connection as {@link ConnectionLifecycle#disconnect} does, then erases its data at once. The two steps are
-     * two transactions: a failed erasure never brings the connection back.
+     * Ends the connection as {@link ConnectionLifecycle#disconnect} does, then tries to erase its data. Each owner commits
+     * separately, so a failed erasure never brings the connection back.
      *
      * @param accountId the admin who asks. The role counts as it is once the workspace and the connection are locked
      * @param precondition names the connection and what its disconnect does, as the admin read them

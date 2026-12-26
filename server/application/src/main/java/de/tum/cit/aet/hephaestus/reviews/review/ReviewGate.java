@@ -2,16 +2,16 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeItemOptions;
 import de.tum.cit.aet.hephaestus.practices.version.UncapturableReads;
 import de.tum.cit.aet.hephaestus.practices.version.UnofferedItemCapabilities;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
@@ -33,7 +33,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class ReviewGate {
     private final ReviewPracticeQueries practices;
-    private final PracticeItemOptions items;
+    private final ItemDescriptorRegistry items;
     private final JsonMapper json;
     private final ClasspathSourceCatalogRegistry sources;
 
@@ -60,8 +60,7 @@ public class ReviewGate {
                 .toList();
         if (matched.isEmpty())
             return new GateDecision.Skip(ReviewRefusal.NO_PRACTICE, ReviewRequestReason.NO_ACTIVE_PRACTICE);
-        return new GateDecision.Run(
-                workspace, matched, workspace.reviewSettings().rolloutRevision(), origin);
+        return new GateDecision.Run(workspace, matched, origin);
     }
 
     /**
@@ -80,8 +79,7 @@ public class ReviewGate {
                 ? refusal(definition, items.require(item.item().kind()))
                 : TrialRefusal.OTHER_KIND;
         if (trialRefusal != null) return GateDecision.Skip.trial(trialRefusal);
-        return new GateDecision.Run(
-                workspace, List.of(practice), workspace.reviewSettings().rolloutRevision(), ReviewOrigin.TRIAL);
+        return new GateDecision.Run(workspace, List.of(practice), ReviewOrigin.TRIAL);
     }
 
     Optional<GateDecision.Skip> refusal(ReviewWorkspace workspace, ReviewOrigin origin) {

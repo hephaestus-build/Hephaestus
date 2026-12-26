@@ -13,12 +13,15 @@ import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssueUpdates;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues.Repository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -30,8 +33,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * A limit of GitHub reaches the action executor, which waits until the limit ends. If an action answered with a wait of
- * its own, a few short waits would use up its attempts while the limit still runs.
+ * A limit of GitHub spends no attempt, and the action waits until the limit ends. Before a write, the limit goes to the
+ * action executor. After the write's mark, the limited create or move itself says that GitHub did nothing, so the next
+ * attempt writes and does not only look.
  */
 class ProductFeedbackLimitTest extends BaseUnitTest {
     private static final Repository PUBLIC = new Repository(1, "R_pub", "org/public", 9, false);
@@ -62,30 +66,38 @@ class ProductFeedbackLimitTest extends BaseUnitTest {
                 reportId, 1, PUBLIC, SINCE, new FileIssueAdapter.IssueText("title", "body", "Bug"));
         var adapter = new FileIssueAdapter(issues, mock(FilingService.class), destinations, mapper);
 
-        assertThatThrownBy(() -> adapter.execute(attempt(ActionKind.FILE_ISSUE, payload, 1)))
+        assertThatThrownBy(() -> adapter.execute(attempt(ActionKind.FILE_ISSUE, payload, false)))
                 .isSameAs(limited);
 
         assertThat(writes).hasValue(0);
     }
 
     @Test
+    void shouldFileAgainAfterALimitOnTheCreate() {
+        when(issues.issueTypes(PUBLIC)).thenReturn(List.of("Bug"));
+        when(issues.create(PUBLIC, "title", "body", "Bug")).thenThrow(limited);
+        var payload = new FileIssueAdapter.Payload(
+                reportId, 1, PUBLIC, SINCE, new FileIssueAdapter.IssueText("title", "body", "Bug"));
+        var adapter = new FileIssueAdapter(issues, mock(FilingService.class), destinations, mapper);
+
+        assertWritesAfterTheLimit(adapter.execute(attempt(ActionKind.FILE_ISSUE, payload, false)));
+    }
+
+    @Test
     void shouldPassOnALimitBeforeItMovesAnIssue() {
         when(issues.findByMarker(any(), anyString(), any())).thenThrow(limited);
-        var payload = new TransferIssueAdapter.Payload(
-                reportId, 5, reportId.toString(), SINCE, PRIVATE, 7, "I_7", "https://github.com/a/b/issues/7", SINCE);
-        var adapter = new TransferIssueAdapter(
-                issues,
-                updates,
-                filings,
-                mock(ProductFeedbackRepository.class),
-                mock(ApplicationEventPublisher.class),
-                mapper,
-                Clock.systemUTC());
 
-        assertThatThrownBy(() -> adapter.execute(attempt(ActionKind.TRANSFER_ISSUE, payload, 2)))
+        assertThatThrownBy(() -> transfers().execute(attempt(ActionKind.TRANSFER_ISSUE, move(), true)))
                 .isSameAs(limited);
 
         assertThat(writes).hasValue(0);
+    }
+
+    @Test
+    void shouldMoveAgainAfterALimitOnTheMove() {
+        when(updates.transfer(any(), any())).thenThrow(limited);
+
+        assertWritesAfterTheLimit(transfers().execute(attempt(ActionKind.TRANSFER_ISSUE, move(), false)));
     }
 
     @Test
@@ -107,7 +119,7 @@ class ProductFeedbackLimitTest extends BaseUnitTest {
                 mock(AuditLog.class),
                 Clock.systemUTC());
 
-        assertThatThrownBy(() -> service.clean(attempt(ActionKind.CLEANUP_ISSUE, "", 1), row.getId()))
+        assertThatThrownBy(() -> service.clean(attempt(ActionKind.CLEANUP_ISSUE, "", false), row.getId()))
                 .isSameAs(limited);
 
         assertThat(row.getManualSince()).isNull();
@@ -115,6 +127,38 @@ class ProductFeedbackLimitTest extends BaseUnitTest {
 
     @Test
     void shouldPassOnALimitBeforeItPublishesAReport() {
+        var filing = privateIssueToPublish();
+        filing.setPromotionRepository(PUBLIC.fullName());
+        filing.setPromotionRepositoryId(PUBLIC.id());
+        filing.setPromotionRepositoryNodeId(PUBLIC.nodeId());
+        filing.setPromotionInstallationId(PUBLIC.installationId());
+        when(issues.findByMarker(any(), anyString(), any())).thenThrow(limited);
+
+        assertThatThrownBy(() -> follow().publish(attempt(ActionKind.PUBLISH_REPORT, "", false), reportId))
+                .isSameAs(limited);
+
+        assertThat(writes).hasValue(0);
+    }
+
+    @Test
+    void shouldAnswerAPublishAgainAfterALimitOnItsComment() {
+        privateIssueToPublish();
+        when(updates.states(any())).thenThrow(limited);
+
+        assertWritesAfterTheLimit(follow().publish(attempt(ActionKind.PUBLISH_REPORT, "", false), reportId));
+    }
+
+    private void assertWritesAfterTheLimit(ActionResult result) {
+        assertThat(writes).hasValue(1);
+        assertThat(result)
+                .isInstanceOfSatisfying(
+                        ActionResult.NotWritten.class,
+                        waiting ->
+                                assertThat(waiting.after()).isBetween(Duration.ofMinutes(59), Duration.ofMinutes(61)));
+    }
+
+    /** A private issue with a {@code /publish} that is refused, since the report has no current consent. */
+    private ProductFeedbackFiling privateIssueToPublish() {
         var filing = new ProductFeedbackFiling(reportId, FilingState.FILED, true, SINCE);
         filing.setRepository(PRIVATE.fullName());
         filing.setRepositoryId(PRIVATE.id());
@@ -124,9 +168,13 @@ class ProductFeedbackLimitTest extends BaseUnitTest {
         filing.setIssueNodeId("I_4");
         filing.setPublishRequestedBy("maintainer");
         filing.setPublishRequestedAt(SINCE);
+        when(filings.findById(reportId)).thenReturn(Optional.of(filing));
         when(filings.lock(reportId)).thenReturn(Optional.of(filing));
-        when(updates.states(any())).thenThrow(limited);
-        var service = new FollowService(
+        return filing;
+    }
+
+    private FollowService follow() {
+        return new FollowService(
                 filings,
                 mock(ProductFeedbackRepository.class),
                 destinations,
@@ -139,12 +187,26 @@ class ProductFeedbackLimitTest extends BaseUnitTest {
                 mock(ProductFeedbackMeters.class),
                 mock(FileIssueQueue.class),
                 Clock.systemUTC());
-
-        assertThatThrownBy(() -> service.publish(attempt(ActionKind.PUBLISH_REPORT, "", 1), reportId))
-                .isSameAs(limited);
     }
 
-    private ActionAttempt attempt(ActionKind kind, Object payload, int number) {
+    private TransferIssueAdapter.Payload move() {
+        return new TransferIssueAdapter.Payload(
+                reportId, 5, reportId.toString(), SINCE, PRIVATE, 7, "I_7", "https://github.com/a/b/issues/7", SINCE);
+    }
+
+    private TransferIssueAdapter transfers() {
+        return new TransferIssueAdapter(
+                issues,
+                updates,
+                filings,
+                mock(ProductFeedbackRepository.class),
+                mock(ApplicationEventPublisher.class),
+                mapper,
+                Clock.systemUTC());
+    }
+
+    /** @param lookFirst an earlier attempt may have written, so this one reads before it writes */
+    private ActionAttempt attempt(ActionKind kind, Object payload, boolean lookFirst) {
         return new ActionAttempt(
                 UUID.randomUUID(),
                 null,
@@ -152,10 +214,10 @@ class ProductFeedbackLimitTest extends BaseUnitTest {
                 "key",
                 "key",
                 mapper.valueToTree(payload),
-                number,
+                1,
                 1,
                 false,
-                false,
+                lookFirst,
                 null,
                 proof -> {
                     writes.incrementAndGet();

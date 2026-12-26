@@ -10,7 +10,7 @@ import org.jspecify.annotations.Nullable;
 
 /** Mutations join the caller's workspace transaction and retain its workspace row lock. */
 public interface WorkspaceCommands {
-    PracticeReviewPolicy saveReviewPolicy(long workspaceId, PracticeReviewPolicy policy, boolean sendingPaused);
+    PracticeReviewPolicy saveReviewPolicy(long workspaceId, PracticeReviewPolicy policy);
 
     void replaceReviewScope(
             long workspaceId, ReviewScopeMode repositories, ReviewScopeMode people, Map<Long, List<String>> targets);

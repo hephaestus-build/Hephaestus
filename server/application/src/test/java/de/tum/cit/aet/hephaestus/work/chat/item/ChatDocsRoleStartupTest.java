@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.work.chat.item;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OutlinePersonCopyScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
@@ -63,7 +63,7 @@ class ChatDocsRoleStartupTest extends BaseUnitTest {
                 .withBean(EntityManagerFactory.class, () -> mock(EntityManagerFactory.class))
                 .withBean(GitProviderRegistry.class, () -> mock(GitProviderRegistry.class))
                 .withBean(IdentityProviderLookup.class, () -> mock(IdentityProviderLookup.class))
-                .withBean(AccountDirectory.class, () -> mock(AccountDirectory.class))
+                .withBean(People.class, () -> mock(People.class))
                 .withBean(PersonIdentityResolver.class, () -> mock(PersonIdentityResolver.class))
                 .withBean(Removals.class, () -> mock(Removals.class))
                 .withBean(OutlineOriginPolicy.class, () -> new OutlineOriginPolicy(Set.of()))
@@ -106,7 +106,7 @@ class ChatDocsRoleStartupTest extends BaseUnitTest {
                 .withBean(EntityManagerFactory.class, () -> mock(EntityManagerFactory.class))
                 .withBean(GitProviderRegistry.class, () -> mock(GitProviderRegistry.class))
                 .withBean(IdentityProviderLookup.class, () -> mock(IdentityProviderLookup.class))
-                .withBean(AccountDirectory.class, () -> mock(AccountDirectory.class))
+                .withBean(People.class, () -> mock(People.class))
                 .withBean(PersonIdentityResolver.class, () -> mock(PersonIdentityResolver.class))
                 .withBean(Removals.class, () -> mock(Removals.class))
                 .withBean(OutlineOriginPolicy.class, () -> new OutlineOriginPolicy(Set.of()))

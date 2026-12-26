@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeReviewDigest;
+import de.tum.cit.aet.hephaestus.practices.contract.ReviewDigests;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
@@ -31,7 +32,7 @@ public class ReuseCandidateQuery {
     private final EvidenceAuthorization authorization;
     private final ResultSourceAuthorization sourceAuthorization;
     private final JsonMapper json;
-    private final PracticeReviewDigest reviewDigests;
+    private final ReviewDigests reviewDigests;
 
     record ReusableResult(Result result, HistoryCustody custody) {}
 
@@ -44,8 +45,8 @@ public class ReuseCandidateQuery {
         var assignment = assignments.find(workspaceId, id).orElseThrow();
         // A result of another version that asks for the same review is as good as one of this version.
         var alike = reviewDigests
-                .keysOf(workspaceId, List.of(id.practiceId()))
-                .alike(List.of(assignment.practice().practiceVersionId()));
+                .reviewKeys(workspaceId, Set.of(id.practiceId()))
+                .alike(Set.of(assignment.practice().practiceVersionId()));
         var candidate = results.findReuseCandidate(
                 workspaceId,
                 id.reviewId(),

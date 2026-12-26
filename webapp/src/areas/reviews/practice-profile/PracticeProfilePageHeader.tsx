@@ -17,6 +17,7 @@ import {
 	REVIEWS_LEVEL,
 } from "@/components/practice-vocabulary/practice-profile-address";
 import {
+	COMPLETED_WITHOUT_TEXT,
 	isActiveReview,
 	OWN_REVIEW_STATUS_DEFS,
 	reviewProgressWords,
@@ -100,10 +101,10 @@ export function PracticeProfilePageHeader({
 	loading = false,
 }: PracticeProfilePageHeaderProps) {
 	return (
-		<header className="flex flex-col gap-3">
+		<header className="flex flex-col gap-5">
 			<div className="flex min-w-0 flex-col gap-2">
 				<div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-					<h1 className="text-2xl font-semibold tracking-tight">{PRACTICE_PROFILE_TITLE}</h1>
+					<h1 className="type-display text-3xl">{PRACTICE_PROFILE_TITLE}</h1>
 					<div className="max-w-full min-w-0">
 						{loading ? (
 							<Skeleton className="h-5 w-64 rounded-full" />
@@ -117,13 +118,13 @@ export function PracticeProfilePageHeader({
 						)}
 					</div>
 				</div>
-				<p className="max-w-2xl text-sm text-muted-foreground">
+				<p className="max-w-3xl text-sm text-pretty text-muted-foreground">
 					{PRACTICE_PROFILE_INTRO} {AUDIENCE_INFO}
 				</p>
 			</div>
 			{/* One link names the destination and covers the card with a pseudo-element, so the whole
-			    card is the pointer path while the words stay the keyboard path. The words turn highlight
-			    blue while the card is hovered, as every inline link on the practice surfaces does on
+			    card is the pointer path while the words stay the keyboard path. The words turn to the
+			    accent while the card is hovered, as every inline link on the practice surfaces does on
 			    its own hover. */}
 			<div>
 				<StandingSummaryBox
@@ -174,6 +175,7 @@ function LatestReviewChip({ review, attempt }: LatestReviewChipProps) {
 			OWN_REVIEW_STATUS_DEFS,
 			attempt.status ?? "RUNNING",
 			attempt.progress,
+			attempt.feedbackAfterReview,
 		);
 		const progress = reviewProgressWords(attempt.progress);
 		return (
@@ -205,17 +207,23 @@ function LatestReviewChip({ review, attempt }: LatestReviewChipProps) {
 	const { label } = review.item;
 	const running = review.status !== null && isActiveReview(review.status);
 	const progress = running ? reviewProgressWords(review.progress) : undefined;
-	const runningDef =
+	const statusDef =
 		review.status === null
 			? RUNNING
-			: shownReviewStatusDef(OWN_REVIEW_STATUS_DEFS, review.status, review.progress);
+			: shownReviewStatusDef(
+					OWN_REVIEW_STATUS_DEFS,
+					review.status,
+					review.progress,
+					review.feedbackAfterReview,
+				);
 	const stopped = review.status === "FAILED" || review.status === "CANCELLED";
-	const Icon = running ? runningDef.icon : HistoryIcon;
-	const iconTone = running ? statusToneClass(runningDef.badgeVariant) : "text-muted-foreground";
+	const showStatus = running || statusDef === COMPLETED_WITHOUT_TEXT;
+	const Icon = showStatus ? statusDef.icon : HistoryIcon;
+	const iconTone = showStatus ? statusToneClass(statusDef.badgeVariant) : "text-muted-foreground";
 
-	const words = running ? (
+	const words = showStatus ? (
 		<>
-			<span className="font-semibold">Review {runningDef.label.toLowerCase()}</span>
+			<span className="font-semibold">Review {statusDef.label.toLowerCase()}</span>
 			{progress !== undefined && (
 				<>
 					<ClauseDot />

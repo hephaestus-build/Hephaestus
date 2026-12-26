@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackResponseRequestDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.spi.AnsweredProblems;
@@ -29,7 +30,6 @@ import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -311,6 +311,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
                 .id(FeedbackIds.onWork(workspace.getId(), again, developerId))
                 .workspaceId(workspace.getId())
                 .reviewId(again)
+                .itemKind("scm.pull_request")
                 .itemId(itemId)
                 .developerId(developerId)
                 .destination(FeedbackDestination.ON_WORK)
@@ -402,6 +403,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
                 .id(FeedbackIds.onWork(workspace.getId(), later, developerId))
                 .workspaceId(workspace.getId())
                 .reviewId(later)
+                .itemKind("scm.pull_request")
                 .itemId(itemId)
                 .developerId(developerId)
                 .destination(FeedbackDestination.ON_WORK)
@@ -801,6 +803,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
                 .id(FeedbackIds.onWork(workspace.getId(), review, developer))
                 .workspaceId(workspace.getId())
                 .reviewId(review)
+                .itemKind("scm.pull_request")
                 .itemId(itemId)
                 .developerId(developer)
                 .destination(FeedbackDestination.ON_WORK)
@@ -916,6 +919,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
                 .id(FeedbackIds.onWork(workspace.getId(), review, developerId))
                 .workspaceId(workspace.getId())
                 .reviewId(review)
+                .itemKind("scm.pull_request")
                 .itemId(item)
                 .developerId(developerId)
                 .destination(FeedbackDestination.ON_WORK)

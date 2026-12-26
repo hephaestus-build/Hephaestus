@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
@@ -112,7 +112,7 @@ public class ReviewAdmissionData {
                         ? scenario.account().getId()
                         : null,
                 ReviewVersionKind.ITEM_REVISION,
-                NoSetupAudience.of(ReviewKind.ITEM, origin),
+                NoSetupAudience.of(origin == ReviewOrigin.TRIAL ? ReviewKind.TRIAL : ReviewKind.ITEM),
                 null);
     }
 
@@ -149,6 +149,7 @@ public class ReviewAdmissionData {
                 .lineageSetupId(setup)
                 .workspaceId(scenario.workspace().getId())
                 .itemId(scenario.item().getId())
+                .kind(origin == ReviewOrigin.TRIAL ? ReviewKind.TRIAL : ReviewKind.ITEM)
                 .origin(origin)
                 .requestedById(requestedBy)
                 .versionKind(versionKind)

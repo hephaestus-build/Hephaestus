@@ -34,8 +34,7 @@ class GetReviewSettingsTool implements McpTool {
                 jsonMapper,
                 "get_review_settings",
                 "Get review settings",
-                "Returns the repositories and people that Hephaestus reviews in this workspace, and whether feedback"
-                        + " delivery is paused. get_practice_settings returns the default feedback mode. People are"
+                "Returns the repositories and people that Hephaestus reviews in this workspace. People are"
                         + " named by account id; list_members maps them to provider logins.",
                 McpTools.NO_INPUT,
                 ReviewSettingsProjection.SCHEMA);

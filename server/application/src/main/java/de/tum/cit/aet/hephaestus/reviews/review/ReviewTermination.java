@@ -103,7 +103,7 @@ public class ReviewTermination {
      * for a fault, is execution that did not finish. Measured practices count neither way.
      */
     private ReviewStopReason unmeasuredReason(Review review) {
-        if (review.getKind() != ReviewKind.ITEM) return ReviewStopReason.EXECUTION_INCOMPLETE;
+        if (review.getKind() == ReviewKind.SCAN) return ReviewStopReason.EXECUTION_INCOMPLETE;
         var reasons = new HashSet<@Nullable String>();
         for (var member : memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(
                 review.getWorkspaceId(), review.getId())) {

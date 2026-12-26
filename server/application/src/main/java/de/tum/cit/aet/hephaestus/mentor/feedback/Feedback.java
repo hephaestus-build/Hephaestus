@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackChecks;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -65,6 +65,12 @@ public class Feedback {
 
     @Column(name = "item_id", nullable = true)
     private @Nullable Long itemId;
+
+    @Column(name = "item_kind", length = 64, updatable = false)
+    private @Nullable String itemKind;
+
+    @Column(name = "item_tool", length = 32, updatable = false)
+    private @Nullable String itemTool;
 
     @Column(name = "person_account_id", nullable = false)
     private long developerId;

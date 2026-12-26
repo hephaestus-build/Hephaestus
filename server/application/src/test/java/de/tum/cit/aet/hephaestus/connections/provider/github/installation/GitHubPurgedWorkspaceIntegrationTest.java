@@ -7,8 +7,8 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -18,7 +18,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallation
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceService;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
@@ -55,9 +55,6 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
     private GitHubInstallationTargetEventHandler targets;
 
     @Autowired
-    private WorkspaceSetup workspaceSetup;
-
-    @Autowired
     private GitHubInstallationBinding binding;
 
     @Autowired
@@ -67,13 +64,16 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
     private RecordedConnections recordedConnections;
 
     @Autowired
+    private ActiveConnections sources;
+
+    @Autowired
     private WorkspaceRepository workspaceRepository;
 
     @Autowired
     private WorkspaceLifecycleService workspaceLifecycleService;
 
     @Autowired
-    private WorkspaceService workspaceService;
+    private AccountWorkspaces accountWorkspaces;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -89,7 +89,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
                 .isEmpty()) {
             identityProviders.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com"));
         }
-        installations = new GitHubInstallationEventHandler(binding, workspaceSetup, appTokens);
+        installations = new GitHubInstallationEventHandler(binding, appTokens);
     }
 
     @Test
@@ -165,7 +165,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void startupRecordsBothPausesAndOnlyClearsGitHubsPause() throws Exception {
+    void shouldKeepTheAdminsPauseWhenAServerStartRecordsAndEndsTheSuspension() throws Exception {
         var event = installationEvent("installation.created");
         long installationId = installationId(event);
         when(appTokens.isInstallationSuspended(installationId)).thenReturn(false);
@@ -183,7 +183,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
                 .findInstallationWorkspaceId(installationId)
                 .flatMap(workspaceRepository::findById)
                 .orElseThrow();
-        assertThat(both.getSuspendedByProviderAt()).isNotNull();
+        assertThat(sources.providerSuspended(both.getId())).isTrue();
         assertThat(both.getSuspendedByAdminAt()).isNotNull();
 
         reconciler(installationId, false).ensureGitHubAppInstallations();
@@ -194,7 +194,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
                 .flatMap(workspaceRepository::findById)
                 .orElseThrow();
         assertThat(paused.getSuspendedByAdminAt()).isEqualTo(both.getSuspendedByAdminAt());
-        assertThat(paused.getSuspendedByProviderAt()).isNull();
+        assertThat(sources.providerSuspended(paused.getId())).isFalse();
         assertThat(paused.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
     }
 
@@ -261,7 +261,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
                 .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                 .body(request.url().getPath().endsWith("/installations") ? installation : app)
                 .build());
-        return new GitHubInstallationReconciler(tokens, binding, workspaceService, GitHubAppCallsFixture.over(github));
+        return new GitHubInstallationReconciler(tokens, binding, accountWorkspaces, GitHubAppCallsFixture.over(github));
     }
 
     private Map<String, @Nullable Object> row(long id) {

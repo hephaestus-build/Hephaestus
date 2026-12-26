@@ -50,9 +50,23 @@ class DerivedResultEraser {
     int erase(long ws, ErasedWork work) {
         context.requireExcluded(ws);
         var reviews = stop(ws, work);
-        return erase(ws, resultIds(ws, work), ResultErasureCause.WITHDRAWAL)
-                + copies.clear(
-                        ws, reviews.stream().map(LockedReview::getId).toList(), ReviewStopReason.CANCELLED.name());
+        return erase(ws, resultIds(ws, work), ResultErasureCause.WITHDRAWAL) + clearCopies(ws, reviews);
+    }
+
+    /** The age of the source says nothing about when its review started. Keep the answers on their own retention. */
+    void expire(long ws, ErasedWork work) {
+        var reviews = stop(ws, work);
+        erase(ws, resultIds(ws, work), ResultErasureCause.RETENTION);
+        clearCopies(ws, reviews);
+    }
+
+    /** A review can hold a staged copy before it stores its first result. */
+    private int clearCopies(long ws, List<LockedReview> reviews) {
+        return copies.clear(ws, reviews.stream().map(LockedReview::getId).toList(), ReviewStopReason.CANCELLED.name());
+    }
+
+    private List<UUID> resultIds(long ws, ErasedWork work) {
+        return rows.resultIds(ws, work.kinds(), work.everySource(), work.sourceIds(), work.person());
     }
 
     /**
@@ -70,15 +84,6 @@ class DerivedResultEraser {
         for (var resumed : rows.reviewsWithOpenJob(ws, ended.toArray(UUID[]::new)))
             termination.stopResumed(ws, resumed);
         return reviews;
-    }
-
-    /** Erases the results of work that reached its retention. Its reviews ended long before, so none is stopped. */
-    int expire(long ws, ErasedWork work) {
-        return erase(ws, resultIds(ws, work), ResultErasureCause.RETENTION);
-    }
-
-    private List<UUID> resultIds(long ws, ErasedWork work) {
-        return rows.resultIds(ws, work.kinds(), work.everySource(), work.sourceIds(), work.person());
     }
 
     /**

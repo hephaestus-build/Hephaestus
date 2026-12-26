@@ -323,9 +323,9 @@ public class ProviderEventStore {
     }
 
     /**
-     * Gives back a leased event that failed while the provider refuses the credential of its connection; the attempt does
-     * not count. The claim passes over it until the provider accepts a credential or the connection ends. False when the
-     * credential is not refused.
+     * Gives back a leased event that failed while the provider refuses the credential of its connection or suspends the
+     * access; the attempt does not count. The claim passes over it until the provider accepts requests again or the
+     * connection ends. False when the provider does neither.
      */
     @Transactional
     @WorkspaceAgnostic("The event id and its lease epoch identify the claimed row")
@@ -339,8 +339,8 @@ public class ProviderEventStore {
     }
 
     /**
-     * Takes back the leases that expired: the server that held them stopped. An event that used its attempts becomes a
-     * failed event, so an event that stops each server that handles it cannot stop them all in turn.
+     * Takes back expired leases, also when a server could not record the outcome. An event that used its attempts
+     * becomes a failed event, so an event that stops each server that handles it cannot stop them all in turn.
      *
      * @return the events taken back
      */

@@ -182,7 +182,7 @@ class ProfileReviewPaginationTest extends BaseUnitTest {
                     .toList();
         });
         when(presentation.ownFeedback(eq(1L), anyCollection())).thenReturn(Map.of());
-        when(reviews.refs(eq(1L), anyCollection())).thenAnswer(i -> {
+        when(reviews.refs(eq(1L), anyCollection(), eq(true))).thenAnswer(i -> {
             Collection<Review> shown = i.getArgument(1);
             Map<UUID, ReviewRefDTO> refs = new LinkedHashMap<>();
             for (Review r : shown) {
@@ -200,7 +200,8 @@ class ProfileReviewPaginationTest extends BaseUnitTest {
                                 r.getOrigin(),
                                 r.getStatus(),
                                 r.getCreatedAt(),
-                                r.getCompletedAt()));
+                                r.getCompletedAt(),
+                                null));
             }
             return refs;
         });

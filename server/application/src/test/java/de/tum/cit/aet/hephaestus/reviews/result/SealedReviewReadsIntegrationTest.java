@@ -454,10 +454,14 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
     void shouldReturnNothingToTheOwnerFromATrial() {
         Result owned = owned(ResultOutcome.MET, "MENTOR");
 
-        jdbc.update(
-                "UPDATE review SET origin = 'TRIAL' WHERE id = ? AND workspace_id = ?",
-                owned.getReviewId(),
-                id(course));
+        // Only this fixture gives a trial a result.
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            jdbc.execute("SET LOCAL session_replication_role = replica");
+            jdbc.update(
+                    "UPDATE review SET kind='TRIAL', origin='TRIAL' WHERE id=? AND workspace_id=?",
+                    owned.getReviewId(),
+                    id(course));
+        });
 
         assertThat(reads.forOwner(id(course), owned.getReviewId(), owner())).isEmpty();
     }

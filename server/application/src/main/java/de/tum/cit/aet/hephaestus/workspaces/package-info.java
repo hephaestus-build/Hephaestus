@@ -21,6 +21,7 @@
             "accounts::auth-ratelimit",
             "accounts::auth-reference",
             "accounts::auth-spi",
+            "accounts::people",
             "accounts::auth-types",
             "accounts::auth-validation",
             "accounts::authority",

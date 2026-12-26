@@ -810,7 +810,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
     }
 
     @Test
-    void shouldFinishAMoveWhoseAnswerWasLostWithoutMovingTheIssueAgain() {
+    void shouldSendAMoveAgainUntilTheMovedIssueIsFound() {
         Account reporter = account(Account.AppRole.USER);
         UUID report = makePrivateSetUp(reporter);
         when(updates.transfer(any(), eq(PRIVATE_REPOSITORY)))
@@ -821,6 +821,11 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
                             ResponseStatusException.class,
                             unclear -> assertThat(unclear.getReason()).contains("did not confirm the move"));
             assertThat(filings.findById(report).orElseThrow().getRoute()).isEqualTo(FilingRoute.PUBLIC);
+            // GitHub did not move it, or the moved issue does not show up yet.
+            ActionTestSupport.due(jdbc, "file_issue:" + report);
+            executor.runDue();
+            executor.awaitIdle(ActionExecutor.LEASE);
+            verify(updates, times(2)).transfer(any(), eq(PRIVATE_REPOSITORY));
 
             when(issues.findByMarker(eq(PRIVATE_REPOSITORY), eq(report.toString()), any()))
                     .thenReturn(Optional.of(new ProductFeedbackIssues.Issue(
@@ -828,7 +833,32 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
             ActionTestSupport.due(jdbc, "file_issue:" + report);
             executor.runDue();
 
-            verify(updates, times(1)).transfer(any(), eq(PRIVATE_REPOSITORY));
+            verify(updates, times(2)).transfer(any(), eq(PRIVATE_REPOSITORY));
+            var moved = filings.findById(report).orElseThrow();
+            assertThat(moved.getRoute()).isEqualTo(FilingRoute.PRIVATE);
+            assertThat(moved.getIssueNumber()).isEqualTo(88L);
+        } finally {
+            privateRepository(null);
+        }
+    }
+
+    @Test
+    void shouldTakeTheIssueOfAnEarlierMoveWhenTheReporterAsksAgain() {
+        Account reporter = account(Account.AppRole.USER);
+        UUID report = makePrivateSetUp(reporter);
+        // The earlier move landed long ago, so the search starts at the report's first attempt.
+        jdbc.update(
+                "UPDATE product_feedback_filing SET first_attempt_at = now() - interval '30 days' WHERE feedback_id = ?",
+                report);
+        Instant first =
+                Objects.requireNonNull(filings.findById(report).orElseThrow().getFirstAttemptAt());
+        when(issues.findByMarker(PRIVATE_REPOSITORY, report.toString(), first))
+                .thenReturn(Optional.of(new ProductFeedbackIssues.Issue(
+                        88, "I_88", "https://github.com/acme/feedback-private/issues/88")));
+        try {
+            myReports.makePrivate(Objects.requireNonNull(reporter.getId()), report);
+
+            verify(updates, never()).transfer(any(), any());
             var moved = filings.findById(report).orElseThrow();
             assertThat(moved.getRoute()).isEqualTo(FilingRoute.PRIVATE);
             assertThat(moved.getIssueNumber()).isEqualTo(88L);
@@ -845,6 +875,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
                 .thenThrow(new ProductFeedbackIssues.Held("Silent Mode holds product feedback writes."))
                 .thenReturn(new ProductFeedbackIssues.Issue(
                         88, "I_88", "https://github.com/acme/feedback-private/issues/88"));
+        setSilentMode(true);
         try {
             assertThatThrownBy(() -> myReports.makePrivate(Objects.requireNonNull(reporter.getId()), report))
                     .isInstanceOfSatisfying(
@@ -852,6 +883,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
                             held -> assertThat(held.getReason()).contains("Silent mode is on"));
             assertThat(filings.findById(report).orElseThrow().getRoute()).isEqualTo(FilingRoute.PUBLIC);
 
+            setSilentMode(false);
             ActionTestSupport.drain(executor, jdbc);
 
             assertThat(filings.findById(report).orElseThrow().getRoute()).isEqualTo(FilingRoute.PRIVATE);

@@ -1,8 +1,8 @@
 import { CircleCheckIcon, CirclePauseIcon } from "lucide-react";
-import type { PracticeReviewSettings } from "@/api/types.gen";
+import type { FeedbackSettings } from "@/api/types.gen";
 import type { StatusDefs } from "@/components/common/status-def";
 
-export type WorkspaceDeliveryStatus = PracticeReviewSettings["deliveryStatus"];
+export type WorkspaceDeliveryStatus = FeedbackSettings["deliveryStatus"];
 
 export const WORKSPACE_DELIVERY_STATUS_DEFS: StatusDefs<WorkspaceDeliveryStatus> = {
 	ACTIVE: {

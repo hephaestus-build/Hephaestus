@@ -259,7 +259,8 @@ class MyReportsService {
                     Objects.requireNonNull(filing.getIssueNumber()),
                     Objects.requireNonNull(filing.getIssueNodeId()),
                     Objects.requireNonNull(filing.getIssueUrl()),
-                    filing.issueMarker().toString());
+                    filing.issueMarker().toString(),
+                    filing.getFirstAttemptAt());
         }));
         var from =
                 issues.repository(target.from()).orElseThrow(() -> conflict("The public repository is unreachable."));
@@ -281,27 +282,35 @@ class MyReportsService {
                         target.number(),
                         target.nodeId(),
                         target.url(),
-                        // GitHub filters by the last update, and the move updates the issue.
-                        now.minus(Duration.ofHours(1))))
+                        // GitHub filters by the last update, and an earlier move can have changed the issue at any
+                        // time since it was filed.
+                        target.filedAt() == null ? now.minus(Duration.ofHours(1)) : target.filedAt()))
                 .orElseThrow(
                         () -> conflict("Another change of this report is on its way to GitHub. Try again shortly."));
         switch (result) {
             case ActionResult.Done done -> meters.step("transfer", "ok");
             case ActionResult.Failed failed -> throw conflict("GitHub refused to move the issue.");
-            case ActionResult.NotWritten held ->
+            case ActionResult.NotWritten held
+            when fileIssues.heldBySilentMode() ->
                 throw new ResponseStatusException(
                         HttpStatus.SERVICE_UNAVAILABLE,
                         "Silent mode is on, so nothing goes to GitHub. Hephaestus moves the issue when an admin turns silent mode off.");
             default ->
                 throw new ResponseStatusException(
-                        HttpStatus.SERVICE_UNAVAILABLE,
-                        "GitHub did not confirm the move. Hephaestus checks it again and finishes it.");
+                        HttpStatus.SERVICE_UNAVAILABLE, "GitHub did not confirm the move. Hephaestus tries again.");
         }
         return Objects.requireNonNull(transactions.execute(
                 status -> dto(owned(accountId, id), filings.findById(id).orElseThrow())));
     }
 
-    private record MoveTarget(String from, long number, String nodeId, String url, String marker) {}
+    /** @param filedAt when the first attempt to file the report started */
+    private record MoveTarget(
+            String from,
+            long number,
+            String nodeId,
+            String url,
+            String marker,
+            @Nullable Instant filedAt) {}
 
     private ProductFeedback owned(long accountId, UUID id) {
         return feedback.findById(id)

@@ -279,11 +279,11 @@ function ConfirmationSection({
 			<div className="grid gap-4 sm:grid-cols-2">
 				<div>
 					<p className="text-sm text-muted-foreground">Work to review</p>
-					<p className="text-2xl font-semibold">{countOf(batch.estimatedItems, batch.itemKind)}</p>
+					<p className="type-display text-2xl">{countOf(batch.estimatedItems, batch.itemKind)}</p>
 				</div>
 				<div>
 					<p className="text-sm text-muted-foreground">Estimated AI spend</p>
-					<p className="text-2xl font-semibold">{cost ?? "Unknown"}</p>
+					<p className="type-display text-2xl">{cost ?? "Unknown"}</p>
 					{hasText(cost) ? null : (
 						<p className="text-sm text-muted-foreground">
 							This workspace has no priced reviews yet, so there is nothing to base an estimate on.

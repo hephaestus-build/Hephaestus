@@ -21,7 +21,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentor.adapter.CopiedIdentityMatch;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO.Outcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
@@ -86,6 +88,9 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     private ResultRetentionService retention;
 
     @Autowired
+    private FeedbackOfResults feedbackOfResults;
+
+    @Autowired
     private FeedbackRetentionProperties properties;
 
     @Autowired
@@ -110,9 +115,27 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     void shouldKeepThePlaceForTheDeveloperAndForEachQuotedPersonWhenRetentionDeletesTheFeedback() {
         commented(deliveredLongAgo(QUOTED), COMMENT);
 
-        retention.purgeWorkspace(result.getWorkspaceId(), cutoff());
+        long ws = result.getWorkspaceId();
+        var review = result.getReviewId();
+        owner.update(
+                "INSERT INTO review_feedback(id, workspace_id, review_id, audience, state) VALUES (?, ?, ?, 'WORK', 'FEEDBACK')",
+                UUID.randomUUID(),
+                ws,
+                review);
+        assertThat(Objects.requireNonNull(feedbackOfResults
+                                .afterReviews(ws, List.of(review), false)
+                                .get(review))
+                        .work())
+                .isEqualTo(Outcome.FEEDBACK);
+
+        retention.purgeWorkspace(ws, cutoff());
 
         assertThat(count("SELECT count(*) FROM feedback")).isZero();
+        assertThat(Objects.requireNonNull(feedbackOfResults
+                                .afterReviews(ws, List.of(review), false)
+                                .get(review))
+                        .work())
+                .isEqualTo(Outcome.NO_FEEDBACK);
         var place = new ExternalDelivery(result.getWorkspaceId(), COMMENT);
         assertThat(listed(developer())).containsExactly(place);
         assertThat(listed(quoted(QUOTED))).containsExactly(place);
@@ -482,13 +505,15 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
         UUID id = UUID.randomUUID();
         var delivered = Timestamp.from(cutoff().minus(Duration.ofDays(1)));
         jdbc.update(
-                "INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,"
+                "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,"
                         + "created_at,delivered_at,copied_identities_recorded)"
-                        + " VALUES(?,?,?,?,?,'ON_WORK','DELIVERED','Keep the cause.',?,?,true)",
+                        + " VALUES(?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'ON_WORK','DELIVERED','Keep the cause.',?,?,true)",
                 id,
                 result.getWorkspaceId(),
                 result.getReviewId(),
                 result.getItemId(),
+                result.getItemId(),
+                result.getWorkspaceId(),
                 developer,
                 delivered,
                 delivered);

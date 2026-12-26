@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review.setup;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRefusal;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestRejected;
@@ -40,7 +40,7 @@ class TeamReviewRequestService implements TeamReviewRequests {
     private final TeamItems teamItems;
     private final ProjectTeamMembership memberships;
     private final TeamAiPermission teamAi;
-    private final AccountDirectory accounts;
+    private final People accounts;
     private final ReviewRequestTransactions transactions;
     private final SetupReviewRequests requests;
 
@@ -70,7 +70,7 @@ class TeamReviewRequestService implements TeamReviewRequests {
 
     private Checked check(
             long workspaceId, UUID teamId, long accountId, UUID versionId, @Nullable UUID expectedSetupId) {
-        if (!accounts.find(accountId).map(AccountDirectory.AccountView::active).orElse(false)) throw notFound();
+        if (!accounts.find(accountId).map(People.AccountView::active).orElse(false)) throw notFound();
         if (!memberships.isCurrentMember(workspaceId, teamId, accountId)) throw notFound();
         Long teamItem = versions.itemsOf(workspaceId, List.of(versionId)).get(versionId);
         if (teamItem == null || !teamItems.teamOf(workspaceId, teamItem).equals(Optional.of(teamId))) throw notFound();
