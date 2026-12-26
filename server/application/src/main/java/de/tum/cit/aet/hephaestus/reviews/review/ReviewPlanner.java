@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings.RequesterAiRefu
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemChecks;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
@@ -66,7 +67,7 @@ class ReviewPlanner {
     private final ReviewGate gate;
     private final AccountIdentityQuery identities;
     private final ReviewModelBindings bindings;
-    private final ProductItemRepository itemRows;
+    private final WorkItems itemRows;
     private final JsonMapper json;
     private final ReviewReadinessEdge readinessEdge;
 
@@ -90,14 +91,14 @@ class ReviewPlanner {
         if (request.eventId() != null) {
             var fact = itemRows.event(request.workspaceId(), request.itemId(), request.eventId());
             // A concurrent offer of the occasion may have decided it since this one was admitted: it gets no review.
-            if (ItemEventState.valueOf(fact.getState()).isTerminal())
+            if (ItemEventState.valueOf(fact.state()).isTerminal())
                 throw new ReviewRequestRejected(
                         ReviewRequestRejected.Reason.REQUEST_CONFLICT, "The occasion was already decided.");
-            if (!pinned.version().value().equals(fact.getItemVersion()))
+            if (!pinned.version().value().equals(fact.itemVersion()))
                 throw new ReviewRequestRejected(
                         ReviewRequestRejected.Reason.REQUEST_CONFLICT, "The event version does not match the review.");
-            occasions.add(new ItemEventName(fact.getName()));
-            occurredAt = fact.getOccurredAt();
+            occasions.add(new ItemEventName(fact.name()));
+            occurredAt = fact.occurredAt();
         }
         List<PracticeFacts> selected;
         List<PracticeVersionFacts> gatedVersions = List.of();

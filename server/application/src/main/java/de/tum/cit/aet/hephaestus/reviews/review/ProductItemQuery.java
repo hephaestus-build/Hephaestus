@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.registry.ScanScopes;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
@@ -45,7 +46,7 @@ public class ProductItemQuery {
     // Repository/file current sources can fetch Git and do not describe the frozen scan context.
     // A submitted review also embeds mutable parent context; its own events retain currentness authority.
     private static final Set<String> WORK_KINDS = Set.of("scm.issue", "scm.pull_request");
-    private final ProductItemRepository rows;
+    private final WorkItems rows;
     private final List<ItemSource> sources;
     private final List<ItemHoldSource> holds;
     private final List<ItemUrlResolver> urlResolvers;
@@ -56,22 +57,29 @@ public class ProductItemQuery {
     private final ReviewWriters writers;
 
     public Optional<ItemRef> find(long workspaceId, long itemId) {
-        return rows.activeItem(workspaceId, itemId).map(row -> row.ref(workspaceId));
+        return rows.items(workspaceId, Set.of(itemId)).stream()
+                .filter(row -> row.removedAt() == null)
+                .findFirst()
+                .map(row -> ref(workspaceId, row));
     }
 
     /** {@link #find}, also for an item that its source no longer shows. */
     public Optional<ItemRef> findAlsoRemoved(long workspaceId, long itemId) {
-        return rows.items(workspaceId, List.of(itemId)).stream().findFirst().map(row -> row.ref(workspaceId));
+        return rows.items(workspaceId, Set.of(itemId)).stream().findFirst().map(row -> ref(workspaceId, row));
     }
 
     /** {@link #find} for many items, keyed by item id; an item that is gone or elsewhere is absent. */
     public Map<Long, ItemRef> findAll(long workspaceId, Collection<Long> itemIds) {
         if (itemIds.isEmpty()) return Map.of();
         Map<Long, ItemRef> refs = new HashMap<>();
-        rows.items(workspaceId, itemIds).stream()
-                .filter(row -> row.getRemovedAt() == null)
-                .forEach(row -> refs.put(row.getId(), row.ref(workspaceId)));
+        rows.items(workspaceId, Set.copyOf(itemIds)).stream()
+                .filter(row -> row.removedAt() == null)
+                .forEach(row -> refs.put(row.id(), ref(workspaceId, row)));
         return refs;
+    }
+
+    static ItemRef ref(long workspaceId, WorkItems.Stored row) {
+        return new ItemRef(workspaceId, row.id(), new ItemKind(row.kind()), row.sourceId(), row.parentId(), row.path());
     }
 
     public ItemRef require(long workspaceId, long itemId) {
@@ -157,10 +165,10 @@ public class ProductItemQuery {
      * transaction. Any other kind is unknown without a read of its source. A capture failure propagates.
      */
     public CurrentWorkVersion currentWorkVersion(long workspaceId, long itemId) {
-        var row = rows.items(workspaceId, List.of(itemId)).stream().findFirst().orElseThrow();
-        if (!WORK_KINDS.contains(row.getKind())) return CurrentWorkVersion.Unknown.INSTANCE;
-        if (row.getRemovedAt() != null) return CurrentWorkVersion.Removed.INSTANCE;
-        var item = row.ref(workspaceId);
+        var row = rows.items(workspaceId, Set.of(itemId)).stream().findFirst().orElseThrow();
+        if (!WORK_KINDS.contains(row.kind())) return CurrentWorkVersion.Unknown.INSTANCE;
+        if (row.removedAt() != null) return CurrentWorkVersion.Removed.INSTANCE;
+        var item = ref(workspaceId, row);
         try {
             return source(item)
                     .currentVersion(item)

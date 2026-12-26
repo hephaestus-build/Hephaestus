@@ -11,7 +11,7 @@ import lombok.With;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The rows of one export, from its parts and from Practices, with database identifiers. These identifiers never leave
+ * The rows of one export, from its parts, Practices and Work, with database identifiers. These identifiers never leave
  * the server: the export replaces every one of them with a per-export key. Each part adds the rows of its own module
  * with the redaction of its owner applied. Some rows and columns are only for the checks of the assembler, such as
  * feedback without its complete support, the slug of a practice that this release does not ship, and a review digest

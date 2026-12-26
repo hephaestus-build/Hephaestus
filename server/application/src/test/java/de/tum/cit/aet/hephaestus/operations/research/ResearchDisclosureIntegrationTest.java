@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RecoveredResearchPeriods;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
 import java.nio.charset.StandardCharsets;
@@ -113,6 +114,9 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
     ResearchPractices practices;
 
     @Autowired
+    WorkItems workItems;
+
+    @Autowired
     PlatformTransactionManager transactions;
 
     @Autowired
@@ -151,7 +155,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         // Built by hand over the real ledger so the test shares the cached context; the transactions
         // the proxies would open are opened below with the same isolation.
         consent = ResearchConsentTestSupport.forOrganization(context, "AET");
-        source = new ResearchDatasetReader(datasetRows, consent, sources, practices);
+        source = new ResearchDatasetReader(datasetRows, consent, sources, practices, workItems);
         recorder = new ResearchDisclosureRecorder(disclosures, subjects, consent, audit, journal, ANY_FLOOR, periods);
         course = data.scenario();
         at = Instant.now().minus(2, ChronoUnit.DAYS).truncatedTo(ChronoUnit.DAYS);

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.operations.research;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.consent.ResearchConsentTestSupport;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
@@ -29,6 +30,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -82,6 +84,9 @@ class ResearchDatasetSourcesIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ResearchPractices practices;
+
+    @Autowired
+    private WorkItems workItems;
 
     @Autowired
     private BundledPracticeCatalogLoader catalog;
@@ -230,7 +235,26 @@ class ResearchDatasetSourcesIntegrationTest extends BaseIntegrationTest {
                 ResultOutcome.MET,
                 at);
 
-        assertThat(file()).contains(expected.json());
+        var item = new ResearchDataset.Item(
+                keys.key(Kind.ITEM, Objects.requireNonNull(course.item().getId())),
+                course.item().getKind().value());
+        assertThat(file(workItems)).contains(expected.json(), "\"items\":" + mapper.writeValueAsString(List.of(item)));
+    }
+
+    @Test
+    void shouldIncludeRemovedItemsButOnlyForTheRequestedWorkspaceAndIds() {
+        var other = data.inAnotherWorkspace(course);
+        long own = Objects.requireNonNull(course.item().getId());
+        long foreign = Objects.requireNonNull(other.item().getId());
+        data.onOtherWork(course);
+        jdbc.sql("UPDATE item SET removed_at = now() WHERE workspace_id = ? AND id = ?")
+                .params(workspace, own)
+                .update();
+
+        assertThat(workItems.kinds(workspace, Set.of(own, foreign, -1L)))
+                .containsOnlyKeys(own)
+                .containsEntry(own, course.item().getKind().value());
+        assertThat(workItems.kinds(workspace, Set.of())).isEmpty();
     }
 
     @Test
@@ -250,9 +274,19 @@ class ResearchDatasetSourcesIntegrationTest extends BaseIntegrationTest {
         assertThat(practices.versions(workspace, Set.of())).isEmpty();
     }
 
-    private String file() {
+    @Test
+    void shouldRefuseAnExportWhenAnItemIsMissing() {
+        participates(course.account());
+        data.result(course, ResultOutcome.MET, at);
+
+        assertThatThrownBy(() -> file(mock(WorkItems.class)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The research dataset could not resolve its items.");
+    }
+
+    private String file(WorkItems items) {
         var reader = new ResearchDatasetReader(
-                datasetRows, ResearchConsentTestSupport.forOrganization(context, "AET"), sources, practices);
+                datasetRows, ResearchConsentTestSupport.forOrganization(context, "AET"), sources, practices, items);
         var from = at.minus(1, ChronoUnit.DAYS);
         var to = at.plus(1, ChronoUnit.DAYS);
         var template = new TransactionTemplate(transactions);

@@ -56,6 +56,7 @@
             "practices::contract",
             "practices::model",
             "practices::spi",
+            "work::contract",
             "work::evidence",
             "work::evidence-capture",
             "work::items",
