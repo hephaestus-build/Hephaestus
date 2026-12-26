@@ -807,7 +807,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                 .id(UUID.randomUUID())
                 .workspaceId(workspaceId)
                 .reviewId(review)
-                .itemKind(itemKind)
+                .itemKind(source.getItemKind())
                 .itemId(item)
                 .developerId(developer)
                 .destination(source.getDestination())
