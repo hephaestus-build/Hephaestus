@@ -4,10 +4,10 @@
  * image there (docs/admin/sandboxes.mdx § Sandbox templates).
  *
  * It adds a node to the k3d cluster, waits for the DaemonSet's Pod on it, and claims one sandbox from a
- * copy of the review template that only waits and runs on that node. The node is cordoned from its
- * registration on, so a release that rolls meanwhile puts only that DaemonSet's Pod on it. The kubelet's
- * events must show that it found the image present for the sandbox. The step summary records what the
- * kubelet reported for the DaemonSet, and how long the sandbox took.
+ * copy of the review template that only waits and runs on that node. The node registers with a taint and
+ * loses it once it is cordoned, so a release that rolls meanwhile puts only that DaemonSet's Pod on it.
+ * The kubelet's events must show that it found the image present for the sandbox. The step summary
+ * records what the kubelet reported for the DaemonSet, and how long the sandbox took.
  *
  *   node scripts/sandbox-prepull-drill.ts [--gvisor <directory of `kubernetes-cluster.ts gvisor`>]
  *
@@ -26,6 +26,7 @@ import { output, run } from "./lib/process.ts";
 import { gateTemplate } from "./sandbox-isolation.ts";
 
 const CLUSTER = "hephaestus";
+const JOINING_TAINT = "hephaestus.build/prepull-drill";
 const CONTAINERD_TEMPLATE = path.join(
 	import.meta.dirname,
 	"..",
@@ -145,15 +146,27 @@ async function main(): Promise<void> {
 	let failure: Error | undefined;
 	try {
 		// k3d's own wait deletes a node that fails to register, with its logs; this wait keeps them.
-		// The kubelet registers the node before it is Ready, and the release's roles go only to a Ready node.
+		// Until the cordon, the taint keeps the release's Pods away, also once the node is Ready. Such a Pod
+		// would be lost with the node. The removal fails when the node registered without the taint.
 		const cordon = async () => {
 			await run("kubectl", ["wait", "--for=create", `node/${node}`, "--timeout=180s"]).catch(
 				async (error: unknown) => failWithNodeLog(node, "register", error),
 			);
 			await run("kubectl", ["cordon", node]);
+			await run("kubectl", ["taint", "node", node, `${JOINING_TAINT}-`]);
 		};
 		await Promise.all([
-			run("k3d", ["node", "create", nodeName, "--cluster", CLUSTER, "--role", "agent"]),
+			run("k3d", [
+				"node",
+				"create",
+				nodeName,
+				"--cluster",
+				CLUSTER,
+				"--role",
+				"agent",
+				"--k3s-arg",
+				`--node-taint=${JOINING_TAINT}=true:NoSchedule`,
+			]),
 			cordon(),
 		]);
 		await nodeReady(node);
