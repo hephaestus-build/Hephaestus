@@ -47,6 +47,12 @@
 		},
 		{
 			"module": "Work",
+			"contract": "ItemOrigins",
+			"kind": "call",
+			"calls": ["origin(workspaceId: long, itemId: long): ItemOrigins.Origin?"]
+		},
+		{
+			"module": "Work",
 			"contract": "ScanFiles",
 			"kind": "call",
 			"calls": [
@@ -62,6 +68,7 @@
 				"activeRepositoryIds(workspaceId: long, sourceId: long): List<Long>",
 				"directory(workspaceId: long, kind: String?, page: int, size: int): WorkItems.Directory",
 				"event(workspaceId: long, itemId: long, eventId: UUID): WorkItems.Event",
+				"eventTimes(workspaceId: long, eventIds: Set<UUID>): Map<UUID, WorkItems.EventTime>",
 				"items(workspaceId: long, itemIds: Set<Long>): List<WorkItems.Stored>",
 				"kinds(workspaceId: long, itemIds: Set<Long>): Map<Long, String>",
 				"repositoryItemId(workspaceId: long, itemId: long): Long?",
@@ -151,6 +158,11 @@
 		},
 		{
 			"module": "Work",
+			"value": "ItemOrigins.Origin",
+			"parts": ["kind: String", "tool: String?"]
+		},
+		{
+			"module": "Work",
 			"value": "WorkItems.Directory",
 			"parts": ["ids: List<Long>", "total: long"]
 		},
@@ -164,6 +176,11 @@
 				"itemVersion: String?",
 				"evidenceExpiresAt: Instant?"
 			]
+		},
+		{
+			"module": "Work",
+			"value": "WorkItems.EventTime",
+			"parts": ["itemId: long", "occurredAt: Instant?", "merge: boolean"]
 		},
 		{
 			"module": "Work",
