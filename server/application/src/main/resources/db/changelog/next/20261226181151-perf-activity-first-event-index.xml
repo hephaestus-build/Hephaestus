@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798308711729-1" author="hephaestus" runInTransaction="false">
+        <comment>Activity searches the first event of each repository and kind. A run that stopped can leave an invalid index, so the change set drops it first.</comment>
+        <sql>DROP INDEX CONCURRENTLY IF EXISTS idx_activity_event_repository_first; CREATE INDEX CONCURRENTLY idx_activity_event_repository_first ON activity_event (repository_id, workspace_id, event_type, occurred_at)</sql>
+        <rollback><sql>DROP INDEX CONCURRENTLY IF EXISTS idx_activity_event_repository_first</sql></rollback>
+    </changeSet>
+    <changeSet id="1798308711729-2" author="hephaestus">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="activity_event" indexName="idx_activity_event_repository_id"/>
+        </preConditions>
+        <comment>idx_activity_event_repository_first starts with the same column, so it also serves the foreign key to the repository.</comment>
+        <dropIndex tableName="activity_event" indexName="idx_activity_event_repository_id"/>
+        <rollback>
+            <createIndex tableName="activity_event" indexName="idx_activity_event_repository_id">
+                <column name="repository_id"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
