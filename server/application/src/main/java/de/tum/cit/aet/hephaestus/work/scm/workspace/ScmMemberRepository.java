@@ -10,6 +10,8 @@ import org.springframework.dao.support.DataAccessUtils;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 @WorkspaceAgnostic("SCM activity actors are selected through explicit account membership and exact identity")
 public interface ScmMemberRepository extends Repository<User, Long> {
@@ -39,14 +41,17 @@ public interface ScmMemberRepository extends Repository<User, Long> {
     @Query(value = "SELECT DISTINCT u.id " + CURRENT + " AND m.hidden", nativeQuery = true)
     Set<Long> findHiddenUserIdsByWorkspaceId(@Param("workspaceId") long workspaceId);
 
+    @WorkspaceAgnostic(
+            "The ids come from current members in one workspace. Their teams belong to the shared provider mirror.")
     @Query("""
         SELECT DISTINCT u FROM User u LEFT JOIN FETCH u.teamMemberships tm LEFT JOIN FETCH tm.team t
-        LEFT JOIN FETCH t.organization WHERE array_contains(:ids,u.id)=true
+        LEFT JOIN FETCH t.organization WHERE u.id IN :ids
         """)
-    List<User> withTeams(@Param("ids") Long[] ids);
+    List<User> withTeams(@Param("ids") List<Long> ids);
 
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     default Optional<User> findMemberByLogin(long workspaceId, String login, long providerId) {
         var member = DataAccessUtils.optionalResult(currentMembers(workspaceId, providerId, login));
-        return member.flatMap(row -> DataAccessUtils.optionalResult(withTeams(new Long[] {row.getUserId()})));
+        return member.flatMap(row -> DataAccessUtils.optionalResult(withTeams(List.of(row.getUserId()))));
     }
 }

@@ -11,6 +11,7 @@ import org.hibernate.query.NativeQuery;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.support.PageableUtils;
 import org.springframework.data.support.PageableExecutionUtils;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,7 +38,7 @@ class ScmMemberSearchRepository implements MembershipSearch {
     @Override
     public Page<Long> findMembers(Filter filter, List<Order> order, Pageable page) {
         var ids = query("SELECT m.account_id " + MEMBERS + orderBy(order), filter)
-                .setFirstResult(Math.toIntExact(page.getOffset()))
+                .setFirstResult(PageableUtils.getOffsetAsInteger(page))
                 .setMaxResults(page.getPageSize())
                 .getResultList();
         return PageableExecutionUtils.getPage(

@@ -49,6 +49,17 @@ class TenancyCompositeKeyIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldRequireTheWorkspaceForTheMembershipView() {
+        var reporter = mock(TenancyViolationReporter.class);
+        var inspector = new WorkspaceStatementInspector(scopedTables, reporter, mock(Counter.class));
+        inspector.inspect("select account_id from member_view where workspace_id=?");
+        verifyNoInteractions(reporter);
+        String unscoped = "select account_id from member_view where account_id=?";
+        inspector.inspect(unscoped);
+        verify(reporter).report(unscoped, Set.of("member_view"));
+    }
+
+    @Test
     void theStatementCollaboratorSyncEmitsIsAllowed() {
         // Verbatim from the production log that aborted `prompt-edu`'s collaborator sync.
         String sql = "update repository_collaborator set permission=? where repository_id=? and \"user_id\"=?";

@@ -76,6 +76,11 @@ class AccountActorsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var byLogin = reads.measure(() -> members.findMemberByLogin(id, "CURRENT-MEMBER", visible.getProviderId()));
         assertThat(byLogin.value()).map(User::getId).contains(visible.getId());
         assertThat(byLogin.cost().statements()).isEqualTo(2);
+        var teamFetch = byLogin.sql().stream()
+                .filter(sql -> sql.contains("team_membership"))
+                .toList();
+        assertThat(teamFetch).hasSize(1);
+        assertThat(plans.fullScans(teamFetch)).isEmpty();
         assertThat(members.findMemberByLogin(
                         id,
                         "current-member",

@@ -17,6 +17,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Gatherers;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -60,13 +61,17 @@ public class WorkspaceTeamLabelService {
     // User/Team Queries
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public List<UserTeamsDTO> getUsersWithTeams(String slug) {
-        Workspace workspace = requireWorkspace(slug);
+    public List<UserTeamsDTO> getUsersWithTeams(WorkspaceContext workspaceContext) {
+        Workspace workspace = requireWorkspace(requireSlug(workspaceContext));
         log.debug("Retrieved users with teams: workspaceId={}", workspace.getId());
         var current = workspaceMembershipRepository.currentMembers(workspace.getId(), null, null);
         if (current.isEmpty()) return List.of();
-        List<User> users = workspaceMembershipRepository.withTeams(
-                current.stream().map(ScmMemberRepository.Member::getUserId).toArray(Long[]::new));
+        // Stay below the PostgreSQL parameter limit even when Hibernate pads an IN list.
+        List<User> users = current.stream()
+                .map(ScmMemberRepository.Member::getUserId)
+                .gather(Gatherers.windowFixed(32_768))
+                .flatMap(ids -> workspaceMembershipRepository.withTeams(ids).stream())
+                .toList();
         Set<Long> hiddenTeamIds = workspaceTeamSettingsService.getHiddenTeamIds(workspace.getId());
         Set<Long> hiddenMemberIds = current.stream()
                 .filter(ScmMemberRepository.Member::getHidden)
@@ -78,11 +83,6 @@ public class WorkspaceTeamLabelService {
                 .map(user -> UserTeamsDTO.fromUserWithScopeSettings(
                         user, hiddenTeamIds, hiddenMemberIds.contains(user.getId()), inScope))
                 .toList();
-    }
-
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public List<UserTeamsDTO> getUsersWithTeams(WorkspaceContext workspaceContext) {
-        return getUsersWithTeams(requireSlug(workspaceContext));
     }
 
     // Label Management

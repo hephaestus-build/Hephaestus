@@ -844,6 +844,21 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .getResponseBody());
     }
 
+    @Test
+    @WithAdminUser
+    void shouldRejectAMemberPageBeyondTheDatabaseOffsetLimit() {
+        var owner = persistUser("invalid-offset-owner");
+        var workspace = createWorkspace("invalid-member-offset", "Members", "members", AccountType.ORG, owner);
+        ensureAdminMembership(workspace);
+        webTestClient
+                .get()
+                .uri("/workspaces/{slug}/members?page=30000000&size=100", workspace.getWorkspaceSlug())
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isBadRequest();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"missingField", "publicActivitySeen", "onboardingSeenRevision", "workspace.id"})
     @WithAdminUser
