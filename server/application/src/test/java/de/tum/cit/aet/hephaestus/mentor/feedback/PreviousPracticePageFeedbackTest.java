@@ -26,7 +26,7 @@ class PreviousPracticePageFeedbackTest {
     void shouldNeverExposeACardWithUnreadableBasis() {
         var feedback = mock(FeedbackRepository.class);
         var practices = mock(Practices.class);
-        when(practices.bySlug(1, "testing")).thenReturn(Optional.of(new PracticeStop(3L, null)));
+        when(practices.bySlug(1, "testing", null)).thenReturn(List.of(new PracticeStop(3L, null)));
         var basis = mock(PracticePageFeedbackBasis.class);
         var id = UUID.randomUUID();
         when(feedback.findLatestPracticePage(1, 2, 3L, null))
@@ -46,7 +46,7 @@ class PreviousPracticePageFeedbackTest {
     void shouldUseThePlanCutoffForAnswersAndCheckWithdrawalNow() {
         var feedback = mock(FeedbackRepository.class);
         var practices = mock(Practices.class);
-        when(practices.bySlug(1, "testing")).thenReturn(Optional.of(new PracticeStop(3L, null)));
+        when(practices.bySlug(1, "testing", null)).thenReturn(List.of(new PracticeStop(3L, null)));
         var basis = mock(PracticePageFeedbackBasis.class);
         var responses = mock(FeedbackResponseRepository.class);
         var visibility = mock(FeedbackVisibilityService.class);

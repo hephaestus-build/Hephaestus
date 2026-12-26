@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.practice;
 
 import static java.util.stream.Collectors.toUnmodifiableMap;
+import static java.util.stream.Collectors.toUnmodifiableSet;
 
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
@@ -34,7 +35,6 @@ class PracticeContractAdapter implements PracticeVersions {
     private final PracticeVersionRepository versions;
     private final PracticeGroupRepository groups;
     private final PracticeVersionService service;
-    private final ReviewPracticeFilterRepository filters;
 
     @Override
     public Map<Long, VersionFacts> versions(long workspaceId, Set<Long> versionIds) {
@@ -57,7 +57,9 @@ class PracticeContractAdapter implements PracticeVersions {
     @Override
     public Set<Long> matching(long workspaceId, @Nullable String practiceSlug, @Nullable String groupSlug) {
         if (practiceSlug == null && groupSlug == null) return Set.of();
-        return Set.copyOf(filters.matchingPracticeIds(workspaceId, practiceSlug, groupSlug));
+        return practices.stopsWithDrafts(workspaceId, practiceSlug, groupSlug).stream()
+                .map(row -> row.id())
+                .collect(toUnmodifiableSet());
     }
 
     @Override

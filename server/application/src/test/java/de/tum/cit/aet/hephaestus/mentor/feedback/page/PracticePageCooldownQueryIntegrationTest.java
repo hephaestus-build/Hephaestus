@@ -96,7 +96,7 @@ class PracticePageCooldownQueryIntegrationTest extends AbstractFeedbackIntegrati
     }
 
     private List<Feedback> latest(String slug) {
-        var practice = practices.bySlug(workspace.getId(), slug).orElseThrow();
+        var practice = practices.bySlug(workspace.getId(), slug, null).getFirst();
         return feedback.findLatestPracticePage(workspace.getId(), developerId, practice.id(), practice.stoppedAt());
     }
 

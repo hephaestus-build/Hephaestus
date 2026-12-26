@@ -66,9 +66,14 @@ public interface PracticeRepository extends JpaRepository<Practice, Long> {
     @EntityGraph(attributePaths = {"group", "currentVersion"})
     Optional<Practice> findWithDraftsByWorkspaceIdAndSlug(Long workspaceId, String slug);
 
-    @Query(
-            "SELECT new de.tum.cit.aet.hephaestus.practices.contract.PracticeStop(p.id, p.stoppedAt) FROM Practice p WHERE p.workspace.id = :workspaceId AND p.slug = :slug")
-    Optional<PracticeStop> stopWithDrafts(long workspaceId, String slug);
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.practices.contract.PracticeStop(p.id, p.stoppedAt)
+        FROM Practice p LEFT JOIN p.group g ON g.workspace.id = :workspaceId
+        WHERE p.workspace.id = :workspaceId
+          AND (:practiceSlug IS NULL OR p.slug = :practiceSlug)
+          AND (:groupSlug IS NULL OR g.slug = :groupSlug)
+        """)
+    List<PracticeStop> stopsWithDrafts(long workspaceId, @Nullable String practiceSlug, @Nullable String groupSlug);
 
     record AssignmentLabel(long id, String slug) {}
 

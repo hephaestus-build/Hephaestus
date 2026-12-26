@@ -310,7 +310,8 @@ public class FeedbackGate {
         else if (!deliveryEnabled) refusal = FeedbackStopReason.DELIVERY_OFF;
         // Before the mode, which a stopped practice keeps: its resume opens the same places again.
         else if (reads.stopped(feedback, reads.practiceIds(support))) refusal = FeedbackStopReason.PRACTICE_STOPPED;
-        else if (reads.modes(support).contains(FeedbackMode.OFF)) refusal = FeedbackStopReason.FEEDBACK_OFF;
+        else if (reads.places(support).stream().anyMatch(place -> place.mode() == FeedbackMode.OFF))
+            refusal = FeedbackStopReason.FEEDBACK_OFF;
         // Every supporting practice must allow the destination, also after Request review (ADR 0137 decision 9).
         else if (!reads.places(support).stream()
                 .allMatch(places -> FeedbackPlaces.of(places.mode()).allowsUnasked(feedback.getDestination())))
@@ -512,7 +513,7 @@ public class FeedbackGate {
             deliverable = support.isEmpty()
                     ? Set.of()
                     : evidence.permitsForNewDelivery(workspaceId, support, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
-            var ids = support.stream().map(Result::getPracticeId).collect(Collectors.toSet());
+            var ids = Set.copyOf(practiceIds(support));
             var pins = support.stream()
                     .map(Result::getPracticeVersionId)
                     .filter(Objects::nonNull)
@@ -605,12 +606,8 @@ public class FeedbackGate {
             return !stopped.isEmpty() && practiceIds.stream().anyMatch(stopped::contains);
         }
 
-        List<Long> practiceIds(List<Result> support) {
+        List<Long> practiceIds(Collection<Result> support) {
             return support.stream().map(Result::getPracticeId).toList();
-        }
-
-        List<FeedbackMode> modes(List<Result> support) {
-            return places(support).stream().map(FeedbackPlaces::mode).toList();
         }
 
         List<FeedbackPlaces> places(List<Result> support) {

@@ -70,8 +70,8 @@ public class FeedbackListReadQuery {
         if (filter.practiceSlug() != null || filter.groupSlug() != null) {
             var ids = parameter.putArray("practiceIds");
             practices
-                    .matching(workspaceId, filter.practiceSlug(), filter.groupSlug())
-                    .forEach(ids::add);
+                    .bySlug(workspaceId, filter.practiceSlug(), filter.groupSlug())
+                    .forEach(row -> ids.add(row.id()));
         }
         return mapper.writeValueAsString(parameter);
     }

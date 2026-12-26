@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.practices.contract;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
@@ -13,9 +12,8 @@ public interface Practices {
 
     Map<Long, VersionFacts> versions(long workspaceId, Set<Long> versionIds);
 
-    Optional<PracticeStop> bySlug(long workspaceId, String slug);
-
-    Set<Long> matching(long workspaceId, @Nullable String practiceSlug, @Nullable String groupSlug);
+    /** Matches both slugs when supplied, also for drafts. No filter gives no matches. */
+    List<PracticeStop> bySlug(long workspaceId, @Nullable String practiceSlug, @Nullable String groupSlug);
 
     Map<Long, Instant> questionChangedAt(long workspaceId, Set<Long> versionIds);
 

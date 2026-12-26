@@ -69,7 +69,7 @@ class DraftPracticeFilterArchTest extends HephaestusArchitectureTest {
             Map.entry("ResearchPracticeRepository.java", THROUGH_RESULTS),
             Map.entry(
                     "ReviewPracticeFilterRepository.java",
-                    "resolves filters for recorded assignments, including trials whose requester Reviews checks"),
+                    "compares the review digest of a recorded version with the current one, drafts included"),
             Map.entry("PracticePurgeRepository.java", "deletes every practice of a purged workspace, drafts too"),
             Map.entry(
                     "UsageReleaseRepository.java",

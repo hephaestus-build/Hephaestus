@@ -23,7 +23,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -57,13 +56,9 @@ class PracticeReadService implements Practices {
     }
 
     @Override
-    public Optional<PracticeStop> bySlug(long workspaceId, String slug) {
-        return practices.stopWithDrafts(workspaceId, slug);
-    }
-
-    @Override
-    public Set<Long> matching(long workspaceId, @Nullable String practiceSlug, @Nullable String groupSlug) {
-        return reads.matching(workspaceId, practiceSlug, groupSlug);
+    public List<PracticeStop> bySlug(long workspaceId, @Nullable String practiceSlug, @Nullable String groupSlug) {
+        if (practiceSlug == null && groupSlug == null) return List.of();
+        return practices.stopsWithDrafts(workspaceId, practiceSlug, groupSlug);
     }
 
     @Override
