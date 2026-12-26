@@ -656,7 +656,6 @@ export const UNCANCELLED_PULL_REQUEST_RUNS: Record<string, string> = {
 		"A person starts each run, and a run spends model calls on a shared endpoint, so a later run waits for it instead of discarding what it spent.",
 };
 
-/** A workflow value as the runner expands it: each `${{ }}` evaluated against `context`. */
 /**
  * Whether `Build / Database migrations` runs one of its two sets of checks for `inputs`: the job must run, and
  * its own selector must be true. The job runs for either set, so its condition alone does not tell which.
@@ -674,6 +673,7 @@ export function databaseChecksRun(
 	);
 }
 
+/** A workflow value as the runner expands it: each `${{ }}` evaluated against `context`. */
 export function expandExpressions(value: unknown, context: Record<string, unknown>): string {
 	const dictionary: unknown = JSON.parse(JSON.stringify(context), data.reviver);
 	assert.ok(dictionary instanceof data.Dictionary);
