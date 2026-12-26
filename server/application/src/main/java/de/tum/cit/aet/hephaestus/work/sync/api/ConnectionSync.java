@@ -46,7 +46,8 @@ public class ConnectionSync {
                 | MaintenanceInProgressException later) {
             throw later;
         } catch (EntityNotFoundException | SyncStateConflictException ended) {
-            // The workspace paused or the connection ended before admission. A busy job instead leaves the fact open.
+            // The workspace or the provider paused, or the connection ended, before admission. The end of a pause
+            // starts a sync. A busy job instead leaves the fact open.
         } catch (RuntimeException failure) {
             log.warn(
                     "Sync could not start: workspaceId={}, connectionId={}, failure={}",

@@ -71,7 +71,6 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
         workspace.close();
 
         assertThatThrownBy(workspace::resume).isInstanceOf(WorkspaceResumeBlockedException.class);
-        assertThat(workspace.resumeByProvider()).isFalse();
         assertThat(workspace.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
         assertThat(workspace.getClosingAt()).isNotNull();
     }
@@ -103,18 +102,6 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
                 .hasMessage("IdentityProvider for GitHub not found");
 
         verifyNoInteractions(repositoryRepository);
-    }
-
-    @Test
-    void adminResumeCannotClearEitherPauseWhileTheProviderStillSuspendsWork() {
-        var workspace = workspace(11L, "acme");
-        workspace.suspend();
-        workspace.suspendByProvider();
-
-        assertThatThrownBy(workspace::resume).isInstanceOf(WorkspaceResumeBlockedException.class);
-        assertThat(workspace.getSuspendedByAdminAt()).isNotNull();
-        assertThat(workspace.getSuspendedByProviderAt()).isNotNull();
-        assertThat(workspace.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
     }
 
     /** The workspace, as the adapter's locking reads return it. */

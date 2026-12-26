@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.review.model;
 
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -104,6 +104,10 @@ public class ReviewPractice {
         if (status == decision) return;
         move(decision);
         reason = decisionReason;
+    }
+
+    public boolean checksMembers() {
+        return level == PracticeLevel.MEMBER;
     }
 
     public void start() {

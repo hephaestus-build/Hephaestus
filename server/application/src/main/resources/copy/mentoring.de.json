@@ -374,6 +374,7 @@
   "work.reason.workspace-inactive": "Der Arbeitsbereich ist inaktiv.",
   "work.reason.write-unconfirmed": "Der Anbieter hat die Änderung nicht bestätigt.",
   "work.reason.written-by-another-account": "Hephaestus verwendet jetzt ein anderes Konto als das, das den Kommentar geschrieben hat.",
+  "trial.refused.request-conflict": "Dieser Schlüssel gehört zu einer anderen Anfrage. Verwende für einen anderen Versuch einen neuen Schlüssel.",
   "trial.refused.other-kind": "Diese Praktik prüft eine andere Art von Arbeit. Probiere sie an Arbeit der Art aus, die sie prüft.",
   "trial.refused.not-reviewed-by-hephaestus": "Hephaestus prüft diese Version nicht, weil Hephaestus nicht ihr Prüfer ist. Eine Kopie einer Praktik behält ihren Prüfer. Speichere eine Version, die Hephaestus prüft, und probiere diese Version aus.",
   "trial.refused.unoffered-capabilities": "Diese Version verlangt etwas, das diese Art von Arbeit nicht anbietet: ein Prüfereignis oder eine About-Rolle. Speichere eine Version ohne sie, und probiere diese Version aus.",

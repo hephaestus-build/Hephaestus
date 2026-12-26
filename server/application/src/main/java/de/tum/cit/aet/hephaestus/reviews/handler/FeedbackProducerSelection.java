@@ -159,8 +159,8 @@ public class FeedbackProducerSelection {
     /**
      * Links what the seal wrote to the team that reads the review, when that team is also the team of the work. The
      * audience is read under the seal's review lock and never changes after it is written; a seal that holds a team
-     * holds this one. A review whose work now belongs to another team, or to none, links nothing: the table's rule
-     * would refuse the row, and that state is legal ({@link TeamHold.Locked} answers it with {@code NO_CURRENT_TEAM}).
+     * holds this one. A review whose work now belongs to another team, or to none, links nothing.
+     * The writer would refuse the row, and that state is legal ({@link TeamHold.Locked} answers it with {@code NO_CURRENT_TEAM}).
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void linkTeamResults(ReviewJob job, AdmissionReceipt receipt, TeamHold team) {

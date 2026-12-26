@@ -458,6 +458,30 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
         return connections.saveAndFlush(connection);
     }
 
+    /** A suspension stops no event of another tool of the workspace. */
+    @Test
+    void shouldKeepAnEventOfGitHubUntilItsSuspensionEndsAndHandleTheEventsOfSlackAndOutline() {
+        var github = connected(IntegrationKind.GITHUB);
+        long event = stored(github, "during-suspension");
+        problems.report(github.getId(), github.getWorkspaceId(), ConnectionProblemType.PROVIDER_SUSPENDED, false);
+
+        failures.handleFailure(claim(event), answer(403));
+
+        assertThat(row(event))
+                .containsEntry("state", "QUEUED")
+                .containsEntry("failures", 0)
+                .containsEntry("waits", true);
+        assertThat(claim()).isEmpty();
+        for (var kind : List.of(IntegrationKind.SLACK, IntegrationKind.OUTLINE)) {
+            long other = stored(connection(github.getWorkspaceId(), kind), "of-" + kind);
+            assertThat(store.complete(other, claim(other).leaseEpoch())).isTrue();
+        }
+
+        problems.report(github.getId(), github.getWorkspaceId(), ConnectionProblemType.PROVIDER_SUSPENDED, true);
+
+        assertThat(claim(event).failures()).isZero();
+    }
+
     private void refuse(Connection connection) {
         problems.report(
                 connection.getId(), connection.getWorkspaceId(), ConnectionProblemType.CREDENTIAL_REFUSED, false);

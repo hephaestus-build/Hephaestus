@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.practice.settings;
 
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.spi.WorkspaceReviewDefaults;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

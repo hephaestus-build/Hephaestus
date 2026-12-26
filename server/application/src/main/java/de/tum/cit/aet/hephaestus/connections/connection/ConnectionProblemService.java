@@ -8,6 +8,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
@@ -232,14 +233,14 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
     private void recordChange(long connectionId, long workspaceId, ConnectionProblemType problem, boolean recovered) {
         connections.acquireLifecycleLock(connectionId, workspaceId);
         connections.findByIdAndWorkspaceId(connectionId, workspaceId).ifPresent(connection -> {
-            // The workspace follows this event, and the provider's pause ended with the connection.
-            if (problem == ConnectionProblemType.PROVIDER_SUSPENDED
-                    && connection.getState() == ConnectionState.ACTIVE) {
-                events.publishEvent(new ConnectionLifecycleEvent.SuspensionReported(
-                        connectionId, workspaceId, connection.getKind(), !recovered));
-            }
             if (connection.hasReported(problem) != recovered) return;
             change(connection, workspaceId, problem, recovered);
+            // The provider can have changed what it covers in the meantime, so the next read starts from the beginning.
+            if (recovered
+                    && problem == ConnectionProblemType.PROVIDER_SUSPENDED
+                    && connection.getState() == ConnectionState.ACTIVE) {
+                events.publishEvent(connection.accessRestored(true, clock.instant()));
+            }
         });
     }
 
@@ -291,10 +292,9 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
     public void onActivated(ConnectionLifecycleEvent.Activated event) {
         connections
                 .findByIdAndWorkspaceId(event.connectionId(), event.workspaceId())
-                .ifPresent(connection -> connection
-                        .getProblems()
-                        .keySet()
-                        .forEach(problem -> recordChange(event.connectionId(), event.workspaceId(), problem, true)));
+                // The activation itself says that the access works again.
+                .ifPresent(connection -> List.copyOf(connection.getProblems().keySet())
+                        .forEach(problem -> change(connection, event.workspaceId(), problem, true)));
     }
 
     @EventListener

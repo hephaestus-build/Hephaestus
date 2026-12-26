@@ -19,6 +19,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
@@ -64,15 +65,18 @@ class ReviewRequestAdmission {
             throw ReviewRequestRejected.modelUnavailable();
     }
 
+    Optional<UUID> replay(long workspaceId, UUID key, @Nullable String digest, ReviewKind kind) {
+        return reviews.findByWorkspaceIdAndRequestKey(workspaceId, key).map(existing -> {
+            if (!Objects.equals(existing.getRequestDigest(), digest)) throw replayConflict(existing, kind);
+            return existing.getId();
+        });
+    }
+
     /** Runs before the pin of the item, and again under the workspace lock. */
     Admission admit(ReviewRequest request, ReviewWorkspace workspace) {
         if (request.requestKey() != null) {
-            var existing = reviews.findByWorkspaceIdAndRequestKey(request.workspaceId(), request.requestKey());
-            if (existing.isPresent()) {
-                if (!Objects.equals(existing.orElseThrow().getRequestDigest(), request.requestDigest()))
-                    throw replayConflict(existing.orElseThrow());
-                return new Admission.Replay(existing.orElseThrow().getId());
-            }
+            var prior = replay(request.workspaceId(), request.requestKey(), request.requestDigest(), request.kind());
+            if (prior.isPresent()) return new Admission.Replay(prior.orElseThrow());
         }
         if (request.eventId() != null) {
             var prior = reviews.findByWorkspaceIdAndEventId(request.workspaceId(), request.eventId());
@@ -115,10 +119,18 @@ class ReviewRequestAdmission {
                                 request.workspaceId(),
                                 ReviewKind.TRIAL,
                                 List.of(ReviewStatus.QUEUED, ReviewStatus.RUNNING))
-                        >= trials.maxActive())
+                        >= trials.maxActive()) {
+            // Before the lock, another request can commit between the key lookup and the count.
+            var prior = replay(
+                    request.workspaceId(),
+                    Objects.requireNonNull(request.requestKey()),
+                    request.requestDigest(),
+                    request.kind());
+            if (prior.isPresent()) return new Admission.Replay(prior.orElseThrow());
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.TRIAL_ACTIVE,
                     "Another trial is still running in this workspace. Try again when it ends.");
+        }
         if (request.kind() == ReviewKind.SCAN) {
             var active = reviews.findFirstByWorkspaceIdAndKindAndStatusInOrderByCreatedAtAsc(
                     request.workspaceId(), ReviewKind.SCAN, List.of(ReviewStatus.QUEUED, ReviewStatus.RUNNING));
@@ -136,7 +148,8 @@ class ReviewRequestAdmission {
         return new Admission.Admitted(items.require(request.workspaceId(), request.itemId()));
     }
 
-    private static ReviewRequestRejected replayConflict(Review prior) {
+    private static ReviewRequestRejected replayConflict(Review prior, ReviewKind kind) {
+        if (kind == ReviewKind.TRIAL) return ReviewRequestRejected.trialRefused(TrialRefusal.REQUEST_CONFLICT);
         var refusal = new ReviewRequestRejected(
                 ReviewRequestRejected.Reason.REQUEST_CONFLICT, "This request key has a different body.");
         if (prior.getKind() == ReviewKind.SCAN) refusal.getBody().setProperty("reviewId", prior.getId());

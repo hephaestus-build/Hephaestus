@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.workspaces.spi;
+package de.tum.cit.aet.hephaestus.practices.contract;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -28,6 +28,25 @@ class FeedbackPlacesTest {
     void shouldAllowADestinationUnaskedOnlyWhenTheModeSendsFeedbackThere(
             FeedbackMode mode, FeedbackDestination destination, boolean allowed) {
         assertThat(FeedbackPlaces.of(mode).allowsUnasked(destination)).isEqualTo(allowed);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "OFF, false, false, false",
+        "OFF, true, false, false",
+        "ON_REQUEST, false, false, false",
+        "ON_REQUEST, true, false, false",
+        "AUTOMATIC, false, false, false",
+        "AUTOMATIC, true, false, true",
+        "OFF, true, true, false",
+        "ON_REQUEST, true, true, false",
+        "AUTOMATIC, true, true, false"
+    })
+    void shouldAllowACommentOnlyForAnActiveAutomaticPracticeWithWorkCopies(
+            FeedbackMode mode, boolean workCopyOn, boolean stopped, boolean allowed) {
+        var places = stopped ? FeedbackPlaces.stopped(mode) : FeedbackPlaces.of(mode, workCopyOn);
+        assertThat(places.allowsOnWork()).isEqualTo(allowed);
+        assertThat(places.allowsUnasked(FeedbackDestination.ON_WORK)).isEqualTo(allowed);
     }
 
     @Test

@@ -144,6 +144,7 @@ While Slack refuses the bot token, `ConnectionQueries.findActiveRefs` names no c
 Only the answer that the token has ended starts the removal.
 
 A GitHub or GitLab connection whose provider refused its credential (`CREDENTIAL_REFUSED`) is not eligible for sync.
+A GitHub connection whose App is suspended (`PROVIDER_SUSPENDED`) is not eligible either.
 `WorkspaceSyncTargetProvider` applies this rule to the session list, to a single session, and to `isScopeActiveForSync`.
 Thus, the scheduled sync, a manual sync, the backfills and the push fetches stop for that workspace.
 A GitLab run that sees the refusal stops before its next repository.
@@ -155,7 +156,7 @@ A 403 refuses one call, not the token, and an installation token has no stored c
 
 GitHub also answers 403 when an App installation gets no token.
 If the answer names no limit, `GitHubAppTokenService` reads the installation to learn why.
-A suspended installation gives `InstallationSuspendedException`, and GitHub sends an event that suspends the workspace.
+A suspended installation gives `InstallationSuspendedException`, and GitHub sends an event that records `PROVIDER_SUSPENDED` at the connection.
 Any other one gives `InstallationRefusedException`, and the connection reports `PROVIDER_REFUSED`.
 This problem does not stop the sync, because only the next request for a token can end it.
 It ends with a new token, or when that request finds that the installation is suspended.
@@ -425,13 +426,12 @@ An event binds only an installation that has no ended connection in the workspac
 `GitHubInstallations#awaitsPerson` applies this rule.
 The audit rows record what happened and do not decide it.
 
-GitHub's rename and selection events skip a paused workspace.
+GitHub sends no rename or selection event while it suspends the installation.
 The next server start reads both from GitHub, if GitHub lists the installation as active and the allowed-organizations filter admits it.
 
 A disconnected installation no longer changes the workspace.
-The pause that GitHub caused ends with the connection, because a disconnect deletes the installation and GitHub then reports nothing more about it.
 A pause that an admin requested stays.
-The deletion of a suspended workspace adds that pause before it ends the connections, so the workspace stays suspended until its deletion is complete.
+The deletion of a workspace adds that pause before it ends the connections, so the workspace stays suspended until its deletion is complete.
 A report that GitHub removed a repository from a disconnected installation changes nothing.
 
 A new installation gets a new ID on GitHub, so the old connection does not name it.
@@ -475,7 +475,7 @@ GitHub can suspend or remove an installation after the callback read it and befo
 Its event then finds no connected workspace.
 So Connections asks the tool to read the provider again after each activation (`ActivationCheck`).
 Only GitHub has such a check: `GitHubInstallationRecheck` reads the installation and reports it to Connections.
-The workspace of a suspended installation then pauses, and the workspace of a removed one closes.
+The connection of a suspended installation then records the suspension, and the workspace of a removed one closes.
 
 ### A redelivered or older payload changes nothing
 

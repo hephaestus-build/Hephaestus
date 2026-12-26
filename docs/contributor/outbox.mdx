@@ -189,6 +189,20 @@ Until then, this stops an attempt that would start a write:
 | The deletion of a reply in Slack | Nothing. It only takes back what Hephaestus posted |
 | A private report | It belongs to the instance and not to a workspace |
 
+### A tool that its provider suspends
+
+The workspace stays active while GitHub suspends the app, so `whileInactive` is not the question.
+At the same points, the executor asks the adapter `toolPaused`, after it asked the workspace.
+An action on the work of a suspended tool waits 5 minutes for the next question and spends no attempt.
+Only the head of a lane is claimed. Thus each such wait moves the start deadline of the head and of the other admitted actions of its lane.
+The new deadline is at least 5 minutes after the next attempt, so the wait alone does not withhold them as `DEADLINE_PASSED`.
+An action that has already expired stays expired.
+The wait holds the head and the row that the head serves. It locks the other actions of the lane without the rows that they serve.
+It skips each action that another transaction holds, so it waits for none of them and cannot close a lock cycle.
+The deadline moves only when a server claims the head. If no server runs, or if an unresolved write holds the lane, the deadline can pass.
+When the suspension ends, the actions run in the order of the lane. If the write of an action may have started before, the action reads back first.
+If an admin suspends the workspace in the meantime, the table above applies.
+
 ## The lease and the fence
 
 The executor claims due lane heads with `FOR UPDATE SKIP LOCKED`.
@@ -479,12 +493,14 @@ It raises each candidate lane's generation floor from the published and draft ma
 The candidates are the target's author and the accounts with restored feedback on it.
 Only a published part can prove delivery.
 The settle records a complete target read and recovers its confirmed parts.
-It also records a confirmed part that an incorrect mark holds back.
-If the mark still stands when the check ends the action, the end queues the removal of that part.
+It also records a confirmed part that an incorrect mark or a removal request of the developer holds back.
+If the mark or the request still stands when the check ends the action, the end queues the removal of that part.
 If the mark was removed during the check, the end queues a send of the parts that the check did not confirm.
-A partly found copy sends its remaining parts after the lift.
+If the check of a send that has not started ends `ABSENT`, the send posts the missing parts after the lift.
 When a lost post matches the lane but has a different key, adoption can replace an unstarted action with an edit.
+The edit takes only the found parts that the action still plans. A planned part that was not found ends as failed.
 A started action still needs readback.
+If an unclaimed account is claimed between the restore and the check, the check does not recognize a held-back part that a later send posted. That part can be posted again after its mark is removed, and a removal request leaves it on the work.
 A thread resolution checks the state of its provider thread.
 If a newer request replaced it, or its note is gone, its check ends `ABSENT` without a read. The attempt after the lift looks for work again and writes only what the request still asks.
 

@@ -10,8 +10,8 @@ import java.util.UUID;
 public interface TeamResults {
     /**
      * Links the results with no person from the team's review of a submitted version. A result of another review stays
-     * unlinked. The caller passes only the results of work that belongs to the team: the table's rule refuses any other
-     * with a data error. A link is immutable, goes with its result, and a repeated call adds nothing. The call takes no
+     * unlinked. The caller passes only the results of work that belongs to the team: the writer refuses a version of any other
+     * team's work. A link is immutable, goes with its result, and a repeated call adds nothing. The call takes no
      * lock that can wait: the seal holds the team, the version and the review.
      */
     void link(long workspaceId, UUID teamId, Collection<UUID> resultIds);

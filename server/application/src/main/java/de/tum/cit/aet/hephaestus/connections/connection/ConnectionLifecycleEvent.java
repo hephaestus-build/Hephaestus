@@ -14,6 +14,4 @@ public final class ConnectionLifecycleEvent {
     @NamedInterface(name = "connection", propagate = false)
     public record Deactivated(
             long connectionId, long workspaceId, IntegrationKind kind, long generation, boolean accessEnded) {}
-
-    record SuspensionReported(long connectionId, long workspaceId, IntegrationKind kind, boolean suspended) {}
 }
