@@ -49,7 +49,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
@@ -106,6 +105,7 @@ import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
@@ -858,7 +858,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 provider + "." + team + ".channel.message",
                 delivery,
                 false,
-                Map.of(ProviderEvent.SOURCE_SERVER_URL, origin),
+                ProviderEvents.from(origin),
                 body.getBytes(StandardCharsets.UTF_8))));
         return delivery;
     }

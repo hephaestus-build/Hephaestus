@@ -1,9 +1,11 @@
-package de.tum.cit.aet.hephaestus.practices.spi;
+package de.tum.cit.aet.hephaestus.practices.practice.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
+@NamedInterface(name = "group-ref", propagate = false)
 @JsonInclude(JsonInclude.Include.ALWAYS)
 public record GroupRefDTO(
         String slug,

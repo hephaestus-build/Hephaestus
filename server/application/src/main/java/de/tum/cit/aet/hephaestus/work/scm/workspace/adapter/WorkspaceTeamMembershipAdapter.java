@@ -4,11 +4,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceOrganizationLookup;
-import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
+import de.tum.cit.aet.hephaestus.workspaces.ProviderMembers;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.spi.TeamMembershipListener;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import java.util.HashSet;
 import java.util.Optional;
@@ -20,13 +19,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 // Subgroup-only members can lack organization membership; workspace reconciliation must include team membership.
 @Component
-public class WorkspaceTeamMembershipAdapter implements TeamMembershipListener {
+public class WorkspaceTeamMembershipAdapter {
 
     private static final Logger log = LoggerFactory.getLogger(WorkspaceTeamMembershipAdapter.class);
 
     private final WorkspaceOrganizationLookup organizations;
     private final WorkspaceLookup workspaceLookup;
-    private final MembershipService workspaceMembershipService;
+    private final ProviderMembers providerMembers;
     private final ProviderSyncLocks syncLocks;
     private final TeamMembershipRepository teamMembershipRepository;
     private final WorkspaceOrganizationMembershipAdapter organizationMembershipAdapter;
@@ -34,19 +33,18 @@ public class WorkspaceTeamMembershipAdapter implements TeamMembershipListener {
     public WorkspaceTeamMembershipAdapter(
             WorkspaceLookup workspaceLookup,
             WorkspaceOrganizationLookup organizations,
-            MembershipService workspaceMembershipService,
+            ProviderMembers providerMembers,
             ProviderSyncLocks syncLocks,
             TeamMembershipRepository teamMembershipRepository,
             WorkspaceOrganizationMembershipAdapter organizationMembershipAdapter) {
         this.workspaceLookup = workspaceLookup;
         this.organizations = organizations;
-        this.workspaceMembershipService = workspaceMembershipService;
+        this.providerMembers = providerMembers;
         this.syncLocks = syncLocks;
         this.teamMembershipRepository = teamMembershipRepository;
         this.organizationMembershipAdapter = organizationMembershipAdapter;
     }
 
-    @Override
     @Transactional
     public void onTeamMembershipsSynced(TeamsSyncedEvent event) {
         if (event == null
@@ -91,11 +89,9 @@ public class WorkspaceTeamMembershipAdapter implements TeamMembershipListener {
         }
         Organization organization = organizations.find(workspace).orElse(null);
 
-        // Once the organization's roster has been reconciled and every team's members are current,
-        // the workspace
-        // is reconciled against both: a team-only member whose last team dropped them leaves now,
-        // not at the next
-        // roster sync. Otherwise team members are only added.
+        // With the organization roster and a complete team list, a member who lost their last team and had
+        // no other grant leaves now, without waiting for the next roster sync. An incomplete list can add
+        // members and end an erased person's grant, but an omission alone ends no membership.
         if (event.complete() && organization != null && workspace.getMembersSyncedAt() != null) {
             int members = organizationMembershipAdapter.reconcileWorkspaceMembers(sync.get(), organization.getId());
             log.info(
@@ -118,7 +114,7 @@ public class WorkspaceTeamMembershipAdapter implements TeamMembershipListener {
             }
 
             // The stored teams can still hold people whom GitLab lists no more, so nobody returns here.
-            int created = workspaceMembershipService.ensureMemberships(sync.get(), userIds, Set.of());
+            int created = providerMembers.apply(sync.get(), new ProviderMembers.Incomplete(userIds, Set.of()));
             log.info(
                     "Reconciled workspace memberships from team graph: workspaceId={},"
                             + " rootGroupFullPath={}, considered={}, created={}",
@@ -136,4 +132,16 @@ public class WorkspaceTeamMembershipAdapter implements TeamMembershipListener {
             // Don't rethrow — team sync succeeded, workspace reconciliation is secondary.
         }
     }
+
+    /**
+     * Event data for team sync completion.
+     *
+     * @param scopeId           the workspace/scope ID under which teams were synced
+     * @param organizationId    the organization whose teams were synced
+     * @param rootGroupFullPath the root group full path whose descendants were synced
+     * @param providerId        the instance the teams were synced from; another instance can have the same path
+     * @param complete          whether every team's members were listed completely in this sync
+     */
+    public record TeamsSyncedEvent(
+            Long scopeId, Long organizationId, String rootGroupFullPath, Long providerId, boolean complete) {}
 }

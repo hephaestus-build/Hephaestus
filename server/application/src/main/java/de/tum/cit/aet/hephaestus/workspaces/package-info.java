@@ -26,7 +26,7 @@
             "accounts::auth-validation",
             "accounts::authority",
             "accounts::authority-spi",
-            "accounts::config-audit-spi",
+            "accounts::auditlog",
             "accounts::current-account",
             "accounts::event",
             "accounts::identity",

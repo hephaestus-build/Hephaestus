@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 /**
  * Workspace-admin history of admin configuration changes. Lives in {@code workspace} rather than
  * beside its instance-admin twin because it needs {@code WorkspaceContext}, and {@code core} must not
- * depend on {@code workspace}; it reaches the trail through the {@code config-audit-spi} port.
+ * depend on {@code workspace}; it reaches the trail through the {@code auditlog} port.
  *
  * <p>{@code entityType} + {@code entityId} + {@code changedKey} are the per-resource and per-control
  * history contract that the settings pages filter on.

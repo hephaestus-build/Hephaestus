@@ -9,7 +9,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /**
- * Carries a trace across the inbox. The receiver writes the current trace context into the stored headers
+ * Carries a trace across the inbox. The receiver writes the current trace context into the {@code trace_context} column
  * ({@code traceparent}), and the consumer continues it in a consumer span around the handler. The provider calls
  * that a handler makes then belong to the trace of the webhook request that stored the event, instead of each
  * starting a trace of its own.
@@ -56,7 +56,7 @@ public class EventTraceContext {
             return;
         }
         Span span = propagator
-                .extract(event.headers(), Map::get)
+                .extract(event.details().traceContext(), Map::get)
                 .name("process " + ProviderEventErrorHandler.kindTag(event.subject()))
                 .kind(Span.Kind.CONSUMER)
                 .tag("messaging.system", "postgresql")

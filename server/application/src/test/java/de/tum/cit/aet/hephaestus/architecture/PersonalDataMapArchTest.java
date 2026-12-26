@@ -476,6 +476,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
 
     /** Person columns of catalogued tables that something other than their catalog erases, or that erasure keeps. */
     private static final Map<String, String> PERSON_COLUMNS_OUTSIDE_THE_CATALOG = Map.of(
+            "provider_event.sender",
+            "The webhook or subscription of the connection. It names no person",
             "account.primary_email",
             "AccountPurger clears it on the account row, which erasure keeps as a tombstone",
             "team_snapshot.normalized_by",

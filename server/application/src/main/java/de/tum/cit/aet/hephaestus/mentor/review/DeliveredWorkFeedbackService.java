@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.review;
 
 import de.tum.cit.aet.hephaestus.delivery.review.dto.DeliveredWorkFeedbackDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
@@ -27,7 +27,7 @@ public class DeliveredWorkFeedbackService {
     private final ProductItemQuery items;
     private final ProductReferenceQuery references;
     private final DeliveredWorkFeedbackRepository ledger;
-    private final PracticeVersions practices;
+    private final Practices practices;
     private final CurrentDeveloperLookup developer;
     private final ResultFactsQuery results;
     private final ResultVisibilityPolicy visibility;

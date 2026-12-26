@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAp
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
@@ -88,7 +87,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.Deque;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -773,21 +771,20 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                             return Mono.fromFuture(held);
                         }))
                         .build());
-        var headers = new LinkedHashMap<>(new GitLabWebhookRoute(
-                        Objects.requireNonNull(connection.getId()),
-                        own.getId(),
-                        origin,
-                        42L,
-                        UUID.randomUUID(),
-                        UUID.randomUUID(),
-                        null)
-                .headers());
-        headers.put(ProviderEvent.ROUTE_LIFECYCLE, Long.toString(connection.getLifecycleGeneration()));
+        var sender = new ProviderEvent.Webhook(
+                origin,
+                own.getId(),
+                Objects.requireNonNull(connection.getId()),
+                42L,
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                null,
+                connection.getLifecycleGeneration());
         ProviderEvent event = ProviderEvents.event(
                 "gitlab.?connection." + connection.getId() + ".project",
                 ("{\"event_name\":\"project_transfer\",\"project_id\":" + NATIVE_ID + "}")
                         .getBytes(StandardCharsets.UTF_8),
-                headers);
+                new ProviderEvent.Details(origin, sender, List.of(), null, null, Map.of()));
         try (var executor = Executors.newSingleThreadExecutor()) {
             var handled = new AtomicBoolean();
             var attempt = new TestEventAttempt(event, TransactionOperations.withoutTransaction(), false);

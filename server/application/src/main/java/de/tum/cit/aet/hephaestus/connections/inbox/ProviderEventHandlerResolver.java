@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
  * <p>Splits the routing problem into three independent steps:
  * <ol>
  *   <li>Map subject prefix → {@link IntegrationKind} via {@link
- *       EventSubject#kindFromSubjectPrefix(String)}, which answers
+ *       ProviderEvent#toolOf(String)}, which answers
  *       empty for a prefix that names no kind.</li>
  *   <li>Hand the full subject to that kind's registered {@link SubjectParser} to obtain
  *       an {@link EventTypeKey}.</li>

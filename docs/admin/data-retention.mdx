@@ -18,7 +18,7 @@ The times of the scheduled jobs are in the time zone of the server process.
 
 ## Provider events
 
-The provider event inbox in PostgreSQL stores each verified webhook delivery with its payload and headers.
+The provider event inbox in PostgreSQL stores each verified webhook delivery with its payload, source and resources.
 At the end of the handling, Hephaestus empties the payload. You cannot see the content of the event after that.
 A waiting event and a failed event keep the payload, because a retry or a replay needs it.
 

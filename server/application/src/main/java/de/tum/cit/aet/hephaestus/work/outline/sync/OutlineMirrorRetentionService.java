@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventHeaders;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventResources;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.OutlineProperties;
@@ -106,7 +106,7 @@ public class OutlineMirrorRetentionService {
      */
     public void applyDeletion(WorkspaceConnectionRef source, OutlineDeletion deletion, EventAttempt attempt) {
         if (deletion.type() == OutlineEventType.DOCUMENT) {
-            mirrorWriter.endEvents(source, OutlineEventHeaders.DOCUMENT, deletion.id(), attempt);
+            mirrorWriter.endEvents(source, OutlineEventResources.document(deletion.id()), deletion.id(), attempt);
             mirrorWriter.clearDocument(source, deletion.id(), deletion.at(), null, attempt);
             return;
         }
@@ -120,7 +120,7 @@ public class OutlineMirrorRetentionService {
      */
     public void clearDeletedCollection(WorkspaceConnectionRef source, String collectionId, EventAttempt attempt) {
         mirrorWriter.markCollectionDeleted(source, collectionId, attempt);
-        mirrorWriter.endEvents(source, OutlineEventHeaders.COLLECTION, collectionId, attempt);
+        mirrorWriter.endEvents(source, OutlineEventResources.collection(collectionId), collectionId, attempt);
         for (OutlineDocumentSnapshot doc : documentRepository.findSnapshotsByCollectionId(
                 source.workspaceId(), source.connectionId(), collectionId)) {
             if (!doc.isDeleted()) mirrorWriter.clearDocument(source, doc.documentId(), null, collectionId, attempt);

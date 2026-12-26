@@ -9,10 +9,8 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
-import org.springframework.modulith.NamedInterface;
 import tools.jackson.databind.JsonNode;
 
-@NamedInterface(name = "version", propagate = false)
 @WorkspaceAgnostic("Versions are read through a tenant-validated owning practice")
 public interface PracticeVersionRepository extends JpaRepository<PracticeVersion, Long> {
     Optional<PracticeVersion> findFirstByPracticeIdOrderByNumberDesc(Long practiceId);

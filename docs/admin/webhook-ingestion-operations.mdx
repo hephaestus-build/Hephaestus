@@ -289,7 +289,7 @@ PostgreSQL uses the space of an emptied payload again after a vacuum of the tabl
 
 One server deletes the ended events and the events that waited too long every hour.
 If someone deletes a Slack message while its event waits for a new credential, Hephaestus empties the event and does not handle it. The same is true for an issue, a comment or a repository in GitHub, and in a suspended workspace.
-The deletion of an Outline document or collection does the same to the waiting events that name it in their headers. Another deletion in Outline has no such header, and neither does an Outline event that arrived before the version with these headers.
+The deletion of an Outline document or collection does the same to the waiting events that list it as a resource. An Outline deletion lists no resources. Older Outline events can also have no resources.
 
 Deleting a workspace deletes its events.
 See the [personal-data map](./dsms/personal-data-map.mdx) for how person erasure applies to leased events.

@@ -51,8 +51,13 @@ public class PreviousPracticePageFeedback {
 
     @Transactional(readOnly = true)
     public Optional<Previous> find(
-            long workspaceId, long developerId, String practiceSlug, Instant now, @Nullable Instant answerAsOf) {
-        var previous = feedbackRepository.findLatestPracticePage(workspaceId, developerId, practiceSlug);
+            long workspaceId,
+            long developerId,
+            long practiceId,
+            @Nullable Instant stoppedAt,
+            Instant now,
+            @Nullable Instant answerAsOf) {
+        var previous = feedbackRepository.findLatestPracticePage(workspaceId, developerId, practiceId, stoppedAt);
         if (previous.isEmpty()) {
             return Optional.empty();
         }

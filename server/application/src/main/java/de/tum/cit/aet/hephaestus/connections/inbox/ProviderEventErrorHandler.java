@@ -81,7 +81,7 @@ public class ProviderEventErrorHandler {
             log.atInfo()
                     .addKeyValue("event.name", "integration.event.credential_wait")
                     .addKeyValue("integration.event.id", claimed.id())
-                    .addKeyValue("integration.route", EventSubject.routeLabel(subject))
+                    .addKeyValue("integration.route", ProviderEvent.routeLabel(subject))
                     .addKeyValue("workspace.id", claimed.workspaceId())
                     .log("Provider event waits until the provider accepts requests of its connection");
             return false;
@@ -158,7 +158,7 @@ public class ProviderEventErrorHandler {
                 .addKeyValue("integration.failed_reason", reason)
                 .addKeyValue("integration.operation", "capture-for-replay")
                 .addKeyValue("integration.event.id", eventId)
-                .addKeyValue("integration.route", EventSubject.routeLabel(subject))
+                .addKeyValue("integration.route", ProviderEvent.routeLabel(subject))
                 .addKeyValue("workspace.id", workspaceId)
                 .addKeyValue("integration.delivery", attempt);
     }
@@ -280,8 +280,6 @@ public class ProviderEventErrorHandler {
     }
 
     static String kindTag(@Nullable String subject) {
-        return EventSubject.kindFromSubjectPrefix(subject)
-                .map(IntegrationKind::path)
-                .orElse(UNKNOWN_KIND_TAG);
+        return ProviderEvent.toolOf(subject).map(IntegrationKind::path).orElse(UNKNOWN_KIND_TAG);
     }
 }

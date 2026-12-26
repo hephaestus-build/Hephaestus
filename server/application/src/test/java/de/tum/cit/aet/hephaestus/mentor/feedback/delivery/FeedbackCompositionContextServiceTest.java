@@ -21,7 +21,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageDecision;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageSupport;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeContractFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -59,7 +59,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 class FeedbackCompositionContextServiceTest {
     final ReviewSnapshotQuery reviews = mock(ReviewSnapshotQuery.class);
     final ResultRepository results = mock(ResultRepository.class);
-    final PracticeVersions practices = mock(PracticeVersions.class);
+    final Practices practices = mock(Practices.class);
     final PracticePageSupportReader support = mock(PracticePageSupportReader.class);
     final FeedbackGate gate = mock(FeedbackGate.class);
     final ResultHistoryQuery history = mock(ResultHistoryQuery.class);
@@ -98,7 +98,7 @@ class FeedbackCompositionContextServiceTest {
         when(reviews.find(1, reviewId)).thenReturn(Optional.of(snapshot));
         when(reviews.find(1, historical.getReviewId())).thenReturn(Optional.of(snapshot));
         when(results.findByWorkspaceIdAndIdIn(1, List.of(current.getId()))).thenReturn(List.of(current));
-        when(practices.practices(1, Set.of(5L))).thenReturn(Map.of(5L, PracticeContractFixtures.practice(version)));
+        when(practices.facts(1, Set.of(5L))).thenReturn(Map.of(5L, PracticeContractFixtures.practice(version)));
         when(practices.versions(1, Set.of(8L))).thenReturn(Map.of(8L, version));
         var check = mock(FeedbackCheck.class);
         when(check.allowed()).thenReturn(true);
@@ -345,7 +345,7 @@ class FeedbackCompositionContextServiceTest {
         authorizeHistory(current);
         authorizeHistory(historical);
         var later = PracticeContractFixtures.version(9, 2, "Later title", "REVIEWER");
-        when(practices.practices(1, Set.of(5L))).thenReturn(Map.of(5L, PracticeContractFixtures.practice(later)));
+        when(practices.facts(1, Set.of(5L))).thenReturn(Map.of(5L, PracticeContractFixtures.practice(later)));
 
         var page = Objects.requireNonNull(
                 service.read(1, reviewId, List.of(current.getId())).practicePageSupport());

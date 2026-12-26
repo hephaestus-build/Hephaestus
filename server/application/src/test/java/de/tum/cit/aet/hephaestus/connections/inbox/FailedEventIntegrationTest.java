@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
+import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -22,7 +23,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -306,8 +306,7 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long otherProvider = dead(workspace.getId(), "other-provider", payload);
         long otherSource = dead(workspace.getId(), "other-source", payload, "gitlab");
         jdbc.update(
-                "UPDATE provider_event SET headers = jsonb_build_object(?, ?) WHERE id = ?",
-                ProviderEvent.SOURCE_SERVER_URL,
+                "UPDATE provider_event SET source_server_url = ? WHERE id = ?",
                 "https://other.gitlab.example.test",
                 otherSource);
         var scope = new PersonScope(null, List.of(new PersonIdentity(provider, "90001", null)), List.of());
@@ -405,7 +404,7 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 workspaceId == null ? provider + ".?.?.installation" : provider + ".acme.repo.issues",
                 delivery,
                 false,
-                Map.of(ProviderEvent.SOURCE_SERVER_URL, "https://" + provider + ".com"),
+                ProviderEvents.from("https://" + provider + ".com"),
                 payload.getBytes(StandardCharsets.UTF_8))));
         jdbc.update(
                 "UPDATE provider_event SET state = 'DEAD', ended_at = now(), error_class = 'com.example.Failure' "

@@ -80,6 +80,7 @@ import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -1211,7 +1212,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                         "slack.T1." + channel + ".message",
                         "slack-" + UUID.randomUUID(),
                         false,
-                        Map.of(),
+                        ProviderEvents.details(),
                         words.getBytes(StandardCharsets.UTF_8))));
         var colleague = persistUser("slack-outbox-colleague");
         ensureMembership(workspace, colleague, Membership.WorkspaceRole.MEMBER);

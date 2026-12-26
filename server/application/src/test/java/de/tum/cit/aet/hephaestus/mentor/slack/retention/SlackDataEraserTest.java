@@ -11,7 +11,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
@@ -82,7 +81,7 @@ class SlackDataEraserTest extends BaseUnitTest {
 
         eraser.eraseWorkspace(42L);
 
-        verify(events).deleteQueuedAndHandledByHeader(42L, IntegrationKind.SLACK, ProviderEvent.PRODUCER, "MENTOR");
+        verify(events).deleteQueuedAndHandledByProducer(42L, IntegrationKind.SLACK, "MENTOR");
 
         // The Slack notices, joins and consent announcements of the workspace.
         verify(actions)
@@ -120,8 +119,7 @@ class SlackDataEraserTest extends BaseUnitTest {
         var order = inOrder(slackMonitoredChannelRepository, contextFence, events, conversationEntries, actions);
         order.verify(slackMonitoredChannelRepository).lockByWorkspaceId(42L);
         order.verify(contextFence).exclude(List.of(42L));
-        order.verify(events)
-                .deleteQueuedAndHandledByHeader(42L, IntegrationKind.SLACK, ProviderEvent.PRODUCER, "MENTOR");
+        order.verify(events).deleteQueuedAndHandledByProducer(42L, IntegrationKind.SLACK, "MENTOR");
         order.verify(conversationEntries).redactSlackEntries(42L);
         order.verify(actions).eraseKinds(eq(42L), anyList());
     }

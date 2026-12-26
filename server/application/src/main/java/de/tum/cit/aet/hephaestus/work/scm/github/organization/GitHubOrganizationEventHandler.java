@@ -19,8 +19,8 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.work.scm.github.organization.dto.GitHubOrganizationEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.collaborator.GitHubReaderRemovals;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
-import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationMembershipListener;
-import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationMembershipListener.MembershipChangedEvent;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter.MembershipChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ScopeIdResolver;
 import java.util.List;
 import java.util.Locale;
@@ -48,7 +48,7 @@ public class GitHubOrganizationEventHandler implements ProviderEventHandler<GitH
     private final IdentityProviderLookup identityProviders;
     private final OrganizationMembershipRepository membershipRepository;
     private final UserRepository userRepository;
-    private final OrganizationMembershipListener membershipListener;
+    private final WorkspaceOrganizationMembershipAdapter membershipListener;
     private final ScopeIdResolver scopeIdResolver;
     private final GitHubAccessReader accessReader;
     private final GitHubReaderRemovals readerRemovals;
@@ -60,7 +60,7 @@ public class GitHubOrganizationEventHandler implements ProviderEventHandler<GitH
             IdentityProviderLookup identityProviders,
             OrganizationMembershipRepository membershipRepository,
             UserRepository userRepository,
-            OrganizationMembershipListener membershipListener,
+            WorkspaceOrganizationMembershipAdapter membershipListener,
             ScopeIdResolver scopeIdResolver,
             GitHubAccessReader accessReader,
             GitHubReaderRemovals readerRemovals,
