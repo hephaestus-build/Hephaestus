@@ -116,6 +116,10 @@ A list that shows practices keeps this order and does not sort again.
 `matching` gives the IDs for a slug and a group. A list with such a filter compares only these IDs in its own query.
 Thus, no other module needs a join on the tables of Practices to filter or to sort.
 
+`ReviewDigests` compares versions by their review digest.
+`withCurrentDigest` keeps the versions that have the review digest of the current version of their practice.
+`reviewKeys` groups the versions of a practice that ask for the same review. A query can compare these keys without a read of `practice_version`.
+
 `PracticeLocks` holds a practice in use while the transaction of the caller writes a row that names it.
 
 ## Practice identity

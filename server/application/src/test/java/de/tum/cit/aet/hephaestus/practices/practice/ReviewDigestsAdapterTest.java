@@ -1,28 +1,35 @@
-package de.tum.cit.aet.hephaestus.practices.version;
+package de.tum.cit.aet.hephaestus.practices.practice;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository.ReviewDigestRow;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
-import tools.jackson.databind.json.JsonMapper;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
 
-/** Versions with the same review digest share a key within one practice, and only there. */
-class PracticeReviewKeysTest extends BaseUnitTest {
+class ReviewDigestsAdapterTest extends BaseUnitTest {
     private static final long WORKSPACE = 1L;
     private static final String DIGEST = "v6:" + "a".repeat(64);
     private static final String EDITED = "v6:" + "b".repeat(64);
 
-    private final PracticeVersionRepository versions = mock(PracticeVersionRepository.class);
-    private final PracticeReviewDigest digests =
-            new PracticeReviewDigest(JsonMapper.builder().build(), versions);
+    @Mock
+    private PracticeVersionRepository versions;
+
+    @Mock
+    private ReviewPracticeFilterRepository filters;
+
+    @InjectMocks
+    private ReviewDigestsAdapter digests;
 
     @Test
     void shouldGroupVersionsThatAskForTheSameReviewWithinOnePractice() {
-        when(versions.findReviewDigests(WORKSPACE, List.of(7L, 8L)))
+        when(versions.findReviewDigests(WORKSPACE, Set.of(7L, 8L)))
                 .thenReturn(List.of(
                         new ReviewDigestRow(11L, 7L, DIGEST),
                         new ReviewDigestRow(12L, 7L, DIGEST),
@@ -31,21 +38,23 @@ class PracticeReviewKeysTest extends BaseUnitTest {
                         new ReviewDigestRow(22L, 8L, null),
                         new ReviewDigestRow(23L, 8L, null)));
 
-        var keys = digests.keysOf(WORKSPACE, List.of(7L, 8L));
+        var keys = digests.reviewKeys(WORKSPACE, Set.of(7L, 8L));
 
-        assertThat(keys.alike(List.of(12L)))
+        assertThat(keys.alike(Set.of(12L)))
                 .as("a version whose text changed but whose review did not")
                 .containsExactlyInAnyOrder(11L, 12L);
-        assertThat(keys.alike(List.of(13L))).as("a changed question").containsExactly(13L);
+        assertThat(keys.alike(Set.of(13L))).as("a changed question").containsExactly(13L);
         assertThat(keys.keyOf(21L)).as("another practice with the same digest").isNotEqualTo(keys.keyOf(11L));
-        assertThat(keys.alike(List.of(22L))).as("a version without a digest").containsExactly(22L);
-        assertThat(keys.alike(List.of(99L)))
+        assertThat(keys.alike(Set.of(22L))).as("a version without a digest").containsExactly(22L);
+        assertThat(keys.alike(Set.of(99L)))
                 .as("a version of a practice not asked for")
                 .containsExactly(99L);
     }
 
     @Test
-    void shouldReadNothingForNoPractice() {
-        assertThat(digests.keysOf(WORKSPACE, List.of()).keyOfVersion()).isEmpty();
+    void shouldReadNothingWhenNoIdIsAsked() {
+        assertThat(digests.reviewKeys(WORKSPACE, Set.of()).keyOfVersion()).isEmpty();
+        assertThat(digests.withCurrentDigest(WORKSPACE, Set.of())).isEmpty();
+        verifyNoInteractions(versions, filters);
     }
 }

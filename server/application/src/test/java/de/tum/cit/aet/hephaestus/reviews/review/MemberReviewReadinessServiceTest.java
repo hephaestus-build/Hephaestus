@@ -7,12 +7,11 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeItemOptions;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewLimit;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewedBy;
@@ -54,8 +53,8 @@ class MemberReviewReadinessServiceTest extends BaseUnitTest {
     private final MembershipReviewSelection selection = mock(MembershipReviewSelection.class);
     private final MemberAiReadiness ai = mock(MemberAiReadiness.class);
     // The registered descriptors: readiness reads the same offered events and roles as the gate.
-    private final PracticeItemOptions items = new PracticeItemOptions(new ItemDescriptorRegistry(List.of(
-            new PullRequestItemDescriptor(), new PullRequestReviewItemDescriptor(), new IssueItemDescriptor())));
+    private final ItemDescriptorRegistry items = new ItemDescriptorRegistry(
+            List.of(new PullRequestItemDescriptor(), new PullRequestReviewItemDescriptor(), new IssueItemDescriptor()));
     private final MemberReviewReadinessService service = new MemberReviewReadinessService(
             WorkspacePortFixtures.queries(workspaces),
             new ReviewGate(

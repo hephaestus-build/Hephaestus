@@ -1,10 +1,8 @@
-package de.tum.cit.aet.hephaestus.practices.version;
+package de.tum.cit.aet.hephaestus.practices.contract;
 
-import java.util.Collection;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
-import org.springframework.modulith.NamedInterface;
 
 /**
  * Which versions of some practices ask for the same review. Two versions have the same key when they belong to one
@@ -13,14 +11,13 @@ import org.springframework.modulith.NamedInterface;
  *
  * @param keyOfVersion the key of each version of the practices that were asked for
  */
-@NamedInterface(name = "version", propagate = false)
 public record PracticeReviewKeys(Map<Long, Long> keyOfVersion) {
     public PracticeReviewKeys {
         keyOfVersion = Map.copyOf(keyOfVersion);
     }
 
     /** The given versions and each version that asks for the same review as one of them. */
-    public Set<Long> alike(Collection<Long> versionIds) {
+    public Set<Long> alike(Set<Long> versionIds) {
         var keys = new HashSet<Long>();
         for (var id : versionIds) keys.add(keyOf(id));
         var alike = new HashSet<>(versionIds);

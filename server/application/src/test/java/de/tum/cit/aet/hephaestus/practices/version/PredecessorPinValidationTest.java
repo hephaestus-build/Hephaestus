@@ -26,7 +26,7 @@ class PredecessorPinValidationTest extends BaseUnitTest {
 
     private static PracticeDefinitionValidator validator(ClasspathSourceCatalogRegistry sources) {
         return new PracticeDefinitionValidator(
-                sources, new PracticeItemOptions(new ItemDescriptorRegistry(List.of(new PullRequestItemDescriptor()))));
+                sources, new ItemDescriptorRegistry(List.of(new PullRequestItemDescriptor())));
     }
 
     @Test

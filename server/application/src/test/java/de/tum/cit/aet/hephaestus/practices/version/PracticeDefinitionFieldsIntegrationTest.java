@@ -11,7 +11,7 @@ import static de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures
 import static de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures.withReviewOn;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
+import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;

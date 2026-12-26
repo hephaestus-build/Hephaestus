@@ -6,7 +6,6 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountReferenceService;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeItemOptions;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmissionPolicy;
@@ -99,7 +98,6 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             ProductItemQuery.class,
             ReviewFreshness.class,
             ResultFreshness.class,
-            PracticeItemOptions.class,
             ItemEventService.class,
             ItemIndexService.class,
             FeedbackModeQuery.class);
