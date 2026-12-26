@@ -225,7 +225,7 @@ class CompositionSessionsReadbackTest extends BaseUnitTest {
                             null,
                             null),
                     null);
-            var proposal = new FeedbackPackage(List.of(RESULT), List.of(composition), true, HISTORY, editOf);
+            var proposal = new FeedbackPackage(List.of(RESULT), List.of(composition), true, HISTORY, editOf, null);
             trace.record(
                     identity,
                     "check-" + proposal.draftId(job.getReviewId()),

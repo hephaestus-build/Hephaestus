@@ -88,7 +88,7 @@ class WorkPlaceDrafts {
         if (drafts.size() != 1) throw new AdmissionConflictException();
         var proposal = drafts.getFirst();
         var correction = new FeedbackPackage(
-                request.basisResultIds(), request.composition(), true, request.publicationContext(), target);
+                request.basisResultIds(), request.composition(), true, request.publicationContext(), target, null);
         String draftId = correction.draftId(proposal.reviewId());
         var draft = proposal.withEdit(new FeedbackDraft.Edit(target, draftId));
         try {

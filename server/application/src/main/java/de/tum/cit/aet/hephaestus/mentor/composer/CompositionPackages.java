@@ -166,7 +166,12 @@ final class CompositionPackages {
         var basis = new LinkedHashSet<UUID>();
         composition.forEach(piece -> basis.addAll(piece.resultIds()));
         return new FeedbackPackage(
-                List.copyOf(basis), composition, publicComposition, publicComposition ? publicationContext : null);
+                List.copyOf(basis),
+                composition,
+                publicComposition,
+                publicComposition ? publicationContext : null,
+                null,
+                null);
     }
 
     static FeedbackPackage pieces(

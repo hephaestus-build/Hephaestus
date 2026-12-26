@@ -527,8 +527,8 @@ public class CompositionSessions {
                 }
                 context = Js.string(mapper.valueToTree(compositionAdmissions.publicFeedbackHistory(identity))
                         .path("publicationContext"));
-                proposal =
-                        new FeedbackPackage(proposal.basisResultIds(), proposal.composition(), true, context, target);
+                proposal = new FeedbackPackage(
+                        proposal.basisResultIds(), proposal.composition(), true, context, target, null);
             }
             if (accepted && proposal.editOf() == null)
                 throw new IllegalArgumentException(

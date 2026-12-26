@@ -176,6 +176,8 @@ class FeedbackCompositionSupportTest extends BaseUnitTest {
                                 List.of(note(0, first), note(1, second)), List.of(), null, current.resultId()),
                         null)),
                 true,
+                null,
+                null,
                 null);
 
         var admitted = new AdmittedResultProjectionService.Admitted(rows, Set.of(), anchors);

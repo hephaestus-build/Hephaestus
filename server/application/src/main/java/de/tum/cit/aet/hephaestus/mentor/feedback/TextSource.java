@@ -20,9 +20,10 @@ import org.hibernate.annotations.Immutable;
 import org.jspecify.annotations.Nullable;
 
 /**
- * One source of a text. Feedback cites a result, optionally one problem of it. An attempt reads an entry at
- * a revision, or a source outside the conversation. These last references must survive deletion of the source
- * so that erasure can still find the answers. The database derives the common source id from the typed keys.
+ * Exactly one column owns a row. A citation has {@code feedback_id} and names a result and optionally a problem.
+ * Other sources that the call read for a card have {@code composed_id}. An answer's reads have {@code basis_id}.
+ * Only citations have {@code result_id}, even when a call or an answer read a result. The database derives
+ * the common source id from the typed keys. External references survive deletion so erasure can find the answers.
  */
 @Entity
 @RawObservationAccess

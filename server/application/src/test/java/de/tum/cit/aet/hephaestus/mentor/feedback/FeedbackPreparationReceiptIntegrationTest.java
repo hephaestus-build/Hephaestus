@@ -457,7 +457,8 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         "Add the steps that reproduce the failure."));
         var card = FeedbackDraftBuilder.build(
                         job,
-                        new FeedbackPackage(List.of(supportingResult.getId()), List.of(composed), false, null),
+                        new FeedbackPackage(
+                                List.of(supportingResult.getId()), List.of(composed), false, null, null, null),
                         List.of(snapshot(supportingResult)),
                         Set.of(),
                         List.of(),
@@ -2364,7 +2365,12 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         var proposal = FeedbackDraftBuilder.build(
                         job,
                         new FeedbackPackage(
-                                List.copyOf(Set.of(supportingResult.getId())), List.of(composed), false, null),
+                                List.copyOf(Set.of(supportingResult.getId())),
+                                List.of(composed),
+                                false,
+                                null,
+                                null,
+                                null),
                         List.of(snapshot(supportingResult)),
                         Set.of(),
                         List.of(),
@@ -2459,6 +2465,8 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         List.of(named.getId(), grouped.getId(), carded.getId()),
                         List.of(conversation, withheld, card),
                         false,
+                        null,
+                        null,
                         null),
                 admitted,
                 Set.of(),
@@ -2543,7 +2551,8 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         "Add a test that reaches the failure case."));
         var draft = FeedbackDraftBuilder.build(
                         job,
-                        new FeedbackPackage(List.of(supportingResult.getId()), List.of(composed), false, null),
+                        new FeedbackPackage(
+                                List.of(supportingResult.getId()), List.of(composed), false, null, null, null),
                         List.of(snapshot(supportingResult)),
                         Set.of(),
                         List.of(),

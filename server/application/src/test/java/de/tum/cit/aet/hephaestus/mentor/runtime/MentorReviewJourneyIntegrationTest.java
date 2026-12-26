@@ -1581,27 +1581,40 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldCheckAnEarlierResultAtPublication(boolean eraseSource) {
+    @ValueSource(strings = {"mark", "erase", "empty"})
+    void shouldCheckAnEarlierResultAtPublication(String change) {
         var person = commenter();
         alsoCopied = List.of(person.identity());
         try (var first = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
             alsoCopied = List.of();
             var result = finding(first).admitted().getFirst().resultId();
             close(first);
+            if (change.equals("empty")) {
+                transactions.executeWithoutResult(status -> {
+                    jdbc.execute("SET LOCAL session_replication_role=replica");
+                    assertThat(jdbc.update("UPDATE result SET evidence_version=0 WHERE id=?", result))
+                            .isOne();
+                });
+            }
             try (var second = anotherPullRequest(first)) {
                 var next = finding(second);
                 var read = pageRead(next, null);
                 assertThat(read.results()).contains(result);
-                if (eraseSource) erase(person, Erasure.BY_AN_ADMINISTRATOR);
-                else
+                if (change.equals("erase")) erase(person, Erasure.BY_AN_ADMINISTRATOR);
+                else if (change.equals("empty")) {
+                    assertThat(jdbc.update("""
+                            UPDATE result SET summary='Erased text',explanation=NULL,example=NULL,coverage=NULL,
+                                evidence=CASE WHEN source_kinds IS NULL THEN CAST('{"citations":[{}]}' AS jsonb) END
+                            WHERE id=?
+                            """, result)).isOne();
+                } else
                     jdbc.update(
                             "INSERT INTO result_mark(id,workspace_id,result_id,kind,reason,created_at) VALUES(gen_random_uuid(),?,?,'INCORRECT','This observation is wrong.',now())",
                             first.workspaceId(),
                             result);
                 var refusal = assertThatThrownBy(() -> compositionAdmissions.publishPackage(
                         second.identity(), pagePackage(next).withSources(read)));
-                if (eraseSource) assertThat(resultsLeft(first)).isZero();
+                if (change.equals("erase")) assertThat(resultsLeft(first)).isZero();
                 else
                     refusal.isInstanceOf(ResponseStatusException.class)
                             .hasMessageContaining("A source of this composition");
@@ -1680,6 +1693,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                                                 "Keep the cause", SUMMARY, "Pass the cause to the next handler.")))
                         .toList(),
                 false,
+                null,
+                null,
                 null);
     }
 
@@ -2525,7 +2540,9 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                                 result.resultId()),
                         null)),
                 true,
-                context);
+                context,
+                null,
+                null);
     }
 
     /** The author withdraws consent to AI, or leaves the workspace. */

@@ -163,7 +163,8 @@ class TeamReviewJobPathsIntegrationTest extends AbstractFeedbackDeliveryIntegrat
                 new ComposedFeedback.Page("Cover the failure case", "No test.", "Add a test."));
         var draft = FeedbackDraftBuilder.build(
                         job,
-                        new FeedbackPackage(List.of(supportingResult.getId()), List.of(composed), false, null),
+                        new FeedbackPackage(
+                                List.of(supportingResult.getId()), List.of(composed), false, null, null, null),
                         List.of(ReviewIntegrationData.admitted(supportingResult, developerId)),
                         Set.of(),
                         List.of(),

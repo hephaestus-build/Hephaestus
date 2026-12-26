@@ -11,9 +11,6 @@ import org.jspecify.annotations.Nullable;
  */
 public record PreparedReviewOnWork(
         @Nullable UUID id, @Nullable String summary, List<Note> notes, FeedbackCompositionTrace trace) {
-    public PreparedReviewOnWork(@Nullable String summary, List<Note> notes, FeedbackCompositionTrace trace) {
-        this(null, summary, notes, trace);
-    }
 
     public PreparedReviewOnWork {
         notes = List.copyOf(notes);

@@ -72,6 +72,22 @@ class CompositionToolTraceTest {
     }
 
     @Test
+    void shouldCountOnlyToolCallsWhenAReadSharesTheirTrace() {
+        var job = RuntimeReviewTestData.job();
+        var identity = new ResultAdmissionService.AdmissionIdentity(job.getId(), 1L, 1, UUID.randomUUID());
+        when(admission.ownedJob(identity)).thenReturn(job);
+        var page = FeedbackDestination.PRACTICE_PAGE;
+        var check = new CompositionToolTrace.Decision(page, "draft", mapper.createObjectNode(), false, null);
+        var publish = new CompositionToolTrace.Decision(page, "draft", null, true, null);
+        trace.record(identity, "check", "check_package", mapper.createObjectNode(), "checked", check);
+        trace.recordSources(identity, page, new PrivateSources(Set.of(UUID.randomUUID()), Set.of(), true));
+        trace.record(identity, "publish", "publish_package", mapper.createObjectNode(), "accepted", publish);
+
+        assertThat(tools).hasSize(3);
+        assertThat(trace.decisions(identity)).containsExactly(check, publish);
+    }
+
+    @Test
     void shouldKeepOnlyTheDecisionAndNeverFailWhenTheTraceIsFull() {
         var job = RuntimeReviewTestData.job();
         var identity = new ResultAdmissionService.AdmissionIdentity(job.getId(), 1L, 1, UUID.randomUUID());

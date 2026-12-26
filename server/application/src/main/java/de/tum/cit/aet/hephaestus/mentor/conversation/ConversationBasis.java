@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
-import de.tum.cit.aet.hephaestus.mentor.basis.AnswerSourceRepository;
 import de.tum.cit.aet.hephaestus.mentor.basis.SourceKind;
 import de.tum.cit.aet.hephaestus.mentor.basis.SourceRoute;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.OutlineDocumentStates;

@@ -1758,7 +1758,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
             var prepared = compositionAdmissions.publishPackage(
                     review.identity(),
-                    new FeedbackPackage(List.of(result.resultId()), List.of(conversation), false, null));
+                    new FeedbackPackage(List.of(result.resultId()), List.of(conversation), false, null, null, null));
 
             assertIncompleteRecord(review, prepared.pieces().getFirst().feedbackId());
         }
@@ -1850,7 +1850,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         var context =
                 compositionAdmissions.publicFeedbackHistory(review.identity()).publicationContext();
         var composed = composition(response, PLACE_SUMMARY, context);
-        return new FeedbackPackage(composed.basisResultIds(), composed.composition(), true, context, target);
+        return new FeedbackPackage(composed.basisResultIds(), composed.composition(), true, context, target, null);
     }
 
     /**
@@ -7443,7 +7443,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                 result.resultId()),
                         null)),
                 true,
-                publicationContext);
+                publicationContext,
+                null,
+                null);
     }
 
     private List<UUID> resultIds(ClaimedReview review) {

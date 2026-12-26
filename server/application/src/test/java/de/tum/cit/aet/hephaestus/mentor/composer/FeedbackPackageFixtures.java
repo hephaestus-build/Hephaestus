@@ -34,6 +34,8 @@ public final class FeedbackPackageFixtures {
                         .map(result -> quiet(destination, result).composition().getFirst())
                         .toList(),
                 false,
+                null,
+                null,
                 null);
     }
 
@@ -154,6 +156,8 @@ public final class FeedbackPackageFixtures {
                         authored.composition().getFirst(),
                         quiet(destination, result).composition().getFirst()),
                 false,
+                null,
+                null,
                 null);
     }
 

@@ -20,14 +20,6 @@ public record FeedbackPackage(
         @Nullable String publicationContext,
         @Nullable UUID editOf,
         @JsonIgnore @Nullable PrivateSources sources) {
-    public FeedbackPackage(
-            List<UUID> basisResultIds,
-            List<ComposedFeedback> composition,
-            boolean publicComposition,
-            @Nullable String publicationContext,
-            @Nullable UUID editOf) {
-        this(basisResultIds, composition, publicComposition, publicationContext, editOf, null);
-    }
 
     /** Only the server attaches its own record, after reading the checked proposal back. */
     public FeedbackPackage withSources(@Nullable PrivateSources read) {
@@ -36,14 +28,6 @@ public record FeedbackPackage(
     }
 
     private static final JsonMapper MAPPER = new JsonMapper();
-
-    public FeedbackPackage(
-            List<UUID> basisResultIds,
-            List<ComposedFeedback> composition,
-            boolean publicComposition,
-            @Nullable String publicationContext) {
-        this(basisResultIds, composition, publicComposition, publicationContext, null);
-    }
 
     public FeedbackPackage {
         basisResultIds = List.copyOf(basisResultIds);

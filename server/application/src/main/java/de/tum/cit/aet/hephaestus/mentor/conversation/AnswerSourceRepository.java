@@ -1,6 +1,5 @@
-package de.tum.cit.aet.hephaestus.mentor.basis;
+package de.tum.cit.aet.hephaestus.mentor.conversation;
 
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -11,7 +10,7 @@ import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
 /** Only the read record of an answer. The feedback rows of the shared table are outside this repository. */
-public interface AnswerSourceRepository extends Repository<ConversationEntry, UUID> {
+interface AnswerSourceRepository extends Repository<ConversationEntry, UUID> {
 
     /**
      * Binds the entries among {@code ids} that are not erased to the basis, at the revision they have now. An erased
