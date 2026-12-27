@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.TokenRenewal.Look;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenRenewal.NoAnswer;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenRenewal.Renewal;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenRenewal.Token;
+import de.tum.cit.aet.hephaestus.connections.rules.Upkeep;
 import de.tum.cit.aet.hephaestus.connections.rules.Upkeep.Expiry;
 import de.tum.cit.aet.hephaestus.connections.rules.Upkeep.Failure;
 import de.tum.cit.aet.hephaestus.connections.rules.Upkeep.StoredToken;
@@ -20,8 +21,10 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -91,9 +94,9 @@ public class TokenRenewer {
     }
 
     /**
-     * Whether the token does not wait for the check of every token: the provider refused it, or nobody looked at it since
-     * it was stored. Nothing else asks the provider about a refused token, so only this look finds it accepted again. A
-     * new token is looked at once here, also if the provider gave no answer.
+     * Whether the token does not wait for the check of every token: the provider refused it, a renewal of it has no
+     * stored result, or nobody looked at it since it was stored. Nothing else asks the provider about a refused token, so
+     * only this look finds it accepted again. A new token is looked at once here, also if the provider gave no answer.
      */
     boolean isDue(long workspaceId, TokenRenewal renewal) {
         return connections
@@ -102,6 +105,7 @@ public class TokenRenewer {
                                 connection.getCredentialsReencryptionFailedAt() == null,
                                 connection.hasReported(ConnectionProblemType.CREDENTIAL_REFUSED),
                                 connection.getConfig().tokenMetadata() != null,
+                                connection.getCredentialsRenewalSentAt() != null,
                                 connection.getCredentialsGeneration())
                         .lookDue(seen.get(connection.getId())))
                 .isPresent();
@@ -113,10 +117,18 @@ public class TokenRenewer {
                 "A token check requires no active database transaction");
         // A session lock has no expiry, unlike a lease: a holder that stalls before its renewal request keeps it. A
         // successor that renewed first would otherwise let the stalled request reuse the ended token, and GitLab
-        // answers that reuse by ending the whole token family. A process that dies drops the lock.
+        // answers that reuse by ending the whole token family. A process that dies drops the lock, and a request
+        // can run at the provider after its answer is given up. The stored time of the request then keeps a successor
+        // back.
         locks.run(lockName(renewal.kind(), workspaceId), Duration.ZERO, () -> {
             var snapshot = reads.execute(status -> snapshot(workspaceId, renewal));
             if (snapshot == null) return;
+            if (Upkeep.renewalRuns(snapshot.renewalSentAt(), renewal.rule().longest(), clock.instant())) {
+                log.info(
+                        "Token check waits for the end of a renewal that has no stored result: workspaceId={}",
+                        workspaceId);
+                return;
+            }
             seen.put(snapshot.fence().connectionId(), snapshot.fence().credentialGeneration());
             inspect(snapshot);
         });
@@ -135,7 +147,8 @@ public class TokenRenewer {
                 .map(token -> new Check(
                         renewal,
                         new Token(workspaceId, connection.getConfig(), token.token()),
-                        connection.fencingToken()))
+                        connection.fencingToken(),
+                        connection.getCredentialsRenewalSentAt()))
                 .orElse(null);
     }
 
@@ -170,20 +183,22 @@ public class TokenRenewer {
         switch (answer(() -> check.renewal().look(check.token()), Look.class)) {
             case NoAnswer none -> {
                 var expiry = Expiry.of(known == null ? null : known.expiresAt(), today, rule.daysBefore());
-                fail(check, null, Failure.ofLook(none.refused(), expiry.expiring()), none);
+                fail(check, null, Failure.ofLook(none.refused(), expiry.expiring(), check.renewing()), none);
             }
             case Look.Accepted found -> {
                 var expiry = Expiry.of(found.expiresAt(), today, rule.daysBefore());
                 // A copy of the database holds the live tokens, and its renewal would end the live instance's token. So
                 // silent mode and an unconfirmed address hold the renewal back, and the token shows as expiring.
-                if (expiry.renew() && !renewalHeld(check.workspaceId())) {
+                // A look that settles an earlier renewal starts none itself. Otherwise a provider that never answers a
+                // renewal in time would get one with each short check.
+                if (expiry.renew() && !check.renewing() && !renewalHeld(check.workspaceId())) {
                     boolean onlyHolder = isOnlyHolder(check);
-                    var current = Objects.requireNonNull(reads.execute(status -> current(check, false)));
-                    if (current.isEmpty()) return;
-                    // The provider ends the old token at once. If another workspace holds it too, its renewal with the
-                    // ended token would then end the new one as well.
-                    if (onlyHolder && current.get().isOnlyTokenHolder()) {
-                        renew(check, found, today.plusDays(rule.validityDays()));
+                    var sent = check.sentAt(clock.instant());
+                    var allowed = Objects.requireNonNull(writes.execute(status ->
+                            current(check).map(connection -> onlyHolder && recordRenewalSent(sent, connection))));
+                    if (allowed.isEmpty()) return;
+                    if (allowed.get()) {
+                        renew(sent, found, today.plusDays(rule.validityDays()));
                         return;
                     }
                     log.info(
@@ -207,6 +222,18 @@ public class TokenRenewer {
                     failure.getClass().getSimpleName());
             return false;
         }
+    }
+
+    /**
+     * Records the renewal before it is sent, so that a server that finds no result looks at the token first.
+     *
+     * @return false if another workspace holds the token too. The provider ends the old token at once, and a renewal by
+     *     that workspace with the ended token would end the new one as well
+     */
+    private static boolean recordRenewalSent(Check sent, Connection connection) {
+        if (!connection.isOnlyTokenHolder()) return false;
+        connection.recordRenewalSent(Objects.requireNonNull(sent.renewalSentAt()));
+        return true;
     }
 
     /** No second request: a lost answer can have ended the old token, and another renewal with it ends the family. */
@@ -256,7 +283,9 @@ public class TokenRenewer {
     }
 
     private void storeLook(Check check, Look.Accepted found, boolean expiring) {
-        current(check, true).ifPresent(connection -> {
+        current(check).ifPresent(connection -> {
+            // The provider still accepts the token, so a renewal without a stored result did not take effect.
+            connection.endRenewal();
             storeMetadata(connection, found.expiresAt(), found.issuedToBot());
             problems.observeCredential(
                     connection.getKind(), check.workspaceId(), check.token().value(), false);
@@ -300,6 +329,10 @@ public class TokenRenewer {
             // Audit a discarded result on its original row, but never mark a replacement credential as broken.
             if (connection.getState() != ConnectionState.ACTIVE
                     || connection.getCredentialsGeneration() != check.fence().credentialGeneration()) return;
+            // The time of another server's renewal stays.
+            if (failure.endsRenewal()
+                    && Objects.equals(check.renewalSentAt(), connection.getCredentialsRenewalSentAt()))
+                connection.endRenewal();
             if (found != null
                     && connection.getLifecycleGeneration() == check.fence().lifecycleGeneration())
                 storeMetadata(connection, found.expiresAt(), found.issuedToBot());
@@ -331,10 +364,6 @@ public class TokenRenewer {
 
     private Optional<Connection> held(Check check) {
         changeLogWriter.holdLifecycleLock(check.workspaceId(), check.fence().connectionId());
-        return readConnection(check);
-    }
-
-    private Optional<Connection> readConnection(Check check) {
         return connections
                 .findInWorkspace(check.workspaceId(), check.fence().connectionId())
                 .map(connection -> {
@@ -343,13 +372,32 @@ public class TokenRenewer {
                 });
     }
 
-    private Optional<Connection> current(Check check, boolean lock) {
-        return (lock ? held(check) : readConnection(check))
+    /**
+     * The connection as the check read it. A server that lost its connection to the database also lost its lock, and then
+     * the renewal of another server can run. That renewal stays as it is, and no second one starts beside it.
+     */
+    private Optional<Connection> current(Check check) {
+        return held(check)
                 .filter(connection -> connection.getState() == ConnectionState.ACTIVE
-                        && check.fence().equals(connection.fencingToken()));
+                        && check.fence().equals(connection.fencingToken())
+                        && Objects.equals(check.renewalSentAt(), connection.getCredentialsRenewalSentAt()));
     }
 
-    private record Check(TokenRenewal renewal, Token token, ConnectionFencingToken fence) {
+    /** @param renewalSentAt when a renewal was sent with this token whose result is not stored */
+    private record Check(
+            TokenRenewal renewal,
+            Token token,
+            ConnectionFencingToken fence,
+            @Nullable Instant renewalSentAt) {
+        boolean renewing() {
+            return renewalSentAt != null;
+        }
+
+        /** The database stores microseconds, and a later comparison needs the same value. */
+        Check sentAt(Instant now) {
+            return new Check(renewal, token, fence, now.truncatedTo(ChronoUnit.MICROS));
+        }
+
         long workspaceId() {
             return token.workspaceId();
         }

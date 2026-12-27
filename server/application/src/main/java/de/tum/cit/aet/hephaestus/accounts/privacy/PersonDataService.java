@@ -457,29 +457,22 @@ public class PersonDataService implements AccountErasure {
                             .map(PersonDataContributor::store)
                             .collect(Collectors.toUnmodifiableSet());
                     // A store that this release does not register can be erased only by a release that does.
-                    if (selected.isEmpty() || !stores.containsAll(selected))
+                    if (!stores.containsAll(selected))
                         throw new IllegalStateException("Erasure contributor inventory changed");
-                    var unselected = stores.stream()
-                            .filter(store -> !selected.contains(store))
-                            .sorted()
-                            .toList();
-                    if (!unselected.isEmpty()) {
-                        // A store registered after the admission. The failure event names it, and Resume selects its
-                        // rows.
-                        activeStore.set(String.join(",", unselected));
-                        throw new PersonDataSelectionIncomplete(
-                                "A store registered after the admission has no selection");
-                    }
-                    if (r.getSelectedAgainAt() == null) {
+                    // A request frozen before an upgrade that registered a store has no selection of its rows. It
+                    // selects again too, also when it did so before the upgrade.
+                    if (r.getSelectedAgainAt() == null || !selected.containsAll(stores)) {
                         // A Resume while this pass waited for the lease starts a new wait, which the next pass begins.
-                        if (recovery == null && PersonDataOpenWrites.waits(r, jdbc)) {
+                        if (recovery == null && r.getSelectedAgainAt() == null && PersonDataOpenWrites.waits(r, jdbc)) {
                             waitsAgain.set(true);
                             return null;
                         }
+                        var confirmed = ListedCopies.confirmed(mapper, registry, replies, selections(r), r, scope(r));
                         // The rows that matched the person after the admission selected them (#6793).
                         var rebuilt = PersonDataSelectionRebuild.rebuild(
                                 scopes, registry, mapper, r, scope(r), selections(r));
-                        var found = ListedCopies.unrecorded(mapper, registry, replies, rebuilt, r, scope(r));
+                        var found =
+                                ListedCopies.unconfirmed(mapper, registry, replies, confirmed, rebuilt, r, scope(r));
                         // A resolution that recovery replays covers a new copy.
                         boolean covered = recovery != null && recovery.resolution();
                         boolean starts =
@@ -914,21 +907,11 @@ public class PersonDataService implements AccountErasure {
         return mapper.readValue(Objects.requireNonNull(r.getScopeJson()), PersonScope.class);
     }
 
+    /** The frozen selections. A request frozen before an upgrade that registered a store has none for it. */
     Map<String, PersonDataSelection> selections(PersonDataRequest r) {
-        Map<String, PersonDataSelection> selected = mapper.readValue(
+        return mapper.readValue(
                 Objects.requireNonNull(r.getSelectionsJson()),
                 new TypeReference<Map<String, PersonDataSelection>>() {});
-        // A request frozen before an upgrade that registered a store has no keys for it. The journal then has no
-        // recovery facts, and a live store erases its current matches without keys, so both take an empty selection. A
-        // store whose selection must stay unchanged still fails the inventory check: its frozen keys are missing.
-        String journalStore = CorePrivacyPersonDataCatalog.PRIVACY_JOURNAL;
-        for (var store : registry.stores()) {
-            if (!selected.containsKey(store.store())
-                    && (store.store().equals(journalStore) || !store.selectionMustStayUnchanged())) {
-                selected.put(store.store(), new PersonDataSelection(List.of()));
-            }
-        }
-        return selected;
     }
 
     private @Nullable PersonDataRequest lockAdmittedErasure(UUID id) {

@@ -25,12 +25,12 @@ import tools.jackson.databind.ObjectMapper;
  * provider identities that {@link CopiedIdentityMatch} compares. {@code :activeWorkspaces} holds the workspaces where
  * the person has a membership, also one that they left, and the workspaces that hold an item of their sources. Each
  * source owner declares the item kinds of its sources. {@code :privateReviews} holds the private reviews that the
- * person asked for. {@code :names} holds a pattern for each name of the person, which finds it in the text of a JSON
- * row.
+ * person asked for. {@code :names} holds a pattern for each name of the person, which finds it in {@link SearchedText}.
  */
 @Component
 @ConditionalOnServerRole
 public class PersonBindings {
+    private static final Pattern WHITE_SPACE = Pattern.compile("\\s+");
     private static final Pattern METACHARACTER = Pattern.compile("[\\\\^$.|?*+()\\[\\]{}]");
 
     private final PersonIdentityResolver identities;
@@ -71,9 +71,7 @@ public class PersonBindings {
                 "names",
                 new SqlArrayValue(
                         "text",
-                        person.names().stream()
-                                .map(name -> asWord(name, mapper))
-                                .toArray()));
+                        person.names().stream().map(PersonBindings::asWord).toArray()));
         return bindings;
     }
 
@@ -85,12 +83,12 @@ public class PersonBindings {
 
     /**
      * The name as a word, also with the {@code s} of a genitive. Only an ASCII letter or digit beside it makes it a part
-     * of a longer word: some scripts write no spaces, and Markdown puts an underscore beside a word.
+     * of a longer word: some scripts write no spaces, and Markdown puts an underscore beside a word. A run of white space
+     * is one space, as in {@link SearchedText#namesThePerson}.
      */
-    private static String asWord(String name, ObjectMapper mapper) {
-        String quoted = mapper.writeValueAsString(name);
-        String inJson = quoted.substring(1, quoted.length() - 1);
-        return "(^|[^a-z0-9])" + METACHARACTER.matcher(inJson).replaceAll("\\\\$0") + "s?($|[^a-z0-9])";
+    private static String asWord(String name) {
+        String spaced = WHITE_SPACE.matcher(name).replaceAll(" ");
+        return "(^|[^a-z0-9])" + METACHARACTER.matcher(spaced).replaceAll("\\\\$0") + "s?($|[^a-z0-9])";
     }
 
     private List<Long> activeWorkspaces(PersonScope person) {
