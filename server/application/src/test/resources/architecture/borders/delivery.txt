@@ -1,4 +1,8 @@
 # debt: shrink-only
+Connections ConnectionLocks x1
+Connections InstallationNotFoundException x1
+Connections InstallationRefusedException x1
+Connections RecordedConnections x1
 Mentor ThreadChange x3
 # CommentAnchor carries the side of the diff.
 Work CitationSide x7
