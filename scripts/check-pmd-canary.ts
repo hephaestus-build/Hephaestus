@@ -163,7 +163,7 @@ public class Canary {
 			// Each class that a class-wide exemption once covered: its own name and package, with the call it used to make.
 			{
 				name: "a login in the public contributor list",
-				source: `package de.tum.cit.aet.hephaestus.work.contributors;
+				source: `package de.tum.cit.aet.hephaestus.operations.contributors;
 public class ContributorService {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ContributorService.class);
     public void skip(String login) { log.debug("Skipping excluded contributor: {}", login); }

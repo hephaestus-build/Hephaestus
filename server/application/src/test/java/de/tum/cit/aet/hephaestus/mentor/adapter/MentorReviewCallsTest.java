@@ -14,10 +14,9 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
-import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
+import de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewPrompt;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -39,24 +38,15 @@ class MentorReviewCallsTest {
     private static final FrozenRoute FROZEN = FrozenRoute.workspace(WORKSPACE, ModelCatalog.WORKSPACE, 11L, 12L);
     private static final SealedReviewRef REVIEW = new SealedReviewRef(
             WORKSPACE, UUID.fromString("8a3f0f4c-7d0e-4c55-9d43-1b2d9f2f4a10"), UUID.randomUUID(), "admission");
-    private static final ReviewScope SCOPE = new ReviewScope.Personal(7L);
+    private static final ReviewScope SCOPE = new ReviewScope.Team(WORKSPACE, UUID.randomUUID());
     private static final ModelRoute ROUTE = new ModelRoute(
             WORKSPACE,
             5L,
             UsageFundingSource.WORKSPACE,
             DataHandlingTier.IN_HOUSE,
             new ModelTarget(UsageFundingSource.WORKSPACE, 12L, 11L, WORKSPACE));
-    private static final WorkPlaceCompositions.Prompt PROMPT = new WorkPlaceCompositions.Prompt(
-            "You review work.",
-            "The work.",
-            "check_package",
-            "Check the complete draft.",
-            "{\"type\":\"object\"}",
-            "digest",
-            "[]",
-            null,
-            List.of(),
-            DEADLINE);
+    private static final TeamReviewPrompt PROMPT = new TeamReviewPrompt(
+            "You review work.", "The work.", "check_package", "Check the complete draft.", "{\"type\":\"object\"}");
     private static final ReviewModelCalls.Call CALL =
             new ReviewModelCalls.Call(ATTEMPT, 4L, DEADLINE, SCOPE, FROZEN, REVIEW, PROMPT, true);
 
@@ -89,7 +79,7 @@ class MentorReviewCallsTest {
                                 "check_package",
                                 "Check the complete draft.",
                                 "{\"type\":\"object\"}"),
-                        "WORK_PLACE",
+                        "TEAM",
                         true)))
                 .thenReturn(answer);
 

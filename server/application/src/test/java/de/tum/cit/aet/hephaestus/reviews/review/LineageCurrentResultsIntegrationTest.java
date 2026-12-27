@@ -358,14 +358,14 @@ class LineageCurrentResultsIntegrationTest extends BaseIntegrationTest {
                 null);
     }
 
-    /** As {@code ReuseCandidateQuery} asks: a result of any version that shares the current version's review key. */
+    /** As {@code ReuseCandidateQuery} asks: a result of any version with the current version's review digest. */
     private Optional<Result> reuse(UUID reviewId, @Nullable String itemVersion) {
         long current = Objects.requireNonNull(s.practice().getCurrentVersion().getId());
         return results.findReuseCandidate(
                 ws,
                 reviewId,
                 practice(),
-                reviewDigests.reviewKeys(ws, Set.of(practice())).alike(Set.of(current)),
+                reviewDigests.withSameDigest(ws, current),
                 item(),
                 Objects.requireNonNull(itemVersion),
                 developer);

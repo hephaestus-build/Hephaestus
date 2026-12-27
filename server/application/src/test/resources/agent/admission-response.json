@@ -70,7 +70,7 @@
 							"parentId": null,
 							"provider": "GITHUB",
 							"label": "#7",
-							"title": "Handle fetch failures",
+							"title": null,
 							"url": "https://github.com/acme/app/pull/7",
 							"container": "acme/app",
 							"path": null,

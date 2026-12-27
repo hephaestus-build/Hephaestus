@@ -123,7 +123,11 @@ public class RepositoryObservationStore implements Observations {
         Long connection = first.getConnectionId();
         var credential = connection == null
                 ? null
-                : new Credential(connection, first.getCredentialsGeneration(), first.getLifecycleGeneration());
+                : new Credential(
+                        connection,
+                        first.getCredentialsGeneration(),
+                        first.getLifecycleGeneration(),
+                        first.getAccessGeneration());
         var reads = new HashMap<Long, ReadersRead>();
         for (var snapshot : snapshots) {
             Long nativeId = snapshot.getNativeId();

@@ -48,6 +48,7 @@ class DestinationService {
     private final ApplicationEventPublisher events;
     private final ProductFeedbackMeters meters;
     private final WorkspaceRepositoryExclusion exclusion;
+    private final ReportHolds holds;
 
     DestinationService(
             ProductFeedbackDestinationRepository repository,
@@ -60,7 +61,9 @@ class DestinationService {
             Clock clock,
             ApplicationEventPublisher events,
             ProductFeedbackMeters meters,
-            WorkspaceRepositoryExclusion exclusion) {
+            WorkspaceRepositoryExclusion exclusion,
+            ReportHolds holds) {
+        this.holds = holds;
         this.exclusion = exclusion;
         this.events = events;
         this.meters = meters;
@@ -127,6 +130,7 @@ class DestinationService {
             throw invalid("The public and private repositories must differ.");
         Long foundNativeId = privateNativeId;
         transactions.executeWithoutResult(status -> {
+            holds.holdAdmin(accountId);
             ProductFeedbackDestination destination = repository
                     .findForUpdate(ProductFeedbackDestination.SINGLETON)
                     .orElseGet(ProductFeedbackDestination::new);

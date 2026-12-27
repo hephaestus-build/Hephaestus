@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.spi;
 
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -18,9 +17,6 @@ public interface ReviewSnapshotQuery {
     Optional<KindAndOrigin> kindAndOrigin(long workspaceId, UUID reviewId);
 
     record KindAndOrigin(ReviewKind kind, ReviewOrigin origin) {}
-
-    /** When the review was requested, even if the item has since been removed. */
-    Optional<Instant> requestedAt(long workspaceId, UUID reviewId);
 
     /** Whether a comment on this work requested the review. The composer never receives the comment or its address. */
     boolean requestedByComment(long workspaceId, UUID reviewId, long itemId);

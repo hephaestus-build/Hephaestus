@@ -16,7 +16,6 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.JsonNode;
 
 /**
  * The admission of a sealed review, read by ids and given as values, for a reader that composes feedback from the
@@ -71,11 +70,6 @@ public class SealedAdmissions {
         return jobs.findAdmitted(reviewId, workspaceId).stream()
                 .anyMatch(job -> receipts.writerRefusesAi(
                         job.id(), workspaceId, Objects.requireNonNull(job.admissionAttempt())));
-    }
-
-    /** The model that the job froze, as AI Models stored it, or empty when the workspace has no such job. */
-    public Optional<JsonNode> frozenModel(UUID jobId, long workspaceId) {
-        return jobs.findByIdAndWorkspaceId(jobId, workspaceId).map(ReviewJob::getConfigSnapshot);
     }
 
     /** The current database time, including time spent waiting for a row lock in the caller's transaction. */

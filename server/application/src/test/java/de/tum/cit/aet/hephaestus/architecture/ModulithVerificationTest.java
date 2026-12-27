@@ -164,6 +164,7 @@ class ModulithVerificationTest {
     void shouldNameOnlyModulesThatExistAsMentoringLayers() {
         var modules = declaredDependencies().keySet();
         assertThat(missing(MentoringModules.LAYERS, modules)).isEmpty();
+        assertThat(missing(List.of(MentoringModules.INSTANCE), modules)).isEmpty();
         assertThat(missing(List.of("operations"), Set.of("mentor")))
                 .as("a renamed module is reported")
                 .containsExactly("operations");
@@ -194,10 +195,10 @@ class ModulithVerificationTest {
     }
 
     @Test
-    void shouldLetTheMentorDependOnInstanceAndRefuseTheReverse() {
-        assertThat(layerViolations(
-                        Map.of("mentor", List.of("platform", "operations::spi"), "operations", List.of("mentor::spi"))))
-                .containsExactly("operations -> mentor::spi");
+    void shouldLetInstanceDependOnTheMentorAndRefuseTheReverse() {
+        assertThat(layerViolations(Map.of(
+                        "mentor", List.of("platform", "operations::spi"), "operations", List.of("mentor::contract"))))
+                .containsExactly("mentor -> operations::spi");
         assertThat(layerViolations(Map.of("mentor", List.of("aimodels::spi"), "aimodels", List.of("mentor::spi"))))
                 .containsExactly("aimodels -> mentor::spi");
     }

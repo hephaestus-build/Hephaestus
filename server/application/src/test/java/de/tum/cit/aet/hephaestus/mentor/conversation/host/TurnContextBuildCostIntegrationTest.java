@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnAttempt;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnStarts;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.mentor.spi.PreparedConversationFeedback;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
@@ -75,23 +76,24 @@ import tools.jackson.databind.json.JsonMapper;
  * delivered and prepared feedback. Every result carries complete custody that names the developer's identity, a
  * repository and its producing job, so each custody, source and suppression fence does its real work.
  *
- * <p>The build runs as a turn's worker runs it, with no outer transaction, at N and 2N results and pieces of feedback.
- * The work items they are about stay the same, so each work item's source is checked equally often at both sizes. A
- * build that reads once per result or per piece of feedback grows with N, so the test bounds the growth, not the count.
+ * <p>The build runs as a turn's worker runs it, with no outer transaction, at N and 2N results and pieces of delivered
+ * feedback, and at 1 and 12 pieces of prepared feedback, the most that one build lists and counts. The work items they
+ * are about stay the same, so each work item's source is checked equally often at both sizes. A build that reads once
+ * per result or per piece of feedback grows with them, so the test bounds the growth, not the count.
  */
 class TurnContextBuildCostIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     /**
-     * The most statements by which one context build may grow when its results and feedback double. The 2N rows add a
-     * second practice, whose version a part that lists it reads once. One more read per result or per piece of feedback
-     * adds at least 15.
+     * The most statements by which one context build may grow between the two sizes. The larger one adds a second
+     * practice, whose version a part that lists it reads once. One more read per result or per piece of delivered
+     * feedback adds at least 15, and one more read per piece of prepared feedback adds 11.
      */
     static final long GROWTH_STATEMENTS = 10;
 
     /** The work items that delivered feedback, and that prepared feedback, is about at both sizes. */
     private static final int DELIVERED_WORK = 15;
 
-    private static final int PREPARED_WORK = 3;
+    private static final int PREPARED_WORK = 1;
 
     private static final ItemKind PULL_REQUEST = new ItemKind("scm.pull_request");
 
@@ -106,6 +108,9 @@ class TurnContextBuildCostIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private FeedbackHistoryQuery feedbackHistory;
+
+    @Autowired
+    private PreparedConversationFeedback preparedFeedback;
 
     @Autowired
     private SqlStatementCounter statements;
@@ -200,16 +205,16 @@ class TurnContextBuildCostIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Test
     void shouldNotGrowAContextBuildWithItsResultsAndFeedback() {
-        // N: 45 results, 15 delivered and 3 prepared pieces. 2N is the staging shape: 90 results fill the history. Both
-        // sizes have 45 pull requests: the 2N results and feedback rest on the same work under a second practice.
-        grow(4, 45, 120, 45, 15, 3);
+        // N: 45 results and 15 delivered pieces. 2N is the staging shape: 90 results fill the history. Both sizes have
+        // 45 pull requests: the 2N results and feedback rest on the same work under a second practice.
+        grow(4, 45, 120, 45, 15, 1);
         var attempt = attempt();
-        var small = build(attempt, 45, 18);
-        grow(4, 45, 120, 90, 30, 6);
-        var large = build(attempt, 90, 36);
+        var small = build(attempt, 45, 16);
+        grow(4, 45, 120, 90, 30, 12);
+        var large = build(attempt, 90, 42);
 
         assertThat(large.statements() - small.statements())
-                .as(() -> "statements one context build adds when its results and feedback double (%s, then %s);"
+                .as(() -> "statements one context build adds when its results and feedback grow (%s, then %s);"
                                 .formatted(small.statements(), large.statements())
                         + " the statements that grew:\n" + grown(small.sql(), large.sql()))
                 .isLessThanOrEqualTo(GROWTH_STATEMENTS);
@@ -235,12 +240,13 @@ class TurnContextBuildCostIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     /**
      * The result that the {@code piece}th piece of feedback is about: one of the first, or the newest, {@code works}
-     * work items, under the next practice for each further round of them. More pieces thus rest on more results, not
-     * on more work items.
+     * work items, under the next practice for each further round of them, and under the first again after the last. More
+     * pieces thus rest on more results, not on more work items.
      */
     private Result support(int piece, int works, boolean newest) {
         int index = piece % works;
-        return resultList.get((piece / works) * work.size() + (newest ? work.size() - 1 - index : index));
+        int round = (piece / works) % (resultList.size() / work.size());
+        return resultList.get(round * work.size() + (newest ? work.size() - 1 - index : index));
     }
 
     private void repository() {
@@ -284,6 +290,8 @@ class TurnContextBuildCostIntegrationTest extends AbstractWorkspaceIntegrationTe
         pr.setAuthor(developer);
         pr.setHeadRefName("feature-" + number);
         pr.setBaseRefName("main");
+        pr.setBaseRefOid("a".repeat(40));
+        pr.setHeadRefOid("b".repeat(40));
         pr.setCommits(1);
         pr.setCreatedAt(at);
         pr.setUpdatedAt(at.plus(Duration.ofMinutes(30)));
@@ -351,6 +359,7 @@ class TurnContextBuildCostIntegrationTest extends AbstractWorkspaceIntegrationTe
                 new Scenario(workspace, account, practice, seeded.item()),
                 index % 3 == 0 ? ResultOutcome.NOT_MET : ResultOutcome.MET,
                 at);
+        data.digestQuotes(result);
         UUID job = data.job(result);
         var custody = json.createObjectNode();
         custody.set(
@@ -433,6 +442,8 @@ class TurnContextBuildCostIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(feedbackHistory.forDeveloper(workspace.getId(), accountId, since, 1000))
                 .hasSize(pieces)
                 .allSatisfy(entry -> assertThat(entry.copyAuthorityComplete()).isTrue());
+        assertThat(preparedFeedback.readyForConversation(workspace.getId(), accountId, since, 1000))
+                .hasSize(prepared);
         ConversationTurnContexts contexts = ConversationTurnFixtures.contexts(beans);
         contexts.context(attempt);
         return statements.measure(() -> contexts.context(attempt).context());

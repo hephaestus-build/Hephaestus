@@ -13,7 +13,7 @@ import org.springframework.data.repository.query.Param;
 public interface ProblemStandingRepository extends Repository<ProblemLineage, UUID> {
     /**
      * The practices of the results that hold {@code problemIds}, so that {@link ProblemStandings#findStanding} can
-     * ask which of their versions ask for the same review.
+     * ask for the meaning keys of their versions.
      */
     @Query(value = """
         SELECT DISTINCT r.practice_id FROM problem p
@@ -24,16 +24,16 @@ public interface ProblemStandingRepository extends Repository<ProblemLineage, UU
             @Param("workspaceId") long workspaceId, @Param("problemIds") Collection<UUID> problemIds);
 
     /**
-     * {@link ProblemStandings#findStanding}, given the review key of each version of the cited problems'
-     * practices: {@code reviewKeys[i]} is the key of {@code versionIds[i]}. A version without a key is its own key.
+     * {@link ProblemStandings#findStanding}, given the meaning key of each version of the cited problems'
+     * practices: {@code meaningKeys[i]} is the key of {@code versionIds[i]}. A version without a key is its own key.
      */
     @Query(value = """
         WITH version_keys AS (
-          SELECT k.version_id, k.review_key
-          FROM unnest(CAST(:versionIds AS bigint[]), CAST(:reviewKeys AS bigint[])) AS k(version_id, review_key)),
+          SELECT k.version_id, k.meaning_key
+          FROM unnest(CAST(:versionIds AS bigint[]), CAST(:meaningKeys AS bigint[])) AS k(version_id, meaning_key)),
         named AS (
           SELECT p.id AS problem_id, p.result_id, p.identity, r.practice_id, r.item_id, r.person_account_id,
-            COALESCE(ck.review_key, r.practice_version_id) AS cited_review_key, r.recorded_at AS cited_recorded, v.ordered_at AS cited_ordered,
+            COALESCE(ck.meaning_key, r.practice_version_id) AS cited_meaning, r.recorded_at AS cited_recorded, v.ordered_at AS cited_ordered,
             m.method->>'modelDigest' AS cited_digest, m.method->>'epoch' AS cited_epoch,
             v.audience_team_id AS cited_team
           FROM problem p
@@ -51,7 +51,7 @@ public interface ProblemStandingRepository extends Repository<ProblemLineage, UU
                 AND l.prior_result_id = p.result_id AND l.prior_problem_id = p.id))),
         usable AS (
           SELECT r.id, r.practice_id, r.item_id, r.person_account_id,
-            COALESCE(uk.review_key, r.practice_version_id) AS review_key, r.recorded_at, v.ordered_at,
+            COALESCE(uk.meaning_key, r.practice_version_id) AS meaning_key, r.recorded_at, v.ordered_at,
             COALESCE(r.ended_at <= r.recorded_at, false) AS ended_at_once,
             m.method->>'modelDigest' AS digest, m.method->>'epoch' AS epoch,
             v.audience_team_id AS team
@@ -66,7 +66,7 @@ public interface ProblemStandingRepository extends Repository<ProblemLineage, UU
             AND NOT EXISTS (SELECT 1 FROM result_mark k WHERE k.result_id = r.id AND k.workspace_id = r.workspace_id
               AND k.kind = 'INCORRECT' AND k.removed_at IS NULL)),
         newest AS (
-          SELECT DISTINCT ON (n.problem_id) n.problem_id, n.practice_id, n.item_id, n.person_account_id, n.cited_review_key,
+          SELECT DISTINCT ON (n.problem_id) n.problem_id, n.practice_id, n.item_id, n.person_account_id, n.cited_meaning,
             n.cited_digest, n.cited_epoch, n.cited_ordered, n.cited_recorded, n.cited_team, l.comparison,
             u.id AS result_id
           FROM named n
@@ -83,14 +83,14 @@ public interface ProblemStandingRepository extends Repository<ProblemLineage, UU
             AND later.team IS NOT DISTINCT FROM w.cited_team
             AND (later.ordered_at > w.cited_ordered
               OR (later.ordered_at = w.cited_ordered AND later.recorded_at > w.cited_recorded))
-            AND (later.review_key IS DISTINCT FROM w.cited_review_key
+            AND (later.meaning_key IS DISTINCT FROM w.cited_meaning
               OR later.digest IS DISTINCT FROM w.cited_digest OR later.epoch IS DISTINCT FROM w.cited_epoch
               OR later.ended_at_once)) AS unchained
         FROM newest w
         """, nativeQuery = true)
-    List<ProblemStanding> findStandingByReviewKeys(
+    List<ProblemStanding> findStandingByMeaningKeys(
             @Param("workspaceId") long workspaceId,
             @Param("problemIds") Collection<UUID> problemIds,
             @Param("versionIds") Long[] versionIds,
-            @Param("reviewKeys") Long[] reviewKeys);
+            @Param("meaningKeys") Long[] meaningKeys);
 }

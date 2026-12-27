@@ -44,10 +44,10 @@ class MentorAttemptsGuardsTest {
                         0, TeamMessageSourceKind.RESULT, UUID.randomUUID(), "1", Instant.EPOCH, true, null)));
         return Stream.of(
                 new Outcome.Answered(null, "Use a guard clause."),
-                new Outcome.Reviewed(ReviewDecision.silent(ReviewOutcome.NOTHING_TO_SAY)),
-                new Outcome.Reviewed(ReviewDecision.silent(ReviewOutcome.ANSWER_INVALID)),
+                new Outcome.Reviewed(new ReviewDecision(ReviewOutcome.NOT_RUN, ReviewOutcome.NOTHING_TO_SAY)),
+                new Outcome.Reviewed(new ReviewDecision(ReviewOutcome.NOT_RUN, ReviewOutcome.ANSWER_INVALID)),
                 new Outcome.TeamReviewed(
-                        new ReviewDecision(null, ReviewOutcome.NOT_RUN, null, ReviewOutcome.WRITTEN), post, List.of()));
+                        new ReviewDecision(ReviewOutcome.NOT_RUN, ReviewOutcome.WRITTEN), post, List.of()));
     }
 
     @ParameterizedTest

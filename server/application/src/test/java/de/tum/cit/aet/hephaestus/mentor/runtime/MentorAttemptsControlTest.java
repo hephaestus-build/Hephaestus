@@ -42,9 +42,7 @@ class MentorAttemptsControlTest {
             mock(MentorAuthorization.class),
             mock(MentorSourceEvidence.class),
             List.of(),
-            mock(MentorReviewSignals.class),
-            mock(ExhaustedClaims.class),
-            mock(ReviewEndings.class));
+            mock(ExhaustedClaims.class));
 
     @Test
     void shouldEndNothingWhenTheRequestMovedToANewerVersionAfterTheOverdueRead() {
@@ -55,14 +53,14 @@ class MentorAttemptsControlTest {
         when(overdue.getReason()).thenReturn("TIMED_OUT");
         when(removals.holdForAccount(ACCOUNT, Removals.AccountWrite.CONTENT)).thenReturn(true);
         when(rows.lockOwnerOrSkip(ACCOUNT)).thenReturn(Optional.of(ACCOUNT));
-        when(rows.overdue(eq(ACCOUNT), eq("REVIEW"), anyInt(), anyInt())).thenReturn(List.of(overdue));
+        when(rows.overdue(eq(ACCOUNT), eq("MESSAGE"), anyInt(), anyInt())).thenReturn(List.of(overdue));
         // The request is at version 2 now, so the lock at the version the read saw finds no row.
         when(rows.lockLiveOrSkip(ACCOUNT, request, 1)).thenReturn(Optional.empty());
 
-        assertThat(attempts.control(ACCOUNT, MentorRequest.Kind.REVIEW, 20)).isZero();
+        assertThat(attempts.control(ACCOUNT, 20)).isZero();
 
         verify(rows).lockLiveOrSkip(ACCOUNT, request, 1);
         verify(rows, never()).endLiveOrSkip(anyLong(), any(), any());
-        verify(rows, never()).settle(anyLong(), any(), any(), any(), any());
+        verify(rows, never()).settle(anyLong(), any(), any(), any());
     }
 }

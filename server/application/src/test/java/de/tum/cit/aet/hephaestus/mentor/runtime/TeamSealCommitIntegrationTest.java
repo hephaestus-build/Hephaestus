@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
@@ -14,6 +13,7 @@ import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamMessageSourceKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamPlacePosts;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamPost;
+import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamChoices;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealLoop;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealPacket;
@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
 import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.OnWorkFeedback;
-import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageCompositions;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
@@ -35,7 +34,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.TeamDecisionReads;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceReads;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceReads.TeamGuidanceSince;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceWrites;
-import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
+import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
@@ -50,8 +49,8 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.ProjectTeams;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -100,9 +99,6 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MentorCallSourceRepository callSourceRows;
-
-    @Autowired
-    private MentorAttempts personalAttempts;
 
     @Autowired
     private MentorReviewRepository reviewRows;
@@ -236,7 +232,7 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
                 teamItem));
         Instant sealedAt = Instant.now().minus(1, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
         base = data.result(scenario, ResultOutcome.DOES_NOT_APPLY, sealedAt, sealedAt, version.toString());
-        review = teamReview(base, sealedAt);
+        review = teamReview(base, sealedAt, true);
         result = resultWithProblem(base, review);
         owner.update(
                 "INSERT INTO team_result(result_id, team_id, workspace_id) VALUES (?, ?, ?)",
@@ -256,23 +252,14 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
                 return true;
             }
         };
-        var rules =
-                new ReviewKindRules(
-                        reviewRows,
-                        mock(MentorWorkPlaceRepository.class),
-                        authority,
-                        routes,
-                        onWork,
-                        teamAi,
-                        sealCommit,
-                        mock(PracticePageCompositions.class)) {
-                    @Override
-                    public void committed(
-                            MentorRequest request, MentorAttempt attempt, Outcome outcome, MentorRequest.State state) {
-                        beforePost.run();
-                        super.committed(request, attempt, outcome, state);
-                    }
-                };
+        var rules = new ReviewKindRules(reviewRows, authority, routes, onWork, teamAi, sealCommit) {
+            @Override
+            public void committed(
+                    MentorRequest request, MentorAttempt attempt, Outcome outcome, MentorRequest.State state) {
+                beforePost.run();
+                super.committed(request, attempt, outcome, state);
+            }
+        };
         attempts = new MentorTeamAttempts(
                 attemptRows,
                 teamOwners,
@@ -286,6 +273,52 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
                 removals,
                 List.of(rules),
                 basisRecorder);
+    }
+
+    @Test
+    void shouldCountAnEventThatOpenedARequestAndLogItWithIdsOnly() {
+        UUID job = owner.queryForObject(
+                "SELECT job_id FROM mentor_event WHERE workspace_id = ? AND review_id = ?",
+                UUID.class,
+                workspace,
+                review);
+        double before = taken("opened", "none");
+
+        try (var logs = new LogCapture(MentorReviewSignals.class)) {
+            assertThat(intakePass.admit(team, 10)).isOne();
+
+            var events = logs.events("mentoring.review.event.taken");
+            assertThat(events).hasSize(1);
+            assertThat(events.getFirst())
+                    .containsEntry("workspace.id", Long.toString(workspace))
+                    .containsEntry("review.id", review.toString())
+                    .containsEntry("job.id", Objects.requireNonNull(job).toString())
+                    .containsEntry("mentor.event.disposition", "opened")
+                    .containsEntry("mentor.event.reason", "none")
+                    .hasSize(6);
+        }
+
+        assertThat(taken("opened", "none") - before).isEqualTo(1);
+    }
+
+    @Test
+    void shouldCountAnEventThatTheIntakeRecordedByItsReason() {
+        owner.update("UPDATE review_job SET admission_digest = 'different' WHERE workspace_id = ?", workspace);
+        double before = taken("recorded", "event_mismatch");
+        double opened = taken("opened", "none");
+
+        assertThat(intakePass.admit(team, 10)).isOne();
+
+        assertThat(taken("recorded", "event_mismatch") - before).isEqualTo(1);
+        assertThat(taken("opened", "none")).as("no request opened").isEqualTo(opened);
+    }
+
+    @Autowired
+    private MeterRegistry registry;
+
+    private double taken(String disposition, String reason) {
+        return registry.counter(MentorMetrics.REVIEW_EVENT, "disposition", disposition, "reason", reason)
+                .count();
     }
 
     /**
@@ -347,7 +380,7 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
     void shouldOpenTheTeamsRequestWhileTheTeamAiRuleRefusesAndLeaveTheRuleToTheClaim() {
         owner.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", workspace);
 
-        assertThat(intakePass.admit(team, 10)).isEqualTo(1);
+        takeUp();
 
         assertThat(event()).containsExactly("OPENED:null");
         assertThat(attemptsOfTheTeam()).containsExactly("QUEUED:BACKGROUND");
@@ -360,6 +393,31 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
                 .singleElement()
                 .extracting(TeamAttemptLease::requestId)
                 .isEqualTo(request());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"FAILED, EXECUTION_FAILED", "CANCELLED, CANCELLED_BY_ADMIN"})
+    void shouldEndAnUnfinishedTeamReviewBeforeRoutingAModelCall(String status, String reason) {
+        takeUp(status, reason);
+        var lease = claim().getFirst();
+
+        assertThat(prepare(lease))
+                .isEqualTo(new PrepareResult.Refused(
+                        MentorAttempt.EndReason.REVIEW_NOT_COMPLETED, MentorRequest.State.FAILED));
+        assertThat(row("mentor_request", request()))
+                .containsEntry("state", "FAILED")
+                .containsEntry("end_reason", "REVIEW_NOT_COMPLETED");
+        assertThat(attemptsOfTheTeam()).containsExactly("ENDED:BACKGROUND");
+        assertThat(messages()).containsExactly("REVIEW_FEEDBACK:NOT_COMPOSED");
+    }
+
+    @Test
+    void shouldWriteTheTeamPostForAPartialReview() {
+        takeUp("PARTIAL", "EXECUTION_INCOMPLETE");
+        assertThat(commit(prepareClaim(), sealPost()))
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+        assertThat(messages()).containsExactly("REVIEW_FEEDBACK:COMPOSED");
+        assertThat(feedback()).containsExactly("FEEDBACK:null");
     }
 
     /** A rule that is still off at the claim ends the opened request with its reason and the fixed line, once. */
@@ -543,9 +601,7 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
                                 practice + 1_000, TeamGuidanceChange.Invalid.Reason.NOT_ASSESSED));
         var post = TeamSealPost.of(team, review, request(), packet, accepted);
         var reviewed = new Outcome.TeamReviewed(
-                new ReviewDecision(null, ReviewOutcome.NOT_RUN, null, ReviewOutcome.WRITTEN),
-                post,
-                accepted.guidance());
+                new ReviewDecision(ReviewOutcome.NOT_RUN, ReviewOutcome.WRITTEN), post, accepted.guidance());
 
         assertThat(commit(lease, reviewed))
                 .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
@@ -672,15 +728,6 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
                                 sent::incrementAndGet))
                 .as("another epoch")
                 .isEqualTo(MentorDispatchFence.Admission.ENDED);
-        for (var other : List.of(ReviewModelCalls.Session.WORK_PLACE, ReviewModelCalls.Session.PRACTICE_PAGE))
-            assertThat(fence().send(
-                                    lease.attemptId(),
-                                    lease.leaseEpoch(),
-                                    FrozenRoute.workspace(workspace, ModelCatalog.WORKSPACE, 11L, 12L),
-                                    other,
-                                    sent::incrementAndGet))
-                    .as("a session that a team does not have: " + other)
-                    .isEqualTo(MentorDispatchFence.Admission.ENDED);
         owner.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", workspace);
         assertThat(send(lease, 11L, sent))
                 .as("the team mentor turned off")
@@ -746,18 +793,7 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
     }
 
     private MentorReviewDispatch fence() {
-        return new MentorReviewDispatch(
-                callSourceRows,
-                personalAttempts,
-                mock(MentorWorkPlaceAttempts.class),
-                reviewRows,
-                mock(WorkPlaceCompositions.class),
-                mock(PracticePageCompositions.class),
-                onWork,
-                copies,
-                new TransactionTemplate(transactions),
-                Clock.systemUTC(),
-                attempts);
+        return new MentorReviewDispatch(callSourceRows, new TransactionTemplate(transactions), attempts);
     }
 
     private MentorDispatchFence.Admission send(TeamAttemptLease lease, long model, AtomicInteger sent) {
@@ -859,7 +895,7 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
         Instant sealedAt = Instant.now().minus(2, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
         Result earlierBase =
                 data.result(scenario, ResultOutcome.DOES_NOT_APPLY, sealedAt, sealedAt, earlierVersion.toString());
-        UUID earlier = teamReview(earlierBase, sealedAt);
+        UUID earlier = teamReview(earlierBase, sealedAt, false);
         UUID earlierResult = resultWithProblem(earlierBase, earlier);
         owner.update(
                 "INSERT INTO team_result(result_id, team_id, workspace_id) VALUES (?, ?, ?)",
@@ -988,7 +1024,7 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
                 "The route still has no fallback.", List.of(result), choice, null, revisits, List.of(), List.of());
         var post = TeamSealPost.of(team, review, request(), packet, reply);
         return new Outcome.TeamReviewed(
-                new ReviewDecision(null, ReviewOutcome.NOT_RUN, null, ReviewOutcome.WRITTEN), post, List.of());
+                new ReviewDecision(ReviewOutcome.NOT_RUN, ReviewOutcome.WRITTEN), post, List.of());
     }
 
     /** The packet over the review's rows, as far as the call read it: the budget dropped the items of {@code dropped}. */
@@ -1060,6 +1096,10 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
 
     private TeamAttemptLease prepared() {
         takeUp();
+        return prepareClaim();
+    }
+
+    private TeamAttemptLease prepareClaim() {
         var leases = claim();
         assertThat(leases).hasSize(1);
         var lease = leases.getFirst();
@@ -1082,20 +1122,24 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
     }
 
     /** A team review of the version, copied from the scenario's personal review and sealed for the team mentor. */
-    private UUID teamReview(Result base, Instant sealedAt) {
+    private UUID teamReview(Result base, Instant sealedAt, boolean running) {
         UUID id = UUID.randomUUID();
         owner.update(
                 """
                 INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v) || jsonb_build_object(
                   'id', ?::text, 'event_id', NULL, 'request_key', NULL, 'request_digest', NULL, 'item_id', ?::bigint,
                   'audience', 'TEAM', 'audience_team_id', ?::text, 'version_kind', 'SUBMITTED_VERSION',
-                  'feedback_producer', 'TEAM', 'sealed_at', ?::timestamptz))).*
+                  'feedback_producer', 'TEAM', 'sealed_at', ?::timestamptz,
+                  'status', CASE WHEN ? THEN 'RUNNING' ELSE 'COMPLETE' END,
+                  'completed_at', CASE WHEN ? THEN NULL ELSE v.completed_at END))).*
                 FROM review v WHERE v.id = ? AND v.workspace_id = ?
                 """,
                 id.toString(),
                 item,
                 team.teamId().toString(),
                 Timestamp.from(sealedAt),
+                running,
+                running,
                 base.getReviewId(),
                 workspace);
         owner.update("""
@@ -1166,6 +1210,16 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
 
     /** The intake pass takes up the team's event and opens its request. */
     private void takeUp() {
+        takeUp("COMPLETE", null);
+    }
+
+    private void takeUp(String status, @Nullable String reason) {
+        owner.update(
+                "UPDATE review SET status = ?, stop_reason = ?, completed_at = now() WHERE workspace_id = ? AND id = ?",
+                status,
+                reason,
+                workspace,
+                review);
         assertThat(intakePass.admit(team, 10)).isEqualTo(1);
     }
 

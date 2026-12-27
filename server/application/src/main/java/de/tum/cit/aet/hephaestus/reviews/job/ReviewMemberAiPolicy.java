@@ -150,7 +150,7 @@ public class ReviewMemberAiPolicy {
         return job.inputsErased() || isJobHeld(job.getId());
     }
 
-    /** Whether a removal holds the job now. It reads on a connection of its own. */
+    /** Whether a removal holds the job now: the newest answer, whatever the caller has read before. */
     public boolean isJobHeld(UUID jobId) {
         return removals.held(Removals.Held.REVIEW_JOB, Set.of(jobId)).contains(jobId);
     }

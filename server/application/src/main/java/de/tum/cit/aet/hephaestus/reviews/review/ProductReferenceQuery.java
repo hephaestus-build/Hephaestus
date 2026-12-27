@@ -41,7 +41,10 @@ public class ProductReferenceQuery {
         return references(read(workspaceId, ids, false));
     }
 
-    /** {@link #items} for a model to read: a title keeps no words that a capture would leave out. */
+    /**
+     * {@link #items} for a model to read: the reference of each item, without its title. Work without a number also has
+     * no container: that is a name which people write, such as a collection or a channel.
+     */
     @Transactional(readOnly = true)
     public Map<Long, ItemRefDTO> modelItems(long workspaceId, Collection<Long> ids) {
         return references(read(workspaceId, ids, true));
@@ -72,6 +75,7 @@ public class ProductReferenceQuery {
         return stored.stream().collect(Collectors.toMap(item -> item.ref().itemId(), item -> {
             ItemRef ref = item.ref();
             ItemLabel label = named.get(ref.itemId());
+            if (forModel && label != null) label = label.withoutTitle();
             String fallback = catalog.descriptorFor(ref.kind())
                     .map(descriptor -> descriptor.displayName())
                     .orElse("Item");
@@ -83,9 +87,9 @@ public class ProductReferenceQuery {
                             ref.parentId() == null ? null : Long.toString(ref.parentId()),
                             label == null ? null : label.integration(),
                             label == null ? fallback : label.label(),
-                            label == null ? null : label.title(),
+                            label == null || forModel ? null : label.title(),
                             label == null ? null : label.url(),
-                            label == null ? null : label.container(),
+                            label == null || (forModel && label.number() == null) ? null : label.container(),
                             ref.path(),
                             item.removedAt()));
         }));

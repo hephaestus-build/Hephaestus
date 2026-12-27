@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopies;
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopy;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryEntry;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
+import de.tum.cit.aet.hephaestus.mentor.spi.PreparedConversationFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProblemAnswers;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
@@ -37,13 +37,13 @@ class PreparedConversationFeedbackContentSourceTest extends BaseUnitTest {
     /** The answer can be on the practice-page card, while the piece about the same problem still waits. */
     @Test
     void shouldNeitherListNorCountAPieceAboutAnAnsweredProblem() {
-        var query = mock(FeedbackHistoryQuery.class);
+        var query = mock(PreparedConversationFeedback.class);
         var copies = mock(HistoryCopies.class);
         UUID answered = UUID.randomUUID();
         UUID open = UUID.randomUUID();
         var setAside = ready("The answered point", List.of(answered));
         var waiting = ready("The open point", List.of(open));
-        when(query.privateForDeveloper(eq(1L), eq(5L), any(), eq(12))).thenReturn(List.of(setAside, waiting));
+        when(query.readyForConversation(eq(1L), eq(5L), any(), eq(12))).thenReturn(List.of(setAside, waiting));
         when(answers.answeredNow(1L, 5L, List.of(answered, open)))
                 .thenReturn(Map.of(answered, FeedbackResolution.DISAGREE));
         var custody = new HistoryCopy(true, List.of(), List.of(), List.of());
@@ -95,7 +95,7 @@ class PreparedConversationFeedbackContentSourceTest extends BaseUnitTest {
 
     @Test
     void shouldStageUnboundAndOwnConversationBriefsAndExcludeAnotherConversationsCopy() {
-        var query = mock(FeedbackHistoryQuery.class);
+        var query = mock(PreparedConversationFeedback.class);
         var copies = mock(HistoryCopies.class);
         var thread = UUID.randomUUID();
         UUID eligibleId = UUID.randomUUID();
@@ -173,7 +173,8 @@ class PreparedConversationFeedbackContentSourceTest extends BaseUnitTest {
                 true,
                 null);
         var custody = new HistoryCopy(true, List.of(), List.of(), List.of());
-        when(query.privateForDeveloper(eq(1L), eq(5L), any(), eq(12))).thenReturn(List.of(eligible, bound, sameThread));
+        when(query.readyForConversation(eq(1L), eq(5L), any(), eq(12)))
+                .thenReturn(List.of(eligible, bound, sameThread));
         when(copies.of(eligible.custody())).thenReturn(custody);
         when(copies.of(sameThread.custody())).thenReturn(custody);
         when(copies.record(custody)).thenReturn(true);
@@ -199,7 +200,7 @@ class PreparedConversationFeedbackContentSourceTest extends BaseUnitTest {
 
     @Test
     void shouldListThreePiecesAndCountEveryPieceThatWaits() {
-        var query = mock(FeedbackHistoryQuery.class);
+        var query = mock(PreparedConversationFeedback.class);
         var copies = mock(HistoryCopies.class);
         var custody = new HistoryCopy(true, List.of(), List.of(), List.of());
         List<FeedbackHistoryEntry> waiting = new ArrayList<>();
@@ -231,7 +232,7 @@ class PreparedConversationFeedbackContentSourceTest extends BaseUnitTest {
             waiting.add(entry);
             when(copies.of(entry.custody())).thenReturn(custody);
         }
-        when(query.privateForDeveloper(eq(1L), eq(5L), any(), eq(12))).thenReturn(waiting);
+        when(query.readyForConversation(eq(1L), eq(5L), any(), eq(12))).thenReturn(waiting);
         when(copies.record(custody)).thenReturn(true);
         var mapper = new JsonMapper();
         var files = new LinkedHashMap<String, byte[]>();
@@ -249,12 +250,10 @@ class PreparedConversationFeedbackContentSourceTest extends BaseUnitTest {
 
     @Test
     void shouldStageNoWordsWithoutCompleteRetainedCopyAuthority() {
-        var query = mock(FeedbackHistoryQuery.class);
+        var query = mock(PreparedConversationFeedback.class);
         var copies = mock(HistoryCopies.class);
         var entry = mock(FeedbackHistoryEntry.class);
-        when(query.privateForDeveloper(eq(1L), eq(5L), any(), eq(12))).thenReturn(List.of(entry));
-        when(entry.destination()).thenReturn(FeedbackDestination.CONVERSATION);
-        when(entry.state()).thenReturn(FeedbackState.READY);
+        when(query.readyForConversation(eq(1L), eq(5L), any(), eq(12))).thenReturn(List.of(entry));
         when(entry.body()).thenReturn("Private brief");
         var incomplete = new HistoryCopy(false, List.of(), List.of(), List.of());
         when(entry.custody()).thenReturn(CUSTODY);

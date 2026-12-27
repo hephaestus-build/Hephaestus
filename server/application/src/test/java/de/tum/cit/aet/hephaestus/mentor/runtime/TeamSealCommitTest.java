@@ -528,7 +528,8 @@ class TeamSealCommitTest {
                 TeamMessageKind.REVIEW_FEEDBACK,
                 new TeamPost.Composed("The route has no fallback.", null, List.of()),
                 sources);
-        return new Outcome.TeamReviewed(ReviewDecision.silent(ReviewOutcome.NOTHING_TO_SAY), post, List.of());
+        return new Outcome.TeamReviewed(
+                new ReviewDecision(ReviewOutcome.NOT_RUN, ReviewOutcome.NOTHING_TO_SAY), post, List.of());
     }
 
     private static TeamPost.Source source(int ordinal, TeamMessageSourceKind kind, UUID id, boolean cited) {

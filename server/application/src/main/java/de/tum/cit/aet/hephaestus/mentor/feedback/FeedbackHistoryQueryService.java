@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponseReposi
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.mentor.spi.PreparedConversationFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackHistory;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -35,6 +36,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -50,7 +52,7 @@ import tools.jackson.databind.JsonNode;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
+public class FeedbackHistoryQueryService implements FeedbackHistoryQuery, PreparedConversationFeedback {
     private final FeedbackRepository feedback;
     private final FeedbackBasisRepository basis;
     private final FeedbackCopyRepository copies;
@@ -95,6 +97,21 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
                                         cb.greaterThanOrEqualTo(row.get("deliveredAt"), since)))),
                 developerAccountId,
                 limit);
+    }
+
+    @Override
+    public List<FeedbackHistoryEntry> readyForConversation(
+            long workspaceId, long developerAccountId, Instant since, int limit) {
+        if (!memberships.isActiveVisibleMember(workspaceId, developerAccountId)) return List.of();
+        return readOwn(
+                workspaceId,
+                ownSince(workspaceId, developerAccountId, since)
+                        .and((row, query, cb) -> cb.and(
+                                cb.equal(row.get("destination"), FeedbackDestination.CONVERSATION),
+                                cb.equal(row.get("state"), FeedbackState.READY))),
+                developerAccountId,
+                limit,
+                ready -> conversationHistory.showable(workspaceId, ready));
     }
 
     private static Specification<Feedback> ownSince(long workspaceId, long developerAccountId, Instant since) {
@@ -264,24 +281,37 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
         return rows.stream().map(row -> page.facts(row).entry()).toList();
     }
 
+    private List<FeedbackHistoryEntry> readOwn(
+            long workspaceId, Specification<Feedback> selected, long developerAccountId, int limit) {
+        return readOwn(workspaceId, selected, developerAccountId, limit, UnaryOperator.identity());
+    }
+
     /**
      * The developer's own pieces as they may learn of them: in a state they may see, and not withdrawn, as their
      * Practice profile reads them ({@code ResultPresentation.ownFeedback}).
+     *
+     * @param admitted the pieces of one page of rows that the caller may have, in their order
      */
     private List<FeedbackHistoryEntry> readOwn(
-            long workspaceId, Specification<Feedback> selected, long developerAccountId, int limit) {
+            long workspaceId,
+            Specification<Feedback> selected,
+            long developerAccountId,
+            int limit,
+            UnaryOperator<List<Feedback>> admitted) {
         if (limit < 1) throw new InvalidInputException("A history read needs a positive limit.");
         Specification<Feedback> visible = selected.and(TeamFeedbackAudience.feedbackShown())
                 .and((row, query, cb) -> row.get("state").in(FeedbackState.VISIBLE_TO_DEVELOPER));
-        // Withdrawal is a decision on the piece, not a column: page on until the limit holds pieces that are kept, so
-        // a caller that asks for one more row than it lists still learns whether more exist.
+        // Withdrawal is a decision on the piece, not a column, and so is what the caller admits: page on until the
+        // limit holds pieces that are kept, so a caller that asks for one more row than it lists still learns whether
+        // more exist.
         List<FeedbackHistoryEntry> kept = new ArrayList<>();
         for (int page = 0; kept.size() < limit; page++) {
             var rows = feedback.findAll(
                             visible, PageRequest.of(page, limit, Sort.by(Sort.Direction.DESC, "createdAt", "id")))
                     .getContent();
-            var read = new Page(workspaceId, rows, developerAccountId, SourceUsePurpose.CONVERSATIONAL_MENTORING, true);
-            for (var row : rows) {
+            var own = admitted.apply(rows);
+            var read = new Page(workspaceId, own, developerAccountId, SourceUsePurpose.CONVERSATIONAL_MENTORING, true);
+            for (var row : own) {
                 if (kept.size() >= limit) break;
                 var facts = read.facts(row);
                 if (!facts.withdrawn()) kept.add(facts.entry());

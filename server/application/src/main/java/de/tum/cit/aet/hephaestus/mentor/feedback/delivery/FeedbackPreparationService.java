@@ -301,8 +301,7 @@ public class FeedbackPreparationService {
                         draft.composition(),
                         null,
                         draft.model(),
-                        draft.copiedPeople(),
-                        draft.edit()),
+                        draft.copiedPeople()),
                 replacesId,
                 omitted);
     }

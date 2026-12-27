@@ -1,19 +1,19 @@
 import type { PracticeDefinition } from "@/api/types.gen";
 
-import bundledCatalog from "@bundled-practices";
+import source from "@bundled-practices/decisions-and-documentation/published-decisions-name-the-alternatives/practice.md?raw";
+import { practiceText } from "@practice-folders";
 
-const group = bundledCatalog.groups.find(
-	(candidate) => candidate.slug === "decisions-and-documentation",
+const practice = practiceText(
+	"decisions-and-documentation",
+	"published-decisions-name-the-alternatives",
+	source,
 );
-const practice = group?.practices.find(
-	(candidate) => candidate.slug === "published-decisions-name-the-alternatives",
-);
-if (group === undefined || practice === undefined) {
-	throw new Error("Bundled document preview practice is missing");
-}
 const { definition } = practice;
+const { whyItMatters } = definition.guidance;
+if (whyItMatters === null) {
+	throw new Error("The document practice needs a reason why it matters");
+}
 
-// Validate imported catalog JSON before it reaches typed prop fixtures.
 export const realPracticeDefinition = {
 	name: definition.name,
 	reviewOn: { events: definition.reviewOn.events, state: {} },
@@ -24,13 +24,13 @@ export const realPracticeDefinition = {
 		sources: [{ source: "docs.document.core", need: "COMPLETE" }],
 	},
 	reviewedBy: { by: "HEPHAESTUS", humanReason: null, limits: [] },
-	criteria: `${bundledCatalog.criteriaPreambles["docs.document"]}\n\n---\n\n${definition.criteria}`,
+	criteria: definition.criteria,
 	script: null,
 	scan: null,
 	lineNotes: definition.lineNotes,
 	questions: null,
 	guidance: {
-		whyItMatters: definition.guidance.whyItMatters,
+		whyItMatters,
 		whatGoodLooksLike: definition.guidance.whatGoodLooksLike,
 		goingWell: definition.guidance.goingWell,
 		visual: null,

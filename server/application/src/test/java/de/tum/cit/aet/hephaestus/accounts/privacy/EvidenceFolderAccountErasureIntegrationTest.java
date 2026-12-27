@@ -334,7 +334,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         recorder.recordWriter(writer("51"));
         evidence.captures().abortCapture(job);
         assertThat(evidence.receipts().hasAttemptCapture(job)).isTrue();
-        assertThat(evidence.receipts().captureAttempt(job.getId(), job.getWorkspaceId(), job.getAttempt()))
+        assertThat(evidence.receipts().completeReceipt(job.getId(), job.getWorkspaceId(), job.getAttempt()))
                 .as("the refused capture is no copy that a result was read under")
                 .isEmpty();
 

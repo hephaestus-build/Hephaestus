@@ -13,6 +13,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceStatementInspector;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeMeanings;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
@@ -50,6 +53,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /** A requested review keeps the result of a practice whose version and captured sources are unchanged. */
@@ -101,6 +105,15 @@ class RequestedReviewReuseIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     ReviewPracticeRepository assignments;
+
+    @Autowired
+    PracticeVersionService versions;
+
+    @Autowired
+    PracticeMeanings meanings;
+
+    @Autowired
+    TransactionTemplate transactions;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -355,6 +368,31 @@ class RequestedReviewReuseIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldMeasureAgainWhenTheEarlierCaptureRecordedNoFingerprints() {
         jdbc.update("UPDATE review_practice SET capture_decision='{}'::jsonb WHERE review_id=?", earlier.getReviewId());
+        var pending = requested(ReviewOrigin.REQUEST);
+
+        assertMeasures(pending, capture(pending, SAME));
+    }
+
+    @Test
+    void shouldMeasureAgainWhenOnlyTheCheckWasCorrected() {
+        long workspace = earlier.getWorkspaceId();
+        long checked = Objects.requireNonNull(earlier.getPracticeVersionId());
+        var corrected = versions.append(
+                scenario.practice(),
+                DefinitionTestFixtures.withCriteria(DefinitionTestFixtures.definition(), "Follow linked issues too."),
+                null);
+        long latest = Objects.requireNonNull(corrected.getId());
+        // No writer can keep a key across two digests yet, so the test sets it past the guard.
+        transactions.executeWithoutResult(ignored -> {
+            jdbc.execute("SET LOCAL session_replication_role = 'replica'");
+            jdbc.update(
+                    "UPDATE practice_version SET meaning_key=? WHERE id=? AND workspace_id=?",
+                    checked,
+                    latest,
+                    workspace);
+        });
+        assertThat(meanings.withCurrentMeaning(workspace, Set.of(checked, latest)))
+                .containsExactlyInAnyOrder(checked, latest);
         var pending = requested(ReviewOrigin.REQUEST);
 
         assertMeasures(pending, capture(pending, SAME));

@@ -172,7 +172,7 @@ public class ProblemComparison {
             @Nullable Standard previous, Standard current, boolean previousListingComplete) {
         if (previous == null) return Comparison.FIRST_SCAN;
         if (!previous.selectorDigest().equals(current.selectorDigest())
-                || !previous.reviewDigest().equals(current.reviewDigest())) return Comparison.STANDARD_CHANGED;
+                || previous.meaningKey() != current.meaningKey()) return Comparison.STANDARD_CHANGED;
         if (previous.epoch() != current.epoch() || !previous.modelDigest().equals(current.modelDigest()))
             return Comparison.METHOD_CHANGED;
         return previousListingComplete ? Comparison.COMPARABLE : Comparison.INCOMPLETE;
@@ -197,5 +197,5 @@ public class ProblemComparison {
                 && ReuseCandidateQuery.trusted(host);
     }
 
-    public record Standard(String selectorDigest, String reviewDigest, String modelDigest, int epoch) {}
+    public record Standard(String selectorDigest, long meaningKey, String modelDigest, int epoch) {}
 }

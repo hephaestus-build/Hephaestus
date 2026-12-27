@@ -60,10 +60,10 @@ can exist, so nothing in it supports `ALREADY_SAID` or `NO_MATERIAL_CHANGE`.
   problems. Do not cite it, quote it or restate its principle.
 - The composition request — which destinations are open, how much feedback each may carry, and `minDistinctItems`.
 
-Page support names work through each occurrence's `item`: its `title`, `container`, `url`, and `label`.
-Use a provider label such as `#41` or `!12` exactly as supplied. Earlier review records may instead
-name work through `work.title`, `work.number`, and `work.url`; use only the display fields supplied there.
-Unavailable items or display fields stay unknown. Without a native label or number, describe the change by title.
+Page support names work through each occurrence's `item`: its `label`, `container`, and `url`. It gives no title.
+Work without a number, such as a document, has the name of its kind as its label and no container.
+Use a provider label such as `#41` or `!12` exactly as supplied. Unavailable items or display fields stay unknown.
+Without such a label, describe the change by what its result says.
 Never construct a work number from an internal ID, `itemId`, `parentId`, or any other field.
 
 History and criteria can use terms that Hephaestus no longer uses. Name what recurs only as a practice, a

@@ -44,7 +44,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStore.PageAnswerWindow;
-import de.tum.cit.aet.hephaestus.mentor.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.PreparedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.PreparedPackage;
 import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackProgress;
@@ -138,7 +137,6 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -150,6 +148,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -245,9 +244,6 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
 
     @MockitoSpyBean
     HistoryCustodyQuery historyCustody;
-
-    @Autowired
-    OnWorkFeedback onWork;
 
     @MockitoBean
     CurrentDeveloperLookup currentDeveloper;
@@ -992,12 +988,8 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 .orElseThrow();
     }
 
-    /**
-     * The mentor's card binds the earlier work that supports its pattern, and shows only what its composition read. Work
-     * that the person had answered was not read, so it does not come back on the card.
-     */
     @Test
-    void shouldShowOnlyTheOccurrencesThatTheMentorReadOnItsCard() {
+    void shouldShowOnlyTheOccurrencesThatTheWriterReadOnItsCard() {
         var scenario = pageScenario();
         var now = Instant.now().minusSeconds(5);
         var unread = reviewData.result(reviewData.onOtherWork(scenario), ResultOutcome.NOT_MET, now.minusSeconds(2));
@@ -1007,12 +999,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         configureCardReads(now, Set.of(unread.getId(), newest.getId()));
         var card = draftFor(newest, FeedbackPackageFixtures.pageCard(newest.getId()));
         assertThat(Objects.requireNonNull(card.page()).occurrences()).isEmpty();
-        jdbc.update(
-                "UPDATE review SET feedback_producer = 'MENTOR', sealed_at = now(), status = 'COMPLETE',"
-                        + " completed_at = now() WHERE id = ?",
-                newest.getReviewId());
-
-        inTransaction(() -> onWork.submit(ws, newest.getReviewId(), List.of(card)));
+        store.prepareAll(ws, newest.getReviewId(), List.of(card), new PageAnswerWindow(Set.of()));
 
         var edges = basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(ws, card.id());
         assertThat(edges).extracting(TextSource::getResultId).contains(unread.getId());
@@ -1243,8 +1230,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 card.composition(),
                 card.page(),
                 card.model(),
-                card.copiedPeople(),
-                card.edit());
+                card.copiedPeople());
     }
 
     private Optional<RuntimeException> refusalOf(FeedbackDraft card) {
@@ -1778,197 +1764,20 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         return feedback.findByIdAndWorkspaceId(id, workspace.getId()).orElseThrow();
     }
 
-    /**
-     * The mentor's package for a review that its seal closed prepares as a running review's does, with the copy
-     * deadline counted from the seal, and the same package replays its receipt (ADR 0160, RV3 V20 and V28).
-     */
     @Test
-    void shouldPrepareTheMentorsPackageForASealedReviewAndReplayItsReceipt() {
-        sealForMentor("MENTOR");
-
-        var first = inTransaction(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false))));
-        var replay = inTransaction(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false))));
-
-        assertThat(first.pieces()).extracting(PreparedFeedback::feedbackId).containsExactly(feedbackId);
-        assertThat(replay).isEqualTo(first);
-        assertThat(feedback.findById(feedbackId)).isPresent();
-        assertThat(children()).hasSize(1);
-    }
-
-    /** The mentor also decides a work place's review, so its seal takes the same package (ADR 0160). */
-    @Test
-    void shouldPrepareThePackageWhenTheSealPinnedTheWorkPlace() {
-        sealForMentor("WORK_PLACE");
-
-        var prepared = inTransaction(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false))));
-
-        assertThat(prepared.pieces()).extracting(PreparedFeedback::feedbackId).containsExactly(feedbackId);
-        assertThat(feedback.findById(feedbackId)).isPresent();
-    }
-
-    /** A review still running, or one whose seal chose another producer, takes no mentor package. */
-    @Test
-    void shouldRefuseTheMentorsPackageForAReviewThatItsSealDidNotCloseForTheMentor() {
-        assertThat(refusal(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false)))))
-                .isEqualTo(OnWorkFeedback.Reason.NOT_SEALED);
-        sealForMentor("LEGACY");
-        assertThat(refusal(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false)))))
-                .isEqualTo(OnWorkFeedback.Reason.NOT_SEALED);
-        assertThat(feedback.findById(feedbackId)).isEmpty();
-    }
-
-    /** Another package for the same feedback is refused by its reason, and the first one stays (V28). */
-    @Test
-    void shouldRefuseAnotherPackageForTheSameFeedback() {
-        sealForMentor("MENTOR");
-        inTransaction(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false))));
-
-        assertThat(refusal(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(true)))))
-                .isEqualTo(OnWorkFeedback.Reason.OTHER_CONTENT);
-        assertThat(children()).hasSize(1);
-    }
-
-    /**
-     * RV3 V6 and follow-up 21: once a newer review of the same work has sealed with the same practice, the older
-     * review's package is refused as superseded and nothing is stored. A newer review that is still running, one that was
-     * cancelled, one of other practices, or one that only reused the result supersedes nothing.
-     */
-    @Test
-    void shouldRefuseTheMentorsPackageOnceANewerReviewOfTheWorkHasSealed() {
-        jdbc.update(
-                "UPDATE review_item i SET state = 'JUDGED', result_id = (SELECT r.id FROM result r"
-                        + " WHERE r.review_id = i.review_id AND r.practice_id = i.practice_id) WHERE i.review_id = ?",
-                reviewId);
-        sealForMentor("MENTOR");
-        UUID newer = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO"
-                        + " review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
-                        + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'ITEM','v2','REQUEST','RUNNING',?,?,'ITEM_REVISION','PERSONAL')",
-                newer,
-                workspace.getId(),
-                itemId,
-                itemId,
-                workspace.getId(),
-                Timestamp.from(AT.plusSeconds(3600)),
-                Timestamp.from(AT.plusSeconds(3600)));
-        assertThat(rolledBack(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false)))))
-                .as("a newer review that is still running")
-                .isNotNull();
-        jdbc.update(
-                "INSERT INTO"
-                        + " review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,stop_reason,ordered_at,created_at,"
-                        + "completed_at,sealed_at,version_kind,audience)"
-                        + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'ITEM','v3','REQUEST','CANCELLED','CANCELLED_BY_ADMIN',?,?,now(),now(),"
-                        + "'ITEM_REVISION','PERSONAL')",
-                UUID.randomUUID(),
-                workspace.getId(),
-                itemId,
-                itemId,
-                workspace.getId(),
-                Timestamp.from(AT.plusSeconds(7200)),
-                Timestamp.from(AT.plusSeconds(7200)));
-        assertThat(rolledBack(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false)))))
-                .as("a newer review that was cancelled")
-                .isNotNull();
-
-        jdbc.update(
-                "UPDATE review SET sealed_at = now(), status = 'COMPLETE', completed_at = now() WHERE id = ?", newer);
-
-        assertThat(rolledBack(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false)))))
-                .as("a newer review that did not measure this review's practice")
-                .isNotNull();
-
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            jdbc.update(
-                    "INSERT INTO review_practice(review_id,practice_id,workspace_id,practice_version_id,status,method,"
-                            + "capture_decision,level) SELECT ?,practice_id,workspace_id,practice_version_id,status,"
-                            + "method,capture_decision,level FROM review_practice WHERE review_id = ?",
-                    newer,
-                    reviewId);
-            jdbc.update(
-                    "INSERT INTO review_item(review_id,practice_id,item_id,item_kind,item_path,workspace_id,item_version,state,result_id)"
-                            + " SELECT ?,practice_id,item_id,item_kind,item_path,workspace_id,'v2','REUSED',result_id FROM review_item"
-                            + " WHERE review_id = ? AND state = 'JUDGED'",
-                    newer,
-                    reviewId);
-        });
-        assertThat(rolledBack(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false)))))
-                .as("a newer review that reused this review's result and writes nothing about it")
-                .isNotNull();
-
-        judgeAgain(newer);
-
-        assertThat(refusal(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false)))))
-                .isEqualTo(OnWorkFeedback.Reason.SUPERSEDED);
-        assertThat(feedback.findById(feedbackId)).isEmpty();
-    }
-
-    /** The review measures the practice itself: its own result, now met, replaces the one that it reused. */
-    private void judgeAgain(UUID review) {
-        UUID judged = UUID.randomUUID();
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            jdbc.update(
-                    "UPDATE result SET ended_at = recorded_at, end_reason = 'REPLACED' WHERE id = ?",
-                    supportingResult.getId());
-            jdbc.update("""
-                    INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r) || jsonb_build_object(
-                      'id', ?::uuid, 'review_id', ?::uuid, 'item_version', 'v2', 'outcome', 'MET', 'severity', NULL,
-                      'ended_at', NULL, 'end_reason', NULL))).* FROM result r WHERE r.id = ?
-                    """, judged, review, supportingResult.getId());
-            jdbc.update(
-                    "UPDATE review_item SET state = 'JUDGED', result_id = ? WHERE review_id = ? AND state = 'REUSED'",
-                    judged,
-                    review);
-        });
-    }
-
-    /** Follow-up 20: a recipient whose processing is suppressed refuses the mentor's package by that reason. */
-    @Test
-    void shouldRefuseTheMentorsPackageForARecipientWhoseProcessingIsSuppressed() {
-        sealForMentor("MENTOR");
+    void shouldRefuseAPackageForARecipientWhoseProcessingIsSuppressed() {
         jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", developerId);
 
-        assertThat(refusal(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false)))))
-                .isEqualTo(OnWorkFeedback.Reason.RECIPIENT_UNAVAILABLE);
+        assertThatThrownBy(() -> store.prepareAll(workspace.getId(), reviewId, List.of(draft(false))))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("Recipient processing is suppressed");
         assertThat(feedback.findById(feedbackId)).isEmpty();
     }
 
-    /**
-     * C11 (design Round 2 point 5): an answer no longer refuses a prepared package. The mentor's work place leaves an
-     * answered point out before it composes, and its check refuses a draft that cites one (see
-     * WorkPlaceCompositionsAdapterTest), so preparation holds nothing back and stores no reacted stop reason.
-     */
     @Test
-    void shouldPrepareTheMentorsPackageWhoseNoteIsOnAnAnsweredProblem() {
-        sealForMentor("MENTOR");
-        var concerns = twoProblems();
-        disagreeWith(concerns.getFirst());
-
-        var receipt = inTransaction(
-                () -> onWork.submit(workspace.getId(), reviewId, List.of(twoNotes(feedbackId, concerns))));
-
-        assertThat(receipt.pieces()).extracting(PreparedFeedback::feedbackId).containsExactly(feedbackId);
-        assertThat(current().getStopReason()).isNull();
-        assertThat(children())
-                .extracting(FeedbackCopy::getBody, FeedbackCopy::getState)
-                .containsExactly(
-                        tuple("Independent note 0", FeedbackCopyState.PLANNED),
-                        tuple("Independent note 1", FeedbackCopyState.PLANNED));
-    }
-
-    /**
-     * Follow-up 20: the copy deadline counts from the seal, so a mentor package prepared more than two hours after the
-     * seal is accepted with a send whose deadline has already passed.
-     */
-    @Test
-    void shouldAcceptALateMentorsPackageWithASendThatIsBornPastItsDeadline() {
-        jdbc.update(
-                "UPDATE review SET feedback_producer = 'MENTOR', sealed_at = now() - interval '3 hours',"
-                        + " status = 'COMPLETE', completed_at = now() WHERE id = ?",
-                reviewId);
-
-        inTransaction(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false))));
+    void shouldCountTheSendDeadlineFromTheSealWhenTheWriterFinishesLate() {
+        jdbc.update("UPDATE review SET sealed_at = now() - interval '3 hours' WHERE id = ?", reviewId);
+        store.prepareAll(workspace.getId(), reviewId, List.of(draft(false)));
 
         assertThat(jdbc.queryForObject(
                         "SELECT a.expires_at = r.sealed_at + make_interval(secs => ?) AND a.expires_at < now()"
@@ -1981,64 +1790,11 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 .isTrue();
     }
 
-    /**
-     * Follow-up 20: a closed review with no seal time takes no mentor package; once its seal time is recorded, a partial
-     * seal takes it.
-     */
-    @Test
-    void shouldTakeThePackageOfAPartialSealAndRefuseAReviewWithNoSealTime() {
-        jdbc.update(
-                "UPDATE review SET feedback_producer = 'MENTOR', status = 'PARTIAL', stop_reason = 'EXECUTION_INCOMPLETE',"
-                        + " completed_at = now() WHERE id = ?",
-                reviewId);
-        assertThat(refusal(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false)))))
-                .isEqualTo(OnWorkFeedback.Reason.NOT_SEALED);
-
-        jdbc.update("UPDATE review SET sealed_at = now() WHERE id = ?", reviewId);
-
-        assertThat(inTransaction(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false))))
-                        .pieces())
-                .extracting(PreparedFeedback::feedbackId)
-                .containsExactly(feedbackId);
-    }
-
-    /** The commit holds the review as preparation does, before its own rows; a review that is gone holds nothing. */
-    @Test
-    void shouldHoldTheReviewForTheMentorsCommitOnlyWhileItExists() {
-        assertThat(inTransaction(() -> onWork.hold(workspace.getId(), reviewId)))
-                .isTrue();
-        assertThat(inTransaction(() -> onWork.hold(workspace.getId(), UUID.randomUUID())))
-                .isFalse();
-    }
-
-    /** The review as a mentor seal leaves it: pinned to {@code producer}, sealed and complete. */
-    private void sealForMentor(String producer) {
-        jdbc.update(
-                "UPDATE review SET feedback_producer = ?, sealed_at = now(), status = 'COMPLETE', completed_at = now()"
-                        + " WHERE id = ?",
-                producer,
-                reviewId);
-    }
-
     private <T> T inTransaction(Supplier<T> work) {
         return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> work.get()));
     }
 
     /** The work in a transaction that is then rolled back, so it stores nothing. */
-    private <T> T rolledBack(Supplier<T> work) {
-        return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
-            T result = work.get();
-            status.setRollbackOnly();
-            return result;
-        }));
-    }
-
-    private OnWorkFeedback.Reason refusal(Supplier<?> work) {
-        var refused = catchThrowableOfType(OnWorkFeedback.Refused.class, () -> inTransaction(work));
-        return Objects.requireNonNull(refused, "the package was not refused").reason();
-    }
-
-    /** Two problems of the supporting result with their own keys, so an answer to one does not reach the other. */
     private List<Problem> twoProblems() {
         var first = problems.findByWorkspaceIdAndResultIdInOrderByResultIdAscPositionAsc(
                         workspace.getId(), List.of(supportingResult.getId()))
@@ -2156,13 +1912,8 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 .hasSize(1);
     }
 
-    /**
-     * The composer's page of the private history can end before an older queued piece, so it cannot name that piece. The
-     * mentor's note after the seal never names one.
-     */
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldReplaceTheQueuedConversationFeedbackOfAnEarlierReviewThatTheComposerDidNotName(boolean mentor) {
+    @Test
+    void shouldReplaceTheQueuedConversationFeedbackOfAnEarlierReviewThatTheComposerDidNotName() {
         UUID earlier = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v)
@@ -2175,10 +1926,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         jdbc.update("UPDATE feedback SET created_at=created_at+interval '1 minute' WHERE id=?", ofAnotherPractice);
         var next = conversationAboutThePractice(null);
 
-        if (mentor) sealForMentor("MENTOR");
-        Supplier<PreparedPackage> prepare = () -> mentor
-                ? inTransaction(() -> onWork.submit(workspace.getId(), reviewId, List.of(next)))
-                : store.prepareAll(workspace.getId(), reviewId, List.of(next));
+        Supplier<PreparedPackage> prepare = () -> store.prepareAll(workspace.getId(), reviewId, List.of(next));
 
         var receipt = prepare.get();
 
