@@ -39,11 +39,8 @@ An appropriate omission is not a problem. DOES_NOT_APPLY requires
 `evidence.inapplicability` (sources consulted, the prerequisite, the fact that rules it out).
 A MET, NOT_MET or COULD_NOT_DETERMINE claim based on absence requires `evidence.search` (sources consulted, what you looked for,
 and the boundary).
-A claim about code beyond the lines you cite, such as that nothing else handles, calls, defines or tests
-something, or that the repository lacks it, is an absence claim over `scm.repository.tree`. Grep
-`<repositoryRoot>` without a glob and with `ignoreCase`, for a plain word of the claim, alternatives joined
-by `|`. If the search is cut, raise `limit` or use a longer word of the claim. Name the tree in
-`consulted`, and write the searched word in `lookedFor`, or in `prerequisite` for DOES_NOT_APPLY: a search backs only a claim that holds a word it searched for. Otherwise state only what the cited lines show. A MET claim based on absence requires exhaustive evidence coverage; failure to
+Search `<repositoryRoot>` before you say that something is missing from the repository.
+A MET claim based on absence requires exhaustive evidence coverage; failure to
 find a problem is not proof that the standard is met. A MET that says every, each or all X, the only X, or
 no X, needs every X in the capture. When the capture names what it left out, or is partial, admission
 refuses such a MET, and it reads every word, also a statement of what you did not examine. Claim only what the cited elements show, without the words that speak for the whole; or submit
@@ -54,7 +51,7 @@ the unread kinds as its limit, in `evidence.search.boundary` and in the summary 
 for example "among the text on the board, without its images". In an item review, a NOT_MET on a duty basis
 claims absence in each source the problem cites and each captured part of the work that the practice reads,
 including uncited parts such as a board's supporting files. Search each partial source in that scope and
-name the unread kinds the same way. The checkout keeps its separate search rule. Any other
+name the unread kinds the same way. Any other
 limitation still refuses such a claim. The runner measures what your reads reached: a
 read cut short or failed leaves MET unavailable until you read the rest. COULD_NOT_DETERMINE requires
 `evidence.openQuestions` (each open question, what would settle it, and the line it arises at when one

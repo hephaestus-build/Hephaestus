@@ -89,12 +89,12 @@ The capture manifest maps source, path, side and version to staged bytes and the
 Core reads those bytes again and checks their digest before accepting the quote.
 A domain verifier can refuse unsupported semantics but cannot supply replacement text.
 
-Core checks quotes, ambiguity and criteria warrants.
+Core checks quotes, ambiguity and warrants.
 Domain citation verifiers own side, version and change-basis checks.
 The source contract defines which sources support those coordinates.
 Archived or redacted proof keeps null text and coordinates instead of fabricated line 1.
 
-### Claims that the repository lacks something
+### Searches of the checkout
 
 A search receipt (`SEARCHED`, path `.`) records a grep for its `pattern` over the whole checkout.
 The grep had no file filter and ran to the end.
@@ -105,110 +105,22 @@ The receipt carries the checkout digest of the bytes that this search read.
 The checkout digest is the SHA-256 of one line `<path>\0<SHA-256 of the file>\n` for each regular file outside `.git`, in the byte order of the paths.
 `checkoutDigest` in `pi-search-worker.ts` defines it.
 
-A command in the sandbox can change the sandbox's copy of the checkout.
-Thus, before the sandbox starts, the server records the digest of its own copy in the job's capture (`JobEvidenceFiles.checkoutDigests`).
-Admission counts a search only when its digest equals the recorded one (ADR 0079 § Evidence authority).
-When a result needs a search and no receipt of it has the recorded digest, admission withholds the result as `COVERAGE_INCONSISTENT`.
-
 A grep that the runner sees produces a search receipt, also inside a codemode script.
 A cut, failed, filtered or narrower grep produces none.
 A file listing, a search through the shell and a pattern over 500 characters produce none.
 A checkout that the capture holds only in part produces none.
 A session keeps at most 20 search receipts.
 
-In an item review, a result says that the repository lacks something in one of two ways:
-
-- Its search warrant or inapplicability warrant names the tree as consulted.
-- The review reads a checkout, captured or not, and a text that the result shows matches an absence marker.
-  The texts are the summary, the explanation, the example note and every warrant field.
-  They also include each problem's summary, explanation, basis and next step, and each open question.
-  `AbsenceClaims.java` and `pi-session-reads.ts` hold the same short list of markers.
-  The list reads words, not the meaning of the text, so a claim in other words can pass.
-  A clause bounded to the change or the record, such as "anywhere in the diff", is no claim.
-  A test statement about the change is no claim either, such as "no test in the same change".
-  A clause that says what the review did not establish is no claim.
-
-Such a result needs a search receipt of the tree.
-The capture must hold the tree `COMPLETE` at the version of the receipt, and the receipt's checkout digest must equal the capture's.
-A could-not-determine result says nothing about the work, so it needs no receipt.
-
 A result keeps only the search receipts of the decision that it keeps.
 A review session's unchanged result keeps the searches of that session.
 A result that code decided keeps the searches of the script's reader.
 
-The orchestrator prompt tells the model to grep the checkout and name the tree for such a claim.
-Before the runner submits a result without the receipt, it returns it to the model once for each practice.
-The runner submits the next result of that practice as it is.
-Thus, a session that cannot repair the claim does not use up the refusals of the practice.
-When the capture does not hold the whole checkout, the runner asks the model to remove the claim.
-
-Then admission withholds a result without the receipt.
-The reason is `source_unavailable` when the capture does not hold the whole checkout.
-Otherwise the reason is `consulted_source_unread`.
-
-A scan session can read files and has no search, so its reads cannot back such a claim.
-The runner quotes each such clause and asks the session once to remove it, unless the cited lines show it.
-The runner keeps the result whatever the session answers, and admission does not withhold it for the claim.
-
-A search with the recorded checkout digest backs a claim only when it also names what the claim says is absent.
-Admission does not run a model's pattern.
-It reads the words of a plain pattern: words joined by `|`, with `\b` or a leading `(?i)` if needed.
-Any other pattern names nothing.
-Examples are a pattern with a space, a slash, a dot or a bracket.
-The runner's ask and the refusal say so for such a search, with what it holds.
-
-Each claim must hold one of those words.
-A search that ignored case must be able to find the claim's word: `auth` counts for "authentication", and `retries` does not count for "retry".
-A search that did not ignore case must match the word as written.
-A clause with only generic words takes `lookedFor` as its claim.
-
-A claim may be no broader than its search.
-A claim that lists its subjects after its negation, as in "no schema, cache, or auth code", needs a searched word for each subject.
-A list before the negation names no absent subject.
-
-`lookedFor` and `prerequisite` describe a search.
-When the result has no such claim, one searched word from the description is enough.
-Two cases need a searched word for each subject:
-
-- The description holds a negation, as in "no reader, exporter or erasure step".
-- A negated clause of the result lists two or more subjects of the description.
-  The clause also holds repository-wide words, such as "no other file" or "anywhere".
-  `AbsenceClaims.REPOSITORY_WIDE` and `ABSENCE_REPOSITORY_WIDE` hold these words.
-
-The second case does not apply when the searches name each subject of the description.
-The text after a comma can then be an explanation.
-
-The second case compares words, so it misses a list in other words.
-It also misses a list that the clause split cuts, such as "a retry, a timeout, and a backoff".
-For example, "Nothing reads, exports or erases contact_phone" passes with the description "a reader, exporter or erasure step for contact_phone" and a search for `reader`.
-
-No plain search backs a claim about a category.
-Examples of such claims are "no persistence vocabulary", "nothing auth-related" and "no cache of any kind".
-Such a claim says that no form of the subject exists, such as an annotation, a framework type or a configuration key.
-A search of words cannot show that.
-`AbsenceClaims.CATEGORY` and `ABSENCE_CATEGORY` hold the same category words.
-
-To keep the result, the session names the words that the search held, as in "no file contains the words persisted, schema or auth".
-Admission does not narrow the sentence itself.
-
-A result that breaks one of these rules is withheld as `absence_not_searched`.
-The runner asks the session before each of these reasons, once for each.
-For a claim about a category, it asks for the words that no file contains, not for a new search.
-
-The ask names the field that holds the claim, such as `lookedFor`, and quotes the searches that the session ran.
-It forbids a word that the session searched for something else.
-`pi-result-schema.ts` and `pi-orchestrator.md` tell the model to name, in the claim, the word that it searched for.
-A practice program can prepare that search, as `documents-public-api-and-behaviour-changes` does for the declarations that a change adds.
-The runtime cuts a direction after `DIRECTION_CHARS`, so a program keeps each direction within that bound.
-
-A match does not refute "no other file references X", so a search with matches can back a claim.
-When a search that names a claim finds matches, the result must account for them.
-A Met or Not met result uses `evidence.search.hits`.
-A Does not apply result uses `evidence.inapplicability.hits`.
-
-The account says what the matches are and why they do not show the thing.
-Otherwise the reason is `absence_hits_unexplained`.
-Admission reads that this text exists, not that it is true: a reader sees it on the result.
+The orchestrator prompt tells the model to search the checkout before it says that something is missing from the repository.
+The receipts are stored with the result, so that a reader can see what the review searched for.
+Admission does not compare the words of a result with its searches.
+The capture can hold only a part of the checkout.
+Then admission withholds a result that names the checkout as consulted, as `source_unavailable`.
+It does not withhold Could not determine for this reason.
 
 ## Admission and composition
 
