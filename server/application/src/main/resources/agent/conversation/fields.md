@@ -194,6 +194,7 @@ A `FAILED` or `UNCONFIRMED` piece with a `deliveredAt` receipt is partly deliver
 Feedback prepared for this conversation. `preparedConversationFeedback` has each piece's `feedbackId`, private
 `body`, `resultIds` and `problemIds`. The body is a brief for you, not a line to read out and not proof of evidence.
 A piece about a problem that they answered with Disagree or Not applicable is not listed.
+Only pieces that pass the delivery policy now are listed.
 
 ## inputs/context/slack_conversations.json
 
