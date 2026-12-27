@@ -405,6 +405,9 @@ it("sends a signed-in reader without a connected workspace to the web app, not t
 		expect(container.textContent).toContain("No GitHub or GitLab site to allow yet"),
 	);
 
+	expect(container.textContent).toContain(
+		"the extension sends its address to hephaestus.build to find its practice review. It never sends the page’s content.",
+	);
 	const link = [...container.querySelectorAll("a")].find((anchor) =>
 		anchor.textContent.includes("Open Hephaestus"),
 	);

@@ -272,11 +272,9 @@ function SignedIn({
 				title="Sites"
 				description={
 					<>
-						Practice reviews appear only on the sites you allow. On those sites, the extension sends
-						{instance.host} the address of each pull request, merge request or issue you open, to
-						find its practice review. On a list, it sends only the address of the row whose
-						Hephaestus button you select. It never sends the page’s content. To stop, remove the
-						site.
+						Practice reviews appear only on the sites you allow. When you open a pull request, merge
+						request or issue, the extension sends its address to {instance.host} to find its
+						practice review. It never sends the page’s content. To stop, remove the site.
 					</>
 				}
 			>
