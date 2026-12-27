@@ -515,6 +515,8 @@ Each of these takes a pair of locks against the table. Do not add one without it
   Only after that do they claim an inbox step or delete the channel's stored events.
   A workspace purge locks the workspace, deletes the stored events, and then locks the channels.
   So without the workspace row, a channel removal could hold the channel while it waits for the events, and the purge would wait for the channel.
+  A Slack removal notice locks the workspace before it claims its inbox step too, because a disconnect locks the workspace before the events.
+- Each erasure of many stored events locks them in ID order. The inbox retention skips a locked event and deletes it in its next pass.
 - The Slack retention sweep first checks for an old thread without locks.
   If it finds one, it shares the workspace row, locks all channel rows in ID order, and selects the old threads again.
   It erases only threads from the second read. A new reply can keep a thread until the next sweep.
