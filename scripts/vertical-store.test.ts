@@ -13,7 +13,7 @@ import { prove } from "./verticals/proof.ts";
 import { BASELINE_DIRECTORY, DEBT_MARKER, projectStores } from "./verticals/store.ts";
 
 const directory = `${BASELINE_DIRECTORY}/`;
-const bypasses = `${directory}workspace-agnostic-bypasses.txt`;
+const members = `${directory}member-uses.txt`;
 const uses = `${directory}legacy-entity-uses.txt`;
 const providers = `${directory}provider-coupling.txt`;
 const schedules = `${directory}domain-schedules.txt`;
@@ -37,7 +37,7 @@ const before = new Map([
 		`${main}workspace/Team.java`,
 		`package ${root}.workspace;\n@Entity @Table(name = "team") class Team {}\n`,
 	],
-	[bypasses, `# ${old}\r\n${old}$Nested.find(${entity}, java.lang.Long)\r\n`],
+	[members, `${DEBT_MARKER}\r\n# ${old}\r\n${old}$Nested.find(${entity}, java.lang.Long)\r\n`],
 	[dead, `${DEBT_MARKER}\n${entity}${reason}\n`],
 	[schedules, `${DEBT_MARKER}\n${old}.tick${reason}\n`],
 	[providers, `${DEBT_MARKER}\n${old.replaceAll(".", "/")}.java GITHUB x2${reason}\n`],
@@ -51,7 +51,7 @@ const before = new Map([
 ]);
 const move = plan(before);
 const expected = new Map([
-	[bypasses, `# ${old}\n${moved}$Nested.find(${target}, java.lang.Long)\n`],
+	[members, `${DEBT_MARKER}\n# ${old}\n${moved}$Nested.find(${target}, java.lang.Long)\n`],
 	[dead, `${DEBT_MARKER}\n${target}${reason}\n`],
 	[schedules, `${DEBT_MARKER}\n${moved}.tick${reason}\n`],
 	[providers, `${DEBT_MARKER}\n${moved.replaceAll(".", "/")}.java GITHUB x2${reason}\n`],
@@ -84,9 +84,9 @@ void test("the plan and proof preserve counts, reasons, comments, nested types a
 
 void test("the proof rejects stale, additional, replaced or removed exemptions and unrelated bytes", () => {
 	for (const [file, from, to] of [
-		[bypasses, moved, old],
-		[bypasses, moved, `${moved}\n${moved}`],
-		[bypasses, "$Nested", "$Replacement"],
+		[members, moved, old],
+		[members, moved, `${moved}\n${moved}`],
+		[members, "$Nested", "$Replacement"],
 		[dead, reason, " | different"],
 		[schedules, ".tick", ".other"],
 		[providers, "GITHUB", "GITLAB"],
@@ -110,9 +110,9 @@ void test("the proof rejects stale, additional, replaced or removed exemptions a
 
 void test("a planned edit cannot authorize a different exemption", () => {
 	const altered = plan(before);
-	const extra = `${expected.get(bypasses) ?? ""}${moved}\n`;
-	altered.names.edits.get(bypasses)?.set(before.get(bypasses) ?? "", extra);
-	assert.equal(prove(before, new Map(after).set(bypasses, extra), altered).ok, false);
+	const extra = `${expected.get(members) ?? ""}${moved}\n`;
+	altered.names.edits.get(members)?.set(before.get(members) ?? "", extra);
+	assert.equal(prove(before, new Map(after).set(members, extra), altered).ok, false);
 });
 
 void test("unknown types and duplicate projected entries stop the plan", () => {
@@ -120,8 +120,14 @@ void test("unknown types and duplicate projected entries stop the plan", () => {
 		() => plan(new Map(before).set(privateScm, `${DEBT_MARKER}\naccount.Reader -> missing.Type`)),
 		/Unresolved/u,
 	);
-	assert.throws(() => plan(new Map(before).set(bypasses, `${old}Missing`)), /Unresolved/u);
-	assert.throws(() => plan(new Map(before).set(bypasses, `${old}\n${old}`)), /duplicate/u);
+	assert.throws(
+		() => plan(new Map(before).set(members, `${DEBT_MARKER}\n${old}Missing`)),
+		/Unresolved/u,
+	);
+	assert.throws(
+		() => plan(new Map(before).set(members, `${DEBT_MARKER}\n${old}\n${old}`)),
+		/duplicate/u,
+	);
 });
 
 void test("a list cannot keep the old name of a moved type, without the marker or in a short form", () => {
@@ -156,12 +162,12 @@ void test("the shrink-only gate compares projected keys individually, including 
 });
 
 void test("a CRLF checkout and an LF index project the same store and still reject replacements", () => {
-	const lf = new Map(before).set(bypasses, before.get(bypasses)?.replaceAll("\r\n", "\n") ?? "");
+	const lf = new Map(before).set(members, before.get(members)?.replaceAll("\r\n", "\n") ?? "");
 	assert.deepEqual(projectStores(lf, move.paths), projectStores(before, move.paths));
-	const crlf = after.get(bypasses)?.replaceAll("\n", "\r\n") ?? "";
-	const checkout = new Map(after).set(bypasses, crlf);
+	const crlf = after.get(members)?.replaceAll("\n", "\r\n") ?? "";
+	const checkout = new Map(after).set(members, crlf);
 	assert.ok(prove(lf, checkout, plan(lf)).ok);
-	checkout.set(bypasses, crlf.replace("$Nested", "$Replacement"));
+	checkout.set(members, crlf.replace("$Nested", "$Replacement"));
 	assert.equal(prove(lf, checkout, plan(lf)).ok, false);
 });
 
@@ -197,8 +203,8 @@ void test("the gate requires the source to disappear and its mapped destination 
 	git("add", "server");
 	const base = git("write-tree");
 	assert.equal(
-		git("show", `${base}:${bypasses}`),
-		before.get(bypasses)?.replaceAll("\r\n", "\n").trim(),
+		git("show", `${base}:${members}`),
+		before.get(members)?.replaceAll("\r\n", "\n").trim(),
 	);
 	rmSync(unrelated);
 	writeChanges(cwd, before, after, move.external);
