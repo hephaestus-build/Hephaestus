@@ -16,7 +16,7 @@ public final class PracticeContractFixtures {
                 "focused-tests",
                 number,
                 title,
-                "v6:" + Integer.toString(number).repeat(64).substring(0, 64),
+                number,
                 about,
                 title + " matters.",
                 title + " looks good.",

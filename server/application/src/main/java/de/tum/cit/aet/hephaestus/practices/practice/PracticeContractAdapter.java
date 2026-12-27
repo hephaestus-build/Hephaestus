@@ -126,7 +126,7 @@ class PracticeContractAdapter implements PracticeVersions {
                 practice.getSlug(),
                 version.getNumber(),
                 version.getName(),
-                version.getReviewDigest(),
+                version.getMeaningKey(),
                 text(definition, "about"),
                 text(guidance, "whyItMatters"),
                 text(guidance, "whatGoodLooksLike"),

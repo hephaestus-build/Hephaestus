@@ -1607,7 +1607,9 @@ The read uses feedback-delivery permissions and records the source-copy custody.
 
 Each authorized practice-page support occurrence carries nullable `item` display data from the workspace item read.
 The batch contains only work whose historical result passed the copy-authority checks.
-The title, provider label, container and source URL identify the work as read.
+The provider label, container and source URL identify the work as read.
+The item gives no title. Work without a number has its kind as its label, and no container.
+
 Unavailable display fields stay unknown.
 They do not change the recorded result or establish what the earlier work does now.
 Preparation does not repeat this display read.
@@ -3024,12 +3026,14 @@ A tick advances at most 20 scans. A scan whose tool the provider paused does not
 A scan that cannot be loaded waits for a later tick, logs `practice_review.scan_load_failed`, and does not stop the other scans.
 A scan that fails later in the tick does not stop the other scans either.
 
-For the same practice, reuse and comparison require the same review digest and model method.
-If you change only the delivery settings, the digest stays the same.
+For the same practice, reuse requires the same review digest, workflow package and model method.
+Comparison requires the same [meaning key](./practice-catalog.mdx#meaning-key) and model method.
+If you change only the delivery settings, the digest and the key stay the same.
 Hephaestus can reuse the result and keep the problem history.
 The result keeps its original practice version.
-The practices module gives the digest as review keys (`PracticeReviewDigest.keysOf`).
-The reviews module compares these keys and does not read `practice_version`.
+
+The practices module gives the keys (`PracticeMeanings`) and the versions with the same digest and workflow package (`ReviewDigests`).
+The reviews module compares them and does not read `practice_version`.
 
 Reuse requires the same composed file version, which includes the assigned blob and declared context inventory.
 Complete read coverage does not establish a complete dependency set.

@@ -110,7 +110,7 @@ public class ScanMembershipQueriesImpl implements ScanMembershipQueries {
         where.append(" AND r.outcome='NOT_MET' AND r.ended_at IS NULL AND NOT EXISTS(SELECT 1 FROM result_mark mark"
                 + " WHERE mark.workspace_id=r.workspace_id AND mark.result_id=r.id AND mark.removed_at IS NULL)");
         practices.bindCurrentPins(workspaceId, from, where, params);
-        where.append(" AND ").append(ReviewPracticeFilters.CURRENT_DIGEST);
+        where.append(" AND ").append(ReviewPracticeFilters.CURRENT_MEANING);
     }
 
     @Override

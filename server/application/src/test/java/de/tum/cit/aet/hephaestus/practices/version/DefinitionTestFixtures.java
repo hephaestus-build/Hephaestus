@@ -249,6 +249,22 @@ public final class DefinitionTestFixtures {
                 original.questions());
     }
 
+    public static PracticeDefinition withScript(PracticeDefinition original, String script) {
+        return new PracticeDefinition(
+                original.name(),
+                original.reviewOn(),
+                original.appliesWhen(),
+                original.about(),
+                original.reads(),
+                original.reviewedBy(),
+                original.criteria(),
+                script,
+                original.scan(),
+                original.lineNotes(),
+                original.guidance(),
+                original.questions());
+    }
+
     public static PracticeDefinition withQuestions(
             PracticeDefinition original, @Nullable List<PracticeQuestion> questions) {
         return new PracticeDefinition(

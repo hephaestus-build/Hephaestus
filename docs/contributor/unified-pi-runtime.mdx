@@ -294,6 +294,8 @@ A Slack reply quotes nothing of an unavailable link, and does not count it as sh
 
 Prepared conversation feedback is `READY` feedback with the destination `CONVERSATION`.
 `prepared_conversation_feedback.json` lists at most three pieces for the conversation of the turn.
+It lists and counts only pieces that pass the delivery policy now, with the check that `show_feedback` makes.
+The read records no answer.
 The system prompt tells Hephaestus to raise at most one piece in each turn.
 The code sets no limit for each turn.
 
@@ -901,7 +903,11 @@ A situation is never stored, so the next turn gets only the current words.
 A Slack turn gets no goal.
 
 The documents archive can hold mirrored Outline documents.
+`outline_docs.json` holds a document while the document is live, also when its body is not stored.
 The handoff of `GET …/context` binds each one to the basis in `text_source`, with the name of the archive file that holds its words.
+`review_attempts.json` gives the title of a reviewed document while the document is live, and the handoff then binds that document with this file too.
+A document that is not live has the title `document` there, and no binding.
+
 The server sees only the calls.
 So an attempt read a file if it called `read` with a path that names the file, called `read` without a path, or ran `bash`.
 

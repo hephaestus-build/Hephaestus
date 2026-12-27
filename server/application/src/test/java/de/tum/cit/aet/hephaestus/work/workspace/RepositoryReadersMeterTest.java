@@ -108,12 +108,12 @@ class RepositoryReadersMeterTest {
         Instant other = since.minus(Duration.ofDays(400));
         boolean proven = state == ProofState.PROVEN;
         return new MonitoredReadersProof(
-                workspace,
+                workspace.name(),
                 "acme",
                 repository,
-                proven ? VisibilityClass.WORKSPACE : VisibilityClass.UNPROVEN,
-                state,
-                reason,
+                (proven ? VisibilityClass.WORKSPACE : VisibilityClass.UNPROVEN).name(),
+                state.name(),
+                reason.name(),
                 proven ? other : since,
                 proven ? since : other);
     }

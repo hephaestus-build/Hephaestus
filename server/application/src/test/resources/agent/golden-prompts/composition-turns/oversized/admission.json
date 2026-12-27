@@ -279,7 +279,7 @@
 							"parentId": null,
 							"provider": "GITHUB",
 							"label": "#7",
-							"title": "Retry record fetches",
+							"title": null,
 							"url": "https://github.com/acme/app/pull/7",
 							"container": "acme/app",
 							"path": null,

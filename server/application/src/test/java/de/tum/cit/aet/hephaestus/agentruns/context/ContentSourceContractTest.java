@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.agentruns.context;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.practices.catalog.ShippedCatalogFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -103,11 +103,7 @@ class ContentSourceContractTest extends BaseUnitTest {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private static Set<String> practiceSlugs() throws IOException {
-        try (InputStream in = ContentSourceContractTest.class
-                .getClassLoader()
-                .getResourceAsStream("practices/default-catalog.json")) {
-            return practiceSlugs(JSON.readTree(in));
-        }
+        return practiceSlugs(ShippedCatalogFixture.tree());
     }
 
     private static Set<String> practiceSlugs(JsonNode catalogue) {

@@ -42,6 +42,7 @@ public final class ReviewTestData {
                 1,
                 definition.name(),
                 "v6:" + "a".repeat(64),
+                practiceId + 1000,
                 new JsonMapper().valueToTree(definition));
         return new PracticeFacts(workspaceId, practiceId, slug, kind, 0, null, version, false, null);
     }

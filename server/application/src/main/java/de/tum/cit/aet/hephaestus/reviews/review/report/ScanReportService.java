@@ -347,7 +347,7 @@ public class ScanReportService implements ScanReferenceErasure {
                 : definition.reads();
         return new ProblemComparison.Standard(
                 ProblemComparison.sha256(json.writeValueAsString(comparison.canonical(json.valueToTree(selector)))),
-                version.reviewDigest(),
+                version.meaningKey(),
                 method.modelDigest(),
                 method.epoch());
     }

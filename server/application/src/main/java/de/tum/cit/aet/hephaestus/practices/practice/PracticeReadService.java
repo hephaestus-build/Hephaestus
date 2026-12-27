@@ -120,7 +120,7 @@ class PracticeReadService implements Practices {
                 guidance.path("whatGoodLooksLike").asString(null),
                 limits,
                 definition.path("lineNotes").asBoolean(false),
-                version.getReviewDigest(),
+                version.getMeaningKey(),
                 requiredState(definition.path("reviewOn").path("state")));
     }
 

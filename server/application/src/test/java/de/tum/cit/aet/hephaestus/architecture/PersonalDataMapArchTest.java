@@ -186,6 +186,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "practice_group",
             // When the workspace got its copy of the catalog, with no person.
             "practice_settings",
+            // Programs and prompts that check practices. It records no author; practice_version records its own.
+            "workflow_version",
             // Whether a workspace sends feedback, and how often it was paused, with no person.
             "feedback_settings",
             // Scope modes and version only. The selections stay on memberships and repository targets.
@@ -194,7 +196,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "review_setup",
             "review_setup_practice",
             "review_setup_team",
-            "workspace_practice_repository", // A repository item id and a directory.
             "review_scope_repository",
             "pull_request_closing_issue",
             "pull_request_requested_team",

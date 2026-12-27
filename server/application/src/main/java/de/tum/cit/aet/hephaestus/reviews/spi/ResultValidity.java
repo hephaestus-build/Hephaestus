@@ -21,8 +21,8 @@ public sealed interface ResultValidity {
     }
 
     /** A known change is decisive even if the work cannot be checked now. */
-    static ResultValidity decide(ResultValidity work, String pinnedDigest, String currentDigest) {
-        if (pinnedDigest.equals(currentDigest)) return work;
+    static ResultValidity decide(ResultValidity work, long pinnedMeaning, long currentMeaning) {
+        if (pinnedMeaning == currentMeaning) return work;
         return new Old(work instanceof Old old ? old.reason() : null, true);
     }
 

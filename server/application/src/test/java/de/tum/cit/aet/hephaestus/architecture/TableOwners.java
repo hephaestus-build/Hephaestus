@@ -30,8 +30,7 @@ final class TableOwners {
             "review_history", "reviews",
             "card_command", "mentor",
             "reply_coverage", "mentor",
-            "support_share", "mentor",
-            "workspace_practice_repository", "practices");
+            "support_share", "mentor");
 
     /** Each mapped table and its owner module. */
     static Map<String, String> byTable(ApplicationModules modules) {

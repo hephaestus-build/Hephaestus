@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextCheck;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextPolicy;
 import de.tum.cit.aet.hephaestus.mentor.job.CompositionToolTrace;
+import de.tum.cit.aet.hephaestus.practices.catalog.ShippedCatalogFixture;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
@@ -811,7 +812,7 @@ final class CompositionEvalCases {
                 null,
                 gitlab ? IntegrationKind.GITLAB : IntegrationKind.GITHUB,
                 (gitlab ? "!" : "#") + number,
-                (earlier == 0 ? "" : "Earlier ") + work.path("title").asString(),
+                null,
                 url,
                 container,
                 null,
@@ -908,9 +909,7 @@ final class CompositionEvalCases {
     }
 
     private static JsonNode catalog() throws IOException {
-        try (var stream = CompositionEvalCases.class.getResourceAsStream("/practices/default-catalog.json")) {
-            return MAPPER.readTree(Objects.requireNonNull(stream).readAllBytes());
-        }
+        return ShippedCatalogFixture.tree();
     }
 
     private static String uuid(String caseId, String name) {

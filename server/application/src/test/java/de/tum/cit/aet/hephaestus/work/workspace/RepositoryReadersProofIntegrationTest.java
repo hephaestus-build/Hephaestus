@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorde
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReaderListing;
@@ -31,6 +32,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -102,8 +104,8 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
 
     private String proof(RepositoryToMonitor monitor) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT visibility_class || ' ' || proof_state || ' ' || proof_reason FROM repository_to_monitor"
-                        + " WHERE id = ?",
+                "SELECT visibility_class || ' ' || proof_state || ' ' || proof_reason FROM repository_proof"
+                        + " WHERE monitor_id = ?",
                 String.class,
                 monitor.getId()));
     }
@@ -305,7 +307,7 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
         meter.measure();
 
         long waiting = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM repository_to_monitor WHERE visibility_class = 'UNPROVEN'"
+                "SELECT count(*) FROM repository_proof WHERE visibility_class = 'UNPROVEN'"
                         + " AND proof_reason = 'AWAITING_READERS'",
                 Long.class));
         assertThat(waiting).isPositive();
@@ -365,6 +367,26 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
         var fresh = provider.beginReadersProof(scope, monitor.getId(), REPOSITORY, before.providerId());
         provider.recordRepositoryReaders(fresh, new ReaderListing.NotListable());
         assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED READERS_NOT_LISTABLE");
+
+        provider.recordRepositoryReaders(
+                provider.beginReadersProof(scope, monitor.getId(), REPOSITORY, before.providerId()),
+                new ReaderListing.Listed(Set.of(11L)));
+        assertThat(readers(monitor)).containsExactly(11L);
+        ConnectionFixtures.storeToken(tokenReplacement, connections, scope, IntegrationKind.GITLAB, "next");
+        assertThat(readers(monitor))
+                .as("the readers go with the credential that listed them")
+                .isEmpty();
+    }
+
+    private List<Long> readers(RepositoryToMonitor monitor) {
+        return PostgreSQLTestContainer.ownerJdbc()
+                .queryForList(
+                        "SELECT reader_native_id FROM resource_reader WHERE repository_to_monitor_id = ? ORDER BY 1",
+                        Long.class,
+                        monitor.getId())
+                .stream()
+                .map(Objects::requireNonNull)
+                .toList();
     }
 
     @Test
@@ -399,15 +421,18 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(proof(monitor)).isEqualTo("WORKSPACE PROVEN PUBLIC_ON_PROVIDER");
     }
 
+    private void waitSince(RepositoryToMonitor monitor, int days) {
+        jdbc.update(
+                "UPDATE repository_to_monitor SET proof_changed_at = now() - make_interval(days => ?) WHERE id = ?",
+                days,
+                monitor.getId());
+    }
+
     private void assertFailedOutsideWaitingGauge(RepositoryToMonitor monitor, ProofReason reason) {
         // Give both monitors distinct ages after the proof-change trigger has stamped the failure.
         var waitingMonitor = monitor("waiting-control");
-        jdbc.update(
-                "UPDATE repository_to_monitor SET proof_changed_at = now() - interval '2 days' WHERE id = ?",
-                waitingMonitor.getId());
-        jdbc.update(
-                "UPDATE repository_to_monitor SET proof_changed_at = now() - interval '3 days' WHERE id = ?",
-                monitor.getId());
+        waitSince(waitingMonitor, 2);
+        waitSince(monitor, 3);
         meter.measure();
         assertThat(meterRegistry
                         .get(MonitoredRepositoryMetrics.MONITORED_REPOSITORY_READERS)
@@ -447,9 +472,7 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldShowOperatorsHowLongTheLongestWaitingProofHasWaited() {
         var monitor = monitor("meter-age");
-        jdbc.update(
-                "UPDATE repository_to_monitor SET proof_changed_at = now() - interval '2 days' WHERE id = ?",
-                monitor.getId());
+        waitSince(monitor, 2);
 
         meter.measure();
 

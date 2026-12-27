@@ -107,7 +107,7 @@ class ReviewAssignmentQueryServiceFindTest extends BaseUnitTest {
                 RuntimeReviewTestData.assignment(null, null).practice().definition());
         definition.putNull("about");
         var version = new PracticeVersionFacts(
-                WORKSPACE, VERSION, PRACTICE, "merge-rule", 1, null, "v6:" + "c".repeat(64), definition);
+                WORKSPACE, VERSION, PRACTICE, "merge-rule", 1, null, "v6:" + "c".repeat(64), VERSION, definition);
         when(practices.versions(WORKSPACE, Set.of(VERSION))).thenReturn(Map.of(VERSION, version));
         when(itemQuery.find(WORKSPACE, ITEM))
                 .thenReturn(Optional.of(new ItemRef(WORKSPACE, ITEM, new ItemKind(itemKind), 70L, null, null)));

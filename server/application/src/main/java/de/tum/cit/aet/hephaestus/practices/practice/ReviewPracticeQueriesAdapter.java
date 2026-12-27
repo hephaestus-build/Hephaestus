@@ -65,12 +65,12 @@ class ReviewPracticeQueriesAdapter implements ReviewPracticeQueries {
     }
 
     @Override
-    public Map<Long, String> reviewDigestsAt(long workspaceId, Set<Long> practiceIds, Instant at) {
+    public Map<Long, Long> meaningKeysAt(long workspaceId, Set<Long> practiceIds, Instant at) {
         if (practiceIds.isEmpty()) return Map.of();
         return versions.findAt(workspaceId, practiceIds, at).stream()
                 .collect(toUnmodifiableMap(
-                        PracticeVersionRepository.DigestAt::practiceId,
-                        PracticeVersionRepository.DigestAt::reviewDigest));
+                        PracticeVersionRepository.MeaningAt::practiceId,
+                        PracticeVersionRepository.MeaningAt::meaningKey));
     }
 
     @Override
