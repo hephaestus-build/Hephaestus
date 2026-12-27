@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.PersonalSpaceFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceResumedEvent;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -368,6 +369,27 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var race = meetings.meet(refreshWithLocks(), refreshWithLocks());
         assertThat(race.secondWaited()).isFalse();
         assertThat(list()).containsExactly(original);
+    }
+
+    @Test
+    void shouldReadTheCurrentProblemsOnResumeAndIgnoreALateResumeDuringAnotherPause() {
+        report(slack, CREDENTIAL_REFUSED, false);
+        var open = list().getFirst();
+        var slug = workspace.getWorkspaceSlug();
+        workspaces.suspendWorkspace(slug);
+        report(slack, CREDENTIAL_REFUSED, true);
+        assertThat(list()).containsExactly(open);
+        workspaces.resumeWorkspace(slug);
+        var closed = list().getFirst();
+        assertThat(closed.closedAt()).isNotNull();
+        var retry = new WorkspaceResumedEvent(workspace.getId());
+        listener.onResume(retry);
+        assertThat(list()).containsExactly(closed);
+
+        workspaces.suspendWorkspace(slug);
+        report(slack, CREDENTIAL_REFUSED, false);
+        listener.onResume(retry);
+        assertThat(list()).containsExactly(closed);
     }
 
     @Test

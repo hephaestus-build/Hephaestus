@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemChangedEvent;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceResumedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -42,6 +43,11 @@ class NoticeUpdates {
 
     @ApplicationModuleListener
     public void onConnect(ConnectionAccessRestoredEvent event) {
+        notices.refresh(event.workspaceId());
+    }
+
+    @ApplicationModuleListener
+    public void onResume(WorkspaceResumedEvent event) {
         notices.refresh(event.workspaceId());
     }
 
