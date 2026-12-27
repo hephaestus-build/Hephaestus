@@ -62,17 +62,15 @@ public class ActivityPeopleService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ActivityPeopleDTO people(
             long workspace, ActivityPeopleRangeParams params, @Nullable String team, Set<String> repositoryKeys) {
-        var teams = teams(workspace);
-        var repositories = repositories(workspace);
-        var scope = select(workspace, team, repositoryKeys, teams, repositories);
-        return aggregate(scope, params, teams, repositories);
+        var facets = memberFacets(workspace);
+        var scope = select(workspace, team, repositoryKeys, facets.teams(), facets.repositories());
+        return aggregate(scope, params, facets.teams(), facets.repositories());
     }
 
-    List<ActivityTeamDTO> teams(long workspace) {
-        return workspaces
-                .organizationId(workspace)
-                .map(id -> queries.teams(workspace, id))
-                .orElseGet(List::of);
+    private ActivityFacetsDTO memberFacets(long workspace) {
+        var organizationId = workspaces.organizationId(workspace);
+        var teams = organizationId.map(id -> queries.teams(workspace, id)).orElseGet(List::of);
+        return new ActivityFacetsDTO(repositories(workspace, organizationId.orElse(null)), teams);
     }
 
     private List<ActivityRepositoryDTO> publicRepositories(long workspace) {
@@ -81,9 +79,8 @@ public class ActivityPeopleService {
     }
 
     /** The monitored repositories that member Activity reads: those {@link #readable(long, Collection)} admits. */
-    List<ActivityRepositoryDTO> repositories(long workspace) {
-        var monitored = queries.repositories(
-                workspace, workspaces.organizationId(workspace).orElse(null));
+    private List<ActivityRepositoryDTO> repositories(long workspace, @Nullable Long organizationId) {
+        var monitored = queries.repositories(workspace, organizationId);
         var readable = readable(
                 workspace, monitored.stream().map(ActivityRepositoryDTO::id).toList());
         return monitored.stream()
@@ -110,7 +107,7 @@ public class ActivityPeopleService {
     /** What {@link #people} lists to narrow by, without counting anyone. No period or scope changes it. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ActivityFacetsDTO facets(long workspace) {
-        return new ActivityFacetsDTO(repositories(workspace), teams(workspace));
+        return memberFacets(workspace);
     }
 
     /**
@@ -208,13 +205,14 @@ public class ActivityPeopleService {
             @Nullable String team,
             Set<String> repositoryKeys) {
         boolean own = CurrentScmIdentityHolder.getAccountActorIds().contains(userId);
-        var repositories = repositories(workspace);
+        var facets = memberFacets(workspace);
+        var repositories = facets.repositories();
         var contributor = queries.contributor(
                 workspace,
                 userId,
                 own,
                 repositories.stream().map(ActivityRepositoryDTO::id).toList());
-        var scope = select(workspace, team, repositoryKeys, teams(workspace), repositories);
+        var scope = select(workspace, team, repositoryKeys, facets.teams(), repositories);
         var range = params.resolve(clock, () -> queries.findEarliest(scope));
         return detail(scope, range, userId, own, contributor, repositories);
     }

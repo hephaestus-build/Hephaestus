@@ -56,13 +56,14 @@ public class ActivityService {
 
     private ActivityScope personScope(
             long workspaceId, long userId, @Nullable String team, Set<String> repositoryKeys) {
-        var repositories = people.repositories(workspaceId);
+        var facets = people.facets(workspaceId);
+        var repositories = facets.repositories();
         peopleQueries.contributor(
                 workspaceId,
                 userId,
                 CurrentScmIdentityHolder.getAccountActorIds().contains(userId),
                 repositories.stream().map(ActivityRepositoryDTO::id).toList());
-        return people.select(workspaceId, team, repositoryKeys, people.teams(workspaceId), repositories)
+        return people.select(workspaceId, team, repositoryKeys, facets.teams(), repositories)
                 .of(Set.of(userId));
     }
 
@@ -102,8 +103,8 @@ public class ActivityService {
     }
 
     private ActivityScope workspaceScope(long workspaceId, @Nullable String team, Set<String> repositoryKeys) {
-        return people.select(
-                workspaceId, team, repositoryKeys, people.teams(workspaceId), people.repositories(workspaceId));
+        var facets = people.facets(workspaceId);
+        return people.select(workspaceId, team, repositoryKeys, facets.teams(), facets.repositories());
     }
 
     private Set<Long> actors(ActivityScope scope, TimeRange range) {
