@@ -112,14 +112,20 @@ The seal writes the identity of each problem.
 A problem sealed before this column gets its identity when a lineage row names it.
 A problem without a key and without a witness citation has no identity.
 
-`feedback_thread_resolution` holds Hephaestus's own resolve or reopen of one thread on the work.
-It has one row for each workspace, item and thread.
-It names the copy whose note starts the thread, in the newest revision that owns it.
-It also holds the state that it asks for, and how far that change got.
+`feedback_thread_resolution` holds the Mentor's decision for one workspace, item and thread.
+It names the copy whose note starts the thread in the newest revision that owns it.
+It records when the decision changed and why the Mentor stopped it.
+A person's change, a removed thread or a reply after the note stops changes for good.
 
-`actor` is the provider account that writes the change. It is set before the write starts.
-A person's change, a removed thread or a reply after the note stops the row for good.
-The row goes with its copy.
+Join `thread_message` on `workspace_id` and `id` to read the delivery record.
+It holds the generation, the requested state (`wanted`) and the confirmed state (`seen`).
+True means resolved and false means open.
+When the Mentor withdraws a resolve before it starts, both values are null.
+A decision with a `stop_reason` is stopped. Otherwise the change is pending if `wanted IS DISTINCT FROM seen` and done if they match.
+
+Before the write, Delivery records the provider account (`actor`), the provider and whether it can reopen the thread.
+`resolve_written` records that a resolve could have reached the provider since the last confirmed reopen.
+Deleting the copy deletes the decision and its message.
 
 Historical evidence uses `evidence_version=0` and retains unknown fields.
 New admission requires version 1.
