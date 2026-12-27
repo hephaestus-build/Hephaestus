@@ -200,6 +200,7 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
             when(organizationRepository.findByLoginIgnoreCaseAndProviderId("my-group/subgroup", CONNECTED_PROVIDER_ID))
                     .thenReturn(Optional.of(organization));
             when(workspaceLookup.find(1L)).thenReturn(Optional.of(workspace));
+            when(workspaces.linkOrganization(1L, 10L)).thenReturn(true);
 
             assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.completed(2));
 
