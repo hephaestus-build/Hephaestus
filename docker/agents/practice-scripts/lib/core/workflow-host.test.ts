@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, describe, test } from "node:test";
@@ -80,6 +80,8 @@ interface RunOptions {
 	review?: WorkflowServices["review"];
 	signal?: AbortSignal;
 	deadlineMs?: number;
+	/** The host gets the folder of the package through a symbolic link. */
+	linked?: boolean;
 }
 
 async function run(body: string, options: RunOptions = {}) {
@@ -112,9 +114,11 @@ export default defineWorkflow(async (ctx) => {${body}\n});\n`,
 	const sent: HostMessage[] = [];
 	const reviews: ReviewOptions[] = [];
 	const receipts = noReceipts();
+	const link = path.join(base, "link");
+	await symlink(root, link);
 	const outcome = await runWorkflow(
 		{
-			root,
+			root: options.linked === true ? link : root,
 			kind: "scm.pull_request",
 			item: {
 				basis: { admission_fields: [], other_fields: "CAPTURE" },
@@ -275,6 +279,16 @@ void describe("a workflow program", () => {
 		}
 	});
 
+	void test("behind a symbolic link has the same imports", async () => {
+		const own = await run("", { linked: true, files: importing("./lib/names.ts") });
+		assert.deepEqual([own.a, own.b], [ANSWERED_A, ANSWERED_B]);
+		const { failure } = await run("", { linked: true, files: importing("node:fs") });
+		assert.match(
+			failure ?? "",
+			/^invalid-program: A workflow package can import only its own lib/u,
+		);
+	});
+
 	void test("without defineWorkflow is no program", async () => {
 		const { failure } = await run("", { files: { "workflow.ts": "export default 1;\n" } });
 		assert.match(failure ?? "", /^invalid-program: .*defineWorkflow/u);
@@ -285,6 +299,9 @@ void describe("a workflow program", () => {
 		"new Date()",
 		"Date()",
 		"performance.now()",
+		"process.hrtime()",
+		"process.hrtime.bigint()",
+		"Temporal.Now.instant()",
 		"Math.random()",
 		"crypto.randomUUID()",
 	]) {

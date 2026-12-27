@@ -1,8 +1,9 @@
-import { foldedReviewOptions } from "./bounded-text.ts";
 /**
  * The program's side of a workflow package: what `ctx` offers, and the requests it makes of the host.
  * The host decides what counts: it keeps the order, the failures and the answers.
  */
+
+import { foldedReviewOptions } from "./bounded-text.ts";
 import type { Candidate, ReviewOptions } from "./contract.ts";
 import { registerDomainAccess } from "./domain-access.ts";
 import { MAX_LOG_CHARS, type Assignment, type WorkflowJob, type WorkflowMessage } from "./ipc.ts";
@@ -145,6 +146,12 @@ export function refuseClockAndChance(): void {
 	const chance = refuse("random numbers");
 	Date.now = clock;
 	performance.now = clock;
+	process.hrtime = Object.assign(clock, { bigint: clock });
+	// The type library of this build does not know `Temporal`.
+	const temporal: unknown = Reflect.get(globalThis, "Temporal");
+	if (isJsonObject(temporal)) {
+		Object.defineProperty(temporal, "Now", { get: clock });
+	}
 	Math.random = chance;
 	crypto.randomUUID = chance;
 	crypto.getRandomValues = chance;

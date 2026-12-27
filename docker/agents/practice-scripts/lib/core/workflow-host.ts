@@ -2,6 +2,7 @@
  * The host's side of one run of a workflow package. The program asks for one step at a time. The host runs
  * the step, keeps what failed, and holds each answer until the program ends.
  */
+import { realpath } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -96,6 +97,8 @@ export async function runWorkflow(
 	services: WorkflowServices,
 ): Promise<WorkflowOutcome> {
 	const answers = new WorkflowAnswers(job.assignments);
+	// Node resolves a module to its real path, and the import guard of the program compares with it.
+	const root = await realpath(job.root);
 	const late = () => Date.now() >= job.deadline;
 	if (services.signal.aborted || late()) {
 		return answers.outcome(
@@ -104,7 +107,7 @@ export async function runWorkflow(
 	}
 	const name = path.basename(job.root);
 	const child = services.start({
-		execArgv: programFlags(readableRoots([job.root])),
+		execArgv: programFlags(readableRoots([root])),
 		timeoutMs: Math.max(0, job.deadline - Date.now()) + RETURN_MS,
 	});
 	logOutput(child, name, services.log);
@@ -451,7 +454,7 @@ export async function runWorkflow(
 		child.send({
 			kind: "workflow",
 			job: {
-				root: job.root,
+				root,
 				kind: job.kind,
 				item: job.item,
 				files: job.files,

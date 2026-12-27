@@ -112,6 +112,40 @@ void test("compiled public imports work and private imports remain refused", asy
 	}
 });
 
+void test("the compiled toolkit runs a workflow package", async () => {
+	const workflow = path.join(root, "workflow");
+	await mkdir(path.join(workflow, "lib"), { recursive: true });
+	await writeFile(
+		path.join(workflow, "lib/step.ts"),
+		`export const step: string = "check-practice";\n`,
+	);
+	await writeFile(
+		path.join(workflow, "workflow.ts"),
+		`import { defineWorkflow } from "@hephaestus/practice-scripts";
+import { step } from "./lib/step.ts";
+export default defineWorkflow(async (ctx) => {
+  await ctx.each(ctx.assignments, async (each) => ctx.answer(each, await ctx.review(step, each)));
+});\n`,
+	);
+	const entry = path.join(root, "workflow.mjs");
+	await writeFile(
+		entry,
+		`import { forkedProgram } from ${JSON.stringify(pathToFileURL(path.join(artifact, "lib/core/script-run.js")).href)};
+import { runWorkflow } from ${JSON.stringify(pathToFileURL(path.join(artifact, "lib/core/workflow-host.js")).href)};
+const { outcomes, failure } = await runWorkflow(
+  { root: ${JSON.stringify(workflow)}, kind: "scm.issue", item: {}, files: null, assignments: [{ key: "k", practice: "p" }], deadline: Date.now() + 15000 },
+  { start: forkedProgram, signal: new AbortController().signal, log: () => {}, read: async () => {}, review: async ({ name, assignment }) => ({ summary: name + " " + assignment.practice }) },
+);
+console.log(JSON.stringify([failure ?? null, [...outcomes]]));\n`,
+	);
+	const result = runNode(entry);
+	assert.equal(result.status, 0, result.stderr);
+	assert.deepEqual(JSON.parse(result.stdout), [
+		null,
+		[["k", { status: "answered", candidate: { summary: "check-practice p" } }]],
+	]);
+});
+
 function registerChild(extension: "js" | "ts") {
 	void test(`the compiled child runs a ${extension} program with its file grants`, async () => {
 		const program = path.join(practices, `own.${extension}`);
