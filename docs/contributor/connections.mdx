@@ -140,20 +140,20 @@ The workspace, the owner, the practices, the choice of repositories and the conn
 
 ## The rules in the database
 
-The database keeps these rules about the table `connection`, also when the Java code does not show them.
-The reason for each function is its comment in the database: `\df+ <name>` in `psql` shows it.
+These functions, triggers and keys of the database connect the table `connection` to other modules. The Java code does not show them.
+A function of another module that reads or writes the table has its reason as a comment: `\df+ <name>` in `psql` shows it.
 
 | Rule | Where it is |
 | --- | --- |
-| A connection cannot be deleted while Work or the Mentor has rows of it. The server never deletes one: a connection that ended keeps its row, also after a workspace purge. | The foreign keys of their tables to `connection`, which have no delete action |
+| A connection cannot be deleted while a table of Work or the Mentor has a foreign key to it. The server never deletes one: a connection that ended keeps its row, also after a workspace purge. | The foreign keys of these tables, which have no delete action |
 | A change of the access to repositories raises `repository_access_generation`. | The trigger `connection_counts_repository_access` |
-| A change of a Slack connection raises `authorization_generation`. | The trigger `slack_connection_advances_authorization` |
+| A new state, credential or team of a Slack connection raises `authorization_generation`. | The trigger `slack_connection_advances_authorization` |
 | The end of the active state of a workspace also raises `authorization_generation`. | The trigger `workspace_status_ends_slack_authorization` on `workspace`. It is the only trigger of another table that writes to a connection. |
-| The statements of other modules read the active GitHub or GitLab connection of a workspace in one place. | The view `workspace_source_provider`, and the function `scm_credential_is_active` for a stored credential |
+| Statements of other modules find the active GitHub or GitLab connection of a workspace. The functions in the next two rows read the table itself. | The view `workspace_source_provider`, and the function `scm_credential_is_active` for a stored credential |
 | Work stores an answer about a repository only for the access that asked for it. | The functions `capture_repository_observations`, `store_repository_observation` and `store_repository_readers` of Work |
 | Work finds the monitors of a repository, also in a workspace without an active connection. | The function `monitors_of_repository` of Work |
 
-The checks and unique indexes on the tables of Connections are in the migrations. `\d <table>` shows them.
+The checks, the unique indexes and the keys between the tables of Connections are in the migrations. `\d <table>` shows them.
 
 ## What the view leaves out
 

@@ -68,7 +68,7 @@ For example, one provider delivery has one identity.
 
 A reference from private work to shared data must cascade or clear on deletion.
 A uniqueness conflict or a refused deletion can reveal a private row even under row security.
-A reference to `connection` refuses the deletion instead. The server never deletes a connection, so no user can see the refusal.
+A reference from another module to `connection` refuses the deletion instead. The server never deletes a connection, so no user can see the refusal.
 `TableScopeIntegrationTest` checks the keys of mixed tables against the migrated schema.
 
 ## Workspace column
