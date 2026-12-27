@@ -9,7 +9,11 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService.CopyHandler;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService.ListedCopy;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor.ExternalDelivery;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredPeople;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
@@ -45,6 +49,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
@@ -73,6 +78,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
@@ -1695,7 +1701,77 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         assertComplete(stopped.request());
     }
 
-    /** @param line the DM's line of unconfirmed answers, which counts the send that ended since */
+    /**
+     * On a server with Slack off, the reply store selects no line. A Resume then refuses once for the line of an answer
+     * that only the rebuild finds, also when it carries a resolution.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldListTheLineOfAnAnswerThatAResumeFindsWithSlackOff(boolean confirmedLine) {
+        @Nullable Asked earlier = null;
+        if (confirmedLine) {
+            earlier = ended(main, CHANNEL);
+            post(earlier, Duration.ofHours(2));
+            endPost(earlier, "UNCERTAIN", "WRITE_UNCONFIRMED");
+        }
+        Asked later = ended(main, CHANNEL);
+        post(later, Duration.ofHours(1));
+        endPost(later, "UNCERTAIN", "WRITE_UNCONFIRMED");
+        UUID request = previewId();
+        personData.requestErasure(request, administrator, false, true);
+        var stopped =
+                new Stopped(request, earlier == null ? unconfirmedAnswers(later, 1) : unconfirmedAnswers(earlier, 2));
+        dropFromSelection(request, SlackReplyDeletion.STORE, "locator", stopped.line());
+        dropFromSelection(
+                request,
+                "conversation_entry",
+                "id",
+                answers(later.turn()).getFirst().toString());
+        jdbc.update(
+                "UPDATE person_data_request SET state='FAILED',failure_code='STORE_ERASURE_FAILED',"
+                        + "selected_again_at=now(),listed_copies_json=NULL WHERE id=?",
+                request);
+        var withoutSlack = withoutSlack();
+
+        assertThatThrownBy(() -> withoutSlack.requestErasure(request, administrator, false, true))
+                .isInstanceOf(ExternalCopiesFoundOnResume.class);
+
+        assertListsOnly(stopped);
+
+        withoutSlack.requestErasure(request, administrator, false, true);
+
+        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.ERASING);
+    }
+
+    /** The service of a server with Slack off, where the reply store selects nothing. */
+    private PersonDataService withoutSlack() {
+        var registry = new PersonDataRegistry(
+                List.copyOf(context.getBeansOfType(PersonDataCatalog.class).values())) {
+            @Override
+            public Map<String, PersonDataSelection> select(PersonScope scope) {
+                var selected = new HashMap<>(super.select(scope));
+                selected.put(SlackReplyDeletion.STORE, new PersonDataSelection(List.of()));
+                return selected;
+            }
+        };
+        var service = new PersonDataService(
+                context.getBean(PersonDataScopeResolver.class),
+                registry,
+                context.getBean(PersonDataRequestRepository.class),
+                context.getBean(PersonDataErasureHold.class),
+                context.getBean(AccountDeletion.class),
+                context.getBean(PlatformTransactionManager.class),
+                mapper,
+                jdbc,
+                context.getBean(MeterRegistry.class),
+                context.getBean(PrivacyJournal.class),
+                context.getBean(PrivacyJournalShipping.class),
+                replyDeletions);
+        return PersonDataService.class.cast(
+                context.getAutowireCapableBeanFactory().initializeBean(service, "personDataWithoutSlack"));
+    }
+
+    /** @param line the DM's line of unconfirmed answers that the stopped request must list */
     private record Stopped(UUID request, String line) {}
 
     /** The request selected again, waited for a send and stopped at a store. Then the send ends unconfirmed. */

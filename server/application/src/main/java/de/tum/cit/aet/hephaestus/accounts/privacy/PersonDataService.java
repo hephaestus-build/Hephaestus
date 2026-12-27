@@ -827,9 +827,9 @@ public class PersonDataService implements AccountErasure {
      * <p>Before the second selection, it compares with the record of the last confirmation, not with what the frozen
      * rows say now: a selected copy that was posted since is new too, because an open page can lack it (#6793). When it
      * finds one, the record takes the copies that the rebuilt selection lists, so the next Resume can confirm them.
-     * Without a record, as after the second selection, it compares with what the frozen rows say now. A line of
-     * unconfirmed answers then counts on both sides only as the reply store froze it ({@link ListedCopies#asFrozen}).
-     * The request keeps the rebuilt rows, so a line that is new now is a frozen one for the next Resume.
+     * Without a record, as after the second selection, it compares with what the frozen rows say now, and with the lines
+     * of unconfirmed answers that the reply store froze ({@link ListedCopies#added}). The request keeps the rebuilt
+     * rows, so a line that is new now is a frozen one for the next Resume.
      *
      * @param confirming whether a Resume calls it, by an administrator or by recovery. The record then takes that list
      *     also when nothing is new, for a request that an earlier release admitted without a record
@@ -843,11 +843,13 @@ public class PersonDataService implements AccountErasure {
         var shown = Snapshot.deliveries(ListedCopies.listed(registry, replies, frozen, r.getId(), scope(r)));
         // A request that selected again, or that an earlier release admitted, has no record.
         var recorded = ListedCopies.recorded(mapper, r);
-        var confirmed = recorded == null ? ListedCopies.asFrozen(shown, frozen) : recorded;
         var rebuilt = PersonDataSelectionRebuild.rebuild(scopes, registry, mapper, r, scope(r), frozen);
         var listed = Snapshot.deliveries(ListedCopies.listed(registry, replies, rebuilt, r.getId(), scope(r)));
-        var found = (recorded == null ? ListedCopies.asFrozen(listed, rebuilt) : listed)
-                .stream().filter(delivery -> !confirmed.contains(delivery)).toList();
+        var found = recorded == null
+                ? ListedCopies.added(shown, frozen, listed, rebuilt)
+                : listed.stream()
+                        .filter(delivery -> !recorded.contains(delivery))
+                        .toList();
         if (r.getSelectedAgainAt() == null && (confirming || !found.isEmpty()))
             r.setListedCopiesJson(mapper.writeValueAsString(listed));
         return found;
