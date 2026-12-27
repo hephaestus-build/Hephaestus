@@ -491,7 +491,10 @@ public class ReviewAttemptResults {
         SANDBOX,
         /** The sandbox could not reach the server's gateway. */
         SERVER_UNREACHABLE,
-        /** The provider answered every model call of the run with an error: a retry is spent, unlike an outage. */
+        /**
+         * No model call of the run got an answer. A retry is spent when the last recorded failure is no outage: an error
+         * that the provider answered, or the end of our own capacity lease.
+         */
         PROVIDER_UNREACHABLE;
 
         String tag() {
