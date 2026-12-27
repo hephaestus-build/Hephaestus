@@ -342,16 +342,17 @@ public class CompositionSessions {
             ReviewJob job, CompositionPlans.Plan plan, CompositionPlans.Basis basis, Scoped scoped) {
         var state = plan.state();
         PrivateFeedback.stageHistory(state, basis.files());
-        var prior = state.publicReviewed()
+        var prepared = state.publicReviewed()
                 ? compositionAdmissions.preparedReview(job)
                 : Optional.<CompositionAdmissions.PreparedReview>empty();
-        if (plan.scope() != null) prior = prior.flatMap(prepared -> ComposerTurns.ownReview(prepared, state));
+        var prior = plan.scope() == null ? prepared : prepared.flatMap(piece -> ComposerTurns.ownReview(piece, state));
         var review = prior.map(ComposerTurns::review).orElse(null);
         var sources = PrivateRead.of(
                 state,
                 basis.files(),
                 scoped.request(),
                 prior.map(CompositionAdmissions.PreparedReview::id).orElse(null),
+                prepared.isPresent() && prior.isEmpty(),
                 mapper);
         String turn = ComposerTurns.privateTurn(
                 basis.files(), basis.captured(), scoped.request(), state, review, scoped.routes(), basis.notReached());
