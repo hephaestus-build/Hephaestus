@@ -189,7 +189,7 @@ public class PracticeVersionService {
                 workflow));
     }
 
-    /** A version from before the limit can be used and saved again, so only a text that the practice lacks is refused. */
+    /** A version from before the limit can be used and saved again, so only a new change is refused. */
     private void requireSavable(Practice practice, PracticeDefinition definition, @Nullable WorkflowPin workflow) {
         long workspaceId = practice.getCurrentVersion().getWorkspaceId();
         var refusal = files.refusal(
@@ -208,8 +208,16 @@ public class PracticeVersionService {
         if (!isHeld) throw refusal;
     }
 
+    /** A version whose stored definition this release cannot read holds none that somebody can save. */
     private boolean holds(PracticeVersion version, PracticeDefinition definition, @Nullable WorkflowPin workflow) {
-        return Objects.equals(version.getWorkflow(), workflow) && pins.same(definitionOf(version), definition);
+        if (!Objects.equals(version.getWorkflow(), workflow)) return false;
+        PracticeDefinition held;
+        try {
+            held = definitionOf(version);
+        } catch (JacksonException | IllegalArgumentException unreadable) {
+            return false;
+        }
+        return pins.same(held, definition);
     }
 
     /**

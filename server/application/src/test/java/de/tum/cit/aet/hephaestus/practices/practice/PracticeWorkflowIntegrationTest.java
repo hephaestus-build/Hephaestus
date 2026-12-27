@@ -209,6 +209,14 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var before = DefinitionTestFixtures.withCriteria(large, "Name the issue.");
         assertThat(id(versions.propose(adopted, before, null))).isEqualTo(proposal);
         assertThat(versions.append(adopted, before, null).getNumber()).isEqualTo(4);
+        // This release cannot read an earlier version. The refusal still names the size.
+        jdbc.update("""
+                INSERT INTO practice_version(workspace_id, practice_id, number, definition, identity_key,
+                    comparability_class)
+                SELECT workspace_id, practice_id, 5, jsonb_set(definition, '{reviewOn}', '"gone"'), identity_key,
+                    comparability_class
+                FROM practice_version WHERE practice_id = ? AND number = 2
+                """, adopted.getId());
         assertThatThrownBy(() -> versions.append(
                         adopted, DefinitionTestFixtures.withCriteria(large, "Name the linked issue."), null))
                 .hasMessageContaining("within 768 KiB");
