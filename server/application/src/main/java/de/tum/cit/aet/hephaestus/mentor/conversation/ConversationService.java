@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -89,12 +90,15 @@ public class ConversationService {
      * Holds the person-data write fence of the account a write stores content about, until the transaction commits.
      * Call it before any ledger lock.
      *
-     * @throws ConversationRejectedException when the account's data was erased or its erasure was requested
+     * @throws ConversationRejectedException when the account's data was erased or its erasure was requested, and when
+     *     the account is neither active nor unclaimed or has no linked identity
      */
     static void holdWrite(Removals removals, long accountId) {
-        if (!removals.holdForAccount(accountId, Removals.AccountWrite.CONTENT)) {
-            throw new ConversationRejectedException(ConversationRejectedException.Reason.PERSON_ERASED);
-        }
+        if (removals.holdForAccount(accountId, Removals.AccountWrite.CONTENT)) return;
+        throw new ConversationRejectedException(
+                removals.removedAccounts(Set.of(accountId)).contains(accountId)
+                        ? ConversationRejectedException.Reason.PERSON_ERASED
+                        : ConversationRejectedException.Reason.ACCOUNT_CANNOT_WRITE);
     }
 
     /**
