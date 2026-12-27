@@ -56,7 +56,8 @@ public class ReviewStepController {
 
             @NotNull ReviewStepKind kind,
 
-            @Size(max = ReviewStepLimits.LOOP_KEY) @Nullable String loopKey,
+            @Schema(nullable = true) @Size(max = ReviewStepLimits.LOOP_KEY) @Nullable
+            String loopKey,
 
             @NotNull @Pattern(regexp = SHA_256) String workflowDigest,
 
@@ -90,13 +91,20 @@ public class ReviewStepController {
             @Schema(description = "Required when the step failed") @Nullable
             ReviewStepReason reason,
 
-            @Nullable String error) {}
+            @Schema(nullable = true) @Nullable String error) {}
 
     @PostMapping("/begin")
     @ApiResponse(
             responseCode = "200",
             description = "The try that the program now runs, or the stored output of the step",
             useReturnTypeSchema = true)
+    @ApiResponse(
+            responseCode = "409",
+            description =
+                    "The claim no longer holds the run, or the review may not go on. Or the path has a success or an"
+                            + " open try with another input (STEP_CHANGED), a step that this one rests on has no success"
+                            + " (STEP_DEPENDENCY), or the stored output is gone (STEP_EXPIRED). The program ends",
+            content = @Content(mediaType = "application/problem+json", schema = @Schema(ref = "Problem")))
     @ApiResponse(
             responseCode = "422",
             description = "The review stored too many steps, or the path had too many tries (STEP_LIMIT), or the step"
@@ -125,6 +133,12 @@ public class ReviewStepController {
 
     @PostMapping("/{stepId}/finish")
     @ApiResponse(responseCode = "204", description = "The end is stored")
+    @ApiResponse(
+            responseCode = "409",
+            description =
+                    "The claim no longer holds the run, or the review may not go on. Or the step is no open try of"
+                            + " this claim (STEP_REFUSED). The program ends",
+            content = @Content(mediaType = "application/problem+json", schema = @Schema(ref = "Problem")))
     @ApiResponse(
             responseCode = "422",
             description =

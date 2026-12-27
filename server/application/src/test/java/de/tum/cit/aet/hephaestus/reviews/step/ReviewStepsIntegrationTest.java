@@ -11,15 +11,22 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceCaptures;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.reviews.context.AttemptInputs;
+import de.tum.cit.aet.hephaestus.reviews.context.CapturedCopies;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
+import de.tum.cit.aet.hephaestus.reviews.job.SandboxReviewClaims;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
@@ -29,6 +36,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusedException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -36,7 +44,9 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -46,6 +56,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
@@ -87,6 +98,24 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
 
     @Autowired
     private EvidenceFolderPersonDataCatalog copies;
+
+    @Autowired
+    private EvidenceCaptures captures;
+
+    @Autowired
+    private AttemptInputs inputs;
+
+    @Autowired
+    private AgentRuns agentRuns;
+
+    @Autowired
+    private ReviewMemberAiPolicy policy;
+
+    @Autowired
+    private ReviewJobCompletionService settlement;
+
+    @Autowired
+    private ApplicationContext context;
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -237,6 +266,21 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         assertThat(steps.begin(fence(), step("judge", "read")).output()).isEqualTo(json("1"));
     }
 
+    @ParameterizedTest(name = "succeeded: {0}")
+    @ValueSource(booleans = {true, false})
+    void shouldRefuseAStepOfAnotherWorkflowOrInputThanBefore(boolean succeeded) {
+        var begun = steps.begin(fence(), step("read"));
+        if (succeeded) succeed(begun.stepId(), "1");
+        String input = CanonicalDigest.sha256Hex("read");
+
+        assertThat(answer(() -> steps.begin(fence(), step("read", "d".repeat(64), input, List.of()))))
+                .isEqualTo("STEP_CHANGED");
+        assertThat(answer(() -> steps.begin(fence(), step("read", PACKAGE, "d".repeat(64), List.of()))))
+                .isEqualTo("STEP_CHANGED");
+        assertThat(steps.begin(fence(), step("read", PACKAGE, input, List.of())).stepId())
+                .isEqualTo(begun.stepId());
+    }
+
     @Test
     void shouldNotReachTheStepsOfAnotherWorkspace() {
         done("read", "1");
@@ -290,6 +334,40 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
 
         owner.update("UPDATE review_step SET content_bytes=? WHERE id=?", ReviewStepLimits.JOB_BYTES, open.stepId());
         assertThat(answer(() -> steps.begin(fence(), step("next")))).isEqualTo("STEP_LIMIT");
+
+        copy(review, "COMPLETE");
+        assertThat(steps.begin(fence(), step("next")).tryNumber())
+                .as("the size counts for one copy")
+                .isEqualTo(1);
+        assertThat(answer(() -> steps.begin(fence(), step("read"))))
+                .as("the tries count for the review")
+                .isEqualTo("STEP_LIMIT");
+    }
+
+    @Test
+    void shouldAcceptTheSameEndAgainWhenTheStepsHaveNoRoomLeft() {
+        done("read", "1");
+        var judge = steps.begin(fence(), step("judge", "read"));
+        succeed(judge.stepId(), "1");
+        var open = steps.begin(fence(), step("open"));
+        // One byte is left without the names of the steps that judge rests on.
+        owner.update(
+                "UPDATE review_step SET content_bytes=?-(SELECT sum(content_bytes) FROM review_step WHERE job_id=?"
+                        + " AND id<>?) WHERE id=?",
+                ReviewStepLimits.JOB_BYTES - 1,
+                review.jobId(),
+                judge.stepId(),
+                judge.stepId());
+
+        assertThat(answer(() -> succeed(judge.stepId(), "1"))).isEqualTo("ok");
+        assertThat(answer(() -> succeed(open.stepId(), "1"))).isEqualTo("LIMIT");
+        assertThat(answer(() -> steps.begin(fence(), step("next")))).isEqualTo("STEP_LIMIT");
+
+        double interrupted = interrupted();
+        RuntimeJobTestData.reclaim(jdbc, job());
+        assertThat(answer(() -> steps.begin(fence(), step("open")))).isEqualTo("STEP_LIMIT");
+        assertThat(rows()).contains("open/1/RUNNING");
+        assertThat(interrupted()).as("no try ended").isEqualTo(interrupted);
     }
 
     @Test
@@ -355,6 +433,65 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         complete(Instant.now());
 
         assertThat(outputs.clearSettled(workspace, reviewIds())).isPositive();
+
+        assertThat(contents()).isZero();
+        assertThat(rows()).containsExactly("read/1/SUCCEEDED");
+    }
+
+    @Test
+    void shouldClearTheContentsOfAnOpenJobWithItsCapturedWorkButKeepThoseOfFinalResults() {
+        done("read", "1");
+        assertThat(clearStepsWithoutResult()).isEqualTo(1);
+        assertThat(contents()).isZero();
+
+        review = running(data.onOtherWork(scenario));
+        copy(review, "COMPLETE");
+        done("read", "1");
+        jdbc.update(
+                "UPDATE review_job SET admission_attempt=0,admission_digest=? WHERE id=?",
+                "b".repeat(64),
+                review.jobId());
+        assertThat(clearStepsWithoutResult()).isZero();
+        assertThat(contents()).isEqualTo(1);
+    }
+
+    private long clearStepsWithoutResult() {
+        return Objects.requireNonNull(
+                transactions.<Long>execute(status -> jobs.clearStepsWithoutResult(workspace, review.jobId())));
+    }
+
+    @Test
+    void shouldClearTheContentsOfTheCopyThatANewCaptureReplaces() throws Exception {
+        done("read", "1");
+
+        CapturedCopies.publish(captures, inputs, job(), Map.of());
+
+        assertThat(contents()).isZero();
+        done("read", "2");
+        assertThat(contents()).isEqualTo(1);
+        assertThat(rows()).containsExactly("read/1/SUCCEEDED", "read/2/SUCCEEDED");
+    }
+
+    /** The person chose no AI while the review waited for its next attempt. */
+    @Test
+    void shouldClearTheContentsWhenTheNextClaimCancelsTheReview() {
+        done("read", "1");
+        var last = fence();
+        transactions.executeWithoutResult(
+                status -> reviewRuns.requeue(review.jobId(), last, AgentRuns.Charge.FREE, Duration.ZERO, null));
+        jdbc.update(
+                "UPDATE account SET ai_choice='NO_AI', ai_choice_at=now() WHERE id=?",
+                scenario.account().getId());
+        var claims = SandboxReviewClaims.claimService(context, policy);
+
+        var claimed = transactions.execute(status -> claims.claimLeased(agentRuns
+                .claimSubject(workspace, ReviewRunKind.subject(reviewId()), Set.of(AgentRunKind.REVIEW))
+                .orElseThrow()
+                .fence()));
+        assertThat(claimed).isEmpty();
+        assertThat(job().getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
+        ScheduledLocks.free(jdbc, ReviewJobCompletionService.class, "tick");
+        settlement.tick();
 
         assertThat(contents()).isZero();
         assertThat(rows()).containsExactly("read/1/SUCCEEDED");
@@ -559,13 +696,12 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
     }
 
     private static ReviewSteps.Begin step(String path, String... dependsOn) {
+        return step(path, PACKAGE, CanonicalDigest.sha256Hex(path), List.of(dependsOn));
+    }
+
+    private static ReviewSteps.Begin step(String path, String workflow, String input, List<String> dependsOn) {
         return new ReviewSteps.Begin(
-                ReviewStepPath.parse(path).orElseThrow(),
-                ReviewStepKind.AGENT,
-                PACKAGE,
-                CanonicalDigest.sha256Hex(path),
-                List.of(dependsOn),
-                null);
+                ReviewStepPath.parse(path).orElseThrow(), ReviewStepKind.AGENT, workflow, input, dependsOn, null);
     }
 
     private void done(String path, String output, String... dependsOn) {

@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -115,7 +116,10 @@ class ReviewSteps {
     record Begun(UUID stepId, int tryNumber, @Nullable JsonNode output) {}
 
     Begun begin(AgentRunFence fence, Begin step) {
-        return held(fence, job -> begin(fence, job, step));
+        var interrupted = new ArrayList<Counter>();
+        var begun = held(fence, job -> begin(fence, job, step, interrupted));
+        interrupted.forEach(Counter::increment);
+        return begun;
     }
 
     void succeed(AgentRunFence fence, UUID stepId, JsonNode output) {
@@ -134,7 +138,7 @@ class ReviewSteps {
         finish(fence, stepId, new Finish(ReviewStepStatus.FAILED, reason, null, content));
     }
 
-    private Begun begin(AgentRunFence fence, OpenJob job, Begin step) {
+    private Begun begin(AgentRunFence fence, OpenJob job, Begin step, List<Counter> interrupted) {
         long workspace = fence.workspaceId();
         String[] dependsOn = step.dependsOn().stream().distinct().sorted().toArray(String[]::new);
         String input = inputDigest(workspace, job, step, dependsOn);
@@ -153,10 +157,10 @@ class ReviewSteps {
                 return new Begun(open.getId(), open.getTryNumber(), null);
             }
             if (steps.interrupt(workspace, open.getId()) == 1)
-                ended(open.getKind(), ReviewStepStatus.INTERRUPTED, null).increment();
+                interrupted.add(ended(open.getKind(), ReviewStepStatus.INTERRUPTED, null));
         }
 
-        var stored = steps.storedOf(workspace, job.getId());
+        var stored = steps.storedOf(workspace, job.getId(), job.getEvidenceCopyId());
         if (tries.size() >= ReviewStepLimits.TRIES
                 || stored.getSteps() >= ReviewStepLimits.JOB_ROWS
                 || stored.getBytes() >= ReviewStepLimits.JOB_BYTES)
@@ -215,13 +219,18 @@ class ReviewSteps {
         long workspace = fence.workspaceId();
         int bytes = ReviewStepContent.bytes(finish.content());
         var counter = held(fence, job -> {
-            if (finish.status() == ReviewStepStatus.SUCCEEDED
-                    && steps.storedOf(workspace, job.getId()).getBytes() + bytes > ReviewStepLimits.JOB_BYTES)
-                throw unstorable(ReviewStepReason.LIMIT);
             var claim = claim(fence, job);
+            // The answer to the first call of the same end can be lost, so its repetition is no error.
+            if (steps.findEnd(workspace, claim, stepId).filter(finish::is).isPresent())
+                return Optional.<Counter>empty();
+            if (finish.status() == ReviewStepStatus.SUCCEEDED
+                    && steps.storedOf(workspace, job.getId(), job.getEvidenceCopyId())
+                                            .getBytes()
+                                    + bytes
+                            > ReviewStepLimits.JOB_BYTES) throw unstorable(ReviewStepReason.LIMIT);
             int changed = steps.finish(workspace, claim, stepId, finish);
+            // Two calls of the same end can meet: the second one changes nothing and finds the end of the first.
             var end = steps.findEnd(workspace, claim, stepId)
-                    // The answer to the first call of the same end can be lost, so its repetition is no error.
                     .filter(finish::is)
                     .orElseThrow(() -> stop(HttpStatus.CONFLICT, Stop.STEP_REFUSED));
             return changed == 1

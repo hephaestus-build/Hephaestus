@@ -286,6 +286,7 @@ A transaction that holds a later lock and needs an earlier one asks without wait
   The claim of a review asks without a lock first (`ReviewPermission.askBeforeClaim`), and takes these rows only immediately before the start.
   If a row is busy then, the run goes back to the queue and spends no retry.
   A claim that ends a review takes none of these rows, because the end of a review waits for the write fence of its person.
+  The begin and the finish of a review step (`ReviewSteps`) take the same rows in the same way: the run's row, then these rows without a wait, then the step.
 - **The workspace and membership rows, by a new question.** The question holds its person's write fence, the account row and the conversation.
   It then takes the key of the workspace row and the membership row in share mode (`Members.tryHold`).
   It waits for neither. A leave holds the workspace row while it waits for the membership or the account, so a wait here could close a cycle.

@@ -864,8 +864,25 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
      *
      * @return the steps cleared
      */
-    @Query(value = "SELECT public.clear_review_steps(:workspaceId, CAST(:reviewIds AS uuid[]))", nativeQuery = true)
+    @Query(value = """
+        SELECT public.clear_review_steps(:workspaceId, ARRAY(SELECT j.id FROM review_job j
+          WHERE j.workspace_id=:workspaceId AND j.review_id=ANY(CAST(:reviewIds AS uuid[]))
+            AND (j.admission_digest IS NOT NULL OR j.status NOT IN ('QUEUED','RUNNING'))), CAST(NULL AS uuid))
+        """, nativeQuery = true)
     long clearSteps(@Param("workspaceId") long workspaceId, @Param("reviewIds") UUID[] reviewIds);
+
+    /**
+     * Deletes the contents of the steps of this job, also while it can still go on, unless its results are final. A later
+     * attempt needs none of them: with the recorded files gone, it captures the work again, and a cancelled job has no
+     * later attempt.
+     *
+     * @return the steps cleared
+     */
+    @Query(value = """
+        SELECT public.clear_review_steps(:workspaceId, ARRAY(SELECT j.id FROM review_job j
+          WHERE j.workspace_id=:workspaceId AND j.id=:id AND j.admission_digest IS NULL), CAST(NULL AS uuid))
+        """, nativeQuery = true)
+    long clearStepsWithoutResult(@Param("workspaceId") long workspaceId, @Param("id") UUID id);
 
     /**
      * Deletes the contents of the steps of jobs that ended before {@code cutoff}, of ended jobs whose copy of the work

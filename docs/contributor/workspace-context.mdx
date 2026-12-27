@@ -181,8 +181,8 @@ Four owner functions serve the transactions that span workspaces or keep another
 
 - `review_steps_of_jobs` returns only the job and the workspace. The personal data catalog finds these jobs by the receipts of their copies.
 - `erase_review_steps` deletes the steps of the jobs of one workspace.
-- `clear_review_steps` deletes the contents of the steps of reviews of one workspace. A job that can still go on keeps them.
-- `expire_review_steps` is the retention pass. It reaches the contents of ended jobs, and those of an open job whose copy of the work expired.
+- `clear_review_steps` deletes the contents of the steps of the jobs of one workspace. The caller selects the jobs, and can name one copy of the work whose contents stay.
+- `expire_review_steps` is the retention pass. It reaches the contents of each job that ended or has final results. It also reaches those of an open job whose copy of the work expired.
 
 The two functions that take a workspace change nothing while another workspace is bound.
 A purge needs no function, because the foreign key deletes the steps with their job.

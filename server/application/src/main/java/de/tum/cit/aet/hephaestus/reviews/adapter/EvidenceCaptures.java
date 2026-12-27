@@ -286,7 +286,8 @@ public class EvidenceCaptures {
 
     /**
      * Locks the job and its run while the attempt still holds the lease, and makes {@code copyId} the job's current
-     * copy, or requires that it is. The files of an earlier copy go: no attempt reads them again.
+     * copy, or requires that it is. The files of an earlier copy and the contents of its steps go: no attempt reads them
+     * again.
      */
     private void holdJob(ReviewJob job, UUID copyId, boolean current) {
         var claim = new AgentRunFence(job.getRunId(), job.getWorkspaceId(), ReviewRunKind.epoch(job.getAttempt()));
@@ -310,6 +311,12 @@ public class EvidenceCaptures {
                 "DELETE FROM review_attempt_input WHERE job_id=? AND workspace_id=? AND copy_id<>CAST(? AS uuid)",
                 job.getId(),
                 job.getWorkspaceId(),
+                copyId.toString());
+        jdbc.queryForObject(
+                "SELECT public.clear_review_steps(?, CAST(? AS uuid[]), CAST(? AS uuid))",
+                Long.class,
+                job.getWorkspaceId(),
+                new SqlArrayValue("text", job.getId().toString()),
                 copyId.toString());
     }
 

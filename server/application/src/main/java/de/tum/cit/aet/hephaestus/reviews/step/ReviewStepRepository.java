@@ -92,11 +92,13 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
         long getBytes();
     }
 
+    /** What the job stores of one copy of the work, also of contents that are gone. */
     @Query(value = """
-        SELECT count(*) AS "steps", coalesce(sum(content_bytes),0) AS "bytes" FROM review_step
-        WHERE workspace_id=:workspaceId AND job_id=:jobId
+        SELECT count(*) AS "steps",
+               coalesce(sum(content_bytes+octet_length(array_to_string(depends_on,','))),0) AS "bytes" FROM review_step
+        WHERE workspace_id=:workspaceId AND job_id=:jobId AND evidence_copy_id=:copyId
         """, nativeQuery = true)
-    Stored storedOf(@Param("workspaceId") long workspaceId, @Param("jobId") UUID jobId);
+    Stored storedOf(@Param("workspaceId") long workspaceId, @Param("jobId") UUID jobId, @Param("copyId") UUID copyId);
 
     /** Closes a try whose attempt is gone. */
     @Modifying

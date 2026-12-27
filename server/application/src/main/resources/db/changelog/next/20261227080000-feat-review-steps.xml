@@ -85,20 +85,19 @@ $$;
 REVOKE ALL ON FUNCTION public.erase_review_steps(bigint, uuid[]) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.erase_review_steps(bigint, uuid[]) TO hephaestus_app;
 
--- Deletes the contents of the steps of these reviews. A job that can still go on keeps them.
-CREATE FUNCTION public.clear_review_steps(p_workspace bigint, p_reviews uuid[]) RETURNS bigint
+-- Deletes the contents of the steps of these jobs, but not those of the kept copy. The caller says which jobs may lose them.
+CREATE FUNCTION public.clear_review_steps(p_workspace bigint, p_jobs uuid[], p_kept_copy uuid) RETURNS bigint
     LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
     WITH cleared AS (
-        UPDATE public.review_step s SET content = NULL FROM public.review_job j
-        WHERE j.id = s.job_id AND j.workspace_id = s.workspace_id
-            AND s.workspace_id = p_workspace AND j.review_id = ANY(p_reviews) AND s.content IS NOT NULL
-            AND (j.admission_digest IS NOT NULL OR j.status NOT IN ('QUEUED', 'RUNNING'))
+        UPDATE public.review_step s SET content = NULL
+        WHERE s.workspace_id = p_workspace AND s.job_id = ANY(p_jobs) AND s.content IS NOT NULL
+            AND s.evidence_copy_id IS DISTINCT FROM p_kept_copy
             AND coalesce(public.current_owner_workspace(), p_workspace) = p_workspace
         RETURNING 1
     ) SELECT count(*) FROM cleared
 $$;
-REVOKE ALL ON FUNCTION public.clear_review_steps(bigint, uuid[]) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.clear_review_steps(bigint, uuid[]) TO hephaestus_app;
+REVOKE ALL ON FUNCTION public.clear_review_steps(bigint, uuid[], uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.clear_review_steps(bigint, uuid[], uuid) TO hephaestus_app;
 
 -- Deletes the contents after their time. An open job can wait without an end, so its contents go by the start of their
 -- step, but never while an attempt may use the copy of the work. Without a complete receipt of the copy, no erasure finds
@@ -128,7 +127,7 @@ GRANT EXECUTE ON FUNCTION public.expire_review_steps(timestamp with time zone, i
         <rollback>
             <sql splitStatements="false"><![CDATA[
 DROP FUNCTION public.expire_review_steps(timestamp with time zone, integer);
-DROP FUNCTION public.clear_review_steps(bigint, uuid[]);
+DROP FUNCTION public.clear_review_steps(bigint, uuid[], uuid);
 DROP FUNCTION public.erase_review_steps(bigint, uuid[]);
 DROP FUNCTION public.review_steps_of_jobs(uuid[]);
             ]]></sql>

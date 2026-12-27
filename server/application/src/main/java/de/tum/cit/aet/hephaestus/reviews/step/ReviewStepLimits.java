@@ -10,7 +10,7 @@ final class ReviewStepLimits {
     static final int ERROR = 500;
     static final int TRIES = 20;
 
-    /** Calls that run at the same time can each pass the limits of a job once. */
+    /** For one copy of the work. Calls that run at the same time can each pass the limits of a job once. */
     static final int JOB_ROWS = 1000;
 
     static final long JOB_BYTES = 16L * 1024 * 1024;

@@ -297,6 +297,9 @@ public class ReviewJobCompletionService {
      * still writes.
      */
     private void clearIfCancelled(ReviewJob job) {
+        // Also a claim, a scan or the proxy cancels a job, for a reason that the review does not record as a request.
+        if (job.getStatus() == ReviewJobStatus.CANCELLED)
+            jobs.clearStepsWithoutResult(job.getWorkspaceId(), job.getId());
         if (jobs.isReviewCancelled(job.getWorkspaceId(), job.getReviewId()))
             outputs.clearSettled(job.getWorkspaceId(), List.of(job.getReviewId()));
     }
