@@ -241,9 +241,7 @@ function SettingRow({
 		<Item render={<li />} variant="row">
 			<ItemContent>
 				<ItemTitle id={`${id}-title`}>{title}</ItemTitle>
-				<ItemDescription id={`${id}-description`} className="line-clamp-none">
-					{description}
-				</ItemDescription>
+				<ItemDescription id={`${id}-description`}>{description}</ItemDescription>
 			</ItemContent>
 			<ItemActions>
 				<Switch

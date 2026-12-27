@@ -61,9 +61,9 @@ class StoredRefusalDatabaseTest {
             """;
 
     private static final String UNCERTAIN_ACTION = """
-            INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,attempts,
+            INSERT INTO agent_action(id,workspace_id,kind,operation,lane_key,idempotency_key,delivery_key,state,attempts,
                 max_attempts,write_started_at,stop_reason,ended_at,created_at,updated_at,next_attempt_at, wanted, seen)
-            VALUES('00000000-0000-0000-0000-000000978150',978001,'DELIVER_FEEDBACK','work-target:978001:github:123#31',
+            VALUES('00000000-0000-0000-0000-000000978150',978001,'WORK_COMMENT','POST','work-target:978001:github:123#31',
                 'proof-action','work:v1:proof-action','UNCERTAIN',1,3,now(),'WRITE_UNCONFIRMED',now(),now(),now(),now(), 'PRESENT', 'UNKNOWN');
             """;
 
@@ -254,9 +254,9 @@ class StoredRefusalDatabaseTest {
                     "a second action with the delivery key of the first",
                     UNCERTAIN_ACTION,
                     """
-                    INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,payload,
+                    INSERT INTO agent_action(id,workspace_id,kind,operation,lane_key,idempotency_key,delivery_key,state,payload,
                         max_attempts,created_at,updated_at,next_attempt_at, wanted, seen)
-                    VALUES(gen_random_uuid(),978001,'DELIVER_FEEDBACK','new','new','work:v1:proof-action','ADMITTED','{}',
+                    VALUES(gen_random_uuid(),978001,'WORK_COMMENT','POST','new','new','work:v1:proof-action','ADMITTED','{}',
                            3,now(),now(),now(), 'PRESENT', 'NOTHING')""",
                     "uk_agent_action_delivery_key"),
             new Refusal(

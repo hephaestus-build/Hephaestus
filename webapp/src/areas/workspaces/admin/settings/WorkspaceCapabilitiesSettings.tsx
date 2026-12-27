@@ -130,7 +130,7 @@ function Capability({
 			</ItemMedia>
 			<ItemContent>
 				<ItemTitle>{title}</ItemTitle>
-				<ItemDescription className="line-clamp-none">{description}</ItemDescription>
+				<ItemDescription>{description}</ItemDescription>
 			</ItemContent>
 			{action !== undefined && <ItemActions>{action}</ItemActions>}
 		</Item>

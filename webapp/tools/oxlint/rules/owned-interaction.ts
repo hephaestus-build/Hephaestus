@@ -91,7 +91,25 @@ const DOCUMENTED_PART_ATTRIBUTES = [
 ] as const;
 
 /** `part` is the exported name of the element's import; `<Part.Slot>` never matches. */
-function isDocumentedPartAttribute(part: string | undefined, node: ESTree.JSXAttribute): boolean {
+function isAllowedPartAttribute(
+	file: string,
+	part: string | undefined,
+	node: ESTree.JSXAttribute,
+): boolean {
+	// A request can outlive the SDK press. Only the controls with an explicit pending prop
+	// report that work (switch.md, Saving on Toggle). The SDK still owns checked and disabled.
+	if (
+		((part === "Switch" && file === "src/components/ui/switch.tsx") ||
+			(part === "Button" && file === "src/components/ui/button.tsx") ||
+			(part === "SelectTrigger" && file === "src/components/ui/select.tsx")) &&
+		node.parent.type === "JSXOpeningElement" &&
+		node.parent.name.type === "JSXIdentifier" &&
+		node.name.type === "JSXIdentifier" &&
+		node.name.name === "aria-busy" &&
+		node.value?.type === "JSXExpressionContainer"
+	) {
+		return true;
+	}
 	return DOCUMENTED_PART_ATTRIBUTES.some(
 		(entry) =>
 			entry.part === part &&
@@ -342,7 +360,8 @@ export const ownedInteraction = defineRule({
 			isRecord(options) && options.baseline !== undefined
 				? toBaseline(options.baseline)
 				: readBaseline();
-		const allowance = baseline[baselineKey(context.filename)] ?? {};
+		const file = baselineKey(context.filename);
+		const allowance = baseline[file] ?? {};
 		const found: Record<Kind, ESTree.Node[]> = {
 			keydown: [],
 			focus: [],
@@ -408,7 +427,7 @@ export const ownedInteraction = defineRule({
 			"Program:exit"() {
 				// On a UI SDK part, the attribute counts as `part` only.
 				for (const { node, root, kind } of onElements) {
-					if (sdkNames.has(root) && isDocumentedPartAttribute(sdkNames.get(root), node)) {
+					if (sdkNames.has(root) && isAllowedPartAttribute(file, sdkNames.get(root), node)) {
 						continue;
 					}
 					const counted = sdkNames.has(root) ? "part" : kind;

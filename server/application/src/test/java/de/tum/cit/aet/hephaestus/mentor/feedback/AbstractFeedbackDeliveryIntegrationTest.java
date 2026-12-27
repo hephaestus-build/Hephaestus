@@ -24,7 +24,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
@@ -309,7 +308,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
 
         FeedbackSendAdapter adapter() {
             return new FeedbackSendAdapter(
-                    ActionKind.DELIVER_FEEDBACK, service, transactions, feedback, sourceConnections, null);
+                    service, transactions, feedback, sourceConnections, mock(FeedbackRestoreCheck.class));
         }
     }
 
@@ -644,24 +643,16 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
 
     /** Queues a send that is due now, as an earlier release left it. */
     protected void queueSend(UUID id, FeedbackSendAction action) {
-        jdbc.update(
-                """
-                INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, payload,
+        jdbc.update("""
+                INSERT INTO agent_action (id, workspace_id, kind, operation, lane_key, idempotency_key, delivery_key, state, payload,
                   subject_account_id, max_attempts, next_attempt_at, created_at, updated_at, wanted, seen)
-                SELECT uuidv7(), f.workspace_id, ?, 'feedback:' || f.id,
+                SELECT uuidv7(), f.workspace_id, 'WORK_COMMENT', ?, 'feedback:' || f.id,
                        'feedback:' || f.id || ':' || (SELECT count(*) + 1 FROM agent_action a
                                                        WHERE a.lane_key = 'feedback:' || f.id) || ':' || ?,
                        'v0:' || gen_random_uuid(), 'ADMITTED', jsonb_build_object('feedbackId', f.id), f.person_account_id, 8,
                        now() - interval '1 second', now(), now(), 'PRESENT', 'NOTHING'
                   FROM feedback f WHERE f.id = ?
-                """,
-                switch (action) {
-                    case POST, READBACK -> "DELIVER_FEEDBACK";
-                    case EDIT -> "EDIT_FEEDBACK";
-                    case RETRACT -> "RETRACT_FEEDBACK";
-                },
-                action.name(),
-                id);
+                """, action.name(), action.name(), id);
     }
 
     /**

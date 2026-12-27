@@ -1,5 +1,5 @@
 import { expect, fn, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import { ALL_PRACTICE_GROUPS_LEVEL } from "@/components/practice-vocabulary/practice-profile-address";
 import { withPageBehind, withProvider } from "@/stories/decorators";
@@ -15,7 +15,7 @@ import { AllPracticeGroupsLevel } from "./AllPracticeGroupsLevel";
  */
 const meta = preview.meta({
 	component: AllPracticeGroupsLevel,
-	parameters: { layout: "fullscreen" },
+	parameters: { docs: modalDocs, layout: "fullscreen" },
 	decorators: [withPageBehind, withProvider("GITHUB")],
 	tags: ["autodocs"],
 	args: {

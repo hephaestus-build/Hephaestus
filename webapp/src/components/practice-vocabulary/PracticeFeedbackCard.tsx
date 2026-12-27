@@ -394,11 +394,8 @@ const CARD_LINK_STATE =
  */
 const ZONE_HEADING = "text-sm font-semibold text-foreground";
 
-/**
- * The card's edge and its inner rules: the outer edge is the one strong line, with a faint shadow,
- * and the rules inside are half as strong, so no inner rule reads as the card's end.
- */
-const CARD_EDGE = "rounded-xl border bg-background shadow-sm";
+// Keep inner rules lighter than the outer edge so they do not look like the end of the card.
+const CARD_EDGE = "rounded-xl border bg-background";
 const INNER_RULE = "border-border/50";
 
 function UnverifiedHistoryNotice({ unverified }: { unverified?: boolean }) {

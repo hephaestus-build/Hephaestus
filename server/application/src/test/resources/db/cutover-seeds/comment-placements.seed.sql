@@ -55,7 +55,10 @@ SELECT ('00000000-0000-0000-0000-00000098411'||n)::uuid,984100,('00000000-0000-0
  END IF;
     INSERT INTO agent_action
     SELECT action.* FROM jsonb_populate_record(NULL::agent_action,jsonb_build_object(
-      'id',gen_random_uuid(),'workspace_id',984100,'kind','RETRACT_FEEDBACK','state','ADMITTED',
+      'id',gen_random_uuid(),'workspace_id',984100,'state','ADMITTED','operation','RETRACT',
+      'kind',CASE WHEN EXISTS (SELECT FROM pg_attribute WHERE attrelid='agent_action'::regclass
+                                AND attname='operation' AND NOT attisdropped)
+                  THEN 'WORK_COMMENT' ELSE 'RETRACT_FEEDBACK' END,
       'lane_key','feedback:00000000-0000-0000-0000-000000984106',
       'idempotency_key','feedback:00000000-0000-0000-0000-000000984106:1:RETRACT','delivery_key','v0:test:984106',
       'payload','{"feedbackId":"00000000-0000-0000-0000-000000984106","onlyMarked":true}'::jsonb,

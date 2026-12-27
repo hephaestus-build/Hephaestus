@@ -105,9 +105,7 @@ export function WorkspacePracticePanel({
 								<ItemTitle>
 									<StatusBadge def={PRACTICE_STATE_DEFS.STOPPED} />
 								</ItemTitle>
-								<ItemDescription className="line-clamp-none">
-									{PRACTICE_STATE_DEFS.STOPPED.description}
-								</ItemDescription>
+								<ItemDescription>{PRACTICE_STATE_DEFS.STOPPED.description}</ItemDescription>
 							</ItemContent>
 						</Item>
 					)}

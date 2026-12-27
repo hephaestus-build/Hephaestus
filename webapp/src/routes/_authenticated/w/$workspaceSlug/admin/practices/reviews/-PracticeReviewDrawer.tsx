@@ -94,7 +94,7 @@ export function PracticeReviewDrawer({
 	onClose,
 	onOpenOverTrace,
 }: PracticeReviewDrawerProps) {
-	const pathAt = levelPathAt(stack, { pageLabel: "Practice reviews", labelOf, onClose });
+	const pathAt = levelPathAt(stack, { pageLabel: "Practice reviews", labelOf });
 	return (
 		<DetailDrawerStack stack={stack} onClose={onClose}>
 			{(entry, level) => {
@@ -102,7 +102,7 @@ export function PracticeReviewDrawer({
 				if (record === undefined) {
 					return null;
 				}
-				const shared = { workspaceSlug, nested: level.nested, path: pathAt(level.depth) };
+				const shared = { workspaceSlug, nested: level.nested, path: pathAt(level) };
 				if (entry.kind === "trace") {
 					return <TraceLevelRead {...shared} record={record} onOpen={onOpenOverTrace} />;
 				}

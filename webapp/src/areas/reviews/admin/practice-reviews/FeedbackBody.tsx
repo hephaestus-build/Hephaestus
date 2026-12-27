@@ -3,12 +3,8 @@ import { UNTRUSTED_MARKDOWN_PROSE, LazyMarkdown } from "@/components/common/Untr
 import { WrittenByHephaestusNote } from "@/components/common/WrittenByHephaestusNote";
 import { adminWithheldText } from "@/components/practice-vocabulary/feedback-destination-defs";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import {
-	CodeBlock,
-	CodeBlockActions,
-	CodeBlockContent,
-	CodeBlockCopyButton,
-} from "@/components/ui/code-block";
+import { CodeBlock, CodeBlockActions, CodeBlockContent } from "@/components/ui/code-block";
+import { CopyButton } from "@/components/ui/copy-button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { lazyComponent, useLazyComponent } from "@/lib/lazy-component";
 import { hasText } from "@/lib/text";
@@ -82,7 +78,7 @@ export function FeedbackBody({ feedback, className }: FeedbackBodyProps) {
 					<TabsContent value="source">
 						<CodeBlock size="sm">
 							<CodeBlockActions>
-								<CodeBlockCopyButton value={body} aria-label="Copy source" />
+								<CopyButton value={body} aria-label="Copy source" />
 							</CodeBlockActions>
 							{/* One text node, so the source is the stored text exactly. */}
 							<CodeBlockContent wrap>{body}</CodeBlockContent>

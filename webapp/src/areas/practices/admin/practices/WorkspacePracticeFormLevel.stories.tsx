@@ -1,5 +1,5 @@
 import { expect, fn, screen } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
@@ -11,7 +11,7 @@ import { WorkspacePracticeFormLevel } from "./WorkspacePracticeFormLevel";
 
 const meta = preview.meta({
 	component: WorkspacePracticeFormLevel,
-	parameters: { layout: "fullscreen" },
+	parameters: { docs: modalDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
 	tags: ["autodocs"],
 	args: {

@@ -2,11 +2,13 @@ import {
 	TooltipArrow,
 	TooltipContent as TooltipContentPrimitive,
 	Tooltip as TooltipPrimitive,
+	TooltipShortcut as TooltipShortcutPrimitive,
 	TooltipTrigger as TooltipTriggerPrimitive,
 } from "@ui-sdk/react/tooltip";
 import type { ComponentProps, ReactNode } from "react";
 
 import { cn } from "cn";
+import { Kbd } from "@/components/ui/kbd";
 import { POPUP_MOTION } from "@/components/ui/popup-motion";
 
 /* UI SDK groups tooltips without a provider. The first waits 600 ms, then the next opens at once with data-instant (DESIGN.md, Motion). */
@@ -17,7 +19,10 @@ import { POPUP_MOTION } from "@/components/ui/popup-motion";
  * Do: describe what a control does in a few words.
  * Don't: put a link in a hint that disappears as focus moves.
  *
- * [APG tooltip](https://www.w3.org/WAI/ARIA/apg/patterns/tooltip/) · [UI SDK](https://ui-sdk.dev/docs/components/tooltip)
+ * For an action with a shortcut, set `shortcut="mod+b"` here and put TooltipShortcut after the text.
+ * The trigger then announces the keys. Register the shortcut on the page that owns the action.
+ *
+ * [APG tooltip](https://www.w3.org/WAI/ARIA/apg/patterns/tooltip/) · [UI SDK](https://ui-sdk.dev/docs/react/components/tooltip)
  */
 function Tooltip(props: ComponentProps<typeof TooltipPrimitive>) {
 	return <TooltipPrimitive {...props} />;
@@ -32,7 +37,7 @@ function TooltipTrigger(props: ComponentProps<typeof TooltipTriggerPrimitive>) {
 function TooltipContent({
 	className,
 	side = "top",
-	sideOffset = 4,
+	sideOffset = 6,
 	align = "center",
 	alignOffset = 0,
 	children,
@@ -48,7 +53,7 @@ function TooltipContent({
 			side={side}
 			sideOffset={sideOffset}
 			className={cn(
-				"z-50 w-fit max-w-xs origin-(--transform-origin) rounded-md bg-foreground px-3 py-1.5 text-xs text-background",
+				"z-50 w-fit max-w-[min(var(--container-xs),var(--available-width))] origin-(--transform-origin) rounded-md bg-foreground px-2.5 py-1.5 text-xs text-pretty wrap-anywhere text-background",
 				POPUP_MOTION,
 				className,
 			)}
@@ -60,4 +65,20 @@ function TooltipContent({
 	);
 }
 
-export { Tooltip, TooltipContent, TooltipTrigger };
+/** The shortcut from Tooltip as a key cap for the reader's platform, such as `⌘B` or `Ctrl+B`. */
+function TooltipShortcut({
+	className,
+	...props
+}: Omit<ComponentProps<typeof TooltipShortcutPrimitive>, "className" | "render"> & {
+	className?: string;
+}) {
+	return (
+		<TooltipShortcutPrimitive
+			className={cn("ms-2 -me-1", className)}
+			render={({ children, ...shortcut }) => <Kbd {...shortcut}>{children}</Kbd>}
+			{...props}
+		/>
+	);
+}
+
+export { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger };

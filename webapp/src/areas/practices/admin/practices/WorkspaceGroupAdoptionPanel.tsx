@@ -132,12 +132,8 @@ export function WorkspaceGroupAdoptionPanel({
 												<def.icon />
 											</ItemMedia>
 											<ItemContent className="min-w-0 text-left">
-												<ItemTitle className="line-clamp-none break-words">
-													{practice.definition.name}
-												</ItemTitle>
-												<ItemDescription className="line-clamp-none">
-													{def.description}
-												</ItemDescription>
+												<ItemTitle className="break-words">{practice.definition.name}</ItemTitle>
+												<ItemDescription>{def.description}</ItemDescription>
 											</ItemContent>
 											<ItemActions>
 												<StatusBadge def={def} />

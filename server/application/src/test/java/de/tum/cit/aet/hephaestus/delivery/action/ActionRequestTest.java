@@ -1,11 +1,16 @@
 package de.tum.cit.aet.hephaestus.delivery.action;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 class ActionRequestTest extends BaseUnitTest {
@@ -28,7 +33,7 @@ class ActionRequestTest extends BaseUnitTest {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> request(ActionKind.FILE_ISSUE, RestoreScope.NotNeeded.INSTANCE));
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> request(ActionKind.DELIVER_FEEDBACK, new RestoreScope.SourceTime(Instant.EPOCH)));
+                .isThrownBy(() -> request(ActionKind.WORK_COMMENT, new RestoreScope.SourceTime(Instant.EPOCH)));
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> request(ActionKind.EMAIL, new RestoreScope.Target("work:1", Instant.EPOCH)));
     }
@@ -46,13 +51,43 @@ class ActionRequestTest extends BaseUnitTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    @Test
+    void shouldAskForAnOperationOfExactlyACommentOnTheWork() {
+        var notNeeded = RestoreScope.NotNeeded.INSTANCE;
+
+        assertThat(request(ActionKind.WORK_COMMENT, FeedbackSendAction.EDIT, notNeeded)
+                        .operation())
+                .isEqualTo(FeedbackSendAction.EDIT);
+        assertThatIllegalArgumentException().isThrownBy(() -> request(ActionKind.WORK_COMMENT, null, notNeeded));
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> request(ActionKind.EMAIL, FeedbackSendAction.EDIT, notNeeded));
+    }
+
+    /** An edit and a removal can repeat, so only a post and its read back name the target of a restore check. */
+    @ParameterizedTest
+    @EnumSource(FeedbackSendAction.class)
+    void shouldAskForATargetOfExactlyTheCommentsThatARestoreChecks(FeedbackSendAction operation) {
+        var target = new RestoreScope.Target("work:1", Instant.EPOCH);
+        boolean checked = operation == FeedbackSendAction.POST || operation == FeedbackSendAction.READBACK;
+        RestoreScope accepted = checked ? target : RestoreScope.NotNeeded.INSTANCE;
+        RestoreScope refused = checked ? RestoreScope.NotNeeded.INSTANCE : target;
+
+        assertThat(request(ActionKind.WORK_COMMENT, operation, accepted).restoreScope())
+                .isEqualTo(accepted);
+        assertThatIllegalArgumentException().isThrownBy(() -> request(ActionKind.WORK_COMMENT, operation, refused));
+    }
+
     private static ActionRequest request(ActionKind kind, RestoreScope scope) {
+        return request(kind, ActionTestSupport.fixtureOperation(kind), scope);
+    }
+
+    private static ActionRequest request(ActionKind kind, @Nullable FeedbackSendAction operation, RestoreScope scope) {
         return ActionRequest.keyedByIdempotency(
                 kind,
                 1L,
                 "lane",
                 "key",
                 JsonNodeFactory.instance.objectNode(),
-                new ActionRequest.Options(null, 3, null, null, scope));
+                new ActionRequest.Options(null, 3, null, null, scope, operation));
     }
 }

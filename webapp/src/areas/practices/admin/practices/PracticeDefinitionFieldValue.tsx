@@ -7,12 +7,8 @@ import {
 	definitionFieldText,
 	type PracticeDefinitionField,
 } from "@/areas/practices/admin/practices/practice-definition-fields";
-import {
-	CodeBlock,
-	CodeBlockActions,
-	CodeBlockContent,
-	CodeBlockCopyButton,
-} from "@/components/ui/code-block";
+import { CodeBlock, CodeBlockActions, CodeBlockContent } from "@/components/ui/code-block";
+import { CopyButton } from "@/components/ui/copy-button";
 
 export interface PracticeDefinitionFieldValueProps {
 	definition: PracticeDefinition;
@@ -35,7 +31,7 @@ export function PracticeDefinitionFieldValue({
 			) : (
 				<CodeBlock size="sm">
 					<CodeBlockActions>
-						<CodeBlockCopyButton value={script} aria-label="Copy practice script" />
+						<CopyButton value={script} aria-label="Copy practice script" />
 					</CodeBlockActions>
 					<CodeBlockContent lineNumbers className="max-h-48">
 						{script}

@@ -1,5 +1,5 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 import { currentDefinition } from "@/areas/practices/admin/practices/practice-definition-fields";
 
 import { mockDefinitionOptions } from "@/areas/practices/admin/practice-editor/fixtures";
@@ -47,7 +47,7 @@ const scripted = ready({
 
 const meta = preview.meta({
 	component: WorkspacePracticePanel,
-	parameters: { layout: "fullscreen" },
+	parameters: { docs: modalDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
 	args: {
 		workspaceSlug: "demo",

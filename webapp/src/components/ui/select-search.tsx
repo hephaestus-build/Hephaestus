@@ -3,6 +3,7 @@ import {
 	SelectEmpty as SelectEmptyPrimitive,
 	SelectInput as SelectInputPrimitive,
 	SelectList as SelectListPrimitive,
+	SelectStatus as SelectStatusPrimitive,
 } from "@ui-sdk/react/select";
 import { SearchIcon, XIcon } from "lucide-react";
 import type * as React from "react";
@@ -30,7 +31,7 @@ type Styled<P> = Omit<P, "className"> & { className?: string };
  * Do: put `SelectClear` beside the trigger, where Tab reaches it. Don't: put a control inside the
  * list: Tab from the field closes the list.
  *
- * [APG select-only combobox](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/examples/combobox-select-only/) · [UI SDK](https://ui-sdk.dev/docs/components/select)
+ * [APG combobox](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/) · [UI SDK](https://ui-sdk.dev/docs/react/components/select)
  */
 function SelectInput({
 	className,
@@ -40,11 +41,11 @@ function SelectInput({
 		<div className="relative mx-1 mt-1">
 			<SearchIcon
 				aria-hidden
-				className="pointer-events-none absolute top-1/2 left-2 size-4 -translate-y-1/2 text-muted-foreground opacity-50"
+				className="pointer-events-none absolute start-2 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
 			/>
 			<SelectInputPrimitive
 				className={cn(
-					"h-8 w-full min-w-0 rounded-lg border border-border bg-input/30 pr-2 pl-7.5 text-sm outline-hidden disabled:cursor-not-allowed disabled:opacity-50",
+					"field-surface h-9 w-full min-w-0 ps-7.5 pe-2 text-base outline-hidden placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-focus-halo disabled:cursor-not-allowed disabled:opacity-50 md:text-sm",
 					className,
 				)}
 				{...props}
@@ -109,4 +110,20 @@ function SelectClear({ className, children, ...props }: SelectClearProps) {
 	);
 }
 
-export { SelectClear, SelectEmpty, SelectInput, SelectList };
+/** Put after SelectList to announce loading, failure, or the result count. Supply status on Select. */
+function SelectStatus({
+	className,
+	...props
+}: Styled<React.ComponentProps<typeof SelectStatusPrimitive>>) {
+	return (
+		<SelectStatusPrimitive
+			className={cn(
+				"px-2 py-1.5 text-sm wrap-anywhere text-muted-foreground empty:hidden",
+				className,
+			)}
+			{...props}
+		/>
+	);
+}
+
+export { SelectClear, SelectEmpty, SelectInput, SelectList, SelectStatus };

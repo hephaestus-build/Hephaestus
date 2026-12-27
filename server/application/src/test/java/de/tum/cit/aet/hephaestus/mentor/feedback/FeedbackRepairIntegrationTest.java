@@ -152,11 +152,11 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         assertThat(repairs.prepare(edit, prior, "checked")).isEqualTo(receipt);
         assertThat(sends.findById(revision).orElseThrow().getAction()).isEqualTo(FeedbackSendAction.EDIT);
         assertThat(jdbc.queryForList(
-                        "SELECT kind FROM agent_action WHERE workspace_id = ? AND starts_with(idempotency_key, ?)",
+                        "SELECT operation FROM agent_action WHERE workspace_id = ? AND starts_with(idempotency_key, ?)",
                         String.class,
                         workspace.getId(),
                         "feedback:" + revision + ":"))
-                .containsExactly("EDIT_FEEDBACK");
+                .containsExactly("EDIT");
 
         transport.sender().send(workspace.getId(), revision);
 
@@ -1259,7 +1259,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         askToRemove(card.getId());
         transport.sender().send(workspace.getId(), edit);
         jdbc.update(
-                "UPDATE agent_action SET attempts = max_attempts - 1 WHERE workspace_id = ? AND kind = 'RETRACT_FEEDBACK' AND state = 'ADMITTED'",
+                "UPDATE agent_action SET attempts = max_attempts - 1 WHERE workspace_id = ? AND operation = 'RETRACT' AND state = 'ADMITTED'",
                 workspace.getId());
         provider.deletion = CopyUpdateKind.TRANSIENT;
         transport.sender().send(workspace.getId(), prior);

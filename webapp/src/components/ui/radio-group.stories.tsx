@@ -5,7 +5,9 @@ import preview from "#.storybook/preview";
 
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupCard, RadioGroupItem } from "@/components/ui/radio-group";
+import { expectFocusRing } from "@/stories/focus";
 import { expectNoPageOverflow } from "@/stories/reflow";
+import { themeColor } from "@/stories/theme-color";
 
 function Choice({ label, ...props }: ComponentProps<typeof RadioGroupItem> & { label: string }) {
 	const id = useId();
@@ -42,9 +44,16 @@ export const Default = meta.story({
 export const NoSelection = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
 		await expect(canvas.queryByRole("radio", { checked: true })).toBeNull();
+		const radio = canvas.getByRole("radio", { name: "Changed files" });
+		await expect(radio).toHaveAttribute("data-unchecked");
+		await expect(getComputedStyle(radio).borderTopColor).toBe(
+			themeColor(radio, "control-edge", "border-top-color"),
+		);
 		await userEvent.tab();
 		await userEvent.keyboard(" ");
-		await expect(canvas.getByRole("radio", { name: "Changed files", checked: true })).toHaveFocus();
+		await expect(radio).toBeChecked();
+		await expect(radio).toHaveAttribute("data-checked");
+		await expectFocusRing(radio);
 		await expect(args.onValueChange).toHaveBeenCalledWith(
 			"changed",
 			expect.objectContaining({ reason: "item-press" }),
@@ -209,4 +218,8 @@ export const LongLabel = meta.story({
 });
 
 /** The selected option remains distinct in dark mode. */
-export const DarkMode = meta.story({ globals: { theme: "dark" }, args: { defaultValue: "all" } });
+export const DarkMode = meta.story({
+	...NoSelection.input,
+	tags: ["!dev", "!autodocs"],
+	globals: { theme: "dark" },
+});

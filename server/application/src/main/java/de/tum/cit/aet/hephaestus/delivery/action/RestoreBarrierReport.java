@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.action;
 
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
@@ -23,7 +24,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * What an instance admin sees of the restore barrier: its state, the count of each outcome, and the sends that it
- * marked. A send shows its kind, outcome, reason code and workspace slug, never its payload, recipient or keys.
+ * marked. A send shows its kind, operation, outcome, reason code and workspace slug, never its payload, recipient or keys.
  */
 @Component
 @ConditionalOnServerRole
@@ -68,6 +69,10 @@ public class RestoreBarrierReport {
     public record RestoreSendDTO(
             @NonNull UUID id,
             @NonNull ActionKind kind,
+
+            @Schema(description = "What a send of the kind WORK_COMMENT does. The other kinds have none.") @Nullable
+            FeedbackSendAction operation,
+
             @NonNull Outcome outcome,
 
             @Schema(
@@ -168,9 +173,11 @@ public class RestoreBarrierReport {
                 .map(send -> {
                     Long workspace = send.getWorkspaceId();
                     var summary = workspace == null ? null : slugs.get(workspace);
+                    String operation = send.getOperation();
                     return new RestoreSendDTO(
                             send.getId(),
                             ActionKind.valueOf(send.getKind()),
+                            operation == null ? null : FeedbackSendAction.valueOf(operation),
                             Outcome.valueOf(send.getOutcome()),
                             send.getReason(),
                             send.getCreatedAt(),

@@ -1,4 +1,4 @@
-import { expect, fn, userEvent } from "storybook/test";
+import { expect, fn, screen } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { expectTouchTarget } from "@/test/controls";
@@ -21,7 +21,7 @@ const meta = preview.meta({
 
 /** Three levels over the page: every crumb behind closes down to its own depth. */
 export const ThreeDeep = meta.story({
-	play: async ({ args, canvas }) => {
+	play: async ({ args, canvas, userEvent }) => {
 		const path = canvas.getByRole("list", { name: "Path" });
 		await expect(path).toHaveTextContent(
 			"Practice profileAll practice groupsPackaging work for reviewPractice",
@@ -46,5 +46,26 @@ export const OneOverThePage = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByRole("listitem")).toHaveLength(2);
 		await expect(canvas.getByRole("button", { name: "Practice profile" })).toBeVisible();
+	},
+});
+
+/** A short path keeps the parent handy. The menu takes a keyboard user back to any earlier level. */
+export const Narrow = meta.story({
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ args, canvas, userEvent }) => {
+		const path = canvas.getByRole("list", { name: "Path" });
+		const parent = canvas.getByRole("button", { name: "Packaging work for review" });
+		const current = canvas.getByText("Practice");
+		await expect(path.scrollWidth).toBeLessThanOrEqual(path.clientWidth + 1);
+		await expect(parent.getBoundingClientRect().top).toBeLessThan(
+			current.getBoundingClientRect().bottom,
+		);
+		await userEvent.tab();
+		const trigger = canvas.getByRole("button", { name: "Earlier levels" });
+		await expect(trigger).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
+		await expect(await screen.findByRole("menuitem", { name: "Practice profile" })).toBeVisible();
+		await userEvent.keyboard("{End}{Enter}");
+		await expect(args.onClose).toHaveBeenCalledWith(1);
 	},
 });

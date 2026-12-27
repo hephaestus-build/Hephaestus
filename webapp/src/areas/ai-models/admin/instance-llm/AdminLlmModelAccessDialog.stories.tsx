@@ -1,5 +1,5 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import type { LlmModel } from "@/api/types.gen";
 import { expectDialogFitsViewport } from "@/stories/reflow";
@@ -25,7 +25,7 @@ const model: LlmModel = {
 
 const meta = preview.meta({
 	component: AdminLlmModelAccessDialog,
-	parameters: { layout: "centered" },
+	parameters: { docs: modalDocs, layout: "centered" },
 	tags: ["autodocs"],
 	args: {
 		workspacesRetryPending: false,
