@@ -4,11 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
@@ -92,13 +89,6 @@ class CatalogCriteriaSlugReferenceTest extends BaseUnitTest {
     }
 
     private static String readCatalogue() throws IOException {
-        try (InputStream in = CatalogCriteriaSlugReferenceTest.class
-                .getClassLoader()
-                .getResourceAsStream("practices/default-catalog.json")) {
-            assertThat(in)
-                    .as("practices/default-catalog.json must be on the classpath")
-                    .isNotNull();
-            return new String(Objects.requireNonNull(in).readAllBytes(), StandardCharsets.UTF_8);
-        }
+        return ShippedCatalogFixture.tree().toString();
     }
 }

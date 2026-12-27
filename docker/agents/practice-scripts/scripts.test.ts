@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
@@ -10,6 +10,8 @@ import { isJsonObject } from "./lib/core/json.ts";
 import { isPracticeScriptDefinition, UnratedError } from "./lib/core/practice-script.ts";
 import {
 	event,
+	scriptPath,
+	scriptSlugs,
 	requested,
 	runBundled,
 	runBundledProgram,
@@ -20,11 +22,6 @@ import { stagePracticeScripts } from "./stage.ts";
 
 const KINDS = ["scm.pull_request", "scm.issue", "chat.thread", "docs.document"] as const;
 type Kind = string;
-
-const SCRIPTS_DIR = path.resolve(
-	import.meta.dirname,
-	"../../../server/application/src/main/resources/practices/scripts",
-);
 
 function changedFile(file: string): DiffFile {
 	return { path: file, addedLines: new Map(), removedLines: new Map(), hunks: [] };
@@ -670,7 +667,7 @@ async function kindOf(slug: string): Promise<Kind> {
 }
 
 async function stagedMeta(slug: string): Promise<unknown> {
-	const source = await readFile(path.join(SCRIPTS_DIR, `${slug}.ts`), "utf8");
+	const source = await readFile(scriptPath(slug), "utf8");
 	const { root, practices } = await stagePracticeScripts({ [slug]: source }, {});
 	try {
 		const mod: unknown = await import(path.join(practices, `${slug}.ts`));
@@ -683,12 +680,7 @@ async function stagedMeta(slug: string): Promise<unknown> {
 }
 
 void describe("every bundled practice script", async () => {
-	const names = await readdir(SCRIPTS_DIR);
-	const slugs = names
-		.filter((name) => name.endsWith(".ts"))
-		.map((name) => name.slice(0, -".ts".length))
-		.toSorted();
-
+	const slugs = scriptSlugs;
 	for (const slug of slugs) {
 		void it(`${slug} asks exactly one review on minimal inputs of its kind`, async () => {
 			await runBundledReview(slug, MINIMAL_INPUTS[await kindOf(slug)]);
