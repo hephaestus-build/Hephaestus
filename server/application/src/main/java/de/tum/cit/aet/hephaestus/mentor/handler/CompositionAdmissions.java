@@ -120,7 +120,7 @@ public class CompositionAdmissions {
     /** A mixed admission needs a separate private read for each linked person. The key reveals no account. */
     public List<String> privateScopes(ReviewJob job) {
         if (!isAdmitted(job) || !job.isLegacyProducer()) return List.of();
-        return List.copyOf(PrivateResults.groups(job, rows(job)).keySet());
+        return List.copyOf(PrivateResults.groups(job.getRunId(), rows(job)).keySet());
     }
 
     private List<AdmittedResultSnapshot> rows(ReviewJob job) {
@@ -129,7 +129,7 @@ public class CompositionAdmissions {
 
     public CompositionAdmission privateAdmission(ReviewJob job, String scope, boolean beforeAnswers) {
         if (!isAdmitted(job) || !job.isLegacyProducer()) throw new AdmissionConflictException();
-        var own = PrivateResults.groups(job, rows(job)).get(scope);
+        var own = PrivateResults.groups(job.getRunId(), rows(job)).get(scope);
         if (own == null) throw new AdmissionConflictException();
         Instant cutoff =
                 beforeAnswers ? null : firstAdmission(runs.facts(job.run()).orElseThrow(StaleAttemptException::new));
@@ -393,7 +393,7 @@ public class CompositionAdmissions {
             var stored = composition.preparedReviewOnWork(job).orElse(null);
             if (stored == null) return Optional.<PreparedReview>empty();
             var trace = stored.trace();
-            var rows = proof.forAttempt(job.getWorkspaceId(), job.getReviewId(), job.getId(), citationAttempt(job));
+            var rows = rows(job);
             var anchorsAt = new HashMap<FeedbackAnchor, List<ComposedFeedback.Anchor>>();
             projection
                     .admitted(job, rows, false)
@@ -439,14 +439,14 @@ public class CompositionAdmissions {
     /** The private feedback this review's attempts already prepared on its admitted results, per destination. */
     public PrivateFeedbackProgress privateProgress(ReviewJob job, String scope) {
         if (!isAdmitted(job) || !job.isLegacyProducer()) throw new AdmissionConflictException();
-        var own = PrivateResults.groups(job, rows(job)).get(scope);
+        var own = PrivateResults.groups(job.getRunId(), rows(job)).get(scope);
         if (own == null) throw new AdmissionConflictException();
         return composition.privateProgress(job, own);
     }
 
     public PrivateFeedbackProgress privateProgress(ReviewJob job) {
         if (!isAdmitted(job) || assignments.review(job).kind() != ReviewKind.ITEM) return PrivateFeedbackProgress.NONE;
-        var admitted = proof.forAttempt(job.getWorkspaceId(), job.getReviewId(), job.getId(), citationAttempt(job));
+        var admitted = rows(job);
         return admitted.isEmpty() ? PrivateFeedbackProgress.NONE : composition.privateProgress(job, admitted);
     }
 

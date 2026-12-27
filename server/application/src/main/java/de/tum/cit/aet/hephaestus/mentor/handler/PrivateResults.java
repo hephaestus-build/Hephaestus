@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.mentor.handler;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.reviews.handler.AdmissionConflictException;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -18,7 +17,7 @@ import java.util.UUID;
 final class PrivateResults {
     private PrivateResults() {}
 
-    static Map<String, List<AdmittedResultSnapshot>> groups(ReviewJob job, List<AdmittedResultSnapshot> rows) {
+    static Map<String, List<AdmittedResultSnapshot>> groups(UUID runId, List<AdmittedResultSnapshot> rows) {
         if (rows.stream()
                         .map(row -> row.candidate().developerId())
                         .distinct()
@@ -37,7 +36,7 @@ final class PrivateResults {
                     .map(AdmittedResultSnapshot::id)
                     .min(UUID::compareTo)
                     .orElseThrow();
-            var key = ProvenanceDigest.sha256Hex((job.getRunId() + "/" + first).getBytes(StandardCharsets.UTF_8));
+            var key = ProvenanceDigest.sha256Hex((runId + "/" + first).getBytes(StandardCharsets.UTF_8));
             groups.put(key, List.copyOf(own));
         }
         return groups;

@@ -247,7 +247,7 @@ public class CompositionSessions {
             basis = plans.basis(job, plan);
         } catch (ReviewCompositionContinuation.InputsUnavailableException unavailable) {
             var cause = unavailable.erased() ? CompositionStop.INPUTS_ERASED : CompositionStop.INPUTS_GONE;
-            repairs.stop(job.getWorkspaceId(), job.getReviewId(), cause.name());
+            stop(job, cause.name());
             return Optional.of(new Unavailable(cause));
         }
         var state = plan.state();
@@ -494,7 +494,7 @@ public class CompositionSessions {
                     destination,
                     "There is no tool named " + call.name()
                             + "; check_package validates a draft and publish_package accepts its draftId.");
-        var plan = plans.plan(job, identity);
+        var plan = plans.current(job, identity, null, false);
         if (plan == null) throw new AdmissionConflictException();
         boolean accepted = plan.state().publicReviewed();
         if (call.name().equals("check_package")) return checkReview(job, identity, call, plan, accepted);

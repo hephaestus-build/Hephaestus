@@ -92,17 +92,6 @@ public class CompositionPlans {
         }
     }
 
-    /** The attempt's plan, or null when the review has no destination to compose or no admitted result. */
-    @Nullable
-    Plan plan(ReviewJob job, ResultAdmissionService.AdmissionIdentity identity) {
-        return plan(job, identity, Map.of(), false, null);
-    }
-
-    @Nullable
-    Plan beforeAnswers(ReviewJob job, ResultAdmissionService.AdmissionIdentity identity) {
-        return plan(job, identity, Map.of(), true, null);
-    }
-
     /**
      * The plan as this attempt found it: its sessions render and check what earlier attempts decided, so what this
      * attempt published is its own work, not a decision it found. Closing counts both.
@@ -131,6 +120,7 @@ public class CompositionPlans {
         return plan(job, identity, own, false, scope);
     }
 
+    /** The attempt's plan, or null when the review has no destination to compose or no admitted result. */
     @Nullable
     Plan current(
             ReviewJob job,
