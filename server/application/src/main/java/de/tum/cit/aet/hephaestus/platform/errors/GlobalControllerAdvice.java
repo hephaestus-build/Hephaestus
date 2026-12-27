@@ -23,7 +23,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.authorization.AuthorizationDeniedException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -59,9 +59,9 @@ public class GlobalControllerAdvice extends ResponseEntityExceptionHandler {
         return problem(HttpStatus.FORBIDDEN, "Access denied", messageOf(exception));
     }
 
-    @ExceptionHandler(AuthorizationDeniedException.class)
-    ProblemDetail handleAuthorizationDenied(AuthorizationDeniedException exception) {
-        log.debug("Authorization denied: message={}", messageOf(exception));
+    @ExceptionHandler(AccessDeniedException.class)
+    ProblemDetail handleAccessDenied(AccessDeniedException exception) {
+        log.debug("Access denied: message={}", messageOf(exception));
         return problem(HttpStatus.FORBIDDEN, "Access denied", "You do not have permission to do this.");
     }
 
