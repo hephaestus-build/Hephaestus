@@ -93,7 +93,7 @@ export function AiChoiceField({
 							<RadioGroupCard key={value} value={value} icon={<Icon />}>
 								<span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold">
 									{label} {saved === value && <Badge variant="secondary">Current</Badge>}
-								</span>
+								</span>{" "}
 								<span className="text-muted-foreground">{description}</span>
 								{note !== undefined && <span className="mt-1 font-medium">{note}</span>}
 							</RadioGroupCard>
