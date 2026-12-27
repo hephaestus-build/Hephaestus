@@ -25,9 +25,9 @@ class ConnectionDatabaseRulesMigrationTest {
             971803L, "sfk_slack_personal_context_grant_connection");
 
     private static final String ROWS = """
-        SELECT 'activity ' || to_jsonb(a) FROM connection_activity a
-        UNION ALL SELECT 'pause ' || to_jsonb(p) FROM provider_credential_pause p
-        UNION ALL SELECT 'grant ' || to_jsonb(g) FROM slack_personal_context_grant g ORDER BY 1
+        SELECT 'activity ' || to_jsonb(a)::text FROM connection_activity a
+        UNION ALL SELECT 'pause ' || to_jsonb(p)::text FROM provider_credential_pause p
+        UNION ALL SELECT 'grant ' || to_jsonb(g)::text FROM slack_personal_context_grant g ORDER BY 1
         """;
 
     @Test
