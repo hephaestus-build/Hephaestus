@@ -378,7 +378,12 @@ If no eligible holder exists in other cases, selection records `ROLE_UNAVAILABLE
 Multiple distinct eligible holders record `ROLE_AMBIGUOUS`.
 The server never picks the first assignee or makes an unresolved person anonymous.
 
-#### Model purposes
+Explicit `about=null` permits a developerless result.
+All scan assignments are developerless.
+Backfills record evidence without delivering feedback.
+The [review glossary](./practice-review-glossary.mdx#origins) owns origin names.
+
+### Model purposes
 
 A practice names the purposes for which it needs a model, zero or more.
 `PracticeModelPurpose` lists the names that the server knows. Today that is `review-agent`, the model of the agent that reviews the work.
@@ -395,11 +400,6 @@ A call that names no practice passes this check. For example, the call that writ
 A name that the server does not know withholds only that practice, with `MODEL_PURPOSE_UNKNOWN`.
 In a scan, each file of that practice is withheld with the same reason. If the practice has files, the scan ends as `PARTIAL`.
 If this reason withholds every selected practice, no review starts. The request is refused, and an event is withheld with `NO_ACTIVE_PRACTICE`.
-
-Explicit `about=null` permits a developerless result.
-All scan assignments are developerless.
-Backfills record evidence without delivering feedback.
-The [review glossary](./practice-review-glossary.mdx#origins) owns origin names.
 
 ### Scheduled reviews and backfills
 
