@@ -18004,7 +18004,7 @@ export const ReviewLiveSchema = {
 		stopReason: {
 			$ref: "#/components/schemas/ReviewStopReason",
 			description:
-				"Why the review stopped. Absent while it is open, after a complete review, and for a reader who sees only the status",
+				"Why the review stopped, for a reader who sees all its practices. Absent while it is open and after a complete review. A person reads the reason of each of their own practices",
 		},
 		stopping: {
 			type: "boolean",
