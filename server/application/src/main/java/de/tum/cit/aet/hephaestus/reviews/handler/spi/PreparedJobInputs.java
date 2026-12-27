@@ -47,12 +47,6 @@ public record PreparedJobInputs(
         this(filesOnDisk, directories, cleanups, folderIndex, automatedReviewReadinessReport, null);
     }
 
-    /** The same folder, owned by the same cleanups, whose copies expire at {@code expiresAt}. */
-    public PreparedJobInputs withCopiesExpireAt(@Nullable Instant expiresAt) {
-        return new PreparedJobInputs(
-                filesOnDisk, directories, cleanups, folderIndex, automatedReviewReadinessReport, expiresAt);
-    }
-
     @Override
     public void close() {
         for (AutoCloseable cleanup : cleanups) {

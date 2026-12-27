@@ -61,9 +61,8 @@ final class SlackReplyDeletionPersonDataStore implements PersonDataCatalog.Store
     }
 
     /**
-     * Live: an erasure frozen before this store existed takes an empty selection for it and keeps the old rule, which
-     * listed every reply for the administrator. The copies that name the replies are frozen in {@code feedback_copy},
-     * whose revision refuses a changed preview.
+     * Live: the copies that name the replies are frozen in {@code feedback_copy}, whose revision refuses a changed
+     * preview.
      */
     @Override
     public boolean selectionMustStayUnchanged() {

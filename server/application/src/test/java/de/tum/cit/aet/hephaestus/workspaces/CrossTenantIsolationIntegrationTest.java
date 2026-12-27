@@ -759,7 +759,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         repository.setHtmlUrl("https://github.com/" + repository.getNameWithOwner());
         repository = repositoryRepository.save(repository);
         var monitor = new RepositoryToMonitor();
-        monitor.setWorkspace(ws);
+        monitor.setWorkspaceId(ws.getId());
         monitor.setNameWithOwner(repository.getNameWithOwner());
         monitor.setNativeId(repository.getNativeId());
         monitorRepository.save(monitor);

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.provider;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.CapabilityImplementation;
+import java.time.Duration;
 import java.time.LocalDate;
 import org.jspecify.annotations.Nullable;
 
@@ -29,8 +30,10 @@ public interface TokenRenewal extends CapabilityImplementation {
     /**
      * @param daysBefore   how many days before its end a token is renewed, or 0 to renew none
      * @param validityDays how long the new token is valid
+     * @param longest      how long after the start of a renewal the provider can still work on it, also when the server
+     *                     that sent it stopped. A look at the token after that says if the renewal took effect
      */
-    record Rule(int daysBefore, int validityDays) {}
+    record Rule(int daysBefore, int validityDays, Duration longest) {}
 
     /** The token of a connection as it was before the first request. No later call resolves a newer one. */
     record Token(long workspaceId, ConnectionConfig config, String value) {

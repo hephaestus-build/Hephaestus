@@ -164,13 +164,14 @@ export const MAX_PARTIAL_CHARS = 256 * 1024;
 /**
  * What kind of failure ended a failed attempt, for the operator. The set is closed, so an end never carries the words
  * of the model provider, a tool or the server into a log; the server logs no other detail
- * (`ConversationTurnController.FAILURE_DETAILS`). The two proxy codes are those of `PROVIDER_UNAVAILABLE`.
+ * (`ConversationTurnController.FAILURE_DETAILS`). The three proxy codes are those of `MODEL_UNAVAILABLE`.
  */
 export const FAILURE_DETAILS = [
 	"deadline",
 	"call_limit",
 	"upstream_stalled",
 	"upstream_paused",
+	"capacity_lease_ended",
 	"provider_unavailable",
 	"model_error",
 	"model_aborted",
@@ -196,7 +197,10 @@ export interface TurnEnd {
 	 * written before its question, so the next turn starts from them.
 	 */
 	entries: unknown[];
-	/** `STALLED`: the server's LLM proxy found the model provider silent or paused (`LlmProxyService`). */
+	/**
+	 * `STALLED`: the server's LLM proxy found the model provider silent or paused, or a call lost its place in the
+	 * model pool (`LlmProxyService`).
+	 */
 	reason: "ERROR" | "DEADLINE" | "STALLED" | null;
 	/** For the operator: the kind of failure of a failed attempt. */
 	detail: FailureDetail | null;

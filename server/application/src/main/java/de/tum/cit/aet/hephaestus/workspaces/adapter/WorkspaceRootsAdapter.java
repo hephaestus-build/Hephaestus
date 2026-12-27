@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.workspaces.adapter;
 
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -121,14 +120,6 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
                         ? WorkspaceLocks.Hold.ACTIVE
                         : WorkspaceLocks.Hold.INACTIVE)
                 .orElse(WorkspaceLocks.Hold.BUSY);
-    }
-
-    @Override
-    public void selectRepositories(long workspaceId, RepositorySelection selection) {
-        var workspace = locked(workspaceId);
-        if (workspace.getRepositorySelection() == selection) return;
-        workspace.setRepositorySelection(selection);
-        workspaces.save(workspace);
     }
 
     @Override

@@ -63,6 +63,13 @@ public class QueryPlans {
         return scans;
     }
 
+    /** The {@code WITH} queries that these plans compute once and then read as a stored result, by name. */
+    public Set<String> storedQueries(Collection<String> statements) {
+        Set<String> names = new LinkedHashSet<>();
+        for (Planned planned : plans(statements)) collectStoredQueries(planned.plan(), names);
+        return names;
+    }
+
     private record Planned(String sql, JsonNode plan) {}
 
     private List<Planned> plans(Collection<String> statements) {
@@ -128,6 +135,11 @@ public class QueryPlans {
                     node.path("Index Name").asString(), node.path("Index Cond").asString("")));
         }
         for (JsonNode child : node.path("Plans")) collectIndexScans(child, scans);
+    }
+
+    private static void collectStoredQueries(JsonNode node, Set<String> names) {
+        if (node.has("CTE Name")) names.add(node.path("CTE Name").asString());
+        for (JsonNode child : node.path("Plans")) collectStoredQueries(child, names);
     }
 
     /**

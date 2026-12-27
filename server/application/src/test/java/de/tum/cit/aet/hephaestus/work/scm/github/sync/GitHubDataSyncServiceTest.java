@@ -334,7 +334,6 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
 
         verify(organizationMembershipListener)
                 .onOrganizationMembershipsSynced(new OrganizationSyncedEvent(3L, "acme", true, Set.of(9L)));
-        verify(syncTargetProvider).updateUsersSyncTimestamp(eq(SCOPE_ID), any());
     }
 
     private void organizationSyncReadsAccount(long accountId) {

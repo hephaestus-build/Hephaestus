@@ -35,7 +35,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -142,7 +141,6 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         workspace.setDisplayName("MCP writes");
         workspace.setAccountLogin("mcp-write-org-" + suffix);
         workspace.setAccountType(AccountType.ORG);
-        workspace.setRepositorySelection(RepositorySelection.ALL);
         workspace = WorkspaceTestFixtures.saveWithSettings(workspaceRepository, jdbc, workspace);
         Membership membership = new Membership();
         membership.setWorkspace(workspace);
@@ -1541,7 +1539,6 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         other.setDisplayName("Another workspace");
         other.setAccountLogin("mcp-other-org-" + suffix);
         other.setAccountType(AccountType.ORG);
-        other.setRepositorySelection(RepositorySelection.ALL);
         other = WorkspaceTestFixtures.saveWithSettings(workspaceRepository, jdbc, other);
         return other;
     }

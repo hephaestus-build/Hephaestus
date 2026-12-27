@@ -66,12 +66,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind", 9,
             "de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHandler", 9);
 
-    // Exact counts: a contracted bean can only shrink.
-    private static final Map<String, Integer> CONTRACT_BEAN_METHODS = Map.of(
-            // Main's sync contract moved across the Workspaces/Work boundary one to one; cycle cut B8b. It implements
-            // SyncTargetProvider, a composite of about 30 methods that the GitHub and GitLab adapters inject.
-            "RepositorySyncTargets", 26);
-
     @Nested
     class GodClassTests {
 
@@ -90,8 +84,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // A full provider-lifecycle orchestrator with broad ConnectionService usage —
                     // splitting it further scatters related logic without reducing coupling.
                     "WorkspaceRepositoryMonitorService",
-                    // One ordered refusal chain: the first refusal wins. The chain needs about 17 separate facts.
-                    // Grouping the approval and currentness reads into beans of their own would still leave it over.
+                    // It collects the separate facts of one ordered refusal chain, MaySpeak. Grouping the currentness
+                    // reads into a bean of their own would still leave it over.
                     "FeedbackGate",
                     // The GitLab twin of GitHubDataSyncService: each repository sync step needs its own service.
                     "GitLabRepositorySync");
@@ -150,7 +144,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // A Spring Data repository interface declares one query per method and holds no logic.
                     .and()
                     .areNotInterfaces()
-                    .should(haveAtMostBusinessMethods(MAX_SERVICE_METHODS, singleJobExceptions, CONTRACT_BEAN_METHODS))
+                    .should(haveAtMostBusinessMethods(MAX_SERVICE_METHODS, singleJobExceptions))
                     .because("Beans with many methods violate SRP and should be split into focused beans");
 
             rule.check(classes);

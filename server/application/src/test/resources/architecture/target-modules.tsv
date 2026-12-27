@@ -105,7 +105,6 @@ work	Work
 workspaces	Workspaces
 workspaces.ProviderSync	Workspaces
 workspaces.ProviderSyncLocks	Workspaces
-workspaces.RepositorySelection	Work
 workspaces.authority.spi.PersonalContextGrants	Mentor
 workspaces.project.TeamDecision	Mentor
 workspaces.project.TeamDecisionController	Mentor

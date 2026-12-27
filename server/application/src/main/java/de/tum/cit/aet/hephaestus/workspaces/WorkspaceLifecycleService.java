@@ -196,12 +196,7 @@ public class WorkspaceLifecycleService {
         // The row survives the purge, and an admin's words may name people.
         workspace.setSupportResources(null);
 
-        workspace.setUsersSyncedAt(null);
-        workspace.setTeamsSyncedAt(null);
         workspace.setMembersSyncedAt(null);
-        workspace.setSubIssuesSyncedAt(null);
-        workspace.setIssueTypesSyncedAt(null);
-        workspace.setIssueDependenciesSyncedAt(null);
 
         workspace.markPurged();
         Workspace purged = workspaceRepository.save(workspace);

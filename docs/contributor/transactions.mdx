@@ -464,6 +464,14 @@ Each of these takes a pair of locks against the table. Do not add one without it
   The hold locks the results `FOR SHARE` in ID order, and then reads in a second statement which of them still stand.
   A mark and an end of a result take `FOR NO KEY UPDATE`. They wait for `FOR SHARE`, but not for `FOR KEY SHARE`.
   Composition selects the support of a practice-page card before the hold, so one statement locks all the results.
+- The transaction that publishes a captured copy, and the one that gives the copy to the next attempt, run under the shared copy fence (`EvidenceCaptures`).
+  Each locks the job, then its run, and then the receipt of the copy.
+  The first one writes the files before these locks, because a capture can have many files.
+  During that time it holds only `FOR KEY SHARE` on the workspace, the job and the receipt, through the foreign keys of the files.
+  A cancel, a source hold and a renewal of the run's lease do not wait for it, but a purge of the workspace does.
+  The second one takes `FOR KEY SHARE` on the workspace after the job, through the files of the new attempt.
+  A purge and an erasure date first lock the workspace with `FOR NO KEY UPDATE`, which does not conflict with that.
+  Under this lock, a purge refuses while a job runs or waits, before it locks a job. So the two locks close no cycle.
 - A writer that can end more than one result first locks all of them in ID order in one statement.
   A review and a scan lock the items before that (`ResultRepository.lockOpenInIdOrder`).
   An item review locks every result of its item, also the ended ones, before it writes a result (`ResultRepository.lockOfItemInIdOrder`).

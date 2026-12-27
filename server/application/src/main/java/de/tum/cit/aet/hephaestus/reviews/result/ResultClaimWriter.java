@@ -31,6 +31,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -49,7 +50,9 @@ public class ResultClaimWriter {
     private final ProblemLineageWriter lineage;
     private final ProblemComparison comparison;
 
-    public Result write(long ws, Review review, ResultCandidate c, Instant at, CapturedTextProbe captured) {
+    /** @param copyId the copy of the work that the candidate was read from, as its assignment names it */
+    public Result write(
+            long ws, Review review, ResultCandidate c, Instant at, CapturedTextProbe captured, @Nullable UUID copyId) {
         var item = itemLocks.lock(ws, c.itemId());
         // Only an item review writes lineage, which can change an ended result too.
         if (review.getKind() == ReviewKind.ITEM) results.lockOfItemInIdOrder(ws, c.itemId());
@@ -74,6 +77,7 @@ public class ResultClaimWriter {
                         .min(Comparator.comparingInt(Severity::rank))
                         .orElse(null))
                 .evidence(json.valueToTree(c.evidence()))
+                .evidenceCopyId(copyId)
                 .example(c.example() == null ? null : json.valueToTree(c.example()))
                 .coverage(json.valueToTree(c.coverage()))
                 .recordedAt(at)

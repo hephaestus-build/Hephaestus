@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookReposit
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Target;
+import de.tum.cit.aet.hephaestus.connections.rules.Upkeep.Waiting;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceContext;
@@ -127,6 +128,26 @@ public class ConnectionWebhooks implements WebhookDeliveryAuthority {
             }
         }
         entities.lock(owner, LockModeType.OPTIMISTIC_FORCE_INCREMENT);
+    }
+
+    /**
+     * Stores when to ask about the webhooks again. A restart and another server then go on with the same wait. A
+     * connection that ended since {@code read}, or that started again, keeps none.
+     */
+    @Transactional
+    public void storeWait(Connection read, Waiting wait) {
+        connections.storeWebhookWait(
+                read.getId(),
+                read.toRef().workspaceId(),
+                read.getLifecycleGeneration(),
+                wait,
+                wait.about().projects().toArray(Long[]::new));
+    }
+
+    /** Each webhook is confirmed, or the connection starts or ends. */
+    @Transactional
+    public void endWait(long workspaceId, long connectionId) {
+        connections.endWebhookWait(connectionId, workspaceId);
     }
 
     /** The connections in any state and workspace that store the webhook with this provider id. */

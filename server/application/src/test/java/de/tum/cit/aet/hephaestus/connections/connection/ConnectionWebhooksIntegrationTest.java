@@ -6,6 +6,10 @@ import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhook
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks.Holder;
@@ -14,17 +18,27 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Target;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup.Plan;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup.Reason;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.rules.Upkeep.Question;
+import de.tum.cit.aet.hephaestus.connections.rules.Upkeep.Waiting;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.config.AutowireCapableBeanFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -42,6 +56,15 @@ class ConnectionWebhooksIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private TransactionTemplate transactions;
+
+    @Autowired
+    private ConnectionLifecycle lifecycle;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private AutowireCapableBeanFactory beans;
 
     private Workspace workspace;
     private Workspace other;
@@ -169,6 +192,66 @@ class ConnectionWebhooksIntegrationTest extends BaseIntegrationTest {
         assertThat(webhooks.holders(Target.PROJECT, "73")).isEmpty();
     }
 
+    /** The server that asked is gone, so the next one has only the database. */
+    @Test
+    void shouldGoOnWithTheWaitAndTheTriesAfterARestart() {
+        Connection gitlab = gitlab(workspace, ConnectionState.ACTIVE);
+        WebhookSetup tool = mock();
+        when(tool.kind()).thenReturn(IntegrationKind.GITLAB);
+        when(tool.plan(any(), anyBoolean())).thenReturn(new Plan.Keep(Reason.NO_ANSWER));
+
+        startedServer().check(workspace.getId(), tool, false, Duration.ZERO);
+
+        assertThat(startedServer().isDue(workspace.getId(), tool)).isFalse();
+        jdbc.update(
+                "UPDATE connection SET webhook_check_next_at = now() - interval '1 second' WHERE id = ?",
+                gitlab.getId());
+        assertThat(startedServer().isDue(workspace.getId(), tool)).isTrue();
+
+        startedServer().check(workspace.getId(), tool, false, Duration.ZERO);
+
+        assertThat(current(gitlab).webhookWait()).isNotNull().satisfies(wait -> {
+            assertThat(wait.tries()).isEqualTo(2);
+            assertThat(wait.next()).isAfter(Instant.now().plus(Duration.ofMinutes(9)));
+        });
+    }
+
+    /** An admin can complete a request, or change the connection, that they started before the check. */
+    @Test
+    void shouldStoreAWaitBesideAnotherChangeOfTheConnection() {
+        Connection gitlab = gitlab(workspace, ConnectionState.ACTIVE);
+        Connection neighbour = gitlab(other, ConnectionState.ACTIVE);
+        Connection readBefore = current(gitlab);
+        Waiting wait = waitOf(gitlab);
+
+        webhooks.storeWait(gitlab, wait);
+
+        assertThat(version(gitlab)).isEqualTo(readBefore.getVersion());
+        readBefore.setDisplayName("Changed at the same time");
+        connections.saveAndFlush(readBefore);
+        assertThat(current(gitlab).getDisplayName()).isEqualTo("Changed at the same time");
+        assertThat(current(gitlab).webhookWait()).isEqualTo(wait);
+        assertThat(current(neighbour).webhookWait()).isNull();
+    }
+
+    @Test
+    void shouldEndAWaitWithTheConnectionAndStoreNoneOfItsEarlierLife() {
+        Connection gitlab = gitlab(workspace, ConnectionState.ACTIVE);
+        webhooks.storeWait(gitlab, waitOf(gitlab));
+
+        ConnectionFixtures.end(lifecycle, current(gitlab));
+
+        assertThat(current(gitlab).webhookWait()).isNull();
+        webhooks.storeWait(gitlab, waitOf(gitlab));
+        assertThat(current(gitlab).webhookWait()).as("a check that ends late").isNull();
+
+        move(gitlab, ConnectionState.ACTIVE);
+        webhooks.storeWait(gitlab, waitOf(gitlab));
+        assertThat(current(gitlab).webhookWait())
+                .as("the same connection again")
+                .isNull();
+    }
+
     @Test
     void shouldAnswerNothingAboutAConnectionOfAnotherWorkspace() {
         Connection gitlab = gitlab(workspace, ConnectionState.ACTIVE);
@@ -225,10 +308,22 @@ class ConnectionWebhooksIntegrationTest extends BaseIntegrationTest {
     }
 
     private long version(Connection connection) {
+        return current(connection).getVersion();
+    }
+
+    private Connection current(Connection connection) {
         return connections
                 .findByIdAndWorkspaceId(connection.getId(), connection.toRef().workspaceId())
-                .orElseThrow()
-                .getVersion();
+                .orElseThrow();
+    }
+
+    private WebhookRegistrar startedServer() {
+        return beans.createBean(WebhookRegistrar.class);
+    }
+
+    private static Waiting waitOf(Connection connection) {
+        var question = new Question(connection.getCredentialsGeneration(), Set.of(7001L, 7002L));
+        return new Waiting(question, 3, Instant.parse("2026-12-27T04:00:00Z"));
     }
 
     private boolean admits(Connection connection, UUID registration, Hook hook) {
