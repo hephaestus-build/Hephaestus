@@ -333,6 +333,7 @@ if history never changes underneath an instance that already ran part of it.
    The pre-push hook and `vp run db:reorder --check` find an out-of-order file before the merge queue does.
    A push that only renames this way runs a short CI path ([Rename-only heads](./ci-cd.mdx#rename-only-heads)).
    Both also compare with the migrations that pull requests already in the merge queue add.
+   A pull request into an `integration/` branch compares with that branch alone ([Integration branches](./ci-cd.mdx#integration-branches)).
    Reset a local database that applied the moved file with `vp run dev:reset`.
    Do not add explicit includes or nested directories. The immutability guard rejects invalid filenames and insertion before existing history.
    The changelog-level precondition protects startup and synchronization without changing released changesets.
