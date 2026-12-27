@@ -314,7 +314,7 @@ de.tum.cit.aet.hephaestus.platform.security.StoredSystemSecretRepository
 de.tum.cit.aet.hephaestus.platform.security.SystemKeyRotation.rotate()
 de.tum.cit.aet.hephaestus.delivery.silentmode.SilentModeRepository
 de.tum.cit.aet.hephaestus.delivery.silentmode.SilentModeService
-de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsRepository
+de.tum.cit.aet.hephaestus.operations.settings.PublicUsageChoiceRepository
 de.tum.cit.aet.hephaestus.operations.settings.PublicUsagePolicyService
 de.tum.cit.aet.hephaestus.operations.webvitals.WebVitalsController
 de.tum.cit.aet.hephaestus.work.api.ItemIndexService.workspacesHoldingSources(java.lang.String, java.util.Collection)

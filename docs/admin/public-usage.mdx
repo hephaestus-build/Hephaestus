@@ -65,7 +65,7 @@ A withdrawal is final. You cannot show the figure again.
    A body with neither, or with both, is refused. A period that is not released is refused.
    The figures are `WORKSPACES`, `REVIEWED_PEOPLE`, `REVIEWED_WORK`, `PRACTICE_REVIEWS` and `FEEDBACK_DELIVERED`.
 
-The server stores each withdrawal in the instance settings, and the audit log records it as `PUBLIC_USAGE_WITHDRAWN`.
+The server stores each withdrawal with the switch of the page, and the audit log records it as `PUBLIC_USAGE_WITHDRAWN`.
 A shared cache can keep a response for 5 minutes. A request that starts more than 5 minutes after the change shows it. A page that is already open keeps what it loaded.
 
 ## Keep copies outside the database
@@ -165,7 +165,7 @@ That database has no released half-year, no saved choice and no withdrawal.
    ```bash
    tmp=$(mktemp usage-withdrawals.json.XXXXXX) &&
    kubectl -n hephaestus exec hephaestus-postgresql-0 -c postgresql -- \
-     sh -c 'exec psql -At -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT public_usage_withdrawn FROM instance_settings WHERE id = 1"' \
+     sh -c 'exec psql -At -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT public_usage_withdrawn FROM public_usage_policy WHERE id = 1"' \
      > "$tmp" && mv "$tmp" usage-withdrawals.json || { rm -f "$tmp"; false; }
    ```
 

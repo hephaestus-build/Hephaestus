@@ -4,7 +4,7 @@
  * one to turn off. Every public page is open, so `restore-close-public-pages.sql` has each to close.
  */
 export const seedRestoreProbe = `
-INSERT INTO instance_settings (id, public_usage_allowed) VALUES (1, TRUE)
+INSERT INTO public_usage_policy (id, public_usage_allowed) VALUES (1, TRUE)
 ON CONFLICT (id) DO UPDATE SET public_usage_allowed = TRUE;
 INSERT INTO silent_mode (id, engaged) VALUES (1, FALSE)
 ON CONFLICT (id) DO UPDATE SET engaged = FALSE;
@@ -61,4 +61,4 @@ export const publicPagesClosed = `SELECT NOT allowed AND NOT public_usage_allowe
     AND NOT EXISTS (SELECT 1 FROM workspace WHERE public_activity_enabled)
     AND NOT EXISTS (SELECT 1 FROM account WHERE public_activity_visible)
     AND NOT EXISTS (SELECT 1 FROM membership WHERE public_activity_seen)
-    FROM instance_settings JOIN public_activity_policy USING (id) WHERE id = 1`;
+    FROM public_usage_policy JOIN public_activity_policy USING (id) WHERE id = 1`;

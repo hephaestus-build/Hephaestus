@@ -10,4 +10,10 @@ public interface MembershipPageQuery {
     List<Long> accountIdsToRedact(long workspaceId);
 
     boolean isCurrentMember(long workspaceId, long accountId);
+
+    /**
+     * Every account that is or was a member of the workspace, in the transaction of the caller. A contributor who only
+     * was hidden never was one. It gives the answer of {@link WorkspaceMemberships#hasMembership} for all accounts at once.
+     */
+    List<Long> accountIdsEverJoined(long workspaceId);
 }

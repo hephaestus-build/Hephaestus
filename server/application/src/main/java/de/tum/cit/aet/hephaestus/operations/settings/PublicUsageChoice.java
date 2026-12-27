@@ -16,15 +16,15 @@ import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Singleton instance-wide settings row (id = {@link #SINGLETON_ID}). Deliberately not
- * workspace-scoped — listed in {@code WorkspaceScopedTables.GLOBAL_TABLES}.
+ * What an instance admin decided about the public usage page: the switch and the withdrawals. One row for the instance
+ * (id = {@link #SINGLETON_ID}), in no workspace.
  */
 @Entity
-@Table(name = "instance_settings")
+@Table(name = "public_usage_policy")
 @Getter
 @Setter
 @NoArgsConstructor
-public class InstanceSettings {
+public class PublicUsageChoice {
 
     public static final long SINGLETON_ID = 1L;
 

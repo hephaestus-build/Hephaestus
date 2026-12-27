@@ -78,7 +78,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // The server origin, confirmation time and hold name no person. The audit event records the admin.
             "connection_public_address",
             // The switch of the public usage page and its withdrawals, no account.
-            "instance_settings",
+            "public_usage_policy",
             // What an admin wrote for everybody: who runs the server and where people find help. These texts can name a
             // person, but no column refers to an account or a contributor, so no erasure can select them. An instance
             // admin changes them. The map describes them.
@@ -201,7 +201,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "review_scope_repository",
             "pull_request_closing_issue",
             "pull_request_requested_team",
-            "release_start",
             // A ReplicaSet's template hash, a release version, a commit and an image digest.
             "release_activation",
             // Rounded instance totals of a half-year that passed the floors of 5 people and 5 workspaces (ADR 0153).
