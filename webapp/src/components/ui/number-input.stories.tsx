@@ -37,7 +37,7 @@ export const Default = meta.story({
 		await expect(field).toHaveValue("5");
 		await expect(field).toHaveAttribute("inputmode", "decimal");
 		await expect(getComputedStyle(field).borderBottomColor).toBe(
-			themeColor(field, "input", "border-top-color"),
+			themeColor(field, "control-edge", "border-top-color"),
 		);
 		await userEvent.tab();
 		await expect(field).toHaveFocus();

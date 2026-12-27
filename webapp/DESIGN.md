@@ -132,8 +132,8 @@ Align labels and values along the same edge. Give a change of topic more space t
 See [Apple's layout guidance](https://developer.apple.com/design/human-interface-guidelines/layout).
 
 - Start with a 36 px field and a 36 px button beside it. Use `rounded-md` on both. Let the button grow when its label wraps.
-- Use `field-surface` once around the value and its actions. It uses a uniform `input` border and `shadow-xs`, as in [Vega](https://github.com/shadcn-ui/ui/blob/7d685c2bd1f478c9227ccf762c5724d98d15bbcd/apps/v4/registry/styles/style-vega.css).
-  Its resting border has low contrast. Keep a visible label. With `prefers-contrast: more`, the full boundary uses `control-edge`.
+- Use `field-surface` once around the value and its actions. It uses a uniform `control-edge` border and `shadow-xs`. The lighter `input` border is for a surface that takes no text. The shadow and the corner follow [Vega](https://github.com/shadcn-ui/ui/blob/7d685c2bd1f478c9227ccf762c5724d98d15bbcd/apps/v4/registry/styles/style-vega.css).
+  Keep a visible label.
 - A checkbox or radio needs its whole outline. Keep `control-edge` around the shape.
 - Use a solid fill on the main button. Give an outline button a small exterior shadow that disappears on press.
 - Give a card one border. A linked card changes its fill on hover and shows a ring on keyboard focus. Keep fixed surfaces free of shadows.

@@ -41,7 +41,12 @@ const colors = [
 	["highlight", "Links and icons", "bg-highlight"],
 	["foreground", "Body text", "bg-foreground"],
 	["muted-foreground", "Supporting text", "bg-muted-foreground"],
-	["input", "Field border", "border border-input shadow-xs text-muted-foreground", "Search"],
+	[
+		"control-edge",
+		"Field border",
+		"border border-control-edge shadow-xs text-muted-foreground",
+		"Search",
+	],
 	["border", "Divider", "after:h-px after:w-full after:bg-border"],
 ] as const;
 

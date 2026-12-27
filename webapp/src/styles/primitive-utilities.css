@@ -369,10 +369,7 @@
 /* A composed field draws one boundary around the value and its actions. */
 @layer components {
 	.field-surface {
-		@apply rounded-md border border-input bg-transparent shadow-xs dark:bg-input/30;
-		@media (prefers-contrast: more) {
-			@apply border-control-edge;
-		}
+		@apply rounded-md border border-control-edge bg-transparent shadow-xs dark:bg-input/30;
 	}
 }
 

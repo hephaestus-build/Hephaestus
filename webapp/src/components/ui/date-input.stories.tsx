@@ -34,7 +34,7 @@ export const Default = meta.story({
 		await expect(canvas.getByRole("spinbutton", { name: "day" })).toHaveValue("02");
 		await expect(canvas.getByRole("spinbutton", { name: "year" })).toHaveValue("2026");
 		await expect(getComputedStyle(group).borderBottomColor).toBe(
-			themeColor(group, "input", "border-top-color"),
+			themeColor(group, "control-edge", "border-top-color"),
 		);
 		await userEvent.tab();
 		await expect(canvas.getByRole("spinbutton", { name: "month" })).toHaveFocus();

@@ -4,7 +4,7 @@
 
 Long button labels wrap on narrow screens. In a table they stay on one line, and the table scrolls. Long selections leave the arrow in view. Buttons, switches and selection controls tell assistive technology when a change is in progress.
 
-The main action and keyboard focus now use ember in both themes. Fields have a lighter outline that gets stronger when you request more contrast. Menus open from their buttons and close immediately with Escape. You can retry an image import with the same file.
+The main action and keyboard focus now use ember in both themes. Menus open from their buttons and close immediately with Escape. You can retry an image import with the same file. The editor for a practice script has the same clear border as the other fields.
 
 Errors and delete buttons now use a clearer red. Warnings use amber and successful results use green. Gold chart lines are easier to see on light backgrounds.
 

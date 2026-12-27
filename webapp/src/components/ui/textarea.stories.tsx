@@ -28,7 +28,7 @@ export const Default = meta.story({
 		await expect(field.tagName).toBe("TEXTAREA");
 		await expect(field).toHaveAttribute("data-slot", "textarea");
 		await expect(getComputedStyle(field).borderBottomColor).toBe(
-			themeColor(field, "input", "border-top-color"),
+			themeColor(field, "control-edge", "border-top-color"),
 		);
 		await userEvent.tab();
 		await expectFocusRing(field);

@@ -5,6 +5,7 @@ import preview from "#.storybook/preview";
 
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { contrastRatio } from "@/stories/contrast";
 import { expectFocusRing } from "@/stories/focus";
 import { themeColor } from "@/stories/theme-color";
 
@@ -25,8 +26,11 @@ export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const field = canvas.getByRole("textbox", { name: "Project name" });
 		await expect(getComputedStyle(field).borderTopColor).toBe(
-			themeColor(field, "input", "border-top-color"),
+			themeColor(field, "control-edge", "border-top-color"),
 		);
+		await expect(
+			contrastRatio(getComputedStyle(field).borderTopColor, themeColor(field, "background")),
+		).toBeGreaterThanOrEqual(3);
 		await expect(getComputedStyle(field).borderBottomColor).toBe(
 			getComputedStyle(field).borderTopColor,
 		);
