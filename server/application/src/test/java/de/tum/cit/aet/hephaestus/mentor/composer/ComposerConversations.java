@@ -42,7 +42,25 @@ public final class ComposerConversations {
                 false,
                 true,
                 12,
+                null,
                 null);
+    }
+
+    public static CompositionSessions.Session privateSession(String scope, String input) {
+        var base = session(LlmApiProtocol.OPENAI_COMPLETIONS, "Compose the review.", input);
+        return new CompositionSessions.Session(
+                FeedbackDestination.CONVERSATION,
+                base.model(),
+                base.system(),
+                input,
+                base.tools(),
+                base.finish(),
+                base.nudge(),
+                false,
+                true,
+                base.calls(),
+                null,
+                scope);
     }
 
     /**

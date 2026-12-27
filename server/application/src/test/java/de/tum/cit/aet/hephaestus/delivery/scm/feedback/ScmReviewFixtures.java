@@ -1,16 +1,23 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.feedback;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -20,6 +27,7 @@ import java.util.HexFormat;
 import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
@@ -203,10 +211,10 @@ public final class ScmReviewFixtures {
     }
 
     public void delivered(long workspaceId, Issue issue, String ref, @Nullable String url, Instant at) {
+        var recorded = result(workspaceId, issue, "fixture:" + UUID.randomUUID(), at);
+        UUID feedback = FeedbackIds.onWork(workspaceId, recorded.reviewId(), recorded.developerId());
+        UUID copy = FeedbackIds.copy(feedback, FeedbackCopyKind.SUMMARY, 0);
         transactions.executeWithoutResult(status -> {
-            var recorded = result(workspaceId, issue, "fixture:" + UUID.randomUUID(), at);
-            UUID feedback = FeedbackIds.onWork(workspaceId, recorded.reviewId(), recorded.developerId());
-            UUID copy = FeedbackIds.copy(feedback, FeedbackCopyKind.SUMMARY, 0);
             jdbc.update(
                     "INSERT INTO"
                             + " feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,checks,created_at,delivered_at)"
@@ -230,9 +238,11 @@ public final class ScmReviewFixtures {
                     recorded.resultId(),
                     recorded.problemId(),
                     recorded.developerId());
-            PostgreSQLTestContainer.ownerJdbc()
-                    .update(
-                            """
+        });
+        // The owner connection must see the committed feedback before it inserts the receipt.
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        """
                 WITH sample (id,workspace_id,feedback_id,kind,position,state,write_started_at,write_key,write_marker,external_ref,external_url,created_at,posted_at) AS (
                  VALUES (CAST(? AS uuid),?,CAST(? AS uuid),'SUMMARY',0,'POSTED',CAST(? AS timestamptz),?,?,?,?,CAST(? AS timestamptz),CAST(? AS timestamptz))
                 ), stored AS (
@@ -243,17 +253,49 @@ public final class ScmReviewFixtures {
                 SELECT id,workspace_id,feedback_id,'PRESENT','PRESENT',
                        state,write_started_at,write_key,write_marker,external_ref,external_url,posted_at FROM sample JOIN stored USING(id)
                 """,
-                            copy,
-                            workspaceId,
-                            feedback,
-                            Timestamp.from(at),
-                            copy.toString(),
-                            FeedbackTestMarkers.copyMarker(copy),
-                            ref,
-                            url,
-                            Timestamp.from(at),
-                            Timestamp.from(at));
-        });
+                        copy,
+                        workspaceId,
+                        feedback,
+                        Timestamp.from(at),
+                        copy.toString(),
+                        FeedbackTestMarkers.copyMarker(copy),
+                        ref,
+                        url,
+                        Timestamp.from(at),
+                        Timestamp.from(at));
+    }
+
+    public record SharedComment(long first, long second, String ref) {
+        public void assertSeen(String seen) {
+            assertThat(PostgreSQLTestContainer.ownerJdbc()
+                            .queryForList(
+                                    "SELECT workspace_id FROM comment_placement WHERE workspace_id IN (?,?) AND external_ref=? AND seen=?",
+                                    Long.class,
+                                    first,
+                                    second,
+                                    ref,
+                                    seen))
+                    .containsExactlyInAnyOrder(first, second);
+        }
+    }
+
+    public static SharedComment deliveredToBoth(
+            ApplicationContext context, long workspace, Issue issue, IdentityProvider provider, String ref) {
+        var other = context.getBean(WorkspaceRepository.class)
+                .save(WorkspaceTestFixtures.activeWorkspace("also-monitoring"));
+        var fixtures = new ScmReviewFixtures(
+                context.getBean(JdbcTemplate.class),
+                context.getBean(ItemIndexService.class),
+                context.getBean(PeopleRegistry.class),
+                context.getBean(TransactionTemplate.class),
+                context.getBean(ObjectMapper.class));
+        issue.setAuthor(
+                TestUserFactory.ensureUser(context.getBean(UserRepository.class), "issue-author", 7312345L, provider));
+        var comment = new SharedComment(workspace, Objects.requireNonNull(other.getId()), ref);
+        fixtures.delivered(workspace, issue, ref, null, Instant.now());
+        fixtures.delivered(comment.second(), issue, ref, null, Instant.now());
+        comment.assertSeen("PRESENT");
+        return comment;
     }
 
     private long sequence(String table) {

@@ -196,7 +196,7 @@ class FeedbackAdmissionReasonsTest {
         var developerless = resultBuilder(current).developerId(null).build();
         var admission = composition.conversationDecision(snapshot, developerless);
         assertThat(admission.decision()).isEqualTo(ConversationDecision.UNATTRIBUTABLE_SUBJECT);
-        assertThat(admission.stopReason()).isEqualTo(FeedbackStopReason.PUBLIC_SUBJECT_INELIGIBLE);
+        assertThat(admission.stopReason()).isEqualTo(FeedbackStopReason.RECIPIENT_UNAVAILABLE);
     }
 
     @Test

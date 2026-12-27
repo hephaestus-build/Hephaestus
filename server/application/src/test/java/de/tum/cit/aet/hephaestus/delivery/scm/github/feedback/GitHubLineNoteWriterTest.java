@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.InlineComment;
 import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryComment;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -38,8 +39,6 @@ import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.work.conformance.InlineFeedbackContract;
-import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -246,6 +245,49 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
         assertThat(reading.retract(TARGET, List.of(copy)))
                 .singleElement()
                 .satisfies(update -> assertThat(update.kind()).isEqualTo(expected));
+    }
+
+    @Test
+    void shouldRemoveBothSubmittedNotesEvenWhenOneWasAlreadyDeleted() {
+        var sent = writer.postPackage(TARGET, publication(), (ids, done) -> true);
+        var notes = sent.receipts().stream()
+                .filter(copy -> copy.threadRef() != null)
+                .toList();
+        assertThat(notes).hasSize(2);
+        assertThat(threads).hasSize(2);
+        threads.removeFirst();
+        var client = ScriptedGraphQlClient.of(request -> {
+            if (request.document().equals("GetPullRequestNodeId"))
+                return Mono.just(GraphQlResponses.of(
+                        Map.of("repository", Map.of("pullRequest", Map.of("id", "PR_42"))), List.of()));
+            String id = request.text("id");
+            if (request.document().contains("ReadPracticeCopy")) {
+                for (var thread : threads) {
+                    var note = comment(thread);
+                    if (id.equals(note.get("id"))) {
+                        note.put("__typename", "PullRequestReviewComment");
+                        return ScriptedGraphQlClient.respond(Map.of("node", note));
+                    }
+                }
+                return ScriptedGraphQlClient.respond(Map.of());
+            }
+            assertThat(request.document()).contains("deletePullRequestReviewComment");
+            assertThat(threads.removeIf(thread -> id.equals(comment(thread).get("id"))))
+                    .isTrue();
+            return ScriptedGraphQlClient.respond(Map.of());
+        });
+        when(access.graphQl(any())).thenReturn(client);
+        when(access.graphQl(any(), any())).thenReturn(client);
+        var removing = new GitHubLineNoteWriter(
+                gitHub,
+                new GitHubPrNodeIdResolver(gitHub),
+                guard,
+                ScmFeedbackFixtures.resolver(),
+                ScmFeedbackFixtures.formatter());
+
+        assertThat(removing.delete(TARGET, notes)).hasSize(2).allMatch(update -> update.kind() == CopyUpdateKind.GONE);
+        assertThat(threads).isEmpty();
+        assertThat(reviews).hasSize(1);
     }
 
     @Test
@@ -641,7 +683,8 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
     }
 
     private static InlineComment note(String key, @Nullable Integer line, String body) {
-        return ScmFeedbackFixtures.workNote(new CommentAnchor("src/App.java", line, line, CitationSide.NEW), body, key);
+        return ScmFeedbackFixtures.workNote(
+                new CommentAnchor("src/App.java", line, line, CommentAnchor.Side.NEW), body, key);
     }
 
     private static String delivered(String text, String key) {

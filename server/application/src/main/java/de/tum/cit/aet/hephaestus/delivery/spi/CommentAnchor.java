@@ -1,13 +1,17 @@
 package de.tum.cit.aet.hephaestus.delivery.spi;
 
-import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import org.jspecify.annotations.Nullable;
 
 public record CommentAnchor(
         String path,
         @Nullable Integer startLine,
         @Nullable Integer endLine,
-        @Nullable CitationSide side) {
+        @Nullable Side side) {
+    public enum Side {
+        OLD,
+        NEW
+    }
+
     public CommentAnchor {
 
         if (path.isBlank()

@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.delivery.spi.CommentAnchor;
-import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -92,7 +91,7 @@ final class GitLabDiffPositions {
     static @Nullable Position build(Version version, CommentAnchor anchor) {
         var diffs = version.diffs();
         Integer end = anchor.endLine();
-        CitationSide side = anchor.side();
+        CommentAnchor.Side side = anchor.side();
         String base = version.base();
         String startSha = version.start();
         String head = version.head();
@@ -113,7 +112,8 @@ final class GitLabDiffPositions {
                     || file.diff() == null
                     || file.oldPath() == null
                     || file.newPath() == null
-                    || !anchor.path().equals(side == CitationSide.OLD ? file.oldPath() : file.newPath())) continue;
+                    || !anchor.path().equals(side == CommentAnchor.Side.OLD ? file.oldPath() : file.newPath()))
+                continue;
             String pathCode = sha1(file.newPath());
             int oldLine = 0;
             int newLine = 0;
@@ -138,8 +138,8 @@ final class GitLabDiffPositions {
                     inHunk = false;
                     continue;
                 }
-                int sideLine = side == CitationSide.OLD ? oldLine : newLine;
-                if (side == CitationSide.OLD ? old : fresh) {
+                int sideLine = side == CommentAnchor.Side.OLD ? oldLine : newLine;
+                if (side == CommentAnchor.Side.OLD ? old : fresh) {
                     // GitLab's line code counts both sides at every line, so an added line still carries its old line.
                     var point = new Point(
                             pathCode + "_" + oldLine + "_" + newLine,

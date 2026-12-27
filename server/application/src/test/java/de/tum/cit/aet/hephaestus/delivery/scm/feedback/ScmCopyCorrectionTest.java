@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -117,7 +116,7 @@ class ScmCopyCorrectionTest extends BaseUnitTest {
         var target = ScmFeedbackFixtures.target(
                 new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1, null, 1L), "owner/repo#42", "a".repeat(40));
         var note = ScmFeedbackFixtures.workNote(
-                new CommentAnchor("src/A.java", 3, 3, CitationSide.NEW), "Original words", "removed-copy");
+                new CommentAnchor("src/A.java", 3, 3, CommentAnchor.Side.NEW), "Original words", "removed-copy");
         var lookedUp = mock(ClientGraphQlResponse.class);
         when(lookedUp.getErrors()).thenReturn(List.of());
         field(
@@ -165,7 +164,7 @@ class ScmCopyCorrectionTest extends BaseUnitTest {
         var target = ScmFeedbackFixtures.target(
                 new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1, null, 1L), "owner/repo#42", "a".repeat(40));
         var note = ScmFeedbackFixtures.workNote(
-                new CommentAnchor("src/A.java", 3, 3, CitationSide.NEW), "Original words", "restored-copy");
+                new CommentAnchor("src/A.java", 3, 3, CommentAnchor.Side.NEW), "Original words", "restored-copy");
         UUID copyId = note.copyId();
         String original = ScmFeedbackFixtures.formatter()
                         .footer(target.item())

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.handler;
 import de.tum.cit.aet.hephaestus.delivery.spi.CommentAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.mentor.feedback.CommentSides;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextPolicy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextRefusedException;
@@ -267,7 +268,7 @@ public final class FeedbackDraftBuilder {
                 anchor == null ? null : anchor.path(),
                 anchor == null ? null : anchor.startLine(),
                 anchor == null ? null : anchor.endLine(),
-                anchor == null ? null : anchor.side(),
+                anchor == null ? null : CommentSides.forCitation(anchor.side()),
                 id.toString());
     }
 }

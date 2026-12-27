@@ -30,11 +30,10 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CopyWriteResult;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDeliveryException;
 import de.tum.cit.aet.hephaestus.delivery.spi.InlineComment;
 import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryReceipt;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -545,7 +544,7 @@ public class GitHubLineNoteWriter implements InlineCommentWriter {
         if (diff.side() == null) return false;
         Integer startLine = diff.startLine();
         Integer expectedStart = startLine != null && startLine < diff.endLine() ? startLine : null;
-        String expectedSide = diff.side() == CitationSide.OLD ? "LEFT" : "RIGHT";
+        String expectedSide = diff.side() == CommentAnchor.Side.OLD ? "LEFT" : "RIGHT";
         return Boolean.TRUE.equals(comment.get("viewerDidAuthor"))
                 && ScmCommentFormatter.carries(body, item.writeMarker())
                 && expectedSide.equals(thread.get("diffSide"))
@@ -607,11 +606,11 @@ public class GitHubLineNoteWriter implements InlineCommentWriter {
         if (isMultiLine) {
             thread.put("startLine", startLine);
             thread.put("line", endLine);
-            thread.put("side", diff.side() == CitationSide.OLD ? "LEFT" : "RIGHT");
-            thread.put("startSide", diff.side() == CitationSide.OLD ? "LEFT" : "RIGHT");
+            thread.put("side", diff.side() == CommentAnchor.Side.OLD ? "LEFT" : "RIGHT");
+            thread.put("startSide", diff.side() == CommentAnchor.Side.OLD ? "LEFT" : "RIGHT");
         } else {
             thread.put("line", endLine);
-            thread.put("side", diff.side() == CitationSide.OLD ? "LEFT" : "RIGHT");
+            thread.put("side", diff.side() == CommentAnchor.Side.OLD ? "LEFT" : "RIGHT");
         }
         return thread;
     }

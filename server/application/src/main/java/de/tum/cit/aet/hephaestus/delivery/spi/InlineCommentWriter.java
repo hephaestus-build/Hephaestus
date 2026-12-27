@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.delivery.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.CapabilityImplementation;
-import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.LoggerFactory;

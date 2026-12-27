@@ -184,9 +184,9 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
                         List.of(),
                         Map.of(
                                 new ComposedFeedback.Anchor(problemId, 0),
-                                        new CommentAnchor("old.java", 4, 4, CitationSide.OLD),
+                                        new CommentAnchor("old.java", 4, 4, CommentAnchor.Side.OLD),
                                 new ComposedFeedback.Anchor(problemId, 1),
-                                        new CommentAnchor("new.java", 8, 9, CitationSide.NEW)))
+                                        new CommentAnchor("new.java", 8, 9, CommentAnchor.Side.NEW)))
                 .getFirst();
         assertThat(draft.copies().getFirst().path()).isEqualTo("new.java");
         assertThat(draft.copies().getFirst().startLine()).isEqualTo(8);
@@ -371,7 +371,8 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
         var admitted = List.of(new AdmittedResultSnapshot(
                 resultId, candidate, List.of(new AdmittedProblemSnapshot(problemId, mock(ProblemCandidate.class)))));
         var anchors = Map.of(
-                new ComposedFeedback.Anchor(problemId, 0), new CommentAnchor("Export.java", 4, 4, CitationSide.NEW));
+                new ComposedFeedback.Anchor(problemId, 0),
+                new CommentAnchor("Export.java", 4, 4, CommentAnchor.Side.NEW));
         Function<String, FeedbackPackage> request = words -> {
             @Nullable String summary = field.equals("summary") ? words : null;
             var notes = field.equals("note")

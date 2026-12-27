@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.feedback;
 
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.WorkMarkerReader.ReadFailure;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink.ForeignAnswerException;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink.Target;
-import de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerReader.ReadFailure;
 import org.jspecify.annotations.Nullable;
 
 /** Collects the command and our answer across all pages of the provider's comments. */

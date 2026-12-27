@@ -261,7 +261,8 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         return Optional.of(new PreparedReviewOnWork.Note(
                 copy.getPosition(),
                 body,
-                new CommentAnchor(path, copy.getStartLine(), copy.getEndLine(), copy.getSide())));
+                new CommentAnchor(
+                        path, copy.getStartLine(), copy.getEndLine(), CommentSides.forComment(copy.getSide()))));
     }
 
     /** What this review's prepared private pieces decide on the admitted results, and the room they were composed to use. */

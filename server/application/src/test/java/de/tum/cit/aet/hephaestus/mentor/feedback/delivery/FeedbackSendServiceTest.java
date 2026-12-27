@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyReadback;
@@ -48,9 +49,6 @@ import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
@@ -103,7 +101,7 @@ class FeedbackSendServiceTest {
             .developerId(2)
             .body("Add a focused test.")
             .build();
-    final ItemRef item = mock(ItemRef.class);
+    final CommentTarget.Item item = mock(CommentTarget.Item.class);
     final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     CommentTarget target;
     FeedbackSendService sender;
@@ -111,7 +109,7 @@ class FeedbackSendServiceTest {
     @BeforeEach
     void setup() {
         target = mock(CommentTarget.class);
-        when(item.kind()).thenReturn(new ItemKind("scm.issue"));
+        when(item.kind()).thenReturn("scm.issue");
         when(target.item()).thenReturn(item);
         var integration = mock(WorkspaceConnectionRef.class);
         when(integration.kind()).thenReturn(IntegrationKind.GITHUB);
@@ -402,7 +400,7 @@ class FeedbackSendServiceTest {
 
     FeedbackSendService pullRequest(
             List<InlineCommentWriter> writers, FeedbackCopyState summary, FeedbackCopyState line) {
-        when(item.kind()).thenReturn(new ItemKind("scm.pull_request"));
+        when(item.kind()).thenReturn("scm.pull_request");
         when(notes.kind()).thenReturn(IntegrationKind.GITHUB);
         when(notes.liveHead(target)).thenReturn(LiveHead.CURRENT);
         when(transactions.claim(eq(1L), eq(id), eq(owner)))
@@ -596,7 +594,7 @@ class FeedbackSendServiceTest {
     void shouldDeferBeforeTargetResolutionWhenSilentModeHoldsReadback(boolean reconciling) {
         var silent = mock(SilentModeQuery.class);
         when(silent.isSilentModeEngaged()).thenReturn(true);
-        when(item.kind()).thenReturn(new ItemKind("scm.pull_request"));
+        when(item.kind()).thenReturn("scm.pull_request");
         if (reconciling) payload.put("reconciles", UUID.randomUUID().toString());
         var state = FeedbackCopyState.WRITE_STARTED;
         when(transactions.claim(eq(1L), eq(id), eq(owner)))
@@ -647,7 +645,7 @@ class FeedbackSendServiceTest {
 
     @Test
     void shouldWithholdFeedbackWhenSilentModeStopsTheWriteItself() {
-        when(item.kind()).thenReturn(new ItemKind("scm.pull_request"));
+        when(item.kind()).thenReturn("scm.pull_request");
         when(notes.kind()).thenReturn(IntegrationKind.GITHUB);
         when(notes.liveHead(target)).thenReturn(LiveHead.CURRENT);
         when(notes.postPackage(eq(target), any(), any())).thenThrow(new OutboundEgressSuppressedException("test"));
@@ -697,7 +695,7 @@ class FeedbackSendServiceTest {
         var silent = mock(SilentModeQuery.class);
         // Free before the send contacts the provider, engaged by the time it would read the package back.
         when(silent.isSilentModeEngaged()).thenReturn(false, true);
-        when(item.kind()).thenReturn(new ItemKind("scm.pull_request"));
+        when(item.kind()).thenReturn("scm.pull_request");
         when(notes.kind()).thenReturn(IntegrationKind.GITHUB);
         when(transactions.claim(eq(1L), eq(id), eq(owner)))
                 .thenReturn(new FeedbackSendTransactions.Attempt(
@@ -744,7 +742,7 @@ class FeedbackSendServiceTest {
                 null,
                 proof -> margin.getAndDecrement() > 0 && proof.getAsBoolean(),
                 null);
-        when(item.kind()).thenReturn(new ItemKind("scm.pull_request"));
+        when(item.kind()).thenReturn("scm.pull_request");
         when(transactions.claim(eq(1L), eq(id), eq(leased)))
                 .thenReturn(new FeedbackSendTransactions.Attempt(
                         feedback,
@@ -804,7 +802,7 @@ class FeedbackSendServiceTest {
                     }
                 },
                 null);
-        when(item.kind()).thenReturn(new ItemKind("scm.pull_request"));
+        when(item.kind()).thenReturn("scm.pull_request");
         when(transactions.claim(eq(1L), eq(id), eq(late)))
                 .thenReturn(new FeedbackSendTransactions.Attempt(
                         feedback, FeedbackSendAction.POST, List.of(copy(FeedbackCopyState.PLANNED)), 1));

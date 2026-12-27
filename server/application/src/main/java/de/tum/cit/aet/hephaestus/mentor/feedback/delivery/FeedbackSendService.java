@@ -17,7 +17,9 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.InlineComment;
 import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryComment;
+import de.tum.cit.aet.hephaestus.mentor.feedback.CommentSides;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackProviderReadback;
@@ -27,7 +29,6 @@ import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
-import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.work.spi.LookupPresence;
 import java.time.Clock;
 import java.time.Duration;
@@ -138,7 +139,7 @@ public class FeedbackSendService {
                 }
                 case RETRACT -> corrector.correct(attempt, target, owner);
                 case POST -> {
-                    if (target.item().kind().value().equals("scm.pull_request")) {
+                    if (target.item().kind().equals("scm.pull_request")) {
                         var waiting = packageOnWork(attempt, target, owner, writes);
                         if (waiting != null) return waiting;
                     } else issueCopyUnconfirmed = endIssueCopies(attempt, owner);
@@ -425,7 +426,10 @@ public class FeedbackSendService {
         return new InlineComment(
                 copy.getId(),
                 new CommentAnchor(
-                        Objects.requireNonNull(copy.getPath()), copy.getStartLine(), copy.getEndLine(), copy.getSide()),
+                        Objects.requireNonNull(copy.getPath()),
+                        copy.getStartLine(),
+                        copy.getEndLine(),
+                        CommentSides.forComment(copy.getSide())),
                 Objects.requireNonNull(copy.getBody()),
                 providerWriteKey(copy),
                 Objects.requireNonNull(copy.getWriteMarker()),

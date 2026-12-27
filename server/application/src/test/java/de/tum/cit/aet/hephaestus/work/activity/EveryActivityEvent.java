@@ -68,12 +68,13 @@ public record EveryActivityEvent(
             case COMMENT_CREATED -> new ScmDomainEvent.CommentCreated(commentData(), pullRequest, context);
             case COMMENT_UPDATED ->
                 new ScmDomainEvent.CommentUpdated(commentData(), pullRequest, Set.of("body"), context);
-            case COMMENT_DELETED -> new ScmDomainEvent.CommentDeleted(comment, pullRequest, context);
+            case COMMENT_DELETED -> new ScmDomainEvent.CommentDeleted(comment, pullRequest, null, context);
             case REVIEW_COMMENT_CREATED ->
                 new ScmDomainEvent.ReviewCommentCreated(reviewCommentData(), pullRequest, context);
             case REVIEW_COMMENT_EDITED ->
                 new ScmDomainEvent.ReviewCommentEdited(reviewCommentData(), pullRequest, Set.of("body"), context);
-            case REVIEW_COMMENT_DELETED -> new ScmDomainEvent.ReviewCommentDeleted(reviewComment, pullRequest, context);
+            case REVIEW_COMMENT_DELETED ->
+                new ScmDomainEvent.ReviewCommentDeleted(reviewComment, pullRequest, null, context);
             case REVIEW_THREAD_RESOLVED ->
                 new ScmDomainEvent.ReviewThreadResolved(threadData(PullRequestReviewThread.State.RESOLVED), context);
             case REVIEW_THREAD_UNRESOLVED ->

@@ -51,7 +51,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
 @Tag("unit")
 class FeedbackOwnCopyEditorTest {
     private static final long WORKSPACE = 1;
-    private static final CommentAnchor ANCHOR = new CommentAnchor("src/App.java", 8, 8, CitationSide.NEW);
+    private static final CommentAnchor ANCHOR = new CommentAnchor("src/App.java", 8, 8, CommentAnchor.Side.NEW);
     private static final ProviderReply.ThrottleException LIMIT = new ProviderReply.ThrottleException(Instant.EPOCH);
 
     private final FeedbackCopyRepository copies = mock(FeedbackCopyRepository.class);
