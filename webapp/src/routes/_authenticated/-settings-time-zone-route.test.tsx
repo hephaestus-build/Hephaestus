@@ -42,7 +42,7 @@ describe("time zone in User settings", () => {
 		expect(trigger.textContent).toContain("Europe/Berlin");
 		await user.click(trigger);
 		await user.type(await screen.findByRole("combobox", { name: "Search time zones" }), "Tokyo");
-		await user.click(await screen.findByRole("option", { name: "Asia/Tokyo" }));
+		await user.click(await screen.findByRole("option", { name: "Asia/Tokyo (GMT+9)" }));
 
 		await waitFor(() =>
 			expect(writes).toStrictEqual([
