@@ -12,8 +12,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
-import de.tum.cit.aet.hephaestus.reviews.context.AttemptInputs;
-import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptInputRepository;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -47,9 +45,6 @@ class ReviewJobTerminalStorageIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReviewJobRepository jobs;
-
-    @Autowired
-    private ReviewAttemptInputRepository inputs;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -229,14 +224,14 @@ class ReviewJobTerminalStorageIntegrationTest extends BaseIntegrationTest {
     enum HolderWrite {
         END {
             @Override
-            int write(ReviewJobRepository jobs, ReviewAttemptInputRepository inputs, ReviewJob held, UUID next) {
+            int write(ReviewJobRepository jobs, ReviewJob held, UUID next) {
                 return jobs.transitionStatusOwnedBy(
                         held.getId(), ReviewJobStatus.FAILED, AT, "failed", held.getRunId(), held.getAttempt());
             }
         },
         REFUSE {
             @Override
-            int write(ReviewJobRepository jobs, ReviewAttemptInputRepository inputs, ReviewJob held, UUID next) {
+            int write(ReviewJobRepository jobs, ReviewJob held, UUID next) {
                 return jobs.transitionToRefused(
                         held.getId(),
                         held.getRunId(),
@@ -248,7 +243,7 @@ class ReviewJobTerminalStorageIntegrationTest extends BaseIntegrationTest {
         },
         END_UNCONFIRMED {
             @Override
-            int write(ReviewJobRepository jobs, ReviewAttemptInputRepository inputs, ReviewJob held, UUID next) {
+            int write(ReviewJobRepository jobs, ReviewJob held, UUID next) {
                 return jobs.failCompositionUnconfirmed(
                         held.getId(),
                         held.getRunId(),
@@ -260,31 +255,31 @@ class ReviewJobTerminalStorageIntegrationTest extends BaseIntegrationTest {
         },
         START_EXECUTION {
             @Override
-            int write(ReviewJobRepository jobs, ReviewAttemptInputRepository inputs, ReviewJob held, UUID next) {
+            int write(ReviewJobRepository jobs, ReviewJob held, UUID next) {
                 return jobs.markExecutionStarted(held.getId(), held.getRunId(), held.getAttempt(), AT);
             }
         },
         REQUEUE {
             @Override
-            int write(ReviewJobRepository jobs, ReviewAttemptInputRepository inputs, ReviewJob held, UUID next) {
+            int write(ReviewJobRepository jobs, ReviewJob held, UUID next) {
                 return jobs.requeueRunning(held.getId(), held.getRunId(), held.getAttempt());
             }
         },
         CONTINUE {
             @Override
-            int write(ReviewJobRepository jobs, ReviewAttemptInputRepository inputs, ReviewJob held, UUID next) {
+            int write(ReviewJobRepository jobs, ReviewJob held, UUID next) {
                 return jobs.queueOnNextRun(held.getId(), held.getRunId(), held.getAttempt(), next);
             }
         },
         HAND_OFF {
             @Override
-            int write(ReviewJobRepository jobs, ReviewAttemptInputRepository inputs, ReviewJob held, UUID next) {
+            int write(ReviewJobRepository jobs, ReviewJob held, UUID next) {
                 return jobs.handOffToRun(held.getId(), held.getRunId(), held.getAttempt(), next);
             }
         },
         CAPTURE {
             @Override
-            int write(ReviewJobRepository jobs, ReviewAttemptInputRepository inputs, ReviewJob held, UUID next) {
+            int write(ReviewJobRepository jobs, ReviewJob held, UUID next) {
                 return jobs.updateCapture(
                         held.getId(),
                         held.getWorkspaceId(),
@@ -295,14 +290,14 @@ class ReviewJobTerminalStorageIntegrationTest extends BaseIntegrationTest {
         },
         COMPOSITION_CLAIM {
             @Override
-            int write(ReviewJobRepository jobs, ReviewAttemptInputRepository inputs, ReviewJob held, UUID next) {
+            int write(ReviewJobRepository jobs, ReviewJob held, UUID next) {
                 return jobs.saveCompositionClaim(
                         held.getId(), held.getWorkspaceId(), held.getRunId(), held.getAttempt(), "{}");
             }
         },
         DIAGNOSIS {
             @Override
-            int write(ReviewJobRepository jobs, ReviewAttemptInputRepository inputs, ReviewJob held, UUID next) {
+            int write(ReviewJobRepository jobs, ReviewJob held, UUID next) {
                 return jobs.recordDiagnosis(
                         held.getId(),
                         held.getWorkspaceId(),
@@ -314,20 +309,9 @@ class ReviewJobTerminalStorageIntegrationTest extends BaseIntegrationTest {
         },
         CORRECTION {
             @Override
-            int write(ReviewJobRepository jobs, ReviewAttemptInputRepository inputs, ReviewJob held, UUID next) {
+            int write(ReviewJobRepository jobs, ReviewJob held, UUID next) {
                 return jobs.recordCorrection(
                         held.getId(), held.getWorkspaceId(), held.getAttempt(), held.getRunId(), "{}");
-            }
-        },
-        INPUT_FILE {
-            @Override
-            int write(ReviewJobRepository jobs, ReviewAttemptInputRepository inputs, ReviewJob held, UUID next) {
-                return inputs.record(
-                        held.getWorkspaceId(),
-                        held.getId(),
-                        held.getAttempt(),
-                        new AttemptInputs.RecordedFile("context/late.md", "a".repeat(64), "644"),
-                        new byte[] {1});
             }
         };
 
@@ -338,7 +322,7 @@ class ReviewJobTerminalStorageIntegrationTest extends BaseIntegrationTest {
          * @param next the run that a continued job goes on in
          * @return the rows written
          */
-        abstract int write(ReviewJobRepository jobs, ReviewAttemptInputRepository inputs, ReviewJob held, UUID next);
+        abstract int write(ReviewJobRepository jobs, ReviewJob held, UUID next);
     }
 
     @ParameterizedTest
@@ -348,7 +332,7 @@ class ReviewJobTerminalStorageIntegrationTest extends BaseIntegrationTest {
                 admitted("holder-write-" + write.name().toLowerCase(Locale.ROOT).replace("_", "-"));
         UUID next = RuntimeJobTestData.insertRun(jdbc, held.getWorkspaceId(), held.getReviewId(), "QUEUED", 1);
         transactions.executeWithoutResult(status -> {
-            assertThat(write.write(jobs, inputs, held, next)).isEqualTo(1);
+            assertThat(write.write(jobs, held, next)).isEqualTo(1);
             status.setRollbackOnly();
         });
 
@@ -367,14 +351,14 @@ class ReviewJobTerminalStorageIntegrationTest extends BaseIntegrationTest {
 
     private void assertWritesNothing(HolderWrite write, ReviewJob held, UUID next) {
         var before = stored(held);
-        assertThat(transactions.<Integer>execute(status -> write.write(jobs, inputs, held, next)))
+        assertThat(transactions.<Integer>execute(status -> write.write(jobs, held, next)))
                 .isZero();
         assertThat(stored(held)).isEqualTo(before);
     }
 
     /** The write waits for the row that the claim holds, then decides on what the claim left there. */
     @ParameterizedTest
-    @EnumSource(mode = EnumSource.Mode.EXCLUDE, names = "INPUT_FILE") // An insert waits for no row.
+    @EnumSource
     void shouldWriteNothingWhenANewClaimTakesTheJobAtTheSameMoment(HolderWrite write) throws Exception {
         var held =
                 admitted("holder-race-" + write.name().toLowerCase(Locale.ROOT).replace("_", "-"));
@@ -382,8 +366,8 @@ class ReviewJobTerminalStorageIntegrationTest extends BaseIntegrationTest {
         try (var executor = Executors.newSingleThreadExecutor()) {
             var late = transactions.execute(claim -> {
                 RuntimeJobTestData.reclaim(jdbc, jobs.findById(held.getId()).orElseThrow());
-                var writing = executor.submit(
-                        () -> transactions.<Integer>execute(status -> write.write(jobs, inputs, held, next)));
+                var writing =
+                        executor.submit(() -> transactions.<Integer>execute(status -> write.write(jobs, held, next)));
                 awaitBlockedByThisTransaction();
                 return writing;
             });

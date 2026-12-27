@@ -162,7 +162,7 @@ public class ResultAdmissionWriter {
                 member.setDetail(admissionDetail(member, attempt, copyAuthority));
                 continue;
             }
-            var result = claims.write(ws, review, c, at, captured);
+            var result = claims.write(ws, review, c, at, captured, member.getEvidenceCopyId());
             // A scan admits its files one by one: the first admission fixes the mode for the review's practice.
             var reviewPractice = Objects.requireNonNull(practiceById.get(c.practiceId()));
             if (reviewPractice.getSealedFeedbackMode() == null)

@@ -680,7 +680,20 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     before.getId(), review.workspaceId(), 1, before.getRunId());
             assertThatThrownBy(() -> admission.stage(review.identity(), request))
                     .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
+            var captured = capturedFiles(review);
+            assertThat(captured).isNotEmpty();
+            transactions.executeWithoutResult(status -> {
+                assertThat(admission.sealIfComplete(identity)).isTrue();
+                assertThat(capturedFiles(review))
+                        .as("the seal ends the captured work in its own transaction")
+                        .isEmpty();
+                status.setRollbackOnly();
+            });
+            assertThat(capturedFiles(review))
+                    .as("a seal that does not commit leaves the captured work as it was")
+                    .isEqualTo(captured);
             assertThat(admission.sealIfComplete(identity)).isTrue();
+            assertThat(capturedFiles(review)).isEmpty();
             assertThat(admission.sealIfComplete(identity)).isFalse();
             var sealed = jobs.findById(before.getId()).orElseThrow();
             assertThat(resultIds(review)).hasSize(1);
@@ -1663,6 +1676,49 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .singleElement()
                     .satisfies(value -> assertThat(value.reason()).isEqualTo("COPY_AUTHORITY_UNAVAILABLE"));
         }
+    }
+
+    /** The job keeps its captured work while it waits, and that does not keep a finished practice's own citations. */
+    @Test
+    void shouldKeepTheRefusalOfExpiredCitationsWhenTheirJobWaitedForItsNextAttempt() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            admission.stage(review.identity(), request(review));
+            UUID jobId = review.identity().jobId();
+            RuntimeJobTestData.updateJobs(jdbc, "UPDATE review_job SET status='QUEUED' WHERE id=?", jobId);
+            jdbc.update(
+                    "UPDATE review_item SET staged_payload=jsonb_set(staged_payload,'{evidence,expiresAt}',to_jsonb(CAST(? AS text)))"
+                            + " WHERE workspace_id=? AND review_id=? AND practice_id=? AND item_id=?",
+                    Instant.now().minusSeconds(1).toString(),
+                    review.workspaceId(),
+                    review.reviewId(),
+                    review.practiceId(),
+                    review.item().itemId());
+            RuntimeJobTestData.updateJobs(jdbc, "UPDATE review_job SET status='RUNNING' WHERE id=?", jobId);
+            var next = jobs.findById(jobId).orElseThrow();
+            assertThat(next.getAttempt()).isEqualTo(1);
+
+            assertThat(admission.sealIfComplete(new ResultAdmissionService.AdmissionIdentity(
+                            jobId, review.workspaceId(), next.getAttempt(), next.getRunId())))
+                    .isTrue();
+
+            assertThat(resultIds(review)).isEmpty();
+            assertThat(stagingStore.staged(review.workspaceId(), review.reviewId(), jobId))
+                    .singleElement()
+                    .satisfies(value -> {
+                        assertThat(value.candidate()).isNull();
+                        assertThat(value.reason()).isEqualTo("COPY_AUTHORITY_UNAVAILABLE");
+                    });
+        }
+    }
+
+    /** The recorded files of the review's job, by path and digest. */
+    private List<String> capturedFiles(ClaimedReview review) {
+        return jdbc.query(
+                "SELECT copy_id || ' ' || path || ' ' || sha256 FROM review_attempt_input"
+                        + " WHERE workspace_id=? AND job_id=? ORDER BY path",
+                (row, number) -> Objects.requireNonNull(row.getString(1)),
+                review.workspaceId(),
+                review.identity().jobId());
     }
 
     /** One model call of the job's current attempt that ended with this measured usage. */
