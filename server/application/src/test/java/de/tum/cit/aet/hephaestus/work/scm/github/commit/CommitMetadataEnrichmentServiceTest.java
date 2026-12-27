@@ -318,19 +318,18 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             var response = respond(Map.of(
                     "repository.commit0",
                     Map.of(
+                            "messageHeadline",
+                            HEADLINE,
                             "authors",
-                                    Map.of(
-                                            "nodes",
-                                            List.of(withoutAccount("Author", "author@example.com")),
-                                            "pageInfo",
-                                            Map.of("hasNextPage", false)),
-                            "committer", withoutAccount("Committer", "committer@example.com"),
+                            Map.of(
+                                    "nodes",
+                                    List.of(withoutAccount("Author", "author@example.com")),
+                                    "pageInfo",
+                                    Map.of("hasNextPage", false)),
+                            "committer",
+                            withoutAccount("Committer", "committer@example.com"),
                             "associatedPullRequests",
-                                    Map.of(
-                                            "nodes",
-                                            List.of(Map.of("number", 7)),
-                                            "pageInfo",
-                                            Map.of("hasNextPage", false)))));
+                            Map.of("nodes", List.of(Map.of("number", 7)), "pageInfo", Map.of("hasNextPage", false)))));
             var error = mock(ResponseError.class);
             when(error.getParsedPath()).thenReturn(List.of("repository", "commit0", field));
             when(response.getErrors()).thenReturn(List.of(error));
@@ -344,6 +343,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                     .upsertContributorByNativeUserId(71L, null, "COMMITTER", "Committer", "committer@example.com", 0);
             verify(commitRepository).linkCommitToPullRequests(71L, 1L, List.of(7));
             verify(commitRepository).recordMetadataState(1L, List.of(sha), expected);
+            verifyTextWrites(71L, field.equals("authors") || field.equals("committer") ? 0 : 1, HEADLINE, null);
         }
 
         private static Map<String, Object> withoutAccount(String name, String email) {
