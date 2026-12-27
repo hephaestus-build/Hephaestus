@@ -21,17 +21,20 @@ import type { WorkObservation } from "./PracticeFeedbackCard";
 
 /**
  * The newest work is what matters, so a line wider than its box opens at its end and stays there when
- * the box or the line changes size, until the reader scrolls away from the end.
+ * the box or the line changes size. It does not move while the reader is away from the end or a piece
+ * has focus, so what they look at stays in place.
  */
 function keepNewestInView(scroller: HTMLDivElement) {
 	let atEnd = true;
 	const showEnd = () => {
-		if (atEnd) {
-			scroller.scrollLeft = scroller.scrollWidth;
+		if (atEnd && !scroller.contains(document.activeElement)) {
+			// A right-to-left box ends at the left, where scrollLeft counts down from zero.
+			const toEnd = getComputedStyle(scroller).direction === "rtl" ? -1 : 1;
+			scroller.scrollLeft = toEnd * scroller.scrollWidth;
 		}
 	};
 	const readPosition = () => {
-		atEnd = scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 1;
+		atEnd = Math.abs(scroller.scrollLeft) + scroller.clientWidth >= scroller.scrollWidth - 1;
 	};
 	showEnd();
 	const resize = new ResizeObserver(showEnd);
@@ -170,7 +173,8 @@ function FeedbackCreated({ right }: { right: Joint }) {
  * piece is named by its work and described by "28 August, needed attention"; a piece before the
  * feedback adds "before this feedback". A piece with an observation opens it from its marker,
  * "Open the observation", while its label keeps the link to the work; both stay in the Tab order. A
- * narrow screen scrolls the line inside its own box, newest in view until a piece takes focus.
+ * narrow screen scrolls the line inside its own box, newest in view until the reader scrolls away
+ * or a piece takes focus.
  */
 export function FeedbackWorkTimeline({
 	pieces,
