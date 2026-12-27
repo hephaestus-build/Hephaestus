@@ -250,7 +250,7 @@ function PracticeDetails({ entry }: { entry: TreePractice }) {
 	const reviewedBy = REVIEWED_BY_BADGE[practice.definition.reviewedBy.by];
 	return (
 		<ItemContent className="min-w-0">
-			<ItemTitle className="line-clamp-none w-full min-w-0">
+			<ItemTitle className="w-full min-w-0">
 				<DetailStackLink
 					entry={catalogPracticeLevel(practice.slug)}
 					className="rounded-sm break-words hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"

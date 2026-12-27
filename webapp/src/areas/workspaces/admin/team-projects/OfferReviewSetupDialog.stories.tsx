@@ -1,5 +1,5 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import {
 	BOARD_CLARITY,
@@ -15,6 +15,7 @@ import { OfferReviewSetupDialog } from "./OfferReviewSetupDialog";
 import type { TeamReviewPractice } from "./team-projects";
 
 const meta = preview.meta({
+	parameters: { docs: modalDocs },
 	component: OfferReviewSetupDialog,
 	tags: ["autodocs"],
 	args: {

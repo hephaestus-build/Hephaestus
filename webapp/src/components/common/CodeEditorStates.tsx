@@ -1,4 +1,6 @@
 import type { ErrorComponentProps } from "@tanstack/react-router";
+import { cn } from "cn";
+import type { ComponentProps } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -9,6 +11,17 @@ import { useSpinDelay } from "@/lib/use-spin-delay";
  * The code editor's states while Monaco is not ready. They live apart from `CodeEditor`, so their
  * stories render them without bundling the editor that `CodeEditor` loads.
  */
+
+/** The edge of the field, in each state of the editor. */
+export function CodeEditorFrame({ className, ...props }: ComponentProps<"div">) {
+	return (
+		<div
+			data-slot="code-editor"
+			className={cn("overflow-hidden rounded-md border border-control-edge", className)}
+			{...props}
+		/>
+	);
+}
 
 export function CodeEditorError({ reset }: ErrorComponentProps) {
 	return (

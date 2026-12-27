@@ -1,5 +1,5 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import type { WorkspaceLlmConnection } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
@@ -24,7 +24,7 @@ const mockConnection: WorkspaceLlmConnection = {
 
 const meta = preview.meta({
 	component: WorkspaceLlmConnectionFormDialog,
-	parameters: { layout: "centered" },
+	parameters: { docs: modalDocs, layout: "centered" },
 	tags: ["autodocs"],
 	args: {
 		open: true,

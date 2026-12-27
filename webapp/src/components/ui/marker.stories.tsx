@@ -1,4 +1,4 @@
-import { PaperclipIcon } from "lucide-react";
+import { ArrowUpRightIcon, FileTextIcon, PaperclipIcon } from "lucide-react";
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
@@ -7,7 +7,15 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 
 const meta = preview.meta({
 	component: Marker,
+	subcomponents: { MarkerIcon, MarkerContent },
 	parameters: { layout: "padded" },
+	decorators: [
+		(Story) => (
+			<div className="mx-auto max-w-lg">
+				<Story />
+			</div>
+		),
+	],
 	globals: { viewport: { value: "reflow" } },
 	tags: ["autodocs"],
 });
@@ -49,30 +57,33 @@ export const DaySeparator = meta.story({
 	},
 });
 
+/** The file name and its icons form one keyboard target. */
 export const AttachmentLink = meta.story({
 	args: {
-		variant: "border",
-		role: "group",
-		"aria-label": "Attached page",
+		render: <a href="./?path=/docs/design-system-foundations--docs" target="_top" />,
 		children: (
-			<MarkerContent>
-				Sent with the page <a href="#review-guide">Review guide</a>
-			</MarkerContent>
+			<>
+				<MarkerIcon>
+					<FileTextIcon />
+				</MarkerIcon>
+				<MarkerContent>Design system foundations</MarkerContent>
+				<MarkerIcon>
+					<ArrowUpRightIcon />
+				</MarkerIcon>
+			</>
 		),
 	},
-	render: (args) => (
-		<>
-			<Marker {...args} />
-			<h2 id="review-guide">Review guide</h2>
-		</>
-	),
 	play: async ({ canvas, userEvent }) => {
-		const marker = canvas.getByRole("group", { name: "Attached page" });
-		const link = within(marker).getByRole("link", { name: "Review guide" });
-		await expect(marker).toHaveAttribute("data-variant", "border");
-		await expect(marker).toHaveTextContent("Sent with the page Review guide");
+		const link = canvas.getByRole("link", { name: "Design system foundations" });
+		await expect(link).toHaveAttribute("href", "./?path=/docs/design-system-foundations--docs");
 		await userEvent.tab();
 		await expect(link).toHaveFocus();
 		await expectNoPageOverflow();
 	},
+});
+
+export const DarkMode = meta.story({
+	...AttachmentLink.input,
+	tags: ["!dev", "!autodocs"],
+	globals: { theme: "dark", viewport: { value: "reflow" } },
 });

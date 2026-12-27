@@ -1,5 +1,5 @@
 import { expect, fn, screen, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import { withStandardPage } from "@/stories/decorators";
 
@@ -18,7 +18,7 @@ const noSignInAsked = {
 
 const meta = preview.meta({
 	component: WorkspaceDangerZoneSettings,
-	parameters: { layout: "fullscreen", chromatic: { viewports: [320, 1440] } },
+	parameters: { docs: modalDocs, layout: "fullscreen", chromatic: { viewports: [320, 1440] } },
 	decorators: [withStandardPage],
 	tags: ["autodocs"],
 	args: {

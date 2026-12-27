@@ -184,9 +184,6 @@ export interface ConversationMessageProps {
 /**
  * One message, laid out as a direct-message row: every row left-aligned, with the author's avatar,
  * name and time.
- *
- * The avatar is the registry `Avatar`, not `MessageAvatar`: that one sits at the foot of a message
- * bubble and lifts above the footer, where a row reads from its top.
  */
 export function ConversationMessage({
 	message,

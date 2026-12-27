@@ -104,10 +104,18 @@ export const Segmented = meta.story({
 });
 
 /** The reading and its fill stay visible in the dark theme. */
-export const DarkMode = meta.story({ ...Default.input, globals: { theme: "dark" } });
+export const DarkMode = meta.story({
+	...Default.input,
+	tags: ["!dev", "!autodocs"],
+	globals: { theme: "dark" },
+});
 
 /** The success segments keep the same reading in the dark theme. */
-export const SegmentedDark = meta.story({ ...Segmented.input, globals: { theme: "dark" } });
+export const SegmentedDark = meta.story({
+	...Segmented.input,
+	tags: ["!dev", "!autodocs"],
+	globals: { theme: "dark" },
+});
 
 /** The track stays bounded even when the supplied range is invalid or very large. */
 export const SegmentRanges = meta.story({

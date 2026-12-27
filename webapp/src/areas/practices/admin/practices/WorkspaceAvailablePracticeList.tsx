@@ -157,11 +157,11 @@ function PracticeRow({ practice }: { practice: AdoptablePractice }) {
 				<GroupPill size="md" slug={practice.groupSlug} name={practice.groupName} />
 			</ItemMedia>
 			<ItemContent className="min-w-0">
-				<ItemTitle className="line-clamp-none break-words">
+				<ItemTitle className="break-words">
 					{practice.name}
 					<span className="sr-only">, {def.action}</span>
 				</ItemTitle>
-				<ItemDescription className="line-clamp-none">
+				<ItemDescription>
 					<WorkTypeLabel itemKind={practice.kind} />
 				</ItemDescription>
 				{/* Without this the rows differ only by name: the large majority of the bundled catalogue

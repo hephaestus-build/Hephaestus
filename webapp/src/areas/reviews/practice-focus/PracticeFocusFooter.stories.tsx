@@ -1,5 +1,5 @@
 import { expect, fn, userEvent, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import { ACROSS_THE_WORKSPACE } from "@/areas/reviews/practices-across-the-workspace/across-workspace-copy";
 import { CAME_FROM_YOUR_PROFILE } from "@/areas/reviews/practices-across-the-workspace/WorkspaceComparisonTable";
@@ -27,7 +27,7 @@ const meta = preview.meta({
 		await expect(await settledDrawerPanel()).toBeVisible();
 	},
 	component: PracticeFocusFooter,
-	parameters: { layout: "fullscreen" },
+	parameters: { docs: modalDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
 	args: {
 		...FOCUS_FOOTER_COPY.profileGroup,

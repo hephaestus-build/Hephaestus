@@ -91,27 +91,56 @@ The figure brings its own color, so it stands on `background`, `card` or `muted`
 
 ### Color
 
-The palette is a white ground, warm paper, near-black ink, and ember as the one accent.
-The extension and the docs import the same tokens. There is no second palette.
+The palette has neutral surfaces, near-black ink and one accent, ember.
+The extension and the docs import the same tokens.
 
-Ember is rare, and it means one of three things: Hephaestus speaks, this is what you selected, or this is the next step.
+Choose a token by its job. A theme can change the value while the job stays the same.
+See [Carbon on roles and themes](https://carbondesignsystem.com/elements/color/overview/) and [Radix on separate steps for surfaces, controls and text](https://www.radix-ui.com/colors/docs/palette-composition/understanding-the-scale).
+
+Use ember for the main action, the current choice, keyboard focus and the voice of Hephaestus.
+Keep structure, quiet actions and routine progress neutral.
 
 | Role | Token | Use |
 | --- | --- | --- |
 | Ground | `background`, `card`, `popover`, `sidebar` | Each surface. A dark layer is lighter than the layer below it. |
-| Ink | `foreground`, `primary`, `ring` | Text, the main button, a checked control, and the focus ring. |
+| Ink | `foreground`, `muted-foreground` | Text, icons and secondary information. |
+| Action | `primary`, `primary-foreground`, `primary-hover` | The main button and checked controls. |
+| Secondary action | `secondary`, `secondary-foreground`, `secondary-hover` | A quiet action beside the main one. |
+| Destructive action | `destructive-fill`, `destructive-foreground`, `destructive-hover` | The button that confirms a deletion or other destructive change. |
+| Focus | `ring`, `focus-halo` | The place where the next key acts. |
 | Ember, no words | `brand` | An edge, a dot, or a bar, such as the bar of the selected row. Never text. |
 | Ember, words | `highlight` | A link on hover or focus, a count badge, a small icon. |
 | Warm paper | `warm`, `highlight-wash` | The next step, the active step, and the row of the latest review. |
 | Marked | `marked` | The card that a link opened, for a moment, and selected text. |
 | Status | `success`, `warning`, `destructive` | A state, always with its icon and its words. |
+| Data | `chart-1` through `chart-5` | Marks for distinct series. Label the series in the chart or its legend. |
 
-- **The main button is ink:** black, and near-white in dark mode. An ember button beside a status or a figure asks for attention twice.
-- **Focus is ink.** Thus, it stays visible on a marked surface and does not look like an error.
-- **Ember is never a status.** The status tones differ from it in hue. For a color-blind person some of them stay close. Thus, a status always has its icon and its words.
-- **No gradient and no glow.** Depth is a `border` and one of two shadows. A card takes `shadow-sm`. A menu, a popover, a docked panel and a toast take `shadow-lg`. A centered dialog has a scrim and no shadow.
+- Give one action in a group a solid fill. Use the paired text color. It changes from light to dark when the theme changes.
+- Keep an invalid field's error on its edge and in its message. Give the focused field one outer ring. A filled button needs a gap between its fill and its ring.
+- Use green for success, amber for a warning and red for an error. Pair each with an icon and words so readers can tell the states apart without color.
+- Use `destructive` for error text. The brighter `destructive-fill` in light mode needs a white label and can lose contrast as text on a tinted row.
 
-Check: `gate:components` measures text, status badges, the control edge and the focus ring on the page, a card and a popover, in both color modes.
+In [OKLCH](https://www.w3.org/TR/css-color-4/#ok-lab), set lightness for the contrast a role needs, then check chroma and hue in sRGB.
+Use a deeper orange under white words in light mode. On dark surfaces, use a lighter orange with dark words.
+Keep the gray surfaces neutral so orange stays distinct at low brightness. Compare both themes with the same content.
+[WCAG on the use of color](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html) explains when a second cue is necessary.
+
+### Shape and depth
+
+Use the 4 px spacing scale. Start with 8 px between related controls and 16 px between groups.
+Align labels and values along the same edge. Give a change of topic more space than a change of field.
+See [Apple's layout guidance](https://developer.apple.com/design/human-interface-guidelines/layout).
+
+- Start with a 36 px field and a 36 px button beside it. Use `rounded-md` on both. Let the button grow when its label wraps.
+- Use `field-surface` once around the value and its actions. It uses a uniform `control-edge` border and `shadow-xs`. The lighter `input` border is for a surface that takes no text. The shadow and the corner follow [Vega](https://github.com/shadcn-ui/ui/blob/7d685c2bd1f478c9227ccf762c5724d98d15bbcd/apps/v4/registry/styles/style-vega.css).
+  Keep a visible label.
+- A checkbox or radio needs its whole outline. Keep `control-edge` around the shape.
+- Use a solid fill on the main button. Give an outline button a small exterior shadow that disappears on press.
+- Give a card one border. A linked card changes its fill on hover and shows a ring on keyboard focus. Keep fixed surfaces free of shadows.
+- Use `shadow-lg` for a floating menu, popover or toast. A centered dialog has a scrim. In dark mode, lift the surface color as well.
+
+`gate:components` checks text, status badges, chart marks, the control edge and the focus ring on the page, a card and a popover in both color modes.
+It also checks `foreground`, `muted-foreground` and `highlight` on the gray fills and on the tint of the step where a reader started.
 
 ### Large headings
 
@@ -207,7 +236,7 @@ Each rule has one owner and one check:
 | Hide or disable a control for a role | `AGENTS.md` § Role-based gating | `admin/-route.test.ts`, then a review question |
 | Long content, reflow at 320px, dark | `storybook-components` skill, `rules/story-args-and-coverage.md` | A story at the `reflow` viewport, a story with `globals: { theme: "dark" }` |
 | UI text and accessible names | [Writing standard](../docs/contributor/simplified-technical-english.mdx) § UI and user-facing text | `hephaestus/ui-text-voice` |
-| Contrast of each color role, in light and dark | `src/styles/theme-tokens.css` | `gate:components` runs `scripts/check-theme-tokens.ts`: 4.5:1 for text, 3:1 for a control edge and the ring |
+| Contrast of each color role, in light and dark | `src/styles/theme-tokens.css` | `gate:components` runs `scripts/check-theme-tokens.ts` with a minimum of 4.5:1 for text and 3:1 for chart marks, control edges and the ring |
 | Words, colors and icons of a status | § Status vocabularies | The `StatusDefs` type requires an icon |
 | Motion and reduced motion | § Motion | The story suite runs under reduced motion |
 | Undo or confirm a write | § Design principles, item 3 | A route test: an action that offers Undo opens no dialog first |
@@ -244,9 +273,15 @@ ADR 0171 makes the primitive stories the proof of UI SDK's behavior in our look.
 Each primitive has a story file that names its [APG pattern](https://www.w3.org/WAI/ARIA/apg/patterns/).
 Its play functions assert the keys, the name, the role and the state attributes of that pattern.
 Its docs page follows the `storybook-components` skill, `rules/primitive-docs.md`: when to use it and when not, its parts, its states, dark mode and the keyboard.
-`WITHOUT_STORY` and `WITHOUT_DOCS` in `scripts/check-primitive-stories.ts` list the primitives that do not meet this yet.
 
-Check: `gate:stories` runs `scripts/check-primitive-stories.ts`. A new primitive without a story or a docs block fails it, and its lists only shrink.
+Add one working example in `src/stories/PrimitivePreviews.tsx` or its imports.
+The Library links to each docs page. Foundations shows how the tokens work together.
+Use the form in Foundations to compare the same form before a save, during the request and after a failure.
+Keep the draft through each transition.
+
+`gate:stories` compares the task groups with the files in `src/components/ui` and checks each story file and docs block.
+`PrimitiveCatalog.test.tsx` checks that each entry renders an example and a docs link.
+Follow [Storybook's interaction testing guide](https://storybook.js.org/docs/writing-tests/interaction-testing) to check the outcome of an action, including how to undo it.
 
 **A story names the component that it shows.**
 `meta.component` is the real component, so the docs page and the [Storybook manifest](https://storybook.js.org/docs/ai/best-practices) publish its props.
@@ -255,6 +290,20 @@ A developer and an agent then read one API.
 A gallery that shows a cross-cutting rule, such as `keyboard-focus` or `motion`, names no component and says why in its meta.
 
 Check: the docgen output lists each story file. An entry with no component is a gallery.
+
+**Open Design System in Storybook.**
+[Foundations](src/components/design-system/Foundations.mdx) and [Library](src/components/design-system/Library.mdx) use [MDX](https://storybook.js.org/docs/writing-docs/mdx) to show tested stories at the available width.
+Search the library by task or name. Put each new primitive in [one task group](src/stories/primitive-groups.ts).
+
+Keep a distinct use or state in the sidebar. For a test that repeats a visible example, set [Storybook tags](https://storybook.js.org/docs/writing-stories/tags) to `["!dev", "!autodocs"]`. The test still runs.
+A docs page shows the primary example once. Open **Props and controls** to edit it.
+
+**Open modal examples one at a time.**
+When a story opens a modal on mount, import `modalDocs` with `preview` from `#.storybook/preview`.
+Set `parameters: { docs: modalDocs }` on the meta, as in [ConfirmDialog](src/components/common/ConfirmDialog.stories.tsx).
+
+Inline examples share one document. A modal in any example blocks the rest of the docs page.
+The docs list links to Canvas for each example. Keep the standard inline docs for controls that open on a press.
 
 ## Styling
 
@@ -272,7 +321,7 @@ Thus, they add no specificity.
 `dark:data-checked:bg-primary`, `hover:not-data-checked:bg-muted/50`.
 
 **A `*.module.css` is only for what a utility cannot express.**
-The modules cover `HephaestusMark`, the frame of `HephaestusFlame`, the landing scene, the fade of a streaming answer and `ToastHost.module.css`.
+The Storybook guides scope their layout to the docs canvas. In the app, modules cover `HephaestusMark`, the frame of `HephaestusFlame`, the landing scene, the fade of a streaming answer and `ToastHost.module.css`.
 Each holds one or more of these:
 
 - `@keyframes`.
@@ -345,10 +394,29 @@ A form that is seven viewport-heights at 320px is seven viewport-heights on a pa
 The reader scrolls in either case.
 The drawer keeps the entry's tree on screen during the scroll.
 
+### Drawer or sheet
+
+Use a sheet for a single record, such as a settings change.
+Put long content in a named `SheetBody`. Keep the title, close button and actions outside the scrolling region.
+Use a drawer if a person can drag the panel or follow a path through several records.
+Give a drawer with several snap points a handle so keyboard users can change its height.
+
+Use `DetailDrawerStack` for the Practice profile and other linked levels.
+On wide screens, leave 8 px around the drawer. Each covered level has a strip that takes the reader back to it.
+Keep that target with reduced motion.
+
+On a phone, use the full width and keep Back and the parent in view.
+Put the rest of the path in the **Earlier levels** menu.
+Use `levelPathAt` with the current drawer level so a breadcrumb respects the exit transition and unsaved changes.
+
+[UI SDK](https://ui-sdk.dev/docs/react/components/drawer) drives the strip position with `--drawer-stack` as the front level moves.
+A press on the page closes the stack. A press on Back or Escape closes the front level.
+
 ### Panel regions
 
-A drawer level is three regions and nothing else: `DrawerHeader`, `DrawerBody`, `DrawerFooter`. Each
-reaches both edges of the panel. Only `DrawerBody` scrolls.
+Use `DrawerHeader` and `DrawerBody` for a read-only panel. Keep a visible close button in the header.
+Add `DrawerFooter` when the panel has actions that must stay in view. Each region reaches both edges of the panel.
+Only `DrawerBody` scrolls.
 
 - **A form's actions are the level's `DrawerFooter`.** Thus, the `<form>` is the level.
   It uses `flex
@@ -410,6 +478,10 @@ Choose by **region**, not by feel.
 | Anything else under ~1s | Nothing. Gate it with `usePendingSpinner` (`@/lib/use-pending-spinner`), which wraps the owned [spinner state machine](src/lib/use-spin-delay.ts). Do not hand-roll the timer. Its state machine must be discrete, or the effect re-arms. |
 | A whole route transition | The router's `pendingComponent`. It already delays 1000ms with a 500ms floor |
 
+`Button`, `Switch`, and `SelectTrigger` report the request with `aria-busy` while `pending` is true.
+This state follows the request, including the time before the spinner appears.
+The button ignores a second press. The switch stays read-only. The select still accepts another choice.
+
 Below 1s a reader perceives the result as immediate and
 [needs no feedback at all](https://www.nngroup.com/articles/response-times-3-important-limits/).
 A state that appears and vanishes inside that window reads as a fault.
@@ -437,7 +509,7 @@ A spinner standing alone for a region opts in with those same plain attributes.
 If an animation has no job, remove it.
 
 **Frequency decides motion.**
-An action that a person repeats many times a day, or starts from the keyboard, gets no animation.
+Keep repeated keyboard navigation immediate. Move a selection marker only when the movement helps the reader follow the change.
 A select, a combobox and a submenu open at once, because a person goes through them many times in one task.
 
 A popup that the keyboard opened or that Escape closed shows and hides at once.
@@ -451,7 +523,9 @@ UI SDK says where a change came from in `details.source`.
 | --- | --- |
 | Button press | 100–160ms |
 | Tooltip | 125–200ms |
-| Dropdown menu or popover | 150–250ms |
+| Dropdown menu or popover | 150ms in, 100ms out |
+| Dialog or accordion panel | 200ms in, 150ms out |
+| Tab indicator | 150ms |
 | Drawer or side panel | 280ms in, 200ms out |
 
 A drawer enters in more time than it exits. Enter is the reader orienting. Exit is getting out of
@@ -462,7 +536,11 @@ panel takes standard out, not accelerate — it can come back.
 
 **Never use `ease-in` for UI.** It starts slowly, so the response seems late.
 
-**A popup enters from `scale(0.95)`, never from `scale(0)`.**
+**Match the motion to the origin and size of the change.**
+A positioned popup starts at 95% of its size. A larger dialog starts at 98% so the edges travel less.
+Let the accordion panel transition to the height that UI SDK measures. Reverse the transition from its current height if the reader changes direction.
+See [Apple on motion](https://developer.apple.com/design/human-interface-guidelines/motion) and [Emil Kowalski on the origin of a transform](https://emilkowal.ski/ui/7-practical-animation-tips).
+
 A popover, a menu or a tooltip scales from its trigger: `origin-(--transform-origin)`.
 A button scales to 0.97 while it is pressed (`:active`).
 
@@ -483,7 +561,7 @@ Under `prefers-reduced-motion`, remove what triggers symptoms and keep what carr
 Do not scale or travel the width of the viewport. Keep the fade so the arrival is still legible. Scope it
 (`motion-reduce:` or `motion-safe:` / a media block on the component). Never `* { transition: none }`.
 
-**Only `transform`, `opacity` and `filter` may appear in a `transition-*` on an overlay.**
+**Limit overlay transitions to transforms (including scale and translation), opacity and filters.**
 Anything resolving to `width`/`height`/inset must be constant, or scoped to the axis where it is constant.
 A survivor's geometry must never depend on the element that is leaving.
 
@@ -491,6 +569,10 @@ A survivor's geometry must never depend on the element that is leaving.
 sets it on the Playwright context so play functions are deterministic. Every `motion-reduce:` rule is therefore the branch under test.
 No story can assert travel distance, an easing curve or a peek width.
 Reduced motion zeroes those values.
+
+Open the interactive story to check the timing with motion enabled.
+The preview stops the animation clock during automated tests and restores it after an interactive play.
+Check a quick reversal, dismissal with Escape and focus after dismissal.
 
 Pin a motion regression on something reduced motion leaves alone.
 Examples include the presence of `data-starting-style`, an attribute's sequence over frames, or the class list itself.

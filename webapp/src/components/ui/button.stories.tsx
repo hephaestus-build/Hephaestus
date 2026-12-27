@@ -4,7 +4,9 @@ import { expect, fn, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
+import { changeSourceInput } from "@/stories/change-source-input";
 import { expectFocusRing } from "@/stories/focus";
+import { expectNoPageOverflow } from "@/stories/reflow";
 import { themeColor } from "@/stories/theme-color";
 
 /** `pending` and its timing are described on `Button`; `webapp/DESIGN.md` § Loading and errors owns the rule. */
@@ -18,8 +20,30 @@ const meta = preview.meta({
 /** The spinner is decoration, hidden from assistive technology, so no query by role finds it. */
 const SPINNER = '[data-slot="spinner"]';
 
-/** One button, driven by the controls panel. */
-export const Default = meta.story();
+/** A keyboard press passes its source through to the action. */
+export const Default = meta.story({
+	play: async ({ args, canvas, userEvent }) => {
+		const { user, keyboardSource } = changeSourceInput(userEvent);
+		canvas.getByRole("button", { name: "Save" }).focus();
+		await user.keyboard("{Enter}");
+		await expect(args.onClick).toHaveBeenCalledWith(
+			expect.anything(),
+			expect.objectContaining({ source: keyboardSource }),
+		);
+	},
+});
+
+/** A long action wraps and keeps its whole label inside the focus ring. */
+export const LongLabel = meta.story({
+	args: { children: "Request another review of the engineering workspace settings" },
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		const button = canvas.getByRole("button");
+		await expectNoPageOverflow();
+		await expect(button.scrollHeight).toBeLessThanOrEqual(button.clientHeight);
+		await expect(button.scrollWidth).toBeLessThanOrEqual(button.clientWidth);
+	},
+});
 
 export const Destructive = meta.story({
 	args: { variant: "destructive", children: "Delete workspace" },
@@ -30,7 +54,9 @@ export const Destructive = meta.story({
 		await expect(getComputedStyle(button).color).toBe(
 			themeColor(button, "destructive-foreground", "color"),
 		);
-		await expect(getComputedStyle(button).backgroundColor).toBe(themeColor(button, "destructive"));
+		await expect(getComputedStyle(button).backgroundColor).toBe(
+			themeColor(button, "destructive-fill"),
+		);
 		await userEvent.tab();
 		await expectFocusRing(button);
 		await userEvent.keyboard("{Enter}");
@@ -38,7 +64,43 @@ export const Destructive = meta.story({
 	},
 });
 
-export const DestructiveDark = meta.story({ ...Destructive.input, globals: { theme: "dark" } });
+export const DestructiveDark = meta.story({
+	...Destructive.input,
+	tags: ["!dev", "!autodocs"],
+	globals: { theme: "dark" },
+});
+
+/**
+ * Hover tints the button and focus draws the ring, so a pointer over one button does not look like the
+ * focus on it. Only a press or a chosen state fills it.
+ */
+export const ActionStates = meta.story({
+	args: { variant: "action", children: "Track this work" },
+	render: (args) => (
+		<div className="flex flex-wrap gap-3">
+			<Button {...args} />
+			<Button {...args} data-pressed="">
+				Tracked work
+			</Button>
+		</div>
+	),
+	play: async ({ canvas, userEvent }) => {
+		const button = canvas.getByRole("button", { name: "Track this work" });
+		const chosen = canvas.getByRole("button", { name: "Tracked work" });
+		await expect(getComputedStyle(chosen).backgroundColor).toBe(themeColor(chosen, "primary"));
+		await userEvent.tab();
+		await expectFocusRing(button);
+		await expect(getComputedStyle(button).backgroundColor).toBe(
+			themeColor(button, "button-outline"),
+		);
+	},
+});
+
+export const ActionStatesDark = meta.story({
+	...ActionStates.input,
+	tags: ["!dev", "!autodocs"],
+	globals: { theme: "dark" },
+});
 
 /** An action that has taken longer than a second: the spinner stands in for the leading icon. */
 export const Pending = meta.story({
@@ -66,8 +128,8 @@ function SaveOnPress({ onClick }: Pick<ComponentProps<typeof Button>, "onClick">
 	return (
 		<Button
 			pending={saving}
-			onClick={(event) => {
-				onClick?.(event);
+			onClick={(event, details) => {
+				onClick?.(event, details);
 				setSaving(true);
 			}}
 		>
@@ -89,6 +151,7 @@ export const PendingAfterPress = meta.story({
 		await expect(button).toHaveAttribute("aria-disabled", "true");
 		// Not the native attribute, which would drop the focus of the reader who pressed it.
 		await expect(button).not.toHaveAttribute("disabled");
+		await expect(button).toHaveAttribute("aria-busy", "true");
 		await expect(button).toHaveFocus();
 		await expect(button.querySelector(SPINNER)).toBeNull();
 		await expect(button.querySelector("svg.lucide-save")).toBeVisible();

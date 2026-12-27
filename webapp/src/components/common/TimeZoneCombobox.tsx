@@ -37,7 +37,7 @@ export function TimeZoneCombobox({
 				if (savesOnChange) {
 					details.cancel();
 				}
-				if (zone !== value) {
+				if (zone !== null && zone !== value) {
 					onChange(zone);
 				}
 			}}

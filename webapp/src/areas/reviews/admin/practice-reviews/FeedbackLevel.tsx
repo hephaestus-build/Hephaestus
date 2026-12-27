@@ -51,10 +51,10 @@ import {
 	CodeBlock,
 	CodeBlockActions,
 	CodeBlockContent,
-	CodeBlockCopyButton,
 	CodeBlockHeader,
 	CodeBlockTitle,
 } from "@/components/ui/code-block";
+import { CopyButton } from "@/components/ui/copy-button";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import { accountName } from "@/lib/account-name";
 import { hasText } from "@/lib/text";
@@ -396,7 +396,7 @@ function LastError({ error }: { error: string }) {
 				<CodeBlockHeader>
 					<CodeBlockTitle>Last error</CodeBlockTitle>
 					<CodeBlockActions>
-						<CodeBlockCopyButton value={error} aria-label="Copy last error" />
+						<CopyButton value={error} aria-label="Copy last error" />
 					</CodeBlockActions>
 				</CodeBlockHeader>
 				<CodeBlockContent wrap className="max-h-48">

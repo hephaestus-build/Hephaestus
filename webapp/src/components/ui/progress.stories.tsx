@@ -12,6 +12,7 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 
 const meta = preview.meta({
 	component: Progress,
+	subcomponents: { ProgressIndicator, ProgressLabel, ProgressTrack, ProgressValue },
 	tags: ["autodocs"],
 	globals: { viewport: { value: "reflow" } },
 });
@@ -45,20 +46,17 @@ export const Determinate = meta.story({
 
 export const Indeterminate = meta.story({
 	args: { value: null, "aria-label": "Preparing the review" },
-	render: (args) => (
-		<Progress {...args}>
-			<ProgressTrack>
-				<ProgressIndicator className="data-indeterminate:w-full data-indeterminate:opacity-50" />
-			</ProgressTrack>
-		</Progress>
-	),
 	play: async ({ canvas }) => {
 		const bar = canvas.getByRole("progressbar", { name: "Preparing the review" });
 		await expect(bar).toHaveAttribute("data-indeterminate");
 		await expect(bar).not.toHaveAttribute("aria-valuenow");
 		await expect(bar).not.toHaveAttribute("aria-valuetext");
-		await expect(bar.querySelector('[data-slot="progress-indicator"]')).toHaveAttribute(
-			"data-indeterminate",
+		const indicator = bar.querySelector('[data-slot="progress-indicator"]');
+		await expect(indicator).toHaveAttribute("data-indeterminate");
+		await expect(indicator?.getBoundingClientRect().width).toBeGreaterThan(0);
+		const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		await expect(getComputedStyle(indicator ?? document.body).animationName).toBe(
+			reduced ? "none" : "pulse",
 		);
 		await expectNoPageOverflow();
 	},
@@ -74,4 +72,10 @@ export const Complete = meta.story({
 		await expect(indicator?.style.width).toBe("100%");
 		await expectNoPageOverflow();
 	},
+});
+
+export const DarkMode = meta.story({
+	...Determinate.input,
+	tags: ["!dev", "!autodocs"],
+	globals: { theme: "dark", viewport: { value: "reflow" } },
 });

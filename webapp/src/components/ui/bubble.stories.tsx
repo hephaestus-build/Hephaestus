@@ -8,6 +8,7 @@ const longText = "74bb30bf510e3d88af1ef712c4a4e6d2038221f9a7f840b3ff4ebc9ccaa6d2
 
 const meta = preview.meta({
 	component: Bubble,
+	subcomponents: { BubbleGroup, BubbleContent, BubbleReactions },
 	parameters: { layout: "padded" },
 	globals: { viewport: { value: "reflow" } },
 	tags: ["autodocs"],
@@ -49,11 +50,12 @@ export const LongText = meta.story({
 export const RightToLeft = meta.story({
 	args: {
 		align: "end",
+		"aria-labelledby": "reply-author",
 		dir: "rtl",
 		lang: "ar",
 		children: (
 			<>
-				<span id="bubble-author">ليلى</span>
+				<span id="reply-author">ليلى</span>
 				<BubbleContent>اكتملت المراجعة</BubbleContent>
 				<BubbleReactions>إعجابان</BubbleReactions>
 			</>
@@ -77,4 +79,20 @@ export const RightToLeft = meta.story({
 		);
 		await expectNoPageOverflow();
 	},
+});
+
+/** A pair of messages shows which speaker each side belongs to. */
+export const DarkMode = meta.story({
+	tags: ["!dev", "!autodocs"],
+	globals: { theme: "dark" },
+	render: () => (
+		<BubbleGroup>
+			<Bubble align="end">
+				<BubbleContent>Can you show me an example?</BubbleContent>
+			</Bubble>
+			<Bubble variant="muted">
+				<BubbleContent>Start with the smallest failing test.</BubbleContent>
+			</Bubble>
+		</BubbleGroup>
+	),
 });

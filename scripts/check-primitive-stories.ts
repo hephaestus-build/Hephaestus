@@ -10,63 +10,17 @@
  * A primitive with a story also meets the docs standard of
  * `.claude/skills/storybook-components/rules/primitive-docs.md`: the parts that the standard marks
  * "checked" (see `docsGaps`).
- *
- * `WITHOUT_STORY` and `WITHOUT_DOCS` are shrink-only. An entry that no longer needs to be there, or
- * whose file is gone, fails the check, so neither list can go stale.
  */
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { parseSync } from "vite-plus";
 
+// oxlint-disable-next-line import/no-relative-parent-imports -- The web app owns the library entries and their Storybook names.
+import { groups as libraryGroups, primitiveId } from "../webapp/src/stories/primitive-groups.ts";
+
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 const PRIMITIVE_TREE = "webapp/src/components/ui";
-
-/** The primitives that had no story when this check started. Remove an entry when its story lands. */
-export const WITHOUT_STORY: ReadonlySet<string> = new Set();
-
-/** The primitives with a story that did not meet the docs standard when it started. */
-export const WITHOUT_DOCS: ReadonlySet<string> = new Set([
-	"ToastHost",
-	"accordion",
-	"alert",
-	"avatar",
-	"badge",
-	"breadcrumb",
-	"bubble",
-	"button",
-	"button-group",
-	"calendar",
-	"card",
-	"chart",
-	"code-block",
-	"dropdown-menu",
-	"empty",
-	"field",
-	"input",
-	"input-group",
-	"item",
-	"kbd",
-	"marker",
-	"message",
-	"message-scroller",
-	"pagination",
-	"popup-motion",
-	"progress",
-	"scroll-area",
-	"select",
-	"separator",
-	"sidebar",
-	"skeleton",
-	"spinner",
-	"switch",
-	"table",
-	"textarea",
-	"timeline",
-	"toggle",
-	"toggle-group",
-	"tree",
-]);
 
 /** An all-caps constant such as `POPUP_MOTION` is not a component. */
 const COMPONENT_NAME = /^[A-Z][a-z]/u;
@@ -131,7 +85,7 @@ export function docsGaps(
 		}
 		if (
 			SDK_COMPONENT.test(primitiveSource) &&
-			!doc.includes("https://ui-sdk.dev/docs/components/")
+			!doc.includes("https://ui-sdk.dev/docs/react/components/")
 		) {
 			gaps.push(`the JSDoc of ${root} has no link to its UI SDK docs`);
 		}
@@ -148,21 +102,11 @@ export function docsGaps(
 export interface Measurement {
 	/** Every primitive, by its file name without `.tsx`. */
 	primitives: readonly string[];
-	/** Primitives with no story that `WITHOUT_STORY` does not name. */
 	missing: readonly string[];
-	/** `WITHOUT_STORY` entries that now have a story, or are no longer a primitive. */
-	stale: readonly string[];
-	/** Primitives with a story whose docs miss a checked part, which `WITHOUT_DOCS` does not name. */
 	undocumented: readonly { primitive: string; gaps: readonly string[] }[];
-	/** `WITHOUT_DOCS` entries that now meet the standard, or have no story or file. */
-	staleDocs: readonly string[];
 }
 
-export async function measure(
-	root: string,
-	withoutStory: ReadonlySet<string> = WITHOUT_STORY,
-	withoutDocs: ReadonlySet<string> = WITHOUT_DOCS,
-): Promise<Measurement> {
+export async function measure(root: string): Promise<Measurement> {
 	const directory = path.join(root, PRIMITIVE_TREE);
 	const names = new Set(await readdir(directory));
 	const primitives: string[] = [];
@@ -184,23 +128,38 @@ export async function measure(
 			gapsOf.set(primitive, docsGaps(source, story, exported));
 		}
 	}
-	const missing = primitives.filter(
-		(primitive) => !hasStory(primitive) && !withoutStory.has(primitive),
-	);
-	const stale = [...withoutStory]
-		.filter((entry) => !primitives.includes(entry) || hasStory(entry))
-		.toSorted();
+	const missing = primitives.filter((primitive) => !hasStory(primitive));
 	const undocumented = [...gapsOf]
-		.filter(([primitive, gaps]) => gaps.length > 0 && !withoutDocs.has(primitive))
+		.filter(([, gaps]) => gaps.length > 0)
 		.map(([primitive, gaps]) => ({ primitive, gaps }));
-	const staleDocs = [...withoutDocs]
-		.filter((entry) => (gapsOf.get(entry)?.length ?? 0) === 0)
-		.toSorted();
-	return { primitives, missing, stale, undocumented, staleDocs };
+	return { primitives, missing, undocumented };
+}
+
+/** Compare the names that build the docs links with the actual primitive file stems. */
+export function catalogGaps(primitives: readonly string[], entries: readonly string[]) {
+	const expected = new Set(primitives.map((name) => name.toLowerCase()));
+	const found = new Set<string>();
+	const gaps: string[] = [];
+	for (const part of entries) {
+		const id = primitiveId(part);
+		if (!expected.has(id)) {
+			gaps.push(`Unknown primitive in the library: ${part}`);
+		}
+		if (found.has(id)) {
+			gaps.push(`Duplicate primitive in the library: ${part}`);
+		}
+		found.add(id);
+	}
+	for (const id of expected) {
+		if (!found.has(id)) {
+			gaps.push(`Missing library preview for ${id}`);
+		}
+	}
+	return gaps;
 }
 
 if (import.meta.main) {
-	const { primitives, missing, stale, undocumented, staleDocs } = await measure(REPO_ROOT);
+	const { primitives, missing, undocumented } = await measure(REPO_ROOT);
 	if (primitives.length === 0) {
 		console.error(`No primitives found under ${PRIMITIVE_TREE} — this check would pass unchecked.`);
 		process.exit(1);
@@ -210,25 +169,22 @@ if (import.meta.main) {
 			`${PRIMITIVE_TREE}/${primitive}.tsx: add ${primitive}.stories.tsx. Its play functions assert the keys, name, role and state of its APG pattern.`,
 		);
 	}
-	for (const entry of stale) {
-		console.error(
-			`scripts/check-primitive-stories.ts: remove "${entry}" from WITHOUT_STORY. It has a story now, or it is no longer a primitive.`,
-		);
-	}
 	for (const { primitive, gaps } of undocumented) {
 		console.error(
 			`${PRIMITIVE_TREE}/${primitive}: ${gaps.join("; ")}. See .claude/skills/storybook-components/rules/primitive-docs.md.`,
 		);
 	}
-	for (const entry of staleDocs) {
-		console.error(
-			`scripts/check-primitive-stories.ts: remove "${entry}" from WITHOUT_DOCS. It meets the docs standard now, or it has no story.`,
-		);
+	const gaps = catalogGaps(
+		primitives,
+		libraryGroups.flatMap(({ parts }) => [...parts]),
+	);
+	for (const gap of gaps) {
+		console.error(`${gap}. Check webapp/src/stories/primitive-groups.ts.`);
 	}
-	if (missing.length > 0 || stale.length > 0 || undocumented.length > 0 || staleDocs.length > 0) {
+	if (missing.length > 0 || undocumented.length > 0 || gaps.length > 0) {
 		process.exit(1);
 	}
 	console.log(
-		`check-primitive-stories: ${primitives.length - WITHOUT_STORY.size} of ${primitives.length} primitives have a story; ${WITHOUT_STORY.size} still to write. ${primitives.length - WITHOUT_STORY.size - WITHOUT_DOCS.size} meet the docs standard; ${WITHOUT_DOCS.size} still to document.`,
+		`check-primitive-stories: all ${primitives.length} primitives have stories, documentation and one library entry.`,
 	);
 }
