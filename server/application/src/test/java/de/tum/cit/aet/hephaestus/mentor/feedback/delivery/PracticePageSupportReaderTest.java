@@ -13,10 +13,12 @@ import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeContractFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewContextResults;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -35,9 +37,14 @@ class PracticePageSupportReaderTest {
     private final FeedbackQueryRepository queries = mock(FeedbackQueryRepository.class);
     private final Instant now = Instant.parse("2026-10-14T00:00:00Z");
     private final ReviewContextResults context = mock(ReviewContextResults.class);
+    private final FeedbackReviews reviews = mock(FeedbackReviews.class);
     private final PracticePageSupportReader reader =
-            new PracticePageSupportReader(previous, practices, queries, context);
+            new PracticePageSupportReader(previous, practices, queries, context, reviews);
     private final UUID reviewId = UUID.randomUUID();
+
+    private FeedbackReviews.SendFacts facts(ReviewOrigin origin) {
+        return new FeedbackReviews.SendFacts(reviewId, ReviewStatus.COMPLETE, origin, 0, now);
+    }
 
     private Result result(Instant recordedAt) {
         return Result.builder()
@@ -56,9 +63,9 @@ class PracticePageSupportReaderTest {
     void shouldHoldOnlySupportWhoseDistinctReviewsAreAllBackfill() {
         var first = result(now);
         var second = resultBuilder(first).id(UUID.randomUUID()).build();
-        when(queries.reviewOrigins(1, List.of(reviewId))).thenReturn(List.of(ReviewOrigin.BACKFILL));
+        when(reviews.sendFacts(1, List.of(reviewId))).thenReturn(List.of(facts(ReviewOrigin.BACKFILL)));
         assertThat(reader.isBackfillOnly(1, List.of(first, second))).isTrue();
-        when(queries.reviewOrigins(1, List.of(reviewId))).thenReturn(List.of(ReviewOrigin.REQUEST));
+        when(reviews.sendFacts(1, List.of(reviewId))).thenReturn(List.of(facts(ReviewOrigin.REQUEST)));
         assertThat(reader.isBackfillOnly(1, List.of(first, second))).isFalse();
         assertThat(reader.isBackfillOnly(1, List.of())).isFalse();
     }

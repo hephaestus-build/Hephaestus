@@ -21,4 +21,19 @@ public enum FeedbackAudience {
      * that may be read, so a value that a later release adds stays hidden until a reader names it.
      */
     public static final String SHOWN = "(f.audience = 'OPEN')";
+
+    /**
+     * Native SQL on feedback alias {@code f}, for a shared page of a reader of {@code :readableTeams}. Feedback of a
+     * team's review also stays hidden while its review, or the review of one of its sources, is in {@code :endedReviews}.
+     * The parameters come from {@code TeamContent}. A copy in a person's conversation is private, including its
+     * existence and delivery time (ADR 0125), so only the other two destinations are named.
+     */
+    public static final String READABLE = "(f.destination IN ('ON_WORK','PRACTICE_PAGE') AND CASE f.audience"
+            + " WHEN 'OPEN' THEN true"
+            + " WHEN 'TEAM' THEN f.audience_team_id = ANY(CAST(:readableTeams AS uuid[]))"
+            + " AND NOT f.review_id = ANY(CAST(:endedReviews AS uuid[]))"
+            + " AND NOT EXISTS (SELECT 1 FROM text_source team_source WHERE team_source.feedback_id = f.id"
+            + " AND team_source.workspace_id = f.workspace_id"
+            + " AND team_source.review_id = ANY(CAST(:endedReviews AS uuid[])))"
+            + " ELSE false END)";
 }

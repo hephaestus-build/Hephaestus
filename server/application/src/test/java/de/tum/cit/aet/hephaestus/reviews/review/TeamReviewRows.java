@@ -100,8 +100,8 @@ public final class TeamReviewRows {
     /**
      * Feedback like {@link #feedback}, whose basis lies across the team boundary from {@code review}. The basis trigger
      * refuses that shape for every writer (ADR 0167 decision 3), so only a test of the readers writes it. A read with a
-     * {@link TeamAudience} feedback fragment looks at the basis itself and hides such a row. A read with {@code
-     * FeedbackAudience.SHOWN}, such as the practice page, relies on the audience stored with the feedback alone.
+     * {@link TeamAudience} feedback fragment looks at the basis itself and hides such a row. A read with a {@code
+     * FeedbackAudience} fragment, such as the practice page, relies on the audience stored with the feedback.
      */
     public UUID feedbackAcrossTheBoundary(
             UUID review,
@@ -149,8 +149,10 @@ public final class TeamReviewRows {
 
     /** A basis across the boundary is written with the triggers off for its own statement only, as in audience(). */
     private void basis(UUID feedback, Result basis, int ordinal, boolean acrossTheBoundary) {
-        String insert = "INSERT INTO text_source(id, workspace_id, feedback_id, result_id, person_account_id, ordinal)"
-                + " VALUES (:id, :ws, :feedback, :result, :developer, :ordinal)";
+        String insert = "INSERT INTO text_source(id, workspace_id, feedback_id, result_id, person_account_id, ordinal,"
+                + " practice_id, review_id, review_audience)"
+                + " SELECT :id, :ws, :feedback, r.id, :developer, :ordinal, r.practice_id, r.review_id, v.audience"
+                + " FROM result r JOIN review v ON v.id = r.review_id WHERE r.id = :result";
         jdbc.sql(
                         acrossTheBoundary
                                 ? "SET LOCAL session_replication_role = replica; " + insert
