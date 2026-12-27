@@ -17,7 +17,7 @@ import java.util.Locale;
  *
  * <p>Applied where captured provider text enters a job's evidence ({@code JobFolderIndexBuilder}) and a
  * conversation's context ({@code WorkspaceContextBuilder}). On output, {@code FeedbackTextPolicy} refuses the same
- * characters, and {@code CommentText} strips them.
+ * characters. {@code CommentText} strips only the zero-width, direction and tag characters.
  */
 public final class HiddenCharacters {
 
