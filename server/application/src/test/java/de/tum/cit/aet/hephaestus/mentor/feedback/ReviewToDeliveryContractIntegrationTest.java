@@ -232,6 +232,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -1362,6 +1363,22 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     void shouldGiveTheAuthorAndAssigneeOnlyTheirOwnCardAndConversationNote() {
         twoPeople(List.of(), (earlier, review, assignee, pair) -> {
             var job = jobs.findById(review.identity().jobId()).orElseThrow();
+            // Neither file identifies the person its earlier problems belong to.
+            String problem = "An earlier export omitted the account balance";
+            String index = "Earlier private advice for the export author";
+            var retained = new TreeMap<>(continuation.retainedInputs(job));
+            retained.put(
+                    SandboxLayout.INPUTS_PREFIX + "history/problems.json",
+                    mapper.writeValueAsBytes(List.of(Map.of("summary", problem))));
+            retained.put("INDEX.md", index.getBytes(StandardCharsets.UTF_8));
+            var storedBasis = compositionBases
+                    .findByWorkspaceIdAndJobId(review.workspaceId(), job.getId())
+                    .orElseThrow();
+            var staged = (ObjectNode) storedBasis.getPayload().path("files");
+            retained.forEach(
+                    (path, bytes) -> staged.put(path, Base64.getEncoder().encodeToString(bytes)));
+            storedBasis.setBasisDigest(ReviewCompositionBasis.digest(retained));
+            transactions.executeWithoutResult(status -> compositionBases.save(storedBasis));
             var sessions = sessions();
             var drafts = new EnumMap<FeedbackDestination, String>(FeedbackDestination.class);
             var transcript = context.getBean(ComposerTranscript.class);
@@ -1388,6 +1405,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 assertThat(prompt)
                         .contains(QUOTE, words, row.practiceSlug())
                         .doesNotContain(
+                                problem,
+                                index,
                                 other.practiceSlug(),
                                 Objects.requireNonNull(other.summary()),
                                 other.problems().getFirst().id().toString());
