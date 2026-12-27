@@ -71,9 +71,12 @@ class WorkflowInvocationTest extends BaseUnitTest {
 
     @Test
     void shouldRunEachPracticeAloneWhenThePackageSaysSo() {
-        assertThat(invocations(practice(1, PACKAGE, false), practice(2, PACKAGE, false)))
+        assertThat(invocations(
+                        practice(1, PACKAGE + 1, true), practice(2, PACKAGE, false), practice(3, PACKAGE, false)))
                 .containsExactly(
-                        new WorkflowInvocation(PACKAGE, List.of(1L)), new WorkflowInvocation(PACKAGE, List.of(2L)));
+                        new WorkflowInvocation(PACKAGE + 1, List.of(1L)),
+                        new WorkflowInvocation(PACKAGE, List.of(2L)),
+                        new WorkflowInvocation(PACKAGE, List.of(3L)));
     }
 
     private List<WorkflowInvocation> invocations(SelectedPractice... planned) {
