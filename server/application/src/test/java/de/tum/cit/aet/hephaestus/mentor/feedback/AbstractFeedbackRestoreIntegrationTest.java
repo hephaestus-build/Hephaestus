@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
+import de.tum.cit.aet.hephaestus.delivery.action.Wanted;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.WorkCopyGenerations;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
@@ -188,7 +189,7 @@ abstract class AbstractFeedbackRestoreIntegrationTest extends AbstractFeedbackDe
         var action = new ActionCheck(
                 id,
                 workspace.getId(),
-                ActionKind.DELIVER_FEEDBACK,
+                ActionKind.WORK_COMMENT,
                 Objects.requireNonNull((String) stored.get("idempotency_key")),
                 key,
                 // The action's own payload, as a restore check reads it: a reconciling send names its uncertain write.
@@ -199,8 +200,7 @@ abstract class AbstractFeedbackRestoreIntegrationTest extends AbstractFeedbackDe
                 Objects.requireNonNull(held),
                 false);
         var restore = new FeedbackRestoreCheck(lookup, List.of(reader), Optional.of(generations), writes);
-        var adapter = new FeedbackSendAdapter(
-                ActionKind.DELIVER_FEEDBACK, sendService, transactions, feedback, sourceConnections, restore);
+        var adapter = new FeedbackSendAdapter(sendService, transactions, feedback, sourceConnections, restore);
         return ActionTestSupport.restoreCheck(context, adapter, action, token, beforeFollowUp);
     }
 
@@ -250,7 +250,7 @@ abstract class AbstractFeedbackRestoreIntegrationTest extends AbstractFeedbackDe
 
     private ActionRequest request(int generation, FeedbackSendAction intent, String key, RestoreScope scope) {
         return new ActionRequest(
-                FeedbackSendQueue.kindOf(intent),
+                ActionKind.WORK_COMMENT,
                 workspace.getId(),
                 FeedbackSendQueue.lane(feedbackId),
                 FeedbackSendQueue.lane(feedbackId) + ":" + generation + ":" + intent.name(),
@@ -260,6 +260,8 @@ abstract class AbstractFeedbackRestoreIntegrationTest extends AbstractFeedbackDe
                 8,
                 null,
                 null,
-                scope);
+                scope,
+                Wanted.PRESENT,
+                intent);
     }
 }

@@ -719,7 +719,7 @@ describe("sends held after a restore", () => {
 	});
 
 	const BARRIER = "*/admin/restore-barrier";
-	const first = heldSend("00000000-0000-4000-8000-000000000001", "DELIVER_FEEDBACK");
+	const first = heldSend("00000000-0000-4000-8000-000000000001", "WORK_COMMENT");
 	const second = heldSend("00000000-0000-4000-8000-000000000002", "SLACK_POST");
 
 	const twoPages: Answer = ({ url }) =>

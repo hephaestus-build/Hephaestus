@@ -16,30 +16,36 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRestoreCheck;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
-import java.util.Arrays;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Sends one feedback to its work ({@link FeedbackSendAdapterConfiguration}). One service carries out every kind of send. Each
- * copy carries a marker, so an attempt whose write may have reached the provider reads the copy back first.
+ * Sends one feedback to its work. One service carries out every operation. Each copy carries a marker, so an attempt
+ * whose write may have reached the provider reads the copy back first.
  */
+@Component
+@ConditionalOnServerRole
 public record FeedbackSendAdapter(
-        ActionKind kind,
         FeedbackSendService sender,
         FeedbackSendTransactions transactions,
         FeedbackRepository feedback,
         ActiveConnections sources,
-        @Nullable FeedbackRestoreCheck restore)
+        FeedbackRestoreCheck restore)
         implements ToolActionAdapter, RestoreFollowUp {
 
-    /** The send actions of this kind: the key of an action names its send, and the service decodes it by name. */
+    @Override
+    public ActionKind kind() {
+        return ActionKind.WORK_COMMENT;
+    }
+
+    /** The key of an action names its operation, and the service decodes it by name. */
     @Override
     public ActionVariants variants() {
-        return ActionVariants.keySuffix(Arrays.stream(FeedbackSendAction.values())
-                .filter(action -> FeedbackSendQueue.kindOf(action) == kind)
-                .toList());
+        return ActionVariants.keySuffix(List.of(FeedbackSendAction.values()));
     }
 
     /** Every write passes its own check to the fence, which reads the feedback and its copies under their locks. */
@@ -72,13 +78,12 @@ public record FeedbackSendAdapter(
 
     @Override
     public CheckResult check(ActionCheck check) {
-        var reader = restore;
-        return reader == null ? new CheckResult.Unknown() : reader.check(check);
+        return restore.check(check);
     }
 
     @Override
     public void apply(ActionCheck check, Data data) {
-        Objects.requireNonNull(restore).apply(check, data);
+        restore.apply(check, data);
     }
 
     /** The feedback of the send, and the feedback that it edits. */
