@@ -63,7 +63,8 @@
 		"turn.repeated_call",
 		"turn.started",
 		"turn.stopped",
-		"watchdog.exited"
+		"watchdog.exited",
+		"workflow.finished"
 	],
 	"fields": {
 		"admitted": "count",
@@ -253,6 +254,7 @@
 		"turn": "count",
 		"turns": "count",
 		"unanswered_calls": "count",
+		"unknown_answers": "count",
 		"verification_step": ["measure_coverage", "prove_searches", "verify_citation"],
 		"waited_ms": "count",
 		"waits": "count",

@@ -358,6 +358,11 @@ export class SessionReads {
 	 * search of a checkout captured only in part. The searches come first, so the receipt bound never drops them. The
 	 * `.git` folder holds no work.
 	 */
+	/** The files that this session got text of, relative to its root: from the brief, or from a read of its own. */
+	get files(): string[] {
+		return [...new Set([...this.#supplied, ...this.#opened])];
+	}
+
 	treeReceipts(): ReadReceipt[] {
 		const tree = this.#tree;
 		if (tree === undefined) {

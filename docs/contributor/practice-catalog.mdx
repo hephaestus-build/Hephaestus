@@ -137,7 +137,7 @@ The practices of one run name the same version of a package that says `runsToget
 They have the same role, the same person and the same reads.
 Every other practice with a package gets its own run.
 At the start of an attempt, the server stages each run that still has a practice to check ([workspace ABI](agent/agent-workspace-abi.mdx#runs-of-workflow-packages)).
-No engine starts these runs yet.
+The review runner then starts the program of the run ([how it runs](agent/agent-workspace-abi.mdx#how-the-runner-runs-a-package)).
 
 Another module asks `PracticeWorkflows` for the package of a version and for its files, and never reads the table.
 Row security shows the table only to a transaction that is bound to the workspace.

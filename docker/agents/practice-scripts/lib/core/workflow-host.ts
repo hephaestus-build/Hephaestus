@@ -2,8 +2,6 @@
  * The host's side of one run of a workflow package. The program asks for one step at a time. The host runs
  * the step, keeps what failed, and holds each answer until the program ends.
  */
-import { realpath } from "node:fs/promises";
-import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import {
@@ -30,7 +28,6 @@ import {
 	MAX_IN_FLIGHT,
 	messageOf,
 	programFlags,
-	ProgramSettlementError,
 	readableRoots,
 	RETURN_MS,
 	stopReasonOf,
@@ -97,20 +94,17 @@ export async function runWorkflow(
 	services: WorkflowServices,
 ): Promise<WorkflowOutcome> {
 	const answers = new WorkflowAnswers(job.assignments);
-	// Node resolves a module to its real path, and the import guard of the program compares with it.
-	const root = await realpath(job.root);
 	const late = () => Date.now() >= job.deadline;
 	if (services.signal.aborted || late()) {
 		return answers.outcome(
 			stoppedByHost(services.signal.aborted ? stopReasonOf(services.signal) : "deadline"),
 		);
 	}
-	const name = path.basename(job.root);
 	const child = services.start({
-		execArgv: programFlags(readableRoots([root])),
+		execArgv: programFlags(readableRoots([])),
 		timeoutMs: Math.max(0, job.deadline - Date.now()) + RETURN_MS,
 	});
-	logOutput(child, name, services.log);
+	logOutput(child, "workflow", services.log);
 
 	const processClosed = Promise.withResolvers<ProcessClose>();
 	const processDone = Promise.withResolvers<ProcessClose | null>();
@@ -391,7 +385,7 @@ export async function runWorkflow(
 				return;
 			}
 			case "log": {
-				services.log(`  [${name}] ${message.text}`);
+				services.log(`  [workflow] ${message.text}`);
 				return;
 			}
 			case "result": {
@@ -454,7 +448,7 @@ export async function runWorkflow(
 		child.send({
 			kind: "workflow",
 			job: {
-				root,
+				code: job.code,
 				kind: job.kind,
 				item: job.item,
 				files: job.files,
@@ -476,7 +470,13 @@ export async function runWorkflow(
 			sleep(RETURN_MS, null, { signal: timer.signal }),
 		]);
 		if (drained === null) {
-			throw new ProgramSettlementError("the program's steps did not stop after cancellation");
+			// What was handed over still counts. The practice of the step that did not stop has no answer.
+			ended = {
+				failure: {
+					stopReason: ended?.failure?.stopReason ?? "error",
+					error: "the program's steps did not stop after cancellation",
+				},
+			};
 		}
 	} finally {
 		timer.abort();

@@ -1,5 +1,4 @@
 // Custom scripts and workflow packages run without credentials and request what they need through the host.
-import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
@@ -21,7 +20,11 @@ import {
 	type PracticeScriptDefinition,
 } from "./lib/core/practice-script.ts";
 import { programContext } from "./lib/core/program-context.ts";
-import { guardScriptImports, guardWorkflowImports } from "./lib/core/script-imports.ts";
+import {
+	guardScriptImports,
+	guardWorkflowImports,
+	WORKFLOW_ENTRY,
+} from "./lib/core/script-imports.ts";
 import {
 	isWorkflowDefinition,
 	NOT_A_WORKFLOW_ERROR,
@@ -144,9 +147,9 @@ async function runScript(job: ChildJob): Promise<void> {
 }
 
 async function runWorkflowPackage(job: WorkflowJob): Promise<void> {
-	guardWorkflowImports(job.root);
+	guardWorkflowImports(job.code);
 	refuseClockAndChance();
-	const mod: unknown = await import(pathToFileURL(path.join(job.root, "workflow.ts")).href);
+	const mod: unknown = await import(WORKFLOW_ENTRY);
 	const exported: unknown = isJsonObject(mod) ? mod.default : undefined;
 	if (!isWorkflowDefinition(exported)) {
 		throw new Error(NOT_A_WORKFLOW_ERROR);

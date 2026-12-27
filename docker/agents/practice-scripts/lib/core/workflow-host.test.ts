@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, describe, test } from "node:test";
@@ -80,27 +80,19 @@ interface RunOptions {
 	review?: WorkflowServices["review"];
 	signal?: AbortSignal;
 	deadlineMs?: number;
-	/** The host gets the folder of the package through a symbolic link. */
-	linked?: boolean;
 }
 
 async function run(body: string, options: RunOptions = {}) {
-	const base = await realpath(await mkdtemp(path.join(tmpdir(), "workflow-")));
+	const base = await mkdtemp(path.join(tmpdir(), "workflow-"));
 	roots.push(base);
-	const root = path.join(base, "package");
 	const contextDir = path.join(base, "context");
-	await mkdir(path.join(root, "lib"), { recursive: true });
 	await mkdir(contextDir);
-	await writeFile(path.join(base, "package.json"), '{"type":"module"}\n');
-	const files = {
+	const code = {
 		"workflow.ts": `import { defineWorkflow } from "@hephaestus/practice-scripts";
 import { scm } from "@hephaestus/practice-scripts/scm";
 export default defineWorkflow(async (ctx) => {${body}\n});\n`,
 		...options.files,
 	};
-	await Promise.all(
-		Object.entries(files).map(async ([name, text]) => writeFile(path.join(root, name), text)),
-	);
 	await writeFile(
 		path.join(contextDir, "linked_work_items.json"),
 		JSON.stringify({
@@ -114,11 +106,9 @@ export default defineWorkflow(async (ctx) => {${body}\n});\n`,
 	const sent: HostMessage[] = [];
 	const reviews: ReviewOptions[] = [];
 	const receipts = noReceipts();
-	const link = path.join(base, "link");
-	await symlink(root, link);
 	const outcome = await runWorkflow(
 		{
-			root: options.linked === true ? link : root,
+			code,
 			kind: "scm.pull_request",
 			item: {
 				basis: { admission_fields: [], other_fields: "CAPTURE" },
@@ -246,11 +236,11 @@ void describe("a workflow program", () => {
 		assert.deepEqual(job.assignments, [A, B]);
 		assert.deepEqual(Object.keys(job).toSorted(), [
 			"assignments",
+			"code",
 			"deadline",
 			"files",
 			"item",
 			"kind",
-			"root",
 		]);
 
 		// An instruction in the title of the issue stays inside the value that is marked as data.
@@ -268,6 +258,7 @@ void describe("a workflow program", () => {
 			"node:fs",
 			"zod",
 			"./helper.ts",
+			"workflow:///lib/names.ts",
 			"./lib/../../context/linked_work_items.json",
 		]) {
 			const { failure, steps } = await run("", { files: importing(foreign) });
@@ -277,16 +268,6 @@ void describe("a workflow program", () => {
 			);
 			assert.deepEqual(steps, []);
 		}
-	});
-
-	void test("behind a symbolic link has the same imports", async () => {
-		const own = await run("", { linked: true, files: importing("./lib/names.ts") });
-		assert.deepEqual([own.a, own.b], [ANSWERED_A, ANSWERED_B]);
-		const { failure } = await run("", { linked: true, files: importing("node:fs") });
-		assert.match(
-			failure ?? "",
-			/^invalid-program: A workflow package can import only its own lib/u,
-		);
 	});
 
 	void test("without defineWorkflow is no program", async () => {
@@ -518,6 +499,16 @@ void describe("an answer that the program gave before its end", () => {
 		});
 		assert.deepEqual(outcome.failure, { stopReason: "unavailable", error: "the gateway is gone" });
 		assert.deepEqual([a, b], [ANSWERED_A, "unavailable: the gateway is gone"]);
+	});
+
+	void test("counts when a step does not stop", async () => {
+		const { outcome, a, b } = await run(EXAMPLE, {
+			deadlineMs: 1500,
+			review: reviewA(async () => Promise.withResolvers<never>().promise),
+		});
+		assert.match(outcome.failure?.error ?? "", /did not stop/u);
+		assert.equal(a, ANSWERED_A);
+		assert.match(b, /^deadline: /u);
 	});
 
 	void test("does not count after a cancel", async () => {

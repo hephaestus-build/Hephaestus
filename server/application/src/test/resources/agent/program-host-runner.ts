@@ -1109,7 +1109,9 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 					throw new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } });
 				}
 			}
-			return Response.json({ practiceSlug: request.practiceSlug, current: true });
+			// PI_HOST_REPLACED: the practice whose review a newer one replaced.
+			const current = slug !== process.env.PI_HOST_REPLACED;
+			return Response.json({ practiceSlug: slug, current });
 		}
 		if (url.endsWith("/check-result")) {
 			return checkResult(init);

@@ -182,6 +182,8 @@ import { SUPPORTED_SCHEMA_VERSION, taskPaths, resolveTaskPaths } from "./pi-task
 import { hasText, isBlank } from "./pi-text.ts";
 import { toolArgumentValidator, unwrapToolArguments } from "./pi-tool-validation.ts";
 import { proveSearches } from "./pi-verified-search.ts";
+import { readWorkflowRuns, runWorkflowRun } from "./pi-workflow.ts";
+import { reviewSteps } from "./review-steps.ts";
 import { parseDiff } from "./work/practice-scripts/kits/scm/diff-parser.ts";
 import { spawnedLines } from "./work/practice-scripts/kits/scm/grep.ts";
 import {
@@ -1027,6 +1029,7 @@ async function runReview(): Promise<void> {
 	const capturedTexts = citableTextIndex(folderIndex);
 	const availableSourceKindValues = [...availableSourceKinds].toSorted();
 	const practiceIndex = readPracticeIndex();
+	const workflowRuns = readWorkflowRuns(`${CWD}/inputs/workflows`);
 	/** A practice's position in the practice index: what a diagnostic names it by. */
 	function practiceAt(slug: string): number | undefined {
 		const position = practiceIndex.findIndex((practice) => practice.slug === slug);
@@ -1110,6 +1113,7 @@ async function runReview(): Promise<void> {
 
 	const assignedInputs = new Map<string, PracticeInputs>();
 	const assignmentReceipts = new Map<string, readonly ReadReceipt[]>();
+	const sessionFiles = new Map<string, Set<string>>();
 	/** The transcript of each closed session of a team review, by its path, until the run ends. */
 	const heldTranscripts = new Map<string, Buffer>();
 	/** Why a closed session's transcript is still on the disk, by its practice. */
@@ -1157,9 +1161,9 @@ async function runReview(): Promise<void> {
 		cancelled: "CANCELLED",
 		unavailable: "EXECUTION_INCOMPLETE",
 	};
-	async function stageEnded(practiceSlug: string) {
+	async function stageEnded(practiceSlug: string): Promise<boolean> {
 		if (stagedPractices.has(practiceSlug) || skippedPractices.has(practiceSlug)) {
-			return;
+			return true;
 		}
 		const request = admissionRequest();
 		const results = request.results.filter((result) => result.practiceSlug === practiceSlug);
@@ -1170,7 +1174,7 @@ async function runReview(): Promise<void> {
 			results.length === 0 &&
 			(stop === "unavailable" || stop === "error" || stop === "deadline")
 		) {
-			return;
+			return false;
 		}
 		try {
 			await stagePractice(
@@ -1201,6 +1205,7 @@ async function runReview(): Promise<void> {
 				gatewayPatience(),
 			);
 			stagedPractices.add(practiceSlug);
+			return true;
 		} catch (error) {
 			// A server error for one practice leaves the others to stage; an unreachable server reaches none.
 			// Any other error replaces an earlier server error, so an unreachable server still exits retryable.
@@ -1210,6 +1215,7 @@ async function runReview(): Promise<void> {
 			}
 			stagingFailure ??= { error };
 			diagnose("practice.staging_failed", { practice: practiceAt(practiceSlug) });
+			return false;
 		}
 	}
 
@@ -3826,6 +3832,7 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 				executions,
 				assignedInputs,
 				assignmentReceipts,
+				sessionFiles,
 				blockedPractices,
 				hostCheckFailures,
 				skippedPractices,
@@ -3896,21 +3903,56 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 			return outcomes;
 		}
 
+		function turnOf(slug: string) {
+			const turn = allSlugs.indexOf(slug) + 1;
+			return {
+				label: `turn ${turn}/${allSlugs.length} (${slug})`,
+				heading: `## Turn ${turn} of ${allSlugs.length}: ${slug}`,
+			};
+		}
+
+		/** What the runner measures, in the order of the practices: a practice alone, or one run of a workflow package. */
+		function plannedWork() {
+			const steps =
+				workflowRuns.length === 0
+					? null
+					: reviewSteps({
+							url: requiredEnv("SANDBOX_STEPS_URL"),
+							headers: { authorization: `Bearer ${LLM_PROXY_TOKEN}`, ...LLM_PROXY_CLAIM },
+							signal: gatewayPatience(),
+							redact: redactCredentials,
+						});
+			const checked = new Set<string>();
+			return allSlugs.flatMap((slug) => {
+				if (checked.has(slug)) {
+					return [];
+				}
+				const workflow = workflowRuns.find(({ assignments }) =>
+					assignments.some((assignment) => assignment.slug === slug),
+				);
+				if (workflow === undefined || steps === null) {
+					const { label, heading } = turnOf(slug);
+					return [{ slug, measure: async () => runScope(scopeContext, label, heading, [slug]) }];
+				}
+				for (const assignment of workflow.assignments) {
+					checked.add(assignment.slug);
+				}
+				return [
+					{ slug, measure: async () => runWorkflowRun(scopeContext, workflow, steps, turnOf) },
+				];
+			});
+		}
+
 		async function measurePractices(): Promise<void> {
+			const planned = plannedWork();
 			const stalled = newStallRule();
 			const serial = practiceIndex.some((practice) => practice.contextPaths !== undefined);
 			if (serial) {
 				for (const [index, slug] of allSlugs.entries()) {
-					const label = `turn ${index + 1}/${allSlugs.length} (${slug})`;
-					PLACES.set(label, { phase: "review", turn: index + 1 });
-					const [outcome] = await settledBy(
-						[
-							runScope(scopeContext, label, `## Turn ${index + 1} of ${allSlugs.length}: ${slug}`, [
-								slug,
-							]),
-						],
-						CLOSE_BY,
-					);
+					PLACES.set(turnOf(slug).label, { phase: "review", turn: index + 1 });
+				}
+				for (const { measure } of planned) {
+					const [outcome] = await settledBy([measure()], CLOSE_BY);
 					if (outcome === undefined) {
 						break;
 					}
@@ -3932,11 +3974,13 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 				}
 			} else {
 				// The server's index owns the start order.
-				const planned = allSlugs.map((slug, index) => {
-					const label = `turn ${index + 1}/${allSlugs.length} (${slug})`;
-					PLACES.set(label, { phase: "review", turn: index + 1, practice: practiceAt(slug) });
-					return { slug, label, heading: `## Turn ${index + 1} of ${allSlugs.length}: ${slug}` };
-				});
+				for (const [index, slug] of allSlugs.entries()) {
+					PLACES.set(turnOf(slug).label, {
+						phase: "review",
+						turn: index + 1,
+						practice: practiceAt(slug),
+					});
+				}
 				const baseHeapBytes = getHeapStatistics().used_heap_size;
 				const pace = new SessionPace(
 					(running) =>
@@ -3954,9 +3998,7 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 				]);
 				const runSession = async (work: (typeof planned)[number], scope: ReviewSessionState) => {
 					try {
-						const stop = await sessionScopes.run(scope, async () =>
-							runScope(scopeContext, work.label, work.heading, [work.slug]),
-						);
+						const stop = await sessionScopes.run(scope, work.measure);
 						if (stalled(stop) && !stalledStarts.signal.aborted) {
 							unreachedReason = "unavailable";
 							diagnose("measurement.ended", { reason: "stalled" });

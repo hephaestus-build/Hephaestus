@@ -43,12 +43,39 @@ export function guardScriptImports(): void {
 	guardImports(isScript, "A practice script can import only", "Rewrite the script for this API.");
 }
 
-/** The same guard for the workflow package in `root`, which can also import its own `lib/<name>.ts`. */
-export function guardWorkflowImports(root: string): void {
-	const inside = pathToFileURL(root + path.sep).href;
-	const own = pathToFileURL(path.join(root, "lib") + path.sep).href;
+/** The addresses of a package's files. No file system answers them, so nothing outside the package can. */
+const WORKFLOW = "workflow:///";
+export const WORKFLOW_ENTRY = `${WORKFLOW}workflow.ts`;
+
+/**
+ * The same guard for a workflow package, which can also import its own `lib/<name>.ts`. Its files come from `code`: a
+ * session in the same sandbox can write to the folder they were staged in.
+ */
+export function guardWorkflowImports(code: Readonly<Record<string, string>>): void {
+	const files = new Map(Object.entries(code).map(([file, text]) => [WORKFLOW + file, text]));
+	// The hook that is registered last runs first, so this one sees only what the guard lets through.
+	registerHooks({
+		resolve(specifier, context, nextResolve) {
+			const base = context.parentURL?.startsWith(WORKFLOW) === true ? context.parentURL : undefined;
+			const url = URL.parse(specifier, base)?.href;
+			if (url?.startsWith(WORKFLOW) !== true) {
+				return nextResolve(specifier, context);
+			}
+			if (!files.has(url)) {
+				throw new Error(`The workflow package has no file ${url.slice(WORKFLOW.length)}`);
+			}
+			return { url, format: "module-typescript", shortCircuit: true };
+		},
+		load(url, context, nextLoad) {
+			const source = files.get(url);
+			return source === undefined
+				? nextLoad(url, context)
+				: { format: "module-typescript", source, shortCircuit: true };
+		},
+	});
+	const own = `${WORKFLOW}lib/`;
 	guardImports(
-		(parentURL) => parentURL?.startsWith(inside) === true,
+		(parentURL) => parentURL?.startsWith(WORKFLOW) === true,
 		"A workflow package can import only its own lib/<name>.ts,",
 		"",
 		(specifier, parentURL) => {

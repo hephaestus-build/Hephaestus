@@ -46,8 +46,8 @@ export interface Assignment {
 
 /** One run of a workflow package. Its process gets all of it, so it holds no id of a person, workspace or version. */
 export interface WorkflowJob {
-	/** The absolute folder of the package's files. */
-	root: string;
+	/** The code files of the package, by their path in it. The process loads them from here, never from a folder. */
+	code: Readonly<Record<string, string>>;
 	kind: PracticeInputs["kind"];
 	item: PracticeInputs["item"];
 	files: JobFiles | null;
