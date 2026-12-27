@@ -85,8 +85,11 @@ public final class ScmEventIdentity {
                 yield head != null && recorded.endsWith(".." + head);
             }
             case ScmDomainEvent.PullRequestReady ready -> {
-                int date = (ready.pullRequest().id() + ":ready:").length();
-                yield !Instant.parse(recorded.substring(date)).isBefore(Instant.parse(key.substring(date)));
+                String prefix = ready.pullRequest().id() + ":ready:";
+                yield recorded.startsWith(prefix)
+                        && key.startsWith(prefix)
+                        && !Instant.parse(recorded.substring(prefix.length()))
+                                .isBefore(Instant.parse(key.substring(prefix.length())));
             }
             default -> false;
         };

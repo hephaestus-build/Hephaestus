@@ -6867,10 +6867,13 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             // Another title is another version, so only the identity of the push can absorb its webhook.
             var edited = second.titled("Later words", ago(Duration.ofHours(1)));
             webhook(known, "edited", edited, null);
+            // The new title can replace the review that waits. The late webhooks add none to these.
+            long reviewsBefore = reviewsOf(known);
 
             webhook(known, "synchronize", first, start.head());
             webhook(known, "synchronize", second, first.head());
-            assertRecordedAndReviewedOnce(known, start, name);
+            assertThat(occasions(known, start, name)).hasSize(1);
+            assertThat(reviewsOf(known)).isEqualTo(reviewsBefore);
 
             webhook(known, "synchronize", edited.pushed("1".repeat(40), ago(Duration.ofMinutes(5))), second.head());
             assertThat(occasions(known, start, name)).hasSize(2);
@@ -6886,9 +6889,11 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             sync(IdentityProviderType.GITHUB, known, ready.draft(false, ago(Duration.ofHours(2))));
             var edited = ready.titled("Later words", ago(Duration.ofHours(1)));
             webhook(known, "edited", edited, null);
+            long reviewsBefore = reviewsOf(known);
 
             webhook(known, "ready_for_review", ready, null);
-            assertRecordedAndReviewedOnce(known, start, name);
+            assertThat(occasions(known, start, name)).hasSize(1);
+            assertThat(reviewsOf(known)).isEqualTo(reviewsBefore);
 
             webhook(known, "converted_to_draft", edited.draft(true, ago(Duration.ofMinutes(20))), null);
             webhook(
