@@ -507,6 +507,38 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         assertThat(provider.changes).containsExactly(thread);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldAbandonAShortLeaseAndKeepAnyEarlierWriteForReadback(boolean earlierWrite) {
+        var first = sealed("l1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        String thread = note(first, problems(first));
+        sealed("l2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        var pending = resolution(thread);
+        long workspace = scenario.workspace().getId();
+        String lane = "feedback-thread:" + pending.getId();
+        if (earlierWrite) {
+            provider.loseAnswer = true;
+            assertThat(run(pending)).containsInstanceOf(ActionResult.Reread.class);
+        }
+        provider.duringActor =
+                () -> assertThat(jdbc.update("""
+                UPDATE agent_action SET leased_until=clock_timestamp()+interval '20 seconds'
+                WHERE workspace_id=? AND lane_key=? AND state='EXECUTING'
+                """, workspace, lane)).isOne();
+
+        assertThat(run(pending)).containsInstanceOf(ActionResult.Abandoned.class);
+        assertThat(resolution(thread).getState()).isEqualTo(FeedbackThreadResolutionState.PENDING);
+        assertThat(jdbc.queryForObject("""
+                SELECT write_started_at IS NOT NULL FROM agent_action
+                WHERE workspace_id=? AND lane_key=? AND state='EXECUTING'
+                """, Boolean.class, workspace, lane)).isEqualTo(earlierWrite);
+        assertThat(provider.changes).hasSize(earlierWrite ? 1 : 0);
+
+        ActionTestSupport.expireLease(jdbc, lane);
+        assertThat(run(pending)).containsInstanceOf(ActionResult.Done.class);
+        assertThat(provider.changes).containsExactly(thread);
+    }
+
     @Test
     void shouldReadBackAWriteWhoseAnswerWasLost() {
         var first = sealed("c1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
@@ -515,7 +547,9 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         provider.loseAnswer = true;
         assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Reread.class);
         assertThat(resolution(thread).getState()).isEqualTo(FeedbackThreadResolutionState.PENDING);
+        provider.reads.clear();
         assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Done.class);
+        assertThat(provider.reads).containsExactly(thread);
         assertThat(provider.changes).containsExactly(thread);
     }
 
@@ -1365,6 +1399,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
 
         final Map<String, Boolean> threads = new HashMap<>();
         final List<String> changes = new ArrayList<>();
+        final List<String> reads = new ArrayList<>();
 
         /** Threads where a person replied after the owned note. */
         final Set<String> replied = new HashSet<>();
@@ -1377,6 +1412,9 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
 
         /** Threads whose note another account than the current one wrote. */
         final Set<String> otherAccount = new HashSet<>();
+
+        @Nullable
+        Runnable duringActor;
 
         @Nullable
         Runnable during;
@@ -1394,6 +1432,9 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
 
         @Override
         public String actor(MessageOwner.ThreadPlace target) {
+            var hook = duringActor;
+            duringActor = null;
+            if (hook != null) hook.run();
             return BOT;
         }
 
@@ -1414,7 +1455,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 return ThreadChange.of(copy.copyId(), ThreadChange.Outcome.TAKEN, "A person resolved it");
             if (resolved && replied.contains(thread))
                 return ThreadChange.of(copy.copyId(), ThreadChange.Outcome.REPLIED, "A person replied");
-            if (!Objects.equals(threads.get(thread), resolved)) {
+            if (!Objects.equals(readResolved(target, copy), resolved)) {
                 threads.put(thread, resolved);
                 changes.add(thread);
                 if (loseAnswer) {
@@ -1427,7 +1468,8 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
 
         @Override
         public @Nullable Boolean readResolved(MessageOwner.ThreadPlace target, MessageOwner.Address copy) {
-            return threads.get(Objects.requireNonNull(copy.threadRef()));
+            reads.add(copy.threadRef());
+            return threads.get(copy.threadRef());
         }
 
         // GitLab cannot tell Hephaestus's own reopen from a person's, as its adapter declares.

@@ -4,10 +4,12 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.delivery.contract.MessageOwner;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadChange;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadResolutionWriter;
+import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicReference;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -83,10 +85,14 @@ public class ThreadMessageAdapter implements ToolActionAdapter {
         if (!connected(place, writer)) return new ActionResult.Retry(Duration.ofMinutes(1));
         String actor = writer.actor(place);
         if (actor == null) return new ActionResult.Retry(Duration.ofMinutes(1));
-        if (!attempt.fence()
-                .beginWrite(
-                        () -> messages.begin(workspace, ask, place, writer.reopensThreads(), actor, resolved, owner)))
-            return cancelled;
+        // A short lease rolls the proof back too. Only a committed owner decision can end the action.
+        var refusal = new AtomicReference<ActionResult>(new ActionResult.Abandoned());
+        boolean begun = attempt.fence().beginWrite(() -> {
+            if (messages.begin(workspace, ask, place, writer.reopensThreads(), actor, resolved, owner)) return true;
+            TransactionCallbacks.afterCommit(() -> refusal.set(cancelled));
+            return false;
+        });
+        if (!begun) return refusal.get();
         var current = owner.current(place);
         if (!(current instanceof MessageOwner.ThreadPlace now)
                 || now.connectionId() != place.connectionId()
