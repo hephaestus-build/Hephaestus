@@ -521,8 +521,24 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
             ResultOutcome outcome,
             UnaryOperator<ResultCandidate> shaped,
             CapturedTextProbe probe) {
+        return sealed(null, version, minutesAgo, outcome, shaped, probe);
+    }
+
+    /** A result of a review that {@code setup} started, or no setup when it is null. */
+    private UUID sealed(
+            @Nullable UUID setup,
+            String version,
+            int minutesAgo,
+            ResultOutcome outcome,
+            UnaryOperator<ResultCandidate> shaped,
+            CapturedTextProbe probe) {
         var pending = admissions.pending(
-                scenario, Instant.now().minus(Duration.ofMinutes(minutesAgo)), scenarioAccountId, version);
+                scenario,
+                Instant.now().minus(Duration.ofMinutes(minutesAgo)),
+                scenarioAccountId,
+                version,
+                ReviewOrigin.REQUEST,
+                setup);
         running(pending, 1);
         var candidate = shaped.apply(admissions.candidate(pending, outcome));
         return store.admit(
@@ -879,7 +895,8 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     /** A row does not speak for a problem of other criteria, so the text of that problem can stay. */
     @Test
     void shouldRecordAProblemNoLongerPresentWhileATextQuotedUnderOtherCriteriaIsStillThere() {
-        sealed("v1", 40, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        sealed("v0", 50, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        var before = sealed("v1", 40, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
         practiceVersions.append(
                 scenario.practice(),
                 DefinitionTestFixtures.withCriteria(
@@ -902,6 +919,46 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                         : CapturedTextProbe.Presence.PRESENT);
 
         assertThat(lineageOf(gone)).containsExactlyEntriesOf(Map.of(ProblemBaselineState.ABSENT, 1L));
+        assertStanding(List.of(problemOf(before)), gone, "ABSENT", true);
+    }
+
+    /** A standing reads the results of every setup, so the row of one setup also speaks for a problem of another. */
+    @Test
+    void shouldNotRecordAProblemNoLongerPresentWhileATextThatAnotherSetupQuotedIsStillThere() {
+        sealed("v1", 50, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        var cited = sealed("v2", 40, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        UUID setup = data.setup(scenario);
+        sealed(
+                setup,
+                "v3",
+                30,
+                ResultOutcome.NOT_MET,
+                c -> withProblems(c, p -> quoting(p, "other();")),
+                CapturedTextProbe.NONE);
+
+        var later = sealed(
+                setup,
+                "v4",
+                20,
+                ResultOutcome.MET,
+                UnaryOperator.identity(),
+                quoted -> quoted.quote().equals("other();")
+                        ? CapturedTextProbe.Presence.GONE
+                        : CapturedTextProbe.Presence.PRESENT);
+
+        assertThat(lineageOf(later)).isEmpty();
+        assertStanding(List.of(problemOf(cited)), cited, "UNCHANGED", false);
+    }
+
+    @Test
+    void shouldNotRecordAProblemNoLongerPresentWhileAnEarlierCitationCannotBeRead() {
+        var first = sealed("v1", 40, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        sealed("v2", 30, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        jdbc.sql("UPDATE problem SET citations = '[\"unreadable\"]'::jsonb WHERE result_id = :result")
+                .param("result", first)
+                .update();
+
+        assertThat(lineageOf(sealed("v3", 20, ResultOutcome.MET, GONE))).isEmpty();
     }
 
     private static ProblemCandidate quoting(ProblemCandidate p, String quote) {

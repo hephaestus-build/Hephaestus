@@ -695,6 +695,37 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         assertThat(resolution(threadOfReused).isResolved()).isTrue();
     }
 
+    /** The mark can be removed later, and then the text that the first review quoted counts again. */
+    @Test
+    void shouldLeaveAThreadOpenWhileATextOfAResultMarkedIncorrectIsStillThere() {
+        var first = sealed(
+                "s1",
+                30,
+                ResultOutcome.NOT_MET,
+                c -> withProblems(c, List.of(problem(0, "problem-1", "first();"))),
+                CapturedTextProbe.NONE);
+        store.mark(scenario.workspace().getId(), first, ResultMarkKind.INCORRECT, developer, "Wrong");
+        var second = sealed(
+                "s2",
+                20,
+                ResultOutcome.NOT_MET,
+                c -> withProblems(c, List.of(problem(0, "problem-1", "second();"))),
+                CapturedTextProbe.NONE);
+        String thread = note(second, problems(second));
+
+        sealed(
+                "s3",
+                10,
+                ResultOutcome.MET,
+                c -> withProblems(c, List.of()),
+                cited -> cited.quote().equals("first();")
+                        ? CapturedTextProbe.Presence.PRESENT
+                        : CapturedTextProbe.Presence.GONE);
+
+        assertThat(resolutions.findAll()).noneMatch(row -> row.getThreadRef().equals(thread));
+        assertThat(provider.changes).isEmpty();
+    }
+
     /** Another model that finds nothing closes nothing, whether the text is still there or it did not read all of it. */
     @ParameterizedTest
     @CsvSource({"PRESENT,true", "UNKNOWN,true", "GONE,false"})

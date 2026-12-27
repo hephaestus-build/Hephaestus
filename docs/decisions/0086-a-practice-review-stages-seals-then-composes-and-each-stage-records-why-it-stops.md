@@ -598,9 +598,12 @@ A new model, a new engine or a check without a model does not change what a prob
 - The previous comparable result can have another model method. The practice must still expect the same.
 - A model that only finds nothing closes no thread.
   No longer present still needs complete coverage, and the quoted text must be gone.
-- That proof is now stricter for each new result, also within one method.
+- That proof is now stricter for each new item review result, also within one method.
   The model chooses the keys, so a later review can use the key of a problem for another text.
-  So every text that an earlier problem with the same identity quoted must be gone.
+  So every text quoted earlier for the same identity, under the same meaning key, must be gone.
+  A result that is marked as incorrect, outranked or migrated still counts here.
+  A person can remove a mark later, and then its text counts again.
+  The price is a rare thread that stays open until a person resolves it.
 - A newer result with another method breaks the chain from the cited problem, unless a lineage row links it.
   That row must compare it with the result of the cited problem or with a newer usable one.
   A person can mark that newer result as incorrect. Then the row links nothing, until the mark is removed.
@@ -619,6 +622,8 @@ Enforced by:
 - `ResultAdmissionIntegrationTest#shouldReadNoStandingFromStoredResultsOfTwoMethodsThatNoRowLinks`
 - `ResultAdmissionIntegrationTest#shouldReadNoStandingFromAStoredRowThatNamesAResultMarkedIncorrect`
 - `ResultAdmissionIntegrationTest#shouldLinkANewResultOnlyToTheNewestStoredResult`
+- `ResultAdmissionIntegrationTest#shouldNotRecordAProblemNoLongerPresentWhileATextThatAnotherSetupQuotedIsStillThere`
 - `FeedbackThreadResolutionIntegrationTest#shouldLeaveAThreadOpenWhileTheTextItCitesIsStillThereUnderAReusedKey`
+- `FeedbackThreadResolutionIntegrationTest#shouldLeaveAThreadOpenWhileATextOfAResultMarkedIncorrectIsStillThere`
 - `FeedbackThreadResolutionIntegrationTest#shouldResolveAndReopenAThreadAcrossModels`
 - `FeedbackThreadResolutionIntegrationTest#shouldLeaveAThreadOpenWhenAnotherModelFindsNothingWithoutCompleteProof`
