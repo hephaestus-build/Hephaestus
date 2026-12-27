@@ -68,17 +68,18 @@ class WorkspaceSummaryQueryAdapter implements WorkspaceSummaryQuery {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<WorkspaceState> findStateForUpdate(long workspaceId) {
-        return workspaceRepository.findByIdForUpdate(workspaceId).map(WorkspaceSummaryQueryAdapter::state);
+        return workspaceRepository.findByIdForUpdate(workspaceId).flatMap(this::storedState);
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<WorkspaceState> findTeamStateForUpdate(String slug) {
-        return workspaceRepository.findByWorkspaceSlugForUpdate(slug).map(WorkspaceSummaryQueryAdapter::state);
+        return workspaceRepository.findByWorkspaceSlugForUpdate(slug).flatMap(this::storedState);
     }
 
-    private static WorkspaceState state(Workspace workspace) {
-        return stateOf(workspace.getId(), workspace.getWorkspaceSlug(), workspace.getStatus());
+    /** The locking read returns the entity that the transaction read before the lock, with the status of that time. */
+    private Optional<WorkspaceState> storedState(Workspace locked) {
+        return findState(locked.getId());
     }
 
     private static WorkspaceState stateOf(long id, String slug, Workspace.WorkspaceStatus status) {
