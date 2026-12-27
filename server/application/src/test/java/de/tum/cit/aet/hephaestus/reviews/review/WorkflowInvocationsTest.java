@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPlanner.SelectedPractice;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowInvocation;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -80,6 +81,25 @@ class WorkflowInvocationsTest extends BaseUnitTest {
                         new WorkflowInvocation(PACKAGE, List.of(3L)));
     }
 
+    @Test
+    void shouldTakeTheModelPurposesFromThePackageThatTheReviewRuns() {
+        assertThat(ReviewPlanner.namedPurposes(null, ReviewKind.ITEM)).containsExactly("review-agent");
+        assertThat(ReviewPlanner.namedPurposes(listing(), ReviewKind.ITEM)).isEmpty();
+        assertThat(ReviewPlanner.namedPurposes(listing("image-reader"), ReviewKind.ITEM))
+                .containsExactly("image-reader");
+        // An agent reviews in the place of the package.
+        assertThat(ReviewPlanner.namedPurposes(listing(), ReviewKind.TRIAL)).containsExactly("review-agent");
+        assertThat(ReviewPlanner.namedPurposes(listing("image-reader", "review-agent"), ReviewKind.SCAN))
+                .containsExactlyInAnyOrder("review-agent", "image-reader");
+    }
+
+    private static PinnedWorkflow listing(String... purposes) {
+        return new PinnedWorkflow(
+                "verify",
+                new PinnedWorkflow.Workflow(
+                        PACKAGE, "hand-off", 1, "Hand-off", "d", true, List.of(), Map.of("verify", List.of(purposes))));
+    }
+
     private List<WorkflowInvocation> invocations(SelectedPractice... planned) {
         return ReviewPlanner.invocations(
                 List.of(planned),
@@ -124,6 +144,12 @@ class WorkflowInvocationsTest extends BaseUnitTest {
                             "key-" + id,
                             new PinnedWorkflow.Workflow(
                                     workflowId, "hand-off", 1, "Hand-off", "d", runsTogether, List.of(), Map.of())));
-        return new SelectedPractice(facts, facts.current(), PracticeLevel.ITEM, List.of(developerId), reason);
+        return new SelectedPractice(
+                facts,
+                facts.current(),
+                PracticeModels.of(List.of("review-agent")),
+                PracticeLevel.ITEM,
+                List.of(developerId),
+                reason);
     }
 }

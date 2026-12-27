@@ -75,9 +75,18 @@ const runSchema = z.object({
 
 const RUN_FILE = "run.json";
 
+/** What the host needs of the package's manifest, `workflow.json`. */
+const manifestSchema = z.object({
+	practices: z.record(z.string(), z.object({ modelPurposes: z.array(z.string()) })),
+});
+
+/** The model purpose of an agent step (`PracticeModelPurpose.REVIEW_AGENT`). */
+const REVIEW_AGENT = "review-agent";
+
 /** One stored run of a package, with the practices that are still open and the code of the package. */
 export interface WorkflowRun extends z.infer<typeof runSchema> {
 	code: Readonly<Record<string, string>>;
+	practices: z.infer<typeof manifestSchema>["practices"];
 }
 
 /**
@@ -102,7 +111,11 @@ export function readWorkflowRuns(root: string): WorkflowRun[] {
 			const code = readdirSync(folder, { recursive: true, encoding: "utf8" })
 				.filter((file) => file.endsWith(".ts"))
 				.map((file) => [file.split(nodePath.sep).join("/"), read(file)] as const);
-			return { ...runSchema.parse(JSON.parse(read(RUN_FILE))), code: Object.fromEntries(code) };
+			return {
+				...runSchema.parse(JSON.parse(read(RUN_FILE))),
+				...manifestSchema.parse(JSON.parse(read("workflow.json"))),
+				code: Object.fromEntries(code),
+			};
 		});
 }
 
@@ -346,6 +359,14 @@ export async function runWorkflowRun(
 			const slug = slugOf.get(key);
 			if (slug === undefined) {
 				throw new Error("this run has no such assignment");
+			}
+			const { practice } = step.assignment;
+			// The review froze no model for it, so the gateway would refuse each call of a session.
+			if (run.practices[practice]?.modelPurposes.includes(REVIEW_AGENT) !== true) {
+				throw new UnratedError(
+					"refused",
+					`workflow.json lists no model purpose ${REVIEW_AGENT} for ${practice}`,
+				);
 			}
 			const attempt = { ran: false };
 			const done = await stored(

@@ -1313,7 +1313,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     private String workflowManifest(ItemKind kind, PracticeDefinition definition) {
-        var practice = Map.of("itemKind", kind.value(), "modelPurposes", List.of(), "reads", definition.reads());
+        var practice =
+                Map.of("itemKind", kind.value(), "modelPurposes", List.of("review-agent"), "reads", definition.reads());
         return mapper.writeValueAsString(Map.of(
                 "format",
                 "hephaestus.workflow/1",

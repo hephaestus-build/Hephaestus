@@ -53,6 +53,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -96,19 +97,25 @@ class ReviewPlanner {
             Map<Long, ReviewMethod> methods,
             ObjectNode checks) {}
 
-    /** The model purposes that a version names. No practice lists them yet, so each needs the agent that reviews with it. */
-    static List<String> namedPurposes(PracticeVersionFacts version) {
-        return List.of(PracticeModelPurpose.REVIEW_AGENT.purpose());
+    /**
+     * The model purposes that the package lists for the practice. Only an item review runs the package: without a run of
+     * one, an agent reviews with the practice, so it needs that purpose too.
+     */
+    static List<String> namedPurposes(@Nullable PinnedWorkflow pinned, ReviewKind kind) {
+        var agent = PracticeModelPurpose.REVIEW_AGENT.purpose();
+        if (pinned == null) return List.of(agent);
+        var listed = Objects.requireNonNull(pinned.workflow().modelPurposes().get(pinned.practiceKey()));
+        return kind == ReviewKind.ITEM
+                ? listed
+                : Stream.concat(Stream.of(agent), listed.stream()).distinct().toList();
     }
 
-    /** @param purposes the names of the model purposes that a practice version needs, none for a practice without a model */
     Plan plan(
             ReviewRequest request,
             ReviewWorkspace workspace,
             ItemRef ref,
             ItemSnapshot pinned,
-            Map<UUID, Currentness> currentness,
-            Function<PracticeVersionFacts, List<String>> purposes) {
+            Map<UUID, Currentness> currentness) {
         var occasion = ReviewServiceImpl.occasion(request);
         Instant occurredAt = null;
         var occasions = new HashSet<>(request.occasions());
@@ -212,10 +219,13 @@ class ReviewPlanner {
                 : ItemChecks.SETTLED;
         // Read once for every practice: the review scope, the eligible members, the item's repository and its people.
         var itemCoverage = request.kind().checksOneItem() ? itemCoverage(workspace, pinned) : null;
+        var packages = workflows.pinned(
+                request.workspaceId(),
+                selected.stream().map(p -> versionFor.apply(p).id()).collect(Collectors.toSet()));
         var planned = selected.stream()
                 .map(p -> {
                     var version = versionFor.apply(p);
-                    var models = PracticeModels.of(purposes.apply(version));
+                    var models = PracticeModels.of(namedPurposes(packages.get(version.id()), request.kind()));
                     return selection(
                             p, version, models, request.kind(), pinned, itemCoverage, checksSource, headChecks);
                 })
@@ -272,10 +282,7 @@ class ReviewPlanner {
                     .put("commentId", answer.commentId())
                     .put("address", answer.address());
         if (request.kind() == ReviewKind.ITEM) {
-            var pinnedWorkflows = workflows.pinned(
-                    request.workspaceId(),
-                    planned.stream().map(plan -> plan.version().id()).collect(Collectors.toSet()));
-            var invocations = invocations(planned, pinnedWorkflows, this::definition);
+            var invocations = invocations(planned, packages, this::definition);
             if (!invocations.isEmpty()) checks.set(Review.INVOCATIONS, json.valueToTree(invocations));
         }
         if (request.kind() == ReviewKind.SCAN) {

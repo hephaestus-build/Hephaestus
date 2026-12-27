@@ -132,6 +132,8 @@ interface AttemptOptions {
 	/** The runs of the review: the practices that each one checks. */
 	runs?: readonly (readonly string[])[];
 	sessions?: Record<string, SessionBehaviour>;
+	/** The practices whose package lists no model purpose. */
+	withoutModel?: readonly string[];
 	env?: Record<string, string>;
 	/** Changes the workspace before the runner starts. */
 	change?: (cwd: string) => void;
@@ -157,6 +159,20 @@ async function attempt(options: AttemptOptions = {}) {
 						practice: `package-${slug}`,
 						slug,
 					})),
+				}),
+			);
+			writeFileSync(
+				path.join(folder, "workflow.json"),
+				JSON.stringify({
+					practices: Object.fromEntries(
+						slugs.map((slug) => [
+							`package-${slug}`,
+							{
+								modelPurposes:
+									options.withoutModel?.includes(slug) === true ? [] : ["review-agent"],
+							},
+						]),
+					),
 				}),
 			);
 			writeFileSync(
@@ -288,6 +304,17 @@ void describe("a practice of a run", () => {
 				["FAILED", "INVALID_OUTPUT"],
 				["SUCCEEDED", undefined],
 			],
+		);
+	});
+
+	void test("opens no model session when its package names no model purpose", async () => {
+		const { exit, outcomeOf, asked } = await attempt({ withoutModel: [A] });
+		assert.equal(exit.status, 0, exit.stderr);
+		assert.deepEqual([outcomeOf(A), outcomeOf(B)], ["EXECUTION_FAILED", "NOT_MET"]);
+		assert.deepEqual(asked, [B]);
+		assert.deepEqual(
+			stepsOf("AGENT").map((step) => step.loopKey),
+			[`package-${B}`],
 		);
 	});
 

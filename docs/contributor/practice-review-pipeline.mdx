@@ -382,7 +382,10 @@ The server never picks the first assignee or makes an unresolved person anonymou
 
 A practice names the purposes for which it needs a model, zero or more.
 `PracticeModelPurpose` lists the names that the server knows. Today that is `review-agent`, the model of the agent that reviews the work.
-Practices cannot list their purposes yet, so the server uses `review-agent` for each practice.
+The manifest of a workflow package lists the purposes of each of its practices.
+For a practice without a package, the server uses `review-agent`.
+Only an item review runs a package. Thus a scan or a trial of a practice with a package also uses `review-agent`.
+The runner opens no session for a practice whose package does not list `review-agent`.
 
 The frozen method of a practice holds only the models that its purposes need.
 A practice that names no purpose has a method without models.
