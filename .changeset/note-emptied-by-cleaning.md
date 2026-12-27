@@ -1,5 +1,4 @@
 ---
-"hephaestus": patch
 ---
 
-Feedback now arrives as it was written: Hephaestus no longer removes a sentence because of a word in it, such as "rollup".
+No effect on the product. The rule for emptied line notes that this described is removed before its release.
