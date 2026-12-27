@@ -6,7 +6,7 @@ inputs:
     required: false
     default: "none"
   directory:
-    description: "The checkout whose dependencies a frozen install installs: the workspace by default. A second checkout in the same job, such as the base arm of feedback-eval-decision.yml, installs from its own lockfile. Node, pnpm and the Vite+ on PATH stay the workspace's."
+    description: "The checkout whose dependencies a frozen install installs: the workspace by default. A second checkout in the same job, such as the base of ci-visual-review.yml, installs from its own lockfile. Node, pnpm and the Vite+ on PATH stay the workspace's."
     required: false
     default: "."
 runs:

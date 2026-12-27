@@ -648,8 +648,6 @@ export const REPLACEABLE_MAIN_RUNS: Record<string, { reason: string; concurrency
  * the cancelled one left, such as `pull-request.yml`'s sticky comments, cancels like any other.
  */
 export const UNCANCELLED_PULL_REQUEST_RUNS: Record<string, string> = {
-	".github/workflows/openapi-autocommit.yml":
-		"Any label starts it, so an unrelated label would cancel the run that commits the regeneration.",
 	".github/workflows/retarget.yml":
 		"Any edit starts it, so a title change would cancel a retarget after it cancelled the old run, and nothing re-runs CI.",
 	".github/workflows/feedback-eval-panel.yml":

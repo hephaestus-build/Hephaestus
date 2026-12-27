@@ -345,7 +345,7 @@ A person starts every run of the `CI / Feedback eval panel` workflow, and each r
 
 Nothing starts the panel on a path change or a schedule, and its result is never a required check.
 A pull request from a fork gets no run, because it has no secrets.
-One composer at a time calls the endpoint, in a panel or a [decision](#decision-on-the-composition-set). None cancels another: a later run waits until the earlier one ends.
+One panel at a time calls the endpoint. None cancels another: a later run waits until the earlier one ends.
 
 The panel runs only with the [CI model connection](./ci-cd.mdx#ci-model-connection), which also says what happens without it.
 
@@ -368,46 +368,30 @@ Every verdict states its scope next to it: **on these 72 cases, beyond run-to-ru
 The verdict is about these cases only. It is never a claim about new inputs.
 The cases are synthetic and public, and prompts are developed against them. A claim about new inputs needs a randomly drawn pool, which the composition set is not.
 
-### When the decision runs
+### How to run the decision
 
-A person starts every run of the `CI / Feedback eval decision` workflow:
-
-- A manual run. It compares the dispatched ref with the base ref that it names, `main` by default.
-- A maintainer adds the `eval:decide` label to a pull request from this repository. The run decides the head at that moment. A later push starts nothing: to decide a newer head, remove the label and add it again.
-
-The panel's `eval:run` label starts no decision, so one label never pays for two runs.
-Nothing starts a decision on a push, a path change or a schedule.
-A pull request from a fork gets no run, because it has no secrets.
-
-A person can run a head again, so no run hides another.
-Every decision run posts its own check run on the head that it decided, a manual run included.
-Its summary lists every earlier run of that head with its verdict, oldest first.
-When an earlier run gave REGRESSION, a later run's title says so first.
+No workflow runs the decision.
+`scripts/feedback-eval/ichnaea-compose.ts`, `scripts/feedback-eval-configuration.ts` and `scripts/feedback-eval-decision.ts` give their usage in their headers.
 
 A change to `scripts/feedback-eval/compositions.json` gets no decision.
 Each arm reads the cases from its own commit, so the arms would compose different cases under the same IDs.
-The run stops before the first model call, and its check says "not evaluated".
 Change the cases in a pull request of their own, as a new suite version with its own noise plan.
 
-Evaluations are manual-first, so the result is never a required check.
-[Noise plan](#noise-plan) says when the decision is ready and the verdict of a run can be trusted.
-The decision runs only with the [CI model connection](./ci-cd.mdx#ci-model-connection).
+[Noise plan](#noise-plan) says when the decision is ready and its verdict can be trusted.
 
 ### How the arms are composed
 
-- The base arm is main's composer at the merge base of the pull request. The candidate arm is the pull request's composer.
+- The base arm is main's composer at the merge base. The candidate arm is the changed composer.
 - Each case runs 2 times per arm. The 29 cases with an expected withholding run 3 times per arm. That is 173 trials per arm and 346 for each run.
-- The head is the commit that the person asked about. The base is its merge base with `main`, or with the base ref of a manual run.
-- One job runs each replicate, and the replicates run one after another. They share the endpoint lock with the panel. Thus one composer at a time calls the endpoint, as in the noise plan. When two runs wait for the endpoint, the later one replaces the earlier one, which ends without a verdict.
 - In each replicate, the two arms compose case by case in turn, so both arms meet the same endpoint conditions. A seeded coin decides for each case and replicate which arm composes first. The second arm starts only after the first arm ends.
-- Each case is one `CompositionEvalLiveTest` invocation, with the panel's settings in `gate.json`. A case that sends more than 12 model calls stops the job. The worst case of a run is 4,152 model calls, which is the suite's budget.
-- Each arm reads `gate.json` from its own commit. It composes with those settings and records them in its configuration. A commit without `gate.json` stops the job before the first model call.
+- Each case is one `CompositionEvalLiveTest` invocation, with the panel's settings in `gate.json`. A case that sends more than 12 model calls stops the run. The worst case of a run is 4,152 model calls, which is the suite's budget.
+- Each arm reads `gate.json` from its own commit. It composes with those settings and records them in its configuration. A commit without `gate.json` stops the run before the first model call.
 - A case whose request fails at the endpoint (`PROVIDER`, `CAPACITY`), or that writes no result, runs again, and every attempt is kept. Such a case is missing, not failed, when it fails every attempt. A case that the composer got wrong never runs again. An arm that composes none of its trials fails its replicate.
 
 ### The served model
 
 `HEPHAESTUS_LIVE_LLM_MODEL` can be an alias, and the endpoint can change the model that an alias serves.
-CI sets it from `CI_LLM_MODEL`. The name stays a setting, and a run never replaces it.
+The name stays a setting, and a run never replaces it.
 Each result records `servedModels`, the model names in the endpoint's answers. The list is empty when an answer named no model.
 
 Before it compares the arms, the decision reads the served model of each result.
@@ -442,15 +426,15 @@ The live test records a refused draft as the model sent it. A refused draft that
 ### Verdicts
 
 - **PASS**: each of P1 to P4 is non-inferior. Its one-sided 95 % lower bound for the difference (candidate minus base) lies above minus its margin. Ichnaea gives a non-inferior result only when its validated margin floor is set. Thus no run can pass yet.
-- **REGRESSION**: a measure is not non-inferior, and its drop is beyond run-to-run noise. The test is adjusted with Holm across the four measures. It does not depend on the margin floor. The job fails, and the check fails.
-- **INCONCLUSIVE**: a measure cannot be shown non-inferior and has not regressed. This is not a pass. The job reports and passes. Until the margin floor is set, a candidate whose measures did not regress gets this result, which is expected. The check and the job summary say so.
-- **INVALID**: the run cannot be decided. The job fails. Causes include:
+- **REGRESSION**: a measure is not non-inferior, and its drop is beyond run-to-run noise. The test is adjusted with Holm across the four measures. It does not depend on the margin floor. The decision script exits with a failure.
+- **INCONCLUSIVE**: a measure cannot be shown non-inferior and has not regressed. This is not a pass. The script reports and succeeds. Until the margin floor is set, a candidate whose measures did not regress gets this result, which is expected.
+- **INVALID**: the run cannot be decided. The script exits with a failure. Causes include:
   - The arms asked for different models or endpoints.
   - The [served model](#the-served-model) is different, mixed or missing.
   - A difference between the arms that the changed paths do not declare. A prompt path declares that prompt, and `gate.json` declares the two composer settings. Any other path declares only the code.
   - Fewer than 90 % of a measure's planned trials have a value.
   - The run passed its budget.
-- **Estimate-only**: the plan cannot support a verdict, for example because a margin is not above its zero-noise floor. The report gives estimates without a verdict, and the job passes.
+- **Estimate-only**: the plan cannot support a verdict, for example because a margin is not above its zero-noise floor. The report gives estimates without a verdict, and the script succeeds.
 
 When the arms miss different numbers of trials, Ichnaea also counts each missing candidate trial as a failure. A verdict that this analysis changes becomes INCONCLUSIVE.
 Every report states the minimum detectable effect of each measure for that run, and whether the margin can be decided.
@@ -462,7 +446,6 @@ The composer noise plan registers two no-change runs together, with fixed seeds,
 A run is clean when it completes its plan, gets a valid decision, and shows no REGRESSION.
 
 The decision is **ready** when a clean noise plan covers its scope. Then the verdict of a run that a person starts can be trusted.
-Ready never makes the decision a required check.
 
 Noise plan 1 is complete, and both of its runs are clean.
 Its base model has since been retired, so its scope no longer covers a run.
@@ -473,7 +456,7 @@ Thus the decision is **not ready** until a new noise plan runs on the current mo
 - The noise plan, its runs with their seeds and results, and its deviations.
 - The scope of ready: trial design, base model, endpoint, concurrency, measure digests and arm order.
 - When the record goes stale. A new noise plan restores ready. After a change to the measures only, a replay with equal values also restores it.
-- The card lines on each job summary that holds Ichnaea's report. They say what ready rules out, and what P4 can detect.
+- The card lines on each summary that holds Ichnaea's report. They say what ready rules out, and what P4 can detect.
 
 A test fails when the suite's trial design or a measure digest no longer matches the record.
 
@@ -494,10 +477,10 @@ The [release feedback eval](#release-feedback-eval) labels the wording, and rema
 
 ### Records
 
-When the arms were compared, the job summary shows Ichnaea's report.
+When the arms were compared, the summary holds Ichnaea's report.
 It gives each measure's rates, difference, bound and margin, the flips, the power statement and the limitations.
 
-The workflow keeps the compositions, the records and the report as artifacts. They hold the reviews and the model name, never the endpoint or the key.
+The compositions, the records and the report hold the reviews and the model name, never the endpoint or the key.
 `scripts/feedback-eval/ichnaea/` holds the cases as Ichnaea records and the suite. `scripts/feedback-eval/ichnaea-*.ts` hold the measures, the importer, the configuration and the compose script.
 After a change to `compositions.json`, regenerate the records:
 
@@ -509,7 +492,6 @@ node --test scripts/feedback-eval-ichnaea.test.ts
 The test replays recorded compositions without a model.
 A candidate that raises every result is a REGRESSION on P4.
 The reference compositions against themselves are INCONCLUSIVE until the margin floor is set.
-`scripts/feedback-eval-decision.test.ts` holds the workflow's contract: who starts a run, the order of the replicates, and the colour of the check.
 
 Ichnaea installs from a commit of its `build` branch. [Dependencies](./dependencies.mdx#exceptions-to-the-bar) gives the rule and the step that moves the pin.
 

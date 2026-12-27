@@ -921,9 +921,8 @@ Any HTTP answer passes, because the request checks the connection and not the mo
 Without an answer, the job fails with "The model endpoint is unreachable" and the error code, and nothing is composed.
 The message never names the URL or the key.
 
-The [feedback eval panel](./feedback-quality-evals.mdx#model-panel), the [composer decision](./feedback-quality-evals.mdx#decision-on-the-composition-set) and the Pi live review use it.
+The [feedback eval panel](./feedback-quality-evals.mdx#model-panel) uses it.
 One panel run sends at most 240 model calls.
-One Pi live review is one practice review with the runner's budget of 36 model calls.
 Retries and compaction send more requests, and the job caps none.
 
 ## The `ci:images` label [#the-preview-label]
@@ -981,17 +980,13 @@ The required checks are job names, so a display name does not change them.
 | `submit-dependency-graph.yml`         | Successful dependency-graph workflow                                          | Submits snapshot data without executing code from the originating run                                                                                                                                                            |
 | `verify-changesets.yml`               | Called by cicd.yml                                                            | Tests changeset and version-sync policy, enforces release-note presence, and requires a note that names each removed chart value                                                                                                 |
 | `retarget.yml`                        | PR edited so that its base becomes the default branch or an `integration/` branch | Runs the head's CI/CD run again, so a stacked layer leaves the light tier. See [Light tier for stacked layers](#light-tier-for-stacked-layers)                                                                                    |
-| `openapi-autocommit.yml`              | `autocommit-openapi` label                                                    | Regenerates the OpenAPI spec and client and commits them to the pull request                                                                                                                                                     |
 | `security-mutation.yml`               | PR touching the suite's inputs, manual                                        | Runs the security mutation suite                                                                                                                                                                                                 |
 | `practice-guidance-links.yml`         | PR touching practice guidance, weekly, manual                                 | Checks the web links in bundled practice guides                                                                                                                                                                                  |
-| `figma-rest-oracle.yml` | Manual, on main | Compares the Figma plugin's recorded captures with Figma's REST API for the fixture file. Without `FIGMA_TOKEN`, `FIGMA_FIXTURE_FILE_KEY` or a recording, it checks nothing and fails. The pull request that commits the first recordings adds a weekly schedule (`figma-plugin/test-fixtures/README.md`) |
 | `scorecard.yml`                       | Push to main, branch-protection change, weekly                                | Publishes the OpenSSF Scorecard                                                                                                                                                                                                  |
 | `semgrep.yml`                         | Pull request, push to main                                                    | Tests and scans the repository's own TLS rule pack                                                                                                                                                                               |
 | `kubernetes-nightly.yml`              | Nightly, manual                                                               | Runs every Kubernetes leg, the chart upgrade, the sandbox qualification and the sandbox footprint benchmark. They use the newest main build that passed CI, with its chart and images. The [main status](#main-status) issue shows a failure |
 | `chart-upgrade.yml` | Nightly through `kubernetes-nightly.yml`, `cicd.yml` for a change to the chart, except its alert rules, or to the drill, manual | Installs the latest published release with its own chart and images, then upgrades it to a candidate with the candidate chart |
 | `feedback-eval-panel.yml` | Manual, and adding `eval:run` to a PR from this repository | Composes the whole [model panel](./feedback-quality-evals.mdx#when-the-panel-runs) of the feedback eval gate against the head at that moment. A later push starts nothing. Never runs on a path change or a schedule, never a required check, and never cancels another panel run. Inactive without the [CI model connection](#ci-model-connection) |
-| `feedback-eval-decision.yml` | Manual, and adding `eval:decide` to a PR from this repository | Composes all 72 cases of the composition set with main's composer and the PR's, one replicate after another, and lets Ichnaea [decide](./feedback-quality-evals.mdx#decision-on-the-composition-set) the change. A later push starts nothing. Never runs on a path change or a schedule, and never a required check. Inactive without the [CI model connection](#ci-model-connection) |
-| `pi-live-review.yml` | Manual, before a Pi upgrade merges, on a branch or tag of this repository | Runs one practice review by the agent image's Pi runner against the [CI model connection](#ci-model-connection) with `PracticeRunnerLiveLlmTest`, on the commit it was dispatched on. Uses the agent image that CI published for the commit, or builds one. Never runs on a path change or a schedule, and never a required check. Has its own concurrency group per ref, so it never replaces a waiting evaluation job. Inactive without the CI model connection |
 | `extension-provider-slots.yml` | Nightly, manual | Checks the actual extension adapter against six public GitHub and GitLab report layouts and keeps each result |
 | `platform-pins.yml` | PR touching platform pins or their validator | Verifies the installer checksum and the images that both upstream charts render |
 | `rescan-images.yml`                   | Daily, manual                                                                | Rescans main's published images against the release vulnerability policy and keeps one tracking issue in step with the findings. A second job rescans the supported release's images and reports drift on the vulnerability response issue|
@@ -1015,7 +1010,6 @@ required-signature rule rejects it. Every automated commit here uses GitHub's `c
 Renovate uses the same path for dependency bumps.
 
 `scripts/commit-via-api.ts` holds the one implementation.
-`openapi-autocommit.yml` commits the regenerated spec and client to the pull request's branch through it.
 `promote.yml` commits the channel to `deploy-state`, and `scripts/maintain-version-pr.ts` commits the Version PR. `scripts/ci-contract*.test.ts` fails any workflow that pushes to a real ref.
 
 The mutation carries whole file contents, not a diff.
@@ -1057,7 +1051,7 @@ image builder also uses the external login action because its registry is a call
 `ghcr-login` intentionally authenticates only to GHCR.
 
 Browser E2E boots the packaged JAR without
-Gradle, so it sets up Java directly. OpenAPI autocommit builds the JAR and uses `setup-caches`.
+Gradle, so it sets up Java directly.
 
 Commit, branch and pull request image tags are published only after their immutable digest passes
 signature and provenance verification. Index assembly uses a run-specific staging tag. Final tag

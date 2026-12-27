@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -450,22 +449,5 @@ await test("a run checks each recording against the REST API and reports in the 
 	assert.match(
 		malformed.output,
 		/^::error title=Figma REST oracle::table-in-section\.json\.format: not /u,
-	);
-});
-
-await test("the command runs the oracle with the process environment", () => {
-	const summary = path.join(scratch(), "summary.md");
-	const result = spawnSync(
-		process.execPath,
-		[path.join(import.meta.dirname, "../rest-oracle.ts")],
-		{
-			env: { PATH: process.env.PATH, GITHUB_ACTIONS: "true", GITHUB_STEP_SUMMARY: summary },
-			encoding: "utf8",
-		},
-	);
-	assert.equal(result.status, 1);
-	assert.match(
-		result.stdout,
-		/^::error title=Figma REST oracle::Checked nothing\. Missing: FIGMA_TOKEN/mu,
 	);
 });

@@ -1,8 +1,7 @@
 /**
  * The format of a recording: what real FigJam gave the plugin for one fixture selection (`../test-fixtures`). The
- * recorder of the development builds writes it, the tests replay it through the fakes, and the REST oracle checks its
- * capture. `parseRecording` accepts exactly this format and refuses anything else, with the path of the first field
- * that does not match.
+ * recorder of the development builds writes it, and the tests replay it through the fakes. `parseRecording` accepts
+ * exactly this format and refuses anything else, with the path of the first field that does not match.
  */
 
 import type { CapturedElement, LimitationCode, SelectionDocument } from "./capture.ts";

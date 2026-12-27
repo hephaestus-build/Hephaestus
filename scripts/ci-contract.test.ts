@@ -304,18 +304,6 @@ void describe("ci-contract: tooling", () => {
 			openapi,
 			/assert-generated-clean\.ts server\/openapi\.yaml server\/agent-gateway\.yaml webapp\/src\/api extension\/src\/api figma-plugin\/src\/api/u,
 		);
-		const api = await readFile(".github/workflows/openapi-autocommit.yml", "utf8");
-		for (const client of ["extension", "figma-plugin"]) {
-			assert.match(job(api, "generate"), new RegExp(`^ {12}${client}/src/api$`, "mu"), client);
-		}
-		assert.match(
-			job(api, "commit"),
-			/rm -rf webapp\/src\/api extension\/src\/api figma-plugin\/src\/api/u,
-		);
-		assert.match(
-			job(api, "commit"),
-			/-- server\/openapi\.yaml server\/agent-gateway\.yaml webapp\/src\/api extension\/src\/api figma-plugin\/src\/api/u,
-		);
 		// A client edited without a server change still meets the drift check, which needs the JAR.
 		const orchestrator = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
 		const filter = step(orchestrator, ["jobs", "detect-changes"], "dorny/paths-filter");
