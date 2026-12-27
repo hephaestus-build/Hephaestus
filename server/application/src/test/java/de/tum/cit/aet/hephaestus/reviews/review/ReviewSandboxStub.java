@@ -156,6 +156,17 @@ final class ReviewSandboxStub implements SandboxClaims {
         teamLines = List.copyOf(quotes);
     }
 
+    /** The workspace fixture emptied the database. No sandbox can pull a run with a previous test's claim. */
+    void resetScan() {
+        claims.clear();
+        measured.clear();
+        served.clear();
+        calls.clear();
+        judged.clear();
+        files = null;
+        repository = slug -> Judgement.met();
+    }
+
     /**
      * The sandbox measures scans: it judges each assigned file with {@code judgement}, given the practice's slug and
      * the file's path, and reads the pinned file completely, as a scan's MET needs.

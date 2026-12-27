@@ -51,7 +51,7 @@ import tools.jackson.databind.JsonNode;
  * what a review found.
  */
 @Tag("integration")
-class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
+abstract class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
 
     private static final BigDecimal BUDGET = new BigDecimal("7.5");
     private static final String FILES = "clear-files";

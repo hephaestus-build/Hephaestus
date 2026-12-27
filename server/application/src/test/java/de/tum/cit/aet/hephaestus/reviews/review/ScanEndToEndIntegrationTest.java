@@ -53,7 +53,7 @@ import tools.jackson.databind.JsonNode;
  * and SARIF.
  */
 @Tag("integration")
-class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
+abstract class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
 
     private static final Logger log = LoggerFactory.getLogger(ScanEndToEndIntegrationTest.class);
 
@@ -218,7 +218,6 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
                 .containsExactlyInAnyOrder("JUDGED", "NOT_REVIEWED");
     }
 
-    // Keep the repository review in this class's runtime context. The fixture closes it after the class.
     @Nested
     @Tag("integration")
     class RepositoryReviewParityIntegrationTest {
