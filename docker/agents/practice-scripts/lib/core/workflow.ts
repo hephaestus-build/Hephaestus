@@ -24,7 +24,7 @@ export interface WorkflowContext {
 	 * A read that fails also fails the step, even if `read` catches the error.
 	 */
 	read: <T>(step: string, read: (from: ReadingContext) => Promise<T>) => Promise<T>;
-	/** A named step in which an agent checks the practice of the assignment. */
+	/** A named step in which an agent checks the practice of the assignment. A run can review each practice once. */
 	review: (step: string, assignment: Assignment, options?: ReviewOptions) => Promise<Candidate>;
 	/** Hands over the answer to one practice: a value that `ctx.review` returned for the same assignment. */
 	answer: (assignment: Assignment, candidate: Candidate) => void;

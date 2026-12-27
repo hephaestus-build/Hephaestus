@@ -16,7 +16,11 @@ import path from "node:path";
 import { after, before, beforeEach, describe, test } from "node:test";
 
 import { ATTEMPT_ENDED } from "../../../main/resources/agent/pi-model-failure.ts";
-import { z } from "../../../main/resources/agent/work/practice-scripts/lib/core/practice-script.ts";
+import { reasonOfReview, stepReasonOf } from "../../../main/resources/agent/pi-workflow.ts";
+import {
+	UnratedError,
+	z,
+} from "../../../main/resources/agent/work/practice-scripts/lib/core/practice-script.ts";
 import {
 	capturedLines,
 	field,
@@ -305,6 +309,41 @@ void describe("a practice of a run", () => {
 				["SUCCEEDED", undefined],
 			],
 		);
+	});
+
+	void test("gets no step with a name that its package does not list", async () => {
+		const { exit, outcomeOf, asked, report } = await attempt({
+			program: `
+				await ctx.each(ctx.assignments, async (assignment) => {
+					const step = assignment === ctx.assignments[0] ? "cart-loses-items" : "check-practice";
+					ctx.answer(assignment, await ctx.review(step, assignment));
+				});`,
+		});
+		assert.equal(exit.status, 0, exit.stderr);
+		assert.deepEqual([outcomeOf(A), outcomeOf(B)], ["EXECUTION_FAILED", "NOT_MET"]);
+		assert.deepEqual(asked, [B]);
+		assert.doesNotMatch(JSON.stringify(steps) + report + exit.stderr, /cart-loses-items/u);
+	});
+
+	void test("without inputs stays open, and the next attempt reviews it", async () => {
+		const first = await attempt({ practices: [{ slug: A }, { slug: B, inputs: false }] });
+		assert.equal(first.exit.status, 78, first.exit.stderr);
+		assert.deepEqual([...first.staged.keys()], [A]);
+		assert.equal(stepsOf("WORKFLOW")[0]?.status, "FAILED");
+
+		const second = await attempt({ practices: [{ slug: B }], runs: [[B]] });
+		assert.equal(second.exit.status, 0, second.exit.stderr);
+		assert.equal(second.outcomeOf(B), "NOT_MET");
+	});
+
+	void test("whose review the host refuses has an invalid output, and no denied read", () => {
+		for (const [stop, reason] of [
+			["invalid-candidate", "INVALID_OUTPUT"],
+			["unread-evidence", "INVALID_OUTPUT"],
+			["refused", "READ_DENIED"],
+		] as const) {
+			assert.equal(stepReasonOf("AGENT", new UnratedError(reasonOfReview(stop))), reason);
+		}
 	});
 
 	void test("opens no model session when its package names no model purpose", async () => {

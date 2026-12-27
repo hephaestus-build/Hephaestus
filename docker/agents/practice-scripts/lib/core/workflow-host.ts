@@ -20,7 +20,7 @@ import {
 	type WorkflowJob,
 	type WorkflowMessage,
 } from "./ipc.ts";
-import { reasonOf, UnratedError } from "./practice-script.ts";
+import { reasonOf, UnratedError, type UnratedReason } from "./practice-script.ts";
 import {
 	CLOSE_FAILURE,
 	cut,
@@ -88,6 +88,12 @@ interface OpenStep {
 	settled: Promise<unknown>;
 }
 
+/** Only the signal of the host cancels a run, and that ends it before any step does. */
+const reasonOfStep = (error: unknown): UnratedReason => {
+	const reason = reasonOf(error);
+	return reason === "cancelled" ? "error" : reason;
+};
+
 /** Runs the program of one package until it ends, fails or reaches its deadline. */
 export async function runWorkflow(
 	job: WorkflowJob,
@@ -110,6 +116,10 @@ export async function runWorkflow(
 	const processDone = Promise.withResolvers<ProcessClose | null>();
 	const stopped = new AbortController();
 	const outstanding = new Set<Promise<void>>();
+	/** The practices that the program asked a review for. */
+	const reviewed = new Set<string>();
+	/** The reasons that the host gave the program for a failure. */
+	const told = new Set<UnratedReason>();
 	let ended: { failure?: WorkflowFailure } | undefined;
 	let started = false;
 	let lastRequestId = -1;
@@ -140,6 +150,9 @@ export async function runWorkflow(
 			child.send(message);
 		}
 	};
+	/** A program can pass on a reason of the host, and cannot make one up: some of them end a practice for good. */
+	const reasonOfProgram = (reason: UnratedReason | undefined): UnratedReason =>
+		reason !== undefined && told.has(reason) ? reason : "error";
 	/** A failure inside `ctx.each` ends the practice of the round. Any other failure ends the run. */
 	const fail = (error: unknown) => {
 		if (ended !== undefined) {
@@ -149,7 +162,7 @@ export async function runWorkflow(
 			end({ stopReason: error.reason, error: error.message });
 			return;
 		}
-		const failure = { stopReason: reasonOf(error), error: cut(messageOf(error)) };
+		const failure = { stopReason: reasonOfStep(error), error: cut(messageOf(error)) };
 		if (current === null) {
 			end(failure);
 			return;
@@ -159,7 +172,9 @@ export async function runWorkflow(
 	};
 	const refuse = (id: number, error: unknown) => {
 		fail(error);
-		reply({ kind: "step-failed", id, reason: reasonOf(error), message: cut(messageOf(error)) });
+		const reason = reasonOfStep(error);
+		told.add(reason);
+		reply({ kind: "step-failed", id, reason, message: cut(messageOf(error)) });
 	};
 
 	/** Why no step can start now. It is a failure of the program, so that no program goes on as if it had the step. */
@@ -250,12 +265,9 @@ export async function runWorkflow(
 			reply({ kind: "read-result", id, value });
 		} catch (error) {
 			step.failure ??= error;
-			reply({
-				kind: "read-failed",
-				id,
-				reason: reasonOf(error),
-				message: cut(messageOf(error)),
-			});
+			const reason = reasonOfStep(error);
+			told.add(reason);
+			reply({ kind: "read-failed", id, reason, message: cut(messageOf(error)) });
 		} finally {
 			step.inFlight -= 1;
 		}
@@ -269,7 +281,9 @@ export async function runWorkflow(
 		const unfinished =
 			reading.inFlight > 0 ? new Error("the read step ended before its reads did") : undefined;
 		const reported =
-			failure === undefined ? undefined : new UnratedError(failure.reason, failure.message);
+			failure === undefined
+				? undefined
+				: new UnratedError(reasonOfProgram(failure.reason), failure.message);
 		reading.end(id, reading.failure ?? reported ?? unfinished);
 	};
 
@@ -288,6 +302,11 @@ export async function runWorkflow(
 			refuse(id, new Error(parsed.error));
 			return;
 		}
+		if (reviewed.has(key)) {
+			refuse(id, new UnratedError("refused", "a run reviews each practice only once"));
+			return;
+		}
+		reviewed.add(key);
 		runStep(id, async (signal) => {
 			const candidate = await services.review({ name: step, assignment }, parsed.options, signal);
 			signal.throwIfAborted();
@@ -398,7 +417,7 @@ export async function runWorkflow(
 			}
 			case "failed": {
 				end({
-					stopReason: started ? (message.reason ?? "error") : "invalid-program",
+					stopReason: started ? reasonOfProgram(message.reason) : "invalid-program",
 					error: message.message,
 				});
 			}

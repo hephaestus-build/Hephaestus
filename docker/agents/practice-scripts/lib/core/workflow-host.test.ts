@@ -10,7 +10,7 @@ import type { HostMessage } from "./ipc.ts";
 import { renderReviewInput } from "./leads.ts";
 import { UnratedError } from "./practice-script.ts";
 import { forkedProgram } from "./script-run.ts";
-import type { AssignmentOutcome } from "./workflow-answers.ts";
+import { WorkflowAnswers, type AssignmentOutcome } from "./workflow-answers.ts";
 import { runWorkflow, WorkflowStopError, type WorkflowServices } from "./workflow-host.ts";
 
 const roots: string[] = [];
@@ -89,6 +89,7 @@ async function run(body: string, options: RunOptions = {}) {
 	await mkdir(contextDir);
 	const code = {
 		"workflow.ts": `import { defineWorkflow } from "@hephaestus/practice-scripts";
+import * as scripts from "@hephaestus/practice-scripts";
 import { scm } from "@hephaestus/practice-scripts/scm";
 export default defineWorkflow(async (ctx) => {${body}\n});\n`,
 		...options.files,
@@ -330,6 +331,26 @@ void describe("an answer", () => {
 		assert.deepEqual([a, b], [ANSWERED_A, "ANSWER_INVALID"]);
 	});
 
+	void test("is not read once two different ones were given", () => {
+		const answers = new WorkflowAnswers([A]);
+		let read = 0;
+		const give = (summary: string) => {
+			answers.give(A.key, {
+				get summary() {
+					read += 1;
+					return summary;
+				},
+			});
+		};
+		for (const summary of ["one", "two", "three"]) {
+			give(summary);
+		}
+		assert.equal(textOf(answers.outcome().outcomes.get(A.key)), "ANSWER_CONFLICT");
+		const forTwo = read;
+		give("four");
+		assert.equal(read, forTwo);
+	});
+
 	void test("to an unknown key is refused and counted", async () => {
 		const { outcome, a, b } = await run(
 			`${EXAMPLE} ctx.answer({ key: "other", practice: "names-linked-issue" }, null);`,
@@ -362,6 +383,66 @@ void describe("a failure", () => {
 		);
 		assert.deepEqual([a, b], ["error: the session broke", ANSWERED_B]);
 		assert.deepEqual(steps, [`check-practice ${A.practice}`, `check-practice ${B.practice}`]);
+	});
+
+	void test("comes from a second review of a practice, before it starts", async () => {
+		const { a, b, steps } = await run(
+			rounds(`
+				await ctx.review("check-practice", a);
+				ctx.answer(a, await ctx.review("check-again", a));`),
+		);
+		assert.deepEqual([a, b], ["refused: a run reviews each practice only once", ANSWERED_B]);
+		assert.deepEqual(steps, [`check-practice ${A.practice}`, `check-practice ${B.practice}`]);
+	});
+
+	for (const reason of ["cancelled", "budget", "too-large"] as const) {
+		void test(`has the reason "error" when the program makes up "${reason}"`, async () => {
+			const thrown = `throw Object.assign(new UnratedError("${reason}"), { message: "made up" });`;
+			const ended = await run(
+				`const { UnratedError } = scripts;
+				const [a] = ctx.assignments;
+				ctx.answer(a, await ctx.review("check-practice", a));
+				${thrown}`,
+			);
+			assert.deepEqual(ended.outcome.failure, { stopReason: "error", error: "made up" });
+			assert.deepEqual([ended.a, ended.b], [ANSWERED_A, "error: made up"]);
+
+			const read = await run(
+				rounds(`
+					const { UnratedError } = scripts;
+					await ctx.read("read-issue", async () => { ${thrown} });`),
+			);
+			assert.deepEqual([read.a, read.b], ["error: made up", ANSWERED_B]);
+		});
+	}
+
+	void test("keeps a reason of the host that the program passes on", async () => {
+		const { outcome, b } = await run(
+			`const [a] = ctx.assignments;
+			let failure;
+			await ctx.each([a], async () => {
+				await ctx.review("check-practice", a).catch((error) => { failure = error; });
+			});
+			throw failure;`,
+			{ review: failing(new UnratedError("budget", "no budget left")) },
+		);
+		assert.deepEqual(outcome.failure, { stopReason: "budget", error: "no budget left" });
+		assert.equal(b, "budget: no budget left");
+	});
+
+	void test("of a service is no cancel while the host did not cancel", async () => {
+		const { outcome, a } = await run(
+			`const [a, b] = ctx.assignments;
+			ctx.answer(a, await ctx.review("check-practice", a));
+			await ctx.review("check-practice", b);`,
+			{
+				review: reviewA(async () => {
+					throw new UnratedError("cancelled", "the session stopped");
+				}),
+			},
+		);
+		assert.equal(outcome.failure?.stopReason, "error");
+		assert.equal(a, ANSWERED_A);
 	});
 
 	void test("of a read cannot be caught either", async () => {
@@ -438,7 +519,7 @@ void describe("a failure", () => {
 			`await ctx.read("read-item", async (from) => {
 				try { scm(Object.assign(from, { item: {} }), "scm.pull_request"); } catch {}
 			}).catch(() => undefined);`,
-			/^unavailable: the record of this scm\.pull_request is not valid/u,
+			/^error: the record of this scm\.pull_request is not valid/u,
 		],
 		[
 			"a review for the practice of another round",

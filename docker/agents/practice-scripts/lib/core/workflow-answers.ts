@@ -53,8 +53,12 @@ export class WorkflowAnswers {
 	give(key: string, value: unknown): void {
 		if (!this.#assignments.has(key)) {
 			this.#unknown += 1;
-		} else if (!this.#failures.has(key)) {
-			this.#given.set(key, (this.#given.get(key) ?? new Set()).add(canonicalJson(value)));
+			return;
+		}
+		const texts = this.#given.get(key) ?? new Set();
+		// Two different answers are already a conflict, so the host does not keep a third one.
+		if (!this.#failures.has(key) && texts.size < 2) {
+			this.#given.set(key, texts.add(canonicalJson(value)));
 		}
 	}
 

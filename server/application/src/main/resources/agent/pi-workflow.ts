@@ -68,6 +68,8 @@ const runSchema = z.object({
 	packageKey: z.string().min(1),
 	packageDigest: z.string().regex(/^[0-9a-f]{64}$/u),
 	identity: z.string().min(1),
+	/** The names that a step of the run can have. The server refuses each other one too. */
+	steps: z.array(z.string()).min(1),
 	assignments: z
 		.array(z.object({ key: z.string().min(1), practice: z.string().min(1), slug: z.string() }))
 		.min(1),
@@ -149,8 +151,26 @@ const STEP_REASONS: Partial<Record<UnratedReason, StepReason>> = {
 	"unchecked-answer": "INVALID_OUTPUT",
 };
 
+/** The reason that the program gets. An answer that the host refused is an invalid output, and no denied read. */
+export function reasonOfReview(stop: StopReason): UnratedReason {
+	if (stop === "invalid-candidate") {
+		return "off-format";
+	}
+	if (stop === "unread-evidence") {
+		return "unchecked-answer";
+	}
+	return stop === "invalid-program" ? "error" : stop;
+}
+
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const sha256 = (bytes: Buffer | string) => createHash("sha256").update(bytes).digest("hex");
+
+/** Why a step failed, as the server stores it. */
+export function stepReasonOf(kind: StepAt["kind"], error: unknown): StepReason {
+	const code = error instanceof UnratedError ? STEP_REASONS[error.reason] : undefined;
+	const failed = kind === "READ" ? "SOURCE_UNAVAILABLE" : "MODEL_FAILED";
+	return code ?? (reasonOf(error) === "unavailable" ? failed : "PROGRAM_FAILED");
+}
 
 /** The value as its JSON text gives it back: without the keys that hold nothing. */
 const jsonOf = (value: unknown): Json => z.json().parse(JSON.parse(canonicalJson(value)));
@@ -233,6 +253,10 @@ export async function runWorkflowRun(
 		work: () => Promise<Json>,
 	): Promise<StepDone<Json>> {
 		const key = step.assignment?.key ?? null;
+		if (!run.steps.includes(step.name)) {
+			// The name stays out of the message: the program can make it from the work.
+			throw new UnratedError("refused", "workflow.json does not list this step");
+		}
 		try {
 			const done = await steps.step<Json>(
 				{
@@ -247,10 +271,7 @@ export async function runWorkflowRun(
 					try {
 						return await work();
 					} catch (error) {
-						const code = error instanceof UnratedError ? STEP_REASONS[error.reason] : undefined;
-						const failed = at.kind === "READ" ? "SOURCE_UNAVAILABLE" : "MODEL_FAILED";
-						const unavailable = reasonOf(error) === "unavailable" ? failed : "PROGRAM_FAILED";
-						throw new StepError(code ?? unavailable, messageOf(error), { cause: error });
+						throw new StepError(stepReasonOf(at.kind, error), messageOf(error), { cause: error });
 					}
 				},
 			);
@@ -345,9 +366,8 @@ export async function runWorkflowRun(
 			});
 		}
 		const stop = execution?.stopReason ?? "deadline";
-		const reason = stop === "invalid-candidate" || stop === "unread-evidence" ? "refused" : stop;
 		throw new UnratedError(
-			reason === "invalid-program" ? "error" : reason,
+			reasonOfReview(stop),
 			execution?.error ?? "the review ended before it started",
 		);
 	}
@@ -517,10 +537,13 @@ export async function runWorkflowRun(
 		return { answered, unknownAnswers: outcome.unknownAnswers };
 	}
 
-	/** The root step succeeds only when each practice has its end: then no later attempt runs the program again. */
+	/**
+	 * The root step succeeds only when each practice of the run has its end, also one whose inputs the host could not
+	 * read: then no later attempt runs the program again.
+	 */
 	async function stageAll(): Promise<void> {
 		let left = 0;
-		for (const { slug } of open) {
+		for (const { slug } of run.assignments) {
 			try {
 				left += (await persistence.stageEnded(slug)) ? 0 : 1;
 			} catch (error) {
