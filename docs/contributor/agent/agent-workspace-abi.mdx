@@ -87,7 +87,7 @@ A practice without a package adds no file here.
 | --- | --- |
 | `packageKey`, `packageDigest` | The key and the digest of the pinned package. |
 | `identity` | The SHA-256 of the package version and all practices of the stored run. It does not change when a practice ends. |
-| `steps` | The names of the steps that the package can start. |
+| `steps` | The names of the steps in the manifest. No step inside the run can have another name. |
 | `assignments` | The practices that are still open. Each has a `key`, its `practice` key in the package and its `slug`. |
 
 The `key` is made from the job, the practice and the item, thus it is the same in each attempt of the job.
@@ -100,7 +100,16 @@ The runner reads all runs before it opens the first session. It hands the code t
 
 A run takes one session slot, and its steps run one after the other.
 `pi-workflow.ts` asks `/start-practice` for all practices of the run first.
-Each step goes through `review-steps.ts`:
+Each step goes through `review-steps.ts`.
+The runner refuses a step that `steps` does not list, as a failure of that step.
+The server stores a step only for a run that the review stored, with the digest of its package:
+
+- The outermost step stands for the run. Its name is the key of the package, and its loop key is `identity`.
+- A step inside the run needs that outermost step, opened by the same claim and still running. Each name in its path is in the manifest, and its kind is not `WORKFLOW`.
+
+The manifest gives no kinds, thus the server does not compare the kind of a listed step.
+
+The steps of a run are:
 
 | Step | Stored | Later attempt |
 | --- | --- | --- |
@@ -112,14 +121,14 @@ The program gets the candidate without its read receipts.
 Its own reads count for each practice that they were made for. A read outside `ctx.each` counts for all.
 
 The runner stages each answer when the program ends, also after a failure, a deadline or a lost gateway. Only a cancel stages nothing.
-The run's own step succeeds only when each practice has its end.
-A staged answer names the step of the `ctx.review` call that gave it. The server accepts only a step that succeeded for this job on its current copy of the work, and stores the step beside the practice.
+The run's own step succeeds only when each practice in `assignments` has its end, also one whose inputs the runner could not read.
+A staged answer names the step of the `ctx.review` call that gave it. The server accepts only an `AGENT` step of this package for this practice, which succeeded for this job on its current copy of the work. It stores the step beside the practice.
 
 An answer that does not count ends its practice alone, with a stop reason:
 
 | Stop reason | What the program did |
 | --- | --- |
-| `ANSWER_CONFLICT` | It gave two different answers |
+| `ANSWER_CONFLICT` | It gave two different answers. The runner keeps no more than two |
 | `ANSWER_MISSING` | It ended without a failure and gave no answer |
 | `ANSWER_INVALID` | It gave something else than what `ctx.review` returned for this practice |
 
