@@ -15,6 +15,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
+import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ActivityScmFacts;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -79,6 +81,12 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WorkspaceLocks workspaceLocks;
+
+    @Autowired
+    private QueryPlans plans;
+
+    @Autowired
+    private SqlStatementCounter reads;
 
     private ActivityLedgerReconciler reconciler;
     private WorkspaceActorSelector actorSelector;
@@ -577,6 +585,31 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
                         Integer.class,
                         workspaceId))
                 .isEqualTo(1);
+    }
+
+    /** Test tables are too small to be slow, so this reads the plan that PostgreSQL keeps for any values. */
+    @Test
+    void shouldComputeTheSourceRowsOnceAndFindASiblingByItsNumberInEveryStatement() {
+        issue("PULL_REQUEST", 1, authorId);
+        issue("ISSUE", 2, authorId);
+
+        var statements = reads.measure(() -> reconciler.reconcileRepository(workspaceId, repositoryId)).sql().stream()
+                .filter(sql -> sql.contains("candidate"))
+                .distinct()
+                .toList();
+
+        assertThat(statements)
+                .anyMatch(sql -> sql.contains("e.target_type='review'"))
+                .anyMatch(sql -> sql.contains("e.target_type='issue'"))
+                .anyMatch(sql -> sql.contains("SELECT DISTINCT actor_id"))
+                .anyMatch(sql -> sql.contains("INSERT INTO activity_event"))
+                .allSatisfy(sql -> {
+                    assertThat(plans.storedQueries(List.of(sql))).containsExactly("candidate");
+                    assertThat(plans.indexScans(List.of(sql))).anySatisfy(scan -> {
+                        assertThat(scan.index()).isEqualTo("uq_issue_current_number");
+                        assertThat(scan.condition()).contains("repository_id", "number");
+                    });
+                });
     }
 
     @Test
