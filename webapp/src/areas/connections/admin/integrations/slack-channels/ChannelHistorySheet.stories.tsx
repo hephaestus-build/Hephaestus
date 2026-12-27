@@ -1,5 +1,5 @@
 import { expect, fn, screen, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import type { SlackChannelConsentEvent, SlackMonitoredChannel } from "@/api/types.gen";
 import { expectSettledVisible } from "@/stories/overlay";
@@ -60,8 +60,7 @@ const meta = preview.meta({
 	component: ChannelHistorySheet,
 	parameters: {
 		layout: "centered",
-		// The sheet is a modal overlay: each story gets its own frame on the Docs page.
-		docs: { story: { inline: false, height: "600px" } },
+		docs: modalDocs,
 	},
 	tags: ["autodocs"],
 	args: {

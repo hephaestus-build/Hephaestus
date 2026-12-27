@@ -20,6 +20,15 @@ class StandingWorkspaceAccessAdapter implements StandingWorkspaceAccess {
 
     @Override
     public boolean mayAdminister(long workspaceId, long accountId) {
+        return holds(workspaceId, accountId, WorkspaceRole.ADMIN);
+    }
+
+    @Override
+    public boolean isMember(long workspaceId, long accountId) {
+        return holds(workspaceId, accountId, WorkspaceRole.MEMBER);
+    }
+
+    private boolean holds(long workspaceId, long accountId, WorkspaceRole required) {
         Optional<Boolean> activeInstanceAdmin = instanceRoles.activeInstanceAdmin(accountId);
         Optional<Workspace> workspace = workspaces.findById(workspaceId).filter(WorkspaceAdmission::serves);
         if (activeInstanceAdmin.isEmpty() || workspace.isEmpty()) return false;
@@ -30,6 +39,6 @@ class StandingWorkspaceAccessAdapter implements StandingWorkspaceAccess {
                 .flatMap(WorkspaceAdmission::roleOf)
                 .map(Set::of)
                 .orElseGet(() -> WorkspaceAdmission.elevatedRoles(workspace.get(), instanceAdmin));
-        return WorkspaceAdmission.grants(roles, instanceAdmin, WorkspaceRole.ADMIN);
+        return WorkspaceAdmission.grants(roles, instanceAdmin, required);
     }
 }

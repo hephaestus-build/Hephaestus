@@ -329,7 +329,6 @@ function PracticeCatalogRoute() {
 			}
 			return label;
 		},
-		onClose: stackControls.close,
 	});
 
 	const libraryState: LibraryState = panelState(catalogQuery, (practices) => ({
@@ -665,11 +664,7 @@ function PracticeCatalogRoute() {
 			);
 		}
 		return (
-			<WorkspacePracticeFormLevel
-				nested={level.nested}
-				path={pathAt(level.depth)}
-				creating={creating}
-			>
+			<WorkspacePracticeFormLevel nested={level.nested} path={pathAt(level)} creating={creating}>
 				{failure !== undefined && (
 					<div className="shrink-0 px-6 pb-4">
 						<QueryErrorAlert
@@ -740,7 +735,7 @@ function PracticeCatalogRoute() {
 			return (
 				<WorkspaceGroupAdoptionPanel
 					nested={level.nested}
-					path={pathAt(level.depth)}
+					path={pathAt(level)}
 					state={state}
 					onOpenPractice={(catalogSlug) =>
 						stackControls.open({ kind: "catalog-practice", id: catalogSlug })
@@ -775,7 +770,7 @@ function PracticeCatalogRoute() {
 				<WorkspacePracticePanel
 					workspaceSlug={workspaceSlug}
 					nested={level.nested}
-					path={pathAt(level.depth)}
+					path={pathAt(level)}
 					state={state}
 					onResetToCatalog={() => catalogReset.open({ kind: "practice", slug: entry.id })}
 					onStop={stopPractice}
@@ -808,7 +803,7 @@ function PracticeCatalogRoute() {
 		return (
 			<WorkspacePracticeAdoptionPanel
 				nested={level.nested}
-				path={pathAt(level.depth)}
+				path={pathAt(level)}
 				state={state}
 				onAdopt={() => {
 					void adoptReviewedPractice(level.depth);

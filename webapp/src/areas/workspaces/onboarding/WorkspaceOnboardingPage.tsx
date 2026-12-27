@@ -290,9 +290,7 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 														<ItemContent>
 															<ItemTitle className="break-words">{link.displayName}</ItemTitle>
 
-															<ItemDescription id={descriptionId} className="line-clamp-none">
-																{rowDescription}
-															</ItemDescription>
+															<ItemDescription id={descriptionId}>{rowDescription}</ItemDescription>
 														</ItemContent>
 														<ItemActions className="w-full justify-end sm:w-auto">
 															{link.linked ? (

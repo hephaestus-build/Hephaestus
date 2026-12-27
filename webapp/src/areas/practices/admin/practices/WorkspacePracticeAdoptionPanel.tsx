@@ -13,7 +13,6 @@ import {
 } from "@/areas/practices/vocabulary/catalog-availability-defs";
 import { FeedbackModeBadge } from "@/areas/practices/vocabulary/FeedbackModeBadge";
 import { WorkTypeLabel } from "@/areas/practices/vocabulary/WorkTypeLabel";
-import { DetailRow } from "@/components/common/DetailRow";
 import type { PanelState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { StatusBadge } from "@/components/common/StatusBadge";
@@ -30,6 +29,7 @@ import {
 } from "@/components/ui/accordion";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import {
 	Item,
@@ -156,14 +156,14 @@ export function WorkspacePracticeAdoptionPanel({
 					<AccordionItem value="catalog-details">
 						<AccordionTrigger>Catalog details</AccordionTrigger>
 						<AccordionContent>
-							<dl className="divide-y">
-								<DetailRow label="Source">
+							<DescriptionList>
+								<DescriptionListRow label="Source">
 									<code>{preview.slug}</code>
-								</DetailRow>
-								<DetailRow label="Catalog version">
+								</DescriptionListRow>
+								<DescriptionListRow label="Catalog version">
 									<code className="break-all">{preview.offeredDigest}</code>
-								</DetailRow>
-							</dl>
+								</DescriptionListRow>
+							</DescriptionList>
 						</AccordionContent>
 					</AccordionItem>
 				</Accordion>
@@ -241,9 +241,7 @@ function GroupOutcome({ preview }: { preview: PracticeAdoptionPreview }) {
 			<ItemContent>
 				<ItemTitle>{groupTitle(preview)}</ItemTitle>
 				{hasText(preview.group.definition?.description) && (
-					<ItemDescription className="line-clamp-none">
-						{preview.group.definition.description}
-					</ItemDescription>
+					<ItemDescription>{preview.group.definition.description}</ItemDescription>
 				)}
 			</ItemContent>
 		</Item>
@@ -265,7 +263,7 @@ function FeedbackModeOutcome({ preview }: { preview: PracticeAdoptionPreview }) 
 					<FeedbackModeBadge feedbackMode={preview.inheritedFeedbackMode} />
 					<span className="text-xs font-normal text-muted-foreground">Follows {follows}</span>
 				</ItemTitle>
-				<ItemDescription className="line-clamp-none">
+				<ItemDescription>
 					{postsNothing
 						? AUTOMATIC_WORK_COPY_OFF_DESCRIPTION
 						: FEEDBACK_MODE_DESCRIPTIONS[preview.inheritedFeedbackMode]}

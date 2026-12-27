@@ -1,5 +1,5 @@
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import { InstanceResearchAttestationDialog } from "./InstanceResearchAttestationDialog";
 
@@ -10,7 +10,7 @@ const SECOND_KEY = "p_zyxwvutsrqponmlkjihgfedcb";
 // type-check against that branch of the union.
 const meta = preview.meta({
 	component: InstanceResearchAttestationDialog,
-	parameters: { layout: "centered" },
+	parameters: { docs: modalDocs, layout: "centered" },
 	tags: ["autodocs"],
 	args: {
 		open: true,

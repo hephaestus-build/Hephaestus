@@ -7,26 +7,28 @@ import {
 } from "@ui-sdk/react/progress";
 import type { ComponentProps, ReactNode } from "react";
 
-import { cn } from "cn";
+import { partClass } from "@/components/ui/part-class";
 import { rendersContent } from "@/lib/react-node";
 
-/** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
-type Styled<P> = Omit<P, "className"> & { className?: string };
-
 /**
- * ⚠️ Diverges from the shadcn registry — `shadcn add progress` drops the following; re-apply it.
+ * **Use it** to show how much of a task has finished. Set `value={null}` when the total is unknown.
+ * **Not for** a standing measurement such as storage used. Use Meter.
  *
- * The default track renders only when the caller passes no children. Upstream appends it after
- * whatever is passed, so a caller composing its own `ProgressTrack` would get two. The cost: a
- * caller passing only `ProgressLabel` or `ProgressValue` must pass the track too.
+ * Name the task with ProgressLabel or `aria-label`. With custom children, include ProgressTrack
+ * and ProgressIndicator. Set `getValueLabel` to explain units or a nonzero starting point.
+ *
+ * [UI SDK](https://ui-sdk.dev/docs/react/components/progress)
  */
 function Progress({
 	className,
 	children,
 	...props
-}: Omit<Styled<ComponentProps<typeof ProgressPrimitive>>, "children"> & { children?: ReactNode }) {
+}: Omit<ComponentProps<typeof ProgressPrimitive>, "children"> & { children?: ReactNode }) {
 	return (
-		<ProgressPrimitive className={cn("flex flex-wrap gap-3", className)} {...props}>
+		<ProgressPrimitive
+			className={partClass("flex min-w-0 flex-wrap gap-x-3 gap-y-2", className)}
+			{...props}
+		>
 			{rendersContent(children) ? (
 				children
 			) : (
@@ -38,13 +40,11 @@ function Progress({
 	);
 }
 
-function ProgressTrack({
-	className,
-	...props
-}: Styled<ComponentProps<typeof ProgressTrackPrimitive>>) {
+/** Bounds the indicator and follows the surrounding writing direction. */
+function ProgressTrack({ className, ...props }: ComponentProps<typeof ProgressTrackPrimitive>) {
 	return (
 		<ProgressTrackPrimitive
-			className={cn(
+			className={partClass(
 				"relative flex h-1 w-full items-center overflow-x-hidden rounded-full bg-muted",
 				className,
 			)}
@@ -53,32 +53,37 @@ function ProgressTrack({
 	);
 }
 
+/** Fills the track to the SDK percentage. An unknown value uses a muted pulse unless motion is reduced. */
 function ProgressIndicator({
 	className,
 	...props
-}: Styled<ComponentProps<typeof ProgressIndicatorPrimitive>>) {
+}: ComponentProps<typeof ProgressIndicatorPrimitive>) {
 	return (
 		<ProgressIndicatorPrimitive
-			className={cn("h-full bg-primary transition-all", className)}
+			className={partClass(
+				"h-full rounded-full bg-foreground motion-safe:transition-[width] motion-safe:duration-200 motion-safe:ease-out data-indeterminate:w-full data-indeterminate:opacity-50 motion-safe:data-indeterminate:animate-pulse",
+				className,
+			)}
 			{...props}
 		/>
 	);
 }
 
-function ProgressLabel({
-	className,
-	...props
-}: Styled<ComponentProps<typeof ProgressLabelPrimitive>>) {
-	return <ProgressLabelPrimitive className={cn("text-sm font-medium", className)} {...props} />;
+/** Name the task here or supply an accessible label on the root. */
+function ProgressLabel({ className, ...props }: ComponentProps<typeof ProgressLabelPrimitive>) {
+	return (
+		<ProgressLabelPrimitive
+			className={partClass("min-w-0 text-sm font-medium wrap-anywhere", className)}
+			{...props}
+		/>
+	);
 }
 
-function ProgressValue({
-	className,
-	...props
-}: Styled<ComponentProps<typeof ProgressValuePrimitive>>) {
+/** The SDK’s formatted reading. The root already announces it. */
+function ProgressValue({ className, ...props }: ComponentProps<typeof ProgressValuePrimitive>) {
 	return (
 		<ProgressValuePrimitive
-			className={cn("ml-auto text-sm text-muted-foreground tabular-nums", className)}
+			className={partClass("ms-auto text-sm text-muted-foreground tabular-nums", className)}
 			{...props}
 		/>
 	);

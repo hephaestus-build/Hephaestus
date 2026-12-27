@@ -17,7 +17,7 @@ import { POPUP_MOTION } from "@/components/ui/popup-motion";
  *
  * Disabling the preview leaves the link active. Its content supplies any loading, empty or error message.
  *
- * [APG link](https://www.w3.org/WAI/ARIA/apg/patterns/link/) · [UI SDK](https://ui-sdk.dev/docs/components/hover-card)
+ * [APG link](https://www.w3.org/WAI/ARIA/apg/patterns/link/) · [UI SDK](https://ui-sdk.dev/docs/react/components/hover-card)
  */
 function HoverCard(props: ComponentProps<typeof HoverCardPrimitive>) {
 	return <HoverCardPrimitive {...props} />;
@@ -44,7 +44,7 @@ function HoverCardContent({
 			side={side}
 			sideOffset={sideOffset}
 			className={cn(
-				"z-50 w-64 origin-(--transform-origin) rounded-lg bg-popover p-2.5 text-sm text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-hidden",
+				"z-50 w-64 max-w-(--available-width) origin-(--transform-origin) rounded-lg bg-popover p-2.5 text-sm wrap-anywhere text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-hidden",
 				POPUP_MOTION,
 				className,
 			)}

@@ -96,4 +96,33 @@ export const LongName = meta.story({
 	},
 });
 /** The selection marks stay visible on dark surfaces. */
-export const DarkMode = meta.story({ ...Keyboard.input, globals: { theme: "dark" } });
+export const DarkMode = meta.story({
+	...Keyboard.input,
+	tags: ["!dev", "!autodocs"],
+	globals: { theme: "dark" },
+});
+
+/** A caller can use the SDK change details to refuse a selection. */
+export const Canceled = meta.story({
+	render: ({ onValueChange }) => (
+		<Listbox
+			aria-label="Repositories"
+			value={[]}
+			onValueChange={(next, details) => {
+				details.cancel();
+				onValueChange(next, details);
+			}}
+		>
+			<ListboxItem value="server">Server</ListboxItem>
+		</Listbox>
+	),
+	play: async ({ canvas, userEvent, args }) => {
+		await userEvent.tab();
+		await userEvent.keyboard(" ");
+		await expect(args.onValueChange).toHaveBeenCalledWith(
+			["server"],
+			expect.objectContaining({ reason: "item-press", canceled: true }),
+		);
+		await expect(canvas.getByRole("option", { name: "Server", selected: false })).toBeVisible();
+	},
+});

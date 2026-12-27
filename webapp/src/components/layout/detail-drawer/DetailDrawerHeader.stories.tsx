@@ -1,5 +1,5 @@
 import { expect, screen, userEvent, waitFor } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
 import { GroupPill } from "@/components/practice-vocabulary/GroupPill";
@@ -12,7 +12,7 @@ import { DetailDrawerHeader } from "./DetailDrawerHeader";
 
 const meta = preview.meta({
 	component: DetailDrawerHeader,
-	parameters: { layout: "fullscreen" },
+	parameters: { docs: modalDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
 	args: {
 		children: (

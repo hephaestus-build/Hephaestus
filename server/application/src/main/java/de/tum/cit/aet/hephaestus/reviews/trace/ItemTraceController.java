@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.trace;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.trace.dto.FollowedItemTraceDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ItemTraceDTO;
-import de.tum.cit.aet.hephaestus.reviews.trace.dto.OwnItemTraceDTO;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -38,7 +38,7 @@ public class ItemTraceController {
     @GetMapping("/{itemId}/own-trace")
     @PreAuthorize("@workspaceSecure.isMember()")
     @Operation(operationId = "getOwnItemTrace", summary = "Trace your results from an item review")
-    public OwnItemTraceDTO own(WorkspaceContext ws, @PathVariable long itemId, @RequestParam UUID reviewId) {
-        return own.own(ws.id(), itemId, reviewId);
+    public FollowedItemTraceDTO own(WorkspaceContext ws, @PathVariable long itemId, @RequestParam UUID reviewId) {
+        return own.followed(ws.id(), itemId, reviewId);
     }
 }

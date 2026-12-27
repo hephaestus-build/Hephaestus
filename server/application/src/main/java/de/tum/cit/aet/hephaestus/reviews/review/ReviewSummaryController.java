@@ -6,8 +6,6 @@ import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDetailDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewFileCoverageDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewTabCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultQueryService;
@@ -53,7 +51,6 @@ public class ReviewSummaryController {
 
     private final ReviewSummaryQueryService queryService;
     private final ReviewService reviews;
-    private final ReviewFileCoverageService coverage;
     private final ReviewResultQueryService results;
     private final ReviewFeedbackTabCount feedback;
 
@@ -118,34 +115,5 @@ public class ReviewSummaryController {
                 results.countResults(ws.id(), filter.results()),
                 results.countProblems(ws.id(), problems.toResultFilter(), problems.toProblemFilter()),
                 feedback.count(ws.id(), filter.feedback()));
-    }
-
-    @GetMapping("/{reviewId}")
-    @Operation(operationId = "getReview", summary = "Get a review")
-    public ReviewDetailDTO get(WorkspaceContext ws, @PathVariable UUID reviewId) {
-        return queryService.detailForRequester(
-                ws.id(), reviewId, SecurityUtils.getCurrentAccountId().orElseThrow());
-    }
-
-    @GetMapping("/{reviewId}/coverage")
-    @Operation(
-            operationId = "getReviewFileCoverage",
-            summary = "Get which files a review covered",
-            description = "Each practice with its counts, and each file with what became of each of its practices,"
-                    + " sorted by path. Only the workspace's owner and admins read this route; any other reader gets"
-                    + " 403. Coverage for a team review requires current team membership while team mentoring is on."
-                    + " Other administrators get a 404 for the coverage. Team members can use"
-                    + " getTeamReviewFileCoverage.")
-    @ApiResponse(responseCode = "200", description = "The review's coverage by file")
-    @ApiResponse(
-            responseCode = "404",
-            description = "No review that the reader may read. A team review reads only while team mentoring is on",
-            content =
-                    @Content(
-                            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
-                            schema = @Schema(implementation = ProblemDetail.class)))
-    public ReviewFileCoverageDTO getReviewFileCoverage(WorkspaceContext ws, @PathVariable UUID reviewId) {
-        return coverage.coverage(
-                ws.id(), reviewId, SecurityUtils.getCurrentAccountId().orElseThrow());
     }
 }

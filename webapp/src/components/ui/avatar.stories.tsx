@@ -3,7 +3,14 @@ import preview from "#.storybook/preview";
 
 import alicePhoto from "@/assets/alice_developer.jpg";
 import bobPhoto from "@/assets/bob_builder.jpg";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import {
+	AvatarBadge,
+	AvatarGroup,
+	AvatarGroupCount,
+	Avatar,
+	AvatarFallback,
+	AvatarImage,
+} from "@/components/ui/avatar";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 const initials = (
@@ -14,6 +21,7 @@ const initials = (
 
 const meta = preview.meta({
 	component: Avatar,
+	subcomponents: { AvatarBadge, AvatarFallback, AvatarGroup, AvatarGroupCount, AvatarImage },
 	parameters: { layout: "centered" },
 	globals: { viewport: { value: "reflow" } },
 	tags: ["autodocs"],
@@ -39,12 +47,18 @@ export const NamedPhoto = meta.story({
 	},
 });
 
-// Chromium defers a lazy image while it has no layout box.
+// A lazy image without a box stays pending in Chromium unless the browser already has
+// the photo in its cache. Give this example its own URL, separate from the member lists.
 export const LoadingPhoto = meta.story({
 	args: {
 		children: (
 			<>
-				<AvatarImage src={bobPhoto} alt="Bob Builder" loading="lazy" className="hidden" />
+				<AvatarImage
+					src={`${bobPhoto}?example=pending`}
+					alt="Bob Builder"
+					loading="lazy"
+					className="hidden"
+				/>
 				<AvatarFallback role="img" aria-label="Bob Builder">
 					<span aria-hidden>BB</span>
 				</AvatarFallback>
@@ -112,4 +126,10 @@ export const DecorativePhoto = meta.story({
 		await expect(canvas.getByText("Alice Developer")).toBeVisible();
 		await expectNoPageOverflow();
 	},
+});
+
+export const DarkMode = meta.story({
+	...NoPhoto.input,
+	tags: ["!dev", "!autodocs"],
+	globals: { theme: "dark", viewport: { value: "reflow" } },
 });

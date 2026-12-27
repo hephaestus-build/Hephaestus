@@ -5,6 +5,9 @@ import preview from "#.storybook/preview";
 import {
 	Select,
 	SelectContent,
+	SelectGroup,
+	SelectLabel,
+	SelectSeparator,
 	SelectItem,
 	SelectTrigger,
 	SelectValue,
@@ -12,6 +15,8 @@ import {
 import { changeSourceInput } from "@/stories/change-source-input";
 import { contrastRatio } from "@/stories/contrast";
 import { expectSettledVisible } from "@/stories/overlay";
+import { expectNoPageOverflow } from "@/stories/reflow";
+import { expectClosedSelectShows } from "@/test/controls";
 
 /** The first painted background behind `element`: the colour its outline is seen against. */
 function groundOf(element: Element) {
@@ -32,43 +37,53 @@ const ITEMS = [
 	{ value: "deliver", label: "Deliver" },
 ] as const;
 
-function ModeSelect({
-	pending,
-	onValueChange,
-}: {
-	pending?: boolean;
-	onValueChange?: Extract<
-		ComponentProps<typeof Select<"propose" | "deliver">>,
-		{ multiple?: false }
-	>["onValueChange"];
-}) {
+function modeSelect(args: ComponentProps<typeof Select>, pending = false) {
 	return (
-		<Select items={ITEMS} defaultValue="propose" onValueChange={onValueChange}>
+		<Select {...(args.multiple === true ? args : { defaultValue: args.items[0]?.value, ...args })}>
 			<SelectTrigger aria-label="Feedback mode" pending={pending}>
 				<SelectValue />
 			</SelectTrigger>
 			<SelectContent aria-label="Feedback mode">
-				<SelectItem value="propose">Propose</SelectItem>
-				<SelectItem value="deliver">Deliver</SelectItem>
+				{args.items.map(({ value, label }) => (
+					<SelectItem key={value} value={value}>
+						{label}
+					</SelectItem>
+				))}
 			</SelectContent>
 		</Select>
 	);
 }
 
-/** `pending` on the trigger shows progress after a second and does not block a new choice. */
 const meta = preview.meta({
-	component: ModeSelect,
+	component: Select,
+	subcomponents: {
+		SelectTrigger,
+		SelectValue,
+		SelectContent,
+		SelectGroup,
+		SelectLabel,
+		SelectItem,
+		SelectSeparator,
+	},
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
-	args: { onValueChange: fn() },
+	args: { items: ITEMS, multiple: false, onValueChange: fn() },
+	render: (args) => modeSelect(args),
 });
 
-export const Default = meta.story();
+/** The trigger shows the label before the list has ever opened. */
+export const Default = meta.story({
+	play: async ({ canvas }) => {
+		await expectClosedSelectShows(canvas, "Feedback mode", "Propose");
+	},
+});
 
+/** A pending choice still lets the person pick a different value. */
 export const Pending = meta.story({
-	args: { pending: true },
+	render: (args) => modeSelect(args, true),
 	play: async ({ canvas, userEvent }) => {
 		const trigger = canvas.getByRole("combobox", { name: "Feedback mode" });
+		await expect(trigger).toHaveAttribute("aria-busy", "true");
 		await waitFor(async () => expect(trigger.querySelector(SPINNER)).toBeVisible(), {
 			timeout: 3000,
 		});
@@ -106,6 +121,7 @@ export const LongOption = meta.story({
 
 /** A choice made from the keyboard says so: the caller gets UI SDK's change details with the value. */
 export const KeyboardChoiceSaysSo = meta.story({
+	tags: ["!dev", "!autodocs"],
 	play: async ({ args, canvas, userEvent }) => {
 		const { user, keyboardSource } = changeSourceInput(userEvent);
 		canvas.getByRole("combobox", { name: "Feedback mode" }).focus();
@@ -124,6 +140,7 @@ export const KeyboardChoiceSaysSo = meta.story({
  * WCAG 1.4.11 asks 3:1 against the list.
  */
 export const KeyboardHighlight = meta.story({
+	tags: ["!dev", "!autodocs"],
 	play: async ({ canvas, userEvent }) => {
 		canvas.getByRole("combobox", { name: "Feedback mode" }).focus();
 		await userEvent.keyboard("{Enter}");
@@ -139,5 +156,24 @@ export const KeyboardHighlight = meta.story({
 
 export const KeyboardHighlightDark = meta.story({
 	...KeyboardHighlight.input,
+	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
+});
+
+/** A long selection leaves the chevron in view even without a width on the trigger. */
+export const LongSelection = meta.story({
+	args: {
+		items: [
+			{
+				value: "course",
+				label: "The organization’s repository for the introductory programming course",
+			},
+		],
+	},
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		const trigger = canvas.getByRole("combobox");
+		await expectNoPageOverflow();
+		await expect(trigger.scrollWidth).toBeLessThanOrEqual(trigger.clientWidth);
+	},
 });

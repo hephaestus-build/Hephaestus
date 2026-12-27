@@ -52,7 +52,7 @@ interface SingleSelectProps<Value extends string | number> extends SelectRootPro
 	value?: Value | null;
 	defaultValue?: Value | null;
 	/** `details` is UI SDK's: its `source` says how the change came, and `cancel()` refuses it. */
-	onValueChange?: (value: NoInfer<Value>, details: SelectDetails<Value, false>) => void;
+	onValueChange?: (value: NoInfer<Value> | null, details: SelectDetails<Value, false>) => void;
 }
 
 interface MultipleSelectProps<Value extends string | number> extends SelectRootProps<Value> {
@@ -63,18 +63,18 @@ interface MultipleSelectProps<Value extends string | number> extends SelectRootP
 }
 
 /**
- * `items` is required here, where UI SDK leaves it optional.
+ * **Use it** to choose from a known set of values when space is limited.
+ * **Not for** commands. Use DropdownMenu. For a few visible choices, use RadioGroup.
  *
- * A closed trigger shows the label of the selected value by finding it in `items`; with no `items`
- * it shows nothing until the list has opened once, so a select over a wire enum reads as empty.
- * Required rather than documented, because the failure is invisible while the list is open — which
- * is the state a play function opens and a screenshot captures, so it survives review. The items
- * keep their own `SelectItem` parts for styling, as UI SDK documents.
+ * Pass the same options to `items` and the SelectItem parts. The closed trigger needs
+ * the label before the list first opens. SelectValue displays that label. Set `multiple`
+ * and supply a value array to keep more than one choice. SelectClear sets a single
+ * value to `null` and a multiple value to an empty array.
  *
- * The value type follows `items`, and a press always chooses one, so a single `onValueChange` never
- * sees `null`. `multiple` makes the value a list. A number value works too: UI SDK identifies a value
- * by its string, which `itemToValue` gives. `id` goes to the trigger, which UI SDK would otherwise
- * name itself.
+ * Use SelectInput for a long list. If the results come from a server, set `status` and
+ * render SelectStatus so a delay or failure cannot look like an empty result.
+ *
+ * [APG combobox](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/) · [UI SDK](https://ui-sdk.dev/docs/react/components/select)
  */
 function Select<Value extends string | number>(
 	props: SingleSelectProps<Value> | MultipleSelectProps<Value>,
@@ -86,20 +86,15 @@ function Select<Value extends string | number>(
 			{options.multiple === true ? (
 				<SelectPrimitive<Value, true> {...options} {...shared} />
 			) : (
-				<SelectPrimitive<Value>
-					{...options}
-					{...shared}
-					onValueChange={(next, details) => {
-						if (next !== null) {
-							options.onValueChange?.(next, details);
-						}
-					}}
-				/>
+				<SelectPrimitive<Value> {...options} {...shared} />
 			)}
 		</SelectId>
 	);
 }
 
+/**
+ * Groups related options. Add a SelectLabel to name the group.
+ */
 function SelectGroup({
 	className,
 	...props
@@ -107,11 +102,22 @@ function SelectGroup({
 	return <SelectGroupPrimitive className={cn("scroll-my-1 p-1", className)} {...props} />;
 }
 
+/**
+ * Shows the selected label or the placeholder inside the trigger.
+ */
 function SelectValue({
 	className,
 	...props
 }: Styled<React.ComponentProps<typeof SelectValuePrimitive>>) {
-	return <SelectValuePrimitive className={cn("flex flex-1 text-left", className)} {...props} />;
+	return (
+		<SelectValuePrimitive
+			className={cn(
+				"min-w-0 flex-1 truncate text-start has-[>*]:flex has-[>*]:items-center has-[>*]:gap-1.5",
+				className,
+			)}
+			{...props}
+		/>
+	);
 }
 
 const chevron = (
@@ -119,13 +125,7 @@ const chevron = (
 );
 
 /**
- * `icon` replaces the chevron after the value, and `null` leaves it out. UI SDK's Select ships no
- * trigger icon part: its docs draw the chevron as the trigger's own child.
- *
- * `pending` diverges from the registry: a `<Spinner />` shows before the value once the change has
- * taken `usePendingSpinner`'s second, as `Button`'s `pending` does and for the reason `webapp/DESIGN.md`
- * § Loading and errors gives. It shows progress only and does not block a new choice: the `Select`
- * root owns `disabled`.
+ * Opens the list. While pending it reports progress and accepts another selection. Pass null for icon to omit the chevron.
  */
 function SelectTrigger({
 	className,
@@ -145,9 +145,10 @@ function SelectTrigger({
 	return (
 		<SelectTriggerPrimitive
 			id={id}
+			aria-busy={pending || undefined}
 			data-size={size}
 			className={cn(
-				"flex w-fit items-center justify-between gap-1.5 rounded-lg border border-control-edge bg-transparent py-2 pr-2 pl-2.5 text-sm whitespace-nowrap transition-colors outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus-halo disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-[placeholder]:text-muted-foreground data-[size=default]:h-8 data-[size=sm]:h-7 data-[size=sm]:rounded-[min(var(--radius-md),10px)] *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 dark:bg-input/30 dark:hover:bg-input/50 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+				"field-surface flex w-fit max-w-full min-w-0 items-center justify-between gap-1.5 py-2 ps-2.5 pe-2 text-sm whitespace-nowrap transition-colors outline-none select-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-focus-halo disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive data-[placeholder]:text-muted-foreground data-[size=default]:h-9 data-[size=sm]:h-7 data-[size=sm]:rounded-[min(var(--radius-md),10px)] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
 				className,
 			)}
 			{...props}
@@ -159,19 +160,13 @@ function SelectTrigger({
 	);
 }
 
-/**
- * The list, and its accessible name. UI SDK names the listbox after its trigger; the name stays
- * required here so a list never reads as an anonymous set of options when the trigger is unnamed.
- * A select opens at once, with no animation (`webapp/DESIGN.md` § Motion).
- *
- * With a `SelectList` (`select-search.tsx`), only that list scrolls, so its search field stays in view.
- */
 type SelectContentProps = Omit<
 	Styled<React.ComponentProps<typeof SelectContentPrimitive>>,
 	"aria-label" | "aria-labelledby"
 > &
 	AccessibleNameProps;
 
+/** Opens immediately. With SelectList only the options scroll and the search field stays visible. */
 function SelectContent({
 	className,
 	side = "bottom",
@@ -197,6 +192,9 @@ function SelectContent({
 	);
 }
 
+/**
+ * Names a section of options. Use FieldLabel for the control itself.
+ */
 function SelectLabel({
 	className,
 	...props
@@ -209,6 +207,9 @@ function SelectLabel({
 	);
 }
 
+/**
+ * Use the same value as in items. The check marks the selection while the outline follows keyboard focus.
+ */
 function SelectItem({
 	className,
 	children,
@@ -217,7 +218,7 @@ function SelectItem({
 	return (
 		<SelectItemPrimitive
 			className={cn(
-				"relative flex w-full cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-highlighted:bg-accent data-highlighted:text-accent-foreground data-highlighted:**:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2",
+				"relative flex w-full cursor-default items-center gap-1.5 rounded-md py-1 ps-1.5 pe-8 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-highlighted:bg-accent data-highlighted:text-accent-foreground data-highlighted:**:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2",
 				highlightedItem,
 				className,
 			)}
@@ -227,13 +228,16 @@ function SelectItem({
 				{/* Text directly in a flex row cannot end in "…", so it gets its own span. */}
 				{typeof children === "string" ? <span className="truncate">{children}</span> : children}
 			</span>
-			<SelectItemIndicator className="pointer-events-none absolute right-2 flex size-4 items-center justify-center">
-				<CheckIcon className="pointer-events-none" />
+			<SelectItemIndicator className="pointer-events-none absolute end-2 flex size-4 items-center justify-center">
+				<CheckIcon aria-hidden className="pointer-events-none" />
 			</SelectItemIndicator>
 		</SelectItemPrimitive>
 	);
 }
 
+/**
+ * Separates groups of options without adding a tab stop.
+ */
 function SelectSeparator({
 	className,
 	...props
@@ -246,7 +250,21 @@ function SelectSeparator({
 	);
 }
 
+/** Refuse a clear request when the setting must always have a value. */
+function requireSelection<Value>(
+	change: (value: Value, details: SelectDetails<Value, false>) => void,
+) {
+	return (value: Value | null, details: SelectDetails<Value, false>) => {
+		if (value === null) {
+			details.cancel();
+			return;
+		}
+		change(value, details);
+	};
+}
+
 export {
+	requireSelection,
 	Select,
 	SelectContent,
 	SelectGroup,

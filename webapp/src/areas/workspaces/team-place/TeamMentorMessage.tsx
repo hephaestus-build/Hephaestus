@@ -17,6 +17,7 @@ const STALE = "This message is hidden because something it rests on is no longer
 
 export interface TeamMentorMessageProps {
 	message: TeamMentorMessageData;
+	subject: string;
 	/** Opens a cited anchor in its reviewed version. */
 	anchorLink?: (anchor: TeamAnchor) => ReactElement;
 	/** Shown under the citations, such as the options Hephaestus proposes. */
@@ -29,7 +30,12 @@ export interface TeamMentorMessageProps {
  * did not write, or one the server hid because something it rests on is gone (a cited source, or the problem of its
  * choice), shows one fixed line and no old words.
  */
-export function TeamMentorMessage({ message, anchorLink, children }: TeamMentorMessageProps) {
+export function TeamMentorMessage({
+	message,
+	subject,
+	anchorLink,
+	children,
+}: TeamMentorMessageProps) {
 	const composed = message.status === "COMPOSED";
 	const text = composed ? (message.body ?? "") : "";
 	return (
@@ -48,7 +54,7 @@ export function TeamMentorMessage({ message, anchorLink, children }: TeamMentorM
 					<TeamCitations citations={message.citations} anchorLink={anchorLink} />
 					{children}
 					{/* Last, so the message's own evidence and options read before the list of what it used. */}
-					<TeamAnswerUse used={message.answerUse} answeredAt={message.createdAt} text={text} />
+					<TeamAnswerUse used={message.answerUse} subject={subject} />
 				</>
 			) : (
 				<p className="text-sm text-muted-foreground italic">

@@ -2987,6 +2987,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 new PersonDataRecovery.NativeIdentity("GITHUB", "https://github.com", "424242", null),
                 new PersonDataRecovery.NativeIdentity("GITLAB", "https://recovery-gitlab.example.test", "434343", null),
                 new PersonDataRecovery.NativeIdentity("SLACK", "https://slack.com", "URECOVERY", "TRECOVERY"),
+                new PersonDataRecovery.NativeIdentity("OIDC", "https://login.example.test/realms/school", "ada", null),
                 new PersonDataRecovery.NativeIdentity(
                         "OUTLINE",
                         "https://recovery-outline.example.test",

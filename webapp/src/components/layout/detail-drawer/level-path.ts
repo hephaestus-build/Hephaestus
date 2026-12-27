@@ -1,4 +1,5 @@
 import type { DetailStackEntry } from "./detail-stack";
+import type { DetailDrawerLevel } from "./DetailDrawerStack";
 import type { LevelPath } from "./DetailPath";
 
 export interface LevelPathOptions<TEntry extends DetailStackEntry> {
@@ -6,7 +7,6 @@ export interface LevelPathOptions<TEntry extends DetailStackEntry> {
 	pageLabel: string;
 	/** A level behind, by what it shows; `index` is its position in the stack. */
 	labelOf: (entry: TEntry, index: number) => string;
-	onClose: LevelPath["onClose"];
 }
 
 /**
@@ -15,15 +15,15 @@ export interface LevelPathOptions<TEntry extends DetailStackEntry> {
  */
 export function levelPathAt<TEntry extends DetailStackEntry>(
 	stack: TEntry[],
-	{ pageLabel, labelOf, onClose }: LevelPathOptions<TEntry>,
-): (depth: number) => LevelPath {
-	return (depth) => ({
+	{ pageLabel, labelOf }: LevelPathOptions<TEntry>,
+): (level: Pick<DetailDrawerLevel, "depth" | "closeTo">) => LevelPath {
+	return ({ depth, closeTo }) => ({
 		behind: [
 			{ label: pageLabel, depth: 0 },
 			...stack
 				.slice(0, depth)
 				.map((entry, index) => ({ label: labelOf(entry, index), depth: index + 1 })),
 		],
-		onClose,
+		onClose: closeTo,
 	});
 }

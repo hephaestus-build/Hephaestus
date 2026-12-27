@@ -320,8 +320,8 @@ function SetupRow({ row, current }: { row: GetStartedSetupRow; current: boolean 
 			className="items-start"
 		>
 			<ItemContent className="min-w-0 basis-48">
-				<ItemTitle className="line-clamp-none">{row.title}</ItemTitle>
-				<ItemDescription className="line-clamp-none">{row.summary}</ItemDescription>
+				<ItemTitle>{row.title}</ItemTitle>
+				<ItemDescription>{row.summary}</ItemDescription>
 				{row.notes !== undefined && (
 					<div className="flex flex-col gap-2 text-sm text-muted-foreground">{row.notes}</div>
 				)}
@@ -344,7 +344,7 @@ function LearnRow({ row, current }: { row: GetStartedLearnRow; current: boolean 
 			className="items-start"
 		>
 			<ItemContent className="min-w-0 basis-48">
-				<ItemTitle className="line-clamp-none">
+				<ItemTitle>
 					{/* The arrow says the title leads somewhere, as the steps' own links do. */}
 					<InlineLink
 						render={row.render}
@@ -355,9 +355,7 @@ function LearnRow({ row, current }: { row: GetStartedLearnRow; current: boolean 
 						<ArrowRightIcon aria-hidden className="size-3.5 shrink-0" />
 					</InlineLink>
 				</ItemTitle>
-				<ItemDescription id={summaryId} className="line-clamp-none">
-					{row.summary}
-				</ItemDescription>
+				<ItemDescription id={summaryId}>{row.summary}</ItemDescription>
 			</ItemContent>
 			{current && (
 				<ItemActions>

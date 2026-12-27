@@ -167,6 +167,8 @@ const YOU: MessageAuthor = { name: "You" };
 
 export interface ConversationMessageProps {
 	message: ShownMessage;
+	/** The same subject as the message actions. */
+	subject?: string;
 	/** Signs the developer's own messages; Hephaestus's need none. */
 	developer?: MessageAuthor;
 	/** Groups a follow-up from the developer. Answers keep their identity and disclosure. */
@@ -184,13 +186,11 @@ export interface ConversationMessageProps {
 /**
  * One message, laid out as a direct-message row: every row left-aligned, with the author's avatar,
  * name and time.
- *
- * The avatar is the registry `Avatar`, not `MessageAvatar`: that one sits at the foot of a message
- * bubble and lifts above the footer, where a row reads from its top.
  */
 export function ConversationMessage({
 	message,
 	developer = YOU,
+	subject = messageSubject(message, developer),
 	grouped = false,
 	streaming = false,
 	children,
@@ -240,7 +240,7 @@ export function ConversationMessage({
 						),
 					)}
 				{!message.deleted && !streaming && message.used !== undefined && (
-					<AnswerUse used={message.used} answeredAt={message.createdAt} text={message.text} />
+					<AnswerUse used={message.used} subject={subject} />
 				)}
 				{children}
 				{rendersContent(actions) && <MessageFooter>{actions}</MessageFooter>}

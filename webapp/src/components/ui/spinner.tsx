@@ -3,20 +3,21 @@ import { Loader2Icon } from "lucide-react";
 import { cn } from "cn";
 
 /**
- * An indeterminate spinner, for a control the reader just activated. A region gets a skeleton.
+ * **Use it** beside a short description of ongoing work with no measurable end point.
+ * **Not for** a page of rows. Use Skeleton. For an action, set `pending` on the control.
  *
- * Decoration by default. A labelled spinner inside a button joins that button's accessible name
- * rather than replacing it — "Save" becomes "Loading Save" — and `role="status"` is a live region
- * besides, so it re-announces every time the button enters its pending state. A caller that genuinely
- * wants the announcement opts in with the standard attributes: pass `role` or `aria-label` and the
- * spinner stops hiding itself.
+ * A spinner is decorative by default. Name a standalone indicator when there is no adjacent text.
+ * Avoid naming a spinner inside a button because the name would become part of the button label.
  */
 function Spinner({ className, ...props }: React.ComponentProps<"svg">) {
-	const announces = props.role !== undefined || props["aria-label"] !== undefined;
+	const announces =
+		props.role !== undefined ||
+		props["aria-label"] !== undefined ||
+		props["aria-labelledby"] !== undefined;
 	return (
 		<Loader2Icon
 			aria-hidden={announces ? undefined : true}
-			className={cn("size-4 animate-spin motion-reduce:animate-none", className)}
+			className={cn("size-4 shrink-0 animate-spin motion-reduce:animate-none", className)}
 			{...props}
 		/>
 	);
