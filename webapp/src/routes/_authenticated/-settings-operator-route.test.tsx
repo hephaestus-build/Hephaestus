@@ -70,7 +70,11 @@ describe("who runs this server on the settings page", () => {
 			{ name: "Who runs this server" },
 			ROUTE_RENDER_WAIT,
 		);
-		await within(region).findByText(/have not said who they are/u, undefined, ROUTE_RENDER_WAIT);
+		await within(region).findByText(
+			/No operator details are available/u,
+			undefined,
+			ROUTE_RENDER_WAIT,
+		);
 		expect(within(region).queryByText(promise)).toBeNull();
 	});
 

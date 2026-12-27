@@ -286,8 +286,8 @@ export const dataPreviews = {
 					<AvatarFallback aria-hidden>AD</AvatarFallback>
 				</Avatar>
 			</MessageAvatar>
+			<MessageHeader>Alice Developer</MessageHeader>
 			<MessageContent>
-				<MessageHeader>Alice Developer</MessageHeader>
 				<Bubble variant="muted">
 					<BubbleContent>Here’s the example.</BubbleContent>
 				</Bubble>

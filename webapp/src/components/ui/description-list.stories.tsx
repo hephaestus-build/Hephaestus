@@ -9,8 +9,11 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 const meta = preview.meta({
 	component: DescriptionList,
 	subcomponents: { DescriptionListRow },
-	tags: ["autodocs"],
 	parameters: { layout: "padded" },
+	argTypes: {
+		variant: { control: "inline-radio", options: ["default", "compact", "stacked", "grid"] },
+		size: { control: "inline-radio", options: ["default", "sm"] },
+	},
 	decorators: [
 		(Story) => (
 			<div className="mx-auto max-w-lg">
@@ -19,6 +22,8 @@ const meta = preview.meta({
 		),
 	],
 	args: {
+		variant: "default",
+		size: "default",
 		children: (
 			<>
 				<DescriptionListRow label="Workspace">Atlas</DescriptionListRow>
@@ -81,8 +86,88 @@ export const NarrowPanel = meta.story({
 	},
 });
 
+/** Short facts share a value column even when a label wraps. */
+export const Compact = meta.story({
+	args: {
+		variant: "compact",
+		size: "sm",
+		children: (
+			<>
+				<DescriptionListRow label="Project">Atlas</DescriptionListRow>
+				<DescriptionListRow label="Review started">09:14</DescriptionListRow>
+			</>
+		),
+	},
+	play: async ({ canvas }) => {
+		const project = canvas.getByText("Atlas").getBoundingClientRect();
+		const start = canvas.getByText("09:14").getBoundingClientRect();
+		await expect(project.left).toEqual(start.left);
+		await expect(project.left).toBeGreaterThan(
+			canvas.getByText("Project").getBoundingClientRect().right,
+		);
+		await expectNoPageOverflow();
+	},
+});
+
+/** Facts fill the available columns. A long branch name wraps within its pair. */
+export const Grid = meta.story({
+	args: { variant: "grid" },
+	play: async ({ canvas }) => {
+		const workspace = canvas.getByText("Workspace").getBoundingClientRect();
+		const repo = canvas.getByText("Repository").getBoundingClientRect();
+		const branch = canvas.getByText("Branch").getBoundingClientRect();
+		await expect(workspace.top).toBe(repo.top);
+		await expect(workspace.left).toBe(branch.left);
+		await expect(canvas.getByText("Atlas").getBoundingClientRect().top).toBeGreaterThanOrEqual(
+			workspace.bottom,
+		);
+		await expectNoPageOverflow();
+	},
+});
+
+/** A grid inside a narrow panel collapses to a single column. */
+export const NarrowGrid = meta.story({
+	...NarrowPanel.input,
+	args: { variant: "grid" },
+	play: async ({ canvas }) => {
+		const first = canvas.getByText("Atlas").getBoundingClientRect();
+		const next = canvas.getByText("Repository").getBoundingClientRect();
+		await expect(first.left).toBe(next.left);
+		await expect(first.bottom).toBeLessThan(next.top);
+		await expectNoPageOverflow();
+	},
+});
+
+/** The description starts under the term. The icon is decorative. */
+export const Stacked = meta.story({
+	args: {
+		variant: "stacked",
+		children: (
+			<>
+				<DescriptionListRow label="Branch" icon={<GitBranchIcon />}>
+					feature/account-settings
+				</DescriptionListRow>
+				<DescriptionListRow label="Checks" icon={<CircleCheckIcon />}>
+					All checks passed.
+				</DescriptionListRow>
+			</>
+		),
+	},
+	play: async ({ canvas }) => {
+		const label = canvas.getByText("Branch");
+		const icon = label.querySelector("span");
+		if (!icon) {
+			throw new Error("Missing branch icon.");
+		}
+		await expect(icon).toHaveAttribute("aria-hidden", "true");
+		const value = canvas.getByText("feature/account-settings").getBoundingClientRect();
+		await expect(value.top).toBeGreaterThanOrEqual(label.getBoundingClientRect().bottom);
+		await expect(value.left).toBeGreaterThan(icon.getBoundingClientRect().right);
+		await expectNoPageOverflow();
+	},
+});
+
 export const DarkMode = meta.story({
 	...NarrowPanel.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark", viewport: { value: "reflow" } },
 });

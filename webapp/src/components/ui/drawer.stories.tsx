@@ -73,7 +73,7 @@ function ReviewDrawer({
 	);
 }
 
-const meta = preview.meta({
+const meta = preview.type<{ args: { startDepth?: number } }>().meta({
 	component: Drawer,
 	subcomponents: {
 		DrawerTrigger,
@@ -85,9 +85,17 @@ const meta = preview.meta({
 		DrawerFooter,
 		DrawerClose,
 	},
-	tags: ["autodocs"],
-	parameters: { layout: "centered" },
-	args: { onOpenChange: fn(), showSwipeHandle: true },
+	argTypes: {
+		swipeDirection: { control: "inline-radio", options: ["down", "up", "left", "right"] },
+		modal: {
+			control: "boolean",
+			description: "Keep focus in the drawer and dim the page behind it.",
+		},
+	},
+	parameters: {
+		layout: "centered",
+	},
+	args: { swipeDirection: "down", modal: true, onOpenChange: fn(), showSwipeHandle: true },
 	render: (args) => <ReviewDrawer {...args} />,
 });
 
@@ -113,7 +121,6 @@ export const Default = meta.story({
 
 /** Escape returns focus to the trigger and reports the dismissal reason. */
 export const Keyboard = meta.story({
-	tags: ["!dev", "!autodocs"],
 	play: async ({ canvas, userEvent, args }) => {
 		const trigger = canvas.getByRole("button", { name: "View review" });
 		await userEvent.tab();
@@ -168,6 +175,7 @@ export const TopWithHandle = meta.story({
 
 /** Drag the grip or use the arrow keys to switch between a summary and the full list. */
 export const SnapPoints = meta.story({
+	parameters: { controls: { include: ["modal"] } },
 	args: { showSwipeHandle: true, snapPoints: [0.4, 0.8] },
 	render: (args) => (
 		<Drawer {...args}>
@@ -218,7 +226,16 @@ export const SnapPoints = meta.story({
 
 /** Follow the Practice profile from a group to a practice and a pull request. Go back with a breadcrumb, an exposed panel, the Back button or Escape. */
 export const Stacked = meta.story({
-	render: () => <PracticeDrawerExample />,
+	args: { startDepth: 1 },
+	argTypes: {
+		startDepth: {
+			description: "Level to open when you select Practice profile.",
+			options: [1, 2, 3],
+			control: { type: "inline-radio", labels: { 1: "Group", 2: "Practice", 3: "Pull request" } },
+		},
+	},
+	parameters: { controls: { include: ["startDepth"] } },
+	render: ({ startDepth }) => <PracticeDrawerExample startDepth={startDepth} />,
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Practice profile" }));
 		const practice = await screen.findByRole("button", {
@@ -238,13 +255,11 @@ export const Stacked = meta.story({
 /** The raised surface stays distinct from the dark page. */
 export const DarkMode = meta.story({
 	...Detail.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 /** A path jump dismisses two levels in one action and restores the original level. */
 export const JumpBack = meta.story({
 	...Stacked.input,
-	tags: ["!dev", "!autodocs"],
 	play: async (context) => {
 		await Stacked.input.play(context);
 		const panel = screen.getByRole("dialog", { name: "Keep the draft after sign-in" });

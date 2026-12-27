@@ -182,7 +182,7 @@ export const PROBLEM_COPY = {
 		retitle: (what: string) => `We could not find ${what}`,
 	},
 	conflict: {
-		next: "Something else changed this first. Reload the page to see the current state.",
+		next: "Reload the page to see the latest changes.",
 	},
 	"rate-limited": { cause: "Too many requests.", next: "Wait a moment, then try again." },
 	server: { cause: "The server had a problem.", next: "Try again in a moment." },

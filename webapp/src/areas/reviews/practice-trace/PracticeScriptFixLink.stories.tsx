@@ -8,7 +8,6 @@ import { PracticeScriptFixLink } from "./PracticeScriptFixLink";
 const meta = preview.meta({
 	component: PracticeScriptFixLink,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		workspaceSlug: "demo",
 		practiceSlug: "thin-controllers",

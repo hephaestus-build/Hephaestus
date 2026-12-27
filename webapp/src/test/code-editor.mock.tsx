@@ -1,4 +1,4 @@
-import type { CodeEditorProps } from "@/components/common/CodeEditor";
+import type { CodeEditorProps } from "@/areas/practices/admin/practice-editor/CodeEditor";
 
 export function CodeEditor({ value, onChange, readOnly, ariaLabel }: CodeEditorProps) {
 	return (

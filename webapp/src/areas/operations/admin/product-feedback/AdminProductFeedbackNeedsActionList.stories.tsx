@@ -56,16 +56,11 @@ const meta = preview.meta({
 		onRetryFiling: fn(),
 		onConfirmCleanup: fn(),
 	},
-	tags: ["autodocs"],
 });
 
 export const Default = meta.story({
 	play: async ({ canvas, args }) => {
-		await expect(
-			canvas.getByText(
-				"Stopped because of: GitHub refused it. It was going to a public issue in hephaestus-build/Hephaestus.",
-			),
-		).toBeVisible();
+		await expect(canvas.getByText("Public issue in hephaestus-build/Hephaestus")).toBeVisible();
 		const [first] = canvas.getAllByRole("button", { name: "Retry" });
 		// Each Retry is described by its own row, so a screen reader can tell them apart.
 		await expect(first).toHaveAccessibleDescription(/GitHub refused it/u);
@@ -98,7 +93,6 @@ export const ErasedReports = meta.story({
 		if (first === undefined) {
 			throw new Error("No Confirm done button");
 		}
-		// The dialog renders in a portal, outside the story's canvas.
 		const body = within(canvasElement.ownerDocument.body);
 		const question = { name: "Is the erased text gone from GitHub?" };
 		await userEvent.click(first);
@@ -114,6 +108,7 @@ export const ErasedReports = meta.story({
 		const dialog = await body.findByRole("alertdialog", question);
 		await userEvent.click(within(dialog).getByRole("button", { name: "Confirm done" }));
 		await expect(args.onConfirmCleanup).toHaveBeenCalledWith(scrubbed);
+		await waitFor(async () => expect(body.queryByRole("alertdialog")).toBeNull());
 	},
 });
 
@@ -165,6 +160,6 @@ export const SavedForAdmins = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/It was going to the instance admins in Reports/u)).toBeVisible();
+		await expect(canvas.getByText(/Instance admins in Reports/u)).toBeVisible();
 	},
 });

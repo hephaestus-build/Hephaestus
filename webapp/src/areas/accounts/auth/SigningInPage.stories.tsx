@@ -9,7 +9,7 @@ import { SigningInPage } from "./SigningInPage";
 const meta = preview.meta({
 	component: SigningInPage,
 	parameters: { layout: "fullscreen" },
-	tags: ["autodocs"],
+	tags: ["page"],
 	args: { returnTo: "/w/aet/practice-profile", showBackLink: false },
 });
 

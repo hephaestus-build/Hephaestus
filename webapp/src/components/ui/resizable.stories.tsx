@@ -52,9 +52,19 @@ function Notes() {
 const meta = preview.meta({
 	component: Resizable,
 	subcomponents: { ResizablePanel, ResizableHandle },
-	tags: ["autodocs"],
-	parameters: { layout: "padded" },
+	argTypes: {
+		orientation: { control: "inline-radio", options: ["horizontal", "vertical"] },
+		variant: { control: "inline-radio", options: ["default", "outlined"] },
+		step: { control: { type: "range", min: 1, max: 5, step: 1 } },
+	},
+	parameters: {
+		controls: { include: ["orientation", "variant", "step", "disabled"] },
+		layout: "padded",
+	},
 	args: {
+		orientation: "horizontal",
+		step: 1,
+		disabled: false,
 		variant: "outlined",
 		className: "h-64 max-w-2xl text-sm",
 		onLayoutChange: fn(),
@@ -105,7 +115,6 @@ export const Default = meta.story({
 /** The line, its grip and the card behind them keep their contrast on a dark page. */
 export const DarkMode = meta.story({
 	...Default.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 
@@ -292,6 +301,7 @@ function Stacking(args: ComponentProps<typeof Resizable>) {
 
 /** At 320 px the panels stack, and each one scrolls when its content does not fit. */
 export const Reflow = meta.story({
+	parameters: { controls: { include: ["variant", "step", "disabled"] } },
 	args: { className: "h-72 text-sm" },
 	globals: { viewport: { value: "reflow" } },
 	render: (args) => <Stacking {...args} />,

@@ -1,10 +1,9 @@
 import { Link } from "@tanstack/react-router";
-import { ClipboardCheckIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
-import { PracticeTabsLink, PracticeTabsRail } from "@/components/common/practice-tabs";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
+import { LineTabsLink, LineTabsRail } from "@/components/patterns/details/LineTabsRail";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { formatCompactNumber, formatNumber } from "@/lib/numbers";
 
 import { GlobalScopeSlot } from "./GlobalScopeRow";
@@ -61,59 +60,52 @@ export function PracticeReviewsLayout({
 		<PageLayout>
 			<GlobalScopeSlot element={scopeElement} selection={selection}>
 				<div className="space-y-4">
-					<PageHeader
-						back={back}
-						icon={<ClipboardCheckIcon />}
-						title="Practice reviews"
-						description="What the reviews need from you, what they did, and what became of their feedback."
-					/>
+					<PageHeader back={back} title="Practice reviews" />
 					<div ref={setScopeElement} className="empty:hidden" />
-					<PracticeTabsRail>
-						<nav
-							aria-label="Practice review sections"
-							className="relative z-[1] flex flex-wrap gap-x-4 gap-y-1"
-						>
-							{SECTIONS.map(({ to, label, tab }) => {
-								const count = tab === "overview" ? undefined : counts[tab];
-								const total = count === undefined ? undefined : formatNumber(count);
-								// Five digits and their separator fit in the reserved slot.
-								const shown = count === undefined ? undefined : formatCompactNumber(count);
-								const fullCount = shown === total ? undefined : total;
-								return (
-									<PracticeTabsLink
-										key={to}
-										// "Reviews, 1,688": the comma keeps a screen reader from reading one number. The space
-										// after the label keeps the visible words apart in the page's text (WCAG 2.5.3).
-										aria-label={shown === undefined ? undefined : `${label}, ${shown}`}
-										aria-description={fullCount}
-										render={
-											<Link
-												to={to}
-												params={{ workspaceSlug }}
-												// Every tab keeps the shared scope: a person, practices, a date range and the
-												// selection. A tab's own facets stay behind.
-												search={(previous: ScopeSource) => carriedScope(previous)}
-												activeOptions={{ exact: true, includeSearch: false }}
-											/>
-										}
-									>
-										{label}
-										{shown !== undefined && " "}
-										{tab !== "overview" && (
-											<span
-												aria-hidden
-												title={fullCount}
-												// Keep the tab width and wrap points when the counts arrive or change.
-												className="w-[6ch] truncate font-normal text-muted-foreground tabular-nums"
-											>
-												{shown}
-											</span>
-										)}
-									</PracticeTabsLink>
-								);
-							})}
-						</nav>
-					</PracticeTabsRail>
+					<LineTabsRail
+						render={<nav aria-label="Practice review sections" />}
+						className="justify-start gap-x-4 gap-y-1"
+					>
+						{SECTIONS.map(({ to, label, tab }) => {
+							const count = tab === "overview" ? undefined : counts[tab];
+							const total = count === undefined ? undefined : formatNumber(count);
+							// Five digits and their separator fit in the reserved slot.
+							const shown = count === undefined ? undefined : formatCompactNumber(count);
+							const fullCount = shown === total ? undefined : total;
+							return (
+								<LineTabsLink
+									key={to}
+									// "Reviews, 1,688": the comma keeps a screen reader from reading one number. The space
+									// after the label keeps the visible words apart in the page's text (WCAG 2.5.3).
+									aria-label={shown === undefined ? undefined : `${label}, ${shown}`}
+									aria-description={fullCount}
+									render={
+										<Link
+											to={to}
+											params={{ workspaceSlug }}
+											// Every tab keeps the shared scope: a person, practices, a date range and the
+											// selection. A tab's own facets stay behind.
+											search={(previous: ScopeSource) => carriedScope(previous)}
+											activeOptions={{ exact: true, includeSearch: false }}
+										/>
+									}
+								>
+									{label}
+									{shown !== undefined && " "}
+									{tab !== "overview" && (
+										<span
+											aria-hidden
+											title={fullCount}
+											// Keep the tab width and wrap points when the counts arrive or change.
+											className="w-[6ch] truncate font-normal text-muted-foreground tabular-nums"
+										>
+											{shown}
+										</span>
+									)}
+								</LineTabsLink>
+							);
+						})}
+					</LineTabsRail>
 				</div>
 				{children}
 			</GlobalScopeSlot>

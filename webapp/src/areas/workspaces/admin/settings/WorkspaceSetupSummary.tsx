@@ -1,13 +1,21 @@
 import { Link } from "@tanstack/react-router";
 import { type ReactElement, useId } from "react";
+import { Section } from "@/components/patterns/page/Section";
 
 import { WORKSPACE_SETUP_STATUS_DEFS } from "@/areas/workspaces/vocabulary/workspace-setup-status-defs";
-import { InlineLink } from "@/components/common/InlineLink";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { StatusBadge } from "@/components/common/StatusBadge";
-import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
+import { InlineLink } from "@/components/ui/inline-link";
+import {
+	ItemGroup,
+	Item,
+	ItemActions,
+	ItemContent,
+	ItemDescription,
+	ItemTitle,
+} from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { PanelState } from "@/lib/panel-state";
 
 import {
 	type WorkspaceSetupFacts,
@@ -15,9 +23,6 @@ import {
 	type WorkspaceSetupRowId,
 	workspaceSetupRows,
 } from "./workspace-setup";
-
-/** The heading's id, so the list and the section are named by it. */
-const SETUP_SUMMARY_HEADING_ID = "setup-summary-heading";
 
 export type WorkspaceSetupSummaryState = PanelState<{ facts: WorkspaceSetupFacts }>;
 
@@ -63,20 +68,11 @@ function rowLink(id: WorkspaceSetupRowId, workspaceSlug: string): ReactElement {
 	}
 }
 
-/**
- * Whether members get value from this workspace, as a task list: one row for each fact, with its
- * status and a link to the page that changes it. Every row is derived from the server's facts, so
- * nothing here is stored or dismissed.
- */
+/** Links each setup step to its settings. The server state determines which steps are complete. */
 export function WorkspaceSetupSummary({ workspaceSlug, state }: WorkspaceSetupSummaryProps) {
+	const id = useId();
 	return (
-		<section aria-labelledby={SETUP_SUMMARY_HEADING_ID}>
-			<h2 id={SETUP_SUMMARY_HEADING_ID} className="text-lg font-semibold">
-				Setup summary
-			</h2>
-			<p className="mb-4 text-sm text-muted-foreground">
-				What members get from this workspace now. Each row links to the page that changes it.
-			</p>
+		<Section size="lg" title="Setup summary" id={id}>
 			{state.status === "error" ? (
 				<QueryErrorAlert
 					error={state.error}
@@ -85,10 +81,11 @@ export function WorkspaceSetupSummary({ workspaceSlug, state }: WorkspaceSetupSu
 					onRetry={state.onRetry}
 				/>
 			) : (
-				<ul
-					aria-labelledby={SETUP_SUMMARY_HEADING_ID}
+				<ItemGroup
+					variant="outline"
+					render={<ul />}
+					aria-labelledby={`${id}-title`}
 					aria-busy={state.status === "loading"}
-					className="rounded-xl border bg-card"
 				>
 					{state.status === "loading"
 						? Array.from({ length: SETUP_ROW_COUNT }, (_, index) => (
@@ -97,9 +94,9 @@ export function WorkspaceSetupSummary({ workspaceSlug, state }: WorkspaceSetupSu
 						: workspaceSetupRows(state.facts).map((setupRow) => (
 								<SetupRow key={setupRow.id} row={setupRow} workspaceSlug={workspaceSlug} />
 							))}
-				</ul>
+				</ItemGroup>
 			)}
-		</section>
+		</Section>
 	);
 }
 
@@ -114,6 +111,7 @@ function SetupRow({ row, workspaceSlug }: { row: WorkspaceSetupRow; workspaceSlu
 				<ItemTitle>
 					<InlineLink
 						render={rowLink(row.id, workspaceSlug)}
+						className="inline-flex min-h-6 items-center"
 						aria-describedby={`${summaryId} ${statusId}`}
 					>
 						{row.title}
@@ -135,6 +133,7 @@ function SetupRow({ row, workspaceSlug }: { row: WorkspaceSetupRow; workspaceSlu
 function RecentWorkNote({ workspaceSlug }: { workspaceSlug: string }) {
 	return (
 		<ItemDescription>
+			Only an admin can start{" "}
 			<InlineLink
 				render={
 					<Link
@@ -143,12 +142,12 @@ function RecentWorkNote({ workspaceSlug }: { workspaceSlug: string }) {
 						search={{ section: "past-work" }}
 					/>
 				}
-				className="font-medium"
+				tone="prose"
 			>
 				Review recent work
-			</InlineLink>{" "}
-			is started by an admin. Hephaestus never starts it by itself. Its results appear on members’
-			Practice profiles. Feedback on merged work is withheld.
+			</InlineLink>
+			. Members see results on their Practice profiles. Hephaestus withholds feedback on merged
+			work.
 		</ItemDescription>
 	);
 }

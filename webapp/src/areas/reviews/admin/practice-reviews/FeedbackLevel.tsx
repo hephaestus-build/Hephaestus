@@ -1,6 +1,6 @@
 import { RotateCcwIcon, SearchCheckIcon } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
 
 import type {
 	FeedbackBasis,
@@ -29,15 +29,12 @@ import {
 	writtenByAnotherAccount,
 } from "@/areas/reviews/vocabulary/feedback-send-defs";
 import { WITHHOLDING_REASON_DEFS } from "@/areas/reviews/vocabulary/withholding-defs";
-import { DotSeparator } from "@/components/common/DotSeparator";
-import { InlineLink } from "@/components/common/InlineLink";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { StatusBadge } from "@/components/common/StatusBadge";
-import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
-import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
-import { Section } from "@/components/layout/Section";
-import { SectionStack } from "@/components/layout/SectionStack";
+import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { Section } from "@/components/patterns/page/Section";
+import { SectionStack } from "@/components/patterns/page/SectionStack";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { UNVERIFIED_HISTORY_NOTE } from "@/components/practice-vocabulary/claim-currentness";
 import { codeCitationLocator } from "@/components/practice-vocabulary/evidence-source-defs";
 import {
@@ -56,9 +53,14 @@ import {
 } from "@/components/ui/code-block";
 import { CopyButton } from "@/components/ui/copy-button";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
+import { InlineLink } from "@/components/ui/inline-link";
+import { DotSeparator } from "@/components/ui/separator";
 import { accountName } from "@/lib/account-name";
+import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
+import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
+import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { FeedbackBody } from "./FeedbackBody";
 import { FeedbackLocationLabel } from "./FeedbackLocationLabel";
 import { levelFoldKey } from "./level-folds";
@@ -76,8 +78,6 @@ import { resultSummary } from "./result-words";
 import { developerLabel } from "./review-format";
 import { problemLevel, resultLevel } from "./review-levels";
 import { ResultOutcome, ReviewStatusMark } from "./ReviewBadges";
-import { ReviewDayTime } from "./ReviewDayTime";
-import { ReviewFact, ReviewFactGrid } from "./ReviewFactGrid";
 import { ReviewItemLink } from "./ReviewItem";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
 import { ReviewPackage } from "./ReviewPackage";
@@ -267,19 +267,19 @@ export function FeedbackLevel({
 
 function FeedbackWhat({ feedback }: { feedback: FeedbackRecord }) {
 	return (
-		<ReviewFactGrid>
-			<ReviewFact label="Developer">
+		<DescriptionList variant="grid">
+			<DescriptionListRow label="Developer">
 				<FeedbackPerson person={feedback.person} />
-			</ReviewFact>
-			<ReviewFact label="Destination">
+			</DescriptionListRow>
+			<DescriptionListRow label="Destination">
 				<FeedbackLocationLabel feedback={feedback} />
-			</ReviewFact>
+			</DescriptionListRow>
 			{hasText(feedback.item?.title) && (
-				<ReviewFact label="Work">
+				<DescriptionListRow label="Work">
 					<span className="break-words">{feedback.item.title}</span>
-				</ReviewFact>
+				</DescriptionListRow>
 			)}
-		</ReviewFactGrid>
+		</DescriptionList>
 	);
 }
 

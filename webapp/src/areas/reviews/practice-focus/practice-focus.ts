@@ -3,12 +3,12 @@ import type { HistoryState } from "@tanstack/react-router";
 import {
 	type DetailStackEntry,
 	detailStackKey,
-} from "@/components/layout/detail-drawer/detail-stack";
+} from "@/components/patterns/details/drawer/detail-stack";
 import { hasText } from "@/lib/text";
 
 /**
  * The practice group, and the practice in it, that the reader is looking at, on either of the
- * two pages that show practices: their own Practice profile and Practices across the workspace.
+ * two pages that show practices: their own Practice profile and Workspace practices.
  * Without a group, the focus is every group: the profile's list of all practice groups and the
  * workspace page itself.
  *

@@ -46,9 +46,9 @@ export function HidePersonAction({ name, pending, onConfirm }: HidePersonActionP
 							Hide {name} from activity?
 						</AlertDialogTitle>
 						<AlertDialogDescription>
-							{name} leaves the public activity page, workspace activity and their totals. Their
-							work stays in the source repositories. To show them again, use Undo right after, or
-							Hidden people in Workspace settings later.
+							This hides {name} from public and workspace activity and excludes their contributions
+							from both totals. Their work stays in the source repositories. Select Undo right away
+							or restore them later under Hidden people in Workspace settings.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>

@@ -35,7 +35,7 @@ function renderDialog(overrides: Partial<AdminLlmConnectionFormDialogProps> = {}
 		onUpdate: vi.fn(),
 		onProbe: vi.fn(),
 		onProbeSaved: vi.fn(),
-		isProbing: false,
+
 		...overrides,
 	};
 	render(<AdminLlmConnectionFormDialog {...props} />);
@@ -91,7 +91,7 @@ describe("AdminLlmConnectionFormDialog", () => {
 	] as const)(
 		"reports a failed probe of a %s connection with HTTP %i as: %s",
 		(apiProtocol, statusCode, text) => {
-			const onProbeSaved = vi.fn<NonNullable<AdminLlmConnectionFormDialogProps["onProbeSaved"]>>();
+			const onProbeSaved = vi.fn<AdminLlmConnectionFormDialogProps["onProbeSaved"]>();
 			renderDialog({ editing: { ...connection, apiProtocol }, onProbeSaved });
 			fireEvent.click(screen.getByRole("button", { name: "Test saved connection" }));
 			act(() => {
@@ -111,7 +111,7 @@ describe("AdminLlmConnectionFormDialog", () => {
 	it("keeps routing immutable and tests the saved connection with its stored credential", () => {
 		const onUpdate = vi.fn<AdminLlmConnectionFormDialogProps["onUpdate"]>();
 		const onProbe = vi.fn<AdminLlmConnectionFormDialogProps["onProbe"]>();
-		const onProbeSaved = vi.fn<NonNullable<AdminLlmConnectionFormDialogProps["onProbeSaved"]>>();
+		const onProbeSaved = vi.fn<AdminLlmConnectionFormDialogProps["onProbeSaved"]>();
 		renderDialog({ editing: connection, onUpdate, onProbe, onProbeSaved });
 		expect(screen.getByLabelText<HTMLInputElement>("Base URL").disabled).toBe(true);
 		expect(screen.queryByRole("combobox", { name: "Endpoint preset" })).toBeNull();
@@ -139,11 +139,11 @@ describe("AdminLlmConnectionFormDialog", () => {
 
 	it("tests a replacement credential instead of reporting the old saved credential", () => {
 		const onProbe = vi.fn<AdminLlmConnectionFormDialogProps["onProbe"]>();
-		const onProbeSaved = vi.fn<NonNullable<AdminLlmConnectionFormDialogProps["onProbeSaved"]>>();
+		const onProbeSaved = vi.fn<AdminLlmConnectionFormDialogProps["onProbeSaved"]>();
 		renderDialog({ editing: connection, onProbe, onProbeSaved });
 
 		screen.getByRole("button", { name: "Test saved connection" });
-		fireEvent.change(screen.getByLabelText("API key"), { target: { value: "replacement-key" } });
+		fireEvent.input(screen.getByLabelText("API key"), { target: { value: "replacement-key" } });
 		expect(screen.queryByRole("button", { name: "Test saved connection" })).toBeNull();
 
 		fireEvent.click(screen.getByRole("button", { name: "Test changes" }));

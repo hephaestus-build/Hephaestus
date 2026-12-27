@@ -98,17 +98,29 @@ describe("the page a comment on the work links to", () => {
 		expect(reads[0]).toStrictEqual({ workspaceSlug: "acme", itemId: "1902" });
 	});
 
-	it("says nothing of answering when the reader has no feedback on the work", async () => {
+	it.each([
+		{ state: "no reviews", content: [], heading: "You have no feedback on this work" },
+		{
+			state: "a review without feedback",
+			content: [{ ...ratedReview, feedback: [] }],
+			heading: "Your feedback on pull request #902",
+		},
+	])("offers no response guide for $state", async ({ content, heading }) => {
 		server.use(
 			http.get(REVIEWS_PATH, () =>
-				HttpResponse.json({ content: [], page: 0, size: 10, totalElements: 0, totalPages: 0 }),
+				HttpResponse.json({
+					content,
+					page: 0,
+					size: 10,
+					totalElements: content.length,
+					totalPages: content.length,
+				}),
 			),
 		);
 		renderRouteAt("/w/acme/feedback/1902");
-
-		await screen.findByText("You have no feedback on this work", undefined, ROUTE_RENDER_WAIT);
-		screen.getByRole("heading", { name: "Your feedback on this work" });
+		await screen.findByText(heading, undefined, ROUTE_RENDER_WAIT);
 		expect(screen.queryByText(/Only you see your answers and notes/u)).toBeNull();
+		expect(screen.queryByRole("button", { name: "What happens if I disagree?" })).toBeNull();
 	});
 
 	/** The endpoint answers with a flat Spring page; reading it as anything else ends the feed at one page. */
@@ -123,14 +135,14 @@ describe("the page a comment on the work links to", () => {
 
 		const more = await screen.findByRole(
 			"button",
-			{ name: "View earlier reviews" },
+			{ name: "Show earlier reviews" },
 			ROUTE_RENDER_WAIT,
 		);
 		await userEvent.click(more);
 
 		await waitFor(() => expect(pages).toStrictEqual(["0", "1"]));
 		await waitFor(() =>
-			expect(screen.queryByRole("button", { name: "View earlier reviews" })).toBeNull(),
+			expect(screen.queryByRole("button", { name: "Show earlier reviews" })).toBeNull(),
 		);
 	});
 
@@ -153,7 +165,7 @@ describe("the page a comment on the work links to", () => {
 		expect(field.getAttribute("aria-required")).not.toBe("true");
 		expect(screen.queryByRole("textbox", { description: /admin/iu })).toBeNull();
 		await userEvent.type(field, "The loader never ran on this path.");
-		await userEvent.click(screen.getByRole("button", { name: "Send" }));
+		await userEvent.click(screen.getByRole("button", { name: "Save disagreement" }));
 
 		await waitFor(() => {
 			expect(written).toHaveLength(1);
@@ -182,7 +194,7 @@ describe("the page a comment on the work links to", () => {
 		await userEvent.click(
 			await screen.findByRole("button", { name: "Disagree" }, ROUTE_RENDER_WAIT),
 		);
-		await userEvent.click(screen.getByRole("button", { name: "Send" }));
+		await userEvent.click(screen.getByRole("button", { name: "Save disagreement" }));
 
 		await waitFor(() => {
 			expect(written).toHaveLength(1);
@@ -217,13 +229,13 @@ describe("the page a comment on the work links to", () => {
 		const note = "The loader never ran on this path.";
 		await userEvent.type(screen.getByRole("textbox", { name: "Why do you disagree?" }), note);
 
-		await userEvent.click(screen.getByRole("button", { name: "Send" }));
+		await userEvent.click(screen.getByRole("button", { name: "Save disagreement" }));
 		await screen.findByText("The server is restarting.");
 		expect(
 			screen.getByRole<HTMLInputElement>("textbox", { name: "Why do you disagree?" }).value,
 		).toBe(note);
 
-		await userEvent.click(await screen.findByRole("button", { name: "Send" }));
+		await userEvent.click(await screen.findByRole("button", { name: "Save disagreement" }));
 		await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
 		expect(written).toStrictEqual([
 			{ usefulness: "HELPFUL", resolution: "DISAGREE", comment: note },

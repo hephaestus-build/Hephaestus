@@ -3,8 +3,8 @@ import { useState } from "react";
 
 import type { CloseResearchDisclosure, ResearchRemovalObligation } from "@/api/types.gen";
 import { lastPermittedMoment } from "@/areas/operations/lib/research-release";
-import { EmptyState } from "@/components/common/EmptyState";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";

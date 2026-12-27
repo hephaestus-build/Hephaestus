@@ -1,14 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import { MailIcon, SendIcon } from "lucide-react";
 import { type SubmitEvent, useState } from "react";
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
 
 import type { EmailStatus, EmailTestResponse } from "@/api/types.gen";
-import { InlineLink } from "@/components/common/InlineLink";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { RelativeTime } from "@/components/common/RelativeTime";
-import { StatusBadge } from "@/components/common/StatusBadge";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { AlertRegion } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,8 +24,10 @@ import {
 	FieldGroup,
 	FieldLabel,
 } from "@/components/ui/field";
+import { InlineLink } from "@/components/ui/inline-link";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
 import { EMAIL_TEST_OUTCOME_DEFS } from "./email-test-outcome-defs";
@@ -94,10 +94,15 @@ export function InstanceEmailCard({ state, pending, result, onSendTest }: Instan
 	return (
 		<Card>
 			<CardHeader>
-				<CardTitle className="flex items-center gap-2">
-					<MailIcon className="size-4 text-muted-foreground" aria-hidden />
-					Email
-				</CardTitle>
+				<CardTitle
+					className="flex items-center gap-2"
+					render={
+						<h2>
+							<MailIcon className="size-4 text-muted-foreground" aria-hidden />
+							Email
+						</h2>
+					}
+				/>
 				<CardDescription>
 					Hephaestus sends account emails through the mail server configured with{" "}
 					<code>SPRING_MAIL_HOST</code>. A test email uses the same transport as account
@@ -162,7 +167,7 @@ export function InstanceEmailCard({ state, pending, result, onSendTest }: Instan
 					{result?.outcome === "SENT" && (
 						<p className="text-sm text-muted-foreground">
 							Choose your optional email notifications in{" "}
-							<InlineLink render={<Link to="/settings" />} className="underline">
+							<InlineLink render={<Link to="/settings" />} tone="prose">
 								User settings
 							</InlineLink>
 							.

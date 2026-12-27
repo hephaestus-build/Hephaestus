@@ -122,7 +122,7 @@ describe("instance overview configuration readiness", () => {
 		);
 		await queryClient.invalidateQueries({ queryKey: adminGetConfigurationReadinessQueryKey() });
 		await screen.findByText(
-			"We could not refresh. This card shows the last successful check.",
+			"We could not refresh the results. You’re seeing the last successful check.",
 			{},
 			ROUTE_RENDER_WAIT,
 		);
@@ -137,7 +137,9 @@ describe("instance overview configuration readiness", () => {
 		await user.click(within(alert).getByRole("button", { name: "Retry" }));
 		await waitFor(() => {
 			expect(
-				screen.queryByText("We could not refresh. This card shows the last successful check."),
+				screen.queryByText(
+					"We could not refresh the results. You’re seeing the last successful check.",
+				),
 			).toBeNull();
 		});
 	});
@@ -167,7 +169,9 @@ describe("instance overview configuration readiness", () => {
 		await within(outage).findByText(/Try again in a moment\./u);
 		expect(screen.queryByText("login-provider capability")).toBeNull();
 		expect(
-			screen.queryByText("We could not refresh. This card shows the last successful check."),
+			screen.queryByText(
+				"We could not refresh the results. You’re seeing the last successful check.",
+			),
 		).toBeNull();
 
 		reads.answer = { status: 200, body: facts.slice(0, 1) };

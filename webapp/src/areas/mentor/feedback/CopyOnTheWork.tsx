@@ -1,12 +1,15 @@
 import type { CardProblem } from "@/api/types.gen";
-import { InlineLink } from "@/components/common/InlineLink";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { SectionLabel } from "@/components/common/SectionLabel";
-import { UNTRUSTED_MARKDOWN_PROSE, UntrustedMarkdown } from "@/components/common/UntrustedMarkdown";
-import { useNow } from "@/components/common/use-now";
+import {
+	UNTRUSTED_MARKDOWN_PROSE,
+	UntrustedMarkdown,
+} from "@/components/patterns/content/UntrustedMarkdown";
+import { SectionLabel } from "@/components/patterns/page/SectionLabel";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useNow } from "@/hooks/use-now";
 import { formatDayTime } from "@/lib/dates";
+import type { PanelState } from "@/lib/panel-state";
 
 import {
 	COPY_CHECKABLE_TEXT,

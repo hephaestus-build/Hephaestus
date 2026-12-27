@@ -52,10 +52,10 @@ const SIGNED_IN: Surface[] = [
 	{ name: "Integration callback", path: "/integrations" },
 	{ name: "Settings", path: "/settings" },
 	{ name: "Practice profile", path: "/w/e2e/practice-profile" },
-	{ name: "Activity", path: "/w/e2e/activity" },
-	{ name: "Your Mentoring Plans", path: "/w/e2e/mentoring-plans" },
+	{ name: "Your activity", path: "/w/e2e/activity" },
+	{ name: "Mentoring plans", path: "/w/e2e/mentoring-plans" },
 	{ name: "Workspace activity", path: "/w/e2e/workspace-activity" },
-	{ name: "Practices across the workspace", path: "/w/e2e/practices-across-the-workspace" },
+	{ name: "Workspace practices", path: "/w/e2e/practices-across-the-workspace" },
 	{ name: "Teams", path: "/w/e2e/teams" },
 	{
 		name: "Project reviews",
@@ -100,7 +100,7 @@ const SIGNED_IN: Surface[] = [
 	{ name: "Instance AI models", path: "/admin/models" },
 	{ name: "Instance AI usage", path: "/admin/usage" },
 	{ name: "Instance settings", path: "/admin/settings" },
-	{ name: "Login providers", path: "/admin/login-providers" },
+	{ name: "Sign-in providers", path: "/admin/login-providers" },
 	{ name: "Product feedback", path: "/admin/feedback" },
 	{ name: "Person data", path: "/admin/person-data" },
 ];
@@ -418,7 +418,7 @@ base.describe("keyboard", () => {
 
 			const link = page
 				.getByRole("navigation", { name: "Primary" })
-				.getByRole("link", { name: "Activity", exact: true });
+				.getByRole("link", { name: "Your activity", exact: true });
 			// Arrived at by key, since a tooltip opens for the keyboard and not for a script's focus().
 			await link.focus();
 			await page.keyboard.press("Shift+Tab");
@@ -427,9 +427,9 @@ base.describe("keyboard", () => {
 			// Focus alone shows it, the pointer may rest on it, and Escape dismisses it without moving
 			// focus (SC 1.4.13).
 			const tooltip = page.locator('[data-slot="tooltip-content"][data-open]', {
-				hasText: /^Activity$/u,
+				hasText: /^Your activity$/u,
 			});
-			await expect(tooltip).toHaveText("Activity");
+			await expect(tooltip).toHaveText("Your activity");
 			await tooltip.hover();
 			await expect(tooltip).toBeVisible();
 			await page.keyboard.press("Escape");
@@ -550,9 +550,9 @@ base.describe("complete processes, keyboard only", () => {
 			.getByRole("button", { name: /^Account/u })
 			.focus();
 		await page.keyboard.press("Enter");
-		await page.getByRole("menuitem", { name: "Your reports" }).focus();
+		await page.getByRole("menuitem", { name: "Feedback you sent" }).focus();
 		await page.keyboard.press("Enter");
-		await expect(page.getByRole("heading", { level: 1, name: "Your reports" })).toBeVisible();
+		await expect(page.getByRole("heading", { level: 1, name: "Feedback you sent" })).toBeVisible();
 		await expect(page.getByText(message, { exact: true })).toBeVisible();
 	});
 });

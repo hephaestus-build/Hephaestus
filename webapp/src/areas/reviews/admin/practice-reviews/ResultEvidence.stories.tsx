@@ -99,7 +99,6 @@ function citation(sourceKind: string, overrides: Partial<EvidenceCitation> = {})
 const meta = preview.meta({
 	component: ResultEvidence,
 	parameters: { layout: "padded", chromatic: { viewports: [320, 1440] } },
-	tags: ["autodocs"],
 	args: {
 		citations: [
 			citation("scm.pull-request.diff"),

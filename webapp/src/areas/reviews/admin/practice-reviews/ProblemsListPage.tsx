@@ -1,8 +1,9 @@
 import type { ReviewProblem } from "@/api/types.gen";
-import type { FacetSource } from "@/components/common/FacetMultiSelect";
+import type { FacetSource } from "@/areas/reviews/admin/practice-reviews/facet-source";
 import type { PagedListState } from "@/runtime/tanstack-query/infinite-list";
 import { ReviewListRefresh } from "./ReviewListRefresh";
 
+import { LoadMore, LOADING_MORE_ROWS } from "@/components/patterns/results/LoadMore";
 import {
 	clearedProblemFacets,
 	clearedProblemFilters,
@@ -13,9 +14,7 @@ import { ProblemRows, type ProblemRowsState } from "./ProblemRows";
 import type { PracticeFacetOption } from "./ResultFilters";
 import { clearedScope } from "./review-scope";
 import type { ProblemsSearch } from "./review-search";
-import { loadingMoreRows, ReviewListEnd } from "./ReviewListEnd";
 import type { ScopeRecordFilter } from "./ReviewScopeFilters";
-import { ReviewTabIntro } from "./ReviewTabIntro";
 
 export interface ProblemsListPageProps {
 	search: ProblemsSearch;
@@ -51,7 +50,6 @@ export function ProblemsListPage({
 
 	return (
 		<section aria-label="Practice review problems" className="space-y-4">
-			<ReviewTabIntro tab="problems" />
 			<ProblemFilters
 				search={search}
 				onPatch={onSearchChange}
@@ -68,9 +66,9 @@ export function ProblemsListPage({
 					<ReviewListRefresh failure={problems.refreshFailure} noun="problems" />
 					<ProblemRows
 						state={problemsState(rows, hasProblemFilter(search) ? reset : undefined)}
-						loadingMore={loadingMoreRows(problems)}
+						loadingMore={problems.isLoadingMore ? LOADING_MORE_ROWS : undefined}
 					/>
-					{rows.length > 0 && <ReviewListEnd {...problems} noun="problems" />}
+					{rows.length > 0 && <LoadMore {...problems} items="more problems" />}
 				</>
 			)}
 		</section>

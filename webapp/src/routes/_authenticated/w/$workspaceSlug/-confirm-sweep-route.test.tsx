@@ -1,5 +1,6 @@
 import { screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { assert, describe, expect, it, vi } from "vitest";
 
 import { pageBridge } from "@/lib/page-tools/bridge";
 import { server } from "@/mocks/server";
@@ -21,16 +22,29 @@ vi.mock("@/components/ui/tooltip", async () => {
 describe("the confirm sweep over a member's workspace pages", () => {
 	sweepEach(MEMBER_ROUTES, () => [...accountHandlers, ...workspaceHandlers()]);
 
-	it("leaves the conversation drawer with an unread answer to the person", async () => {
+	it("leaves the conversation link with an unread answer to the person", async () => {
 		server.use(...accountHandlers, ...workspaceHandlers());
 		renderRouteAt(MEMBER_ROUTES["/_authenticated/w/$workspaceSlug/activity"].url);
-		await screen.findByRole("button", { name: "Ask Hephaestus, new answer" }, ROUTE_RENDER_WAIT);
-
+		const link = await screen.findByRole(
+			"link",
+			{ name: "Ask Hephaestus, new answer" },
+			ROUTE_RENDER_WAIT,
+		);
 		const { agent } = await pageBridge();
-		expect(
-			agent.snapshot().find((entry) => entry.label === "Ask Hephaestus, new answer"),
-		).toMatchObject({
-			confirm: "Opens your conversation with Hephaestus and marks its answers read.",
+		expect(link.dataset.agentConfirm).toBe(
+			"Opens your conversation with Hephaestus and marks its answers read.",
+		);
+		const user = userEvent.setup();
+		await user.click(screen.getByRole("button", { name: "Search pages and actions" }));
+		await screen.findByRole("option", { name: "Ask about this page" }, ROUTE_RENDER_WAIT);
+		const command = agent.snapshot().find((entry) => entry.component === "command");
+		assert.isDefined(command);
+		const result = await agent.act({
+			steps: [{ ref: command.ref, action: "run", args: ["ask-hephaestus:page"] }],
 		});
+		expect(result.ok).toBe(false);
+		screen.getByRole("option", { name: "Ask about this page" });
+		await user.keyboard("{Escape}");
+		await screen.findByRole("link", { name: "Ask Hephaestus, new answer" });
 	});
 });

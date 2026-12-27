@@ -1,5 +1,22 @@
 import type { CatalogGroup, CatalogPractice } from "@/api/types.gen";
 
+export type CatalogWrite = "save" | "restore" | "keep";
+
+/** Only one action can change the entry while the form is open. */
+export function pendingCatalogWrite({
+	save,
+	restore,
+	keep,
+}: Record<CatalogWrite, boolean>): CatalogWrite | undefined {
+	if (save) {
+		return "save";
+	}
+	if (restore) {
+		return "restore";
+	}
+	return keep ? "keep" : undefined;
+}
+
 export type CatalogEntryStatus = Pick<
 	CatalogPractice | CatalogGroup,
 	"state" | "changeKind" | "excluded"

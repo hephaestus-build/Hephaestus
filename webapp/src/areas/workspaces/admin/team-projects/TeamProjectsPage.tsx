@@ -1,10 +1,10 @@
 import { UsersIcon } from "lucide-react";
 import { type ReactNode, type SubmitEvent, useState } from "react";
 
-import { EmptyState } from "@/components/common/EmptyState";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -140,7 +140,6 @@ export function TeamProjectsPage({
 	return (
 		<PageLayout>
 			<PageHeader
-				icon={<UsersIcon />}
 				title="Team projects"
 				description="Only a team’s current members read its discussion, decisions and reviewed versions. Workspace admins see each team and its members."
 			/>

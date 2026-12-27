@@ -1,4 +1,4 @@
-import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
+import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { parseSearch } from "@/lib/router-search";
 
 export function levelsOpenedBy(link: HTMLElement): string[] {

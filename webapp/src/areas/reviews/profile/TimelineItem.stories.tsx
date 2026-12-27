@@ -8,7 +8,6 @@ import { TimelineItem, TimelineItemSkeleton } from "./TimelineItem";
 
 const meta = preview.meta({
 	component: TimelineItem,
-	tags: ["autodocs"],
 	parameters: { layout: "padded" },
 	decorators: [
 		(Story) => (

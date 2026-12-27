@@ -10,20 +10,13 @@ import {
 } from "@/areas/reviews/practice-trace/RecordTable";
 import { OPEN_ROW_BAR, PracticeTableRow } from "@/areas/reviews/vocabulary/PracticeTable";
 import { RESULT_MARK_DEFS } from "@/areas/reviews/vocabulary/result-mark-defs";
-import { STALE } from "@/areas/work/activity/activity-tones";
-import { FacetMultiSelect, type FacetOption } from "@/components/common/FacetMultiSelect";
-import { InfoLines, InfoTip } from "@/components/common/InfoTip";
-import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
+import { InfoLines, InfoTip } from "@/components/patterns/content/InfoTip";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { FacetMultiSelect, type FacetOption } from "@/components/patterns/results/FacetMultiSelect";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { GroupPill } from "@/components/practice-vocabulary/GroupPill";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { Badge } from "@/components/ui/badge";
-import {
-	Empty,
-	EmptyDescription,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from "@/components/ui/empty";
 import { TableCell, TableRow } from "@/components/ui/table";
 import {
 	exactCount,
@@ -65,7 +58,7 @@ export interface PracticeCountsTableProps {
 export interface PracticeCountsFilter {
 	groups: string[];
 	showTurnedOff: boolean;
-	/** The ordering; absent, the default, "Needs a look first". */
+	/** The ordering; absent, the default, "Needs attention first". */
 	sort?: PracticeSort;
 	onChange: (
 		patch: Partial<Pick<PracticeCountsFilter, "groups" | "showTurnedOff" | "sort">>,
@@ -99,7 +92,7 @@ const DELIVERED = "Feedback delivered";
  * narrow screen, the figures stay at the start of their line.
  */
 const COUNT_COLUMN = "w-32 whitespace-normal text-center";
-const COUNT_CELL = "@2xl:text-center";
+const COUNT_CELL = "text-start @2xl:text-center";
 
 const { minimumResults, neverAppliesShare, oftenUndecidedShare } = PRACTICE_MARKER_THRESHOLDS;
 
@@ -121,12 +114,12 @@ export type PracticeSort = "ATTENTION" | "BUSIEST";
 /** The orderings the table offers, the default first. */
 export const PRACTICE_SORTS: readonly [ReviewSortItem<PracticeSort>, ReviewSortItem<PracticeSort>] =
 	[
-		{ value: "ATTENTION", label: "Needs a look first" },
+		{ value: "ATTENTION", label: "Needs attention first" },
 		{ value: "BUSIEST", label: "Busiest first" },
 	];
 
 const TABLE_LABELS: Record<PracticeSort, string> = {
-	ATTENTION: "Practices, the ones that need a look first",
+	ATTENTION: "Practices by priority",
 	BUSIEST: "Practices, busiest first",
 };
 
@@ -213,18 +206,11 @@ export function PracticeCountsTable({ state, practices, filter }: PracticeCounts
 	];
 	if (recorded?.length === 0) {
 		return (
-			<Empty variant="outlined">
-				<EmptyHeader>
-					<EmptyMedia variant="icon">
-						<ScanSearchIcon />
-					</EmptyMedia>
-					<EmptyTitle>No practice figures in this range</EmptyTitle>
-					<EmptyDescription>
-						Practices appear here once an operational review, such as a scan, or a review of your
-						team records an observation about them. Personal reviews are not counted.
-					</EmptyDescription>
-				</EmptyHeader>
-			</Empty>
+			<EmptyState
+				icon={<ScanSearchIcon />}
+				title="No practice figures in this range"
+				description="Practices appear here once an operational review, such as a scan, or a review of your team records an observation about them. Personal reviews are not counted."
+			/>
 		);
 	}
 	return (
@@ -270,8 +256,7 @@ export function PracticeCountsTable({ state, practices, filter }: PracticeCounts
 							<StackedColumnInfo />
 						</>
 					}
-					busy={state.status === "ready" && state.stale}
-					tableClassName={cn(state.status === "ready" && state.stale && STALE)}
+					stale={state.status === "ready" && state.stale}
 				/>
 			) : (
 				<RecordTableSkeleton aria-label={tableLabel} columns={columns} rows={SKELETON_ROWS} />
@@ -398,7 +383,7 @@ function StackedColumnInfo() {
 	);
 }
 
-/** A column head's (i): how its count is reached, opened by hover, focus or a tap. */
+/** A column head's (i): how its count is reached, opened by hover, a press or a tap. */
 function ColumnInfo({ label, children }: { label: string; children: string }) {
 	return (
 		<InfoTip label={`How ${label} is counted`} className="font-normal">

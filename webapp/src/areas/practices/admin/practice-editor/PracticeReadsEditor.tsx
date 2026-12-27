@@ -1,5 +1,6 @@
 import { ChevronRightIcon } from "lucide-react";
 import { type RefObject, useState } from "react";
+import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 
 import { cn } from "cn";
 import type { PracticeReadSource, ReadSourceOption } from "@/api/types.gen";
@@ -115,37 +116,39 @@ export function PracticeReadsEditor({
 			tabIndex={-1}
 		>
 			<FieldLegend variant="label">{legend}</FieldLegend>
-			<dl className="grid gap-x-3 gap-y-1.5 text-sm sm:grid-cols-[6.5rem_1fr]">
-				<dt className="text-muted-foreground">Must have</dt>
-				<dd className="flex flex-wrap gap-1.5">
-					{required.length > 0 ? (
-						required.map((option) => (
-							<Badge key={option.source} variant="secondary">
-								{option.label}
-								{/* "captured whole", never "nothing in the world is missing": the claim is about
+			<DescriptionList variant="compact">
+				<DescriptionListRow label="Must have">
+					<div className="flex flex-wrap gap-1.5">
+						{required.length > 0 ? (
+							required.map((option) => (
+								<Badge key={option.source} variant="secondary">
+									{option.label}
+									{/* "captured whole", never "nothing in the world is missing": the claim is about
 								    this capture of this source, which is all the review can see. */}
-								{readNeedOf(sources, option.source) === "COMPLETE" && (
-									<span className="text-muted-foreground">· captured whole</span>
-								)}
-							</Badge>
-						))
-					) : (
-						<span className="text-muted-foreground">Nothing yet</span>
-					)}
-				</dd>
-				<dt className="text-muted-foreground">May also use</dt>
-				<dd className="flex flex-wrap gap-1.5">
-					{optional.length > 0 ? (
-						optional.map((option) => (
-							<Badge key={option.source} variant="outline">
-								{option.label}
-							</Badge>
-						))
-					) : (
-						<span className="text-muted-foreground">Nothing</span>
-					)}
-				</dd>
-			</dl>
+									{readNeedOf(sources, option.source) === "COMPLETE" && (
+										<span className="text-muted-foreground">· captured whole</span>
+									)}
+								</Badge>
+							))
+						) : (
+							<span className="text-muted-foreground">Nothing yet</span>
+						)}
+					</div>
+				</DescriptionListRow>
+				<DescriptionListRow label="May also use">
+					<div className="flex flex-wrap gap-1.5">
+						{optional.length > 0 ? (
+							optional.map((option) => (
+								<Badge key={option.source} variant="outline">
+									{option.label}
+								</Badge>
+							))
+						) : (
+							<span className="text-muted-foreground">Nothing</span>
+						)}
+					</div>
+				</DescriptionListRow>
+			</DescriptionList>
 			<Collapsible open={open} onOpenChange={setOpen}>
 				<CollapsibleTrigger
 					disabled={disabled}

@@ -1,13 +1,13 @@
 import { ListChecksIcon } from "lucide-react";
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
 
 import type { ScanPracticeReport } from "@/api/types.gen";
 import {
 	REMOVAL_GUARD_DEFS,
 	SCAN_COMPARISON_DEFS,
 } from "@/areas/reviews/vocabulary/scan-baseline-defs";
-import { EmptyState } from "@/components/common/EmptyState";
-import { StatusBadge } from "@/components/common/StatusBadge";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { REVIEW_PRACTICE_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
 import {
 	Table,

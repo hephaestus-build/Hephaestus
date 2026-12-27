@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
+import { acceptPracticeRelease, declinePracticeRelease } from "@/api/sdk.gen";
+import type { ReleaseDecision } from "@/areas/practices/admin/practices/PracticeReleaseReview";
 import { toast } from "@/lib/toast";
 
 import {
-	acceptPracticeReleaseMutation,
-	declinePracticeReleaseMutation,
 	getPracticeQueryKey,
 	listPracticeReleasesOptions,
 	listPracticeReleasesQueryKey,
@@ -13,8 +13,8 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import { WorkspaceCatalogUpdatesPage } from "@/areas/practices/admin/practices/WorkspaceCatalogUpdatesPage";
 import { refreshPracticeGuidance } from "@/areas/practices/hooks/practice-guidance-cache";
-import { panelState } from "@/components/common/panel-state";
 import { workspaceAdminHead } from "@/lib/page-title";
+import { panelState } from "@/lib/panel-state";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/practices/releases")({
@@ -40,56 +40,41 @@ function CatalogUpdatesRoute() {
 			}),
 		]);
 	};
-	const accept = useMutation({
-		...acceptPracticeReleaseMutation(),
-		onSuccess: async (updated) => {
+	const decision = useMutation({
+		mutationFn: async (change: ReleaseDecision) => {
+			const path = { workspaceSlug, slug: change.practiceSlug };
+			const headers = { "If-Match": `"${change.etag}"` };
+			if (change.action === "accept") {
+				await acceptPracticeRelease({
+					path,
+					headers,
+					body: { choices: change.choices },
+					throwOnError: true,
+				});
+			} else {
+				await declinePracticeRelease({ path, headers, throwOnError: true });
+			}
+		},
+		onSuccess: async (_data, { action, practiceSlug }) => {
 			await Promise.all([
-				refresh(updated.slug),
-				refreshPracticeGuidance(queryClient, workspaceSlug, updated.slug),
+				refresh(practiceSlug),
+				action === "accept" && refreshPracticeGuidance(queryClient, workspaceSlug, practiceSlug),
 			]);
-			toast.success("Practice update accepted");
+			toast.success(action === "accept" ? "Practice update accepted" : "Practice update declined");
 		},
-		onError: (error, variables) => {
-			// A stale offer is refused whole; the inbox reloads with the comparison as it now stands.
+		onError: (error, { action, practiceSlug }) => {
 			if (problemStatusOf(error) === 412) {
-				void refresh(variables.path.slug);
+				void refresh(practiceSlug);
 			}
-			toast.error("We could not accept the update", { description: problemDetailOf(error) });
+			toast.error(`We could not ${action} the update`, { description: problemDetailOf(error) });
 		},
 	});
-	const decline = useMutation({
-		...declinePracticeReleaseMutation(),
-		onSuccess: async (_data, variables) => {
-			await refresh(variables.path.slug);
-			toast.success("Practice update declined");
-		},
-		onError: (error, variables) => {
-			// A stale offer is refused whole; the inbox reloads with the comparison as it now stands.
-			if (problemStatusOf(error) === 412) {
-				void refresh(variables.path.slug);
-			}
-			toast.error("We could not decline the update", { description: problemDetailOf(error) });
-		},
-	});
-	const pending = (accept.isPending ? "accept" : null) ?? (decline.isPending ? "decline" : null);
 	return (
 		<WorkspaceCatalogUpdatesPage
 			workspaceSlug={workspaceSlug}
 			state={panelState(query, (proposals) => ({ status: "ready" as const, proposals }))}
-			pending={pending}
-			onAccept={(proposal, choices) =>
-				accept.mutate({
-					path: { workspaceSlug, slug: proposal.practiceSlug },
-					headers: { "If-Match": `"${proposal.etag}"` },
-					body: { choices },
-				})
-			}
-			onDecline={(proposal) =>
-				decline.mutate({
-					path: { workspaceSlug, slug: proposal.practiceSlug },
-					headers: { "If-Match": `"${proposal.etag}"` },
-				})
-			}
+			pending={decision.isPending ? decision.variables : null}
+			onDecide={decision.mutate}
 		/>
 	);
 }

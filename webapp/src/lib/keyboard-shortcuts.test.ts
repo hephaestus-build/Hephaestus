@@ -1,13 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { registerShortcut } from "@ui-sdk/core/shortcuts";
+import { setPlatform } from "@ui-sdk/core/testing";
+import { describe, expect, it, vi } from "vitest";
 
 import {
 	COMMAND_PALETTE_SHORTCUT,
 	FEEDBACK_SHORTCUT,
 	goToShortcut,
-	isComposing,
 	isInModalDialog,
-	isShortcut,
-	matchesPress,
+	APPLE,
 	SEND_SHORTCUT,
 	SHORTCUTS_SHEET_SHORTCUT,
 	SIDEBAR_SHORTCUT,
@@ -19,12 +19,25 @@ import {
 const COMMAND_AND_SHIFT: KeyboardEventInit = { ctrlKey: true, shiftKey: true };
 
 const press = (key: string, code: string, modifiers = COMMAND_AND_SHIFT) =>
-	new KeyboardEvent("keydown", { key, code, ...modifiers });
+	new KeyboardEvent("keydown", { key, code, bubbles: true, cancelable: true, ...modifiers });
+
+function taken(event: KeyboardEvent, shortcut: { keys: readonly [string] }, apple = false) {
+	setPlatform(apple ? "apple" : "other");
+	const run = vi.fn();
+	const unregister = registerShortcut(shortcut.keys[0], run);
+	try {
+		document.body.dispatchEvent(event);
+		return run.mock.calls.length === 1 && event.defaultPrevented;
+	} finally {
+		unregister();
+		setPlatform(APPLE ? "apple" : "other");
+	}
+}
 
 const opensFeedback = (event: KeyboardEvent, apple = false) =>
-	isShortcut(event, FEEDBACK_SHORTCUT, apple);
+	taken(event, FEEDBACK_SHORTCUT, apple);
 const opensPalette = (event: KeyboardEvent, apple: boolean) =>
-	isShortcut(event, COMMAND_PALETTE_SHORTCUT, apple);
+	taken(event, COMMAND_PALETTE_SHORTCUT, apple);
 
 /** Drops UI SDK's left-to-right isolates, which keep a key cap in order on a right-to-left page. */
 const plain = (text: string | undefined) => text?.replaceAll(/[⁦⁩]/gu, "");
@@ -95,44 +108,30 @@ describe("the command palette shortcut", () => {
 
 describe("the send shortcut", () => {
 	it("sends on Enter with either command key, and not on Enter alone", () => {
-		expect(isShortcut(press("Enter", "Enter", { metaKey: true }), SEND_SHORTCUT, false)).toBe(true);
-		expect(isShortcut(press("Enter", "Enter", { ctrlKey: true }), SEND_SHORTCUT, true)).toBe(true);
-		expect(isShortcut(press("Enter", "Enter", {}), SEND_SHORTCUT, true)).toBe(false);
+		expect(taken(press("Enter", "Enter", { metaKey: true }), SEND_SHORTCUT, false)).toBe(true);
+		expect(taken(press("Enter", "Enter", { ctrlKey: true }), SEND_SHORTCUT, true)).toBe(true);
+		expect(taken(press("Enter", "Enter", {}), SEND_SHORTCUT, true)).toBe(false);
 	});
 
 	it("leaves the Enter that confirms a conversion to the input method", () => {
 		const confirming = press("Enter", "Enter", { metaKey: true, isComposing: true });
-		expect(isShortcut(confirming, SEND_SHORTCUT, true)).toBe(false);
+		expect(taken(confirming, SEND_SHORTCUT, true)).toBe(false);
 	});
 });
 
 describe("the keyboard shortcuts sheet's shortcut", () => {
 	it("opens on a question mark, whether the layout needs Shift for it or not", () => {
-		expect(isShortcut(press("?", "Slash", { shiftKey: true }), SHORTCUTS_SHEET_SHORTCUT)).toBe(
-			true,
-		);
+		expect(taken(press("?", "Slash", { shiftKey: true }), SHORTCUTS_SHEET_SHORTCUT)).toBe(true);
 		// On a German layout, ? is Shift and the key beside 0.
-		expect(isShortcut(press("?", "Minus", { shiftKey: true }), SHORTCUTS_SHEET_SHORTCUT)).toBe(
-			true,
-		);
-		expect(isShortcut(press("?", "Slash", {}), SHORTCUTS_SHEET_SHORTCUT)).toBe(true);
+		expect(taken(press("?", "Minus", { shiftKey: true }), SHORTCUTS_SHEET_SHORTCUT)).toBe(true);
+		expect(taken(press("?", "Slash", {}), SHORTCUTS_SHEET_SHORTCUT)).toBe(true);
 	});
 
 	it("leaves the slash and a question mark with a command key alone", () => {
-		expect(isShortcut(press("/", "Slash", {}), SHORTCUTS_SHEET_SHORTCUT)).toBe(false);
+		expect(taken(press("/", "Slash", {}), SHORTCUTS_SHEET_SHORTCUT)).toBe(false);
 		expect(
-			isShortcut(press("?", "Slash", { shiftKey: true, metaKey: true }), SHORTCUTS_SHEET_SHORTCUT),
+			taken(press("?", "Slash", { shiftKey: true, metaKey: true }), SHORTCUTS_SHEET_SHORTCUT),
 		).toBe(false);
-	});
-});
-
-describe("a Go to shortcut", () => {
-	it("is two plain letters that no single key press runs", () => {
-		const shortcut = goToShortcut("p");
-		expect(isShortcut(press("g", "KeyG", {}), shortcut)).toBe(false);
-		expect(matchesPress(press("g", "KeyG", {}), "g")).toBe(true);
-		expect(matchesPress(press("G", "KeyG", { shiftKey: true }), "g")).toBe(false);
-		expect(matchesPress(press("g", "KeyG", { ctrlKey: true }), "g")).toBe(false);
 	});
 });
 
@@ -220,21 +219,5 @@ describe("isInModalDialog", () => {
 		expect(pressInDialog({ role: "dialog", "aria-modal": "true", "data-side": "right" })).toBe(
 			false,
 		);
-	});
-});
-
-describe("isComposing", () => {
-	it("treats the Enter that confirms a conversion as part of the composition", () => {
-		expect(isComposing(new KeyboardEvent("keydown", { key: "Enter", isComposing: true }))).toBe(
-			true,
-		);
-		// Safari sends it after compositionend, with only the composition key code.
-		// oxlint-disable-next-line typescript/no-deprecated -- keyCode 229 is the only signal Safari sends.
-		expect(isComposing(new KeyboardEvent("keydown", { key: "Enter", keyCode: 229 }))).toBe(true);
-	});
-
-	it("lets a plain Enter through", () => {
-		// oxlint-disable-next-line typescript/no-deprecated -- keyCode 229 is the only signal Safari sends.
-		expect(isComposing(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13 }))).toBe(false);
 	});
 });

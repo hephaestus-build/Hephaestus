@@ -13,7 +13,7 @@ import {
 	reasonsInFamilies,
 	WITHHOLDING_FAMILY_DEFS,
 } from "@/areas/reviews/vocabulary/withholding-defs";
-import { statusValues } from "@/components/common/status-def";
+import { statusValues } from "@/components/patterns/status/status-def";
 import { CURRENTNESS_VALUES } from "@/components/practice-vocabulary/claim-currentness";
 import { REVIEW_FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
@@ -167,7 +167,7 @@ export const overviewSearchSchema = z
 		// The Practices table's own filters, apart from the scope the overview does not apply.
 		practicesGroup: multiValue,
 		showTurnedOff: z.literal(true).optional().catch(undefined),
-		// The default, "Needs a look first", is left out of the URL.
+		// The default, "Needs attention first", is left out of the URL.
 		practicesSort: z.literal("BUSIEST").optional().catch(undefined),
 		// Kept as the list before had it; a link to a list carries only a time order (`carriedScope`).
 		order: z.enum(RESULT_SORTS).optional().catch(undefined),

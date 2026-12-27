@@ -10,7 +10,7 @@ import {
 	AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
-import { currentDefinition } from "./practice-definition-fields";
+import { currentDefinition } from "@/lib/practice-definition";
 
 export interface WorkspaceDeletePracticeDialogProps {
 	/** The practice to delete. Non-null opens the dialog. */

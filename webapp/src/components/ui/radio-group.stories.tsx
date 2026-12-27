@@ -22,8 +22,17 @@ function Choice({ label, ...props }: ComponentProps<typeof RadioGroupItem> & { l
 const meta = preview.meta({
 	component: RadioGroup,
 	subcomponents: { RadioGroupCard, RadioGroupItem },
-	tags: ["autodocs"],
-	args: { "aria-label": "Review scope", onValueChange: fn() },
+	parameters: {
+		layout: "padded",
+	},
+	args: {
+		"aria-label": "Review scope",
+		disabled: false,
+		readOnly: false,
+		required: false,
+		loop: true,
+		onValueChange: fn(),
+	},
 	render: (args) => (
 		<RadioGroup {...args}>
 			<Choice value="changed" label="Changed files" />
@@ -32,7 +41,7 @@ const meta = preview.meta({
 	),
 });
 
-/** The named group has one tab stop and follows the radio group pattern. */
+/** Tab enters the group. Arrow keys select the next option and wrap when `loop` is on. */
 export const Default = meta.story({
 	args: { defaultValue: "changed" },
 	play: async ({ canvas }) => {
@@ -132,7 +141,7 @@ function Card({
 }: ComponentProps<typeof RadioGroupCard> & { title: string; text: string }) {
 	return (
 		<RadioGroupCard {...props}>
-			<span className="pe-7 font-semibold">{title}</span>
+			<span className="font-semibold">{title}</span>
 			<span className="text-muted-foreground">{text}</span>
 		</RadioGroupCard>
 	);
@@ -140,7 +149,7 @@ function Card({
 
 /** A card is one radio: arrow keys move and select, and the checked state follows. */
 export const CardKeyboard = meta.story({
-	args: { defaultValue: "small" },
+	args: { "aria-label": "Workspace size", defaultValue: "small" },
 	render: (args) => (
 		<RadioGroup {...args} className="md:grid-cols-3">
 			<Card value="small" title="Small" text="Fits one team." />
@@ -168,7 +177,7 @@ export const CardKeyboard = meta.story({
 
 /** A disabled card keeps its answer and is skipped by the arrow keys. */
 export const CardDisabled = meta.story({
-	args: { defaultValue: "small" },
+	args: { "aria-label": "Workspace size", defaultValue: "small" },
 	render: (args) => (
 		<RadioGroup {...args} className="md:grid-cols-3">
 			<Card value="small" title="Small" text="Fits one team." />
@@ -189,7 +198,7 @@ export const CardDisabled = meta.story({
 
 /** An invalid group marks the group, not each card. */
 export const CardInvalid = meta.story({
-	args: { "aria-invalid": true, required: true },
+	args: { "aria-label": "Workspace size", "aria-invalid": true, required: true },
 	render: (args) => (
 		<RadioGroup {...args} className="md:grid-cols-3">
 			<Card value="small" title="Small" text="Fits one team." />
@@ -197,7 +206,7 @@ export const CardInvalid = meta.story({
 		</RadioGroup>
 	),
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("radiogroup", { name: "Review scope" })).toBeInvalid();
+		await expect(canvas.getByRole("radiogroup", { name: "Workspace size" })).toBeInvalid();
 		await expect(canvas.queryByRole("radio", { checked: true })).toBeNull();
 	},
 });
@@ -220,6 +229,5 @@ export const LongLabel = meta.story({
 /** The selected option remains distinct in dark mode. */
 export const DarkMode = meta.story({
 	...NoSelection.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });

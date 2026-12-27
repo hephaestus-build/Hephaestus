@@ -1,13 +1,13 @@
 import { ChevronDownIcon } from "lucide-react";
 import { useId, useState } from "react";
 import type { ReviewSettings, UpdateReviewSettingsRequest } from "@/api/types.gen";
-import { LOADING_MORE_ROWS } from "@/components/common/InfiniteListEnd";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { LoadMore, LOADING_MORE_ROWS } from "@/components/patterns/results/LoadMore";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { SearchInput } from "@/components/ui/input-group";
 import {
 	Item,
 	ItemActions,
@@ -19,7 +19,6 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
-import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
 import {
 	type RepositoryOption,
 	type RepositoryScopeOptions,
@@ -89,8 +88,7 @@ export function WorkspaceGeneratedPathsSettings(props: WorkspaceGeneratedPathsSe
 					)}
 					<Field>
 						<FieldLabel>Search repositories</FieldLabel>
-						<Input
-							type="search"
+						<SearchInput
 							value={search}
 							placeholder="Name or ID"
 							onChange={(event) => setSearch(event.currentTarget.value)}
@@ -107,10 +105,7 @@ export function WorkspaceGeneratedPathsSettings(props: WorkspaceGeneratedPathsSe
 					</Field>
 					{!repositories.options.some((repository) => matches(repository, needle)) && (
 						<p className="text-sm text-muted-foreground">
-							No loaded repository matches “{search.trim()}”.{" "}
-							<Button variant="link" size="inline" onClick={() => setSearch("")}>
-								Clear search
-							</Button>
+							No loaded repository matches “{search.trim()}”.
 						</p>
 					)}
 					{/* Rows that do not match are hidden, not unmounted, so their drafts and guards stay. */}
@@ -128,7 +123,9 @@ export function WorkspaceGeneratedPathsSettings(props: WorkspaceGeneratedPathsSe
 								<RepositorySkeleton key={index} />
 							))}
 					</ItemGroup>
-					{repositories.more !== undefined && <MoreRepositories more={repositories.more} />}
+					{repositories.more !== undefined && (
+						<LoadMore {...repositories.more} loadOnPress items="more repositories" />
+					)}
 				</>
 			)}
 		</section>
@@ -147,27 +144,6 @@ function RepositorySkeleton() {
 				<Skeleton className="h-8 w-36" />
 			</ItemActions>
 		</Item>
-	);
-}
-
-/** The next page of repositories; a failed page keeps the loaded ones and asks again. */
-function MoreRepositories({ more }: { more: MorePages }) {
-	return (
-		<div className="space-y-2">
-			{more.loadMoreError !== undefined && (
-				<QueryErrorAlert
-					error={more.loadMoreError}
-					title="We could not load more repositories"
-					onRetry={more.onLoadMore}
-					pending={more.isLoadingMore}
-				/>
-			)}
-			{more.hasMore && more.loadMoreError === undefined && (
-				<Button pending={more.isLoadingMore} variant="outline" size="sm" onClick={more.onLoadMore}>
-					{more.isLoadingMore ? "Loading repositories…" : "Show more repositories"}
-				</Button>
-			)}
-		</div>
 	);
 }
 

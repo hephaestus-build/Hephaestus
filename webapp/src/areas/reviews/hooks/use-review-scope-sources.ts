@@ -1,12 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { listPracticeGroupsOptions, listPracticesOptions } from "@/api/@tanstack/react-query.gen";
+import type { FacetSource } from "@/areas/reviews/admin/practice-reviews/facet-source";
 import {
 	groupFacetOptions,
 	type PracticeFacetOption,
 	practiceFacetOptions,
 } from "@/areas/reviews/admin/practice-reviews/ResultFilters";
-import type { FacetSource } from "@/components/common/FacetMultiSelect";
 
 export interface ReviewScopeSources {
 	groups: FacetSource;
@@ -23,13 +23,11 @@ export function useReviewScopeSources(workspaceSlug: string): ReviewScopeSources
 	return {
 		groups: {
 			options: groupFacetOptions(groupsQuery.data),
-			loading: groupsQuery.isLoading,
-			isError: groupsQuery.isError,
+			status: groupsQuery.status,
 		},
 		practices: {
 			options: practiceFacetOptions(practicesQuery.data, groupsQuery.data),
-			loading: practicesQuery.isLoading,
-			isError: practicesQuery.isError,
+			status: practicesQuery.status,
 		},
 	};
 }

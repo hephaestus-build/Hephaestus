@@ -5,7 +5,7 @@ import { OUTCOME_DEFS, problemCount } from "@/components/practice-vocabulary/out
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
 
 import { cn } from "cn";
-import { statusDefOr } from "~/components/common/status";
+import { definitionFor } from "@/components/patterns/status/status-def";
 import { INDENT, ListSkeleton, LoadError, Truncated } from "~/components/report/report-parts";
 import type { Loadable } from "~/components/report/report-summary";
 import type { ResultPage, ResultRow } from "~/shared/review-context";
@@ -22,7 +22,7 @@ function outcomeLine(row: ResultRow) {
 	} else if (row.outcome === "NOT_MET") {
 		tone = "text-destructive";
 	}
-	const def = statusDefOr(OUTCOME_DEFS, row.outcome);
+	const def = definitionFor(OUTCOME_DEFS, row.outcome);
 	// An older server sends no label, so the web app's word stands in.
 	const outcome = row.outcomeLabel?.text ?? def.label;
 	return {
@@ -34,7 +34,7 @@ function outcomeLine(row: ResultRow) {
 		tone,
 		severity:
 			row.outcome === "NOT_MET" && row.severity != null
-				? (row.severityLabel?.text ?? statusDefOr(SEVERITY_DEFS, row.severity).label)
+				? (row.severityLabel?.text ?? definitionFor(SEVERITY_DEFS, row.severity).label)
 				: undefined,
 	};
 }

@@ -13,8 +13,8 @@ import {
 	TeamProjectJoinLink,
 	type TeamProjectJoinLinkState,
 } from "@/areas/workspaces/admin/team-projects/TeamProjectJoinLink";
-import { panelState } from "@/components/common/panel-state";
 import { copyToClipboard } from "@/lib/clipboard";
+import { panelState } from "@/lib/panel-state";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 

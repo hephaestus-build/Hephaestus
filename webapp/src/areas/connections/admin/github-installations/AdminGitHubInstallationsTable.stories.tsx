@@ -62,10 +62,9 @@ const adoptedWorkspaceDeleted: GitHubInstallation = {
 const meta = preview.meta({
 	component: AdminGitHubInstallationsTable,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		installations: [pending, declined, adopted, adoptedWorkspaceDeleted, removedPersonalAccount],
-		loading: false,
+		state: { status: "ready" },
 		deciding: new Set<number>(),
 		onAdopt: fn(),
 		onDecline: fn(),
@@ -158,13 +157,19 @@ export const Deciding = meta.story({
 });
 
 export const Loading = meta.story({
-	args: { loading: true },
+	args: { state: { status: "loading" } },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("table", { name: "GitHub installations", busy: true }),
+		).toBeVisible();
+	},
 });
 
 export const Empty = meta.story({
 	args: { installations: [] },
 	play: async ({ canvas }) => {
-		canvas.getByText("No GitHub App installations yet");
+		await expect(canvas.getByText("No GitHub App installations yet")).toBeVisible();
+		await expect(canvas.queryByRole("table")).toBeNull();
 	},
 });
 
@@ -172,7 +177,7 @@ export const Empty = meta.story({
 export const LoadError = meta.story({
 	args: {
 		installations: [],
-		loadFailure: { error: { status: 503 }, onRetry: fn(), pending: false },
+		state: { status: "error", error: { status: 503 }, onRetry: fn(), pending: false },
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText("We could not load GitHub installations");
@@ -183,7 +188,12 @@ export const LoadError = meta.story({
 
 /** A failed refresh keeps the installations last read, with their actions, under the failure. */
 export const RefreshFailed = meta.story({
-	args: { refreshFailure: { error: { status: 503 }, onRetry: fn(), pending: false } },
+	args: {
+		state: {
+			status: "ready",
+			refreshFailure: { error: { status: 503 }, onRetry: fn(), pending: false },
+		},
+	},
 	play: async ({ canvas }) => {
 		canvas.getByText("These installations may be out of date");
 		await expect(

@@ -335,7 +335,7 @@ describe("account email choices", () => {
 					.getByRole("switch", { name: "Workspace connection alerts" })
 					.getAttribute("aria-disabled"),
 			).toBe("true");
-			await screen.findByText(/Changing these choices does not add or verify an address/u);
+			await screen.findByText(/connect a sign-in provider with a verified email address/u);
 		},
 	);
 });

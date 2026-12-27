@@ -6,7 +6,7 @@ import {
 	TriangleAlertIcon,
 } from "lucide-react";
 
-import type { StatusDefs } from "@/components/common/status-def";
+import type { StatusDefs } from "@/components/patterns/status/status-def";
 
 /** Where one fact of the setup summary stands, in the words of a task list. */
 export type WorkspaceSetupStatus = "done" | "in-progress" | "to-do" | "incomplete" | "unknown";

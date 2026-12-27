@@ -145,5 +145,5 @@ it("treats a lost response as unconfirmed delivery instead of encouraging a dupl
 		await result.current.submit({ kind: "FEEDBACK", message: "A report" });
 	});
 	await waitFor(() => expect(result.current.error).toContain("could not confirm receipt"));
-	expect(result.current.error).toContain("Check Your reports before trying again.");
+	expect(result.current.error).toContain("Check “Feedback you sent” before trying again.");
 });

@@ -7,9 +7,8 @@ import type {
 	WorkspaceTile as WorkspaceTileFigure,
 } from "@/api/types.gen";
 import { PRACTICE_GROUP_STANDING_DEFS } from "@/areas/reviews/vocabulary/practice-group-standing-defs";
-import { STALE } from "@/areas/work/activity/activity-tones";
-import { STAT_TILE_GRID } from "@/components/common/StatTile";
-import { statusToneClass } from "@/components/common/status-def";
+import { STAT_TILE_GRID } from "@/components/patterns/metrics/StatTile";
+import { statusToneClass } from "@/components/patterns/status/status-def";
 import { FEEDBACK_STATE_DEFS } from "@/components/practice-vocabulary/feedback-state-defs";
 
 import { windowPhrase } from "./across-workspace-copy";
@@ -114,7 +113,7 @@ export function WorkspaceTiles(props: WorkspaceTilesProps) {
 				{TILE_DEFS.map((def) => {
 					const read = def.read(props);
 					return (
-						<li key={def.key} className={cn("flex", def.windowed && stale && STALE)}>
+						<li key={def.key} className="flex" data-stale={def.windowed && stale}>
 							{read === undefined ? (
 								<WorkspaceTileSkeleton />
 							) : (

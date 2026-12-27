@@ -5,7 +5,7 @@ import {
 	type ReviewListTarget,
 	slotsTotal,
 } from "@/areas/reviews/admin/practice-reviews/review-outcomes";
-import { definitionFor, statusValues } from "@/components/common/status-def";
+import { definitionFor, statusValues } from "@/components/patterns/status/status-def";
 
 import { DELIVERY_FAMILY_DEFS, DELIVERY_FAMILY_STATES } from "./delivery-family-defs";
 import {

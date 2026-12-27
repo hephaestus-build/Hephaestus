@@ -12,7 +12,6 @@ const meta = preview.meta({
 	component: WorkspacePublicActivitySettings,
 	parameters: { layout: "fullscreen", chromatic: { viewports: [320, 1440] } },
 	decorators: [withStandardPage],
-	tags: ["autodocs"],
 	args: {
 		workspaceName: "Hephaestus",
 		providerType: "GITHUB",

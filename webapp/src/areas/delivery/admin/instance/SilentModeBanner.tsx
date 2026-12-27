@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { VolumeX } from "lucide-react";
 
 import type { SilentMode } from "@/api/types.gen";
-import { RelativeTime } from "@/components/common/RelativeTime";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
 import { asDate } from "@/lib/dates";
@@ -22,7 +22,7 @@ export function SilentModeBanner({ silentMode }: SilentModeBannerProps) {
 				Silent mode is on: workspace delivery is blocked
 			</AlertTitle>
 			<AlertDescription className="min-w-0 break-words">
-				Practice feedback and workspace Slack messages are withheld across this instance.
+				Hephaestus withholds practice feedback, Slack messages, and email across all workspaces.
 				{silentMode.changedByAccountId != null || engagedAt ? (
 					<>
 						{" Turned on"}
@@ -40,8 +40,12 @@ export function SilentModeBanner({ silentMode }: SilentModeBannerProps) {
 				) : null}
 			</AlertDescription>
 			<AlertAction>
-				<Link to="/admin/settings" className={buttonVariants({ variant: "outline", size: "sm" })}>
-					Manage
+				<Link
+					to="/admin/settings"
+					hash="silent-mode"
+					className={buttonVariants({ variant: "outline", size: "sm" })}
+				>
+					Manage silent mode
 				</Link>
 			</AlertAction>
 		</Alert>

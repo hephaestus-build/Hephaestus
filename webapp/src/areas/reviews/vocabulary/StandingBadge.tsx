@@ -1,5 +1,5 @@
 import type { PracticeStanding, TrendSupport } from "@/api/types.gen";
-import { StatusBadge } from "@/components/common/StatusBadge";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { useWorkProvider } from "@/lib/work-provider-context";
 
 import { StatusTooltip } from "@/components/practice-vocabulary/StatusTooltip";

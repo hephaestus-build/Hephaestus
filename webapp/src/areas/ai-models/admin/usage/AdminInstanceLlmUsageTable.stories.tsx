@@ -207,7 +207,6 @@ async function workspaceNames(canvas: StoryContext["canvas"]): Promise<string[]>
 const meta = preview.meta({
 	component: AdminInstanceLlmUsageTable,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	render: (args) => (
 		<StatefulPatch initial={args.view}>
 			{(view, patch) => (
@@ -409,7 +408,7 @@ export const Expanded = meta.story({
 		expandedWorkspaceSlug: pausedOnSharedBudget.workspaceSlug,
 		detail: { status: "ready", report: detailReport },
 	},
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		const element = await expandedPanelFor(canvas, pausedOnSharedBudget.displayName);
 		const panel = within(element);
 		await expect(getComputedStyle(element).backgroundColor).toBe("rgba(0, 0, 0, 0)");
@@ -420,6 +419,18 @@ export const Expanded = meta.story({
 		await expect(
 			panel.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent),
 		).toStrictEqual(["By use", "By day"]);
+		await expect(element.closest("table")).toBeNull();
+
+		// A filter can remove the trigger while the report stays open.
+		const search = canvas.getByLabelText("Search workspaces");
+		await userEvent.type(search, "Sandbox");
+		await expect(
+			canvas.queryByRole("button", { name: "Details for Example Workspace" }),
+		).toBeNull();
+		await expect(canvas.getByText("Usage details")).toBeVisible();
+		await userEvent.clear(search);
+		const restored = await expandedPanelFor(canvas, pausedOnSharedBudget.displayName);
+		await expect(within(restored).getByText("Usage details")).toBeVisible();
 	},
 });
 
@@ -733,6 +744,14 @@ export const Empty = meta.story({
 
 export const Loading = meta.story({
 	args: { usage: { status: "loading" } },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("table", {
+				name: "Per-workspace AI spend for the selected month",
+				busy: true,
+			}),
+		).toBeVisible();
+	},
 });
 
 /** A 5xx is retryable, so the alert offers a Retry; the 403 story is the contrast. */

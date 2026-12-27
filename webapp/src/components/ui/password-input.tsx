@@ -42,7 +42,7 @@ function PasswordInput({
 	);
 }
 
-/** The text field of a `PasswordInput`. */
+/** The field keeps its secret mark when the toggle changes it to a text input (ADR 0170). */
 function PasswordInputControl({
 	className,
 	...props
@@ -54,6 +54,7 @@ function PasswordInputControl({
 				className,
 			)}
 			{...props}
+			data-agent-secret
 		/>
 	);
 }

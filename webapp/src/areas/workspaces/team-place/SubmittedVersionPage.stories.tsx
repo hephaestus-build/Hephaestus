@@ -1,6 +1,7 @@
 import { expect, fn, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { hoursBefore } from "@/stories/story-clock";
 
@@ -29,7 +30,8 @@ const ELEMENTS = [
 const meta = preview.meta({
 	component: SubmittedVersionPage,
 	parameters: { layout: "fullscreen" },
-	tags: ["autodocs"],
+	decorators: [withStandardPage],
+	tags: ["page"],
 	args: {
 		state: { status: "ready", version: VERSION, elements: ELEMENTS, leftOut: [] },
 		teamLink: <a href="#team" />,
@@ -131,6 +133,7 @@ export const LoadError = meta.story({
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByRole("link", { name: "Back to the team" })).toBeVisible();
 		await expect(canvas.getByText("This version could not load")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(retry).toHaveBeenCalledOnce();

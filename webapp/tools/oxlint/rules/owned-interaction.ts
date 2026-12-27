@@ -1,20 +1,13 @@
-import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { type Context, defineRule, type ESTree } from "@oxlint/plugins";
 
-import { isRecord } from "../../../src/lib/is-record.ts";
 import { importedBinding, variableOf } from "./no-ichnaea-statistics.ts";
 
-export const KINDS = ["keydown", "focus", "aria", "role", "part"] as const;
-export type Kind = (typeof KINDS)[number];
-export type Counts = Partial<Record<Kind, number>>;
-export type Baseline = Record<string, Counts>;
+type Kind = "keydown" | "focus" | "aria" | "role" | "part";
 
-/** Baseline keys are paths relative to this directory, `webapp/`. */
 export const WEBAPP_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
-export const BASELINE_FILE = new URL("../../owned-interaction-baseline.json", import.meta.url);
 
 const KEY_HANDLERS = new Set(
 	["onKeyDown", "onKeyUp", "onKeyPress"].flatMap((name) => [name, `${name}Capture`]),
@@ -83,7 +76,7 @@ function writesPartAttribute(name: string): boolean {
 /**
  * Attributes that a UI SDK docs page itself writes on a part, so a caller that writes them owns nothing. Each entry
  * names one part and one attribute value, and cites its page in `@ui-sdk/react/docs/components/`. Only documented
- * usage belongs here; owned behavior stays in the baseline.
+ * usage belongs here.
  */
 const DOCUMENTED_PART_ATTRIBUTES = [
 	// scroll-area.md: `<ScrollAreaViewport role="region" aria-label="…">` makes a named scroller a landmark.
@@ -134,43 +127,6 @@ function elementRoot(name: ESTree.JSXElementName): string | undefined {
 	return name.type === "JSXMemberExpression" ? elementRoot(name.object) : undefined;
 }
 
-function isCounts(value: unknown): value is Counts {
-	return (
-		isRecord(value) &&
-		Object.entries(value).every(
-			([kind, count]) =>
-				(KINDS as readonly string[]).includes(kind) &&
-				typeof count === "number" &&
-				Number.isInteger(count) &&
-				count > 0,
-		)
-	);
-}
-
-export function toBaseline(value: unknown): Baseline {
-	if (!isRecord(value)) {
-		throw new TypeError("The owned-interaction baseline is a JSON object");
-	}
-	const baseline: Baseline = {};
-	for (const [file, counts] of Object.entries(value)) {
-		if (!isCounts(counts)) {
-			throw new TypeError(
-				`The owned-interaction baseline entry for ${file} maps a kind to a positive count`,
-			);
-		}
-		baseline[file] = counts;
-	}
-	return baseline;
-}
-
-let fileBaseline: Baseline | undefined;
-
-/** Read once per lint process: every linted file looks up its own entry. */
-function readBaseline(): Baseline {
-	fileBaseline ??= toBaseline(JSON.parse(readFileSync(BASELINE_FILE, "utf8")));
-	return fileBaseline;
-}
-
 /** The written strings an expression can take: a literal, or the branches of a condition. */
 function literalStrings(node: ESTree.Node): string[] {
 	if (node.type === "Literal") {
@@ -208,12 +164,8 @@ function calleeName(callee: ESTree.Node): string | undefined {
 	if (callee.type === "Identifier") {
 		return callee.name;
 	}
-	if (
-		callee.type === "MemberExpression" &&
-		!callee.computed &&
-		callee.property.type === "Identifier"
-	) {
-		return callee.property.name;
+	if (callee.type === "MemberExpression") {
+		return callee.computed ? literalStrings(callee.property)[0] : propertyName(callee.property);
 	}
 	return undefined;
 }
@@ -322,17 +274,12 @@ function isSlotAttribute(context: Context, object: ESTree.ObjectExpression): boo
 	return primitive !== undefined && isDefinePrimitive(context, primitive);
 }
 
-/** The file's baseline key: its path from `webapp/`, with `/` on every platform. */
-export function baselineKey(filename: string): string {
-	return path.relative(WEBAPP_ROOT, filename).split(path.sep).join("/");
-}
-
 export const ownedInteraction = defineRule({
 	meta: {
 		type: "suggestion",
 		docs: {
 			description:
-				"Keyboard handlers, focus moves, ARIA state and interactive roles belong to UI SDK parts, and so do the role, ARIA and `data-slot` on a UI SDK part. Each file may keep only the count that `tools/owned-interaction-baseline.json` records for it, and the baseline equals the code, so it only shrinks.",
+				"Keyboard handlers, focus moves, ARIA state and interactive roles belong to UI SDK parts, and so do the role, ARIA and `data-slot` on a UI SDK part.",
 		},
 		messages: {
 			keydown:
@@ -342,33 +289,11 @@ export const ownedInteraction = defineRule({
 			aria: "ARIA state belongs to the UI SDK part that owns the state. See webapp/DESIGN.md § Layers.",
 			role: "An interactive role belongs to the UI SDK part that implements its pattern. See webapp/DESIGN.md § Layers.",
 			part: "A UI SDK part writes its own role, ARIA and data-slot. Pass state through its props, and style it from the data-slot it renders. See webapp/DESIGN.md § Layers.",
-			stale:
-				"The owned-interaction baseline allows {{allowed}} {{kind}} here and the file has {{found}}. Lower the entry in tools/owned-interaction-baseline.json.",
 		},
-		// Tests pass their own baseline; the lint config passes none and the rule reads the file.
-		schema: [
-			{
-				type: "object",
-				properties: { baseline: { type: "object" } },
-				additionalProperties: false,
-			},
-		],
+		schema: [],
 	},
 	create(context) {
-		const [options] = context.options;
-		const baseline =
-			isRecord(options) && options.baseline !== undefined
-				? toBaseline(options.baseline)
-				: readBaseline();
-		const file = baselineKey(context.filename);
-		const allowance = baseline[file] ?? {};
-		const found: Record<Kind, ESTree.Node[]> = {
-			keydown: [],
-			focus: [],
-			aria: [],
-			role: [],
-			part: [],
-		};
+		const file = path.relative(WEBAPP_ROOT, context.filename).split(path.sep).join("/");
 		// The local name of each UI SDK import, mapped to the name its module exports.
 		const sdkNames = new Map<string, string | undefined>();
 		// Whether an element is a UI SDK part is known once every import is read.
@@ -396,32 +321,34 @@ export const ownedInteraction = defineRule({
 				) {
 					onElements.push({ node, root, kind });
 				} else if (kind !== undefined) {
-					found[kind].push(node);
+					context.report({ node, messageId: kind });
 				}
 			},
 			// A prop in an object literal reaches the element through a spread or a props merge.
 			Property(node) {
-				if (node.parent.type !== "ObjectExpression" || node.computed) {
+				if (node.parent.type !== "ObjectExpression") {
 					return;
 				}
-				const name = propertyName(node.key) ?? "";
+				const name = node.computed
+					? (literalStrings(node.key)[0] ?? "")
+					: (propertyName(node.key) ?? "");
 				if (KEY_HANDLERS.has(name)) {
-					found.keydown.push(node);
+					context.report({ node, messageId: "keydown" });
 				} else if (ARIA_STATE.has(name)) {
 					if (!isSlotAttribute(context, node.parent)) {
-						found.aria.push(node);
+						context.report({ node, messageId: "aria" });
 					}
 				} else if (
 					name === "role" &&
 					literalStrings(node.value).some((role) => INTERACTIVE_ROLES.has(role))
 				) {
-					found.role.push(node);
+					context.report({ node, messageId: "role" });
 				}
 			},
 			CallExpression(node) {
 				const kind = callKind(node);
 				if (kind !== undefined && !(kind === "focus" && isRovingFocusInPrimitive(context, node))) {
-					found[kind].push(node);
+					context.report({ node, messageId: kind });
 				}
 			},
 			"Program:exit"() {
@@ -432,21 +359,7 @@ export const ownedInteraction = defineRule({
 					}
 					const counted = sdkNames.has(root) ? "part" : kind;
 					if (counted !== undefined) {
-						found[counted].push(node);
-					}
-				}
-				for (const kind of KINDS) {
-					const allowed = allowance[kind] ?? 0;
-					const nodes = found[kind].toSorted((a, b) => a.start - b.start);
-					if (nodes.length < allowed) {
-						context.report({
-							messageId: "stale",
-							data: { allowed: String(allowed), kind, found: String(nodes.length) },
-							loc: { line: 1, column: 0 },
-						});
-					}
-					for (const node of nodes.slice(allowed)) {
-						context.report({ node, messageId: kind });
+						context.report({ node, messageId: counted });
 					}
 				}
 			},

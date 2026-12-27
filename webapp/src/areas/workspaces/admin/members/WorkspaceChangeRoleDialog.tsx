@@ -1,4 +1,4 @@
-import { ConfirmDialog, type ConfirmDialogProps } from "@/components/common/ConfirmDialog";
+import { ConfirmDialog, type ConfirmDialogProps } from "@/components/patterns/forms/ConfirmDialog";
 
 import type { WorkspaceRoleChange } from "./workspace-members";
 

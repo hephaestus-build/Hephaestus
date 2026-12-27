@@ -1,10 +1,10 @@
 import { ListChecksIcon } from "lucide-react";
 import type { ReactElement } from "react";
 
-import { EmptyState } from "@/components/common/EmptyState";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 
 import { decisionsByProblem, type TeamDecisionData } from "./team-decisions";
 import { TeamDecisionRecord } from "./TeamDecisionRecord";
@@ -82,7 +82,7 @@ function DecisionListBody({ state, questionLink }: TeamDecisionListProps) {
 						icon={<ListChecksIcon />}
 						title="No team decisions on this review yet"
 						headingLevel={3}
-						description="A member records a decision on a problem from a review. Hephaestus can propose one, but only a member records it."
+						description="Hephaestus can suggest how to address a problem. Only a team member can record the decision."
 					/>
 				);
 			}

@@ -1,8 +1,8 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
 
 import type { GroupRef } from "@/api/types.gen";
-import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
+import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import { text, work } from "@/components/practice-vocabulary/feedback-text";
 import { withPageBehind, withProvider } from "@/stories/decorators";
 import { expectFoldOnTableColumns } from "@/stories/fold-columns";
@@ -29,20 +29,19 @@ const meta = preview.meta({
 		await expect(await settledDrawerPanel()).toBeVisible();
 	},
 	component: PracticeGroupDetailLevel,
-	parameters: { docs: modalDocs, layout: "fullscreen" },
+	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	decorators: [withPageBehind, withProvider("GITHUB")],
 	args: {
-		pending: false,
+		state: { status: "ready" },
 		path: { behind: [{ label: "Practice profile", depth: 0 }], onClose: fn() },
 		group: packagingGroup,
 		standing: packagingStanding,
 		practices: detailPractices,
 		...fixtureGroupOverview(packagingGroup.slug),
 		onOpenPractice: fn(),
-		loading: false,
-		onRetry: fn(),
 	},
 	argTypes: {
+		state: { control: false },
 		// The close is the drawer stack's, which the render holds; only the crumbs come from here.
 		path: { control: false },
 	},
@@ -66,7 +65,7 @@ const meta = preview.meta({
 			)}
 		</Stateful>
 	),
-	tags: ["autodocs"],
+	tags: ["drawer-level"],
 });
 
 /** A group the overview does not mention: no practice carries a sentence. */
@@ -251,7 +250,7 @@ export const OpenPracticeRow = meta.story({
 
 /** The table draws its own shape, so nothing jumps when the level lands. */
 export const Loading = meta.story({
-	args: { loading: true, standing: undefined, practices: undefined },
+	args: { state: { status: "loading" }, standing: undefined, practices: undefined },
 	play: async () => {
 		const table = await screen.findByRole("table", { name: "Practices in this group" });
 		await expectSettledVisible(table);
@@ -264,18 +263,21 @@ export const Loading = meta.story({
 });
 
 export const LoadFailed = meta.story({
-	args: { error: new Error("Unavailable") },
+	args: { state: { status: "error", error: null, pending: false, onRetry: fn() } },
 	play: async ({ args }) => {
 		await expectSettledVisible(
 			await screen.findByText("We could not load your standing for Packaging work for review"),
 		);
 		await userEvent.click(screen.getByRole("button", { name: /retry/iu }));
-		await expect(args.onRetry).toHaveBeenCalledOnce();
+		if (args.state.status !== "error") {
+			throw new Error("This story renders the error state.");
+		}
+		await expect(args.state.onRetry).toHaveBeenCalledOnce();
 	},
 });
 
 export const RetryPending = meta.story({
-	args: { error: { status: 503 }, pending: true },
+	args: { state: { status: "error", error: { status: 503 }, pending: true, onRetry: fn() } },
 	play: async () => {
 		const level = within(await settledDrawerPanel());
 		await expect(level.getByRole("button", { name: "Retrying…" })).toHaveAttribute(

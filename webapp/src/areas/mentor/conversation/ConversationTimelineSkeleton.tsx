@@ -1,6 +1,6 @@
 import { cn } from "cn";
 
-import { Message, MessageContent } from "@/components/ui/message";
+import { Message, MessageAvatar, MessageContent, MessageHeader } from "@/components/ui/message";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSpinDelay } from "@/lib/use-spin-delay";
 
@@ -46,10 +46,14 @@ export function ConversationTimelineSkeleton({
 			>
 				{Array.from({ length: rows }, (_, index) => LINES[index % LINES.length] ?? LINES[0]).map(
 					(lines, index) => (
-						<Message key={index} className="gap-3">
-							<Skeleton className="size-8 shrink-0 rounded-full" />
-							<MessageContent>
+						<Message key={index}>
+							<MessageAvatar>
+								<Skeleton className="size-full rounded-full" />
+							</MessageAvatar>
+							<MessageHeader>
 								<Skeleton className="h-3 w-24" />
+							</MessageHeader>
+							<MessageContent>
 								{lines.map((width) => (
 									<Skeleton key={width} className={cn("h-4", width)} />
 								))}

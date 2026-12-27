@@ -1,7 +1,6 @@
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 
-import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
 import {
@@ -18,10 +17,10 @@ import {
 	requireSelection,
 	Select,
 	SelectContent,
-	SelectItem,
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 
 import { type MilestoneRow, newMilestone } from "./plan-form";
 import type { PlacedProblems } from "./plan-problems";
@@ -156,20 +155,14 @@ function MilestoneFields({
 							<SelectTrigger className="w-full">
 								<SelectValue />
 							</SelectTrigger>
-							<SelectContent aria-label="When">
-								{WHEN_OPTIONS.map((option) => (
-									<SelectItem key={option.value} value={option.value}>
-										{option.label}
-									</SelectItem>
-								))}
-							</SelectContent>
+							<SelectContent aria-label="When" />
 						</Select>
 					</Field>
 					{milestone.when === "DATE" ? (
 						<Field invalid={whenProblem !== undefined}>
 							<FieldLabel>Date</FieldLabel>
 							<DateInput
-								id={`${id}.when`}
+								firstSegmentId={`${id}.when`}
 								value={milestone.date || null}
 								onValueChange={(date) => onChange({ ...milestone, date: date ?? "" })}
 							/>

@@ -24,7 +24,6 @@ const base: SyncJob = {
 const meta = preview.meta({
 	component: WorkspaceActiveJobProgress,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 });
 
 /** No active job — the component renders nothing rather than an empty bar. */

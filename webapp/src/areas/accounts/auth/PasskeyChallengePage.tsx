@@ -1,14 +1,15 @@
 import { Link } from "@tanstack/react-router";
 import { FingerprintIcon, KeyRoundIcon } from "lucide-react";
 
-import { StepMarker } from "@/areas/accounts/auth/StepMarker";
 import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
-import { InlineLink } from "@/components/common/InlineLink";
-import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { StepMarker } from "@/components/patterns/page/StepMarker";
+import { Alert, AlertDescription, AlertTitle, AlertRegion } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
+import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 
 export type PasskeyChallengeState =
 	| { status: "loading" }
@@ -80,7 +81,7 @@ function ChallengeBody({ state, onAdd, onConfirm, onLeave }: PasskeyChallengePag
 		return (
 			<>
 				<CardHeader>
-					<h1 className="type-display text-2xl">Confirm with a passkey</h1>
+					<h1 className="text-2xl type-display">Confirm with a passkey</h1>
 				</CardHeader>
 				<CardContent className="space-y-4">
 					<Alert variant="destructive">
@@ -115,22 +116,18 @@ function ChallengeBody({ state, onAdd, onConfirm, onLeave }: PasskeyChallengePag
 	return (
 		<>
 			<CardHeader className="space-y-2">
-				<h1 className="type-display text-2xl">{title}</h1>
+				<h1 className="text-2xl type-display">{title}</h1>
 				<p className="text-sm text-muted-foreground">{description}</p>
 			</CardHeader>
 			<CardContent>
-				{/* The one announcer of a failed attempt. It exists before an error lands in it and stays
-				    in the accessibility tree while empty; the alert inside gives up its own role so the
-				    message is announced once. Margins rather than `space-y`, so its empty box claims no
-				    slot. */}
-				<div aria-live="assertive" aria-atomic="true" className="not-empty:mb-4">
+				<AlertRegion priority="assertive" className="not-empty:mb-4">
 					{error !== undefined && (
-						<Alert role="none" variant="destructive">
+						<Alert variant="destructive">
 							<AlertTitle>Not confirmed yet</AlertTitle>
 							<AlertDescription>{error}</AlertDescription>
 						</Alert>
 					)}
-				</div>
+				</AlertRegion>
 				<div className="space-y-4">
 					{twoSteps && (
 						<ol aria-label="Steps" className="space-y-2 text-sm">
@@ -155,7 +152,7 @@ function ChallengeBody({ state, onAdd, onConfirm, onLeave }: PasskeyChallengePag
 							pending={pending !== undefined}
 							className="w-full"
 							size="lg"
-							aria-busy={pending !== undefined}
+
 							onClick={step === "add" ? onAdd : onConfirm}
 						>
 							{pendingLabel(pending) ?? (step === "add" ? "Add passkey" : "Confirm with passkey")}
@@ -170,16 +167,18 @@ function ChallengeBody({ state, onAdd, onConfirm, onLeave }: PasskeyChallengePag
 					)}
 					{notNow}
 					{step === "confirm" && (
-						<details className="text-sm text-muted-foreground">
-							<summary className="cursor-pointer">Cannot use your passkey?</summary>
-							<p className="mt-2">
-								Use another device that has one of your passkeys, or start recovery with a recovery
-								code.{" "}
-								<InlineLink render={<Link to="/settings" hash="passkeys" />} className="underline">
-									Open passkey settings
-								</InlineLink>
-							</p>
-						</details>
+						<Collapsible>
+							<CollapsibleSummary>Cannot use your passkey?</CollapsibleSummary>
+							<CollapsibleContent>
+								<p className="text-muted-foreground">
+									Use another device that has one of your passkeys, or start recovery with a
+									recovery code.{" "}
+									<InlineLink render={<Link to="/settings" hash="passkeys" />} tone="prose">
+										Open passkey settings
+									</InlineLink>
+								</p>
+							</CollapsibleContent>
+						</Collapsible>
 					)}
 				</div>
 			</CardContent>

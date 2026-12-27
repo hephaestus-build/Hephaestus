@@ -7,10 +7,10 @@ import {
 	type RecordTableColumn,
 	RecordTableSkeleton,
 } from "@/areas/reviews/practice-trace/RecordTable";
-import { InlineLink } from "@/components/common/InlineLink";
-import { definitionFor, statusToneClass } from "@/components/common/status-def";
 import { reviewedWorkIcon } from "@/components/icons/reviewed-work-icon";
+import { definitionFor, statusToneClass } from "@/components/patterns/status/status-def";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
+import { InlineLink } from "@/components/ui/inline-link";
 import { TableCell } from "@/components/ui/table";
 import { itemKindLabel, itemName } from "@/lib/item-kinds";
 import { rendersContent } from "@/lib/react-node";
@@ -18,8 +18,6 @@ import { hasText } from "@/lib/text";
 
 import { outcomeCounts, practicesLabel, type ReviewSaw } from "./review-saw";
 import { ReviewOrdinalTag } from "./review-tags";
-
-export type ReviewColumn = RecordTableColumn;
 
 function leadColumns(timeLabel: string): RecordTableColumn[] {
 	return [{ label: timeLabel, className: "w-24 whitespace-nowrap" }, { label: "Work" }];
@@ -32,7 +30,7 @@ export interface ReviewDayTableProps<TReview> {
 	 * is when the review was asked for, "Reviewed" where it is when it finished.
 	 */
 	timeLabel?: string;
-	columns: readonly ReviewColumn[];
+	columns: readonly RecordTableColumn[];
 	reviews: readonly TReview[];
 	dateOf: (review: TReview) => Date;
 	reviewKey: (review: TReview) => string;
@@ -40,8 +38,6 @@ export interface ReviewDayTableProps<TReview> {
 	empty: ReactNode;
 	/** Placeholder rows after the reviews while the next page loads. */
 	loadingMore?: number;
-	/** Classes on the `<table>`, such as a list that centers its cells in the row. */
-	tableClassName?: string;
 }
 
 export function ReviewDayTable<TReview>({
@@ -64,7 +60,7 @@ export function ReviewDayTable<TReview>({
 export interface ReviewDayTableSkeletonProps {
 	"aria-label": string;
 	timeLabel?: string;
-	columns: readonly ReviewColumn[];
+	columns: readonly RecordTableColumn[];
 	rows: number;
 }
 
@@ -136,11 +132,7 @@ export function ReviewItemCell({
 							<span className="max-w-md font-medium">
 								{titleBeforeNumber(item, number)}{" "}
 								{linked && hasText(item.url) ? (
-									<InlineLink
-										href={item.url}
-										external
-										className="font-normal text-muted-foreground"
-									>
+									<InlineLink href={item.url} external tone="muted">
 										{number}
 									</InlineLink>
 								) : (
@@ -168,7 +160,7 @@ export function ReviewItemCell({
 					<span className="flex max-w-full min-w-0 items-center gap-x-1.5">
 						<ItemIcon className="size-3.5 shrink-0 text-muted-foreground" />
 						{linked ? (
-							<InlineLink href={item.url ?? undefined} external className="truncate font-medium">
+							<InlineLink href={item.url ?? undefined} external lines={1}>
 								{name}
 							</InlineLink>
 						) : (

@@ -13,7 +13,6 @@ import { ActivityPeriodPicker } from "./ActivityPeriodPicker";
 const meta = preview.meta({
 	component: ActivityPeriodPicker,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: {
 		period: { kind: "preset", preset: "90d" },
 		onPeriodChange: fn(),

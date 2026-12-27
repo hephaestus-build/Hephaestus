@@ -5,9 +5,9 @@ import type { PracticeItemTypeOption, ReviewOn } from "@/api/types.gen";
 import { expectNoOverflowingElement } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 
+import { definitionOf } from "@/mocks/fixtures/practice";
 import { expectUnavailable } from "@/test/controls";
 import {
-	definitionOf,
 	mockDocumentItemType,
 	mockFileItemType,
 	mockIssueItemType,
@@ -26,7 +26,6 @@ const meta = preview.meta({
 		onChange: fn(),
 	},
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	render: (args) => (
 		<Stateful initial={args.reviewOn}>
 			{(reviewOn, setReviewOn) => (

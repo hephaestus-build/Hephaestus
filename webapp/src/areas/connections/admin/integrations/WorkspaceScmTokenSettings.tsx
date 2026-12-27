@@ -1,15 +1,17 @@
-import { useId, useState } from "react";
+import { useState } from "react";
 
 import { Skeleton } from "@/components/ui/skeleton";
 import { asDate, formatCalendarDate } from "@/lib/dates";
 
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import {
+	PasswordInput,
+	PasswordInputControl,
+	PasswordInputToggle,
+} from "@/components/ui/password-input";
 import { problemDetailOf } from "@/lib/problem-detail";
-
-import { WorkspaceIntegrationCardHeading } from "./WorkspaceIntegrationCardHeading";
 
 /** Takes focus when the tool is disconnected: the card where it connects again, or what the page shows until the data is erased. */
 export const SCM_CONNECTION_HEADING_ID = "scm-connection-heading";
@@ -45,7 +47,6 @@ export function WorkspaceScmTokenSettings({
 	isLoadingTokenMetadata = false,
 	tokenMetadataError,
 }: WorkspaceScmTokenSettingsProps) {
-	const id = useId();
 	const reconnect = reconnectAccount !== undefined;
 	let buttonLabel = pending ? "Replacing token…" : "Replace token";
 	if (reconnect) {
@@ -82,9 +83,11 @@ export function WorkspaceScmTokenSettings({
 	return (
 		<Card>
 			<CardHeader>
-				<WorkspaceIntegrationCardHeading id={SCM_CONNECTION_HEADING_ID} tabIndex={-1}>
-					{isGitLab ? "Access token" : "Personal access token"}
-				</WorkspaceIntegrationCardHeading>
+				<CardTitle
+					id={SCM_CONNECTION_HEADING_ID}
+					tabIndex={-1}
+					render={<h2>{isGitLab ? "Access token" : "Personal access token"}</h2>}
+				/>
 				<CardDescription>
 					{reconnect
 						? RECONNECT_DESCRIPTION[isGitLab ? "GITLAB" : "GITHUB"](reconnectAccount)
@@ -107,15 +110,16 @@ export function WorkspaceScmTokenSettings({
 				>
 					<Field invalid={error != null}>
 						<FieldLabel>New {tokenName}</FieldLabel>
-						<Input
-							id={id}
-							type="password"
-							autoComplete="new-password"
+						<PasswordInput
+							autoComplete="off"
 							value={token}
-							onChange={(event) => setToken(event.target.value)}
+							onValueChange={setToken}
 							disabled={pending}
 							required
-						/>
+						>
+							<PasswordInputControl />
+							<PasswordInputToggle aria-label="Show token" />
+						</PasswordInput>
 						<FieldDescription>
 							Use a token of the same {providerLabel} account that can reach the same repositories
 							and has the permissions that your integration needs. With another account, Hephaestus

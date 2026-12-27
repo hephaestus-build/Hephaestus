@@ -6,7 +6,7 @@ import { beforeAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { FIGURES_LOAD_ERROR } from "@/areas/reviews/practices-across-the-workspace/across-workspace-copy";
 import { EARLIER_REVIEWS_COUNTED } from "@/areas/reviews/vocabulary/standing-basis-defs";
-import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
+import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
@@ -89,11 +89,7 @@ const profileReads = () =>
 
 async function renderPage(path = PAGE) {
 	const { router } = renderRouteAtWithRouter(path);
-	await screen.findByRole(
-		"heading",
-		{ level: 1, name: "Practices across the workspace" },
-		ROUTE_RENDER_WAIT,
-	);
+	await screen.findByRole("heading", { level: 1, name: "Workspace practices" }, ROUTE_RENDER_WAIT);
 	await screen.findByRole(
 		"button",
 		{ name: "Open group Packaging work for review" },
@@ -102,7 +98,7 @@ async function renderPage(path = PAGE) {
 	return router;
 }
 
-describe("Practices across the workspace", () => {
+describe("Workspace practices", () => {
 	it("draws each group's developers once by standing and marks the reader, from one overview read", async () => {
 		await renderPage();
 		const table = within(screen.getByRole("table", { name: "All practice groups" }));
@@ -163,6 +159,7 @@ describe("Practices across the workspace", () => {
 		const level = within(
 			await screen.findByRole("dialog", { name: "Packaging work for review" }, ROUTE_RENDER_WAIT),
 		);
+		level.getByRole("button", { name: "Workspace practices" });
 		const practices = within(
 			await level.findByRole(
 				"table",
@@ -295,11 +292,7 @@ describe("Practices across the workspace", () => {
 			}),
 		);
 		renderRouteAtWithRouter(PAGE);
-		await screen.findByRole(
-			"heading",
-			{ name: "Practices across the workspace" },
-			ROUTE_RENDER_WAIT,
-		);
+		await screen.findByRole("heading", { name: "Workspace practices" }, ROUTE_RENDER_WAIT);
 		expect(screen.queryByText(/^Counting /u)).toBeNull();
 		expect(screen.queryByRole("button", { name: "About the wait" })).toBeNull();
 		counted.resolve();

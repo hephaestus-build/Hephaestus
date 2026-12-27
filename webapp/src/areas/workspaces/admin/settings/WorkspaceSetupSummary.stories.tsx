@@ -54,8 +54,7 @@ function rowOf(link: HTMLElement): HTMLElement {
 const meta = preview.meta({
 	component: WorkspaceSetupSummary,
 	decorators: [withStandardPage],
-	tags: ["autodocs"],
-	parameters: { chromatic: { viewports: [320, 1440] } },
+	parameters: { layout: "fullscreen", chromatic: { viewports: [320, 1440] } },
 	args: { workspaceSlug: "ase", state: { status: "ready", facts: ready } },
 });
 
@@ -88,15 +87,13 @@ export const FreshWorkspace = meta.story({
 			"To do",
 		);
 		await expect(canvas.getByText(/^Not connected\./u)).toBeVisible();
-		await expect(canvas.getByText("None chosen. Choose practices from the catalog.")).toBeVisible();
-		await expect(
-			canvas.getByText("No review model is ready, so no review can start."),
-		).toBeVisible();
+		await expect(canvas.getByText("None chosen. Add practices from the catalog.")).toBeVisible();
+		await expect(canvas.getByText("Set up a review model before starting reviews.")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Review recent work" })).toHaveAttribute(
 			"href",
 			"/w/ase/admin/practices/review?section=past-work",
 		);
-		await expect(canvas.getByText(/Hephaestus never starts it by itself\./u)).toBeVisible();
+		await expect(canvas.getByText(/Only an admin can start/u)).toBeVisible();
 	},
 });
 
@@ -110,7 +107,7 @@ export const WaitingForFirstSync = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("Waiting for the first sync. Work appears after it."),
+			canvas.getByText("Waiting for the first sync. Work appears when it finishes."),
 		).toBeVisible();
 		await expect(canvas.queryByText(/^Syncing/u)).toBeNull();
 	},
@@ -145,7 +142,9 @@ export const ReviewsOff = meta.story({
 		await expect(rowOf(canvas.getByRole("link", { name: "Practice reviews" }))).toHaveTextContent(
 			"To do",
 		);
-		await expect(canvas.getByText("Off. Members get no practice reviews.")).toBeVisible();
+		await expect(
+			canvas.getByText("Off. Turn on practice reviews to review members’ work."),
+		).toBeVisible();
 	},
 });
 
@@ -176,9 +175,7 @@ export const NoReviewModel = meta.story({
 		await expect(rowOf(canvas.getByRole("link", { name: "Review model" }))).toHaveTextContent(
 			"To do",
 		);
-		await expect(
-			canvas.getByText("No review model is ready, so no review can start."),
-		).toBeVisible();
+		await expect(canvas.getByText("Set up a review model before starting reviews.")).toBeVisible();
 	},
 });
 
@@ -205,7 +202,7 @@ export const MixedFeedbackModes = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText(
-				"Automatic for 2 practices, off for 1 practice and on request for 6 practices. Copies on the work are on.",
+				"Automatic for 2 practices, off for 1 practice and on request for 6 practices. Hephaestus posts copies on the work.",
 			),
 		).toBeVisible();
 	},
@@ -219,7 +216,9 @@ export const ConnectedWithoutRepositories = meta.story({
 		await expect(rowOf(canvas.getByRole("link", { name: "Repositories" }))).toHaveTextContent(
 			"To do",
 		);
-		await expect(canvas.getByText("Connected, but no repository is added yet.")).toBeVisible();
+		await expect(
+			canvas.getByText("Connected. Add a repository to start syncing work."),
+		).toBeVisible();
 	},
 });
 
@@ -235,7 +234,7 @@ export const NoReviewTrigger = meta.story({
 		await expect(rowOf(canvas.getByRole("link", { name: "Practice reviews" }))).toHaveTextContent(
 			"To do",
 		);
-		await expect(canvas.getByText(/^On, but nothing starts a review\./u)).toBeVisible();
+		await expect(canvas.getByText(/^No review trigger is active\./u)).toBeVisible();
 	},
 });
 
@@ -263,7 +262,7 @@ export const FeedbackOff = meta.story({
 		await expect(rowOf(canvas.getByRole("link", { name: "Feedback mode" }))).toHaveTextContent(
 			"Done",
 		);
-		await expect(canvas.getByText(/^Off\. Off stops feedback/u)).toBeVisible();
+		await expect(canvas.getByText(/^Off\. Reviews still record observations/u)).toBeVisible();
 	},
 });
 
@@ -293,7 +292,7 @@ export const FeedbackAutomatic = meta.story({
 		);
 		await expect(
 			canvas.getByText(
-				"Automatic. Feedback reaches practice pages and conversations. A copy appears on the work only while Post on the work is on. Copies on the work are on.",
+				"Automatic. Feedback reaches practice pages and conversations. Hephaestus posts copies on the work.",
 			),
 		).toBeVisible();
 	},
@@ -323,7 +322,7 @@ export const FeedbackAutomaticWorkCopyOff = meta.story({
 		await expect(rowOf(canvas.getByRole("link", { name: "Feedback mode" }))).toHaveTextContent(
 			"Done",
 		);
-		await expect(canvas.getByText(/so nothing is posted there\.$/u)).toBeVisible();
+		await expect(canvas.getByText(/posts no copies on the work\.$/u)).toBeVisible();
 	},
 });
 
@@ -335,7 +334,7 @@ export const UnknownRow = meta.story({
 		await expect(rowOf(canvas.getByRole("link", { name: "Review model" }))).toHaveTextContent(
 			"Unknown",
 		);
-		await expect(canvas.getByText("We could not read this.")).toBeVisible();
+		await expect(canvas.getByText("We could not check the status.")).toBeVisible();
 		await expect(canvas.getAllByText("Done")).toHaveLength(5);
 	},
 });

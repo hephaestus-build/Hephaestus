@@ -2,8 +2,11 @@ import { createColumnHelper, useTable } from "@tanstack/react-table";
 import { BookMarkedIcon } from "lucide-react";
 import type { ComponentProps } from "react";
 
-import { dataTableFeatures, type DataTableFeatures } from "@/components/common/data-table";
-import { DataTableHeader } from "@/components/common/DataTableHeader";
+import {
+	dataTableFeatures,
+	type DataTableFeatures,
+} from "@/components/patterns/results/data-table";
+import { DataTableHeader } from "@/components/patterns/results/DataTableHeader";
 import {
 	Table,
 	TableBody,
@@ -45,12 +48,8 @@ export function RepositoryTable(props: ComponentProps<typeof Table>) {
 								{original.name}
 							</span>
 						</TableHead>
-						<TableCell numeric className="text-right">
-							{original.reviews}
-						</TableCell>
-						<TableCell numeric className="text-right">
-							{original.merged}
-						</TableCell>
+						<TableCell numeric>{original.reviews}</TableCell>
+						<TableCell numeric>{original.merged}</TableCell>
 					</TableRow>
 				))}
 			</TableBody>
@@ -59,12 +58,8 @@ export function RepositoryTable(props: ComponentProps<typeof Table>) {
 					<TableHead scope="row" variant="body">
 						Total
 					</TableHead>
-					<TableCell numeric className="text-right">
-						{repositories.reduce((sum, row) => sum + row.reviews, 0)}
-					</TableCell>
-					<TableCell numeric className="text-right">
-						{repositories.reduce((sum, row) => sum + row.merged, 0)}
-					</TableCell>
+					<TableCell numeric>{repositories.reduce((sum, row) => sum + row.reviews, 0)}</TableCell>
+					<TableCell numeric>{repositories.reduce((sum, row) => sum + row.merged, 0)}</TableCell>
 				</TableRow>
 			</TableFooter>
 		</Table>

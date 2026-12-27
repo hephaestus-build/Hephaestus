@@ -1,7 +1,7 @@
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { WRITTEN_BY_HEPHAESTUS } from "@/components/common/WrittenByHephaestusNote";
+import { WRITTEN_BY_HEPHAESTUS } from "@/components/practice-vocabulary/WrittenByHephaestusNote";
 import { expectSettledVisible } from "@/stories/overlay";
 import { NEW_FEEDBACK_CARD } from "@/stories/practice-feedback-cards-story-mock-data";
 import { conversation, issue, pullRequest } from "@/stories/practice-profile-story-mock-data";
@@ -60,14 +60,13 @@ const linkedWork = (list: HTMLElement) =>
 
 const meta = preview.meta({
 	component: PracticeFeedbackCard,
-	tags: ["autodocs"],
 	args: {
 		card,
 		onRate: fn(),
-		onSendComment: fn(),
-		onSkipComment: fn(),
+		onSaveNote: fn(),
+		onCancelResponse: fn(),
 		onDisagree: fn(),
-		onSendDisagreement: fn(),
+		onSaveDisagreement: fn(),
 		onResolve: fn(),
 		onLearnMore: fn(),
 		onOpenPractice: fn(),
@@ -569,7 +568,10 @@ export const Resolved = meta.story({
 	},
 });
 
-export const ResolvedInDarkMode = meta.story({ ...Resolved.input, globals: { theme: "dark" } });
+export const ResolvedInDarkMode = meta.story({
+	...Resolved.input,
+	globals: { theme: "dark" },
+});
 
 /**
  * The reader's answer is a claim the next work confirms, not a resolution, so the card closes
@@ -607,9 +609,9 @@ export const MarkedByYou = meta.story({
 		neutral.remove();
 		const fixed = canvas.getByRole("button", { name: "I fixed this" });
 		await expect(fixed).toHaveAttribute("aria-pressed", "true");
-		await expect(fixed).toHaveAccessibleDescription(/Press it again to take it back\.$/u);
+		await expect(fixed).toHaveAccessibleDescription(/Select again to undo\.$/u);
 		await userEvent.hover(fixed);
-		const takeBack = await screen.findByText(/Press it again to take it back\.$/u, {
+		const takeBack = await screen.findByText(/Select again to undo\.$/u, {
 			selector: "[data-slot=tooltip-content]",
 			// The tooltip waits in the page with `hidden` until it opens.
 			ignore: "script, style",
@@ -637,19 +639,19 @@ export const ResponseLabels = meta.story({
 		const fixed = answers.getByRole("button", { name: "I fixed this" });
 		const doesNotFit = answers.getByRole("button", { name: "Does not fit my work" });
 		await expect(fixed).toHaveAccessibleDescription(
-			"The card moves to Marked by you, and your next work confirms it.",
+			"Marks this as fixed. Hephaestus checks your next work.",
 		);
 		await expect(doesNotFit).toHaveAccessibleDescription(
-			"The card moves to Marked by you, and a later review of the same work does not send you this point again here or in a conversation.",
+			"Closes this card. Later reviews of the same work skip this point.",
 		);
 		// No visible explanation: the effect waits in each button's tooltip.
 		await expect(
-			canvas.queryByText(/a later review of the same work does not send you/u, {
+			canvas.queryByText(/Later reviews of the same work skip this point/u, {
 				ignore: ".sr-only, [hidden], [hidden] *",
 			}),
 		).toBeNull();
 		await userEvent.hover(doesNotFit);
-		const tooltip = await screen.findByText(/a later review of the same work does not send you/u, {
+		const tooltip = await screen.findByText(/Later reviews of the same work skip this point/u, {
 			selector: "[data-slot=tooltip-content]",
 			// The tooltip waits in the page with `hidden` until it opens.
 			ignore: "script, style",
@@ -691,17 +693,17 @@ export const Ratings = meta.story({
 	},
 });
 
-/** The disagreement band asks for an optional note that only the reader reads, so Send works with none. */
+/** Only the reader can see the reason for a disagreement. */
 export const DisagreeOpen = meta.story({
-	args: { card: { ...card, state: "open" }, openBand: "disagreement" },
+	args: { card: { ...card, state: "open" }, openForm: "disagreement" },
 	play: async ({ args, canvas }) => {
-		const field = canvas.getByRole("textbox", { name: "What is wrong in this feedback?" });
+		const field = canvas.getByRole("textbox", { name: "Why do you disagree?" });
 		await expect(field).not.toBeRequired();
 		await expect(field).not.toHaveAccessibleDescription(/admin/u);
 		await userEvent.click(field);
 		await userEvent.paste("#17 split the refactor out already.");
-		await userEvent.click(canvas.getByRole("button", { name: "Send" }));
-		await expect(args.onSendDisagreement).toHaveBeenCalledWith(
+		await userEvent.click(canvas.getByRole("button", { name: "Save disagreement" }));
+		await expect(args.onSaveDisagreement).toHaveBeenCalledWith(
 			"#17 split the refactor out already.",
 			false,
 		);
@@ -715,14 +717,12 @@ export const DisagreeWithACommentOnTheWork = meta.story({
 	args: {
 		card: withCopy({ copyState: "POSTED", removable: true }),
 		copy: sampleCopy,
-		openBand: "disagreement",
+		openForm: "disagreement",
 	},
 	play: async ({ args, canvas }) => {
-		await userEvent.click(
-			await canvas.findByRole("checkbox", { name: REMOVE_COMMENT_CHOICE.label }),
-		);
-		await userEvent.click(canvas.getByRole("button", { name: "Send" }));
-		await expect(args.onSendDisagreement).toHaveBeenCalledWith("", true);
+		await userEvent.click(canvas.getByRole("checkbox", { name: REMOVE_COMMENT_CHOICE.label }));
+		await userEvent.click(canvas.getByRole("button", { name: "Disagree and remove" }));
+		await expect(args.onSaveDisagreement).toHaveBeenCalledWith("", true);
 	},
 });
 
@@ -754,33 +754,33 @@ export const Disagreed = meta.story({
 	},
 });
 
-/** "Helpful" opens the note band: an optional line, sent or skipped. */
+/** After a Helpful rating, the reader can save or cancel a private note. */
 export const HelpfulNoteOpen = meta.story({
-	args: { card: { ...card, state: "open" }, usefulness: "HELPFUL", openBand: "comment" },
+	args: { card: { ...card, state: "open" }, usefulness: "HELPFUL", openForm: "comment" },
 	play: async ({ args, canvas }) => {
 		const field = canvas.getByRole("textbox", { name: "What worked about this feedback?" });
 		await expect(field).toBeVisible();
 		await expect(field).not.toBeRequired();
 		await userEvent.click(field);
 		await userEvent.paste("The split into two merge requests was the right call.");
-		await userEvent.click(canvas.getByRole("button", { name: "Send" }));
-		await expect(args.onSendComment).toHaveBeenCalledWith(
+		await userEvent.click(canvas.getByRole("button", { name: "Save note" }));
+		await expect(args.onSaveNote).toHaveBeenCalledWith(
 			"The split into two merge requests was the right call.",
 		);
-		await userEvent.click(canvas.getByRole("button", { name: "Skip" }));
-		await expect(args.onSkipComment).toHaveBeenCalledOnce();
+		await userEvent.click(canvas.getByRole("button", { name: "Cancel" }));
+		await expect(args.onCancelResponse).toHaveBeenCalledOnce();
 	},
 });
 
 export const NotHelpfulNoteOpen = meta.story({
-	args: { card: { ...card, state: "open" }, usefulness: "UNHELPFUL", openBand: "comment" },
+	args: { card: { ...card, state: "open" }, usefulness: "UNHELPFUL", openForm: "comment" },
 	play: async ({ args, canvas }) => {
 		const field = canvas.getByRole("textbox", { name: "Why was this not helpful?" });
 		await expect(field).not.toBeRequired();
 		await userEvent.click(field);
 		await userEvent.paste("Each of these was already one concern.");
-		await userEvent.click(canvas.getByRole("button", { name: "Send" }));
-		await expect(args.onSendComment).toHaveBeenCalledWith("Each of these was already one concern.");
+		await userEvent.click(canvas.getByRole("button", { name: "Save note" }));
+		await expect(args.onSaveNote).toHaveBeenCalledWith("Each of these was already one concern.");
 	},
 });
 
@@ -806,7 +806,7 @@ export const CardLink = meta.story({
 		await expect(learnMore).toBeVisible();
 		await expect(learnMore).toHaveAttribute("data-card-link");
 		await expect(getComputedStyle(learnMore).textDecorationLine).toBe("none");
-		await expect(learnMore).toHaveClass("group-hover/card:underline");
+		await expect(learnMore).toHaveClass("group-hover/link:underline");
 		const workLink = canvas.getAllByRole("link", { name: /^#19/u })[0];
 		if (!workLink) {
 			throw new Error("Expected #19 in the explanation.");
@@ -1163,12 +1163,12 @@ export const Withdrawn = meta.story({
 	},
 });
 
-/** Every response control waits, and only the control that wrote shows the spinner. Send waits without claiming to send. */
+/** Every response control waits, and only the control that wrote shows the spinner. The note stays disabled while the rating saves. */
 export const RatingPending = meta.story({
 	args: {
 		card: { ...card, state: "open" },
 		usefulness: "HELPFUL",
-		openBand: "comment",
+		openForm: "comment",
 		pending: true,
 		pendingControl: "rating",
 	},
@@ -1182,7 +1182,7 @@ export const RatingPending = meta.story({
 			{ timeout: 3000 },
 		);
 		await expect(notHelpful.querySelector('[data-slot="spinner"]')).toBeNull();
-		await expect(canvas.getByRole("button", { name: "Send" })).toBeDisabled();
+		await expect(canvas.getByRole("button", { name: "Save note" })).toBeDisabled();
 	},
 });
 
@@ -1194,8 +1194,8 @@ export const WithoutHandlers = meta.story({
 	args: {
 		card: { ...card, state: "open" },
 		onRate: undefined,
-		onSendComment: undefined,
-		onSkipComment: undefined,
+		onSaveNote: undefined,
+		onCancelResponse: undefined,
 		onResolve: undefined,
 		onLearnMore: undefined,
 		onOpenPractice: undefined,

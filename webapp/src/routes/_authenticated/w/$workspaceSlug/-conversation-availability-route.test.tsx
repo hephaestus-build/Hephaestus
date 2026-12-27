@@ -86,7 +86,7 @@ it("names the saved choice when no conversation model is set up for it", async (
 		ROUTE_RENDER_WAIT,
 	);
 	expect(screen.getByText("Cloud", { selector: "em" }).parentElement?.textContent).toBe(
-		"No conversation model is set up for Cloud yet. Nothing switches you elsewhere. Ask a workspace owner, or change your choice.",
+		"No conversation model is set up for Cloud in this workspace. Hephaestus keeps your choice. You can change it or ask a workspace admin to set up a model.",
 	);
 	expect(screen.getByRole("link", { name: "Change your AI choice" }).getAttribute("href")).toBe(
 		"/w/acme/onboarding?returnTo=/w/acme/conversation",

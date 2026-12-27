@@ -9,16 +9,10 @@ import {
 
 import { cn } from "cn";
 import type { PracticeStanding, TrendSupport } from "@/api/types.gen";
-import { ROW_CONTROL_FOCUS } from "@/components/common/focus";
-import { InlineLink } from "@/components/common/InlineLink";
-import { SortButton } from "@/components/common/SortButton";
-import {
-	Empty,
-	EmptyDescription,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from "@/components/ui/empty";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { CurrentList } from "@/components/ui/current-list";
+import { ROW_CONTROL_FOCUS } from "@/components/ui/focus";
+import { InlineLink } from "@/components/ui/inline-link";
 import {
 	Table,
 	TableBody,
@@ -72,6 +66,8 @@ interface PracticeTableBody<TRow> {
 }
 
 export interface PracticeTableFrameProps<TRow> extends PracticeTableBody<TRow> {
+	/** ID of the row in view, if the rows use CurrentListItem. */
+	currentId?: string;
 	head: ReactNode;
 	/** The empty state spans this many columns. */
 	columns: number;
@@ -100,6 +96,7 @@ export function PracticeTableFrame<TRow>({
 	loading = false,
 	loadingRow,
 	tableClassName,
+	currentId,
 	sections,
 }: PracticeTableFrameProps<TRow>) {
 	let body: ReactNode;
@@ -117,13 +114,7 @@ export function PracticeTableFrame<TRow>({
 				{/* The cell is `whitespace-nowrap` by default, which the block's sentence must wrap
 				    out of; the cell's own padding is what the block sits in. */}
 				<TableCell colSpan={columns} className="p-4 whitespace-normal">
-					<Empty>
-						<EmptyHeader>
-							<EmptyMedia variant="icon">{empty.icon}</EmptyMedia>
-							<EmptyTitle>{empty.title}</EmptyTitle>
-							<EmptyDescription>{empty.description}</EmptyDescription>
-						</EmptyHeader>
-					</Empty>
+					<EmptyState variant="plain" {...empty} />
 				</TableCell>
 			</TableRow>
 		);
@@ -143,7 +134,9 @@ export function PracticeTableFrame<TRow>({
 				<TableHeader>
 					<TableRow>{head}</TableRow>
 				</TableHeader>
-				<TableBody>{body}</TableBody>
+				<CurrentList currentId={currentId} render={<TableBody />}>
+					{body}
+				</CurrentList>
 				{sections}
 			</Table>
 		</div>
@@ -217,16 +210,14 @@ export function PracticeTable<TRow>({
 				<>
 					<TableHead
 						data-standing-sort
-						aria-sort={sort === "asc" ? "ascending" : "descending"}
+						scope="col"
+						sort={{
+							direction: sort,
+							onToggle: () => onSortChange(sort === "asc" ? "desc" : "asc"),
+						}}
 						className="w-60"
 					>
-						<SortButton
-							sorted={sort}
-							onToggle={() => onSortChange(sort === "asc" ? "desc" : "asc")}
-							className="text-foreground"
-						>
-							Standing
-						</SortButton>
+						Standing
 					</TableHead>
 					{heads.map((head, index) => (
 						<TableHead key={index} colSpan={head.span}>
@@ -259,7 +250,7 @@ export function PracticeTable<TRow>({
  * to put a sentence within reach — the standing badge, the trend chip — carries
  * `data-tooltip-only`: a mouse press on it answers nothing of its own, so it is the row's, and the
  * hover already showed the sentence. A tap opens the sentence and stops at the button
- * (`TipPopover`). A keyboard's Enter or Space arrives as a click with `detail` 0, and that reader
+ * (`StatusTooltip`). A keyboard's Enter or Space arrives as a click with `detail` 0, and that reader
  * came for the sentence, not the row; the row's keyboard path is its own link.
  */
 function landedOnNestedControl(event: MouseEvent<HTMLElement>): boolean {
@@ -314,11 +305,6 @@ export interface PracticeTableRowProps extends Omit<ComponentProps<typeof TableR
 	 */
 	open?: boolean;
 	/**
-	 * True for the row the reader came from on another page, with no level open: it keeps the same
-	 * bar, and `aria-current` says it to a screen reader.
-	 */
-	marked?: boolean;
-	/**
 	 * The row's own controls, such as Track, Trace and Request review, in a column of their own before
 	 * the link's: the table's head names it. A press anywhere in that cell is its own and never opens
 	 * the row, so a control that misses its button by a pixel does not open the sheet instead.
@@ -350,7 +336,7 @@ export const OPEN_ROW_BAR =
 export function PracticeTableRow({
 	link,
 	open = false,
-	marked = false,
+
 	action,
 	className,
 	children,
@@ -359,10 +345,10 @@ export function PracticeTableRow({
 	return (
 		<TableRow
 			data-state={open ? "open" : undefined}
-			aria-current={marked || undefined}
-			// A badge's panel leaves a mouse press inside this row to the row (`TipPopover`).
+
+			// Marks the whole row as the pointer's target, which the reflow checks measure.
 			data-row-press={link ? "" : undefined}
-			className={cn("group/row", link && "cursor-pointer", className)}
+			className={cn("group/row", link && "group/link cursor-pointer", className)}
 			onClick={
 				link &&
 				((event) => {
@@ -483,10 +469,7 @@ export function SubjectCell({
  * The look of a row's own link, for a table that draws its link itself: plain at rest, the accent
  * and an underline while the row (`group/row`) is hovered, with its arrow after the words.
  */
-export const ROW_LINK_CLASS = cn(
-	"inline-flex items-center gap-1 font-medium whitespace-nowrap group-hover/row:text-highlight group-hover/row:underline",
-	ROW_CONTROL_FOCUS,
-);
+export const ROW_LINK_CLASS = cn("whitespace-nowrap", ROW_CONTROL_FOCUS);
 
 /** The arrow after a row link's words, which steps forward while the row is hovered. */
 export function RowLinkArrow() {
@@ -516,6 +499,7 @@ function RowLinkCell({ link }: { link: PracticeTableRowLink | undefined }) {
 					render={link.render ?? <button type="button" />}
 					data-row-link
 					aria-label={`${link.text} ${link.name}`}
+					tone="action"
 					className={ROW_LINK_CLASS}
 				>
 					{link.text}

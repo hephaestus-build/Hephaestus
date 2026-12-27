@@ -56,16 +56,13 @@
 	font-size: var(--text-sm);
 	line-height: var(--text-sm--line-height);
 }
-.library a.link,
-.library a.guide {
+.library a.link {
 	display: flex;
 	align-items: center;
 	gap: 0.375rem;
 	color: var(--foreground);
 	text-decoration: none;
-	border-radius: var(--radius-sm);
-}
-.library a.link {
+
 	padding: 0.625rem 0.875rem;
 	justify-content: space-between;
 	border-bottom: 1px solid var(--border);
@@ -75,26 +72,21 @@
 .library a.link svg {
 	color: var(--muted-foreground);
 }
-.library a.guide {
-	font-size: var(--text-sm);
-	font-weight: 500;
-	min-height: 2rem;
-}
-.library a:is(.link, .guide):focus-visible {
+.library a.link:focus-visible {
 	outline: 2px solid var(--ring);
 	outline-offset: 2px;
 }
 @media (hover: hover) and (pointer: fine) {
-	.library a:is(.link, .guide):hover,
+	.library a.link:hover,
 	.library a.link:hover svg {
 		color: var(--highlight);
 	}
 }
 @media (prefers-reduced-motion: no-preference) {
-	.library a:is(.link, .guide) svg {
+	.library a.link svg {
 		transition: translate 150ms var(--ease-enter);
 	}
-	.library a:is(.link, .guide):is(:hover, :focus-visible) svg {
+	.library a.link:is(:hover, :focus-visible) svg {
 		translate: 1px -1px;
 	}
 }

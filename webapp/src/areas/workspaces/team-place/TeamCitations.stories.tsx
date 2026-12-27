@@ -7,7 +7,6 @@ import { TeamCitations } from "./TeamCitations";
 const meta = preview.meta({
 	component: TeamCitations,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: { citations: CITATIONS, anchorLink: () => <a href="#version-1" /> },
 });
 

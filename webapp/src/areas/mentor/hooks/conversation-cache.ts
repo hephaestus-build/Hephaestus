@@ -576,23 +576,6 @@ function patchThreadSummary(
 	);
 }
 
-/**
- * Whether Hephaestus answered, in the conversation or a thread, after the later of the server's read marker
- * and `pendingReadAt`, a read this device is still sending.
- */
-export function hasUnreadAnswer(
-	conversation: Conversation | undefined,
-	pendingReadAt?: Date,
-): boolean {
-	const answered = conversation?.lastAnswerAt;
-	if (answered === undefined) {
-		return false;
-	}
-	return [conversation?.lastReadAt, pendingReadAt].every(
-		(read) => read === undefined || answered > read,
-	);
-}
-
 /** The server's read marker, from a snapshot, a `read` event or a read request's answer: it only moves forward. */
 export function applyRead(queryClient: QueryClient, workspaceSlug: string, at: Date) {
 	queryClient.setQueryData<Conversation>(

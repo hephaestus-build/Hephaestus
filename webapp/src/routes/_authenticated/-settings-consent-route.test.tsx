@@ -120,7 +120,7 @@ describe("research choice in account settings", () => {
 		renderRouteAtWithRouter("/settings");
 
 		await screen.findByText(
-			"We could not load your preferences, so your practice feedback setting is not shown.",
+			"We could not load your practice feedback and time zone settings.",
 			{},
 			ROUTE_RENDER_WAIT,
 		);

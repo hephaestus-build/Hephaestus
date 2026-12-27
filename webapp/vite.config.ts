@@ -46,6 +46,8 @@ const viteConfig = defineConfig({
 	html: { cspNonce: "HEPHAESTUS_CSP_NONCE" },
 	build: {
 		license: { fileName: BUNDLE_LICENSE_FILE },
+		// index.html preloads the wordmark's font. An inlined font still paints late.
+		assetsInlineLimit: (file) => (file.endsWith(".woff2") ? false : undefined),
 		rolldownOptions: {
 			// The generated zod schemas carry no pure annotations. Without this, a chunk that imports one schema ships all of them.
 			// It marks every `z.*` call pure, so a call kept only for its side effect, such as `z.config(...)`, would be dropped.
@@ -90,7 +92,7 @@ const viteConfig = defineConfig({
 				"src/mocks/**",
 				"src/routes/**/-*-server.ts",
 				"src/runtime/feature-flags/testing.ts",
-				"src/components/layout/sidebar/sidebar-story-frame.tsx",
+				"src/components/patterns/navigation/sidebar/sidebar-story-frame.tsx",
 				"src/stories/**",
 				"src/test/**",
 			],

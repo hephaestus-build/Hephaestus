@@ -17,15 +17,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Toggle } from "@/components/ui/toggle";
 import { paintedLayers } from "@/stories/focus";
 
-/**
- * The `⚠️ Diverges` axes under `ui/` whose loss no page would surface — a dropped variant still
- * type-checks once the registry restores the prop, and the page renders the upstream look without a
- * failing test. Each story pins the rendered result so a re-vendor fails here instead. An axis a
- * page already asserts on, or whose loss is a type error, is not repeated here.
- */
+/** Compare spacing, alignment, borders and focus rings across the library. */
 const meta = preview.meta({
-	tags: ["!dev"],
-	parameters: { layout: "padded", controls: { disable: true } },
+	parameters: { layout: "padded" },
 });
 
 const style = (element: Element) => getComputedStyle(element);

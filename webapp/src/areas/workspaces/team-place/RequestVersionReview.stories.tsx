@@ -6,7 +6,6 @@ import { RequestVersionReview } from "./RequestVersionReview";
 const meta = preview.meta({
 	component: RequestVersionReview,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: {
 		versionTitle: "Journey map, version 2",
 		onRequest: fn(),

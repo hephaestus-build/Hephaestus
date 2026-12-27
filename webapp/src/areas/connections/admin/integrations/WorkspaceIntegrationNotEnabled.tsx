@@ -1,6 +1,6 @@
 import { TriangleAlertIcon } from "lucide-react";
 
-import { DocLink } from "@/components/common/DocLink";
+import { DocLink } from "@/components/patterns/details/DocLink";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import type { DocKey } from "@/lib/doc-targets";
 

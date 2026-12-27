@@ -1,8 +1,7 @@
 import { type SubmitEvent, useId, useState } from "react";
 
 import type { MentoringPlan } from "@/api/types.gen";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,6 +25,7 @@ import {
 } from "@/components/ui/select";
 import { SelectEmpty, SelectInput, SelectList } from "@/components/ui/select-search";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { PanelState } from "@/lib/panel-state";
 import { hasText, nameOrder } from "@/lib/text";
 
 import type { PlanMember } from "./PlanAudienceDialog";
@@ -98,8 +98,8 @@ function ContactContent({
 				<DialogHeader>
 					<DialogTitle>Change the person to ask</DialogTitle>
 					<DialogDescription>
-						Everybody who sees the plan sees this person’s name. Ask them first. While the plan is
-						published, they see that they are named and can take their name off.
+						Ask first. Everyone with access sees the contact’s name. After publication, the contact
+						can remove their name.
 					</DialogDescription>
 				</DialogHeader>
 				<DialogBody className="space-y-4 py-1">

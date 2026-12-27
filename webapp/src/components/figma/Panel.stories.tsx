@@ -20,7 +20,17 @@ import template from "../../../../figma-plugin/src/ui.html?raw";
 /** The result lines that the panel renders. */
 type Lines = Parameters<ReturnType<typeof reviewRenderer>>[0]["result"];
 
-const meta = preview.meta({ parameters: { layout: "centered" } });
+const meta = preview.meta({
+	parameters: {
+		docs: {
+			description: {
+				component:
+					"Preview each step of a review in the Figma plugin. These examples use the plugin template and work without a Figma session.",
+			},
+		},
+		layout: "centered",
+	},
+});
 
 type State =
 	| "connect"

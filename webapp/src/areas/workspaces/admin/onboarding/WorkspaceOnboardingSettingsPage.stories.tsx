@@ -1,6 +1,7 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 import { expectAlertUpdate } from "@/stories/alert-update";
+import { withStandardPage } from "@/stories/decorators";
 import { pending } from "@/test/async";
 
 import type { WorkspaceOnboardingLink, WorkspaceOnboardingSettings } from "@/api/types.gen";
@@ -154,8 +155,9 @@ function ChangedElsewhere(args: WorkspaceOnboardingSettingsPageProps) {
  * it happens on the models page.
  */
 const meta = preview.meta({
+	decorators: [withStandardPage],
 	component: WorkspaceOnboardingSettingsPage,
-	tags: ["autodocs"],
+	tags: ["page"],
 	parameters: { layout: "fullscreen" },
 	args: { workspaceSlug: "engineering", state: ready },
 	// `state` is a union carrying callbacks; the JSON control docgen infers for it edits nothing.

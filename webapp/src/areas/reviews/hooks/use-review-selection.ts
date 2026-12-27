@@ -20,10 +20,10 @@ import {
 	readScopedRecord,
 } from "@/areas/reviews/admin/practice-reviews/review-selection";
 import type { ReviewSelectionName } from "@/areas/reviews/admin/practice-reviews/ReviewSelectionBar";
-import { panelState } from "@/components/common/panel-state";
-import { useNow } from "@/components/common/use-now";
+import { useNow } from "@/hooks/use-now";
 import { formatDayTime } from "@/lib/dates";
 import { itemName } from "@/lib/item-kinds";
+import { panelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
 export interface ReviewSelectionRead {

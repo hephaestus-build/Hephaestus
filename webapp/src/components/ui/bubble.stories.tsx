@@ -9,12 +9,19 @@ const longText = "74bb30bf510e3d88af1ef712c4a4e6d2038221f9a7f840b3ff4ebc9ccaa6d2
 const meta = preview.meta({
 	component: Bubble,
 	subcomponents: { BubbleGroup, BubbleContent, BubbleReactions },
-	parameters: { layout: "padded" },
+	parameters: { layout: "padded", controls: { include: ["align", "variant"] } },
+	argTypes: {
+		align: { control: "inline-radio", options: ["start", "end"] },
+		variant: {
+			control: "select",
+			options: ["default", "muted", "secondary", "tinted", "outline", "ghost", "destructive"],
+		},
+	},
 	globals: { viewport: { value: "reflow" } },
-	tags: ["autodocs"],
 	args: {
 		role: "group",
 		"aria-labelledby": "bubble-author",
+		align: "start",
 		variant: "muted",
 		children: (
 			<>
@@ -83,14 +90,13 @@ export const RightToLeft = meta.story({
 
 /** A pair of messages shows which speaker each side belongs to. */
 export const DarkMode = meta.story({
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
-	render: () => (
+	render: ({ align, variant }) => (
 		<BubbleGroup>
-			<Bubble align="end">
+			<Bubble align={align === "end" ? "start" : "end"}>
 				<BubbleContent>Can you show me an example?</BubbleContent>
 			</Bubble>
-			<Bubble variant="muted">
+			<Bubble align={align} variant={variant}>
 				<BubbleContent>Start with the smallest failing test.</BubbleContent>
 			</Bubble>
 		</BubbleGroup>
