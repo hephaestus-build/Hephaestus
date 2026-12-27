@@ -87,9 +87,28 @@ final class ListedCopies {
     }
 
     /**
-     * The copies for the administrator that the second selection lists and the record lacks. No confirmation covers
-     * them: a new copy, a selected copy that was posted since, and a line of unconfirmed answers that is new or counts
-     * more answers. A copy whose provider write is unresolved is one of them.
+     * The copies for the administrator that a confirmation covers, read before a pass selects the person's data again:
+     * the recorded ones, or none when an earlier release admitted the request without a record. A request that selected
+     * again before has no record either. It went on because a confirmation covered every copy, so those that its frozen
+     * rows list now count as confirmed.
+     */
+    static List<PersonDataContributor.ExternalDelivery> confirmed(
+            ObjectMapper mapper,
+            PersonDataRegistry registry,
+            PersonDataReplyDeletions replies,
+            Map<String, PersonDataSelection> frozen,
+            PersonDataRequest request,
+            PersonScope scope) {
+        if (request.getSelectedAgainAt() == null)
+            return Objects.requireNonNullElse(recorded(mapper, request), List.of());
+        return PersonDataService.Snapshot.deliveries(
+                listed(registry, replies, frozen, request.getId(), scope, ListedCopies::withAnswer));
+    }
+
+    /**
+     * The copies for the administrator that the new selection lists and {@code confirmed} lacks: a new copy, a selected
+     * copy that was posted since a record, and a line of unconfirmed answers that is new or counts more answers. A copy
+     * whose provider write is unresolved is one of them.
      *
      * <p>A reply that Hephaestus deletes itself is not. Neither is a copy that {@link #withAnswer} leaves out.
      *
@@ -100,14 +119,14 @@ final class ListedCopies {
      * <p>A request that an earlier release admitted has no record. It then stops once for every copy listed now, also
      * for one that was confirmed: the administrator confirms again, and no copy is passed over.
      */
-    static List<PersonDataContributor.ExternalDelivery> unrecorded(
+    static List<PersonDataContributor.ExternalDelivery> unconfirmed(
             ObjectMapper mapper,
             PersonDataRegistry registry,
             PersonDataReplyDeletions replies,
+            List<PersonDataContributor.ExternalDelivery> confirmed,
             Map<String, PersonDataSelection> selected,
             PersonDataRequest request,
             PersonScope scope) {
-        var recorded = Objects.requireNonNullElse(recorded(mapper, request), List.of());
         var now = listed(registry, replies, selected, request.getId(), scope, ListedCopies::withAnswer);
         var replyRows = selected.get(SlackReplyDeletion.STORE);
         // The rebuild takes the receipt of a step whose selection grew, and then names the added rows as unerased.
@@ -115,7 +134,7 @@ final class ListedCopies {
                 PersonDataStoreReceipt.read(mapper, request.getCompletedJson()).containsKey(SlackReplyDeletion.STORE)
                         || (replyRows != null && !replyRows.unerased().isEmpty());
         return PersonDataService.Snapshot.deliveries(now).stream()
-                .filter(copy -> !recorded.contains(copy))
+                .filter(copy -> !confirmed.contains(copy))
                 .filter(copy -> !repliesPassed || SlackReplyDeletion.unconfirmedDm(copy.locator()) == null)
                 .toList();
     }

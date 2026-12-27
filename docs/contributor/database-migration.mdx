@@ -416,8 +416,14 @@ It compares the `@PersonDataStores` names of the head with those of the previous
 From 1.0.0 on, it fails if a store was added or removed and no such fragment exists.
 
 A request that a server froze before the upgrade lacks the keys of the new store.
-A live store (`selectionMustStayUnchanged()` is false) then takes an empty selection and erases its current matches, so the request finishes and loses nothing.
-A store whose selection must stay unchanged needs the frozen keys of each request, so a new store must be live.
+The next pass selects the person's data again before its first step, also when the request did so before the upgrade.
+Thus, a new store needs no migration for open requests, and no administrator must resume them.
+The pass keeps the receipts of the stores that it erased.
+If it finds a copy outside Hephaestus that nobody confirmed, it stops with `EXTERNAL_COPIES_REQUIRE_REMOVAL`, as it does after the admission.
+An open preview that lacks a store cannot be confirmed: the administrator creates a new preview.
+
+If an earlier step already erased the rows by which the new store finds the person, the new selection misses its rows.
+The owner of the new store must handle that case in the same release.
 
 A store leaves the inventory only when erasure no longer needs to remove its rows.
 Its migration removes the store's key from the selections, counts and receipts of every open request (`PREVIEW`, `ERASING` or `FAILED`), so that the request continues without it.
