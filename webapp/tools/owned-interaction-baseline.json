@@ -51,8 +51,5 @@
 	"src/routes/-GetStartedOfferContainer.tsx": { "focus": 1 },
 	"src/routes/-GlobalConversationPanel.tsx": { "focus": 1 },
 	"src/routes/__root.tsx": { "keydown": 2 },
-	"src/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/index.tsx": {
-		"focus": 1
-	},
 	"src/routes/_authenticated/workspaces/new/gitlab.tsx": { "focus": 2 }
 }

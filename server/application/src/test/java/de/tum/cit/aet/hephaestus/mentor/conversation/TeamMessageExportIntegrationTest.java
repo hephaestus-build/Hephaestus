@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExportRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.ExportGenerationWorker;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredMessageDeletions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.TeamMessageExportAdapter;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -32,6 +33,30 @@ class TeamMessageExportIntegrationTest extends AbstractTeamDiscussionStorageInte
 
     @Autowired
     private OwnerScope ownerScope;
+
+    @Autowired
+    private RestoredMessageDeletions recovery;
+
+    @Test
+    void shouldReplayAWithdrawalWithoutErasingItsAuthor() {
+        UUID mine = insert(with(with(member(1), "body", "We keep the route"), "question_closure", "The end."));
+        UUID kept = insert(with(member(2), "body", "Another question"));
+        long before = readyExport(author);
+
+        assertThat(recovery.deleteAgain(place.id(), mine)).isTrue();
+        assertThat(recovery.deleteAgain(place.id(), mine)).isFalse();
+
+        assertThat(row(mine))
+                .containsEntry("body", null)
+                .containsEntry("question_closure", null)
+                .containsEntry("author_account_id", null)
+                .doesNotContainEntry("redacted_at", null);
+        assertThat(row(kept)).containsEntry("body", "Another question");
+        assertThat(read(before, author).getStatus()).isEqualTo(AccountExport.Status.EXPIRED);
+        assertThat(payload(readyExport(author), author))
+                .contains("Another question")
+                .doesNotContain("We keep the route", "The end.");
+    }
 
     @Test
     void shouldHoldThePersonsOwnWordsInEveryWorkspaceAlsoAfterTheyLeft() {
@@ -71,22 +96,27 @@ class TeamMessageExportIntegrationTest extends AbstractTeamDiscussionStorageInte
     void shouldPutTheWordsIntoTheExportAndExpireItWhenTheyAreErased() {
         long other = account(place, Account.Status.ACTIVE);
         addToTeam(place, team, other);
-        UUID mine = insert(with(member(1), "body", "We keep the route"));
+        UUID mine = insert(with(with(member(1), "body", "We keep the route"), "question_closure", "The end."));
         insert(with(with(member(2), "author_account_id", other), "body", "Their own words"));
         long ownExport = readyExport(author);
         long otherExport = readyExport(other);
-        assertThat(payload(ownExport, author)).contains("We keep the route").doesNotContain("Their own words");
+        assertThat(payload(ownExport, author))
+                .contains("We keep the route", "The end.")
+                .doesNotContain("Their own words");
+        assertThat(payload(otherExport, other)).doesNotContain("The end.");
 
-        set(mine, "author_account_id = NULL, body = NULL, redacted_at = now()");
+        set(mine, "author_account_id = NULL, body = NULL, question_closure = NULL, redacted_at = now()");
 
         assertThat(read(ownExport, author).getStatus()).isEqualTo(AccountExport.Status.EXPIRED);
         assertThat(read(ownExport, author).getPayload()).isNull();
         assertThat(read(otherExport, other).getStatus()).isEqualTo(AccountExport.Status.READY);
-        assertThat(payload(readyExport(author), author)).doesNotContain("We keep the route");
-        assertThat(payload(otherExport, other)).contains("Their own words").doesNotContain("We keep the route");
+        assertThat(payload(readyExport(author), author)).doesNotContain("We keep the route", "The end.");
+        assertThat(payload(otherExport, other))
+                .contains("Their own words")
+                .doesNotContain("We keep the route", "The end.");
         assertThat(payload(readyExport(other), other))
                 .contains("Their own words")
-                .doesNotContain("We keep the route");
+                .doesNotContain("We keep the route", "The end.");
     }
 
     @Test
@@ -109,17 +139,19 @@ class TeamMessageExportIntegrationTest extends AbstractTeamDiscussionStorageInte
 
     @Test
     void shouldNotPublishWordsThatAnOpenErasureRemoves() throws Exception {
-        UUID mine = insert(with(member(1), "body", "We keep the route"));
+        UUID mine = insert(with(with(member(1), "body", "We keep the route"), "question_closure", "The end."));
         long exportId = seedExport(author);
         var erasing = HeldTransaction.holdIn(
-                transactions, jdbc, () -> set(mine, "author_account_id = NULL, body = NULL, redacted_at = now()"));
+                transactions,
+                jdbc,
+                () -> set(mine, "author_account_id = NULL, body = NULL, question_closure = NULL, redacted_at = now()"));
 
         var publishing = CompletableFuture.runAsync(() -> worker.generate(exportId, author));
         erasing.commitAfter(publishing, () -> assertThat(publishing).isNotDone());
         publishing.join();
 
         assertThat(read(exportId, author).getStatus()).isEqualTo(AccountExport.Status.READY);
-        assertThat(payload(exportId, author)).doesNotContain("We keep the route");
+        assertThat(payload(exportId, author)).doesNotContain("We keep the route", "The end.");
     }
 
     private void addMembership(Place in, long account) {

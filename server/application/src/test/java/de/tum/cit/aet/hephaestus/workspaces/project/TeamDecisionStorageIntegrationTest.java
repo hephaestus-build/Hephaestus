@@ -11,8 +11,6 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -21,14 +19,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Which team decisions the database admits, how a record stays, and how it goes (TEAM-STORAGE rows T1 to T25). The
@@ -38,9 +34,6 @@ class TeamDecisionStorageIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
-
-    @Autowired
-    private TransactionTemplate transactions;
 
     @Autowired
     private ReviewIntegrationData data;
@@ -56,9 +49,6 @@ class TeamDecisionStorageIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WorkspaceLifecycleService lifecycle;
-
-    @Autowired
-    private PracticeVersionService practices;
 
     private Workspace course;
     private long practice;
@@ -84,40 +74,6 @@ class TeamDecisionStorageIntegrationTest extends BaseIntegrationTest {
         UUID id = first("key:a");
 
         assertThat(row(id)).containsEntry("state", "OPEN").containsEntry("decided_by", author);
-    }
-
-    @Test
-    void shouldRefuseAVersionOrPracticeOutsideTheTeamAndWorkspace() {
-        long classmate = account(Account.Status.ACTIVE);
-        UUID otherTeam = team(classmate);
-        UUID foreign = version(item(otherTeam, "team.board"), classmate);
-
-        assertRefused(() -> insert(UUID.randomUUID(), null, null, foreign, practice, "key:a", author));
-        assertRefused(() -> insert(UUID.randomUUID(), null, null, UUID.randomUUID(), practice, "key:a", author));
-        assertRefused(() -> insert(UUID.randomUUID(), null, null, version, 999_999_999L, "key:a", author));
-    }
-
-    @Test
-    void shouldSupersedeOnlyARecordOfTheSameProblemAndChain() {
-        UUID earlier = first("key:a");
-        long otherPractice = Objects.requireNonNull(practices
-                .create(new PracticeVersionService.NewPractice(
-                        id(course),
-                        "other-" + UUID.randomUUID().toString().substring(0, 8),
-                        new ItemKind("scm.pull_request"),
-                        DefinitionTestFixtures.definition(),
-                        null,
-                        0,
-                        author))
-                .getId());
-        UUID otherItemVersion = version(item(team, "team.board"), author);
-
-        assertRefused(() -> insert(UUID.randomUUID(), earlier, earlier, version, practice, "key:b", author));
-        assertRefused(() -> insert(UUID.randomUUID(), earlier, earlier, version, otherPractice, "key:a", author));
-        assertRefused(() -> insert(UUID.randomUUID(), earlier, earlier, otherItemVersion, practice, "key:a", author));
-        assertRefused(() -> insert(UUID.randomUUID(), UUID.randomUUID(), earlier, version, practice, "key:a", author));
-        UUID later = next(earlier);
-        assertThat(row(later)).containsEntry("root_id", earlier).containsEntry("supersedes_id", earlier);
     }
 
     @Test
@@ -244,40 +200,6 @@ class TeamDecisionStorageIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRefuseADecisionWithoutAnActiveCurrentMemberOfAStandingTeam() {
-        long outsider = account(Account.Status.ACTIVE);
-        join(outsider);
-        long blocked = account(Account.Status.BLOCKED);
-        join(blocked);
-        addToTeam(team, blocked);
-
-        assertRefused(() -> insertWith(UUID.randomUUID(), "'OPEN'", "NULL", "'key:a'", null));
-        assertRefused(() -> insert(UUID.randomUUID(), null, null, version, practice, "key:a", outsider));
-        assertRefused(() -> insert(UUID.randomUUID(), null, null, version, practice, "key:a", blocked));
-        jdbc.update("UPDATE project_team SET removed_at = now() WHERE id = ? AND workspace_id = ?", team, id(course));
-        assertRefused(() -> insert(UUID.randomUUID(), null, null, version, practice, "key:a", author));
-    }
-
-    @Test
-    void shouldDropTheAuthorOfADecisionThatIsInsertedWhileTheAccountIsErased() throws Exception {
-        UUID id = UUID.randomUUID();
-        var recording = HeldTransaction.holdIn(
-                transactions, jdbc, () -> insert(id, id, null, version, practice, "key:a", author));
-
-        var erasure = CompletableFuture.runAsync(() -> personData.eraseForAccount(author));
-        recording.commitAfter(erasure);
-        erasure.join();
-
-        assertThat(count(id)).isOne();
-        assertThat(row(id).get("decided_by")).isNull();
-    }
-
-    @Test
-    void shouldRefuseAFirstRecordThatIsNotItsOwnRoot() {
-        assertRefused(() -> insert(UUID.randomUUID(), UUID.randomUUID(), null, version, practice, "key:a", author));
-    }
-
-    @Test
     void shouldDeleteNoRecordWhileItsTeamStands() {
         UUID earlier = first("key:a");
         UUID head = next(earlier);
@@ -288,33 +210,9 @@ class TeamDecisionStorageIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRefuseASelfReferenceOrACycleInOneInsert() {
+    void shouldRefuseASelfReference() {
         UUID id = UUID.randomUUID();
         assertRefused(() -> insert(id, id, id, version, practice, "key:a", author));
-
-        UUID a = UUID.randomUUID();
-        UUID b = UUID.randomUUID();
-        assertRefused(() -> jdbc.update(
-                "INSERT INTO team_decision(id, workspace_id, team_id, root_id, supersedes_id, version_id, practice_id,"
-                        + " problem_identity, state, decided_by, decided_at) VALUES"
-                        + " (?, ?, ?, ?, ?, ?, ?, 'key:a', 'OPEN', ?, now()),"
-                        + " (?, ?, ?, ?, ?, ?, ?, 'key:a', 'OPEN', ?, now())",
-                a,
-                id(course),
-                team,
-                b,
-                b,
-                version,
-                practice,
-                author,
-                b,
-                id(course),
-                team,
-                a,
-                a,
-                version,
-                practice,
-                author));
     }
 
     private UUID first(String identity) {

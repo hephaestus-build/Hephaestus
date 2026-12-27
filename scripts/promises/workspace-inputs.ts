@@ -43,7 +43,6 @@ const KIND: Readonly<Record<string, string>> = {
 	slugs: "group",
 	source: "source",
 	sourceKey: "source",
-	supersedes: "decision",
 	team: "teamNameAtProvider",
 	teamId: "team",
 	teamProjectId: "team",

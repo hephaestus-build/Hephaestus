@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.advice;
 
-import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceWrites.RetireReason;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -16,11 +15,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.jspecify.annotations.Nullable;
 
-/**
- * A project team's lasting guidance on one practice (ADR 0160, TEAM audience). The team is a plain id, because Practice
- * Review does not depend on the project module: the database checks it at insert and keeps it. Only
- * {@link TeamGuidanceWriter} writes it.
- */
+/** Historical guidance kept for erasure and for the visibility of earlier team feedback. */
 @Entity
 @Table(
         name = "team_advice",
@@ -36,6 +31,11 @@ import org.jspecify.annotations.Nullable;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class TeamAdvice {
+    enum RetireReason {
+        RESOLVED,
+        PRACTICE_CHANGED,
+        NO_LONGER_APPLIES
+    }
 
     @Id
     @Column(name = "id", nullable = false, columnDefinition = "UUID")

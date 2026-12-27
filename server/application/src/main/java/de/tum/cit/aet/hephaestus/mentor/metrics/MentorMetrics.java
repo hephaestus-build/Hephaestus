@@ -43,41 +43,11 @@ public final class MentorMetrics {
      */
     public static final String TEAM_POST = "mentor.review.team.post";
 
-    /**
-     * A member's question in a team review's discussion whose commit ended it, by {@code outcome}: {@code ANSWERED}, an
-     * answer that says the evidence does not settle the question ({@code CANNOT_SAY}), or {@code ANSWER_INVALID} when
-     * both replies failed their checks.
-     */
-    public static final String TEAM_QUESTION = "mentor.team.question";
-
-    /** A revisit of a team decision that a posted reply left out or that failed its check, by {@code reason}. */
-    public static final String REVISIT_REFUSED = "mentor.review.revisit.refused";
 
     /** A team post's reply that its check refused, by {@code reason}; {@code NO_CALL} when it did not call the tool. */
     public static final String TEAM_REPLY_REFUSED = "mentor.review.team.reply.refused";
 
-    /** A guidance entry of a posted team reply that its check left out, by {@code reason}. */
-    public static final String TEAM_GUIDANCE_INVALID = "mentor.review.team.guidance.invalid";
-
-    /**
-     * The choice of a posted team reply that its check dropped, by {@code reason}: {@code MALFORMED}, {@code
-     * NO_CITATION}, {@code UNKNOWN_CITATION}, {@code MEMBER_NAME} or {@code GRADE_WORD}. The post went out without it.
-     */
-    public static final String TEAM_CHOICE_DROPPED = "mentor.review.team.choice.dropped";
-
-    /**
-     * A posted team reply that offered no choice although its packet named problems that leave the team one. The model
-     * found no real choice between strategies. It is not a failure: {@link #TEAM_CHOICE_DROPPED} counts a choice that
-     * the check dropped.
-     */
-    public static final String TEAM_CHOICE_DECLINED = "mentor.review.team.choice.declined";
-
-    /**
-     * A team reply, choice, revisit or guidance entry that breaks the shape of the mentor's tool, by the top-level
-     * {@code part} of the reply and the {@code rule} it breaks. It counts the malformed replies that {@link
-     * #TEAM_REPLY_REFUSED} counts, and the malformed choice, revisits and guidance entries that a posted reply leaves
-     * out.
-     */
+    /** Team replies that break the tool schema, by part and rule. */
     public static final String TEAM_REPLY_SHAPE = "mentor.review.team.reply.shape";
 
     /** Deletes of Hephaestus's own Slack replies for an erasure, by {@code outcome} and {@code code}. */

@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ProjectTeamRecords;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.time.Instant;
 import java.util.Collection;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -116,16 +115,6 @@ public class ProjectTeamAuthority implements ProjectTeams, ProjectTeamRecords {
     public Set<UUID> currentTeams(long workspaceId, long accountId) {
         if (!isInWorkspace(workspaceId, accountId)) return Set.of();
         return Set.copyOf(members.findStandingTeamIdsOfMember(workspaceId, accountId));
-    }
-
-    @Override
-    public Set<UUID> latestDecisions(long workspaceId, UUID teamId, Collection<UUID> recordIds) {
-        if (recordIds.isEmpty()) return Set.of();
-        var wanted = Set.copyOf(recordIds);
-        var latest = new HashSet<UUID>();
-        for (var current : decisions.findCurrentOfTeam(workspaceId, teamId))
-            if (wanted.contains(current.id())) latest.add(current.id());
-        return latest;
     }
 
     @Override

@@ -11,14 +11,12 @@ import de.tum.cit.aet.hephaestus.work.api.TeamItemAttribution;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ContentAudienceGuard;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProjectTeamRecords;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -27,25 +25,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Reads a project team's guidance for one member (TEAM-GUIDANCE § 7). The checks run in a fixed order, and only the
- * last one hands out the text:
- *
- * <ol>
- *   <li>a reader whom {@link ContentAudienceGuard#mayReadTeam} refuses finds nothing;
- *   <li>a revision whose text is gone, whose sources are not all there or are frozen for erasure, or that rests on a
- *       version that ended or is past its expiry date is stale;
- *   <li>a revision that rests on a suppressed source is unavailable to every reader;
- *   <li>a revision that rests on a review with neither a seal nor a close is unavailable to every reader, before the
- *       guard is asked;
- *   <li>a revision that rests on a review the reader may not read is unavailable to that reader;
- *   <li>a retired entry, or an older revision than the latest, reads as such.
- * </ol>
- *
- * A current member reads the team's whole history, including revisions written before they joined.
- * Stale comes before unavailable, so a reader who may not read a source review learns no more than that the guidance
- * went stale.
- */
+/** Checks the evidence behind feedback that cites an earlier revision. A stale source takes precedence over unavailable evidence. */
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -64,84 +44,30 @@ public class TeamGuidanceReader implements TeamGuidanceReads {
     private final Removals removals;
 
     @Override
-    public Optional<TeamGuidance> current(long workspaceId, UUID teamId, long practiceId, long readerAccountId) {
-        if (!audience.mayReadTeam(workspaceId, teamId, readerAccountId)) return Optional.empty();
-        return entries.findByWorkspaceIdAndTeamIdAndPracticeId(workspaceId, teamId, practiceId)
-                .flatMap(entry -> Optional.ofNullable(entry.getLatestRevision())
-                        .flatMap(number ->
-                                revisions.findByWorkspaceIdAndAdviceIdAndNumber(workspaceId, entry.getId(), number))
-                        .map(revision -> read(entry, revision, readerAccountId)));
-    }
-
-    @Override
-    public TeamGuidance revision(long workspaceId, UUID teamId, UUID revisionId, long readerAccountId) {
-        if (!audience.mayReadTeam(workspaceId, teamId, readerAccountId)) return TeamGuidance.missing();
+    public State revision(long workspaceId, UUID teamId, UUID revisionId, long readerAccountId) {
+        if (!audience.mayReadTeam(workspaceId, teamId, readerAccountId)) return State.MISSING;
         var revision = revisions.findByWorkspaceIdAndTeamIdAndId(workspaceId, teamId, revisionId);
-        if (revision.isEmpty()) return TeamGuidance.missing();
+        if (revision.isEmpty()) return State.MISSING;
         return entries.findByIdAndWorkspaceIdAndTeamId(revision.get().getAdviceId(), workspaceId, teamId)
                 .map(entry -> read(entry, revision.get(), readerAccountId))
-                .orElseGet(TeamGuidance::missing);
+                .orElse(State.MISSING);
     }
 
-    @Override
-    public List<TeamGuidanceSince> currentForTeam(long workspaceId, UUID teamId) {
-        List<CurrentRevision> latest = new ArrayList<>();
-        for (var entry : entries.findByWorkspaceIdAndTeamIdOrderByPracticeIdAsc(workspaceId, teamId)) {
-            var number = entry.getLatestRevision();
-            if (entry.getState() == AdviceState.RETIRED || number == null) continue;
-            revisions
-                    .findByWorkspaceIdAndAdviceIdAndNumber(workspaceId, entry.getId(), number)
-                    .ifPresent(revision -> latest.add(new CurrentRevision(entry, revision)));
-        }
-        var basis = bases(
-                workspaceId,
-                teamId,
-                latest.stream().map(CurrentRevision::revision).toList());
-        List<TeamGuidanceSince> current = new ArrayList<>();
-        for (var pair : latest) {
-            var revision = pair.revision();
-            var read = basis.get(revision.getId());
-            if (read == null || read.state() != State.READABLE) continue;
-            var seals = sources.findReviewSeals(workspaceId, revision.getId());
-            // A result deleted after the stale check takes its seal along, so a missing seal keeps the revision out.
-            if (seals.size() < read.resultRefs() || seals.stream().anyMatch(Objects::isNull)) continue;
-            var earliestSeal = seals.stream()
-                    .filter(Objects::nonNull)
-                    .min(Instant::compareTo)
-                    .orElseThrow();
-            current.add(new TeamGuidanceSince(
-                    pair.entry().getId(),
-                    revision.getId(),
-                    pair.entry().getPracticeId(),
-                    Objects.requireNonNull(revision.getText()),
-                    revision.getWrittenAt(),
-                    earliestSeal));
-        }
-        return current;
-    }
-
-    private TeamGuidance read(TeamAdvice entry, TeamAdviceRevision revision, long reader) {
+    private State read(TeamAdvice entry, TeamAdviceRevision revision, long reader) {
         var basis = bases(revision.getWorkspaceId(), revision.getTeamId(), List.of(revision))
                 .get(revision.getId());
-        if (basis == null) return view(entry, revision, State.STALE);
-        if (basis.state() != State.READABLE) return view(entry, revision, basis.state());
+        if (basis == null) return State.STALE;
+        if (basis.state() != State.READABLE) return basis.state();
         // Guidance rests only on sealed or closed reviews; one with neither never reaches the guard.
         var seals = sources.findReviewSeals(revision.getWorkspaceId(), revision.getId());
-        if (seals.size() < basis.resultRefs() || seals.stream().anyMatch(Objects::isNull))
-            return view(entry, revision, State.UNAVAILABLE);
+        if (seals.size() < basis.resultRefs() || seals.stream().anyMatch(Objects::isNull)) return State.UNAVAILABLE;
         if (basis.reviewIds().stream()
                 .anyMatch(review -> !audience.mayReadReview(revision.getWorkspaceId(), review, reader)))
-            return view(entry, revision, State.UNAVAILABLE);
-        if (entry.getState() == AdviceState.RETIRED) return view(entry, revision, State.RETIRED);
+            return State.UNAVAILABLE;
+        if (entry.getState() == AdviceState.RETIRED) return State.RETIRED;
         var latest = entry.getLatestRevision();
-        if (latest != null && revision.getNumber() < latest) return view(entry, revision, State.SUPERSEDED);
-        return new TeamGuidance(
-                entry.getId(),
-                revision.getId(),
-                revision.getNumber(),
-                State.READABLE,
-                revision.getText(),
-                revision.getWrittenAt());
+        if (latest != null && revision.getNumber() < latest) return State.SUPERSEDED;
+        return State.READABLE;
     }
 
     /** Resolves the team's stored basis in batches, then checks availability for each revision. */
@@ -233,11 +159,5 @@ public class TeamGuidanceReader implements TeamGuidanceReads {
         return checked;
     }
 
-    private record CurrentRevision(TeamAdvice entry, TeamAdviceRevision revision) {}
-
     private record Basis(State state, int resultRefs, List<UUID> reviewIds) {}
-
-    private static TeamGuidance view(TeamAdvice entry, TeamAdviceRevision revision, State state) {
-        return new TeamGuidance(entry.getId(), revision.getId(), revision.getNumber(), state, null, null);
-    }
 }

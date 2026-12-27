@@ -641,7 +641,6 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
             assertThat(served(member, removed)).isEmpty();
             assertStatus(member, "versions", 200);
             assertStatus(member, "reviews", 200);
-            assertStatus(member, "decisions", 200);
             assertStatus(member, TeamReviewDriver.EDITOR_TEAMS, 200);
             assertStatus(member, "editor team", 200);
             // Only version 1 carried that key, so after the withdrawal the key finds no item.

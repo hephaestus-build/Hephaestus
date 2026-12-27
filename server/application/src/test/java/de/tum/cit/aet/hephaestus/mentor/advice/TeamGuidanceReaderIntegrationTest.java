@@ -11,8 +11,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceReads;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceReads.State;
-import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceReads.TeamGuidance;
-import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceReads.TeamGuidanceSince;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -106,7 +104,6 @@ class TeamGuidanceReaderIntegrationTest extends BaseIntegrationTest {
 
         assertReadable(reads.revision(id(course), team, revision, a));
         assertReadable(reads.revision(id(course), team, revision, c));
-        assertThat(reads.current(id(course), team, practice, c)).hasValueSatisfying(this::assertReadable);
     }
 
     @Test
@@ -129,7 +126,6 @@ class TeamGuidanceReaderIntegrationTest extends BaseIntegrationTest {
 
         jdbc.update("DELETE FROM project_team_member WHERE team_id = ? AND account_id = ?", team, c);
         assertHidden(reads.revision(id(course), team, revision, c), State.MISSING);
-        assertThat(reads.current(id(course), team, practice, c)).isEmpty();
 
         teams.join(course, team, c, NOW.plus(Duration.ofMinutes(1)));
         assertReadable(reads.revision(id(course), team, revision, c));
@@ -162,21 +158,12 @@ class TeamGuidanceReaderIntegrationTest extends BaseIntegrationTest {
         UUID restriction = restrict(a);
 
         assertHidden(reads.revision(id(course), team, revision, staff), State.MISSING);
-        assertThat(reads.current(id(course), team, practice, staff)).isEmpty();
 
         assertHidden(reads.revision(id(course), team, revision, c), State.UNAVAILABLE);
-        assertThat(reads.current(id(course), team, practice, c))
-                .hasValueSatisfying(read -> assertHidden(read, State.UNAVAILABLE));
-        assertThat(reads.currentForTeam(id(course), team)).isEmpty();
 
         jdbc.update("DELETE FROM identity_restriction WHERE id = ?", restriction);
 
         assertReadable(reads.revision(id(course), team, revision, c));
-        assertThat(reads.current(id(course), team, practice, c)).hasValueSatisfying(this::assertReadable);
-        assertThat(reads.currentForTeam(id(course), team)).singleElement().satisfies(read -> {
-            assertThat(read.revisionId()).isEqualTo(revision);
-            assertThat(read.text()).isEqualTo(TeamStorageData.GUIDANCE);
-        });
     }
 
     @Test
@@ -207,20 +194,11 @@ class TeamGuidanceReaderIntegrationTest extends BaseIntegrationTest {
         teams.source(course, team, otherRevision, otherResult, null, cleanVersion);
 
         assertReadable(reads.revision(id(course), team, revision, c));
-        assertThat(reads.currentForTeam(id(course), team))
-                .extracting(TeamGuidanceSince::revisionId)
-                .contains(revision, otherRevision);
 
         jdbc.update("UPDATE account SET status = 'DELETING' WHERE id = ?", a);
 
         assertHidden(reads.revision(id(course), team, revision, c), State.UNAVAILABLE);
-        assertThat(reads.current(id(course), team, practice, c))
-                .hasValueSatisfying(read -> assertHidden(read, State.UNAVAILABLE));
         assertReadable(reads.revision(id(course), team, otherRevision, c));
-        assertThat(reads.currentForTeam(id(course), team))
-                .extracting(TeamGuidanceSince::revisionId)
-                .contains(otherRevision)
-                .doesNotContain(revision);
     }
 
     @Test
@@ -229,11 +207,9 @@ class TeamGuidanceReaderIntegrationTest extends BaseIntegrationTest {
 
         for (long staff : new long[] {account(WorkspaceRole.OWNER), account(WorkspaceRole.ADMIN)}) {
             assertHidden(reads.revision(id(course), team, revision, staff), State.MISSING);
-            assertThat(reads.current(id(course), team, practice, staff)).isEmpty();
 
             teams.join(course, team, staff, JOINED);
             assertReadable(reads.revision(id(course), team, revision, staff));
-            assertThat(reads.current(id(course), team, practice, staff)).hasValueSatisfying(this::assertReadable);
         }
     }
 
@@ -243,7 +219,6 @@ class TeamGuidanceReaderIntegrationTest extends BaseIntegrationTest {
         long blocked = account(WorkspaceRole.ADMIN, Account.Status.BLOCKED);
 
         assertHidden(reads.revision(id(course), team, revision, blocked), State.MISSING);
-        assertThat(reads.current(id(course), team, practice, blocked)).isEmpty();
     }
 
     @Test
@@ -253,7 +228,6 @@ class TeamGuidanceReaderIntegrationTest extends BaseIntegrationTest {
 
         for (long reader : new long[] {a, account()}) {
             assertHidden(reads.revision(id(course), team, revision, reader), State.MISSING);
-            assertThat(reads.current(id(course), team, practice, reader)).isEmpty();
         }
     }
 
@@ -264,7 +238,6 @@ class TeamGuidanceReaderIntegrationTest extends BaseIntegrationTest {
         UUID otherTeam = teams.team(course);
         teams.join(course, otherTeam, outsider, BEFORE);
 
-        assertThat(reads.current(id(course), team, practice, outsider)).isEmpty();
         assertHidden(reads.revision(id(course), team, revision, outsider), State.MISSING);
         assertHidden(reads.revision(id(course), otherTeam, revision, outsider), State.MISSING);
     }
@@ -275,39 +248,12 @@ class TeamGuidanceReaderIntegrationTest extends BaseIntegrationTest {
         UUID newer = guidance(sealedResult(teams.version(course, board, a), SEALED), SEALED);
 
         assertHidden(reads.revision(id(course), team, older, a), State.SUPERSEDED);
-        assertThat(reads.current(id(course), team, practice, a))
-                .hasValueSatisfying(read -> assertThat(read.revisionId()).isEqualTo(newer));
 
         jdbc.update(
                 "UPDATE team_advice SET state = 'RETIRED', retire_reason = 'RESOLVED', retired_at = now(),"
                         + " version = version + 1 WHERE id = ?",
                 advice);
         assertHidden(reads.revision(id(course), team, newer, a), State.RETIRED);
-    }
-
-    @Test
-    void shouldGiveTheTeamItsCurrentGuidanceWhenEveryoneJoined() {
-        UUID revision = guidance(sealedResult(teams.version(course, board, a), SEALED), BEFORE);
-
-        assertThat(reads.currentForTeam(id(course), team)).singleElement().satisfies(read -> {
-            assertThat(read.revisionId()).isEqualTo(revision);
-            assertThat(read.practiceId()).isEqualTo(practice);
-            assertThat(read.text()).isEqualTo(TeamStorageData.GUIDANCE);
-            assertThat(read.writtenAt()).isBefore(JOINED);
-        });
-    }
-
-    @Test
-    void shouldReturnTheEarliestSealOfTheReviewsTheTeamGuidanceRestsOn() {
-        Instant earlier = NOW.minus(Duration.ofMinutes(30));
-        UUID first = sealedResult(teams.version(course, board, a), earlier);
-        UUID second = sealedResult(teams.version(course, board, a), NOW);
-        UUID revision = guidance(first, NOW);
-        teams.source(course, team, revision, second, null, observedVersion(second));
-
-        assertThat(reads.currentForTeam(id(course), team))
-                .singleElement()
-                .satisfies(read -> assertThat(read.earliestSeal()).isBefore(NOW.minus(Duration.ofMinutes(29))));
     }
 
     @Test
@@ -327,12 +273,7 @@ class TeamGuidanceReaderIntegrationTest extends BaseIntegrationTest {
         teams.source(course, team, revision, observation, null, version);
         teams.source(course, team, revision, observation, teams.problemOf(observation), version);
 
-        assertThat(reads.revision(id(course), team, revision, c))
-                .satisfies(read -> assertThat(read.state()).isEqualTo(State.READABLE))
-                .satisfies(read -> assertThat(read.text()).isEqualTo(TeamStorageData.GUIDANCE));
-        assertThat(reads.currentForTeam(id(course), team))
-                .singleElement()
-                .satisfies(read -> assertThat(read.revisionId()).isEqualTo(revision));
+        assertReadable(reads.revision(id(course), team, revision, c));
     }
 
     @Test
@@ -343,9 +284,6 @@ class TeamGuidanceReaderIntegrationTest extends BaseIntegrationTest {
         teams.source(course, team, revision, earlier, null, observedVersion(earlier));
 
         assertReadable(reads.revision(id(course), team, revision, c));
-        assertThat(reads.currentForTeam(id(course), team))
-                .singleElement()
-                .satisfies(read -> assertThat(read.earliestSeal()).isBefore(JOINED));
     }
 
     @Test
@@ -356,30 +294,6 @@ class TeamGuidanceReaderIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldLeaveAStaleRevisionOutOfTheTeamRead() {
-        UUID expiring = teams.version(course, board, a);
-        guidance(sealedResult(expiring, NOW), NOW);
-        assertThat(reads.currentForTeam(id(course), team)).hasSize(1);
-
-        jdbc.update("UPDATE team_item_version SET expires_at = now() - interval '1 second' WHERE id = ?", expiring);
-
-        assertThat(reads.currentForTeam(id(course), team)).isEmpty();
-    }
-
-    @Test
-    void shouldLeaveARetiredEntryOutOfTheTeamRead() {
-        guidance(sealedResult(teams.version(course, board, a), NOW), NOW);
-        assertThat(reads.currentForTeam(id(course), team)).hasSize(1);
-
-        jdbc.update(
-                "UPDATE team_advice SET state = 'RETIRED', retire_reason = 'RESOLVED', retired_at = now(),"
-                        + " version = version + 1 WHERE id = ?",
-                advice);
-
-        assertThat(reads.currentForTeam(id(course), team)).isEmpty();
-    }
-
-    @Test
     void shouldReadAsUnavailableWhenASourceReviewHasNeitherASealNorAClose() {
         UUID open = teams.openResult(
                 scenario, team, item, teams.version(course, board, a).toString());
@@ -387,9 +301,6 @@ class TeamGuidanceReaderIntegrationTest extends BaseIntegrationTest {
         UUID revision = guidance(open, NOW);
 
         assertHidden(reads.revision(id(course), team, revision, a), State.UNAVAILABLE);
-        assertThat(reads.current(id(course), team, practice, a))
-                .hasValueSatisfying(read -> assertHidden(read, State.UNAVAILABLE));
-        assertThat(reads.currentForTeam(id(course), team)).isEmpty();
     }
 
     @Test
@@ -400,8 +311,6 @@ class TeamGuidanceReaderIntegrationTest extends BaseIntegrationTest {
         long other = id(elsewhere);
 
         assertHidden(reads.revision(other, team, revision, a), State.MISSING);
-        assertThat(reads.current(other, team, practice, a)).isEmpty();
-        assertThat(reads.currentForTeam(other, team)).isEmpty();
     }
 
     /** A team review's observation of {@code version}, sealed at {@code sealedAt}, linked to the team. */
@@ -426,14 +335,12 @@ class TeamGuidanceReaderIntegrationTest extends BaseIntegrationTest {
                 jdbc.queryForObject("SELECT CAST(item_version AS uuid) FROM result WHERE id = ?", UUID.class, result));
     }
 
-    private void assertReadable(TeamGuidance read) {
-        assertThat(read.state()).isEqualTo(State.READABLE);
-        assertThat(read.text()).isEqualTo(TeamStorageData.GUIDANCE);
+    private void assertReadable(State read) {
+        assertThat(read).isEqualTo(State.READABLE);
     }
 
-    private static void assertHidden(TeamGuidance read, State state) {
-        assertThat(read.state()).isEqualTo(state);
-        assertThat(read.text()).isNull();
+    private static void assertHidden(State read, State state) {
+        assertThat(read).isEqualTo(state);
     }
 
     private static long id(Workspace workspace) {

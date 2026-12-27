@@ -98,39 +98,6 @@ class TeamAdviceStorageIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRefuseASourceWhoseProblemIsNotOfItsResult() {
-        UUID revision = revision();
-        UUID result = observed(version);
-
-        assertRefused(() -> source(revision, result, UUID.randomUUID(), version));
-        assertThat(count("team_advice_source", "revision_id", revision)).isZero();
-    }
-
-    @Test
-    void shouldRefuseASourceOnAVersionThatIsEndedExpiredElsewhereOrNotTheResults() {
-        UUID revision = revision();
-        UUID result = observed(version);
-        UUID later = teams.version(course, board, student);
-        UUID otherItems = teams.version(course, teams.teamItem(course, team, "team.board"), student);
-        long classmate = account();
-        UUID otherTeam = teams.team(course, classmate);
-        UUID otherTeams = teams.version(course, teams.teamItem(course, otherTeam, "team.board"), classmate);
-
-        assertRefused(() -> source(revision, result, later));
-        assertRefused(() -> source(revision, result, otherItems));
-        assertRefused(() -> source(revision, result, otherTeams));
-        assertRefused(() -> source(revision, result, UUID.randomUUID()));
-
-        jdbc.update("UPDATE team_item_version SET expires_at = now() - interval '1 second' WHERE id = ?", version);
-        assertRefused(() -> source(revision, result, version));
-
-        UUID ended = teams.version(course, board, student);
-        UUID observedEnded = observed(ended);
-        jdbc.update("UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL WHERE id = ?", ended);
-        assertRefused(() -> source(revision, observedEnded, ended));
-    }
-
-    @Test
     void shouldRedactEachRevisionWithASourceOnAVersionThatLeavesAvailable() {
         UUID withdrawn = sourced(teams.version(course, board, student));
         long removedBoard = teams.teamItem(course, team, "team.board");
@@ -338,11 +305,7 @@ class TeamAdviceStorageIntegrationTest extends BaseIntegrationTest {
     }
 
     private void source(UUID revision, UUID result, UUID versionId) {
-        source(revision, result, null, versionId);
-    }
-
-    private void source(UUID revision, UUID result, @Nullable UUID problem, UUID versionId) {
-        teams.source(course, team, revision, result, problem, versionId);
+        teams.source(course, team, revision, result, null, versionId);
     }
 
     private void decisionSource(UUID revision, UUID decision) {

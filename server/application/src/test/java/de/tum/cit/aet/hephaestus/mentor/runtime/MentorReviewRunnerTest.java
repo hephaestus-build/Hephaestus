@@ -44,9 +44,8 @@ class MentorReviewRunnerTest {
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final MentorTeamAttempts teamAttempts = mock(MentorTeamAttempts.class);
     private final TeamReviewWork teamWork = mock(TeamReviewWork.class);
-    private final TeamQuestionWork questionWork = mock(TeamQuestionWork.class);
     private final MentorReviewRunner runner =
-            new MentorReviewRunner(new MentorReviewProperties(true), meters, teamAttempts, teamWork, questionWork);
+            new MentorReviewRunner(new MentorReviewProperties(true), meters, teamAttempts, teamWork);
 
     @AfterEach
     void stop() {
@@ -88,13 +87,11 @@ class MentorReviewRunnerTest {
                 .mapToObj(index -> new ReviewScope.Team(index, UUID.randomUUID()))
                 .toList();
         var next = teams.getLast();
-        var question = teamLease(next);
+        var review = teamLease(next);
         when(teamAttempts.teams(null, MentorReviewPass.OWNERS_PER_PAGE)).thenReturn(teams);
         when(teamAttempts.teams(teams.get(MentorReviewRunner.SLOTS - 1), MentorReviewPass.OWNERS_PER_PAGE))
                 .thenThrow(new IllegalStateException("listing"))
                 .thenReturn(List.of(next));
-        when(teamAttempts.claim(next, WorkClass.INTERACTIVE, 1, MentorReviewRunner.LEASE))
-                .thenReturn(List.of(question));
 
         // Keep the first four empty claims in flight until the scheduler has filled all slots.
         var release = new CountDownLatch(1);
@@ -102,7 +99,7 @@ class MentorReviewRunnerTest {
         when(teamAttempts.claim(any(), eq(WorkClass.BACKGROUND), eq(1), any())).thenAnswer(call -> {
             workers.add(Thread.currentThread());
             release.await(10, TimeUnit.SECONDS);
-            return List.of();
+            return call.getArgument(0).equals(next) ? List.of(review) : List.of();
         });
         runner.tick();
         release.countDown();
@@ -112,31 +109,12 @@ class MentorReviewRunnerTest {
         }
 
         runner.tick();
-        verifyNoInteractions(questionWork);
+        verifyNoInteractions(teamWork);
         runner.tick();
-        verify(questionWork, timeout(5_000)).run(question);
+        verify(teamWork, timeout(5_000)).run(review);
         runner.tick();
         verify(teamAttempts, timeout(5_000).times(2))
-                .claim(teams.getFirst(), WorkClass.INTERACTIVE, 1, MentorReviewRunner.LEASE);
-    }
-
-    @Test
-    void shouldAnswerATeamsQuestionBeforeItsReviewInTheTeamsSlot() {
-        var team = new ReviewScope.Team(1L, UUID.randomUUID());
-        when(teamAttempts.teams(any(), anyInt())).thenReturn(List.of(team));
-        var question = teamLease(team);
-        var review = teamLease(team);
-        when(teamAttempts.claim(team, WorkClass.INTERACTIVE, 1, MentorReviewRunner.LEASE))
-                .thenReturn(List.of(question));
-        when(teamAttempts.claim(team, WorkClass.BACKGROUND, 1, MentorReviewRunner.LEASE))
-                .thenReturn(List.of(review));
-
-        runner.tick();
-
-        verify(teamWork, timeout(5_000)).run(review);
-        var order = inOrder(questionWork, teamWork);
-        order.verify(questionWork).run(question);
-        order.verify(teamWork).run(review);
+                .claim(teams.getFirst(), WorkClass.BACKGROUND, 1, MentorReviewRunner.LEASE);
     }
 
     @Test
@@ -162,11 +140,10 @@ class MentorReviewRunnerTest {
 
     @Test
     void shouldStartNothingWhileTheReviewsAreOff() {
-        var off =
-                new MentorReviewRunner(new MentorReviewProperties(false), meters, teamAttempts, teamWork, questionWork);
+        var off = new MentorReviewRunner(new MentorReviewProperties(false), meters, teamAttempts, teamWork);
         try {
             off.tick();
-            verifyNoInteractions(teamAttempts, teamWork, questionWork);
+            verifyNoInteractions(teamAttempts, teamWork);
         } finally {
             off.stop();
         }

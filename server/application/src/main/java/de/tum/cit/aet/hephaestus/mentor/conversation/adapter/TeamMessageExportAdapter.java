@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
@@ -42,10 +43,15 @@ public class TeamMessageExportAdapter implements MentorContent {
                         Objects.requireNonNull(named.get(message.workspaceId())).slug(),
                         message.reviewId(),
                         message.text(),
-                        message.writtenAt()))
+                        message.writtenAt(),
+                        message.questionClosure()))
                 .toList();
     }
 
-    /** @param reviewId the team review whose discussion holds the message */
-    public record Message(String workspace, UUID reviewId, String text, Instant writtenAt) {}
+    /**
+     * @param reviewId the team review whose discussion holds the message
+     * @param questionClosure why the message got no answer, when the upgrade ended its question
+     */
+    public record Message(
+            String workspace, UUID reviewId, String text, Instant writtenAt, @Nullable String questionClosure) {}
 }

@@ -16,7 +16,6 @@ import java.security.NoSuchAlgorithmException;
 import java.sql.SQLException;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -177,7 +176,6 @@ class TeamPlaceWriter implements TeamPlacePosts, TeamThreadSequence {
         UUID id = UUID.randomUUID();
         long seq = take(post.workspaceId(), thread);
         var composed = post.content() instanceof TeamPost.Composed content ? content : null;
-        var choice = composed == null ? null : composed.choice();
         store.insertMessage(new TeamPlaceRepository.NewMessage(
                 id,
                 post.workspaceId(),
@@ -188,17 +186,7 @@ class TeamPlaceWriter implements TeamPlacePosts, TeamThreadSequence {
                 post.requestId(),
                 status(post.content()),
                 composed == null ? null : composed.body(),
-                digest,
-                choice == null ? null : choice.problemId(),
-                choice == null ? null : choice.practiceId(),
-                choice == null ? null : choice.problemIdentity(),
-                choice == null
-                        ? null
-                        : mapper.writeValueAsString(
-                                Map.of("options", choice.options(), "citationOrdinals", choice.citationOrdinals())),
-                composed == null || composed.revisits().isEmpty()
-                        ? null
-                        : mapper.writeValueAsString(composed.revisits())));
+                digest));
         if (!post.sources().isEmpty()) {
             try {
                 store.insertSources(post.workspaceId(), post.teamId(), id, sources);

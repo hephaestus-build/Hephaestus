@@ -48,9 +48,9 @@ public class TeamMessagePersonDataCatalog implements PersonDataCatalog.MentorSto
                     "team_message",
                     "team_message",
                     PREDICATE,
-                    "id,workspace_id,team_id,thread_id,seq,kind,body,created_at",
+                    "id,workspace_id,team_id,thread_id,seq,kind,body,question_closure,created_at",
                     "id,workspace_id",
-                    "author_account_id=NULL,body=NULL,redacted_at=clock_timestamp()",
+                    "author_account_id=NULL,body=NULL,question_closure=NULL,redacted_at=clock_timestamp()",
                     -100);
         }
 

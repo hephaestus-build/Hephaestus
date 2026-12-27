@@ -16,7 +16,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountSummaryQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamChoicePoints;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamAttempts;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewOutcome;
@@ -24,9 +23,6 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.TeamAttemptLease;
 import de.tum.cit.aet.hephaestus.mentor.runtime.TeamReadHold;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
-import de.tum.cit.aet.hephaestus.mentor.spi.TeamDecisionReads;
-import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceReads;
-import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceReads.TeamGuidanceSince;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPlaces;
@@ -76,34 +72,24 @@ class TeamSealReadTest {
         var earlierOnRequest = result(ON_REQUEST, ResultOutcome.NOT_MET, "The labels", UUID.randomUUID(), AT);
         var read = new TeamSealRead.Postable(
                 List.of(shown, onRequest, off, unknown, stopped),
-                new PreviousTeamReview(UUID.randomUUID(), AT, List.of(earlierShown, earlierOnRequest)),
-                List.of(decision(SHOWN), decision(ON_REQUEST), decision(STOPPED)),
-                List.of(guidance(SHOWN), guidance(ON_REQUEST), guidance(OFF), guidance(STOPPED)));
+                new PreviousTeamReview(UUID.randomUUID(), AT, List.of(earlierShown, earlierOnRequest)));
 
         var postable = TeamSealRead.postable(read, PLACES, Set.of());
 
         assertThat(postable.results()).containsExactly(shown);
         assertThat(Objects.requireNonNull(postable.previous()).results()).containsExactly(earlierShown);
-        assertThat(postable.decisions())
-                .extracting(TeamDecisionReads.Head::practiceId)
-                .containsExactly(SHOWN);
-        assertThat(postable.guidance())
-                .extracting(TeamGuidanceSince::practiceId)
-                .containsExactly(SHOWN);
     }
 
     /** The resume opens the places of the practice again, but not for the review that was asked for before the stop. */
     @Test
     void shouldPostNothingOfAPracticeThatWasStoppedAndResumedSinceTheReviewWasAskedFor() {
         var shown = result(SHOWN, ResultOutcome.NOT_MET, "The route is unclear", version, AT);
-        var read = new TeamSealRead.Postable(List.of(shown), null, List.of(decision(SHOWN)), List.of(guidance(SHOWN)));
+        var read = new TeamSealRead.Postable(List.of(shown), null);
 
         assertThat(TeamSealRead.postable(read, PLACES, Set.of()).results()).containsExactly(shown);
         var postable = TeamSealRead.postable(read, PLACES, Set.of(SHOWN));
 
         assertThat(postable.results()).isEmpty();
-        assertThat(postable.decisions()).isEmpty();
-        assertThat(postable.guidance()).isEmpty();
     }
 
     /**
@@ -142,11 +128,8 @@ class TeamSealReadTest {
         var read = new TeamSealRead(
                 attempts,
                 reads,
-                mock(TeamDecisionReads.class),
-                mock(TeamGuidanceReads.class),
                 feedbackModes,
                 stoppedPractices,
-                mock(TeamChoicePoints.class),
                 mock(AccountSummaryQuery.class),
                 mock(AccountIdentityQuery.class),
                 mock(GitProviderRegistry.class),
@@ -163,19 +146,12 @@ class TeamSealReadTest {
     @Test
     void shouldPostNothingFromASealWhoseResultsAreOnlyOfAnOnRequestPractice() {
         var onRequest = result(ON_REQUEST, ResultOutcome.NOT_MET, "The labels are unclear", version, AT);
-        var earlier = result(ON_REQUEST, ResultOutcome.NOT_MET, "The labels", UUID.randomUUID(), AT);
-        var read = new TeamSealRead.Postable(
-                List.of(onRequest),
-                new PreviousTeamReview(UUID.randomUUID(), AT, List.of(earlier)),
-                List.of(decision(ON_REQUEST)),
-                List.of(guidance(ON_REQUEST)));
+        var read = new TeamSealRead.Postable(List.of(onRequest), null);
 
         var postable = TeamSealRead.postable(read, PLACES, Set.of());
 
         assertThat(postable.results()).isEmpty();
         assertThat(postable.previous()).isNull();
-        assertThat(postable.decisions()).isEmpty();
-        assertThat(postable.guidance()).isEmpty();
     }
 
     @Test
@@ -183,11 +159,9 @@ class TeamSealReadTest {
         var read = new TeamSealRead.Postable(
                 List.of(result(SHOWN, ResultOutcome.MET, "a", version, AT)),
                 new PreviousTeamReview(
-                        UUID.randomUUID(), AT, List.of(result(OFF, ResultOutcome.MET, "b", version, AT))),
-                List.of(decision(ON_REQUEST)),
-                List.of(guidance(UNKNOWN)));
+                        UUID.randomUUID(), AT, List.of(result(OFF, ResultOutcome.MET, "b", version, AT))));
 
-        assertThat(read.practiceIds()).containsExactlyInAnyOrder(SHOWN, OFF, ON_REQUEST, UNKNOWN);
+        assertThat(read.practiceIds()).containsExactlyInAnyOrder(SHOWN, OFF);
     }
 
     /**
@@ -216,11 +190,8 @@ class TeamSealReadTest {
         var read = new TeamSealRead(
                 mock(MentorTeamAttempts.class),
                 mock(SealedReviewReads.class),
-                mock(TeamDecisionReads.class),
-                mock(TeamGuidanceReads.class),
                 mock(FeedbackModeQuery.class),
                 mock(StoppedPractices.class),
-                mock(TeamChoicePoints.class),
                 accounts,
                 identities,
                 providers,
@@ -235,36 +206,10 @@ class TeamSealReadTest {
         var row = result(SHOWN, ResultOutcome.NOT_MET, "The route has no fallback", version, AT);
         var packet = TeamSealPacket.of(
                 new ObjectMapper(),
-                new TeamSealPacket.Input(
-                        41,
-                        UUID.randomUUID(),
-                        UUID.randomUUID(),
-                        AT,
-                        List.of(row),
-                        null,
-                        List.of(),
-                        Set.of(),
-                        List.of(),
-                        new TeamSealReply.MemberNames(Set.of(), Set.of())));
+                new TeamSealPacket.Input(41, UUID.randomUUID(), UUID.randomUUID(), AT, List.of(row), null, new TeamSealReply.MemberNames(Set.of(), Set.of())));
         var reply = "{\"body\":\"asmith42's section skips the threat model.\",\"citations\":[\""
-                + row.result().id() + "\"],\"choice\":null,\"revisits\":[]}";
-        assertThat(TeamSealReply.check(new ObjectMapper(), reply, packet, List.of(), names))
+                + row.result().id() + "\"]}";
+        assertThat(TeamSealReply.check(new ObjectMapper(), reply, packet, names))
                 .isEqualTo(new TeamSealReply.Refused(TeamSealReply.Reason.MEMBER_NAME));
-    }
-
-    private static TeamDecisionReads.Head decision(long practiceId) {
-        return new TeamDecisionReads.Head(
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                practiceId,
-                "key:route",
-                UUID.randomUUID(),
-                TeamDecisionReads.State.OPEN,
-                "Try a route.",
-                AT);
-    }
-
-    private static TeamGuidanceSince guidance(long practiceId) {
-        return new TeamGuidanceSince(UUID.randomUUID(), UUID.randomUUID(), practiceId, "Plan routes.", AT, AT);
     }
 }

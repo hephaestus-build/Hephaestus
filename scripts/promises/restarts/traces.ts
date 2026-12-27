@@ -1,14 +1,21 @@
 /** What two people of one workspace leave behind. Only one of them is deleted, so what the other left must stay. */
 import { randomUUID } from "node:crypto";
 
-import { asRecord, asString } from "../../lib/json.ts";
+import { asString } from "../../lib/json.ts";
 import type { everyRecord } from "../every-record.ts";
 import { connectWebhook, memberEvent, mergeRequestEvent } from "../gitlab-events.ts";
 import { exportOf } from "../own-data.ts";
 import { boardTexts, reviewed, reviewedBoard } from "../reviewed-workspace.ts";
 import { eventually, marker, type Person } from "../server.ts";
 import { addProject } from "../stand-in.ts";
-import { accountOf, openMergeRequest, places, savedCheckIn } from "../state.ts";
+import {
+	accountOf,
+	openMergeRequest,
+	places,
+	savedCheckIn,
+	savedTeamDecision,
+	savedTeamQuestion,
+} from "../state.ts";
 
 type Workspace = Awaited<ReturnType<typeof everyRecord>>;
 
@@ -39,24 +46,13 @@ async function sameSteps(
 		usefulness: "HELPFUL",
 		comment: texts.answer,
 	});
-	const team = asString(values.team, "team");
-	const decided = asRecord(
-		await person.json("POST", `${place}/team-projects/${team}/decisions`, {
-			problemId: values.teamProblem,
-			state: "ACTED_ON",
-			note: texts.note,
-			supersedes: decision,
-		}),
-		"decision",
+	const decided = await savedTeamDecision(
+		person,
+		asString(values.teamProblem, "team problem"),
+		decision,
+		texts.note,
 	);
-	await person.json(
-		"POST",
-		`${place}/reviews/${asString(values.teamReview, "team review")}/discussion/questions`,
-		{
-			requestKey: randomUUID(),
-			text: texts.teamQuestion,
-		},
-	);
+	await savedTeamQuestion(person, asString(values.teamReview, "team review"), texts.teamQuestion);
 	await savedCheckIn(person);
 	await person.json(
 		"PUT",
@@ -72,7 +68,7 @@ async function sameSteps(
 			email: person.email,
 			number: asString(known?.id, "the number at GitLab"),
 		},
-		decision: asString(decided.id, "the ID of the decision"),
+		decision: decided,
 	};
 }
 

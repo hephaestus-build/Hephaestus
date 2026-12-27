@@ -45,7 +45,7 @@ class TeamMessagePersonDataIntegrationTest extends AbstractTeamDiscussionStorage
     void shouldEmptyThePersonsMessagesInEveryWorkspaceAndRedactWhatRestsOnThem() {
         long classmate = account(place, Account.Status.ACTIVE);
         addToTeam(place, team, classmate);
-        UUID mine = insert(member(1));
+        UUID mine = insert(with(member(1), "question_closure", "The end."));
         UUID theirs = insert(with(member(2), "author_account_id", classmate));
         UUID answer = Objects.requireNonNull(transactions.execute(status -> {
             UUID id = insertRow(composed("ANSWER", 3));
@@ -65,6 +65,7 @@ class TeamMessagePersonDataIntegrationTest extends AbstractTeamDiscussionStorage
             assertThat(row(message))
                     .containsEntry("author_account_id", null)
                     .containsEntry("body", null)
+                    .containsEntry("question_closure", null)
                     .doesNotContainEntry("redacted_at", null);
         }
         assertThat(row(answer)).containsEntry("body", null);
@@ -75,7 +76,7 @@ class TeamMessagePersonDataIntegrationTest extends AbstractTeamDiscussionStorage
     void shouldExportOnlyThePersonsOwnMessagesWithTheirWords() {
         long classmate = account(place, Account.Status.ACTIVE);
         addToTeam(place, team, classmate);
-        UUID mine = insert(member(1));
+        UUID mine = insert(with(member(1), "question_closure", "The end."));
         insert(with(member(2), "author_account_id", classmate));
         insert(composed("ANSWER", 3));
         var store = store();
@@ -84,6 +85,7 @@ class TeamMessagePersonDataIntegrationTest extends AbstractTeamDiscussionStorage
 
         assertThat(records).singleElement().satisfies(record -> {
             assertThat(record.path("id").asString()).isEqualTo(mine.toString());
+            assertThat(record.path("question_closure").asString()).isEqualTo("The end.");
             assertThat(record.path("body").asString()).isEqualTo("We keep it");
         });
     }

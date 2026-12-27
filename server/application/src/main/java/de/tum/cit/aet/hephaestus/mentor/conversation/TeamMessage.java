@@ -80,6 +80,10 @@ public class TeamMessage {
     @Column(name = "body", columnDefinition = "TEXT")
     private @Nullable String body;
 
+    /** Notice for the author's export if the question was still waiting at the upgrade. */
+    @Column(name = "question_closure", columnDefinition = "TEXT")
+    private @Nullable String questionClosure;
+
     /** SHA-256 of the mentor's body in hex, to tell a repeated write from a different one. */
     @Column(name = "body_digest", length = 64)
     private @Nullable String bodyDigest;

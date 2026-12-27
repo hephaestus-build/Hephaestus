@@ -39,7 +39,7 @@ class MentorAttemptsGuardsTest {
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 TeamMessageKind.REVIEW_FEEDBACK,
-                new TeamPost.Composed("The route has no fallback.", null, List.of()),
+                new TeamPost.Composed("The route has no fallback."),
                 List.of(new TeamPost.Source(
                         0, TeamMessageSourceKind.RESULT, UUID.randomUUID(), "1", Instant.EPOCH, true, null)));
         return Stream.of(
@@ -47,7 +47,7 @@ class MentorAttemptsGuardsTest {
                 new Outcome.Reviewed(new ReviewDecision(ReviewOutcome.NOT_RUN, ReviewOutcome.NOTHING_TO_SAY)),
                 new Outcome.Reviewed(new ReviewDecision(ReviewOutcome.NOT_RUN, ReviewOutcome.ANSWER_INVALID)),
                 new Outcome.TeamReviewed(
-                        new ReviewDecision(ReviewOutcome.NOT_RUN, ReviewOutcome.WRITTEN), post, List.of()));
+                        new ReviewDecision(ReviewOutcome.NOT_RUN, ReviewOutcome.WRITTEN), post));
     }
 
     @ParameterizedTest

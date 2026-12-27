@@ -34,14 +34,12 @@ public class TeamRedactionLock {
         TEAM_GUIDANCE_ERASURE,
         /** The person-data erasure step of team messages. */
         TEAM_MESSAGE_ERASURE,
-        /** A member who takes back a question in a team review's discussion. */
+        /** Recovery of a recorded withdrawal of a member’s question. */
         TEAM_QUESTION_WITHDRAWAL,
         /** A practice deletion, which cascades into the team guidance of the practice. */
         PRACTICE_DELETE,
         /** A writer of a team message that rests on another message, in shared mode. */
-        TEAM_MESSAGE_WRITER,
-        /** The writer of a team guidance revision, in shared mode. */
-        TEAM_GUIDANCE_WRITER
+        TEAM_MESSAGE_WRITER
     }
 
     private static final Duration LOGGED_WAIT = Duration.ofSeconds(1);

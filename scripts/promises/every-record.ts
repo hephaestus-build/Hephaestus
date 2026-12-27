@@ -15,7 +15,13 @@ import {
 import type { Values } from "./routes.ts";
 import { eventually, type Person } from "./server.ts";
 import { STAND_IN } from "./stand-in.ts";
-import { accountOf, finishTeamReview, teamAtProvider, type TeamWorkspace } from "./state.ts";
+import {
+	accountOf,
+	finishTeamReview,
+	savedTeamDecision,
+	teamAtProvider,
+	type TeamWorkspace,
+} from "./state.ts";
 
 const BOARD_SOURCE = "team.work.elements";
 const DAY = 86_400_000;
@@ -181,11 +187,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 	const asked = await made(`/team-projects/${team}/reviews`, { versionId: version }, developer);
 	const teamReview = idOf(asked, "reviewId");
 	const finished = await finishTeamReview(teamReview, developer, BOARD_SOURCE);
-	const decision = await made(
-		`/team-projects/${team}/decisions`,
-		{ problemId: finished.problemId, state: "ACTED_ON", note: null, supersedes: null },
-		developer,
-	);
+	const decision = await savedTeamDecision(developer, finished.problemId, null, null);
 	const atProvider = await teamAtProvider(workspace, developer);
 
 	for (const slug of [ids.practiceSlug, idOf(boardPractice, "slug")]) {
@@ -219,7 +221,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		boardPractice: idOf(boardPractice, "slug"),
 		connection: workspace.connectionId,
 		contract: ids.contract,
-		decision: idOf(decision),
+		decision,
 		draft,
 		draftVersion: idOf(saved, "versionId"),
 		entry: ids.entryId,

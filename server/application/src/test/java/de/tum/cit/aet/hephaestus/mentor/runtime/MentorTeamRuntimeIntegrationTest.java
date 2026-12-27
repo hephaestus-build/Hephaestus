@@ -352,43 +352,19 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
                 false);
     }
 
-    /**
-     * A question names the review that its thread discusses, but it is not that review's request. When it ends without
-     * an answer, the review's feedback keeps its state and the thread gets no fixed line.
-     */
-    @ParameterizedTest
-    @ValueSource(strings = {"DEADLINE_PASSED", "ATTEMPTS_EXHAUSTED"})
-    void shouldLeaveTheReviewsFeedbackAloneWhenAQuestionEndsUnanswered(String reason) {
-        boolean expired = reason.equals("DEADLINE_PASSED");
-        var question = question(team, expired ? "now() - interval '1 second'" : "now() + interval '1 hour'");
-        UUID attempt = attempt(question, WorkClass.INTERACTIVE, "now() + interval '1 hour'");
-        if (!expired) lease(attempt, "now() - interval '1 second'", MentorAttempt.MAX_CLAIMS);
-
-        assertThat(attempts.control(team, MentorRequest.Kind.REVIEW, LIMIT)).isZero();
-        assertThat(attempts.control(team, MentorRequest.Kind.MESSAGE, LIMIT)).isOne();
-
-        assertThat(row("mentor_request", question.request()))
-                .containsEntry("state", expired ? "EXPIRED" : "FAILED")
-                .containsEntry("end_reason", reason)
-                .containsEntry("post_outcome", null);
-        assertThat(row("mentor_attempt", attempt)).containsEntry("state", "ENDED");
-        assertThat(feedback(question)).isEmpty();
-        assertThat(lines(question)).isEmpty();
-    }
-
-    /** The team AI rule holds for a question as it does for a review: no lease, so no call carries the question. */
     @Test
-    void shouldFailAQuestionThatTheTeamAiRuleRefusesAndWriteNoReviewEnding() {
+    void shouldIgnoreAnEarlierQuestionEvenIfAnAttemptLooksDue() {
         var question = question(team, "now() + interval '1 hour'");
         UUID attempt = attempt(question, WorkClass.INTERACTIVE, "now() + interval '1 hour'");
-        owner.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", workspace);
 
+        assertThat(listed()).doesNotContain(team);
         assertThat(attempts.claim(team, WorkClass.INTERACTIVE, LIMIT, LEASE)).isEmpty();
-
-        assertThat(row("mentor_request", question.request()))
-                .containsEntry("state", "FAILED")
-                .containsEntry("end_reason", "TEAM_AI_NOT_PERMITTED");
-        assertThat(row("mentor_attempt", attempt)).containsEntry("end_reason", "NOT_ADMITTED");
+        owner.update(
+                "UPDATE mentor_request SET deadline = now() - interval '1 second' WHERE id = ?", question.request());
+        assertThat(attempts.control(team, MentorRequest.Kind.REVIEW, LIMIT)).isZero();
+        assertThat(attempts.control(team, MentorRequest.Kind.MESSAGE, LIMIT)).isZero();
+        assertThat(row("mentor_request", question.request())).containsEntry("state", "OPEN");
+        assertThat(row("mentor_attempt", attempt)).containsEntry("state", "QUEUED");
         assertThat(feedback(question)).isEmpty();
         assertThat(lines(question)).isEmpty();
     }

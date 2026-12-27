@@ -7,17 +7,9 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.dto.TeamDiscussionDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.dto.TeamEntryDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.dto.TeamEntryDTO.TeamAnchorDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.dto.TeamEntryDTO.TeamAnswerUseDTO;
-import de.tum.cit.aet.hephaestus.mentor.conversation.dto.TeamEntryDTO.TeamAuthorDTO;
-import de.tum.cit.aet.hephaestus.mentor.conversation.dto.TeamEntryDTO.TeamChoicePointDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.dto.TeamEntryDTO.TeamCitationDTO;
-import de.tum.cit.aet.hephaestus.mentor.conversation.dto.TeamEntryDTO.TeamMemberPartDTO;
-import de.tum.cit.aet.hephaestus.mentor.conversation.dto.TeamEntryDTO.TeamMentorPartDTO;
-import de.tum.cit.aet.hephaestus.mentor.conversation.dto.TeamEntryDTO.TeamOptionDTO;
-import de.tum.cit.aet.hephaestus.mentor.conversation.dto.TeamEntryDTO.TeamRevisitConclusion;
-import de.tum.cit.aet.hephaestus.mentor.conversation.dto.TeamEntryDTO.TeamRevisitDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamMessageKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamMessageSourceKind;
-import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamQuestionAnswers;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceReads;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -43,19 +35,14 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 
 /**
  * The discussion of one team review, for the current members of its team (ADR 0167 decision 3). Every read asks the
@@ -82,8 +69,6 @@ class TeamDiscussionReader {
     private final TeamItemAttribution attribution;
     private final ProjectTeamRecords decisions;
     private final TeamDiscussionAuthors authors;
-    private final ObjectMapper mapper;
-    private final ObjectProvider<TeamQuestionAnswers> answering;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public TeamDiscussionDTO read(long workspaceId, UUID reviewId, long reader, @Nullable String cursor, int size) {
@@ -107,7 +92,7 @@ class TeamDiscussionReader {
         List<MessageRow> evidence =
                 roots.isEmpty() ? List.of() : store.findReachable(workspaceId, thread.teamId(), roots);
         var sources = sourcesOf(workspaceId, thread.teamId(), evidence);
-        var facts = new Facts(workspaceId, reader, thread.teamId(), shown, evidence, sources);
+        var facts = new Facts(workspaceId, reader, thread.teamId(), evidence, sources);
         var entries = new ArrayList<TeamEntryDTO>(shown.size());
         for (var row : shown) entries.add(entry(row, facts));
         return new TeamDiscussionDTO(
@@ -127,41 +112,22 @@ class TeamDiscussionReader {
     }
 
     private static TeamEntryDTO entry(MessageRow row, Facts facts) {
-        var kind = TeamMessageKind.valueOf(row.kind());
-        boolean members = kind == TeamMessageKind.MEMBER;
+        if (row.redactedAt() != null) return unshown(row, TeamEntryDTO.Status.STALE);
+        if (!composed(row)) return unshown(row, TeamEntryDTO.Status.NOT_COMPOSED);
+        var content = facts.visibleContent.get(row.id());
+        if (content == null) return unshown(row, TeamEntryDTO.Status.STALE);
         return new TeamEntryDTO(
                 row.id(),
                 row.seq(),
-                kind,
                 row.createdAt(),
-                members ? member(row, facts) : null,
-                members ? null : mentor(row, facts));
-    }
-
-    private static TeamMentorPartDTO mentor(MessageRow row, Facts facts) {
-        if (row.redactedAt() != null) return unshown(TeamEntryDTO.Status.STALE);
-        if (!composed(row)) return unshown(TeamEntryDTO.Status.NOT_COMPOSED);
-        var content = facts.visibleContent.get(row.id());
-        if (content == null) return unshown(TeamEntryDTO.Status.STALE);
-        return new TeamMentorPartDTO(
                 TeamEntryDTO.Status.COMPOSED,
                 row.body(),
                 content.citations(),
-                content.choice(),
-                content.revisits(),
                 content.use());
     }
 
-    private static TeamMentorPartDTO unshown(TeamEntryDTO.Status status) {
-        return new TeamMentorPartDTO(status, null, List.of(), null, List.of(), TeamAnswerUseDTO.NONE);
-    }
-
-    private static TeamMemberPartDTO member(MessageRow row, Facts facts) {
-        var view = facts.visibleAuthor(row);
-        if (view == null) return new TeamMemberPartDTO(null, null, true, null);
-        long id = view.id();
-        var author = new TeamAuthorDTO(id, view.displayName(), id == facts.reader, !facts.currentAuthors.contains(id));
-        return new TeamMemberPartDTO(author, row.body(), false, facts.answerStates.get(row.id()));
+    private static TeamEntryDTO unshown(MessageRow row, TeamEntryDTO.Status status) {
+        return new TeamEntryDTO(row.id(), row.seq(), row.createdAt(), status, null, List.of(), TeamAnswerUseDTO.NONE);
     }
 
     private static boolean mentorKind(MessageRow row) {
@@ -204,7 +170,6 @@ class TeamDiscussionReader {
 
     /** What one read needs to decide the messages of one page, each looked up once for the whole page. */
     private final class Facts {
-        private final long reader;
         private final Set<UUID> readableResults;
         private final Map<UUID, Long> itemOfVersion;
         private final Map<UUID, UUID> decisionVersions;
@@ -215,20 +180,16 @@ class TeamDiscussionReader {
         private final Map<ElementRef, TeamSnapshotElements.Located> located;
         private final Map<UUID, ChoiceProblems.Evidence> problems;
         private final Set<UUID> readableGuidance;
-        private final Set<Long> currentAuthors;
         private final Map<Long, People.AccountView> views;
-        private final Map<UUID, TeamQuestionAnswers.AnswerState> answerStates;
         private final Map<UUID, Content> visibleContent = new HashMap<>();
 
         Facts(
                 long workspaceId,
                 long reader,
                 UUID teamId,
-                List<MessageRow> shown,
                 List<MessageRow> evidence,
                 Map<UUID, List<SourceRow>> sources) {
             this.workspaceId = workspaceId;
-            this.reader = reader;
             var all = sources.values().stream().flatMap(List::stream).toList();
             var problemIds = new HashSet<>(ids(all, TeamMessageSourceKind.PROBLEM));
             evidence.stream()
@@ -242,8 +203,7 @@ class TeamDiscussionReader {
             // The guard asks only who reads. A result of a withheld review, or of an erasure, is withheld too.
             readableResults.removeAll(reviewContent.withheldResults(workspaceId, readableResults));
             this.readableGuidance = ids(all, TeamMessageSourceKind.ADVICE).stream()
-                    .filter(id -> switch (guidance.revision(workspaceId, teamId, id, reader)
-                            .state()) {
+                    .filter(id -> switch (guidance.revision(workspaceId, teamId, id, reader)) {
                         case READABLE, SUPERSEDED, RETIRED -> true;
                         case UNAVAILABLE, STALE, MISSING -> false;
                     })
@@ -267,18 +227,9 @@ class TeamDiscussionReader {
             this.states = refs.isEmpty() ? Map.of() : versions.states(workspaceId, refs);
             this.numbers = refs.isEmpty() ? Map.of() : versions.numbers(workspaceId, refs);
             this.attributed = attribution.check(workspaceId, itemOfVersion.values());
-            var pageAuthors = authorsOf(shown);
-            var authorIds = authorsOf(evidence);
-            authorIds.addAll(pageAuthors);
-            var read = authors.read(workspaceId, teamId, authorIds, !pageAuthors.isEmpty());
-            this.views = read.views();
-            this.currentAuthors = read.current();
-            var questions = shown.stream()
-                    .filter(row -> !mentorKind(row) && visibleAuthor(row) != null)
-                    .map(MessageRow::id)
-                    .toList();
-            var answers = questions.isEmpty() ? null : answering.getIfAvailable();
-            this.answerStates = answers == null ? Map.of() : answers.states(workspaceId, teamId, questions);
+            // Historical feedback may depend on a member message. Check the author without returning it.
+            this.views = authors.read(workspaceId, teamId, authorsOf(evidence), false)
+                    .views();
             resolveMessages(evidence, sources);
         }
 
@@ -334,8 +285,6 @@ class TeamDiscussionReader {
         /** The content of a composed message, or null when it reads as stale for this reader. */
         @Nullable
         Content content(MessageRow row, List<SourceRow> sources) {
-            var byOrdinal =
-                    sources.stream().collect(Collectors.toMap(SourceRow::ordinal, Function.identity(), (a, b) -> a));
             for (var source : sources) {
                 if (!stands(source)) return null;
             }
@@ -345,20 +294,14 @@ class TeamDiscussionReader {
                         || !Long.valueOf(problem.practiceId()).equals(row.choicePracticeId())
                         || !readableResults.contains(problem.resultId())) return null;
             }
-            try {
-                var cited = new ArrayList<TeamCitationDTO>();
-                for (var source : sources) {
-                    if (!source.cited() || !placed(source)) continue;
-                    var citation = citation(source);
-                    if (citation == null) return null;
-                    cited.add(citation);
-                }
-                var choice = choice(row, byOrdinal);
-                var revisits = revisits(row, byOrdinal);
-                return new Content(List.copyOf(cited), choice, revisits, use(sources));
-            } catch (Unreadable unreadable) {
-                return null;
+            var cited = new ArrayList<TeamCitationDTO>();
+            for (var source : sources) {
+                if (!source.cited() || !placed(source)) continue;
+                var citation = citation(source);
+                if (citation == null) return null;
+                cited.add(citation);
             }
+            return new Content(List.copyOf(cited), new TeamAnswerUseDTO(count(sources, TeamMessageSourceKind.RESULT)));
         }
 
         private boolean stands(SourceRow source) {
@@ -418,65 +361,6 @@ class TeamDiscussionReader {
                     true);
         }
 
-        private @Nullable TeamChoicePointDTO choice(MessageRow row, Map<Integer, SourceRow> byOrdinal)
-                throws Unreadable {
-            if (row.choice() == null || row.choiceProblemId() == null) return null;
-            try {
-                JsonNode json = mapper.readTree(row.choice());
-                var options = new ArrayList<TeamOptionDTO>();
-                for (var option : json.path("options"))
-                    options.add(new TeamOptionDTO(
-                            option.path("id").asString(), option.path("text").asString()));
-                return new TeamChoicePointDTO(
-                        row.choiceProblemId(),
-                        List.copyOf(options),
-                        citations(json.path("citationOrdinals"), byOrdinal));
-            } catch (JacksonException | IllegalArgumentException malformed) {
-                throw new Unreadable(malformed);
-            }
-        }
-
-        private List<TeamRevisitDTO> revisits(MessageRow row, Map<Integer, SourceRow> byOrdinal) throws Unreadable {
-            if (row.revisits() == null) return List.of();
-            try {
-                var revisits = new ArrayList<TeamRevisitDTO>();
-                for (var revisit : mapper.readTree(row.revisits())) {
-                    revisits.add(new TeamRevisitDTO(
-                            UUID.fromString(revisit.path("decisionId").asString()),
-                            UUID.fromString(revisit.path("decisionRecordId").asString()),
-                            TeamRevisitConclusion.valueOf(
-                                    revisit.path("conclusion").asString()),
-                            revisit.path("statement").asString(),
-                            citations(revisit.path("citationOrdinals"), byOrdinal)));
-                }
-                return List.copyOf(revisits);
-            } catch (JacksonException | IllegalArgumentException malformed) {
-                throw new Unreadable(malformed);
-            }
-        }
-
-        /** The places that the ordinals name, in order. */
-        private List<TeamCitationDTO> citations(JsonNode ordinals, Map<Integer, SourceRow> byOrdinal)
-                throws Unreadable {
-            var citations = new ArrayList<TeamCitationDTO>();
-            for (var ordinal : ordinals) {
-                var source = byOrdinal.get(ordinal.asInt(-1));
-                if (source == null) throw new Unreadable();
-                if (!placed(source)) continue;
-                var citation = citation(source);
-                if (citation == null) throw new Unreadable();
-                citations.add(citation);
-            }
-            return citations;
-        }
-
-        private static TeamAnswerUseDTO use(List<SourceRow> sources) {
-            return new TeamAnswerUseDTO(
-                    count(sources, TeamMessageSourceKind.RESULT),
-                    count(sources, TeamMessageSourceKind.DECISION),
-                    count(sources, TeamMessageSourceKind.MESSAGE));
-        }
-
         /** The rows of one kind that the message rests on. A result cited at several places counts once. */
         private static int count(List<SourceRow> sources, TeamMessageSourceKind kind) {
             return (int) sources.stream()
@@ -500,22 +384,5 @@ class TeamDiscussionReader {
         return TeamMessageSourceKind.valueOf(source.kind());
     }
 
-    private record Content(
-            List<TeamCitationDTO> citations,
-            @Nullable TeamChoicePointDTO choice,
-            List<TeamRevisitDTO> revisits,
-            TeamAnswerUseDTO use) {}
-
-    /** The message cannot be shown whole to this reader: it reads as stale. */
-    private static final class Unreadable extends Exception {
-        private static final long serialVersionUID = 1L;
-
-        Unreadable() {
-            this(null);
-        }
-
-        Unreadable(@Nullable Throwable cause) {
-            super(null, cause, false, false);
-        }
-    }
+    private record Content(List<TeamCitationDTO> citations, TeamAnswerUseDTO use) {}
 }

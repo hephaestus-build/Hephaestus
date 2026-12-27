@@ -64,6 +64,13 @@ class DeadStoreArchTest extends HephaestusArchitectureTest {
         inserted.add("feedback_decision");
         // Earlier releases wrote check-ins. A data access request reads them. Forget goal and erasure delete them.
         inserted.add("mentor_check_in");
+        // Earlier team records still participate in export, erasure and checks of evidence for review feedback.
+        inserted.addAll(Set.of(
+                "team_advice",
+                "team_advice_revision",
+                "team_advice_source",
+                "team_advice_decision_source",
+                "team_decision"));
         LegacyBoundaryBaseline.assertMatches(
                 "dead-stores",
                 deadStores(classes, inserted, HephaestusArchitectureTest::inProduction, Entity.class),

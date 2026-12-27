@@ -1072,8 +1072,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         }
 
         var revision = guidance.revision(seed.workspaceId(), UUID.fromString(team), seed.guidanceRevision(), account);
-        assertThat(revision.state()).isEqualTo(reader.admitted() ? State.READABLE : State.MISSING);
-        assertThat(revision.text()).isEqualTo(reader.admitted() ? TEAM : null);
+        assertThat(revision).isEqualTo(reader.admitted() ? State.READABLE : State.MISSING);
     }
 
     @ParameterizedTest
@@ -1467,7 +1466,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         // The asker's own conversation: the plain member's answer is their control, the member's must stay theirs.
         answer(ws, plain, TWIN);
         answer(ws, member, TEAM);
-        // The review's discussion: a member's message carries the team's marker, the discussion route's control.
+        // The review feedback carries the team's marker for the discussion route.
         UUID discussion = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO team_thread(id, workspace_id, team_id, kind, review_id, last_seq, created_at)"
@@ -1478,31 +1477,12 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 teamReview);
         jdbc.update(
                 "INSERT INTO team_message(id, created_at, workspace_id, team_id, thread_id, seq, kind,"
-                        + " author_account_id, body) VALUES (gen_random_uuid(), now(), ?, ?, ?, 1, 'MEMBER', ?, ?)",
+                        + " request_id, status, body, body_digest) VALUES (gen_random_uuid(), now(), ?, ?, ?, 1,"
+                        + " 'REVIEW_FEEDBACK', gen_random_uuid(), 'COMPOSED', ?, repeat('a', 64))",
                 ws,
                 team,
                 discussion,
-                member,
                 TEAM);
-        // The team's decision about the baseline's problem: the decision route's control is the problem that it reads
-        // through, and it reads as unavailable once the version ends. The note is the member's, not the review's.
-        replica(
-                "UPDATE review SET feedback_producer = 'OBSERVATIONS' WHERE id = (SELECT review_id FROM result WHERE id"
-                        + " = ?)",
-                baseResult);
-        jdbc.update("UPDATE problem SET identity = 'key:canary' WHERE result_id = ?", baseResult);
-        UUID decision = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO team_decision(id, workspace_id, team_id, root_id, version_id, practice_id,"
-                        + " problem_identity, state, note, decided_by, decided_at)"
-                        + " VALUES (?, ?, ?, ?, ?, ?, 'key:canary', 'OPEN', 'We keep it', ?, now())",
-                decision,
-                ws,
-                team,
-                decision,
-                baseVersion,
-                scenario.practice().getId(),
-                member);
 
         // Removed from the team after the review: the guard refuses them now.
         jdbc.update("DELETE FROM project_team_member WHERE team_id = ? AND account_id = ?", team, removed);

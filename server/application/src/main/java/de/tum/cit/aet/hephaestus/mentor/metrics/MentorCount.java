@@ -19,45 +19,13 @@ public enum MentorCount {
     TEAM_POST_NOT_ENABLED(Meter.TEAM_POST, "outcome", "NOT_ENABLED"),
     TEAM_POST_TOO_LARGE(Meter.TEAM_POST, "outcome", "TOO_LARGE"),
     TEAM_POST_OUTPUT_LIMIT(Meter.TEAM_POST, "outcome", "OUTPUT_LIMIT"),
-    // What became of a member's question in a team review's discussion, once its commit ended it.
-    TEAM_QUESTION_ANSWERED(Meter.TEAM_QUESTION, "outcome", "ANSWERED"),
-    TEAM_QUESTION_CANNOT_SAY(Meter.TEAM_QUESTION, "outcome", "CANNOT_SAY"),
-    TEAM_QUESTION_ANSWER_INVALID(Meter.TEAM_QUESTION, "outcome", "ANSWER_INVALID"),
-    // A due revisit that a team post refused, by its reason.
-    REVISIT_REFUSED_MALFORMED(Meter.REVISIT_REFUSED, "reason", "MALFORMED"),
-    REVISIT_REFUSED_NO_CITATION(Meter.REVISIT_REFUSED, "reason", "NO_CITATION"),
-    REVISIT_REFUSED_UNKNOWN_CITATION(Meter.REVISIT_REFUSED, "reason", "UNKNOWN_CITATION"),
-    REVISIT_REFUSED_MEMBER_NAME(Meter.REVISIT_REFUSED, "reason", "MEMBER_NAME"),
-    REVISIT_REFUSED_GRADE_WORD(Meter.REVISIT_REFUSED, "reason", "GRADE_WORD"),
-    REVISIT_REFUSED_MISSING(Meter.REVISIT_REFUSED, "reason", "MISSING"),
-    REVISIT_REFUSED_LEFT_OUT(Meter.REVISIT_REFUSED, "reason", "LEFT_OUT"),
-    REVISIT_REFUSED_UNEARNED_CONCLUSION(Meter.REVISIT_REFUSED, "reason", "UNEARNED_CONCLUSION"),
-
-    // A team post's reply that its check refused, by reason. NO_CALL: the model answered without the tool. MISSING,
-    // LEFT_OUT and UNEARNED_CONCLUSION refuse one revisit only, never a whole reply.
+    // Why the check refused a team review reply.
     TEAM_REPLY_REFUSED_MALFORMED(Meter.TEAM_REPLY_REFUSED, "reason", "MALFORMED"),
     TEAM_REPLY_REFUSED_NO_CITATION(Meter.TEAM_REPLY_REFUSED, "reason", "NO_CITATION"),
     TEAM_REPLY_REFUSED_UNKNOWN_CITATION(Meter.TEAM_REPLY_REFUSED, "reason", "UNKNOWN_CITATION"),
     TEAM_REPLY_REFUSED_MEMBER_NAME(Meter.TEAM_REPLY_REFUSED, "reason", "MEMBER_NAME"),
     TEAM_REPLY_REFUSED_GRADE_WORD(Meter.TEAM_REPLY_REFUSED, "reason", "GRADE_WORD"),
     TEAM_REPLY_REFUSED_NO_CALL(Meter.TEAM_REPLY_REFUSED, "reason", "NO_CALL"),
-    // A guidance entry of a posted team reply that its check left out, by reason. The post went on without it.
-    TEAM_GUIDANCE_INVALID_SHAPE(Meter.TEAM_GUIDANCE_INVALID, "reason", "SHAPE"),
-    TEAM_GUIDANCE_INVALID_UNKNOWN_VALUE(Meter.TEAM_GUIDANCE_INVALID, "reason", "UNKNOWN_VALUE"),
-    TEAM_GUIDANCE_INVALID_NOT_ASSESSED(Meter.TEAM_GUIDANCE_INVALID, "reason", "NOT_ASSESSED"),
-    TEAM_GUIDANCE_INVALID_DUPLICATE(Meter.TEAM_GUIDANCE_INVALID, "reason", "DUPLICATE"),
-    TEAM_GUIDANCE_INVALID_TEXT(Meter.TEAM_GUIDANCE_INVALID, "reason", "TEXT"),
-    TEAM_GUIDANCE_INVALID_SOURCES(Meter.TEAM_GUIDANCE_INVALID, "reason", "SOURCES"),
-    TEAM_GUIDANCE_INVALID_UNEARNED(Meter.TEAM_GUIDANCE_INVALID, "reason", "UNEARNED"),
-    TEAM_GUIDANCE_INVALID_NOTHING_TO_RETIRE(Meter.TEAM_GUIDANCE_INVALID, "reason", "NOTHING_TO_RETIRE"),
-    // A choice of a posted team reply that its check dropped, by reason. The post went on without it.
-    TEAM_CHOICE_DROPPED_MALFORMED(Meter.TEAM_CHOICE_DROPPED, "reason", "MALFORMED"),
-    TEAM_CHOICE_DROPPED_NO_CITATION(Meter.TEAM_CHOICE_DROPPED, "reason", "NO_CITATION"),
-    TEAM_CHOICE_DROPPED_UNKNOWN_CITATION(Meter.TEAM_CHOICE_DROPPED, "reason", "UNKNOWN_CITATION"),
-    TEAM_CHOICE_DROPPED_MEMBER_NAME(Meter.TEAM_CHOICE_DROPPED, "reason", "MEMBER_NAME"),
-    TEAM_CHOICE_DROPPED_GRADE_WORD(Meter.TEAM_CHOICE_DROPPED, "reason", "GRADE_WORD"),
-    // A posted team reply that offered no choice although the packet named problems that leave the team one.
-    TEAM_CHOICE_DECLINED(Meter.TEAM_CHOICE_DECLINED, null, null),
     // A review call that the model gateway refused, for any owner, by what the attempt ended with.
     REVIEW_CALL_REFUSED_PASSING(Meter.REVIEW_CALL_REFUSED, "refusal", "passing"),
     REVIEW_CALL_REFUSED_CONSENT_CHANGED(Meter.REVIEW_CALL_REFUSED, "refusal", "consent_changed"),
@@ -75,12 +43,7 @@ public enum MentorCount {
         ANSWER_TEXT_MISSING,
         REVIEW_PASS_FAILURES,
         TEAM_POST,
-        TEAM_QUESTION,
-        REVISIT_REFUSED,
         TEAM_REPLY_REFUSED,
-        TEAM_GUIDANCE_INVALID,
-        TEAM_CHOICE_DROPPED,
-        TEAM_CHOICE_DECLINED,
         REVIEW_CALL_REFUSED,
         PROVIDER_UNAVAILABLE
     }

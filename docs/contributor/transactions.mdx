@@ -324,7 +324,6 @@ Each of these takes a pair of locks against the table. Do not add one without it
   They lock the questions about these commits first and then the commits, each in the order of their IDs (`CommitEmailErasure.lock`, `CommitIdentityResolutionService.apply`).
   The correction takes the person's write fence before them.
 - **The review of a mentor commit.** The commit takes the owner row, then the reviews that its outcome rests on, then the request and the attempt.
-  The intake of a message, a member's question and its withdrawal also wait for the owner row, and none of them holds a review by then.
 - **The practice catalog after a new workspace.** The creation of a workspace takes `CatalogLock` last, before the commit and after its own new workspace row.
   No other holder of the catalog lock can wait for that row, because it is not committed yet.
 - **The account of the admin who ends a connection.** Each way to end a connection locks the workspace row first, then the connection row.
@@ -353,15 +352,10 @@ Each of these takes a pair of locks against the table. Do not add one without it
 - **The workspace row after a channel.** The end of a consent announcement locks the channel and never waits for the workspace row, because a purge holds that row while it waits for the channel.
   Its insert takes only `FOR KEY SHARE` there, which does not conflict with the lock of the purge.
 - **The recovery of a repository removal.** It takes no removal lock, because it runs with background work off.
-- **The seal post of a team.** Its commit writes the team's guidance after the commit's own locks and before the post.
-  The seal holds the sources for the post and all guidance revisions together (`Results.holdForTeam`).
-  Reviews first asks Work to hold the submitted versions (`SubmittedVersions.holdAll`).
-  Then Reviews holds the results.
-  Then the seal takes the team redaction lock shared, once, before the first guidance entry row.
-  A retire takes no redaction lock of its own, so without this a later revise or the post would take it after an entry row.
-  The team feedback row and the discussion thread come last.
-- **The withdrawal of a member's question.** It takes the team's owner row and the request before the team redaction lock (`TeamQuestionWithdrawals`).
-  The seal post takes the owner row first too, so the two take turns there.
+- **The seal post of a team.** Its commit writes the team feedback row first.
+  Then it holds the source versions (`SubmittedVersions.holdAll`) and the source results together (`Results.holdForTeam`).
+  It locks the discussion thread last.
+- **Recovery of a withdrawn question.** `TeamQuestionWithdrawals` takes the team redaction lock before it clears the message.
 
 #### People and workspaces
 

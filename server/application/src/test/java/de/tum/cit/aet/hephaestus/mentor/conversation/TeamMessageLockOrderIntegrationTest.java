@@ -243,7 +243,7 @@ class TeamMessageLockOrderIntegrationTest extends AbstractTeamDiscussionStorageI
                 seen.review(),
                 UUID.randomUUID(),
                 TeamMessageKind.REVIEW_FEEDBACK,
-                new TeamPost.Composed("Look at the label", null, List.of()),
+                new TeamPost.Composed("Look at the label"),
                 List.of(
                         source(0, TeamMessageSourceKind.RESULT, seen.result(), true),
                         source(1, TeamMessageSourceKind.VERSION, seen.version(), false)));
@@ -480,8 +480,8 @@ class TeamMessageLockOrderIntegrationTest extends AbstractTeamDiscussionStorageI
                 team,
                 review,
                 UUID.randomUUID(),
-                TeamMessageKind.ANSWER,
-                new TeamPost.Composed("Look at the label", null, List.of()),
+                TeamMessageKind.REVIEW_FEEDBACK,
+                new TeamPost.Composed("Look at the label"),
                 List.of(source(0, TeamMessageSourceKind.MESSAGE, question, true)));
     }
 

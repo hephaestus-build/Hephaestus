@@ -344,7 +344,7 @@ class ContentAudienceGuardIntegrationTest extends BaseIntegrationTest {
 
     /** A member's control over their own words holds while team mentoring is off; the review's audience stays as is. */
     @Test
-    void shouldKeepTheAudienceForOwnWordsWhileTeamMentoringIsOff() {
+    void shouldRefuseReviewReadsWhileTeamMentoringIsOffAndAfterTheMemberLeaves() {
         UUID review = reviewOf(observation(SEALED, null));
         seal(review, SEALED, CLOSED);
         UUID personal =
@@ -353,19 +353,11 @@ class ContentAudienceGuardIntegrationTest extends BaseIntegrationTest {
         teams.teamMentoring(course, false);
 
         assertThat(guard.mayReadReview(id(), review, a)).as("a read").isFalse();
-        assertThat(guard.inAudienceForOwnWords(id(), review, a))
-                .as("a current member")
-                .isTrue();
-        assertThat(guard.inAudienceForOwnWords(id(), review, account()))
-                .as("a workspace member outside the team")
-                .isFalse();
-        assertThat(guard.inAudienceForOwnWords(id(), personal, a))
-                .as("a personal review")
-                .isFalse();
+        assertThat(guard.mayReadReview(id(), review, account())).isFalse();
+        assertThat(guard.mayReadReview(id(), personal, a)).isFalse();
         jdbc.update("DELETE FROM project_team_member WHERE team_id = ? AND account_id = ?", team, a);
-        assertThat(guard.inAudienceForOwnWords(id(), review, a))
-                .as("a removed member")
-                .isFalse();
+        teams.teamMentoring(course, true);
+        assertThat(guard.mayReadReview(id(), review, a)).isFalse();
     }
 
     private void assertReadable(long reader, UUID review, UUID observation) {

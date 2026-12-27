@@ -354,18 +354,6 @@
 		"removeWhen": "A route passes the part of mentor in, or AnswerUseDisclosure moves to the shared base."
 	},
 	{
-		"id": "workspaces>mentor:TeamMemberMessage.stories>MessageStatus",
-		"owner": "workspaces",
-		"reason": "A story, test or fixture of workspaces uses MessageStatus from mentor.",
-		"removeWhen": "TeamMemberMessage.stories no longer renders or reads MessageStatus."
-	},
-	{
-		"id": "workspaces>mentor:TeamMemberMessage>ConversationMessage",
-		"owner": "workspaces",
-		"reason": "A product module of workspaces uses ConversationMessage from mentor.",
-		"removeWhen": "A route passes the part of mentor in, or ConversationMessage moves to the shared base."
-	},
-	{
 		"id": "workspaces>mentor:TeamMentorMessage>ConversationMessage",
 		"owner": "workspaces",
 		"reason": "A product module of workspaces uses ConversationMessage from mentor.",
