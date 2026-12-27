@@ -19,10 +19,10 @@ public interface StoredEvents {
     int deleteResource(long workspaceId, IntegrationKind provider, String resource);
 
     /**
-     * Erases one provider's events that wait for a handler, and one producer's terminal copies. In a suspended workspace
-     * the first ones would wait until its resume.
+     * Deletes the provider's queued, leased and failed events and the handled events of the named producer.
+     * A handler that loses its event cannot commit a later write or settle the lease.
      */
-    int deleteQueuedAndHandledByProducer(long workspaceId, IntegrationKind provider, String producer);
+    int deleteForDisconnect(long workspaceId, IntegrationKind provider, String producer);
 
     /**
      * Ends one provider's unhandled and failed events about this resource and empties their payloads. This waits for

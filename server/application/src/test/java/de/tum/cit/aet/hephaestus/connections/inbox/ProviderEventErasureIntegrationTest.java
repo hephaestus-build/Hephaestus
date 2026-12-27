@@ -528,8 +528,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                         Instant.now(),
                         attempt -> transactions.executeWithoutResult(status -> {
                             if (disconnect)
-                                storedEvents.deleteQueuedAndHandledByProducer(
-                                        workspace.getId(), IntegrationKind.SLACK, "MENTOR");
+                                storedEvents.deleteForDisconnect(workspace.getId(), IntegrationKind.SLACK, "MENTOR");
                             else storedEvents.deleteResource(workspace.getId(), IntegrationKind.SLACK, "C1");
                         })))
                 .isTrue();
