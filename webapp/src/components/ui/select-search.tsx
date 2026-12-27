@@ -105,6 +105,8 @@ type SelectClearProps = Omit<
 function SelectClear({ className, children, ...props }: SelectClearProps) {
 	return (
 		<SelectClearPrimitive
+			// Safari otherwise skips buttons in the default Tab order.
+			tabIndex={0}
 			className={cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), className)}
 			{...props}
 		>

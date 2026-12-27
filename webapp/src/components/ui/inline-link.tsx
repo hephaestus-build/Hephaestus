@@ -69,6 +69,8 @@ export function InlineLink({
 	} else if (onClick) {
 		defaultTagName = "button";
 		ownProps.type = "button";
+		// Safari otherwise skips buttons in the default Tab order.
+		ownProps.tabIndex = props.tabIndex ?? 0;
 	}
 	const interactive = defaultTagName !== "span" || render !== undefined;
 	ownProps.className = cn(

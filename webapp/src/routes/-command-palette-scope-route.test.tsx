@@ -354,6 +354,8 @@ describe("Ask Hephaestus from the search", () => {
 			screen.getByRole("button", { name: "Do not send this page with your message" }),
 		);
 		expect(screen.queryByText("From Teams")).toBeNull();
+		// Search gives focus back to the control that had it. The question then still takes it to the draft.
+		screen.getByRole("button", { name: "Close Ask Hephaestus" }).focus();
 
 		await user.type(await openPalette(), "why Not met?");
 		await user.click(await screen.findByRole("option", { name: "Ask Hephaestus: “why Not met?”" }));

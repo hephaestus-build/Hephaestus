@@ -1,5 +1,5 @@
 import { keepFocus } from "@ui-sdk/core";
-import type { InputController } from "@ui-sdk/core/input";
+import { createInputController, type InputController } from "@ui-sdk/core/input";
 import { ArrowUpIcon, LockIcon, SquareIcon, UsersIcon } from "lucide-react";
 import {
 	type ReactNode,
@@ -19,6 +19,7 @@ import {
 	InputGroupTextarea,
 } from "@/components/ui/input-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { useMessageSubmitShortcut } from "@/lib/keyboard-shortcuts";
 import { rendersContent } from "@/lib/react-node";
 import { hasText } from "@/lib/text";
@@ -30,6 +31,10 @@ import { ComposerDescription } from "./composer-description";
  * because each audience has its own composer and its own draft.
  */
 export type ComposerAudience = { kind: "PRIVATE" } | { kind: "TEAM"; teamName: string };
+
+function hasFinePointer() {
+	return window.matchMedia("(pointer: fine)").matches;
+}
 
 function AudienceLabel({ audience, id }: { audience: ComposerAudience; id: string }) {
 	const Icon = audience.kind === "PRIVATE" ? LockIcon : UsersIcon;
@@ -105,13 +110,18 @@ function ComposerForm({
 }: ConversationComposerProps) {
 	const audienceId = useId();
 	const textareaRef = useRef<HTMLTextAreaElement>(null);
+	const [ownController] = useState(createInputController);
+	const field = controller ?? ownController;
+	const { focus: focusField } = field;
 	const previousFocusRequest = useRef(focusRequest);
 	useLayoutEffect(() => {
 		if (focusRequest !== previousFocusRequest.current) {
 			previousFocusRequest.current = focusRequest;
-			keepFocus(() => textareaRef.current ?? undefined);
+			focusField();
 		}
-	}, [focusRequest]);
+	}, [focusRequest, focusField]);
+	// Stop leaves with the answer. On a touch screen, focus in the field would raise the keyboard.
+	const stopRef = useFocusOnLeave(() => (hasFinePointer() ? textareaRef.current : null));
 	const draft = useDraft(draftKey);
 	const [localInput, setLocalInput] = useState("");
 	const input = draftKey === undefined ? localInput : draft;
@@ -135,7 +145,7 @@ function ComposerForm({
 		onSend(input.trim());
 		setInput("");
 		// Clearing the draft disables Send. Recover lost focus without raising a touch keyboard.
-		if (window.matchMedia("(pointer: fine)").matches) {
+		if (hasFinePointer()) {
 			keepFocus(() => textareaRef.current ?? undefined);
 		}
 	};
@@ -149,7 +159,7 @@ function ComposerForm({
 					// content only after the timeline above it has scrolled to its end.
 					rows={1}
 					ref={textareaRef}
-					controller={controller}
+					controller={field}
 					aria-label={label}
 					aria-describedby={
 						[audience === undefined ? undefined : audienceId, describedBy]
@@ -176,6 +186,7 @@ function ComposerForm({
 								<TooltipTrigger
 									render={
 										<InputGroupButton
+											ref={stopRef}
 											variant="outline"
 											size="icon-sm"
 											aria-label={stop.label}

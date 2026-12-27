@@ -1,5 +1,5 @@
 import { useArgs } from "storybook/preview-api";
-import { expect, fn, screen } from "storybook/test";
+import { expect, fn, screen, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 import { Field, FieldLabel } from "@/components/ui/field";
 
@@ -46,7 +46,9 @@ export const Default = meta.story({
 		await userEvent.click(canvas.getByRole("combobox", { name: "Time zone" }));
 		await userEvent.type(screen.getByLabelText("Search time zones"), "new york");
 		await userEvent.click(await screen.findByRole("option", { name: "America/New York" }));
-		await expect(args.onChange).toHaveBeenCalledWith("America/New_York");
+		await waitFor(async () => {
+			await expect(args.onChange).toHaveBeenCalledWith("America/New_York");
+		});
 		await expect(screen.queryByRole("listbox", { name: "Time zones" })).not.toBeInTheDocument();
 	},
 });

@@ -291,7 +291,7 @@ export const GuardedParent = meta.story({
 				</DetailDrawerHeader>
 				<DrawerBody>
 					{level.nested ? (
-						<Button onClick={() => level.closeTo(0)}>Practice profile</Button>
+						<Button onClick={() => level.closeTo(0)}>Close every level</Button>
 					) : (
 						<DraftField />
 					)}
@@ -301,7 +301,7 @@ export const GuardedParent = meta.story({
 	},
 	render: (args) => <DetailDrawerStack {...args} />,
 	play: async ({ args }) => {
-		const jump = await screen.findByRole("button", { name: "Practice profile" });
+		const jump = await screen.findByRole("button", { name: "Close every level" });
 		await expectSettledVisible(jump);
 		await userEvent.click(jump);
 		await expect(args.onClose).toHaveBeenCalledWith(0);

@@ -149,6 +149,8 @@ function SelectTrigger({
 	return (
 		<SelectTriggerPrimitive
 			id={id}
+			// Safari otherwise skips buttons in the default Tab order.
+			tabIndex={0}
 			aria-busy={pending || undefined}
 			data-size={size}
 			className={cn(

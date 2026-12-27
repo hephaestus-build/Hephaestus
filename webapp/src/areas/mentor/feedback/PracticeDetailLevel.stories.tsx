@@ -1082,10 +1082,11 @@ const feedbackScroll = recordScrollIntoView();
 async function expectFeedbackArrival(behavior: ScrollBehavior) {
 	const panel = await screen.findByRole("tabpanel", { name: /^Feedback/u });
 	const card = within(panel).getByRole("article", { name: oldestDescribedCard?.headline });
-	const target = card.closest<HTMLElement>("[data-current]:has(> article)");
+	// The card's own box, not its mark: the mark ends with the highlight, which a slow page can outlast.
+	const target = card.parentElement;
 	const viewport = card.closest<HTMLElement>('[data-slot="drawer-body"]');
 	if (target === null || viewport === null) {
-		throw new Error("The linked feedback must be marked inside the practice drawer");
+		throw new Error("The linked feedback must be inside the practice drawer");
 	}
 
 	await expect(feedbackScroll.behaviorsFor(target)).toEqual([behavior]);

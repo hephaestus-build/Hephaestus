@@ -537,7 +537,8 @@ function SidebarMenuButton({
 			{
 				"data-sidebar": "menu-button",
 				"data-size": size,
-
+				// Safari otherwise skips buttons in the default Tab order.
+				tabIndex: render === undefined ? 0 : undefined,
 				className: cn(sidebarMenuButtonVariants({ variant, size }), className),
 			},
 			{ ...props, render },

@@ -124,6 +124,26 @@ export const FocusStaysOnStop = meta.story({
 	},
 });
 
+function StoppableComposer(props: ConversationComposerProps) {
+	const [answering, setAnswering] = useState(true);
+	return (
+		<ConversationComposer
+			{...props}
+			stop={answering ? { label: "Stop answer", onStop: () => setAnswering(false) } : undefined}
+		/>
+	);
+}
+
+/** Stop leaves when the answer ends, and the field takes its focus. */
+export const FocusLeavesStop = meta.story({
+	render: (args) => <StoppableComposer {...args} />,
+	play: async ({ canvas, userEvent }) => {
+		canvas.getByRole("button", { name: "Stop answer" }).focus();
+		await userEvent.keyboard("{Enter}");
+		await waitFor(async () => expect(canvas.getByRole("textbox")).toHaveFocus());
+	},
+});
+
 const REMOVE_PAGE = "Do not send this page with your message";
 
 function pageContext(label: string) {

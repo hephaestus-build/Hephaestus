@@ -121,13 +121,13 @@ async function serve(context: BrowserContext, unanswered: Set<string>) {
  */
 async function motionEnded(page: Page) {
 	await page.waitForFunction(() =>
-		document
-			.getAnimations()
-			.every(
-				(animation) =>
-					animation.playState !== "running" ||
-					animation.effect?.getComputedTiming().iterations === Infinity,
-			),
+		document.getAnimations().every(
+			(animation) =>
+				// A scroll-driven animation, such as a scroll fade, follows its scroller and never ends.
+				animation.timeline !== document.timeline ||
+				animation.playState !== "running" ||
+				animation.effect?.getComputedTiming().iterations === Infinity,
+		),
 	);
 }
 
@@ -258,7 +258,15 @@ test("an admin requests a review, opens it and cancels it, keyboard only", async
 		});
 	});
 
-	await test.step("Escape closes the level and gives focus back to its link", async () => {
+	await test.step("Escape closes the hint, then the level, and gives focus back to its link", async () => {
+		// The refused button that has focus shows why in a hint, which is the innermost layer.
+		const reason = page
+			.locator("[data-slot=tooltip-content]")
+			.filter({ hasText: "A review of this work is already queued or running." });
+		await expect(reason).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(reason).toBeHidden();
+		await expect(level).toBeVisible();
 		await page.keyboard.press("Escape");
 		await expect(page.getByRole("dialog")).toHaveCount(0);
 		await expect(opener).toBeFocused();
