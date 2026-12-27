@@ -45,6 +45,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreview.dto.GitHubPul
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -418,7 +419,7 @@ public class GitHubPullRequestSyncService {
                         break;
                     }
                 }
-            } catch (InstallationNotFoundException | ConnectionEndedException e) {
+            } catch (InstallationNotFoundException | ConnectionEndedException | SyncRunLostException e) {
                 // Re-throw to abort the entire sync operation
                 throw e;
             } catch (Exception e) {
@@ -700,7 +701,7 @@ public class GitHubPullRequestSyncService {
                                         .withObservedAt(fetchedAt))
                         != null;
             });
-        } catch (ConnectionEndedException e) {
+        } catch (ConnectionEndedException | SyncRunLostException e) {
             throw e;
         } catch (RuntimeException e) {
             log.warn(

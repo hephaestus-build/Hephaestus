@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.dto.GitHubIssueDTO;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncMetadata;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.time.Instant;
 import java.util.Objects;
@@ -287,7 +288,7 @@ public class GitHubSubIssueSyncService {
 
             try {
                 totalLinked += syncSubIssuesForRepository(grant, client, repoOpt.get(), scopeId);
-            } catch (ConnectionEndedException e) {
+            } catch (ConnectionEndedException | SyncRunLostException e) {
                 throw e;
             } catch (InstallationNotFoundException e) {
                 log.warn("Installation not found for scope {}, skipping sub-issue sync", scopeId);
@@ -449,7 +450,7 @@ public class GitHubSubIssueSyncService {
 
                 linkedCount +=
                         sourceWrites.write(pageGrant, () -> processIssueNodes(issueConnection, repository, scopeId));
-            } catch (InstallationNotFoundException | ConnectionEndedException e) {
+            } catch (InstallationNotFoundException | ConnectionEndedException | SyncRunLostException e) {
                 // Re-throw to abort the entire sync operation
                 throw e;
             } catch (Exception e) {

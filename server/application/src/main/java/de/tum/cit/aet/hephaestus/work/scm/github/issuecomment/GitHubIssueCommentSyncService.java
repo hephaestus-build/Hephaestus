@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueCommentCon
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -279,7 +280,7 @@ public class GitHubIssueCommentSyncService {
                 hasMore = pageInfo != null && Boolean.TRUE.equals(pageInfo.getHasNextPage());
                 cursor = pageInfo != null ? pageInfo.getEndCursor() : null;
                 retryAttempt = 0;
-            } catch (InstallationNotFoundException | ConnectionEndedException e) {
+            } catch (InstallationNotFoundException | ConnectionEndedException | SyncRunLostException e) {
                 throw e;
             } catch (FieldAccessException e) {
                 if (isNotFoundError(e.getResponse(), parentPath)) {

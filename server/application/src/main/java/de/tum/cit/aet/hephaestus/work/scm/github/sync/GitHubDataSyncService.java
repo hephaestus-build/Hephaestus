@@ -728,7 +728,10 @@ public class GitHubDataSyncService {
                         synced.rosterComplete(),
                         synced.listedUserIds()));
                 // Last, so that a failure here loses no member that GitHub listed.
-                tokenAccounts.recordAccount(scopeId, synced.organization().getNativeId());
+                sourceWrites.writeSettings(
+                        synced.grant(),
+                        () -> tokenAccounts.recordAccount(
+                                scopeId, synced.organization().getNativeId()));
             }
         } catch (InstallationNotFoundException | ConnectionEndedException | SyncRunLostException e) {
             throw e;

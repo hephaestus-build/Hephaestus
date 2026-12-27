@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordin
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator.GraphQlClassificationContext;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.dto.GitHubUserDTO;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -936,7 +937,7 @@ public class CommitAuthorEnrichmentService {
             try {
                 sourceWrites.writeWithRetry(grant, () -> userProcessor.ensureExists(dto, providerId));
                 processed++;
-            } catch (ConnectionEndedException e) {
+            } catch (ConnectionEndedException | SyncRunLostException e) {
                 throw e;
             } catch (Exception e) {
                 log.debug(

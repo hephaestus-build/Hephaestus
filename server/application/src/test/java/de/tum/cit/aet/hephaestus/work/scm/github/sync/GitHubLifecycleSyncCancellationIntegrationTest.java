@@ -11,6 +11,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
@@ -167,6 +168,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     private GitHubExceptionClassifier exceptionClassifier;
 
     private final GitHubRepositorySyncService metadata = mock(GitHubRepositorySyncService.class);
+    private final ActivityLedgerRepair ledger = mock(ActivityLedgerRepair.class);
     private final GitHubIssueSyncService issues = mock(GitHubIssueSyncService.class);
     private final GitHubPullRequestSyncService pullRequests = mock(GitHubPullRequestSyncService.class);
     private final GitHubTeamSyncService teams = mock(GitHubTeamSyncService.class);
@@ -259,6 +261,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 .orElseThrow();
         assertThat(waiting.getStatus()).isEqualTo(SyncJobStatus.PENDING);
         assertThat(waiting.getLost()).isOne();
+        verifyNoInteractions(pullRequests, ledger);
         assertThat(issueRows.findByRepositoryIdAndNumber(first.getId(), 1)).isEmpty();
         assertThat(monitor(first).getIssueRecentCursor()).isEqualTo("next-page");
         assertThat(monitor(first).getIssuesSyncedAt()).isNull();
@@ -517,7 +520,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 exceptionClassifier,
                 mock(GitHubTokenAccounts.class),
                 graphQlClients,
-                mock(ActivityLedgerRepair.class),
+                ledger,
                 mock(GitHubIssueCommentSyncService.class),
                 sourceWrites);
         var monitors = mock(WorkspaceRepositoryMonitorService.class);

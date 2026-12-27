@@ -342,7 +342,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         organization.setId(3L);
         organization.setNativeId(accountId);
         when(organizationSyncService.syncOrganization(SCOPE_ID, "acme"))
-                .thenReturn(new SyncedOrganization(organization, true, Set.of(9L)));
+                .thenReturn(new SyncedOrganization(organization, true, Set.of(9L), GRANT));
     }
 
     /** The first sync of a connection and the full sync at the start of the server run through here. */

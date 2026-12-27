@@ -179,6 +179,7 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
             monitor.setNameWithOwner("sync-org/stale");
             refused(() -> writes.write(grant, () -> monitors.saveAndFlush(monitor)));
             refused(() -> writes.writeLocal(() -> monitors.saveAndFlush(monitor)));
+            refused(() -> writes.writeSettings(grant, () -> monitors.saveAndFlush(monitor)));
             refuseProgress(workspaceId, targetId);
         });
 

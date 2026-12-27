@@ -469,7 +469,10 @@ A repository added while a job runs gets its first read after that job.
 **The fence.** Each transaction that stores a page of such a job calls `SyncRunFence.check()` after it shares the connection.
 The check reads the row with `FOR KEY SHARE`, so the heartbeat, the progress and a cancel pass it.
 A server takes the job of another one with `FOR UPDATE SKIP LOCKED`. It leaves a job with an open page for the next minute.
-So a server that lost its job stores nothing more, and its page rolls back with `SyncRunLostException`.
+
+A server that lost its job can no longer store a page, a cursor or other sync state.
+The transaction rolls back with `SyncRunLostException`.
+Erasure and repairs that use only stored rows can still finish.
 
 For a separate write of a cursor, timestamp or error, `SyncRunFence.checkWithConnection()` first shares the workspace and the connection.
 The hold is bound to the thread of the job. A runner that stores on other threads must hand it on.

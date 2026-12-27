@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
 import java.time.Duration;
@@ -40,6 +41,7 @@ public class SourceWrites {
     private final ActiveConnections sources;
     private final WorkspaceSummaryQuery workspaces;
     private final ConnectionLocks locks;
+    private final WorkspaceLocks workspaceLocks;
     private final TransactionTemplate transactions;
     private final SyncRunFence fence;
     private final RetryTemplate retries = new RetryTemplate(CONTENTION);
@@ -116,6 +118,21 @@ public class SourceWrites {
             }
             fence.check();
             return write.get();
+        });
+    }
+
+    /**
+     * A change of connection settings takes the connection for update after it has locked the provider resources.
+     * Sharing it first would invert that order. Check the grant and the job before the transaction can commit.
+     */
+    public void writeSettings(SourceGrant grant, Runnable change) {
+        transactions.executeWithoutResult(status -> {
+            if (!workspaceLocks.holdActive(grant.workspaceId()))
+                throw new ConnectionEndedException(grant.workspaceId());
+            change.run();
+            if (!locks.share(grant.workspaceId(), grant.connection()))
+                throw new ConnectionEndedException(grant.workspaceId());
+            fence.check();
         });
     }
 
