@@ -522,6 +522,8 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
     private PullRequest createMinimalPullRequest(GitHubIssueDTO dto, Repository repository, ProcessingContext context) {
         PullRequest pr = new PullRequest();
         populateBaseIssueFields(pr, dto, repository, context);
+        // The comment can be newer than the opening, but it carries no head to version the open work.
+        if (pr.getState() == Issue.State.OPEN) pr.setUpdatedAt(null);
 
         // The payload is an issue with a reference to the pull request. It has no branch and no size of the change, and
         // GitHub can put the merge time in the reference, but GitHubIssueDTO reads only its links.

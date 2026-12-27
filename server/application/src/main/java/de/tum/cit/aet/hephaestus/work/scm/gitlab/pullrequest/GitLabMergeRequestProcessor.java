@@ -268,7 +268,15 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
     @Nullable
     public PullRequest process(GitLabMergeRequestEventDTO event, ProcessingContext context) {
         Processed processed = processInternal(event, context);
-        return processed == null ? null : processed.pr();
+        if (processed == null) return null;
+        PullRequest pr = processed.pr();
+        boolean opening = "open".equals(context.webhookAction()) && processed.before() != null;
+        if (opening && pr.getState() == Issue.State.OPEN && pr.getDeletedAt() == null) {
+            eventPublisher.publishEvent(new ScmDomainEvent.PullRequestCreated(
+                    ScmEventPayload.PullRequestData.from(pr),
+                    EventContext.from(context).withoutReport()));
+        }
+        return pr;
     }
 
     /**
@@ -1015,7 +1023,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
             eventPublisher.publishEvent(new ScmDomainEvent.PullRequestCreated(
                     ScmEventPayload.PullRequestData.from(pr), EventContext.from(context)));
             log.debug("Created merge request: nativeId={}, iid={}", nativeId, mrNumber);
-        } else {
+        } else if (!"open".equals(context.webhookAction())) {
             eventPublisher.publishEvent(new ScmDomainEvent.PullRequestUpdated(
                     ScmEventPayload.PullRequestData.from(pr),
                     authoredChanges(previousTitle, previousBody, pr),

@@ -29,6 +29,8 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
     Optional<ItemEvent> findByWorkspaceIdAndItemIdAndNameAndSourceKey(
             long workspaceId, long itemId, String name, String sourceKey);
 
+    boolean existsByWorkspaceIdAndItemIdAndName(long workspaceId, long itemId, String name);
+
     /** The source key of the newest occasion of this name. Null if there is none, or if it has no key. */
     @Query(value = """
             SELECT source_key FROM item_event

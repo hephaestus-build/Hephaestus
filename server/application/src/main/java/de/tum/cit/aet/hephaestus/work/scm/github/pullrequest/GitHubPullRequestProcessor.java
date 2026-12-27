@@ -194,6 +194,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
             }
         }
 
+        boolean opening = "opened".equals(context.webhookAction());
         PullRequestBefore known = existingOpt.map(PullRequestBefore::of).orElse(null);
 
         // Skip the core upsert if existing data is as new (prevents stale webhooks from
@@ -244,6 +245,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
                                     : Set.of("relationships", ScmItemEvents.CLOSING_ISSUES_FIELD),
                             EventContext.from(context)));
                 }
+                if (opening) offerOpening(stored, context);
                 return stored;
             }
         }
@@ -297,7 +299,9 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
         // locked.
         boolean identityChanged = adoptCanonicalNativeId(pr, dbId, providerId);
         if (!result.applied()) {
-            return identityChanged ? pullRequestRepository.save(pr) : pr;
+            if (identityChanged) pr = pullRequestRepository.save(pr);
+            if (opening) offerOpening(pr, context);
+            return pr;
         }
 
         boolean closingIssuesChanged = replaceClosingIssues(dto, pr, repository, context);
@@ -336,6 +340,8 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
                         pr.getId(),
                         pr.isMerged());
             }
+        } else if (opening) {
+            offerOpening(pr, context);
         } else {
             Set<String> changedFields = computeChangedFields(existingOpt.get(), pr, context.isSync());
             if (!changedFields.isEmpty() || relationshipsChanged) {
@@ -359,6 +365,13 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
         }
 
         return pr;
+    }
+
+    private void offerOpening(PullRequest pr, ProcessingContext context) {
+        if (pr.getState() != Issue.State.OPEN || pr.getDeletedAt() != null) return;
+        eventPublisher.publishEvent(new ScmDomainEvent.PullRequestCreated(
+                ScmEventPayload.PullRequestData.from(pr),
+                EventContext.from(context).withoutReport()));
     }
 
     /**

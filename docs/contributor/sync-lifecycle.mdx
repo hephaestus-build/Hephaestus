@@ -550,7 +550,17 @@ For these, the compare and the write are one step, also when a sync writes the s
   The record goes with its repository.
 
 **An event records its item event once.**
-A lifecycle event has one identity, its source key.
+An issue, pull request or merge request opens once.
+A comment or review can store the work first, without reporting the opening.
+If a comment has no head commit for an open pull or merge request, the new row has no `updated_at`.
+The next full payload can then supply the head, even if the comment came later.
+A sync that finds this row does not infer an opening.
+
+The opening webhook reports the stored work if it is still open, even when the payload is older.
+In that case the creation date of the work limits how late a review can start.
+Under the item lock, the recorder checks for an opening by name, also when a sync recorded it first.
+
+Other lifecycle events have a source key.
 `ScmEventIdentity` derives it, and the webhook, a late delivery, a redelivery and the sync derive the same key for the same change:
 
 - A push is the move from one head commit to the next.
