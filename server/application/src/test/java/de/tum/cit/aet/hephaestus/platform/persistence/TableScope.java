@@ -172,6 +172,7 @@ enum TableScope {
                         "review_setup",
                         "review_setup_practice",
                         "review_setup_team",
+                        "review_step",
                         "slack_channel_consent_event",
                         "slack_message",
                         "slack_monitored_channel",

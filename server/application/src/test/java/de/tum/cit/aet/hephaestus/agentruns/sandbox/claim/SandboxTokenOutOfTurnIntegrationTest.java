@@ -45,6 +45,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxController;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxRuns;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -148,6 +149,7 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
     private final CompositionClosing compositionClosing = mock(CompositionClosing.class);
     private final ComposerTranscript composerTranscript = mock(ComposerTranscript.class);
     private final ReviewSandboxRuns reviewRuns = mock(ReviewSandboxRuns.class);
+    private final Object reviewSteps = ReviewStepFixtures.steps();
     private final ConversationTurnContexts turnContexts = mock(ConversationTurnContexts.class);
     private final ConversationTurnCompletion turnCompletion = mock(ConversationTurnCompletion.class);
     private final ConversationTurns turns = mock(ConversationTurns.class);
@@ -188,6 +190,7 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
                             composeKind, compositionSessions, compositionClosing, composerTranscript));
             factory.registerSingleton(
                     "reviewSandboxController", new ReviewSandboxController(reviewRuns, runs, authority));
+            factory.registerSingleton("reviewStepController", ReviewStepFixtures.controller(reviewSteps));
             factory.registerSingleton(
                     "conversationTurnController",
                     new ConversationTurnController(turnContexts, turnCompletion, turns, usage));
@@ -361,6 +364,8 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
             new String[] {"GET", "runtime", "application/json"},
             new String[] {"GET", "runtime/workspace", "application/json"},
             new String[] {"POST", "runtime/result", "application/x-tar"},
+            new String[] {"POST", "steps/begin", "application/json"},
+            new String[] {"POST", "steps/" + UUID.randomUUID() + "/finish", "application/json"},
             new String[] {"POST", "turn/link-result", "application/json"},
             new String[] {"POST", "turn/link-problem", "application/json"},
             new String[] {"POST", "turn/show-feedback", "application/json"},
@@ -400,6 +405,7 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
                 compositionClosing,
                 composerTranscript,
                 reviewRuns,
+                reviewSteps,
                 turnContexts,
                 turnCompletion,
                 turns,

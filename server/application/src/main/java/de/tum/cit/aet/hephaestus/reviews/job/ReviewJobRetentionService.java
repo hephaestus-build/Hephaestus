@@ -75,7 +75,7 @@ public class ReviewJobRetentionService {
     /**
      * {@code @SchedulerLock} single-flights this across replicas: concurrent passes cannot go faster (the
      * batches serialize on row-level contention anyway) and only multiply lock/WAL pressure.
-     * {@code lockAtMostFor} must stay above the six passes' combined {@link BoundedBatchPass#DEFAULT_BUDGET}.
+     * {@code lockAtMostFor} must stay above the seven passes' combined {@link BoundedBatchPass#DEFAULT_BUDGET}.
      */
     @Scheduled(fixedDelay = 6, initialDelay = 1, timeUnit = TimeUnit.HOURS)
     @SchedulerLock(name = "agent-job-retention", lockAtMostFor = "PT40M", lockAtLeastFor = "PT10S")
@@ -84,6 +84,7 @@ public class ReviewJobRetentionService {
         deleteUnusableCompositionInputs();
         deleteExpiredHandoffs();
         stripPayloads();
+        expireSteps();
         deleteOldRows();
         retireReceiptsOfDeletedJobs();
     }
@@ -125,6 +126,18 @@ public class ReviewJobRetentionService {
                     "Retention: stripped payloads from {} terminal review_job row(s) completed before {}",
                     result.affected(),
                     cutoff);
+        }
+    }
+
+    /** The contents of a step can quote the work as the payload does, so they live as long. */
+    private void expireSteps() {
+        Instant cutoff = clock.instant().minus(retention.payloadRetention());
+        BoundedBatchPass.Result result = pass.run(log, "review-steps", () -> {
+            Long cleared = transactionTemplate.execute(status -> jobRepository.expireSteps(cutoff, pass.batchSize()));
+            return cleared != null ? Math.toIntExact(cleared) : 0;
+        });
+        if (result.affected() > 0) {
+            log.info("Retention: deleted the contents of {} step(s) of ended review jobs", result.affected());
         }
     }
 

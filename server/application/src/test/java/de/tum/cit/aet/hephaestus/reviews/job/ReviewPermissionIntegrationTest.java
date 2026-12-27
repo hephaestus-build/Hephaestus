@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.AccountDirectoryService;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
-import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
@@ -19,8 +18,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.call.CallSource;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
-import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
-import de.tum.cit.aet.hephaestus.aimodels.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
@@ -72,7 +69,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.ResourceHolderSupport;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import tools.jackson.databind.json.JsonMapper;
 
 /** The rule that says whether a review may start or go on, over the rows that it reads and beside their writers. */
 class ReviewPermissionIntegrationTest extends AbstractResultAdmissionIntegrationTest {
@@ -111,9 +107,6 @@ class ReviewPermissionIntegrationTest extends AbstractResultAdmissionIntegration
 
     @Autowired
     private JdbcTemplate jdbc;
-
-    @Autowired
-    private JsonMapper json;
 
     @Autowired
     private ApplicationContext context;
@@ -494,29 +487,7 @@ class ReviewPermissionIntegrationTest extends AbstractResultAdmissionIntegration
 
     /** A running review of the scenario's work whose job froze a cloud model. */
     private ReviewAdmissionData.Pending review(@Nullable Long developer) {
-        var pending = admissions.pending(scenario, Instant.now(), developer);
-        var snapshot = new ConfigSnapshot(
-                ConfigSnapshot.SCHEMA_VERSION,
-                new FrozenModel(
-                        LlmApiProtocol.OPENAI_RESPONSES,
-                        "https://models.example/v1",
-                        "model-1",
-                        UsageFundingSource.WORKSPACE,
-                        1L,
-                        2L,
-                        workspace,
-                        DataHandlingTier.CLOUD,
-                        null,
-                        null,
-                        false),
-                16000,
-                1000,
-                600);
-        jdbc.update(
-                "UPDATE review_job SET config_snapshot=CAST(? AS jsonb) WHERE id=?",
-                json.writeValueAsString(snapshot.toJson(json)),
-                pending.jobId());
-        return pending;
+        return admissions.onCloudModel(admissions.pending(scenario, Instant.now(), developer));
     }
 
     private void assigned(ReviewAdmissionData.Pending pending, @Nullable Long developer) {

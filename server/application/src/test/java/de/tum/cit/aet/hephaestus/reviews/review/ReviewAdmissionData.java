@@ -1,6 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
+import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
@@ -36,6 +39,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -217,6 +221,33 @@ public class ReviewAdmissionData {
                 .detail(detail)
                 .build());
         return new Pending(scenario, review, job, developerId);
+    }
+
+    /** Freezes a cloud model of the workspace on the job, so that the rule about models has one to judge. */
+    @Transactional
+    public Pending onCloudModel(Pending pending) {
+        var snapshot = new ConfigSnapshot(
+                ConfigSnapshot.SCHEMA_VERSION,
+                new de.tum.cit.aet.hephaestus.aimodels.config.FrozenModel(
+                        LlmApiProtocol.OPENAI_RESPONSES,
+                        "https://models.example/v1",
+                        "model-1",
+                        UsageFundingSource.WORKSPACE,
+                        1L,
+                        2L,
+                        pending.review().getWorkspaceId(),
+                        DataHandlingTier.CLOUD,
+                        null,
+                        null,
+                        false),
+                16000,
+                1000,
+                600);
+        jdbc.sql("UPDATE review_job SET config_snapshot=CAST(:snapshot AS jsonb) WHERE id=:id")
+                .param("snapshot", json.writeValueAsString(snapshot.toJson(json)))
+                .param("id", pending.jobId())
+                .update();
+        return pending;
     }
 
     /** Adds another practice to the pending review, withheld for {@code reason} without running. */

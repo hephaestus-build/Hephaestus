@@ -3214,6 +3214,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 "feedback_decision_actor",
                 "product_feedback_resolver",
                 "review_attempt_input",
+                "review_step",
                 "team_element",
                 "team_snapshot",
                 "reply_coverage")) {

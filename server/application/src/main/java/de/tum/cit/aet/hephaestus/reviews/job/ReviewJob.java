@@ -219,6 +219,11 @@ public class ReviewJob {
     @Column(name = "cancellation_reason", length = 32)
     private @Nullable ReviewJobCancellationReason cancellationReason;
 
+    /** The job's current copy of the work, by its receipt. */
+    @Setter(AccessLevel.NONE)
+    @Column(name = "evidence_copy_id", insertable = false, updatable = false)
+    private @Nullable UUID evidenceCopyId;
+
     @Column(name = "admission_attempt")
     private @Nullable Integer admissionAttempt;
 
