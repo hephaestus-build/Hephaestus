@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
+import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.adapter.WorkspaceRepositoryMonitorsAdapter;
@@ -64,6 +65,9 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
 
     @Mock
     private RepositoryToMonitorRepository repositoryToMonitorRepository;
+
+    @Mock
+    private WorkspaceSyncStates states;
 
     @Mock
     private RepositoryRepository repositoryRepository;
@@ -112,7 +116,7 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
                 repositoryRepository,
                 unusedRepositories,
                 teamRepository,
-                organizationMembershipRepository,
+                new OrganizationMirrorEraser(teamRepository, organizationMembershipRepository, states),
                 eventPublisher,
                 context);
     }
@@ -136,7 +140,7 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
                     RepositoryToMonitor monitor = new RepositoryToMonitor();
                     monitor.setNativeId(nativeId);
                     monitor.setNameWithOwner(namesWithOwner[(int) nativeId - 1]);
-                    monitor.setWorkspace(workspace);
+                    monitor.setWorkspaceId(workspace.getId());
                     return monitor;
                 })
                 .toList();

@@ -1,4 +1,4 @@
-import { expect, within } from "storybook/test";
+import { expect, fn, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { NEW_FEEDBACK_CARD } from "@/stories/practice-feedback-cards-story-mock-data";
@@ -172,5 +172,93 @@ export const Reflow = meta.story({
 			work.getByRole("link", { name: /^#21\b/u }),
 			work.getByRole("link", { name: /^#22\b/u }),
 		]);
+	},
+});
+
+/** The line in a box wide enough to hold it, which a play function then narrows. */
+function openWide(list: HTMLElement) {
+	const scroller = list.parentElement;
+	const frame = scroller?.parentElement;
+	if (!scroller || !frame) {
+		throw new Error("Expected the timeline's box and its frame.");
+	}
+	return { scroller, narrow: () => (frame.style.width = "18rem") };
+}
+
+async function expectNewestAfterNarrowing(list: HTMLElement) {
+	const { scroller, narrow } = openWide(list);
+	await expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth);
+	narrow();
+	// A right-to-left box counts down from zero, so the distance scrolled is the magnitude.
+	await waitFor(async () => {
+		await expect(Math.abs(scroller.scrollLeft)).toBeGreaterThan(0);
+	});
+	await expect(Math.abs(scroller.scrollLeft) + scroller.clientWidth).toBeGreaterThanOrEqual(
+		scroller.scrollWidth - 1,
+	);
+}
+
+/** A window that becomes narrow after the line has opened, as a turned phone does: it stays at its newest work. */
+export const NarrowedAfterOpening = meta.story({
+	args: Reflow.input.args,
+	decorators: [
+		(Story) => (
+			<div className="w-[72rem]">
+				<Story />
+			</div>
+		),
+	],
+	parameters: { chromatic: { disableSnapshot: true } },
+	play: async ({ canvas }) => {
+		await expectNewestAfterNarrowing(canvas.getByRole("list", { name: "Where it happened" }));
+	},
+});
+
+/** The same in right-to-left text, where the newest work is at the left. */
+export const NarrowedRightToLeft = meta.story({
+	args: Reflow.input.args,
+	decorators: [
+		(Story) => (
+			<div className="w-[72rem]" dir="rtl">
+				<Story />
+			</div>
+		),
+	],
+	parameters: { chromatic: { disableSnapshot: true } },
+	play: async ({ canvas }) => {
+		await expectNewestAfterNarrowing(canvas.getByRole("list", { name: "Where it happened" }));
+	},
+});
+
+/** A reader who is on an older piece keeps it in place when the window becomes narrow. */
+export const NarrowedWithFocus = meta.story({
+	args: Reflow.input.args,
+	decorators: [
+		(Story) => (
+			<div className="w-[72rem]">
+				<Story />
+			</div>
+		),
+	],
+	parameters: { chromatic: { disableSnapshot: true } },
+	play: async ({ canvas }) => {
+		const list = canvas.getByRole("list", { name: "Where it happened" });
+		const { scroller, narrow } = openWide(list);
+		const [oldest] = within(list).getAllByRole("link");
+		oldest?.focus();
+		await expect(oldest).toHaveFocus();
+		narrow();
+		await waitFor(async () => {
+			await expect(scroller.scrollWidth).toBeGreaterThan(scroller.clientWidth);
+		});
+		// Resize observers report before the next paint; two frames are past it.
+		const painted = fn();
+		requestAnimationFrame(() => {
+			requestAnimationFrame(painted);
+		});
+		await waitFor(async () => {
+			await expect(painted).toHaveBeenCalled();
+		});
+		await expect(scroller.scrollLeft).toBe(0);
 	},
 });

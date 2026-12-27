@@ -28,9 +28,9 @@ public interface WorkItemQueryRepository extends Repository<Issue, Long> {
     String MONITORED = """
             EXISTS (
                 SELECT 1 FROM RepositoryToMonitor rtm
-                WHERE rtm.workspace.id = :workspaceId
+                WHERE rtm.workspaceId = :workspaceId
                 AND rtm.nameWithOwner = work.repository.nameWithOwner
-                    AND monitor_covers_repository(rtm.workspace.id, rtm.nativeId, work.repository.nativeId, work.repository.providerId) = true
+                    AND monitor_covers_repository(rtm.workspaceId, rtm.nativeId, work.repository.nativeId, work.repository.providerId) = true
             )
             AND work.repository.id IN :repositoryIds
             """;

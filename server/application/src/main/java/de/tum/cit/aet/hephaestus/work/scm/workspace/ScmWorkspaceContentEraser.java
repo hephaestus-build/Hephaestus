@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
@@ -21,7 +20,6 @@ import de.tum.cit.aet.hephaestus.workspaces.event.ScmMirrorErasedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -52,7 +50,7 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
     private final RepositoryRepository repositoryRepository;
     private final UnusedRepositories unusedRepositories;
     private final TeamRepository teamRepository;
-    private final OrganizationMembershipRepository organizationMembershipRepository;
+    private final OrganizationMirrorEraser organizationMirror;
 
     private final ApplicationEventPublisher eventPublisher;
     private final ConversationContextLocks context;
@@ -67,7 +65,7 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
             RepositoryRepository repositoryRepository,
             UnusedRepositories unusedRepositories,
             TeamRepository teamRepository,
-            OrganizationMembershipRepository organizationMembershipRepository,
+            OrganizationMirrorEraser organizationMirror,
             ApplicationEventPublisher eventPublisher,
             ConversationContextLocks context) {
         this.workspaces = workspaces;
@@ -79,7 +77,7 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
         this.repositoryRepository = repositoryRepository;
         this.unusedRepositories = unusedRepositories;
         this.teamRepository = teamRepository;
-        this.organizationMembershipRepository = organizationMembershipRepository;
+        this.organizationMirror = organizationMirror;
         this.eventPublisher = eventPublisher;
         this.context = context;
     }
@@ -203,14 +201,6 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
             return 0;
         }
 
-        List<Team> teams = new ArrayList<>(teamRepository.findAllByOrganizationIdAndProviderId(
-                organization.getId(), organization.getProviderId()));
-        // Another workspace whose team sync can still claim the team keeps its settings for it.
-        unassignedTeams.stream()
-                .filter(team -> !UnclaimedTeamRetentionJob.awaitsATeamSync(team, teamRepository, providerAccounts))
-                .forEach(teams::add);
-        teamRepository.deleteAll(teams);
-        organizationMembershipRepository.deleteByOrganizationId(organization.getId());
-        return teams.size();
+        return organizationMirror.erase(organization, unassignedTeams);
     }
 }

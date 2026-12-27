@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.handler;
 
 import de.tum.cit.aet.hephaestus.agentruns.context.CapturedSourceFingerprints;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
-import de.tum.cit.aet.hephaestus.agentruns.task.TaskEnvelope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
@@ -11,6 +10,7 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.version.UncapturableReads;
 import de.tum.cit.aet.hephaestus.practices.version.UnofferedItemCapabilities;
 import de.tum.cit.aet.hephaestus.reviews.context.AppliesWhenEvaluator;
+import de.tum.cit.aet.hephaestus.reviews.context.CapturedInputs;
 import de.tum.cit.aet.hephaestus.reviews.context.ItemEvidenceCapture;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
@@ -78,7 +78,7 @@ public class DefaultReviewExecutionHandler {
     private final Clock clock;
     private final AppliesWhenEvaluator applicability;
     private final ClasspathSourceCatalogRegistry sourceCatalog;
-    private final ReadyPracticeInputs readyInputs;
+    private final AttemptCopies copies;
 
     public PreparedJobInputs prepareInputs(ReviewJob job) {
         var review = assignments.review(job);
@@ -108,8 +108,28 @@ public class DefaultReviewExecutionHandler {
                     : refusal(assignment, item, level);
             if (refusal != null) refused.put(assignment, refusal);
         }
-        var pinned = assigned.stream().filter(a -> !refused.containsKey(a)).toList();
+        // A practice that did not apply to the work that an earlier attempt captured is not open either: it keeps that
+        // decision and its copy until the seal.
+        var pinned = assigned.stream()
+                .filter(a -> !refused.containsKey(a))
+                .filter(a -> !provenAbsent(job, a.practiceSlug()))
+                .toList();
         if (pinned.isEmpty()) return withoutCapture(job, review.id(), refused.values());
+        var occasion = review.occasion();
+        var readable = attemptItems.pin(job, source, item, pinned.getFirst().version(), occasion);
+        // The item itself cannot be read for a person who has not allowed it, so every open practice is affected.
+        if (readable.isEmpty()) return withoutCapture(job, review.id(), consentWithheld(refused.values(), pinned));
+        var kept = copies.reuse(job, review, pinned);
+        if (kept.isPresent()) {
+            var prepared = kept.orElseThrow();
+            try {
+                if (!refused.isEmpty()) record(job, review.id(), null, refused.values());
+            } catch (RuntimeException failure) {
+                prepared.close();
+                throw failure;
+            }
+            return prepared;
+        }
         // Every practice's inputs carry the item's record, so a capture reads its source even when no open practice
         // declares it, as on a retry whose remaining practices read only the code.
         var recordSource = items.descriptorFor(item.kind())
@@ -135,10 +155,6 @@ public class DefaultReviewExecutionHandler {
                                 assignment.version(),
                                 assignment.practice().scanContext()));
         }
-        var occasion = review.occasion();
-        var readable = attemptItems.pin(job, source, item, pinned.getFirst().version(), occasion);
-        // The item itself cannot be read for a person who has not allowed it, so every open practice is affected.
-        if (readable.isEmpty()) return withoutCapture(job, review.id(), consentWithheld(refused.values(), pinned));
         var snapshot = readable.orElseThrow();
         Set<String> scanPaths = null;
         if (level == PracticeLevel.MEMBER) {
@@ -149,7 +165,7 @@ public class DefaultReviewExecutionHandler {
                 scanPaths.addAll(Objects.requireNonNull(grantedContext.get(assignment.id())));
             }
         }
-        files.beginPersonCapture(job);
+        var copy = files.beginPersonCapture(job);
         PreparedEvidence evidence;
         try {
             evidence = evidenceCapture.prepare(
@@ -179,8 +195,7 @@ public class DefaultReviewExecutionHandler {
                     .toList();
             // No open practice reads the refused source, so the next pass would refuse it again: fail instead.
             if (affected.isEmpty()) throw failure;
-            capture.capture(
-                    job.getWorkspaceId(), review.id(), job.getId(), job.getAttempt(), consentWithheld(affected));
+            record(job, review.id(), null, consentWithheld(affected));
             return prepareInputs(job);
         }
         try {
@@ -224,32 +239,20 @@ public class DefaultReviewExecutionHandler {
                                             sourceFingerprints,
                                             practiceSources(assignment, level, item, recordSource)))));
                 }
-                var reused = capture.capture(
-                        job.getWorkspaceId(), review.id(), job.getId(), job.getAttempt(), captureDecisions);
+                var reused = record(job, review.id(), copy, captureDecisions);
                 var report = captured.withReused(pinned.stream()
                         .filter(a -> reused.contains(a.practice().practiceId()))
                         .map(ReviewAssignmentSnapshot::practiceSlug)
                         .collect(Collectors.toSet()));
-                var staged = new LinkedHashMap<>(evidence.files());
-                var ready = pinned.stream()
-                        .filter(a -> decisions.stream()
-                                .anyMatch(d -> d.practiceSlug().equals(a.practiceSlug()) && report.runs(d)))
-                        .toList();
-                readyInputs.stage(
-                        staged,
-                        review,
-                        ready,
-                        grantedContext,
-                        () -> source.record(snapshot, evidence.files()),
-                        Objects.requireNonNullElse(job.getStartedAt(), now));
-                staged.put(
-                        SandboxLayout.TASK_ENVELOPE_FILENAME,
-                        mapper.writeValueAsBytes(TaskEnvelope.practiceReview(
-                                review.id(), job.getId(), job.getAttempt(), job.getWorkspaceId())));
-                // The attempt's copies of the occasion's record are kept no longer than the record itself.
-                // When no practice is ready, the report runs none, and the attempt seals without a sandbox.
-                return files.prepare(job, evidence.withFiles(staged), report)
-                        .withCopiesExpireAt(review.evidenceExpiresAt());
+                boolean runs = decisions.stream().anyMatch(report::runs);
+                var inputs = new CapturedInputs(
+                        runs ? source.record(snapshot, evidence.files()) : null,
+                        grantedContext.entrySet().stream()
+                                .collect(
+                                        Collectors.toMap(entry -> entry.getKey().practiceId(), Map.Entry::getValue)),
+                        Objects.requireNonNullElse(job.getStartedAt(), now),
+                        report);
+                return copies.publish(job, review, pinned, evidence, inputs);
             } catch (RuntimeException failure) {
                 evidence.close();
                 throw failure;
@@ -258,6 +261,23 @@ public class DefaultReviewExecutionHandler {
             files.abortPersonCapture(job);
             throw failure;
         }
+    }
+
+    private static boolean provenAbsent(ReviewJob job, String practiceSlug) {
+        var earlier = job.getCapture();
+        return earlier != null
+                && earlier.path("readiness")
+                        .path("applicability")
+                        .path(practiceSlug)
+                        .path("absent")
+                        .asBoolean(false);
+    }
+
+    /** Records capture's decisions; {@code copy} names what the ready practices are checked on. */
+    private Set<Long> record(
+            ReviewJob job, UUID reviewId, @Nullable UUID copy, Collection<ReviewCaptureDecision> decisions) {
+        return capture.capture(
+                job.getWorkspaceId(), reviewId, job.getId(), job.getAttempt(), copy, List.copyOf(decisions));
     }
 
     /** The withheld decisions of practices that a person's consent kept capture from reading. */
@@ -284,8 +304,7 @@ public class DefaultReviewExecutionHandler {
 
     /** Records the withholdings decided before capture, and returns inputs that start no sandbox. */
     private PreparedJobInputs withoutCapture(ReviewJob job, UUID reviewId, Collection<ReviewCaptureDecision> refused) {
-        if (!refused.isEmpty())
-            capture.capture(job.getWorkspaceId(), reviewId, job.getId(), job.getAttempt(), List.copyOf(refused));
+        if (!refused.isEmpty()) record(job, reviewId, null, refused);
         return new PreparedJobInputs(Map.of(), List.of(), List.of(), null, null);
     }
 

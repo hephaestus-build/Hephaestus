@@ -1192,7 +1192,8 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                                         newer.review(),
                                         admissions.candidate(newer, ResultOutcome.NOT_MET),
                                         Instant.now(),
-                                        CapturedTextProbe.NONE)),
+                                        CapturedTextProbe.NONE,
+                                        null)),
                                 "insert into result (");
                     }
                     case DELETION ->

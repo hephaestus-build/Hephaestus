@@ -333,7 +333,8 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                 .put("providerOrigin", "https://github.com")
                 .put("subject", "history-" + copiedPerson.getId());
         receipt(job, payload.toString());
-        assertThat(copies.custody(scenario.workspace().getId(), List.of(job)).complete())
+        assertThat(copies.custody(scenario.workspace().getId(), List.of(job), null)
+                        .complete())
                 .isEqualTo(dependencies.equals("COMPLETE"));
         assertThat(authorization.permitsHistory(
                         scenario.workspace().getId(), result.getId(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
@@ -343,7 +344,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                 UUID.randomUUID(),
                 providerId,
                 "history-" + copiedPerson.getId());
-        var retained = copies.custody(scenario.workspace().getId(), List.of(job));
+        var retained = copies.custody(scenario.workspace().getId(), List.of(job), null);
         assertThat(retained.complete()).isFalse();
         assertThat(retained.refused()).isTrue();
         assertThat(retained.copiedIdentities()).hasSize(1);

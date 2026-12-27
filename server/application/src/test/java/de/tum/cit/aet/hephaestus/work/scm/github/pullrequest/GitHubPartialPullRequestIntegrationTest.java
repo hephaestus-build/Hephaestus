@@ -196,7 +196,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         RepositoryToMonitor monitor = new RepositoryToMonitor();
         monitor.setNativeId(repository.getNativeId());
         monitor.setNameWithOwner(repository.getNameWithOwner());
-        monitor.setWorkspace(workspace);
+        monitor.setWorkspaceId(workspace.getId());
         monitors.save(monitor);
     }
 

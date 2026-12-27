@@ -315,6 +315,7 @@ These are fields, not metric labels.
 | `action.attempt.failed` | An outbox attempt threw | `action.id`, `action.kind`, `action.attempt`, `error.type`, `error.root_type` (the class of the innermost exception), and `workspace.id` when the action has a workspace |
 | `action.result.late` | An attempt ended after another claim took its action, or after an erasure deleted it. Its result changes nothing | `action.id`, `action.kind`, `action.attempt`, and `workspace.id` when the action has a workspace |
 | `action.ended.uncertain` | An action ended `UNCERTAIN`: its write may have reached the provider, and nothing confirms it | `action.id`, `action.kind`, `action.reason`, and `workspace.id` when the action has a workspace |
+| `slack.write.refused` | Slack refused a post, a delete or a channel join of the outbox for good. If Slack limits the write, the action waits and writes no such record. The record never carries the words or the channel | `action.id`, `action.kind`, `workspace.id`, `slack.error` (Slack's error code, or `other` for a text that is not a code) |
 | `action.attempt.outlived` | An outbox attempt ran longer than its lease. It keeps running without a slot, and its late result changes nothing | `action.id`, `action.kind`, and `workspace.id` when the action has a workspace |
 
 If `agent.review.preparation_restarted` repeats for one review, check server restarts, deploys and capture-stage failures.

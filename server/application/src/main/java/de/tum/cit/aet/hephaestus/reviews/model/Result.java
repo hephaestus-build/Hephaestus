@@ -112,6 +112,13 @@ public class Result {
     @RawObservationAccess
     private @Nullable JsonNode evidence;
 
+    /**
+     * The one copy of the work that the result was read from, by its receipt, which can be gone before the result. Null
+     * on a result that an earlier release recorded.
+     */
+    @Column(name = "evidence_copy_id", updatable = false)
+    private @Nullable UUID evidenceCopyId;
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "example", columnDefinition = "jsonb")
     @RawObservationAccess

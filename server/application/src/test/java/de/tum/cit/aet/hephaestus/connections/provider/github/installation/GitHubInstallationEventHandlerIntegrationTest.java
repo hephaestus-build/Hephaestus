@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoun
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationEventDTO.GitHubInstallationDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -134,7 +135,7 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
                         String.class,
                         workspace.getId()))
                 .containsExactlyInAnyOrder("choice/one", "choice/two");
-        assertThat(workspace.getRepositorySelection()).isNull();
+        assertThat(WorkspaceTestFixtures.selectionOf(workspace.getId())).isNull();
     }
 
     @Test

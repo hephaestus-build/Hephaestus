@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReaderListin
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReadersRead;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.RepositoryReads;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
@@ -14,9 +14,9 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The sync scope of each workspace: which monitored repositories a sync reads, and the sync state that Workspaces
- * stores on the workspace and its monitors. The module that syncs implements its own provider over this port and adds
- * the credentials, which this port never returns. A returned workspace or monitor is for reading in the caller's
+ * The sync scope of each workspace: which monitored repositories a sync reads, and the sync state that Work
+ * stores for the workspace and its monitors. The module that syncs implements its own provider over this port and adds
+ * the credentials, which this port never returns. A returned monitor is for reading in the caller's
  * transaction.
  */
 public interface RepositorySyncScope {
@@ -29,21 +29,22 @@ public interface RepositorySyncScope {
 
     Optional<RepositoryToMonitor> monitor(Long monitorId);
 
-    Optional<Workspace> workspace(Long workspaceId);
+    Optional<SyncedWorkspace> workspace(Long workspaceId);
 
     /** The active, allowed team workspaces whose source is {@code kind} and that may sync now. */
-    List<Workspace> syncScopes(IntegrationKind kind);
+    List<SyncedWorkspace> syncScopes(IntegrationKind kind);
 
-    Optional<Workspace> syncScope(Long workspaceId, IntegrationKind kind);
+    Optional<SyncedWorkspace> syncScope(Long workspaceId, IntegrationKind kind);
 
     /** The workspace's monitors that the scope filter allows. */
-    List<RepositoryToMonitor> allowedMonitors(Workspace workspace);
+    List<RepositoryToMonitor> allowedMonitors(SyncedWorkspace workspace);
 
     void recordSynced(Long monitorId, SyncedPart part, Instant syncedAt);
 
-    void recordScopeSynced(Long workspaceId, SyncedPart part, Instant syncedAt);
+    /** When the sync last read the parts that belong to the whole account of the workspace. */
+    WorkspaceSyncStates.Times scopeTimes(Long workspaceId);
 
-    void recordUsersSynced(Long workspaceId, Instant syncedAt);
+    void recordScopeSynced(Long workspaceId, SyncedPart part, Instant syncedAt);
 
     void recordTeamsSynced(Long workspaceId, Instant syncedAt);
 

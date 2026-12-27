@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
@@ -73,7 +72,6 @@ class RepositoryMonitorNameCollisionIntegrationTest extends AbstractWorkspaceInt
     void shouldAddOtherMonitorsWhenAGitLabNameIsAlreadyHeld() {
         var workspace = createWorkspace(
                 "gitlab-name-collision", "Name collision", "group", AccountType.ORG, persistUser("owner"));
-        workspace.setRepositorySelection(RepositorySelection.ALL);
         workspaces.saveAndFlush(workspace);
         var connection = new Connection(
                 workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.com", 42L, null));
@@ -94,7 +92,7 @@ class RepositoryMonitorNameCollisionIntegrationTest extends AbstractWorkspaceInt
 
     private RepositoryToMonitor monitor(Workspace workspace, String name, long nativeId) {
         var monitor = new RepositoryToMonitor();
-        monitor.setWorkspace(workspace);
+        monitor.setWorkspaceId(workspace.getId());
         monitor.setNativeId(nativeId);
         monitor.setNameWithOwner(name);
         return monitors.saveAndFlush(monitor);

@@ -110,7 +110,7 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
         lenient().when(providerAccounts.organizationBound(5L)).thenReturn(true);
         lenient()
                 .when(providerAccounts.providerAccount(OWNER))
-                .thenReturn(Optional.of(new WorkspaceProviderAccounts.ProviderAccount(GROUP, null)));
+                .thenReturn(Optional.of(new WorkspaceProviderAccounts.ProviderAccount(GROUP)));
         lenient().when(actorSelector.connectedProviderId(OWNER)).thenReturn(Optional.of(PROVIDER_ID));
         lenient().when(actorSelector.connectedProviderId(SECOND)).thenReturn(Optional.of(PROVIDER_ID));
         lenient()

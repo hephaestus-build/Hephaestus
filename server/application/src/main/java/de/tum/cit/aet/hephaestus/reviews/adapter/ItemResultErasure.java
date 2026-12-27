@@ -14,8 +14,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Erases what the reviews of the erased items found. An item that was only deleted at its tool keeps its results,
- * because a tombstone is not an erasure (ADR 0094). The results of an item that is too old go, but the answers that
- * showed feedback from them stay. A result about other work that quotes an erased item stays: it is about that work.
+ * because a tombstone is not an erasure (ADR 0094), but no later attempt reads the work that a review recorded of it.
+ * The results of an item that is too old go, but the answers that showed feedback from them stay. A result about other
+ * work that quotes an erased item stays: it is about that work.
  */
 @Component
 @ConditionalOnServerRole
@@ -30,7 +31,7 @@ class ItemResultErasure implements ItemErasure {
     public void erase(long workspaceId, ItemKind kind, Collection<Long> sourceIds, Reason reason) {
         var work = ErasedWork.of(kind, sourceIds);
         switch (reason) {
-            case DELETED_AT_TOOL -> {}
+            case DELETED_AT_TOOL -> eraser.forgetCapturedWork(workspaceId, work);
             case REMOVED_HERE -> {
                 context.exclude(List.of(workspaceId));
                 eraser.erase(workspaceId, work);

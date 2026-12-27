@@ -12,8 +12,8 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorSources;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.RepositoryReads;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
+import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -60,6 +60,7 @@ public class GitLabProjectAdmission {
     private final WorkspaceRepositoryMonitors monitors;
     private final RepositoryMonitorSources monitorSources;
     private final WorkspaceProviderAccounts providerAccounts;
+    private final WorkspaceSyncStates states;
     private final TransactionTemplate transactions;
     private final RepositoryReadersProvider repositoryReaders;
     private final IdentityProviderLookup providers;
@@ -290,10 +291,7 @@ public class GitLabProjectAdmission {
 
     /** Whether the workspace monitors only the projects it selected, as stored now. */
     private boolean selected(long workspaceId) {
-        return providerAccounts
-                .providerAccount(workspaceId)
-                .filter(policy -> policy.repositorySelection() == RepositorySelection.SELECTED)
-                .isPresent();
+        return states.followsSelectedOnly(workspaceId);
     }
 
     /** Whether {@code path} lies below {@code group}. GitLab paths compare case-insensitively. */

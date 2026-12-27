@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.Kind;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.SlackKind;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.SlackPayload;
 import de.tum.cit.aet.hephaestus.delivery.action.SlackMessageAdapter;
+import de.tum.cit.aet.hephaestus.delivery.action.SlackRefusal;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
@@ -35,6 +36,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.mentor.slack.onboarding.SlackOnboardingService;
+import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
@@ -205,15 +207,47 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
         verify(client, never()).postAdmitted(any(Long.class), any(), any());
     }
 
-    @Test
-    void shouldRespectTheProviderRetryAfterWithoutSpendingAnAttempt() {
+    /** Only an HTTP 429 names a wait. Slack also refuses for a time in the body of an HTTP 200 answer. */
+    @ParameterizedTest
+    @CsvSource({"ratelimited,120000,PT2M", "ratelimited,-1,PT1M", "rate_limited,-1,PT1M", "team_added_to_org,-1,PT1M"})
+    void shouldPostAfterTheWaitWithoutSpendingAnAttemptWhenSlackTakesNoPostForNow(
+            String code, long retryAfterMillis, Duration wait) {
         connected();
         when(client.postAdmitted(eq(WORKSPACE), argThat(destination -> CHANNEL.equals(destination.channelId())), any()))
                 .thenAnswer(admittedPost(invocation -> {
-                    throw new SlackSendException(WORKSPACE, CHANNEL, "ratelimited", 120_000);
-                }));
+                    throw new SlackSendException(WORKSPACE, CHANNEL, code, retryAfterMillis);
+                }))
+                .thenAnswer(admittedPost(invocation -> new SlackMessageService.Posted(CHANNEL, "101.0")));
 
-        assertThat(adapter.execute(attempt(false, true))).isEqualTo(new ActionResult.NotWritten(Duration.ofMinutes(2)));
+        assertThat(adapter.execute(attempt(false, true))).isEqualTo(new ActionResult.NotWritten(wait));
+        assertThat(adapter.execute(attempt(false, true))).isInstanceOf(ActionResult.Done.class);
+    }
+
+    /** The record holds only what an operator needs: no text of the notice, no channel, no free text of Slack. */
+    @ParameterizedTest
+    @CsvSource({"channel_not_found, channel_not_found", "No channel D9 here, other"})
+    void shouldRecordTheErrorWhenSlackRefusesThePostForGood(String error, String recorded) {
+        connected();
+        when(client.postAdmitted(eq(WORKSPACE), any(), any())).thenAnswer(admittedPost(invocation -> {
+            throw new SlackSendException(WORKSPACE, CHANNEL, error);
+        }));
+
+        try (var logs = new LogCapture(SlackRefusal.class)) {
+            assertThat(adapter.execute(attempt(false, true)))
+                    .isEqualTo(new ActionResult.Failed(ActionStopReason.REJECTED));
+            assertThat(logs.events("slack.write.refused"))
+                    .containsExactly(Map.of(
+                            "event.name",
+                            "slack.write.refused",
+                            "action.id",
+                            ACTION.toString(),
+                            "action.kind",
+                            "SLACK_NOTICE",
+                            "workspace.id",
+                            String.valueOf(WORKSPACE),
+                            "slack.error",
+                            recorded));
+        }
     }
 
     @Test

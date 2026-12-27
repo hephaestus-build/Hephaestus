@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.job;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.reviews.context.CapturedCopies;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -201,6 +202,8 @@ class ReviewJobRetentionIntegrationTest extends BaseIntegrationTest {
                     public_review_digest, practice_page_prepared_at, conversation_prepared_at)
                 VALUES (?, ?, ?, ?, repeat('a', 64), now(), now())
                 """, recordId, workspace.getId(), finished.getReviewId(), finished.getId());
+        var keptCopy = CapturedCopies.store(runtimeJdbc, workspace.getId(), pending.getId());
+        CapturedCopies.store(runtimeJdbc, workspace.getId(), finished.getId());
         Instant cutoff = Instant.now().minus(Duration.ofDays(90));
         jobRepository.stripTerminalPayloads(cutoff, 500);
         assertThat(jobRepository.findById(pending.getId()).orElseThrow().getOutput())
@@ -232,6 +235,9 @@ class ReviewJobRetentionIntegrationTest extends BaseIntegrationTest {
                         unsettled.getId(),
                         finished.getId()))
                 .containsExactlyInAnyOrder(pending.getId(), unsettled.getId());
+        assertThat(CapturedCopies.withFiles(runtimeJdbc, pending.getId(), finished.getId()))
+                .as("the stored files go with their job, before its receipt is retired")
+                .containsExactly(keptCopy);
     }
 
     @Test
