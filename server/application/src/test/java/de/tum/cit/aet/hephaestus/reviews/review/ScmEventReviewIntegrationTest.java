@@ -6759,16 +6759,19 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         @EnumSource(
                 value = IdentityProviderType.class,
                 names = {"GITHUB", "GITLAB"})
-        void shouldRecordAnOldPushButReviewNothingWhenASyncFindsIt(IdentityProviderType type) {
+        void shouldReviewOnlyThePushOfTodayWhenASyncFindsItAfterAnOldPush(IdentityProviderType type) {
             var name = ScmItemEvents.PULL_REQUEST_SYNCHRONIZED;
             var known = prepare(type, false, Map.of(), false, List.of(name));
             var old = Found.open(ago(Duration.ofDays(90)));
             sync(type, known, old);
 
             sync(type, known, old.pushed("e".repeat(40), ago(Duration.ofDays(2))));
-
             assertExpired(known, old, name);
             assertThat(reviewsOf(known)).isZero();
+
+            sync(type, known, old.pushed("f".repeat(40), ago(Duration.ofHours(1))));
+            assertThat(occasions(known, old, name)).hasSize(2);
+            assertThat(reviewsOf(known)).isOne();
         }
 
         @ParameterizedTest
@@ -6853,6 +6856,40 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 webhook(known, action, changed, old.head());
             }
             assertRecordedAndReviewedOnce(known, changed, name);
+        }
+
+        /** GitLab locks a merge request while it merges it, and gives no close date. */
+        @Test
+        void shouldRecordOnlyTheMergeWhenASyncSawTheMergeRequestLockedBefore() {
+            var known = prepare(IdentityProviderType.GITLAB, false, Map.of(), false, EVERY_EVENT);
+            var open = Found.open(ago(Duration.ofDays(90)));
+            sync(IdentityProviderType.GITLAB, known, open);
+
+            sync(IdentityProviderType.GITLAB, known, open.locked(ago(Duration.ofHours(2))));
+            sync(IdentityProviderType.GITLAB, known, open.merged(ago(Duration.ofHours(1))));
+
+            assertThat(occasions(known, open, ScmItemEvents.PULL_REQUEST_CLOSED))
+                    .isEmpty();
+            assertRecordedAndReviewedOnce(known, open, ScmItemEvents.PULL_REQUEST_MERGED);
+        }
+
+        @Test
+        void shouldRecordOnlyTheRealCloseWhenTheMergeOfALockedMergeRequestFailed() {
+            var known = prepare(IdentityProviderType.GITLAB, false, Map.of(), false, EVERY_EVENT);
+            long repository = Objects.requireNonNull(
+                    transactions.execute(ignored -> repositoryOf(known).getId()));
+            var open = Found.open(ago(Duration.ofDays(90)));
+            sync(IdentityProviderType.GITLAB, known, open);
+
+            sync(IdentityProviderType.GITLAB, known, open.locked(ago(Duration.ofHours(3))));
+            sync(IdentityProviderType.GITLAB, known, open.reopened(ago(Duration.ofHours(2))));
+            assertThat(occasions(known, open, ScmItemEvents.PULL_REQUEST_CLOSED))
+                    .isEmpty();
+            sync(IdentityProviderType.GITLAB, known, open.closed(ago(Duration.ofHours(1))));
+
+            assertThat(applicationEvents.inRepository(ScmDomainEvent.PullRequestReopened.class, repository))
+                    .isEmpty();
+            assertRecordedAndReviewedOnce(known, open, ScmItemEvents.PULL_REQUEST_CLOSED);
         }
 
         @Test
@@ -7426,6 +7463,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             return new Found(nativeId, "closed", createdAt, at, at, at, head, title, draft);
         }
 
+        Found locked(Instant at) {
+            return new Found(nativeId, "locked", createdAt, at, null, null, head, title, draft);
+        }
+
         Found reopened(Instant at) {
             return new Found(nativeId, "open", createdAt, at, null, null, head, title, draft);
         }
@@ -7449,7 +7490,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
         String gitLabState() {
             if (mergedAt != null) return "merged";
-            return state.equals("open") ? "opened" : "closed";
+            return state.equals("open") ? "opened" : state;
         }
     }
 
