@@ -31,7 +31,10 @@ A Slack direct message that the mentor takes is an exception. It is stored as a 
 | Handled | 3 days after its handling | Fixed in the chart |
 | Failed event | 30 days after its failure | Fixed in the chart |
 | Waiting for a new credential of its connection, or for the resume of its workspace | At most 30 days after its arrival or its last replay | Fixed in the chart |
-| Otherwise waiting or in handling | Until it is handled or becomes a failed event | — |
+| Otherwise waiting or in handling | Until a handler finishes it, it becomes a failed event or an erasure ends it | — |
+
+The erasure of a connection ends the queued, leased and failed events of that tool in the workspace.
+For GitHub, GitLab and Outline, the retention period for handled events starts then.
 
 Workspace deletion deletes only the events assigned to that workspace.
 The retention periods also apply to GitHub App installation events with no workspace.

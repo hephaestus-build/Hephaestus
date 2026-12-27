@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataErasure.Rows;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures.Outcome;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
+import de.tum.cit.aet.hephaestus.connections.provider.OpenProviderEvents;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
@@ -29,6 +30,7 @@ class ConnectionErasureStep {
     private final ConversationContextLocks context;
     private final PrivacyJournal journal;
     private final ConnectionChangeLogWriter history;
+    private final OpenProviderEvents inbox;
     private final Clock clock;
     private final ApplicationEventPublisher events;
 
@@ -53,6 +55,12 @@ class ConnectionErasureStep {
     }
 
     void recordErasure(WorkspaceConnectionRef ref) {
+        // Slack deletes its own events, including handled messages. Figma has no inbox.
+        switch (ref.kind()) {
+            case GITHUB, GITLAB, OUTLINE ->
+                inbox.endForDisconnect(ref.workspaceId(), ref.kind().path());
+            case SLACK, FIGMA -> {}
+        }
         long connectionId = ref.connectionId();
         journal.record(
                 PrivacyJournalKind.CONNECTION_ERASED, ConnectionErasures.target(ref.workspaceId(), connectionId));
