@@ -85,6 +85,14 @@ erDiagram
         VARCHAR(64) workflow_practice_key
     }
 
+    PracticeVersionUse {
+        BIGINT id PK
+        BIGINT workspace_id FK "NOT NULL"
+        BIGINT practice_id FK "NOT NULL"
+        BIGINT practice_version_id FK "NOT NULL"
+        TIMESTAMPTZ used_at "NOT NULL"
+    }
+
     WorkflowVersion {
         BIGINT id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
@@ -112,6 +120,8 @@ erDiagram
     Practice ||--o{ PracticeVersion : has
     WorkflowVersion ||--o{ PracticeVersion : has
     Workspace ||--o{ PracticeVersion : has
+    PracticeVersion ||--o{ PracticeVersionUse : has
+    Workspace ||--o{ PracticeVersionUse : has
     Workspace ||--o{ WorkflowVersion : has
 
     %% Styling

@@ -141,6 +141,7 @@ enum TableScope {
                         "practice_group",
                         "practice_settings",
                         "practice_version",
+                        "practice_version_use",
                         "problem",
                         "problem_lineage",
                         "project_team",

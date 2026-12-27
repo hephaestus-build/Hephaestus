@@ -186,6 +186,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "practice_group",
             // When the workspace got its copy of the catalog, with no person.
             "practice_settings",
+            // When a version of a practice came into use, with no person: the audit entry names who changed it.
+            "practice_version_use",
             // Programs and prompts that check practices. It records no author; practice_version records its own.
             "workflow_version",
             // Whether a workspace sends feedback, and how often it was paused, with no person.
