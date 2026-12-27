@@ -561,8 +561,7 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
                 SyncJobTrigger.MANUAL,
                 null));
         assertThat(syncJobRepository.markRunning(job.getId(), HOLD)).isEqualTo(1);
-        assertThat(syncJobRepository.markCancelRequested(job.getId(), SyncJobStatus.ACTIVE))
-                .isEqualTo(1);
+        assertThat(syncJobRepository.markCancelRequested(job.getId())).isEqualTo(1);
 
         int completed = syncJobRepository.completeActiveJob(
                 job.getId(), HOLD, SyncJobStatus.SUCCEEDED, null, 10, 10, Map.of(), SyncJobStatus.ACTIVE);
