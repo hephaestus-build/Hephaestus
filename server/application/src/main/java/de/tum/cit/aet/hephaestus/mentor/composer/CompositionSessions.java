@@ -152,7 +152,8 @@ public class CompositionSessions {
             boolean accepted,
             boolean fits,
             int calls,
-            @Nullable String publicationContext)
+            @Nullable String publicationContext,
+            @Nullable String scope)
             implements Next {}
 
     /** The retained inputs are gone or erased: every destination stops with this cause, and no model is called. */
@@ -172,7 +173,18 @@ public class CompositionSessions {
             String name,
             JsonNode arguments,
             @Nullable String publicationContext,
-            Instant deadline) {}
+            Instant deadline,
+            @Nullable String scope) {
+        public ToolCall(
+                FeedbackDestination destination,
+                String id,
+                String name,
+                JsonNode arguments,
+                @Nullable String publicationContext,
+                Instant deadline) {
+            this(destination, id, name, arguments, publicationContext, deadline, null);
+        }
+    }
 
     /** How a tool call ended the review session it ran in. */
     public enum Ending {
@@ -219,7 +231,17 @@ public class CompositionSessions {
      */
     public Optional<Next> next(
             ReviewJob job, ResultAdmissionService.AdmissionIdentity identity, Set<FeedbackDestination> finished) {
-        var plan = plans.found(job, identity);
+        return next(job, identity, finished, Set.of());
+    }
+
+    public Optional<Next> next(
+            ReviewJob job,
+            ResultAdmissionService.AdmissionIdentity identity,
+            Set<FeedbackDestination> finished,
+            Set<String> finishedSessions) {
+        var scopes = compositionAdmissions.privateScopes(job);
+        checkSessionKeys(scopes, finishedSessions);
+        var plan = plans.found(job, identity, null);
         if (plan == null) return Optional.empty();
         CompositionPlans.Basis basis;
         try {
@@ -240,11 +262,42 @@ public class CompositionSessions {
                             : plan.request().open("ON_WORK"));
             if (due) return Optional.of(reviewing(job, () -> reviewSession(job, identity, plan, basis, reviewable)));
         }
-        plan.requirePrivateRead();
+        if (scopes.isEmpty()) {
+            plan.requirePrivateRead();
+            return nextPrivate(job, plan, basis, finished, Set.of());
+        }
+        for (String scope : scopes) {
+            if (finishedSessions.contains(scope + "/PRACTICE_PAGE")
+                    && finishedSessions.contains(scope + "/CONVERSATION")) continue;
+            var own = plans.found(job, identity, scope);
+            // Closing will retry an unavailable read. Other people can still compose.
+            if (own == null || own.privateFailure() != null) continue;
+            var next = nextPrivate(job, own, plans.basis(job, own), Set.of(), finishedSessions);
+            if (next.isPresent()) return next;
+        }
+        return Optional.empty();
+    }
+
+    static void checkSessionKeys(List<String> scopes, Set<String> keys) {
+        for (String key : keys) {
+            if (scopes.stream()
+                    .noneMatch(scope -> key.equals(scope + "/PRACTICE_PAGE") || key.equals(scope + "/CONVERSATION")))
+                throw new AdmissionConflictException();
+        }
+    }
+
+    private Optional<Next> nextPrivate(
+            ReviewJob job,
+            CompositionPlans.Plan plan,
+            CompositionPlans.Basis basis,
+            Set<FeedbackDestination> finished,
+            Set<String> finishedSessions) {
+        var state = plan.state();
         var routes = PrivateFeedback.closeUnrouted(plan.request(), state, new ArrayList<>());
         if (PrivateFeedback.composable(state, routes).isEmpty()) return Optional.empty();
         for (String destination : plan.request().openPrivate()) {
-            if (finished.contains(FeedbackDestination.valueOf(destination))) continue;
+            if (finished.contains(FeedbackDestination.valueOf(destination))
+                    || finishedSessions.contains(plan.scope() + "/" + destination)) continue;
             var scoped = scoped(plan.request(), routes, destination);
             if (!PrivateFeedback.composable(state, scoped.routes()).isEmpty())
                 return Optional.of(privateSession(job, plan, basis, scoped));
@@ -281,7 +334,8 @@ public class CompositionSessions {
                 ReviewOnWork.finishText(left),
                 ReviewOnWork.NUDGE,
                 accepted,
-                turn.publicationContext());
+                turn.publicationContext(),
+                null);
     }
 
     private Session privateSession(
@@ -291,6 +345,7 @@ public class CompositionSessions {
         var prior = state.publicReviewed()
                 ? compositionAdmissions.preparedReview(job)
                 : Optional.<CompositionAdmissions.PreparedReview>empty();
+        if (plan.scope() != null) prior = prior.flatMap(prepared -> ComposerTurns.ownReview(prepared, state));
         var review = prior.map(ComposerTurns::review).orElse(null);
         var sources = PrivateRead.of(
                 state,
@@ -300,7 +355,7 @@ public class CompositionSessions {
                 mapper);
         String turn = ComposerTurns.privateTurn(
                 basis.files(), basis.captured(), scoped.request(), state, review, scoped.routes(), basis.notReached());
-        toolTrace.recordSources(plan.identity(), scoped.destination(), sources);
+        toolTrace.recordSources(plan.identity(), scoped.destination(), plan.scope(), sources);
         var tools = List.of(
                 new Tool(
                         "check_package",
@@ -317,7 +372,8 @@ public class CompositionSessions {
                 left.isEmpty() ? null : PrivateFeedback.finishText(left, scoped.request(), List.of()),
                 PrivateFeedback.NUDGE,
                 false,
-                null);
+                null,
+                plan.scope());
     }
 
     private Session session(
@@ -329,7 +385,8 @@ public class CompositionSessions {
             @Nullable String finish,
             String nudge,
             boolean accepted,
-            @Nullable String publicationContext) {
+            @Nullable String publicationContext,
+            @Nullable String scope) {
         var frozen = runModels.read(job.getConfigSnapshot());
         var model = new Model(
                 LlmApiProtocol.parse(frozen.protocol())
@@ -357,7 +414,8 @@ public class CompositionSessions {
                 accepted,
                 fits,
                 properties.practiceModelCalls(),
-                publicationContext);
+                publicationContext,
+                scope);
     }
 
     /** Records why the review on the work stopped, so that its readback correction is not pending any more. */
@@ -399,7 +457,6 @@ public class CompositionSessions {
             log.atError()
                     .addKeyValue("event.name", "agent.composition.tool_failed")
                     .addKeyValue("error.type", failed.getClass().getName())
-                    .setCause(failed)
                     .log("A composition tool failed");
             answered = new Answered(
                     new ToolResult(
@@ -421,9 +478,13 @@ public class CompositionSessions {
 
     /** The package a check at this destination accepted under this draft ID, as this attempt's trace holds it. */
     private @Nullable FeedbackPackage checked(
-            ResultAdmissionService.AdmissionIdentity identity, FeedbackDestination destination, String draftId) {
+            ResultAdmissionService.AdmissionIdentity identity,
+            FeedbackDestination destination,
+            String draftId,
+            @Nullable String scope) {
         return toolTrace.decisions(identity).stream()
-                .filter(decision -> decision.destination() == destination
+                .filter(decision -> Objects.equals(scope, decision.scope())
+                        && decision.destination() == destination
                         && draftId.equals(decision.draftId())
                         && decision.proposal() != null)
                 .reduce((earlier, later) -> later)
@@ -444,7 +505,7 @@ public class CompositionSessions {
         if (call.name().equals("check_package")) return checkReview(job, identity, call, plan, accepted);
 
         String id = Js.string(call.arguments().path("draftId"));
-        var proposal = id == null ? null : checked(identity, destination, id);
+        var proposal = id == null ? null : checked(identity, destination, id, call.scope());
         // A review draft belongs to the session whose history it was checked on, as a new session's drafts do.
         if (id == null
                 || proposal == null
@@ -582,7 +643,7 @@ public class CompositionSessions {
         if (!call.name().equals("check_package") && !call.name().equals("publish_package"))
             return Answered.text(
                     destination, "Unknown tool; use check_package, then publish_package with its draftId.");
-        var plan = plans.found(job, identity);
+        var plan = plans.found(job, identity, call.scope());
         if (plan == null) throw new AdmissionConflictException();
         plan.requirePrivateRead();
         if (call.name().equals("publish_package")) return publishPrivately(job, identity, call);
@@ -623,7 +684,8 @@ public class CompositionSessions {
             String id = proposal.draftId(job.getReviewId());
             return new Answered(
                     ToolResult.text(checkedReceipt(id, List.of())),
-                    new CompositionToolTrace.Decision(destination, id, mapper.valueToTree(proposal), false, null));
+                    new CompositionToolTrace.Decision(
+                            destination, id, mapper.valueToTree(proposal), false, null, call.scope()));
         } catch (FeedbackTextRefusedException refused) {
             return Answered.text(destination, "Package check refused; nothing was accepted: " + refused.correction());
         } catch (AdmissionConflictException refused) {
@@ -637,12 +699,12 @@ public class CompositionSessions {
     private Answered publishPrivately(ReviewJob job, ResultAdmissionService.AdmissionIdentity identity, ToolCall call) {
         var destination = call.destination();
         String id = Js.string(call.arguments().path("draftId"));
-        var proposal = id == null ? null : checked(identity, destination, id);
+        var proposal = id == null ? null : checked(identity, destination, id, call.scope());
         if (id == null || proposal == null)
             return Answered.text(destination, "Unknown draftId. Check the complete package first.");
         // A checked package decides every practice the destination may carry, so a destination whose prepared rows
         // leave nothing to compose has accepted its package. Routing closes such a destination.
-        var current = Objects.requireNonNull(plans.plan(job, identity));
+        var current = Objects.requireNonNull(plans.current(job, identity, call.scope(), false));
         current.requirePrivateRead();
         var routes = PrivateFeedback.closeUnrouted(current.request(), current.state(), new ArrayList<>());
         if (!current.request().open(destination.name())
@@ -658,7 +720,7 @@ public class CompositionSessions {
             var pending = current.state().nothingNew().getOrDefault(destination, List.of());
             var batch = CompositionPackages.withPrivateWithholdings(proposal, destination, pending);
             var receipt = compositionAdmissions.publishPackage(
-                    identity, batch.withSources(toolTrace.sources(identity, destination)));
+                    identity, batch.withSources(toolTrace.sources(identity, destination, call.scope())));
             // The atomic batch can also contain quiet decisions the server made outside this session: the receipt
             // names only the authored pieces and no digest.
             return new Answered(
@@ -668,7 +730,7 @@ public class CompositionSessions {
                             true,
                             null,
                             null),
-                    new CompositionToolTrace.Decision(destination, id, null, true, null));
+                    new CompositionToolTrace.Decision(destination, id, null, true, null, call.scope()));
         } catch (FeedbackTextRefusedException refused) {
             return Answered.text(destination, "Publication refused; nothing was accepted: " + refused.correction());
         } catch (AdmissionConflictException refused) {

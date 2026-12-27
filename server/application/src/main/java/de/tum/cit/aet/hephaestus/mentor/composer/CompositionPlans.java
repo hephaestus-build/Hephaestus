@@ -80,6 +80,7 @@ public class CompositionPlans {
             byte[] requestBytes,
             PrivateFeedback.Request request,
             Admission state,
+            @Nullable String scope,
             @Nullable RuntimeException privateFailure) {
         /**
          * Private feedback needs the read that failed, so its step fails as the read did and another attempt composes it.
@@ -93,12 +94,12 @@ public class CompositionPlans {
     /** The attempt's plan, or null when the review has no destination to compose or no admitted result. */
     @Nullable
     Plan plan(ReviewJob job, ResultAdmissionService.AdmissionIdentity identity) {
-        return plan(job, identity, Map.of(), false);
+        return plan(job, identity, Map.of(), false, null);
     }
 
     @Nullable
     Plan beforeAnswers(ReviewJob job, ResultAdmissionService.AdmissionIdentity identity) {
-        return plan(job, identity, Map.of(), true);
+        return plan(job, identity, Map.of(), true, null);
     }
 
     /**
@@ -106,13 +107,16 @@ public class CompositionPlans {
      * attempt published is its own work, not a decision it found. Closing counts both.
      */
     @Nullable
-    Plan found(ReviewJob job, ResultAdmissionService.AdmissionIdentity identity) {
+    Plan found(ReviewJob job, ResultAdmissionService.AdmissionIdentity identity, @Nullable String scope) {
         var own = new LinkedHashMap<String, Set<String>>();
         var decisions = toolTrace.decisions(identity);
         for (var published : decisions) {
-            if (!published.published() || published.destination() == FeedbackDestination.ON_WORK) continue;
+            if (!Objects.equals(scope, published.scope())
+                    || !published.published()
+                    || published.destination() == FeedbackDestination.ON_WORK) continue;
             decisions.stream()
-                    .filter(check -> check.destination() == published.destination()
+                    .filter(check -> Objects.equals(scope, check.scope())
+                            && check.destination() == published.destination()
                             && Objects.equals(check.draftId(), published.draftId())
                             && check.proposal() != null)
                     .findFirst()
@@ -123,14 +127,24 @@ public class CompositionPlans {
                                                     published.destination().name(), ignored -> new LinkedHashSet<>())
                                             .add(id.toString()))));
         }
-        return plan(job, identity, own, false);
+        return plan(job, identity, own, false, scope);
+    }
+
+    @Nullable
+    Plan current(
+            ReviewJob job,
+            ResultAdmissionService.AdmissionIdentity identity,
+            @Nullable String scope,
+            boolean beforeAnswers) {
+        return plan(job, identity, Map.of(), beforeAnswers, scope);
     }
 
     private @Nullable Plan plan(
             ReviewJob job,
             ResultAdmissionService.AdmissionIdentity identity,
             Map<String, Set<String>> own,
-            boolean beforeAnswers) {
+            boolean beforeAnswers,
+            @Nullable String scope) {
         if (job.compositionUnrecorded()) return null;
         var review = assignments.review(job);
         var capabilities = items.descriptorFor(review.item().kind())
@@ -142,16 +156,21 @@ public class CompositionPlans {
         if (requestBytes == null) return null;
         var request = PrivateFeedback.Request.of(mapper.readTree(requestBytes)).orElse(null);
         if (request == null) return null;
-        var decided = decided(job, own);
-        var read = beforeAnswers
-                ? compositionAdmissions.beforeAnswers(job)
-                : compositionAdmissions.compositionAdmission(job);
+        if (scope != null) request.destinations.remove("ON_WORK");
+        else if (!compositionAdmissions.privateScopes(job).isEmpty())
+            request.destinations.keySet().removeIf(destination -> !destination.equals("ON_WORK"));
+        var decided = decided(job, own, scope);
+        var read = scope != null
+                ? compositionAdmissions.privateAdmission(job, scope, beforeAnswers)
+                : beforeAnswers
+                        ? compositionAdmissions.beforeAnswers(job)
+                        : compositionAdmissions.compositionAdmission(job);
         var state = Admission.of(mapper.valueToTree(read.response()), decided)
                 .forComposition(read.answeredProblems(), read.nothingNew());
         if (state.results().isEmpty()
                 && state.nothingNew().isEmpty()
                 && state.unavailablePrivate().isEmpty()) return null;
-        return new Plan(identity, requestBytes, request, state, read.privateFailure());
+        return new Plan(identity, requestBytes, request, state, scope, read.privateFailure());
     }
 
     /**
@@ -184,12 +203,25 @@ public class CompositionPlans {
         JsonNode folderIndex = files.json(SandboxLayout.MANIFEST_PATH, mapper).orElse(JSON.missingNode());
         JsonNode practiceIndex =
                 files.json(ComposerFiles.PRACTICE_INDEX, mapper).orElse(JSON.arrayNode());
+        if (plan.scope() != null) {
+            // The capture has one earlier-problems file without a subject. Its words cannot be attributed.
+            files.remove(ComposerFiles.problems());
+            files.remove("INDEX.md");
+            var selected = JSON.arrayNode();
+            Js.listOf(practiceIndex).stream()
+                    .filter(practice -> plan.state().admittedPractices().contains(Evidence.text(practice.path("slug"))))
+                    .forEach(selected::add);
+            practiceIndex = selected;
+            files.put(ComposerFiles.PRACTICE_INDEX, mapper.writeValueAsBytes(selected));
+        }
         return new Basis(
                 files,
                 new CapturedWork(files, mapper),
                 folderIndex,
                 practiceIndex,
-                ComposerTurns.practiceSlugs(practiceIndex),
+                plan.scope() == null
+                        ? ComposerTurns.practiceSlugs(practiceIndex)
+                        : plan.state().admittedPractices().stream().sorted().toList(),
                 ComposerTurns.notReached(practiceIndex, plan.state().admittedPractices()));
     }
 
@@ -203,9 +235,12 @@ public class CompositionPlans {
     }
 
     /** The results that each destination's prepared pieces decide, without the results in {@code own}. */
-    private Map<String, Set<String>> decided(ReviewJob job, Map<String, Set<String>> own) {
+    private Map<String, Set<String>> decided(ReviewJob job, Map<String, Set<String>> own, @Nullable String scope) {
         var decided = new LinkedHashMap<String, Set<String>>();
-        compositionAdmissions.privateProgress(job).decidedByDestination().forEach((destination, results) -> {
+        var progress = scope == null
+                ? compositionAdmissions.privateProgress(job)
+                : compositionAdmissions.privateProgress(job, scope);
+        progress.decidedByDestination().forEach((destination, results) -> {
             var ids = new LinkedHashSet<String>();
             results.forEach(id -> ids.add(id.toString()));
             ids.removeAll(own.getOrDefault(destination.name(), Set.of()));
