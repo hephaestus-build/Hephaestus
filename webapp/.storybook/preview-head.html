@@ -4,6 +4,16 @@
   background-color: var(--background) !important;
   color: var(--foreground) !important;
 }
+/* An inline navigation example covers its own canvas, even when the app pins it to the viewport. */
+.docs-story [data-slot="sidebar-wrapper"]:has([data-slot="sidebar-container"]) {
+  position: relative;
+  min-height: 27rem;
+  overflow: clip;
+}
+.docs-story [data-slot="sidebar-container"] {
+  position: absolute;
+  height: 100%;
+}
 @media (max-width: 36rem) {
   #storybook-docs .sbdocs-wrapper {
     padding-inline: 1rem;

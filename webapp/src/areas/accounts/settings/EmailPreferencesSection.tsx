@@ -1,7 +1,6 @@
-import { useId } from "react";
-
 import type { NotificationPreferences, UpdateNotificationPreferences } from "@/api/types.gen";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { Section } from "@/components/patterns/page/Section";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import {
 	Field,
 	FieldContent,
@@ -14,8 +13,6 @@ import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { usePendingSpinner } from "@/lib/use-pending-spinner";
 
-export type EmailNotificationChoices = UpdateNotificationPreferences;
-
 type EmailPreferencesState =
 	| { status: "loading" }
 	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
@@ -24,7 +21,7 @@ type EmailPreferencesState =
 			preferences: Omit<NotificationPreferences, "etag">;
 			pending: boolean;
 			/** Reports the choice that changed; the route keeps the others as they are. */
-			onChange: (patch: Partial<EmailNotificationChoices>) => void;
+			onChange: (patch: Partial<UpdateNotificationPreferences>) => void;
 	  };
 
 export interface EmailPreferencesSectionProps {
@@ -63,7 +60,6 @@ export function hasEmailPreferences(state: EmailPreferencesState) {
 }
 
 export function EmailPreferencesSection({ state, isAppAdmin }: EmailPreferencesSectionProps) {
-	const id = useId();
 	const showSpinner = usePendingSpinner(state.status === "ready" && state.pending);
 	const busy = state.status === "ready" && (state.pending || showSpinner);
 	const visibleChoices = choices.filter(
@@ -77,7 +73,7 @@ export function EmailPreferencesSection({ state, isAppAdmin }: EmailPreferencesS
 		return null;
 	}
 
-	const change = (patch: Partial<EmailNotificationChoices>) => {
+	const change = (patch: Partial<UpdateNotificationPreferences>) => {
 		if (state.status !== "ready" || busy) {
 			return;
 		}
@@ -85,26 +81,22 @@ export function EmailPreferencesSection({ state, isAppAdmin }: EmailPreferencesS
 	};
 
 	return (
-		<section className="space-y-4" aria-labelledby={`${id}-heading`}>
-			<div className="space-y-1">
-				<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-					<h2 id={`${id}-heading`} className="type-display text-xl">
-						Email notifications
-					</h2>
-					<p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-						{showSpinner && state.status === "ready" && (
-							<>
-								<Spinner />
-								Saving email choices…
-							</>
-						)}
-					</p>
-				</div>
-				<p className="text-sm text-muted-foreground">
-					You can turn each kind off at any time. Essential account emails, such as account-deletion
-					confirmations, are separate.
+		<Section
+			title="Email notifications"
+			size="lg"
+			aria-busy={state.status === "loading"}
+			actions={
+				<p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+					{showSpinner && state.status === "ready" && (
+						<>
+							<Spinner />
+							Saving email choices…
+						</>
+					)}
 				</p>
-			</div>
+			}
+			description="These settings do not affect essential account emails, such as confirmation when you delete your account."
+		>
 			{state.status === "loading" && (
 				<div className="space-y-5" aria-hidden>
 					{visibleChoices.map((choice) => (
@@ -130,15 +122,14 @@ export function EmailPreferencesSection({ state, isAppAdmin }: EmailPreferencesS
 				<>
 					{!isAppAdmin && state.preferences.productFeedback && (
 						<p className="text-sm text-muted-foreground">
-							You can turn off your previous instance admin subscriptions here. They do not send
-							while you lack instance admin access.
+							Admin emails are paused because you’re no longer an instance admin. You can still
+							unsubscribe.
 						</p>
 					)}
 					{!state.preferences.emailAvailable && (
 						<p className="text-sm text-muted-foreground">
-							Your account has no verified email address. A connected sign-in provider must supply
-							one before you can turn on more emails. You can still turn off existing subscriptions.
-							Changing these choices does not add or verify an address.
+							To receive more notifications, connect a sign-in provider with a verified email
+							address. You can still unsubscribe.
 						</p>
 					)}
 					<FieldGroup>
@@ -166,6 +157,6 @@ export function EmailPreferencesSection({ state, isAppAdmin }: EmailPreferencesS
 					</FieldGroup>
 				</>
 			)}
-		</section>
+		</Section>
 	);
 }

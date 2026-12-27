@@ -1,12 +1,22 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { withStandardPage } from "@/stories/decorators";
+
 import { AboutMissionSection } from "./AboutMissionSection";
 
 const meta = preview.meta({
 	component: AboutMissionSection,
-	parameters: { layout: "padded" },
-	tags: ["autodocs"],
+	parameters: { layout: "fullscreen" },
+	decorators: [
+		(Story) => (
+			<PageLayout width="reading">
+				<Story />
+			</PageLayout>
+		),
+		withStandardPage,
+	],
 });
 
 export const Default = meta.story({

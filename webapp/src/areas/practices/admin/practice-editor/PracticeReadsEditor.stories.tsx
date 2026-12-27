@@ -6,12 +6,8 @@ import { Button } from "@/components/ui/button";
 import { expectNoOverflowingElement } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 
-import {
-	definitionOf,
-	mockDocumentItemType,
-	mockPullRequestItemType,
-	mockThreadItemType,
-} from "./fixtures";
+import { definitionOf } from "@/mocks/fixtures/practice";
+import { mockDocumentItemType, mockPullRequestItemType, mockThreadItemType } from "./fixtures";
 import { PracticeReadsEditor } from "./PracticeReadsEditor";
 
 const meta = preview.meta({
@@ -24,7 +20,6 @@ const meta = preview.meta({
 		wholeBefore: { current: new Set<string>() },
 	},
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	render: (args) => (
 		<Stateful initial={args.sources}>
 			{(sources, setSources) => (

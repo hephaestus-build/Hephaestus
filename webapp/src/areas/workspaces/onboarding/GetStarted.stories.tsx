@@ -2,8 +2,8 @@ import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { MemberReviewReadiness, WorkspaceOnboarding } from "@/api/types.gen";
-import { firstRunContent } from "@/areas/reviews/practice-profile/ProfileFirstRun";
-import type { LoadState } from "@/components/common/panel-state";
+import { firstReviewContent } from "@/components/practice-vocabulary/first-review";
+import type { LoadState } from "@/lib/panel-state";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { expectSettledVisible } from "@/stories/overlay";
 import { LATEST_REVIEW, READY_REVIEW_READINESS } from "@/stories/practice-profile-story-mock-data";
@@ -118,7 +118,7 @@ function derived({
 		review: {
 			state: { status: "ready" },
 			facts: reviewFromOverview(overview),
-			content: firstRunContent(
+			content: firstReviewContent(
 				{
 					workspaceName: "Acme",
 					readiness,
@@ -163,7 +163,6 @@ const card = async () => {
  */
 const meta = preview.meta({
 	component: GetStarted,
-	tags: ["autodocs"],
 	parameters: { layout: "centered", chromatic: { viewports: [1440] } },
 	args: {
 		state: PARTLY_DONE,

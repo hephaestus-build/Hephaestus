@@ -8,7 +8,6 @@ import { RestoreNoticeBanner } from "./RestoreNoticeBanner";
 const meta = preview.meta({
 	component: RestoreNoticeBanner,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		state: { status: "shown", restorePoint: daysBefore(2) },
 		onDismiss: fn(),

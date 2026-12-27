@@ -12,7 +12,6 @@ const writeText = fn(async (_text: string) => {
 
 const meta = preview.meta({
 	component: EvidenceFileBlock,
-	tags: ["autodocs"],
 	parameters: {
 		docs: {
 			description: {

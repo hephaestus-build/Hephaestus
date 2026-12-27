@@ -22,7 +22,7 @@ import { useReviewRepository } from "@/areas/reviews/hooks/use-review-repository
 import { useReviewScopeSources } from "@/areas/reviews/hooks/use-review-scope-sources";
 import { useScopeRecordFilter } from "@/areas/reviews/hooks/use-scope-record-filter";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
-import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
 import { useSearchState } from "@/lib/search-params";
 import { pagedListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";

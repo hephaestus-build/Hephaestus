@@ -2,9 +2,8 @@ import { CalendarCheckIcon } from "lucide-react";
 import { useId, useState } from "react";
 
 import type { ResearchReservedDays } from "@/api/types.gen";
-import { EmptyState } from "@/components/common/EmptyState";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -16,6 +15,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { problemStatusOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 

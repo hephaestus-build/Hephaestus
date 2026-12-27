@@ -16,9 +16,9 @@ import {
 } from "@/areas/workspaces/team-place/ProjectReviewPage";
 import { capturedElementKey } from "@/areas/workspaces/team-place/team-place-entries";
 import { WithdrawTeamVersion } from "@/areas/workspaces/team-place/WithdrawTeamVersion";
-import { PageError } from "@/components/common/PageError";
-import { panelState } from "@/components/common/panel-state";
+import { PageError } from "@/components/patterns/status/PageError";
 import { pageHead } from "@/lib/page-title";
+import { panelState } from "@/lib/panel-state";
 import { problemStatusOf } from "@/lib/problem-detail";
 import { loadedPages, nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { useEveryPage } from "@/runtime/tanstack-query/use-every-page";
@@ -146,7 +146,7 @@ function ProjectReviewRoute() {
 			withdraw={
 				<WithdrawReviewedVersion key={reviewId} review={detail.data} withdrawal={withdrawal} />
 			}
-			versionsLink={
+			teamLink={
 				<Link
 					to="/w/$workspaceSlug/team-projects/$teamProjectId"
 					params={{ workspaceSlug, teamProjectId }}

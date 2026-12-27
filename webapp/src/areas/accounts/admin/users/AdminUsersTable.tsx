@@ -1,8 +1,9 @@
 import { Ban, LogOut, MoreHorizontal, UserCheck, UserCog, Users } from "lucide-react";
 import type { AdminAccountView } from "@/api/types.gen";
-import { LOADING_MORE_ROWS } from "@/components/common/InfiniteListEnd";
-import { QueryErrorAlert, type ReadRetry } from "@/components/common/QueryErrorAlert";
-import { TableRowsSkeleton } from "@/components/common/TableRowsSkeleton";
+import { accountStatusLabel } from "@/components/patterns/access/account-status";
+import { LoadMore, LOADING_MORE_ROWS } from "@/components/patterns/results/LoadMore";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,6 +17,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Spinner } from "@/components/ui/spinner";
 import {
+	TableSkeleton,
 	Table,
 	TableBody,
 	TableCell,
@@ -23,25 +25,20 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
-import { firstNonBlank } from "@/lib/text";
+import type { PanelState } from "@/lib/panel-state";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
 
-import { accountStatusLabel, APP_ROLE_LABELS, type AppRole } from "./account-labels";
+import { accountName, APP_ROLE_LABELS, type AppRole } from "./account-labels";
 
-export interface AdminUsersTableProps extends Pick<MorePages, "loadMoreError" | "refreshFailure"> {
+export interface AdminUsersTableProps {
 	users: AdminAccountView[];
-	loading: boolean;
-	/** Why no users could be read at all; a refusal offers no retry, an outage does. */
-	loadFailure?: ReadRetry & { error: unknown };
+	state: PanelState<MorePages>;
 	/** Whether a search term is currently narrowing the visible rows. */
 	hasSearch: boolean;
 	/** Total rows loaded from the server (before client-side search filtering). */
 	totalLoaded: number;
 	/** Id of the signed-in admin, who cannot revoke their own admin role. Undefined until loaded. */
 	currentUserId: number | undefined;
-	hasNextPage: boolean;
-	isFetchingNextPage: boolean;
-	onLoadMore: () => void;
 	onChangeRole: (user: AdminAccountView) => void;
 	onForceSignOut: (user: AdminAccountView) => void;
 	/** Asks to block an active account or to unblock a blocked one. */
@@ -72,42 +69,31 @@ function changeRoleLabel(isSelfAdmin: boolean, appRole: AppRole) {
 }
 
 // Shown once loading has stopped, so a search with pages left unread has not searched them all.
-function emptyTitle(hasSearch: boolean, hasNextPage: boolean) {
+function emptyTitle(hasSearch: boolean, hasMore: boolean) {
 	if (!hasSearch) {
 		return "No users yet";
 	}
-	return hasNextPage ? "No matches among the loaded users" : "No users found";
+	return hasMore ? "No matches among the loaded users" : "No users found";
 }
 
-export function AdminUsersTable({
-	totalLoaded,
-	onLoadMore,
-	loadFailure,
-	...rows
-}: AdminUsersTableProps) {
-	const {
-		users,
-		loading,
-		hasSearch,
-		hasNextPage,
-		isFetchingNextPage,
-		loadMoreError,
-		refreshFailure,
-	} = rows;
-	if (loadFailure !== undefined) {
-		return <QueryErrorAlert title="We could not load users" {...loadFailure} />;
+/** Find an account and change its role, block it or sign it out. Search includes later pages as they load. A failed request keeps the matches already loaded. */
+export function AdminUsersTable({ totalLoaded, state, ...rows }: AdminUsersTableProps) {
+	if (state.status === "error") {
+		return <QueryErrorAlert title="We could not load users" {...state} />;
 	}
+	const { users, hasSearch } = rows;
+	const loading = state.status === "loading";
 	// With no row shown, a search that reads on says so in the table's one row instead.
-	const loadingMore = !loading && isFetchingNextPage && users.length > 0;
+	const loadingMore = state.status === "ready" && state.isLoadingMore && users.length > 0;
 	return (
 		<div className="space-y-4">
-			{refreshFailure !== undefined && (
-				<QueryErrorAlert title="These users may be out of date" {...refreshFailure} />
+			{!loading && state.refreshFailure !== undefined && (
+				<QueryErrorAlert title="These users may be out of date" {...state.refreshFailure} />
 			)}
 			<Table
 				bordered
 				aria-label="Application users"
-				aria-busy={loading || isFetchingNextPage || undefined}
+				aria-busy={loading || state.isLoadingMore || undefined}
 			>
 				<TableHeader>
 					<TableRow>
@@ -116,46 +102,39 @@ export function AdminUsersTable({
 						<TableHead scope="col">Email</TableHead>
 						<TableHead scope="col">Role</TableHead>
 						<TableHead scope="col">Status</TableHead>
-						<TableHead scope="col" className="text-right">
+						<TableHead scope="col" className="text-end">
 							<span className="sr-only">Actions</span>
 						</TableHead>
 					</TableRow>
 				</TableHeader>
 				{loading ? (
-					<TableRowsSkeleton columns={SKELETON_COLUMNS} />
+					<TableSkeleton columns={SKELETON_COLUMNS} />
 				) : (
 					<TableBody>
-						<UserRows {...rows} />
+						<UserRows {...rows} state={state} />
 					</TableBody>
 				)}
 				{loadingMore && (
-					<TableRowsSkeleton columns={SKELETON_COLUMNS} rows={LOADING_MORE_ROWS} continues />
+					<TableSkeleton columns={SKELETON_COLUMNS} rows={LOADING_MORE_ROWS} continues />
 				)}
 			</Table>
 
-			<div className="flex flex-col items-center justify-between gap-2 sm:flex-row">
-				<p className="text-sm text-muted-foreground" aria-live="polite">
-					{/* No count until the first page is in: "0 users" while loading would read as a result. */}
-					{!loading && (
-						<>
-							Showing {users.length}
-							{hasSearch ? ` of ${totalLoaded} loaded` : ""}{" "}
-							{(hasSearch ? totalLoaded : users.length) === 1 ? "user" : "users"}
-						</>
-					)}
-				</p>
-				{hasNextPage && loadMoreError === undefined && (
-					<Button pending={isFetchingNextPage} variant="outline" size="sm" onClick={onLoadMore}>
-						Load more
-					</Button>
+			<p className="text-sm text-muted-foreground" aria-live="polite">
+				{/* No count until the first page is in: "0 users" while loading would read as a result. */}
+				{!loading && (
+					<>
+						Showing {users.length}
+						{hasSearch ? ` of ${totalLoaded} loaded` : ""}{" "}
+						{(hasSearch ? totalLoaded : users.length) === 1 ? "user" : "users"}
+					</>
 				)}
-			</div>
-			{loadMoreError !== undefined && (
-				<QueryErrorAlert
-					title={hasSearch ? "Search results may be incomplete" : "We could not load more users"}
-					error={loadMoreError}
-					pending={isFetchingNextPage}
-					onRetry={onLoadMore}
+			</p>
+			{!loading && (
+				<LoadMore
+					{...state}
+					loadOnPress
+					items="more users"
+					failedTitle={hasSearch ? "Search results may be incomplete" : undefined}
 				/>
 			)}
 		</div>
@@ -166,21 +145,22 @@ function UserRows({
 	users,
 	hasSearch,
 	currentUserId,
-	hasNextPage,
-	isFetchingNextPage,
-	loadMoreError,
-	refreshFailure,
+	state,
 	onChangeRole,
 	onForceSignOut,
 	onChangeStatus,
-}: Omit<AdminUsersTableProps, "totalLoaded" | "onLoadMore" | "loading" | "loadFailure">) {
+}: Omit<AdminUsersTableProps, "totalLoaded" | "state"> & { state: MorePages }) {
+	const { hasMore, isLoadingMore, loadMoreError, refreshFailure } = state;
 	if (users.length === 0) {
+		const searchHint = hasMore
+			? "Some users did not load, so the search did not include them."
+			: "Try a different search.";
 		// A failed read stops the search from loading more, so it must not keep promising results.
 		const stopped = loadMoreError !== undefined || refreshFailure !== undefined;
 		return (
-			<TableRow>
-				<TableCell colSpan={COLUMN_COUNT} className="h-32 text-center">
-					{hasSearch && (isFetchingNextPage || (hasNextPage && !stopped)) ? (
+			<TableRow variant="static">
+				<TableCell colSpan={COLUMN_COUNT} className="h-32 whitespace-normal">
+					{hasSearch && (isLoadingMore || (hasMore && !stopped)) ? (
 						// Search filters loaded rows client-side, and the page is still loading more —
 						// don't claim "no users" before every page is in (avoids a false negative).
 						<div className="flex flex-col items-center justify-center gap-2">
@@ -188,17 +168,12 @@ function UserRows({
 							<p className="text-sm text-muted-foreground">Searching all users…</p>
 						</div>
 					) : (
-						<div className="flex flex-col items-center justify-center gap-2">
-							<Users className="size-8 text-muted-foreground" aria-hidden />
-							<p className="text-sm font-medium">{emptyTitle(hasSearch, hasNextPage)}</p>
-							{hasSearch ? (
-								<p className="text-xs text-muted-foreground">
-									{hasNextPage
-										? "Some users did not load, so the search did not include them."
-										: "Try a different search."}
-								</p>
-							) : null}
-						</div>
+						<EmptyState
+							variant="plain"
+							icon={<Users aria-hidden />}
+							title={emptyTitle(hasSearch, hasMore)}
+							description={hasSearch ? searchHint : undefined}
+						/>
 					)}
 				</TableCell>
 			</TableRow>
@@ -209,11 +184,17 @@ function UserRows({
 		// You can't revoke your own admin — it would lock you out of /admin with no
 		// in-app recovery (the server rejects it too; this just hides the footgun).
 		const isSelfAdmin = isSelf && user.appRole === "APP_ADMIN";
-		const name = firstNonBlank(user.displayName) ?? "—";
+		const name = accountName(user);
 		return (
 			<TableRow key={user.id ?? user.primaryEmail}>
 				<TableCell className="font-mono text-xs text-muted-foreground">{user.id ?? "—"}</TableCell>
-				<TableCell className="font-medium">{name}</TableCell>
+				<TableHead
+					scope="row"
+					variant="body"
+					className="max-w-60 min-w-32 align-middle wrap-anywhere"
+				>
+					{name}
+				</TableHead>
 				<TableCell className="text-muted-foreground">{user.primaryEmail ?? "—"}</TableCell>
 				<TableCell>
 					<Badge variant={roleBadgeVariant(user.appRole)}>{APP_ROLE_LABELS[user.appRole]}</Badge>
@@ -221,16 +202,16 @@ function UserRows({
 				<TableCell>
 					<Badge variant={statusBadgeVariant(user.status)}>{accountStatusLabel(user.status)}</Badge>
 				</TableCell>
-				<TableCell className="text-right">
+				<TableCell className="text-end">
 					<DropdownMenu>
 						<DropdownMenuTrigger
-							render={<Button variant="ghost" size="icon-xs" aria-label={`Actions for ${name}`} />}
+							render={<Button variant="quiet" size="icon-sm" aria-label={`Actions for ${name}`} />}
 						>
 							<MoreHorizontal className="size-4" />
 						</DropdownMenuTrigger>
 						<DropdownMenuContent align="end">
 							<DropdownMenuGroup>
-								<DropdownMenuLabel>Account actions</DropdownMenuLabel>
+								<DropdownMenuLabel className="max-w-64 wrap-anywhere">{name}</DropdownMenuLabel>
 								<DropdownMenuItem
 									disabled={isSelfAdmin}
 									onSelect={() => {

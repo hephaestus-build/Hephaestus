@@ -1,6 +1,9 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { withStandardPage } from "@/stories/decorators";
+import { expectNoPageOverflow } from "@/stories/reflow";
+
 import {
 	DISCUSSION,
 	LATER_REVIEW_THREAD,
@@ -127,13 +130,14 @@ const WITHDRAW = (
 const meta = preview.meta({
 	component: ProjectReviewPage,
 	parameters: { layout: "fullscreen" },
-	tags: ["autodocs"],
+	decorators: [withStandardPage],
+	tags: ["page"],
 	args: {
 		state: READY,
 		reviews: { status: "ready", threads: [LATER_REVIEW_THREAD, REVIEW_THREAD] },
 		anchorLink: ({ elementId }) => <a href={`#${elementId}`} />,
 		reviewLink: (thread) => <a href={`#${thread.reviewId}`} />,
-		versionsLink: <a href="#versions" />,
+		teamLink: <a href="#team" />,
 	},
 });
 
@@ -325,10 +329,20 @@ export const Empty = meta.story({
 	},
 });
 
+export const Reflow = meta.story({
+	globals: { viewport: { value: "reflow" } },
+	args: { withdraw: WITHDRAW },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { level: 2, name: "Project reviews" })).toBeVisible();
+		await expectNoPageOverflow();
+	},
+});
+
 export const Loading = meta.story({
 	args: { state: { status: "loading" }, reviews: { status: "loading", rows: 3 } },
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("heading", { level: 1 })).toBeNull();
+		await expect(canvas.getByRole("heading", { level: 1, name: "Project review" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Back to the team" })).toBeVisible();
 	},
 });
 

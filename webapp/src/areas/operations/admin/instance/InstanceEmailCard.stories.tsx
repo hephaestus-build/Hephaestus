@@ -7,7 +7,6 @@ import { InstanceEmailCard } from "./InstanceEmailCard";
 const meta = preview.meta({
 	component: InstanceEmailCard,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		state: {
 			status: "ready",

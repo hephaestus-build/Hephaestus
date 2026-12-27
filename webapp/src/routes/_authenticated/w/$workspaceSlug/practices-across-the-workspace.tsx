@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Navigate, stripSearchParams } from "@tanstack/react-router";
 import { z } from "zod";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import type {
 	PracticesAcrossWorkspace,
@@ -15,7 +16,6 @@ import {
 } from "@/areas/reviews/practice-focus/PracticeFocusFooter";
 import { usePracticeFocusSwitch } from "@/areas/reviews/practice-focus/use-practice-focus-switch";
 import {
-	ACROSS_THE_WORKSPACE,
 	DEFAULT_WINDOW,
 	WINDOW_VALUES,
 } from "@/areas/reviews/practices-across-the-workspace/across-workspace-copy";
@@ -24,16 +24,16 @@ import {
 	WorkspaceGroupLevel,
 	type WorkspaceGroupLevelState,
 } from "@/areas/reviews/practices-across-the-workspace/WorkspaceGroupLevel";
-import { type PanelState, panelState, queryLoadState } from "@/components/common/panel-state";
 import {
 	detailStackSchema,
 	parseDetailStack,
-} from "@/components/layout/detail-drawer/detail-stack";
-import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
-import { levelPathAt } from "@/components/layout/detail-drawer/level-path";
-import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-stack";
+} from "@/components/patterns/details/drawer/detail-stack";
+import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
+import { levelPathAt } from "@/components/patterns/details/drawer/level-path";
+import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { useWorkspaceFeatures } from "@/hooks/use-workspace-features";
 import { pageHead } from "@/lib/page-title";
+import { type PanelState, panelState, queryLoadState } from "@/lib/panel-state";
 import { keepSameSubject } from "@/runtime/tanstack-query/keep-same-subject";
 import { prefetchPageRead } from "@/runtime/tanstack-query/prefetch-page-read";
 
@@ -54,7 +54,7 @@ export const Route = createFileRoute(
 	"/_authenticated/w/$workspaceSlug/practices-across-the-workspace",
 )({
 	component: PracticesAcrossTheWorkspace,
-	head: pageHead("Practices across the workspace"),
+	head: pageHead(PAGE_LABELS["practices-across-the-workspace"]),
 	codeSplitGroupings: [["loader"], ["component"], ["errorComponent"], ["notFoundComponent"]],
 	validateSearch: searchSchema,
 	search: {
@@ -121,7 +121,7 @@ function PracticesAcrossTheWorkspace() {
 	// Each level reads its own group: a hand-edited address can stack two.
 	const groupOf = (slug: string) => overview?.groups.find((each) => each.groupSlug === slug);
 	const pathAt = levelPathAt(stack, {
-		pageLabel: ACROSS_THE_WORKSPACE,
+		pageLabel: PAGE_LABELS["practices-across-the-workspace"],
 		labelOf: (entry) => groupOf(entry.id)?.groupName ?? "Group",
 	});
 

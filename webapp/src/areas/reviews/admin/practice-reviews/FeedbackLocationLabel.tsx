@@ -4,7 +4,7 @@ import {
 	FEEDBACK_LOCATION_DEFS,
 	feedbackLocationSentence,
 } from "@/areas/reviews/vocabulary/feedback-location-defs";
-import { definitionFor, statusToneClass } from "@/components/common/status-def";
+import { definitionFor, statusToneClass } from "@/components/patterns/status/status-def";
 
 export interface FeedbackLocationLabelProps {
 	feedback: Pick<ReviewFeedback, "location" | "item">;

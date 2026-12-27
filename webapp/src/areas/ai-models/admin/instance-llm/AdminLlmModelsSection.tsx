@@ -1,16 +1,17 @@
-import { Pencil, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import { Plus, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 
 import type { LlmConnection, LlmModel } from "@/api/types.gen";
 import { LlmModelToolChoiceStatus } from "@/areas/ai-models/admin/llm/LlmModelToolChoiceStatus";
 import { priceFieldsOf, priceLabel } from "@/areas/ai-models/lib/llm-pricing";
 import { ModelReadinessStatus } from "@/areas/ai-models/vocabulary/ModelReadinessStatus";
-import { ConfirmDialog } from "@/components/common/ConfirmDialog";
-import { TableRowsSkeleton } from "@/components/common/TableRowsSkeleton";
 import { AiMark } from "@/components/icons/AiMark";
+import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
+import { EditDeleteActions } from "@/components/patterns/forms/EditDeleteActions";
 import { DataHandlingBadge } from "@/components/practice-vocabulary/DataHandlingBadge";
 import { Button } from "@/components/ui/button";
 import {
+	TableSkeleton,
 	Table,
 	TableBody,
 	TableCaption,
@@ -73,6 +74,7 @@ function cacheRatesLabel({ currentPrice }: LlmModel): string {
 	return missing ? "Cache rates missing" : "Cache rates";
 }
 
+/** Manage the models a connection offers to workspaces. Data handling describes where work goes. Status shows whether the model can run. */
 export function AdminLlmModelsSection({
 	connection,
 	workspaceOptions,
@@ -91,11 +93,11 @@ export function AdminLlmModelsSection({
 
 	return (
 		<div className="space-y-3">
-			<div className="flex items-start justify-between gap-3">
+			<div className="flex flex-wrap items-start justify-between gap-3">
 				<div className="min-w-0 space-y-0.5">
 					{/* `CardTitle` is a `<div>` and the caption a `<caption>`, so neither contributes to the
 					    outline and an `h3` here would skip a level (WCAG SC 1.3.1) — despite the `text-sm`. */}
-					<h2 className="text-sm font-medium">{heading}</h2>
+					<h2 className="text-sm font-medium wrap-anywhere">{heading}</h2>
 					{/* The API decides which purposes these models can serve. */}
 					<p className="text-sm text-muted-foreground">
 						<LlmConnectionApi connection={connection} />
@@ -116,18 +118,21 @@ export function AdminLlmModelsSection({
 						<TableHead scope="col">Price</TableHead>
 						<TableHead scope="col">Workspace access</TableHead>
 						<TableHead scope="col">Status</TableHead>
-						<TableHead scope="col" className="text-right">
+						<TableHead scope="col" className="text-end">
 							Actions
 						</TableHead>
 					</TableRow>
 				</TableHeader>
 				{loading ? (
-					<TableRowsSkeleton columns={SKELETON_COLUMNS} rows={3} />
+					<TableSkeleton columns={SKELETON_COLUMNS} rows={3} />
 				) : (
 					<TableBody>
 						{models.length === 0 && (
 							<TableRow variant="static">
-								<TableCell colSpan={COLUMNS} className="h-16 text-muted-foreground">
+								<TableCell
+									colSpan={COLUMNS}
+									className="h-16 whitespace-normal text-muted-foreground"
+								>
 									No models yet. Add a model so workspaces can pick it.
 								</TableCell>
 							</TableRow>
@@ -136,20 +141,22 @@ export function AdminLlmModelsSection({
 							const busy = mutatingIds.has(model.id);
 							return (
 								<TableRow key={model.id}>
-									<TableCell>
-										<span className="flex min-w-0 items-center gap-2 font-medium">
+									<TableHead
+										scope="row"
+										variant="body"
+										className="max-w-64 min-w-36 align-middle wrap-anywhere"
+									>
+										<span className="flex min-w-0 items-center gap-2">
 											<AiMark brand={model.brand} size="sm" />
-											<span className="min-w-0 truncate" title={model.displayName}>
-												{model.displayName}
-											</span>
+											<span className="min-w-0 wrap-anywhere">{model.displayName}</span>
 										</span>
-									</TableCell>
+									</TableHead>
 									<TableCell>
 										<DataHandlingBadge tier={model.dataHandlingTier} />
 									</TableCell>
 									{/* Left-aligned: `priceLabel` is a sentence, not a figure; `tabular-nums` only
 								    aligns the digits inside it. */}
-									<TableCell numeric>
+									<TableCell className="max-w-72 min-w-48 whitespace-normal tabular-nums">
 										<div className="flex flex-col items-start gap-1">
 											{priceLabel(priceFieldsOf(model), "instance")}
 											<Button
@@ -157,13 +164,16 @@ export function AdminLlmModelsSection({
 												variant="link"
 												size="inline"
 												aria-label={`${cacheRatesLabel(model)} for ${model.displayName}`}
+												disabled={busy}
 												onClick={() => onCompleteCacheRates(model)}
 											>
 												{cacheRatesLabel(model)}
 											</Button>
 										</div>
 									</TableCell>
-									<TableCell>{shareLabel(model, workspaceOptions)}</TableCell>
+									<TableCell className="max-w-56 wrap-anywhere whitespace-normal">
+										{shareLabel(model, workspaceOptions)}
+									</TableCell>
 									<TableCell>
 										<div className="flex flex-col items-start gap-1">
 											<ModelReadinessStatus readiness={model.readiness} />
@@ -173,8 +183,13 @@ export function AdminLlmModelsSection({
 											/>
 										</div>
 									</TableCell>
-									<TableCell className="text-right">
-										<div className="flex justify-end gap-1">
+									<TableCell className="text-end">
+										<EditDeleteActions
+											name={model.displayName}
+											disabled={busy}
+											onEdit={() => onEdit(model)}
+											onDelete={() => setDeleting(model)}
+										>
 											<Button
 												type="button"
 												variant="outline"
@@ -186,27 +201,7 @@ export function AdminLlmModelsSection({
 												<ShieldCheck className="size-4" aria-hidden />
 												Access
 											</Button>
-											<Button
-												type="button"
-												variant="ghost"
-												size="icon"
-												aria-label={`Edit ${model.displayName}`}
-												disabled={busy}
-												onClick={() => onEdit(model)}
-											>
-												<Pencil className="size-4" aria-hidden />
-											</Button>
-											<Button
-												type="button"
-												variant="ghost"
-												size="icon"
-												aria-label={`Delete ${model.displayName}`}
-												disabled={busy}
-												onClick={() => setDeleting(model)}
-											>
-												<Trash2 className="size-4 text-destructive" aria-hidden />
-											</Button>
-										</div>
+										</EditDeleteActions>
 									</TableCell>
 								</TableRow>
 							);
@@ -219,7 +214,7 @@ export function AdminLlmModelsSection({
 				subject={deleting}
 				onClose={() => setDeleting(null)}
 				title={(model) => `Delete “${model.displayName}”?`}
-				description="This deletes the model. If a workspace still uses it, the delete fails. You cannot undo this."
+				description="You cannot delete a model while a workspace uses it or while it is selected for “Questions outside a workspace”. Deletion is permanent."
 				confirmLabel="Delete model"
 				onConfirm={onDelete}
 			/>

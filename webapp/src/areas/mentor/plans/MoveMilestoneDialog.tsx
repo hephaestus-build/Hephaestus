@@ -1,6 +1,6 @@
 import { type SubmitEvent, useState } from "react";
 
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -75,7 +75,8 @@ function MoveContent({
 				<DialogHeader>
 					<DialogTitle className="wrap-anywhere">Move “{name}”</DialogTitle>
 					<DialogDescription>
-						Only your own date changes. If the plan’s date changes, yours moves along with it.
+						Move this milestone for yourself. If the plan’s date changes, your date moves by the
+						same amount.
 					</DialogDescription>
 				</DialogHeader>
 				<DialogBody className="space-y-4 py-1">
@@ -87,7 +88,7 @@ function MoveContent({
 								autoFocus
 							/>
 						</NumberInput>
-						<FieldDescription>
+						<FieldDescription aria-live="polite" aria-atomic="true" className="tabular-nums">
 							The plan’s date is {dateText(planDate)}.
 							{valid && ` Yours will be ${daysLaterText(planDate, days)}.`}
 						</FieldDescription>

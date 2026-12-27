@@ -8,6 +8,7 @@ import type {
 	ResultList,
 	ReviewRef,
 } from "@/api/types.gen";
+import { ITEM_KIND } from "@/lib/item-kinds";
 
 /**
  * Typed as the generated views rather than as `Wire<…>` of them, with real `Date`s: these fixtures
@@ -30,11 +31,65 @@ export function eventLabel(name: string): string {
 
 const NO_RESULTS = { met: 0, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 };
 
-const item = (fields: Pick<ItemRef, "id" | "kind" | "label"> & Partial<ItemRef>): ItemRef => ({
-	...fields,
+export function itemRef(
+	fields: Pick<ItemRef, "id" | "kind" | "label"> & Partial<ItemRef>,
+): ItemRef {
+	return {
+		...fields,
+	};
+}
+
+// Every list row and every detail header draws its glyph from the provider and its words from the
+// kind, so a fixture on a single provider would let a wrong mark or a missing label ship.
+
+export const reviewItem = itemRef({
+	id: "42",
+	kind: ITEM_KIND.pullRequest,
+	provider: "GITHUB",
+	label: "#1423",
+	title: "Cache the workspace member lookup on the review path",
+	container: "ls1intum/Hephaestus",
+	url: "https://github.com/ls1intum/Hephaestus/pull/1423",
 });
 
-const PULL_REQUEST_1423 = item({
+export const gitlabMergeRequest = itemRef({
+	id: "43",
+	kind: ITEM_KIND.pullRequest,
+	provider: "GITLAB",
+	label: "!88",
+	title: "Move invoice numbering behind the billing boundary",
+	container: "platform/billing-service",
+	url: "https://gitlab.example.com/platform/billing-service/-/merge_requests/88",
+});
+
+export const slackConversation = itemRef({
+	id: "81",
+	kind: ITEM_KIND.thread,
+	provider: "SLACK",
+	label: "#engineering",
+	title: "How should we roll back the pricing migration?",
+	url: "https://example.slack.com/archives/C01/p1721400000",
+});
+
+export const outlineDocument = itemRef({
+	id: "96",
+	kind: ITEM_KIND.document,
+	provider: "OUTLINE",
+	label: "Runbook: restoring a workspace from backup",
+	url: "https://docs.example.com/doc/runbook-restore",
+});
+
+export const trackerIssue = itemRef({
+	id: "204",
+	kind: ITEM_KIND.issue,
+	provider: "GITHUB",
+	label: "#204",
+	title: "Reviews of documents do not record which version they read",
+	container: "ls1intum/Hephaestus",
+	url: "https://github.com/ls1intum/Hephaestus/issues/204",
+});
+
+const PULL_REQUEST_1423 = itemRef({
 	id: "1423",
 	kind: "scm.pull_request",
 	provider: "GITHUB",
@@ -44,7 +99,7 @@ const PULL_REQUEST_1423 = item({
 	container: "ls1intum/Hephaestus",
 });
 
-const ISSUE_1430 = item({
+const ISSUE_1430 = itemRef({
 	id: "1430",
 	kind: "scm.issue",
 	provider: "GITHUB",
@@ -56,7 +111,7 @@ const ISSUE_1430 = item({
 
 export const tracedItems: ItemRef[] = [
 	PULL_REQUEST_1423,
-	item({
+	itemRef({
 		id: "1418",
 		kind: "scm.pull_request",
 		provider: "GITHUB",
@@ -66,13 +121,13 @@ export const tracedItems: ItemRef[] = [
 		container: "ls1intum/Hephaestus",
 	}),
 	ISSUE_1430,
-	item({
+	itemRef({
 		id: "88",
 		kind: "chat.thread",
 		label: "Conversation",
 		removedAt: new Date("2026-08-05T08:30:00Z"),
 	}),
-	item({
+	itemRef({
 		id: "512",
 		kind: "docs.document",
 		provider: "OUTLINE",

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { expect, fn, screen, userEvent, waitFor } from "storybook/test";
+import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { PersonalAiSettings } from "@/api/types.gen";
@@ -24,7 +24,7 @@ const configured = {
 } satisfies PersonalAiSettings;
 
 const NEXT_STEPS =
-	"People cannot ask these questions yet. Each person must also allow AI, and confirm in their settings that it may be used outside a workspace.";
+	"Questions outside a workspace are not available yet. Each person must also allow AI for these questions in User settings.";
 
 const onSave = fn();
 
@@ -66,7 +66,6 @@ function WithModelDeletedElsewhere() {
 const meta = preview.meta({
 	component: PersonalAiSettingsCard,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: { state: ready(configured) },
 	decorators: [
 		(Story) => (
@@ -98,7 +97,9 @@ export const Default = meta.story({
 export const NotSetUp = meta.story({
 	args: { state: ready({ models, etag: configured.etag }) },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Not set up: no model is chosen.")).toBeVisible();
+		await expect(
+			canvas.getByText("Choose an in-house model, a cloud model, or both."),
+		).toBeVisible();
 		await userEvent.click(canvas.getByRole("combobox", { name: "Cloud model" }));
 		await expectSettledVisible(await screen.findByRole("option", { name: "Cloud model" }));
 		await expect(
@@ -116,14 +117,14 @@ export const NoModels = meta.story({
 export const BudgetMissing = meta.story({
 	args: { state: ready({ ...configured, personMonthlyBudgetUsd: undefined }) },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Not set up: a budget is missing.")).toBeVisible();
+		await expect(canvas.getByText("Set both monthly budgets to finish setup.")).toBeVisible();
 	},
 });
 
 export const Paused = meta.story({
 	args: { state: ready({ ...configured, monthlyBudgetUsd: 0 }) },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Paused: a budget is 0.")).toBeVisible();
+		await expect(canvas.getByText("Questions are paused because a budget is $0.")).toBeVisible();
 	},
 });
 
@@ -132,7 +133,7 @@ export const OnlyCloudModel = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText(
-				`Setup is complete only for people who allow cloud models, because no in-house model can answer. ${NEXT_STEPS}`,
+				`Only people who allow cloud models have a working model. The in-house model is missing or unavailable. ${NEXT_STEPS}`,
 			),
 		).toBeVisible();
 	},
@@ -150,7 +151,9 @@ export const SavedModelsStoppedAnswering = meta.story({
 		}),
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Not set up: no chosen model can answer now.")).toBeVisible();
+		await expect(
+			canvas.getByText("None of the selected models can answer right now."),
+		).toBeVisible();
 		await expect(canvas.getByText("Not declared")).toBeVisible();
 		await expect(canvas.getByText("Off")).toBeVisible();
 	},
@@ -184,7 +187,8 @@ export const ChangedElsewhere = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Another admin saves" }));
 		await canvas.findByText("These settings changed elsewhere");
 		const alert = canvas.getByRole("alert");
-		await expect(alert).toHaveTextContent("Monthly budget for everyone (USD):0");
+		const budget = within(alert).getByText("Monthly budget for everyone (USD)", { selector: "dt" });
+		await expect(budget.nextElementSibling).toHaveTextContent(/^0$/u);
 		await expect(person).toHaveValue("7.5");
 		const save = canvas.getByRole("button", { name: "Save settings" });
 		await expect(save).toHaveAttribute("aria-disabled", "true");

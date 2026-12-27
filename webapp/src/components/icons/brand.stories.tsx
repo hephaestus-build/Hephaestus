@@ -10,9 +10,7 @@ const ICONS = [
 	{ label: "Outline", Icon: OutlineIcon },
 ];
 
-const meta = preview.meta({
-	tags: ["autodocs"],
-});
+const meta = preview.meta({});
 
 /**
  * Every provider Hephaestus connects to is represented by its own mark, drawn from the vendor's

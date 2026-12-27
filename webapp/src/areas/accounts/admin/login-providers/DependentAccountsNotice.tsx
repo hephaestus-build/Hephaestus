@@ -1,10 +1,10 @@
 import { useId } from "react";
 
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { formatNumber } from "@/lib/numbers";
+import type { PanelState } from "@/lib/panel-state";
 import { ONE_TO_BELOW_SMALLEST } from "@/lib/small-counts";
 
 export type ProviderRemoval = "disable" | "delete";

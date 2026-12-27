@@ -1,8 +1,7 @@
-import { Gauge } from "lucide-react";
 import preview from "#.storybook/preview";
 
 import type { SilentMode } from "@/api/types.gen";
-import { PageHeader } from "@/components/layout/PageHeader";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { minutesBefore } from "@/stories/story-clock";
 
 import { SilentModeBanner } from "./SilentModeBanner";
@@ -18,7 +17,6 @@ const engaged: SilentMode = {
 const meta = preview.meta({
 	component: SilentModeBanner,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: { silentMode: engaged },
 });
 
@@ -55,7 +53,6 @@ export const AbovePageContentOnReflow = meta.story({
 				<SilentModeBanner {...args} />
 			</div>
 			<PageHeader
-				icon={<Gauge />}
 				title="Instance overview"
 				description="What is running, and what changed recently on this instance."
 			/>

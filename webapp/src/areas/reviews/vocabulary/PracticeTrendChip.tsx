@@ -1,13 +1,13 @@
 import { cn } from "cn";
 
 import type { TrendSupport } from "@/api/types.gen";
-import { FOCUS_RING } from "@/components/common/focus";
 import {
 	definitionFor,
 	UNKNOWN_STATUS_DEF,
 	type StatusDef,
 	statusToneClass,
-} from "@/components/common/status-def";
+} from "@/components/patterns/status/status-def";
+import { FOCUS_RING } from "@/components/ui/focus";
 
 import { StatusTooltip } from "@/components/practice-vocabulary/StatusTooltip";
 import type { StandingScope } from "./practice-group-standing-defs";

@@ -62,7 +62,6 @@ const meta = preview.meta({
 	component: WorkspaceLlmProviderPanel,
 	parameters: { layout: "fullscreen" },
 	decorators: [withStandardPage],
-	tags: ["autodocs"],
 	args: {
 		state: { status: "ready", connections: [openAi, onPrem], models: [gpt] },
 		registrationAllowed: true,
@@ -94,7 +93,7 @@ export const Default = meta.story({
 		);
 		await expect(
 			onPremProvider.getByRole("cell", {
-				name: "No models yet. Add a model to use this provider.",
+				name: "This provider has no models yet.",
 			}),
 		).toBeVisible();
 		await expect(
@@ -193,6 +192,19 @@ export const RegistrationBlocked = meta.story({
 		await expect(canvas.queryByRole("button", { name: "Add provider" })).toBeNull();
 		await expect(canvas.queryByRole("button", { name: /^Add model/u })).toBeNull();
 		await expect(canvas.getByRole("button", { name: "Edit My OpenAI account" })).toBeEnabled();
+		await expect(canvas.queryByText(/Add a model/u)).toBeNull();
+	},
+});
+
+export const EmptyRegistrationBlocked = meta.story({
+	args: { registrationAllowed: false, state: { status: "ready", connections: [], models: [] } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No workspace providers")).toBeVisible();
+		await expect(
+			canvas.getByText("Ask an instance admin to allow new providers and models."),
+		).toBeVisible();
+		await expect(canvas.queryByText("Connect your own provider")).toBeNull();
+		await expect(canvas.queryByRole("button", { name: "Add provider" })).toBeNull();
 	},
 });
 

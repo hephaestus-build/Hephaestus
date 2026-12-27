@@ -1,17 +1,17 @@
 import type { ReactElement } from "react";
 
-import { InlineLink } from "@/components/common/InlineLink";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { RelativeTime } from "@/components/common/RelativeTime";
-import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
-import { Section } from "@/components/layout/Section";
-import { StandardPageSurface } from "@/components/layout/StandardPageSurface";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
+import { PageBackLink } from "@/components/patterns/details/PageBack";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { Section, sectionTitleVariants } from "@/components/patterns/page/Section";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { observationSummaryText } from "@/components/practice-vocabulary/observation-summary";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import type { PanelState } from "@/lib/panel-state";
 
 import { type ProjectComparisonState, ProjectReviewComparison } from "./ProjectReviewComparison";
 import type { TeamAnchor, TeamMentorMessageData, TeamCitation } from "./team-place-entries";
@@ -71,44 +71,58 @@ export interface ProjectReviewPageProps {
 	/** Opens one review, such as a router `Link`. */
 	reviewLink: (thread: TeamThreadData) => ReactElement;
 	/** Opens the team's page, which lists every version that the team submitted, also one without a review. */
-	versionsLink: ReactElement;
+	teamLink: ReactElement;
 }
 
 /** One sealed review of a team's work and its observations, with the team's other reviews beside it. */
 export function ProjectReviewPage({
 	state,
-	anchorLink,
 	withdraw,
 	reviews,
 	reviewLink,
-	versionsLink,
+	teamLink,
+	...body
 }: ProjectReviewPageProps) {
+	const ready = state.status === "ready";
+	const shown = ready && state.review.contentState === "SHOWN";
 	return (
-		<StandardPageSurface>
-			<PageLayout className="grid gap-6 space-y-0 lg:grid-cols-[16rem_minmax(0,1fr)]">
+		<PageLayout className="@container/review">
+			<PageHeader
+				back={<PageBackLink render={teamLink}>Back to the team</PageBackLink>}
+				title={ready ? threadTitle(state.review) : "Project review"}
+				headingId={REVIEW_HEADING_ID}
+				description={
+					ready && (
+						<span className="flex flex-wrap gap-x-4 gap-y-1">
+							<span>
+								Reviewed <RelativeTime value={state.review.sealedAt} />
+							</span>
+							{shown && (
+								<InlineLink render={state.coverageLink}>See what this review covered</InlineLink>
+							)}
+						</span>
+					)
+				}
+				actions={shown && state.observations.status !== "gone" ? withdraw : undefined}
+			/>
+			<div className="grid grid-cols-1 items-start gap-6 @4xl/review:grid-cols-[minmax(0,1fr)_16rem] @4xl/review:gap-8">
 				<div className="flex min-w-0 flex-col gap-6">
-					<ReviewBody state={state} anchorLink={anchorLink} withdraw={withdraw} />
+					<ReviewBody state={state} {...body} />
 				</div>
-				<nav aria-label="Project reviews" className="lg:order-first">
+				<nav aria-label="Project reviews" className="min-w-0 space-y-3">
+					<h2 className={sectionTitleVariants()}>Project reviews</h2>
 					<TeamThreadList
 						state={reviews}
-						selectedReviewId={state.status === "ready" ? state.review.reviewId : undefined}
+						selectedReviewId={ready ? state.review.reviewId : undefined}
 						threadLink={reviewLink}
 					/>
-					<p className="mt-4 p-2 text-sm">
-						<InlineLink render={versionsLink}>Submitted versions</InlineLink>
-					</p>
 				</nav>
-			</PageLayout>
-		</StandardPageSurface>
+			</div>
+		</PageLayout>
 	);
 }
 
-function ReviewBody({
-	state,
-	anchorLink,
-	withdraw,
-}: Pick<ProjectReviewPageProps, "state" | "anchorLink" | "withdraw">) {
+function ReviewBody({ state, anchorLink }: Pick<ProjectReviewPageProps, "state" | "anchorLink">) {
 	if (state.status === "loading") {
 		return (
 			<div aria-hidden className="flex flex-col gap-4">
@@ -128,53 +142,32 @@ function ReviewBody({
 			/>
 		);
 	}
-	const { review } = state;
-	const canWithdraw = review.contentState === "SHOWN" && state.observations.status !== "gone";
+	if (state.review.contentState !== "SHOWN") {
+		return (
+			<Alert>
+				<AlertDescription>
+					{EVIDENCE_GONE}. The observations of this version are no longer shown.
+				</AlertDescription>
+			</Alert>
+		);
+	}
 	return (
 		<>
-			<div className="flex flex-col gap-1">
-				<PageHeader
-					title={threadTitle(review)}
-					headingId={REVIEW_HEADING_ID}
-					actions={canWithdraw ? withdraw : undefined}
-				/>
-				{/* Not the header's description: that is a paragraph, and the time's tooltip is not phrasing content. */}
-				<div className="text-sm text-muted-foreground">
-					Reviewed <RelativeTime value={review.sealedAt} />
-				</div>
-			</div>
-			{review.contentState === "SHOWN" ? (
-				<>
-					<p className="text-sm">
-						<InlineLink render={state.coverageLink}>See what this review covered</InlineLink>
-					</p>
-					<ProjectReviewComparison state={state.comparison} />
-					<Section title="Observations">
-						<Observations state={state.observations} anchorLink={anchorLink} />
-					</Section>
-					{/* The server answers 404 once the reviewed version has ended, so no discussion is read or shown then. */}
-					<Section
-						title={
-							<span
-								id={DISCUSSION_HEADING_ID}
-								tabIndex={-1}
-								className="focus-visible:outline-hidden"
-							>
-								Discussion
-							</span>
-						}
-						description="The current members of this team read this discussion."
-					>
-						<Discussion state={state.discussion} anchorLink={anchorLink} />
-					</Section>
-				</>
-			) : (
-				<Alert>
-					<AlertDescription>
-						{EVIDENCE_GONE}. The observations of this version are no longer shown.
-					</AlertDescription>
-				</Alert>
-			)}
+			<ProjectReviewComparison state={state.comparison} />
+			<Section title="Observations">
+				<Observations state={state.observations} anchorLink={anchorLink} />
+			</Section>
+			{/* The server answers 404 once the reviewed version has ended, so no discussion is read or shown then. */}
+			<Section
+				title={
+					<span id={DISCUSSION_HEADING_ID} tabIndex={-1} className="focus-visible:outline-hidden">
+						Discussion
+					</span>
+				}
+				description="Only current team members can read this discussion."
+			>
+				<Discussion state={state.discussion} anchorLink={anchorLink} />
+			</Section>
 		</>
 	);
 }
@@ -273,7 +266,7 @@ function Observations({
 												id={problemAnchorId(problem.id)}
 												tabIndex={-1}
 												dir="auto"
-												className="rounded-sm focus:ring-2 focus:ring-ring focus-visible:outline-hidden"
+												className="scroll-mt-24 rounded-sm focus:ring-2 focus:ring-ring focus-visible:outline-hidden"
 											>
 												{problem.summary}
 											</span>

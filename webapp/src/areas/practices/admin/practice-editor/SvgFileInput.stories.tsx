@@ -9,7 +9,6 @@ import { SvgFileInput } from "./SvgFileInput";
 
 const meta = preview.meta({
 	component: SvgFileInput,
-	tags: ["autodocs"],
 	args: { children: "Choose SVG", onRead: fn(), onError: fn() },
 });
 

@@ -1,14 +1,15 @@
 import { ArrowRightIcon } from "lucide-react";
-import type { ReactElement, ReactNode } from "react";
-import { definitionFor, UNKNOWN_STATUS_DEF } from "@/components/common/status-def";
+import type { ReactElement } from "react";
+import { definitionFor, UNKNOWN_STATUS_DEF } from "@/components/patterns/status/status-def";
+import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 
 import type { ItemRef, ReviewDetail, ReviewLineage } from "@/api/types.gen";
 import { feedbackLocationSentence } from "@/areas/reviews/vocabulary/feedback-location-defs";
-import { OutboundMark } from "@/components/common/outbound-link";
-import { useNow } from "@/components/common/use-now";
 import { claimCurrentnessNote } from "@/components/practice-vocabulary/claim-currentness";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
+import { InlineLink } from "@/components/ui/inline-link";
+import { useNow } from "@/hooks/use-now";
 import { formatDayTime } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 
@@ -94,28 +95,20 @@ function ResultFacts({
 	const node: TraceNode = { kind: "result", id: result.id };
 	const currentness = claimCurrentnessNote(result);
 	return (
-		<FactList>
-			{!told && <Fact label="Outcome">{traceVerdict(lineage, node).sentence}</Fact>}
-			<Fact label="Recorded">
+		<DescriptionList variant="compact" size="sm">
+			{!told && (
+				<DescriptionListRow label="Outcome">
+					{traceVerdict(lineage, node).sentence}
+				</DescriptionListRow>
+			)}
+			<DescriptionListRow label="Recorded">
 				<DayTime at={result.recordedAt} />
-			</Fact>
-			{currentness !== undefined && <Fact label="Current">{currentness}</Fact>}
-		</FactList>
+			</DescriptionListRow>
+			{currentness !== undefined && (
+				<DescriptionListRow label="Current">{currentness}</DescriptionListRow>
+			)}
+		</DescriptionList>
 	);
-}
-
-/** A label and its value, in two aligned columns. */
-function Fact({ label, children }: { label: string; children: ReactNode }) {
-	return (
-		<>
-			<dt className="text-muted-foreground">{label}</dt>
-			<dd className="min-w-0 break-words text-foreground">{children}</dd>
-		</>
-	);
-}
-
-function FactList({ children }: { children: ReactNode }) {
-	return <dl className="grid grid-cols-[5.75rem_minmax(0,1fr)] gap-x-3 gap-y-0.5">{children}</dl>;
 }
 
 function DayTime({ at, from }: { at: Date; from?: Date | null }) {
@@ -130,8 +123,8 @@ function DayTime({ at, from }: { at: Date; from?: Date | null }) {
 				<span
 					className={
 						slow
-							? "text-2xs font-medium text-warning tabular-nums"
-							: "text-2xs text-muted-foreground tabular-nums"
+							? "text-xs font-medium text-warning tabular-nums"
+							: "text-xs text-muted-foreground tabular-nums"
 					}
 				>
 					{gapLabel(from, at)}
@@ -154,26 +147,20 @@ function ItemFacts({ item }: { item: ItemRef }) {
 		return null;
 	}
 	return (
-		<FactList>
+		<DescriptionList variant="compact" size="sm">
 			{hasText(item.url) && (
-				<Fact label="Link">
-					<a
-						href={item.url}
-						target="_blank"
-						rel="noopener noreferrer"
-						className="inline-flex items-center gap-1 text-highlight underline-offset-2 hover:underline"
-					>
+				<DescriptionListRow label="Link">
+					<InlineLink external href={item.url} tone="prose">
 						{`Open on ${item.provider === undefined ? "its site" : definitionFor(PROVIDER_NAMES, item.provider, "its site")}`}
-						<OutboundMark />
-					</a>
-				</Fact>
+					</InlineLink>
+				</DescriptionListRow>
 			)}
 			{item.removedAt !== undefined && (
-				<Fact label="Removed">
+				<DescriptionListRow label="Removed">
 					<DayTime at={item.removedAt} />
-				</Fact>
+				</DescriptionListRow>
 			)}
-		</FactList>
+		</DescriptionList>
 	);
 }
 
@@ -212,26 +199,30 @@ function ReviewFacts({
 	const pickedUp = firstStartedAt(jobs);
 	const latest = latestAttempt(jobs);
 	return (
-		<FactList>
-			<Fact label="Asked for">
+		<DescriptionList variant="compact" size="sm">
+			<DescriptionListRow label="Asked for">
 				<DayTime at={review.createdAt} />
-			</Fact>
+			</DescriptionListRow>
 			{pickedUp !== undefined && (
-				<Fact label="Picked up">
+				<DescriptionListRow label="Picked up">
 					<DayTime at={pickedUp} from={review.createdAt} />
-				</Fact>
+				</DescriptionListRow>
 			)}
 			{review.completedAt !== undefined && (
-				<Fact label="Finished">
+				<DescriptionListRow label="Finished">
 					<DayTime at={review.completedAt} from={pickedUp ?? review.createdAt} />
-				</Fact>
+				</DescriptionListRow>
 			)}
-			{latest !== undefined && <Fact label="Latest attempt">{latest}</Fact>}
-			{hasText(detail?.model) && <Fact label="Model">{detail.model}</Fact>}
-			<Fact label="How far">
+			{latest !== undefined && (
+				<DescriptionListRow label="Latest attempt">{latest}</DescriptionListRow>
+			)}
+			{hasText(detail?.model) && (
+				<DescriptionListRow label="Model">{detail.model}</DescriptionListRow>
+			)}
+			<DescriptionListRow label="How far">
 				<StageLine records={records} />
-			</Fact>
-		</FactList>
+			</DescriptionListRow>
+		</DescriptionList>
 	);
 }
 
@@ -266,20 +257,22 @@ function FeedbackFacts({
 	const location = feedbackLocation(feedback, item);
 	const sources = numbered.filter(({ result }) => feedback.basis.includes(result.id));
 	return (
-		<FactList>
-			<Fact label="Destination">
+		<DescriptionList variant="compact" size="sm">
+			<DescriptionListRow label="Destination">
 				{location === undefined
 					? UNKNOWN_STATUS_DEF.label
 					: feedbackLocationSentence(location, item ?? null)}
-			</Fact>
-			{!told && <Fact label="Outcome">{outcomeText(feedback, lineage)}</Fact>}
+			</DescriptionListRow>
+			{!told && (
+				<DescriptionListRow label="Outcome">{outcomeText(feedback, lineage)}</DescriptionListRow>
+			)}
 			{feedback.deliveredAt !== null && (
-				<Fact label="Delivered">
+				<DescriptionListRow label="Delivered">
 					<DayTime at={feedback.deliveredAt} />
-				</Fact>
+				</DescriptionListRow>
 			)}
 			{namesSources && sources.length > 0 && (
-				<Fact label="Written from">
+				<DescriptionListRow label="Written from">
 					<ul className="space-y-0.5">
 						{sources.map(({ result, number }) => (
 							<li key={result.id}>
@@ -295,8 +288,8 @@ function FeedbackFacts({
 							</li>
 						))}
 					</ul>
-				</Fact>
+				</DescriptionListRow>
 			)}
-		</FactList>
+		</DescriptionList>
 	);
 }

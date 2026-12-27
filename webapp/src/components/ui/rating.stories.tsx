@@ -7,10 +7,19 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 const question = "How useful was this guide?";
 const meta = preview.meta({
 	component: Rating,
-	tags: ["autodocs"],
-	args: { "aria-label": question, onValueChange: fn() },
+	args: {
+		"aria-label": question,
+		previewOnHover: true,
+		deselectable: false,
+		loop: false,
+		disabled: false,
+		onValueChange: fn(),
+	},
 	globals: { viewport: { value: "reflow" } },
-	parameters: { layout: "padded" },
+	parameters: {
+		layout: "padded",
+		controls: { include: ["deselectable", "loop", "previewOnHover", "disabled"] },
+	},
 	render: (args) => (
 		<div className="space-y-1">
 			<p className="text-sm font-medium">{question}</p>
@@ -59,7 +68,10 @@ export const Preview = meta.story({
 	},
 });
 
+/** An average can show a fraction of a star. It has one accessible name for the whole score. */
 export const ReadOnly = meta.story({
+	parameters: { controls: { include: ["value"] } },
+	argTypes: { value: { control: { type: "range", min: 0, max: 5, step: 0.1 } } },
 	args: {
 		readOnly: true,
 		value: 4.2,
@@ -79,7 +91,6 @@ export const ReadOnly = meta.story({
 
 export const Disabled = meta.story({ args: { disabled: true, defaultValue: 3 } });
 export const DarkMode = meta.story({
-	tags: ["!dev", "!autodocs"],
 	args: { defaultValue: 3.5, step: 0.5 },
 	globals: { theme: "dark" },
 });

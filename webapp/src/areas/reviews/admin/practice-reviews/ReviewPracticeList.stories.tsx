@@ -90,7 +90,6 @@ const rowOf = (canvas: Pick<typeof screen, "getByRole">, name: string) => {
 const meta = preview.meta({
 	component: ReviewPracticeList,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: { workspaceSlug: "demo", review: timed, trace: traced() },
 	argTypes: { review: { control: false }, trace: { control: false } },
 });

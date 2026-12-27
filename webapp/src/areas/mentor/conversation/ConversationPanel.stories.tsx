@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { RemovableToken } from "@/components/common/RemovableToken";
+import { RemovableToken } from "@/components/patterns/results/RemovableToken";
 import { Button } from "@/components/ui/button";
 import { expectDismissed, expectSettledVisible } from "@/stories/overlay";
 
@@ -38,7 +38,6 @@ function threadTimeline() {
 			workspaceSlug={WORKSPACE_SLUG}
 			state={ready({ entries: [{ ...SLACK_ANSWER, parentEntryId: SLACK_QUESTION.id }] })}
 			developer={DEVELOPER}
-			onCopy={fn()}
 			lead={<ConversationMessage message={SLACK_QUESTION} developer={DEVELOPER} />}
 			composer={
 				<ConversationComposer label="Reply in thread" placeholder="Reply in thread" onSend={fn()} />
@@ -53,10 +52,10 @@ const conversation = (
 		workspaceSlug={WORKSPACE_SLUG}
 		state={ready({ entries: LONG_CONVERSATION })}
 		developer={DEVELOPER}
-		onCopy={fn()}
-		threads={{ panelId: "conversation-panel-thread", onOpen: fn() }}
+		threadActions={() => ({ onRead: fn(), onReply: fn() })}
 		composer={
 			<ConversationComposer
+				focusOnMount
 				label="Message Hephaestus"
 				placeholder="Message Hephaestus"
 				onSend={fn()}
@@ -72,61 +71,68 @@ const conversation = (
 	/>
 );
 
+function OnPage({
+	canOpenThread = false,
+	...args
+}: ConversationPanelProps & { canOpenThread?: boolean }) {
+	const [open, setOpen] = useState(args.open);
+	const [reading, setReading] = useState(false);
+	const summary = useRef<HTMLButtonElement>(null);
+	const trigger = useRef<HTMLButtonElement>(null);
+	return (
+		<main className="p-8">
+			<Button ref={trigger} onClick={() => setOpen(true)}>
+				Ask about this page
+			</Button>
+			<ConversationPanel
+				{...args}
+				returnFocus={trigger}
+				open={open}
+				onOpenChange={(next) => {
+					setOpen(next);
+					args.onOpenChange(next);
+				}}
+				thread={
+					reading
+						? {
+								focusTitle: true,
+								opener: summary,
+								onBack: () => {
+									setReading(false);
+								},
+							}
+						: args.thread
+				}
+			>
+				{canOpenThread && !reading ? (
+					<Button ref={summary} variant="link" onClick={() => setReading(true)}>
+						1 reply
+					</Button>
+				) : (
+					args.children
+				)}
+			</ConversationPanel>
+		</main>
+	);
+}
+
 const meta = preview.meta({
 	component: ConversationPanel,
 	parameters: { layout: "fullscreen" },
-	tags: ["autodocs"],
-	args: { onOpenInConversation: fn(), children: conversation },
-	// The button sits in the app header, before the theme toggle.
-	render: (args) => (
-		<div className="relative h-screen w-full bg-background">
-			<header className="flex h-16 items-center justify-end gap-2 px-4">
-				<ConversationPanel {...args} />
-			</header>
-			<main className="p-8">
-				<h1 className="type-display text-3xl">Practice profile</h1>
-				<p className="mt-2 text-muted-foreground">Review recent activity and team progress.</p>
-			</main>
-		</div>
-	),
+	args: { open: false, onOpenChange: fn(), onOpenInConversation: fn(), children: conversation },
+	render: (args) => <OnPage {...args} />,
 });
 
-/** The header button: the mark at icon size, named and tooltipped Ask Hephaestus. */
-export const Default = meta.story({
-	play: async ({ canvas, userEvent }) => {
-		const button = canvas.getByRole("button", { name: "Ask Hephaestus" });
-		const mark = button.querySelector("img");
-		await expect(mark).not.toBeNull();
-		await expect(mark?.getBoundingClientRect().width).toBe(24);
-		await userEvent.hover(button);
-		const tooltip = await screen.findByText("Ask Hephaestus", {
-			selector: "[data-slot=tooltip-content]",
-		});
-		await expectSettledVisible(tooltip);
-	},
-});
-
-/** An answer landed while the panel was closed: a dot on the button, which also says so by name and tooltip. */
-export const Unread = meta.story({
-	args: { unread: true },
-	play: async ({ canvas, userEvent }) => {
-		const button = canvas.getByRole("button", { name: "Ask Hephaestus, new answer" });
-		await expect(button).toBeVisible();
-		await userEvent.hover(button);
-		const tooltip = await screen.findByText("Ask Hephaestus, new answer", {
-			selector: "[data-slot=tooltip-content]",
-		});
-		await expectSettledVisible(tooltip);
-	},
-});
-
-/** The same conversation as the Hephaestus page; Open full page takes it there. */
+/** The draft takes focus on open. Closing the panel returns to the action that opened it. */
 export const Open = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
-		const button = canvas.getByRole("button", { name: "Ask Hephaestus" });
-		await userEvent.click(button);
+		const button = canvas.getByRole("button", { name: "Ask about this page" });
+		await userEvent.tab();
+		await expect(button).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
 		const panel = await screen.findByRole("dialog", { name: /Hephaestus/u });
 		await expectSettledVisible(panel);
+		await expect(within(panel).getByRole("textbox", { name: "Message Hephaestus" })).toHaveFocus();
 		// UI SDK locks whichever of `html` and `body` scrolls the page.
 		await expect(
 			[document.documentElement, document.body].some(
@@ -135,30 +141,12 @@ export const Open = meta.story({
 		).toBe(true);
 		await userEvent.click(screen.getByRole("button", { name: "Open full page" }));
 		await expect(args.onOpenInConversation).toHaveBeenCalledOnce();
-		await userEvent.keyboard("{Escape}");
+		await userEvent.click(screen.getByRole("button", { name: "Close Ask Hephaestus" }));
+		await expect(args.onOpenChange).toHaveBeenCalledWith(false);
 		await expectDismissed();
-		await expect(button).toHaveFocus();
+		await waitFor(async () => expect(button).toHaveFocus());
 	},
 });
-
-/** Opens a thread from inside the open panel, as a summary button in the conversation does. */
-function OpensThread(args: ConversationPanelProps) {
-	const [open, setOpen] = useState(false);
-	return (
-		<ConversationPanel
-			{...args}
-			thread={open ? { focusTitle: true, onBack: () => setOpen(false) } : undefined}
-		>
-			{open ? (
-				args.children
-			) : (
-				<Button variant="link" onClick={() => setOpen(true)}>
-					1 reply
-				</Button>
-			)}
-		</ConversationPanel>
-	);
-}
 
 /**
  * On a tablet the panel stays one column of at most 28rem. A thread replaces the conversation in it
@@ -167,9 +155,9 @@ function OpensThread(args: ConversationPanelProps) {
 export const ThreadOnTablet = meta.story({
 	args: { children: threadTimeline() },
 	globals: { viewport: { value: "tablet" } },
-	render: (args) => <OpensThread {...args} />,
+	render: (args) => <OnPage {...args} canOpenThread />,
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Ask Hephaestus" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Ask about this page" }));
 		await userEvent.click(await screen.findByRole("button", { name: "1 reply" }));
 		const panel = await screen.findByRole("dialog", { name: "Thread" });
 		await expectSettledVisible(panel);
@@ -179,7 +167,9 @@ export const ThreadOnTablet = meta.story({
 		});
 		await expect(within(panel).getByRole("textbox", { name: "Reply in thread" })).toBeVisible();
 		await userEvent.click(within(panel).getByRole("button", { name: "Back to the conversation" }));
-		await expect(await screen.findByRole("button", { name: "1 reply" })).toBeVisible();
+		await waitFor(async () =>
+			expect(screen.getByRole("button", { name: "1 reply" })).toHaveFocus(),
+		);
 	},
 });
 
@@ -190,7 +180,7 @@ export const ThreadPushed = meta.story({
 		children: threadTimeline(),
 	},
 	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Ask Hephaestus" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Ask about this page" }));
 		const panel = await screen.findByRole("dialog", { name: "Thread" });
 		await expectSettledVisible(panel);
 		await userEvent.click(screen.getByRole("button", { name: "Back to the conversation" }));
@@ -205,17 +195,19 @@ export const ThreadPushed = meta.story({
  */
 export const EscapeInThread = meta.story({
 	args: { children: threadTimeline() },
-	render: (args) => <OpensThread {...args} />,
+	render: (args) => <OnPage {...args} canOpenThread />,
 	play: async ({ canvas, userEvent }) => {
-		const button = canvas.getByRole("button", { name: "Ask Hephaestus" });
+		const button = canvas.getByRole("button", { name: "Ask about this page" });
 		await userEvent.click(button);
 		await userEvent.click(await screen.findByRole("button", { name: "1 reply" }));
 		await expectSettledVisible(await screen.findByRole("dialog", { name: "Thread" }));
 		await userEvent.keyboard("{Escape}");
-		await expect(await screen.findByRole("button", { name: "1 reply" })).toBeVisible();
+		await waitFor(async () =>
+			expect(screen.getByRole("button", { name: "1 reply" })).toHaveFocus(),
+		);
 		await expect(screen.getByRole("dialog", { name: /^Ask Hephaestus/u })).toBeVisible();
 		await userEvent.keyboard("{Escape}");
 		await expectDismissed();
-		await expect(button).toHaveFocus();
+		await waitFor(async () => expect(button).toHaveFocus());
 	},
 });

@@ -1,10 +1,11 @@
 import { GlobeIcon } from "lucide-react";
-import { useId, useLayoutEffect, useRef } from "react";
+import { useId } from "react";
 
 import { cn } from "cn";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { ITEM_KIND, itemKindNoun } from "@/lib/item-kinds";
 import { getProviderTerms, type ProviderType } from "@/lib/provider/provider-terms";
 
@@ -49,23 +50,14 @@ export function PublicActivityNotice({
 	className,
 }: PublicActivityNoticeProps) {
 	const titleId = useId();
-	const root = useRef<HTMLDivElement>(null);
+	const restoreHeading = useFocusOnLeave(pageHeading);
 	const pullRequests = itemKindNoun(ITEM_KIND.pullRequest, 2, providerType);
 	const repositories = getProviderTerms(providerType).repositories.toLowerCase();
 	const saving = answer.status === "saving";
 
-	// A layout effect: without a close transition, the panel unmounts in the same commit, and the
-	// focus inside it would already be gone when a passive effect runs.
-	useLayoutEffect(() => {
-		const node = root.current;
-		if (open || node === null || !node.contains(document.activeElement)) {
-			return;
-		}
-		pageHeading(node)?.focus();
-	}, [open]);
-
+	// Release focus when the exit starts. The content can stay mounted through the transition.
 	return (
-		<Collapsible ref={root} open={open} className="shrink-0">
+		<Collapsible ref={open ? restoreHeading : undefined} open={open} className="shrink-0">
 			<CollapsibleContent
 				// oxlint-disable-next-line shadcn/no-arbitrary-values -- The standard exit curve of webapp/DESIGN.md § Motion, which no theme token holds; the drawer exit uses it too.
 				className="h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-200 ease-[cubic-bezier(0.2,0,0.38,0.9)] data-ending-style:h-0 data-starting-style:h-0 motion-reduce:transition-none"

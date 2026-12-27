@@ -1,13 +1,9 @@
 import { CircleAlert } from "lucide-react";
 
 import type { GroupDefinition, PracticeDefinition } from "@/api/types.gen";
-import {
-	definitionDifferences,
-	PRACTICE_DEFINITION_FIELDS,
-} from "@/areas/practices/admin/practices/practice-definition-fields";
+import { definitionDifferences } from "@/areas/practices/admin/practices/practice-definition-fields";
 import { PracticeDefinitionFieldValue } from "@/areas/practices/admin/practices/PracticeDefinitionFieldValue";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
 	AlertDialog,
@@ -20,14 +16,9 @@ import {
 	AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "@/components/ui/table";
+import type { PanelState } from "@/lib/panel-state";
+import { PRACTICE_DEFINITION_FIELDS } from "@/lib/practice-definition";
+import { PracticeChange } from "./PracticeChange";
 
 export type ResetComparison =
 	| { kind: "practice"; current: PracticeDefinition; offered: PracticeDefinition }
@@ -49,7 +40,7 @@ const GROUP_FIELDS = [
 	{ key: "name", label: "Name" },
 	{ key: "description", label: "Description" },
 	{ key: "icon", label: "Icon" },
-	{ key: "color", label: "Colour" },
+	{ key: "color", label: "Color" },
 ] as const satisfies readonly { key: keyof GroupDefinition; label: string }[];
 
 interface Difference {
@@ -128,29 +119,18 @@ export function WorkspaceResetToCatalogDialog({
 						(rows.length === 0 ? (
 							<p className="text-sm text-muted-foreground">Nothing differs from the catalog.</p>
 						) : (
-							<Table bordered className="table-fixed">
-								<caption className="sr-only">What the reset changes</caption>
-								<TableHeader>
-									<TableRow variant="static">
-										<TableHead scope="col" className="w-32">
-											Field
-										</TableHead>
-										<TableHead scope="col">Yours</TableHead>
-										<TableHead scope="col">Catalog</TableHead>
-									</TableRow>
-								</TableHeader>
-								<TableBody>
-									{rows.map((row) => (
-										<TableRow key={row.label} variant="static">
-											<TableHead scope="row" variant="body">
-												{row.label}
-											</TableHead>
-											<TableCell className="align-top whitespace-normal">{row.current}</TableCell>
-											<TableCell className="align-top whitespace-normal">{row.offered}</TableCell>
-										</TableRow>
-									))}
-								</TableBody>
-							</Table>
+							<div role="group" aria-label="What the reset changes" className="divide-y">
+								{rows.map((row) => (
+									<PracticeChange
+										key={row.label}
+										label={row.label}
+										versions={[
+											{ label: "Yours", value: row.current },
+											{ label: "Catalog", value: row.offered },
+										]}
+									/>
+								))}
+							</div>
 						))}
 				</div>
 

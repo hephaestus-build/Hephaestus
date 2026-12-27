@@ -6,7 +6,7 @@ import {
 	InfinityIcon,
 } from "lucide-react";
 
-import type { StatusDefs } from "@/components/common/status-def";
+import type { StatusDefs } from "@/components/patterns/status/status-def";
 
 import type { Purse } from "./purse-defs";
 

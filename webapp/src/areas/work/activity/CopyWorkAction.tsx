@@ -1,8 +1,8 @@
 import { CopyIcon } from "lucide-react";
 
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
+import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
 import {
 	Dialog,
 	DialogBody,
@@ -15,6 +15,7 @@ import {
 	DialogTrigger,
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { PanelState } from "@/lib/panel-state";
 
 import { type CopiedList, itemCount } from "./work-log-markdown";
 
@@ -43,7 +44,7 @@ export function CopyWorkAction({ open, onOpenChange, state, onCopy }: CopyWorkAc
 				<DialogHeader>
 					<DialogTitle>Copy as text</DialogTitle>
 					<DialogDescription>
-						Everything that this list holds for the range, for a note, a message or a report.
+						Preview the activity you’ll copy for the selected dates.
 					</DialogDescription>
 				</DialogHeader>
 				<DialogBody>
@@ -91,7 +92,11 @@ function WorkCopyBody({ state }: Pick<CopyWorkActionProps, "state">) {
 			return state.copy.count === 0 ? (
 				<p className="text-sm">No activity in this range.</p>
 			) : (
-				<pre className="font-mono text-xs break-words whitespace-pre-wrap">{state.copy.text}</pre>
+				<CodeBlock size="sm">
+					<CodeBlockContent wrap aria-label="Text to copy">
+						{state.copy.text}
+					</CodeBlockContent>
+				</CodeBlock>
 			);
 		}
 	}

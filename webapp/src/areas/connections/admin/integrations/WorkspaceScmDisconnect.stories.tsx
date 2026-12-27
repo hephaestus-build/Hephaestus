@@ -18,7 +18,6 @@ const target = { connectionId: 7, etag: '"3"' };
 const meta = preview.meta({
 	component: WorkspaceScmDisconnect,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		tool: "GITLAB",
 		target,

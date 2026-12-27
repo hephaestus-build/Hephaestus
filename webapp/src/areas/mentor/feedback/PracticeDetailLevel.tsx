@@ -1,17 +1,16 @@
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import type { GroupRef, PracticeStanding, ReviewedPractice } from "@/api/types.gen";
-import { ArrivalHighlight } from "@/components/common/ArrivalHighlight";
+import { ArrivalHighlight } from "@/areas/mentor/feedback/ArrivalHighlight";
+import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
+import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import {
-	PracticeTabsList,
-	PracticeTabsRail,
-	PracticeTabsSkeleton,
-	PracticeTabsTrigger,
-} from "@/components/common/practice-tabs";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
-import { LevelHeader } from "@/components/layout/detail-drawer/LevelHeader";
-import { LabelledBlock } from "@/components/layout/LabelledBlock";
+	LineTabsRail,
+	LineTabsSkeleton,
+	LineTabCount,
+} from "@/components/patterns/details/LineTabsRail";
+import { Section } from "@/components/patterns/page/Section";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { isOpenFeedback } from "@/components/practice-vocabulary/feedback-state-defs";
 import { getGroupVisual, groupMark } from "@/components/practice-vocabulary/group-visuals";
 import {
@@ -23,13 +22,16 @@ import {
 } from "@/components/practice-vocabulary/PracticeFeedbackCard";
 import { PracticeTitle } from "@/components/practice-vocabulary/PracticePill";
 import { Button } from "@/components/ui/button";
+import { CurrentList, CurrentListItem } from "@/components/ui/current-list";
 import { DrawerBody } from "@/components/ui/drawer";
-import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import type { LoadState } from "@/lib/panel-state";
 
+import { MessageSquareTextIcon } from "lucide-react";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { DEFAULT_PRACTICE_TAB, PRACTICE_TABS, type PracticeTab } from "./feedback-search";
-import { FeedbackEmpty } from "./FeedbackEmpty";
-import { newestFirst } from "./practice-feedback-cards";
+import { CARD_GUIDANCE, newestFirst } from "./practice-feedback-cards";
 
 const TAB_LABELS: Record<PracticeTab, string> = {
 	feedback: "Feedback",
@@ -98,10 +100,7 @@ export interface PracticeDetailLevelProps {
 	renderCopy?: (feedbackId: string) => ReactNode;
 	/** Opens the observation behind a piece of work on a card, on its practice's Observations tab. */
 	onOpenObservation?: (practiceSlug: string, work: WorkObservation) => void;
-	loading: boolean;
-	error?: unknown;
-	onRetry?: () => void;
-	pending: boolean;
+	state: LoadState;
 }
 
 /** The practice level's Observations tab, as the route draws it. */
@@ -163,10 +162,7 @@ export function PracticeDetailLevel({
 	ratingProps,
 	renderCopy,
 	onOpenObservation,
-	loading,
-	error,
-	onRetry,
-	pending,
+	state,
 }: PracticeDetailLevelProps) {
 	const keptCard = useKeptCard(markedFeedbackId);
 	const feedback = withinTimeframe(
@@ -189,11 +185,11 @@ export function PracticeDetailLevel({
 	const shownTab = tabs.includes(tab) ? tab : DEFAULT_PRACTICE_TAB;
 
 	let body: ReactNode;
-	if (loading) {
+	if (state.status === "loading") {
 		body = (
 			// The tabs and the one they open on, as they will be laid out.
 			<div className="flex flex-col gap-4">
-				<PracticeTabsSkeleton tabs={tabs.length} />
+				<LineTabsSkeleton tabs={tabs.length} />
 				{shownTab === "results" ? (
 					observations.skeleton
 				) : (
@@ -204,17 +200,15 @@ export function PracticeDetailLevel({
 				)}
 			</div>
 		);
-	} else if (error != null) {
+	} else if (state.status === "error") {
 		body = (
 			<QueryErrorAlert
-				error={error}
+				{...state}
 				title={
 					practice
 						? `We could not load your standing for ${practice.name}`
 						: "We could not load this practice"
 				}
-				pending={pending}
-				onRetry={onRetry}
 			/>
 		);
 	} else if (practice || observations.asked) {
@@ -229,22 +223,23 @@ export function PracticeDetailLevel({
 				}}
 				className="gap-4"
 			>
-				<PracticeTabsRail>
-					<PracticeTabsList aria-label="Practice">
+				<LineTabsRail>
+					<TabsList variant="line" aria-label="Practice">
 						{tabs.map((candidate) => (
-							<PracticeTabsTrigger key={candidate} value={candidate} count={counts[candidate]}>
+							<TabsTrigger key={candidate} value={candidate}>
 								{TAB_LABELS[candidate]}
-							</PracticeTabsTrigger>
+								<LineTabCount count={counts[candidate]} />
+							</TabsTrigger>
 						))}
-					</PracticeTabsList>
+					</TabsList>
 					{/* Right of the tabs, the span the level shows: it narrows the Feedback tab's cards and the
 					    Observations tab alike, as the reviews list's timeframe narrows its list. The Guide tab
 					    does not change over time, so it shows no timeframe. */}
 					{timeframe !== undefined && shownTab !== "guide" && (
 						<div className="pb-1.5">{timeframe.control}</div>
 					)}
-				</PracticeTabsRail>
-				<TabsContent value="feedback" className="min-w-0">
+				</LineTabsRail>
+				<TabsContent value="feedback">
 					<PracticeFeedbackSection
 						feedback={feedback}
 						onShowAllTime={feedback.hiddenByTime ? timeframe?.onShowAllTime : undefined}
@@ -256,14 +251,8 @@ export function PracticeDetailLevel({
 						onFeedbackArrivalShown={onFeedbackArrivalShown}
 					/>
 				</TabsContent>
-				<TabsContent value="results" className="min-w-0">
-					{observations.content}
-				</TabsContent>
-				{hasGuide && (
-					<TabsContent value="guide" className="min-w-0">
-						{guide}
-					</TabsContent>
-				)}
+				<TabsContent value="results">{observations.content}</TabsContent>
+				{hasGuide && <TabsContent value="guide">{guide}</TabsContent>}
 			</Tabs>
 		);
 	} else {
@@ -321,12 +310,11 @@ function PracticeFeedbackSection({
 	// the id again and plays it again. The card it marked keeps its wrapper after the sheen, so the
 	// card is not remounted and keeps any focus inside it.
 	const [seen, setSeen] = useState(markedFeedbackId);
-	const [marked, setMarked] = useState(markedFeedbackId);
+	const target = useRef<HTMLDivElement>(null);
 	const [arriving, setArriving] = useState(markedFeedbackId);
 	if (markedFeedbackId !== seen) {
 		setSeen(markedFeedbackId);
 		if (markedFeedbackId !== undefined) {
-			setMarked(markedFeedbackId);
 			setArriving(markedFeedbackId);
 		}
 	}
@@ -336,32 +324,42 @@ function PracticeFeedbackSection({
 			arrived();
 		}
 	}, [markedFeedbackId]);
-	// No "Learn more" on a card here: this level is the practice, and its Guide tab explains it.
-	const feedbackCard = (card: PracticeFeedbackCardEntry) => {
-		const element = (
-			<PracticeFeedbackCard
-				key={card.feedbackId}
-				card={card}
-				{...ratingProps?.(card.feedbackId)}
-				copy={renderCopy?.(card.feedbackId)}
-				onOpenGroup={onOpenGroup && (() => onOpenGroup())}
-				onOpenObservation={
-					onOpenObservation && ((work) => onOpenObservation(card.practiceSlug, work))
-				}
-			/>
-		);
-		return card.feedbackId === marked ? (
-			<MarkedFeedbackCard
-				key={card.feedbackId}
-				arriving={card.feedbackId === arriving}
-				onArrivalShown={() => setArriving(undefined)}
-			>
-				{element}
-			</MarkedFeedbackCard>
-		) : (
-			element
-		);
-	};
+	const reduceMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
+	const scroll = useEffectEvent(() =>
+		target.current?.scrollIntoView({ block: "center", behavior: reduceMotion ? "auto" : "smooth" }),
+	);
+	useEffect(() => {
+		if (arriving !== undefined) {
+			scroll();
+		}
+	}, [arriving]);
+	const feedbackCard = (card: PracticeFeedbackCardEntry) => (
+		<CurrentListItem
+			key={card.feedbackId}
+			itemId={card.feedbackId}
+			render={
+				<div
+					ref={card.feedbackId === arriving ? target : undefined}
+					className="relative rounded-xl"
+				/>
+			}
+		>
+			{({ current }) => (
+				<>
+					{current && <ArrivalHighlight onDone={() => setArriving(undefined)} />}
+					<PracticeFeedbackCard
+						card={card}
+						{...ratingProps?.(card.feedbackId)}
+						copy={renderCopy?.(card.feedbackId)}
+						onOpenGroup={onOpenGroup && (() => onOpenGroup())}
+						onOpenObservation={
+							onOpenObservation && ((work) => onOpenObservation(card.practiceSlug, work))
+						}
+					/>
+				</>
+			)}
+		</CurrentListItem>
+	);
 	return (
 		<div className="flex min-w-0 flex-col gap-4">
 			{arriving !== undefined &&
@@ -370,63 +368,25 @@ function PracticeFeedbackSection({
 					// The page lists the newest cards and drops a closed one a month after it closed: a link
 					// may ask for one it no longer holds, and says so rather than mark nothing.
 					<p data-marked-feedback-missing="" className="text-sm text-muted-foreground">
-						The feedback you came from is no longer listed here: this tab keeps your newest feedback
-						and drops closed feedback a month after it closed.
+						This feedback is no longer listed. Closed cards usually stay here for 30 days.
 					</p>
 				)}
 			{feedback.open === undefined && feedback.resolved.length === 0 ? (
 				<NoFeedbackShown onShowAllTime={onShowAllTime} />
 			) : (
-				<div className="flex flex-col gap-6">
+				<CurrentList currentId={arriving} render={<div className="flex flex-col gap-6" />}>
 					{feedback.open && (
-						<LabelledBlock label="Current feedback" as="h3" className="flex flex-col gap-2.5">
+						<Section size="label" title="Current feedback" level={3}>
 							{feedbackCard(feedback.open)}
-						</LabelledBlock>
+						</Section>
 					)}
 					{feedback.resolved.length > 0 && (
-						<LabelledBlock label="Resolved feedback" as="h3" className="flex flex-col gap-2.5">
+						<Section size="label" title="Resolved feedback" level={3}>
 							<div className="flex flex-col gap-6">{feedback.resolved.map(feedbackCard)}</div>
-						</LabelledBlock>
+						</Section>
 					)}
-				</div>
+				</CurrentList>
 			)}
-		</div>
-	);
-}
-
-/**
- * The card a link from an observation asked for: scrolled into view on each arrival, and crossed
- * once by the new card's highlight sheen (`ArrivalHighlight`), then it reads as a card like the others.
- */
-function MarkedFeedbackCard({
-	children,
-	arriving,
-	onArrivalShown,
-}: {
-	children: ReactNode;
-	/** True while the arrival plays; afterwards only the wrapper stays. */
-	arriving: boolean;
-	onArrivalShown?: () => void;
-}) {
-	const ref = useRef<HTMLDivElement>(null);
-	const reduceMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
-	const scroll = useEffectEvent(() =>
-		ref.current?.scrollIntoView({ block: "center", behavior: reduceMotion ? "auto" : "smooth" }),
-	);
-	useEffect(() => {
-		if (arriving) {
-			scroll();
-		}
-	}, [arriving]);
-	return (
-		<div
-			ref={ref}
-			data-marked-feedback=""
-			aria-current={arriving || undefined}
-			className="relative rounded-xl"
-		>
-			{arriving && <ArrivalHighlight onDone={onArrivalShown} />}
-			{children}
 		</div>
 	);
 }
@@ -476,19 +436,22 @@ type TimeframedFeedback = ReturnType<typeof feedbackCardsOf> & { hiddenByTime: b
  * that none falls in it, with a way back to all time.
  */
 function NoFeedbackShown({ onShowAllTime }: { onShowAllTime?: () => void }) {
-	if (onShowAllTime === undefined) {
-		return (
-			<FeedbackEmpty description="Feedback appears here once a review sees the same pattern in your work more than once. Feedback posted on a single piece of work stays there. Open its observation to find recorded comment links." />
-		);
-	}
 	return (
-		<FeedbackEmpty
-			title="No feedback in this timeframe"
-			description="None falls in this timeframe. Choose a longer one to see earlier feedback."
+		<EmptyState
+			variant="plain"
+			icon={<MessageSquareTextIcon />}
+			title={onShowAllTime ? "No feedback in this timeframe" : "No feedback yet"}
+			description={
+				onShowAllTime
+					? "Choose a longer timeframe to see earlier feedback."
+					: `${CARD_GUIDANCE} Open an observation to find links to comments.`
+			}
 			action={
-				<Button variant="outline" size="sm" onClick={onShowAllTime}>
-					Show all time
-				</Button>
+				onShowAllTime && (
+					<Button variant="outline" size="sm" onClick={onShowAllTime}>
+						Show all time
+					</Button>
+				)
 			}
 		/>
 	);

@@ -5,7 +5,6 @@ import { WithdrawTeamVersion } from "./WithdrawTeamVersion";
 
 const meta = preview.meta({
 	component: WithdrawTeamVersion,
-	tags: ["autodocs"],
 	args: { versionNumber: 2, onWithdraw: fn(), headingId: "project-review-heading" },
 });
 

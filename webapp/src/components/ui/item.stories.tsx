@@ -2,6 +2,7 @@ import { BellIcon, ChevronRightIcon, FileTextIcon, MailIcon } from "lucide-react
 import { useState, type ComponentProps } from "react";
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { primitiveDocs } from "@/stories/story-groups";
 
 import { Button as Action } from "@/components/ui/button";
 import {
@@ -33,8 +34,8 @@ const meta = preview.meta({
 		ItemSeparator,
 		ItemTitle,
 	},
-	tags: ["autodocs"],
-	parameters: { layout: "padded" },
+	parameters: { layout: "padded", controls: { include: ["size"] } },
+	argTypes: { size: { control: "inline-radio", options: ["xs", "sm", "default"] } },
 	decorators: [
 		(Story) => (
 			<div className="mx-auto max-w-lg">
@@ -46,7 +47,11 @@ const meta = preview.meta({
 
 /** Each setting has its own switch. Tab moves directly between switches. */
 export const Settings = meta.story({
-	args: { variant: "row" },
+	parameters: { controls: { include: ["size", "variant"] } },
+	argTypes: {
+		variant: { control: "inline-radio", options: ["default", "row", "muted", "outline"] },
+	},
+	args: { size: "default", variant: "row" },
 	render: (args) => (
 		<ItemGroup aria-label="Notifications">
 			<Item {...args} role="listitem">
@@ -150,7 +155,7 @@ export const Invitation = meta.story({
 export const Linked = meta.story({
 	args: { variant: "muted", size: "sm" },
 	render: (args) => (
-		<Item {...args} render={<a href="./?path=/docs/ui-description-list--docs" target="_top" />}>
+		<Item {...args} render={<a href={primitiveDocs("description-list")} target="_top" />}>
 			<ItemMedia variant="icon">
 				<FileTextIcon aria-hidden />
 			</ItemMedia>
@@ -163,14 +168,13 @@ export const Linked = meta.story({
 	),
 	play: async ({ canvas, userEvent }) => {
 		const link = canvas.getByRole("link", { name: /Description List/u });
-		await expect(link).toHaveAttribute("href", "./?path=/docs/ui-description-list--docs");
+		await expect(link).toHaveAttribute("href", primitiveDocs("description-list"));
 		await userEvent.tab();
 		await expectFocusRing(link);
 	},
 });
 
 export const Link = meta.story({
-	tags: ["!dev", "!autodocs"],
 	globals: { viewport: { value: "reflow" } },
 	args: { variant: "interactive", size: "sm", onClick: fn(), dir: "rtl", lang: "ar" },
 	render: ({ onClick, ...args }) => (
@@ -210,7 +214,6 @@ export const Link = meta.story({
 });
 
 export const Button = meta.story({
-	tags: ["!dev", "!autodocs"],
 	args: { variant: "interactive", size: "xs", onClick: fn(), children: "Mark as read" },
 	render: (args) => <Item {...args} render={<button type="button" />} />,
 	play: async ({ args, canvas, userEvent }) => {
@@ -230,6 +233,42 @@ export const Button = meta.story({
 
 export const DarkMode = meta.story({
 	...Settings.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark", viewport: { value: "reflow" } },
+});
+
+/** The frame preserves list semantics and leaves room for focus on the first and last row. */
+export const FramedList = meta.story({
+	globals: { viewport: { value: "reflow" } },
+	render: ({ size }) => (
+		<ItemGroup variant="outline" render={<ul />} aria-label="Guides">
+			{["Table", "Pagination"].map((title) => (
+				<li key={title}>
+					<Item
+						variant="row"
+						size={size}
+						render={
+							<a href={primitiveDocs(title === "Table" ? "table" : "pagination")} target="_top" />
+						}
+					>
+						<ItemContent>
+							<ItemTitle>{title}</ItemTitle>
+						</ItemContent>
+						<ChevronRightIcon aria-hidden className="size-4 rtl:rotate-180" />
+					</Item>
+				</li>
+			))}
+		</ItemGroup>
+	),
+	play: async ({ canvas, userEvent }) => {
+		const list = canvas.getByRole("list", { name: "Guides" });
+		await expect(list.tagName).toBe("UL");
+		await expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+		for (const link of within(list).getAllByRole("link")) {
+			await userEvent.tab();
+			await expect(link).toHaveFocus();
+			await expectControlOnScreen(link);
+			await expectFocusRing(link);
+		}
+		await expectNoPageOverflow();
+	},
 });

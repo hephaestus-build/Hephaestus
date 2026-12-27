@@ -55,7 +55,7 @@ export function WelcomeCard({
 		>
 			<div className="flex flex-col gap-3">
 				<HephaestusMark size={48} />
-				<h2 id={titleId} className="type-display text-2xl">
+				<h2 id={titleId} className="text-2xl type-display">
 					Bring your AI mentor to GitHub and GitLab
 				</h2>
 				<p className="max-w-prose text-base text-muted-foreground">

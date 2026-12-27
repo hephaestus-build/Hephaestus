@@ -1,15 +1,14 @@
-import { Users } from "lucide-react";
 import { type ReactNode, useId, useLayoutEffect } from "react";
 
 import type { TeamInfo } from "@/api/types.gen";
-import { type Contributor, ContributorGrid } from "@/components/common/ContributorGrid";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
+import { ContributorGrid } from "@/components/patterns/content/ContributorGrid";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import type { PanelState } from "@/lib/panel-state";
 
 import { visibleTeamTree } from "./visible-team-tree";
 
@@ -60,10 +59,6 @@ function collectDescendantMemberIds(
 	return memo;
 }
 
-function sortMembers(team: TeamInfo) {
-	return [...team.members].sort((a, b) => a.name.localeCompare(b.name));
-}
-
 export function TeamsPage({ yourTeamProjects, teams, state }: TeamsPageProps) {
 	const headingId = useId();
 	const retryRef = useFocusOnLeave(headingId);
@@ -78,24 +73,14 @@ export function TeamsPage({ yourTeamProjects, teams, state }: TeamsPageProps) {
 		membersByTeamId,
 	);
 
-	const getFilteredContributors = (team: TeamInfo): Contributor[] => {
-		const exclude = descendantMemberIdsMap.get(team.id) ?? new Set<number>();
-		const filtered = sortMembers(team).filter((m) => !exclude.has(m.id));
-		return filtered.map((member) => ({
-			id: member.id,
-			login: member.login,
-			name: member.name,
-			avatarUrl: member.avatarUrl,
-			htmlUrl: member.htmlUrl,
-		}));
-	};
-
 	const renderTeamNode = (team: TeamInfo, depth = 0) => {
 		const children = childrenMap.get(team.id) ?? [];
-		const filteredContributors = getFilteredContributors(team);
-		const hasDescendantMembers = (descendantMemberIdsMap.get(team.id)?.size ?? 0) > 0;
+		const descendants = descendantMemberIdsMap.get(team.id) ?? new Set<number>();
+		const filteredContributors = team.members
+			.filter((member) => !descendants.has(member.id))
+			.sort((a, b) => a.name.localeCompare(b.name));
 		const maybeEmptyState =
-			filteredContributors.length === 0 && !hasDescendantMembers ? (
+			descendants.size === 0 ? (
 				<p className="py-6 text-center text-sm text-muted-foreground">
 					No members assigned to this team
 				</p>
@@ -104,7 +89,6 @@ export function TeamsPage({ yourTeamProjects, teams, state }: TeamsPageProps) {
 			<>
 				<ContributorGrid
 					contributors={filteredContributors}
-					size="sm"
 					layout="compact"
 					emptyState={maybeEmptyState}
 				/>
@@ -212,13 +196,7 @@ export function TeamsPage({ yourTeamProjects, teams, state }: TeamsPageProps) {
 							<Skeleton className="h-6 w-1/4" />
 						</CardHeader>
 						<CardContent>
-							<ContributorGrid
-								contributors={[]}
-								loading
-								size="sm"
-								layout="compact"
-								loadingSkeletonCount={4}
-							/>
+							<ContributorGrid contributors={[]} loading layout="compact" />
 						</CardContent>
 					</Card>
 				))}
@@ -247,7 +225,6 @@ export function TeamsPage({ yourTeamProjects, teams, state }: TeamsPageProps) {
 	return (
 		<PageLayout>
 			<PageHeader
-				icon={<Users />}
 				title="Teams"
 				description="See members grouped by team and explore their activity."
 				headingId={state.status === "ready" ? headingId : undefined}

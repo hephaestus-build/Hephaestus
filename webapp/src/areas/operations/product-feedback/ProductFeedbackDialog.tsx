@@ -1,7 +1,9 @@
-import { MessageSquarePlus, Minus, XIcon } from "lucide-react";
-import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
+import type { InputController } from "@ui-sdk/core/input";
+import { CircleAlertIcon, MessageSquarePlus, Minus, XIcon } from "lucide-react";
+import { type ReactNode, type RefObject, useId, useRef, useState } from "react";
 
 import type { FeedbackRequest } from "@/api/types.gen";
+import { Alert, AlertAction, AlertDescription, AlertRegion } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -26,7 +28,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
 	FEEDBACK_SHORTCUT,
-	isShortcut,
+	useFocusedShortcut,
 	SEND_SHORTCUT,
 	shortcutAria,
 	shortcutLabel,
@@ -38,6 +40,7 @@ import { SHARING_COPY } from "./sharing-copy";
 
 /** The server's `FeedbackRequest` limits; a longer value is refused, so the sender never sees a cut. */
 export const MESSAGE_MAX_LENGTH = 5000;
+const EMPTY_MESSAGE = "Write your feedback before sending.";
 export const PAGE_PATH_MAX_LENGTH = 500;
 /** The counter appears once this many characters are left, not before: a count nobody is near is noise. */
 const COUNTER_THRESHOLD = 500;
@@ -91,8 +94,8 @@ export interface ProductFeedbackDialogProps {
 	reportsLink: ReactNode;
 	/** The control that opens the form; Close returns focus there. */
 	returnFocus?: RefObject<HTMLElement | null>;
-	/** Changes with each request to open the form, so a request while it is open moves focus into it. */
-	focusRequest?: number;
+	/** Lets the opener return to the draft while the panel stays open. */
+	messageController?: InputController;
 }
 
 /**
@@ -112,46 +115,27 @@ export function ProductFeedbackDialog({
 	onSubmit,
 	reportsLink,
 	returnFocus,
-	focusRequest,
+	messageController,
 }: ProductFeedbackDialogProps) {
 	const id = useId();
-	const messageField = useRef<HTMLTextAreaElement>(null);
+	const form = useRef<HTMLFormElement>(null);
+	useFocusedShortcut(form, view === "open" ? SEND_SHORTCUT.keys[0] : null, () =>
+		form.current?.requestSubmit(),
+	);
 	const draftButton = useRef<HTMLButtonElement>(null);
-	// Where focus goes when the panel leaves: the corner button after Minimize, the opening control after Close.
-	const leavingTo = useRef<"minimized" | "closed">("closed");
 	const [message, setMessage] = useState("");
 	// A resumed draft still describes its original page, even after navigation to report history.
 	const [draftPage, setDraftPage] = useState<string>();
 	const [shareChoice, setShareChoice] = useState<boolean>();
-	const [attempted, setAttempted] = useState(false);
+
 	const attachedPage = draftPage ?? pagePath;
 	const share = shareChoice ?? (sharing.status === "public" && sharing.remembered);
-	const messageInvalid = attempted && !message.trim();
+
 	const remaining = MESSAGE_MAX_LENGTH - message.length;
-	// A panel that is not modal cannot hold focus, so each request to open it, also one while it is open,
-	// brings focus back to the text.
-	useEffect(() => {
-		if (view !== "open") {
-			return;
-		}
-		leavingTo.current = "closed";
-		if (focusRequest !== undefined) {
-			messageField.current?.focus();
-		}
-	}, [focusRequest, view]);
-	const leave = (next: "minimized" | "closed") => {
-		leavingTo.current = next;
-		onViewChange(next);
-	};
 	// An empty form has no draft to keep in the corner, so setting it aside closes it.
-	const setAside = () => leave(hasText(message) ? "minimized" : "closed");
+	const setAside = () => onViewChange(hasText(message) ? "minimized" : "closed");
 	const submit = async () => {
-		if (pending) {
-			return;
-		}
-		setAttempted(true);
-		if (!message.trim()) {
-			messageField.current?.focus();
+		if (pending || !message.trim()) {
 			return;
 		}
 		const accepted = await onSubmit({
@@ -165,7 +149,6 @@ export function ProductFeedbackDialog({
 			setMessage("");
 			setDraftPage(undefined);
 			setShareChoice(undefined);
-			setAttempted(false);
 		}
 	};
 	return (
@@ -200,30 +183,23 @@ export function ProductFeedbackDialog({
 						setAside();
 						return;
 					}
-					leave("closed");
+					onViewChange("closed");
 				}}
 			>
 				<DialogContent
 					data-slot="product-feedback-composer"
-					initialFocus={() => messageField.current}
-					finalFocus={() =>
-						leavingTo.current === "minimized" ? draftButton.current : returnFocus?.current
-					}
+					initialFocus="textarea"
+					finalFocus={() => draftButton.current ?? returnFocus?.current}
 					placement="docked"
 					showCloseButton={false}
 				>
 					<DialogForm
+						noValidate={false}
+						ref={form}
 						aria-busy={pending}
 						onSubmit={(event) => {
 							event.preventDefault();
 							void submit();
-						}}
-						// On the form, so that it also sends from the box and not only from the text.
-						onKeyDown={(event) => {
-							if (isShortcut(event.nativeEvent, SEND_SHORTCUT)) {
-								event.preventDefault();
-								event.currentTarget.requestSubmit();
-							}
 						}}
 					>
 						<div className="flex shrink-0 items-center gap-2 border-b py-2 pr-2 pl-4">
@@ -269,10 +245,10 @@ export function ProductFeedbackDialog({
 								{ADMINS_READ} {destinationCopy(sharing)}
 							</DialogDescription>
 							<FieldSet disabled={pending} className="gap-6">
-								<Field invalid={messageInvalid}>
+								<Field>
 									<FieldLabel>Your feedback</FieldLabel>
 									<Textarea
-										ref={messageField}
+										controller={messageController}
 										id={`${id}-message`}
 										name="message"
 										autoComplete="off"
@@ -283,6 +259,8 @@ export function ProductFeedbackDialog({
 										placeholder="What happened, or what would you change?"
 										onChange={(event) => {
 											const next = event.target.value;
+											// A required textarea accepts spaces. Treat a blank report like an empty one.
+											event.currentTarget.setCustomValidity(next.trim() ? "" : EMPTY_MESSAGE);
 											setDraftPage((previous) =>
 												hasText(next) ? (previous ?? pagePath) : undefined,
 											);
@@ -300,9 +278,7 @@ export function ProductFeedbackDialog({
 									>
 										{remaining <= COUNTER_THRESHOLD && `${formatNumber(remaining)} characters left`}
 									</span>
-									{messageInvalid && (
-										<FieldError match>Write your feedback before sending.</FieldError>
-									)}
+									<FieldError>{EMPTY_MESSAGE}</FieldError>
 								</Field>
 								{sharing.status === "loading" && <SharingSkeleton />}
 								{sharing.status === "public" && (
@@ -315,14 +291,15 @@ export function ProductFeedbackDialog({
 									</Field>
 								)}
 							</FieldSet>
-							{hasText(error) && (
-								<div className="flex flex-col items-start gap-2">
-									<div role="alert" className="text-sm font-normal text-destructive">
-										{error}
-									</div>
-									{reportsLink}
-								</div>
-							)}
+							<AlertRegion priority="assertive">
+								{hasText(error) && (
+									<Alert variant="destructive">
+										<CircleAlertIcon aria-hidden />
+										<AlertDescription>{error}</AlertDescription>
+										<AlertAction>{reportsLink}</AlertAction>
+									</Alert>
+								)}
+							</AlertRegion>
 						</div>
 						<div className="flex shrink-0 justify-end border-t bg-muted/50 px-4 py-3">
 							<Button

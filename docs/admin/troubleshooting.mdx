@@ -163,12 +163,12 @@ After 10 minutes, it stops and restarts.
 
 ## The login page has no sign-in button
 
-**Cause:** No complete GitHub, GitLab, Figma or OpenID Connect login provider is configured, or Hephaestus cannot read the discovery document of the OpenID Connect provider.
+**Cause:** No complete GitHub, GitLab, Figma or OpenID Connect sign-in provider is configured, or Hephaestus cannot read the discovery document of the OpenID Connect provider.
 
 **Fix:**
 
-1. On a new instance, configure the OAuth App, as [Configure a login provider](./first-steps#1-configure-a-login-provider) describes.
-2. To change an existing provider, open **Instance administration → Login providers**.
+1. On a new instance, configure the OAuth App, as [Configure a sign-in provider](./first-steps#1-configure-a-login-provider) describes.
+2. To change an existing provider, open **Instance administration → Sign-in providers**.
 
 **Check:** The login page offers **Continue with GitHub**, or the button of your GitLab, Figma or OpenID Connect provider.
 
@@ -176,7 +176,7 @@ After 10 minutes, it stops and restarts.
 
 **Cause:** `config.auth.bootstrapAdmins` does not name the account by the stable account identifier of the provider.
 Hephaestus promotes an account only when it signs in.
-If a new account does not match the configured list, the server logs the Hephaestus account ID and the registration ID of the login provider.
+If a new account does not match the configured list, the server logs the Hephaestus account ID and the registration ID of the sign-in provider.
 Get the stable account identifier from the provider.
 
 **Fix:**

@@ -231,14 +231,14 @@ describe("instance product feedback destinations", () => {
 		renderRouteAt("/admin/feedback");
 		const user = userEvent.setup();
 
-		await screen.findByText(/This instance cannot send email/u, undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText(/Email is unavailable/u, undefined, ROUTE_RENDER_WAIT);
 		await user.click(await screen.findByRole("button", { name: "File on GitHub" }));
 		const confirm = await screen.findByRole("alertdialog");
 		expect(filed).toStrictEqual([]);
 		await user.click(within(confirm).getByRole("button", { name: "File on GitHub" }));
 
 		await waitFor(() => expect(filed).toStrictEqual([bugReport.id]));
-		await screen.findByText("Report sent to filing");
+		await screen.findByText("Report queued for GitHub");
 	});
 
 	it("saves the destinations as the server's update", async () => {

@@ -9,13 +9,12 @@ import {
 	type FileCoverageState,
 	FileCoverageTree,
 } from "@/areas/reviews/review-coverage/FileCoverageTree";
-import { InlineLink } from "@/components/common/InlineLink";
-import { PageError } from "@/components/common/PageError";
-import { panelState } from "@/components/common/panel-state";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
-import { StandardPageSurface } from "@/components/layout/StandardPageSurface";
+import { PageBackLink } from "@/components/patterns/details/PageBack";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { PageError } from "@/components/patterns/status/PageError";
 import { pageHead } from "@/lib/page-title";
+import { panelState } from "@/lib/panel-state";
 
 import {
 	isNotFound,
@@ -85,24 +84,22 @@ function ProjectReviewCoverageRoute() {
 		: { status: "loading" };
 
 	return (
-		<StandardPageSurface>
-			<PageLayout>
-				<PageHeader
-					title="What this review covered"
-					description={
-						<InlineLink render={<Link to={REVIEW} params={params} />}>
-							Back to the review
-						</InlineLink>
-					}
-				/>
-				<FileCoverageTree
-					state={state}
-					itemHeading="The reviewed version"
-					observationHref={(resultId) =>
-						router.buildLocation({ to: REVIEW, params, hash: `observation-${resultId}` }).href
-					}
-				/>
-			</PageLayout>
-		</StandardPageSurface>
+		<PageLayout>
+			<PageHeader
+				title="What this review covered"
+				back={
+					<PageBackLink render={<Link to={REVIEW} params={params} />}>
+						Back to the review
+					</PageBackLink>
+				}
+			/>
+			<FileCoverageTree
+				state={state}
+				itemHeading="The reviewed version"
+				observationHref={(resultId) =>
+					router.buildLocation({ to: REVIEW, params, hash: `observation-${resultId}` }).href
+				}
+			/>
+		</PageLayout>
 	);
 }

@@ -2,7 +2,7 @@ import { BotMessageSquareIcon, MessageSquareQuoteIcon, UserRoundIcon } from "luc
 
 import type { ReviewFeedback } from "@/api/types.gen";
 
-import { isKnownValue, type StatusDefs } from "@/components/common/status-def";
+import { isKnownValue, type StatusDefs } from "@/components/patterns/status/status-def";
 
 export type FeedbackDestination = ReviewFeedback["destination"];
 

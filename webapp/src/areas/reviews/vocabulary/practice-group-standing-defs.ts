@@ -5,7 +5,7 @@ import {
 	CircleMinusIcon,
 	CircleSlashIcon,
 } from "lucide-react";
-import { UNKNOWN_STATUS_DEF, type StatusDef } from "@/components/common/status-def";
+import { UNKNOWN_STATUS_DEF, type StatusDef } from "@/components/patterns/status/status-def";
 import { STANDING_LABEL } from "@/components/practice-vocabulary/standing-words";
 
 import type { PracticeGroupStanding } from "@/api/types.gen";

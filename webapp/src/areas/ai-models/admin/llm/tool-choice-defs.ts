@@ -1,7 +1,7 @@
 import { CircleDashedIcon, ShuffleIcon, WrenchIcon } from "lucide-react";
 
 import type { LlmApiProtocol } from "@/api/types.gen";
-import type { StatusDefs } from "@/components/common/status-def";
+import type { StatusDefs } from "@/components/patterns/status/status-def";
 
 /** What reviews do with the model's tool call, from the saved result of its tool-choice test. */
 export type ToolChoiceState = "REQUIRED" | "MODEL_DECIDES" | "NOT_TESTED";

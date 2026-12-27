@@ -46,7 +46,6 @@ const meta = preview.meta({
 			)}
 		</Stateful>
 	),
-	tags: ["autodocs"],
 });
 
 /** A practice with no visual asks for no description and shows no preview until markup arrives. */
@@ -95,9 +94,9 @@ export const UploadSomethingElse = meta.story({
 		const file = new File(["not a picture"], "photo.png", { type: "image/png" });
 		chooseFile(canvasElement, file);
 
-		await expect(
-			await canvas.findByText("“photo.png” is not an SVG file. Choose an SVG file."),
-		).toBeVisible();
+		await expect(await canvas.findByRole("alert")).toHaveTextContent(
+			"“photo.png” is not an SVG file. Choose an SVG file.",
+		);
 		await expect(canvas.getByRole("button", { name: "Upload SVG" })).toHaveAccessibleDescription(
 			"“photo.png” is not an SVG file. Choose an SVG file.",
 		);

@@ -6,12 +6,11 @@ import { settledPopup } from "@/stories/overlay";
 import { StandingBasisNote } from "./StandingBasisNote";
 
 /**
- * Beside a standing on the Practice profile and on Practices across the workspace: whether it includes
- * earlier observations. Nothing shows for a standing from current reviews.
+ * Practice profile and Workspace practices show this note beside a standing based on earlier
+ * reviews. A standing from current reviews needs no note.
  */
 const meta = preview.meta({
 	component: StandingBasisNote,
-	tags: ["autodocs"],
 	parameters: { layout: "padded" },
 	args: { basis: "EARLIER_REVIEWS" },
 });

@@ -16,12 +16,13 @@ import {
 	ACTIVE_REVIEW_POLL_MS,
 	PRACTICE_REVIEW_READS,
 } from "@/areas/reviews/admin/practice-reviews/review-search";
+import type { ReviewActionsProps } from "@/areas/reviews/admin/practice-reviews/ReviewActions";
 import { nothingPostedSentence } from "@/areas/reviews/vocabulary/withholding-defs";
-import { type PanelState, panelState } from "@/components/common/panel-state";
 import {
 	feedbackPending,
 	isActiveReview,
 } from "@/components/practice-vocabulary/review-status-defs";
+import { type PanelState, panelState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 import { BACKGROUND_POLL_MS, retryQuery } from "@/runtime/tanstack-query/query-defaults";
@@ -35,8 +36,7 @@ export interface ReviewController {
 	/** Absent where the review shows no observations, so there is nothing to add to its list. */
 	trace: PanelState<{ trace: ReviewTrace }> | undefined;
 	nothingPosted: string | undefined;
-	onCancel: () => void;
-	cancelPending: boolean;
+	cancellation: ReviewActionsProps;
 }
 
 function isMoving(review: ReviewDetail): boolean {
@@ -119,7 +119,9 @@ export function useReviewController(workspaceSlug: string, reviewId: string): Re
 			onWorkQuery.data?.totalPages === 1
 				? nothingPostedSentence(onWorkQuery.data.content)
 				: undefined,
-		onCancel: () => cancelReview.mutate({ path: { workspaceSlug, reviewId } }),
-		cancelPending: cancelReview.isPending,
+		cancellation: {
+			onCancel: () => cancelReview.mutate({ path: { workspaceSlug, reviewId } }),
+			pending: cancelReview.isPending,
+		},
 	};
 }

@@ -15,7 +15,11 @@ import {
 	SplitIcon,
 	WrenchIcon,
 } from "lucide-react";
-import { definitionFor, type StatusDef, type StatusDefs } from "@/components/common/status-def";
+import {
+	definitionFor,
+	type StatusDef,
+	type StatusDefs,
+} from "@/components/patterns/status/status-def";
 
 import type { RemovalGuard, ScanReport } from "@/api/types.gen";
 

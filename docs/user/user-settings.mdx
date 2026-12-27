@@ -6,7 +6,7 @@ page_type: feature
 
 User settings hold the choices that apply to your account in every workspace.
 Select **User settings** at the bottom of the sidebar, or open it from the account menu.
-The sections below follow the order of the page.
+Select a section by name to go to it. On a narrow screen, open **Jump to a section** first.
 
 ## Connected accounts
 
@@ -17,7 +17,6 @@ If GitHub or GitLab already makes that account a member of a workspace, the work
 1. Under **Connected accounts**, select **Connect** next to the service.
 2. Finish the sign-in on that service.
 
-Connecting needs a recent sign-in.
 For Slack, connect the account of the Slack workspace where you want to send Hephaestus direct messages.
 
 For Figma, check the name in the confirmation.
@@ -27,8 +26,11 @@ Hephaestus keeps your Figma ID and shows **Figma account** with the date you con
 It discards the name, email address, and profile image URL.
 
 To stop using an account, select **Disconnect** next to it.
-Disconnecting needs a recent sign-in.
 You cannot disconnect your only sign-in account.
+
+Connecting or disconnecting an account requires a recent sign-in.
+If **Confirm access** opens, sign in with one of the accounts shown, then repeat the action.
+Your provider may sign you in automatically. This check is not a second factor.
 
 ## Passkeys
 
@@ -136,8 +138,9 @@ Research participation is a separate choice.
 
 User settings show no models.
 To see them, open **Your AI choice** in a workspace sidebar.
-Each answer’s card there shows the first model for a new question to Hephaestus, its maker’s logo, and the service that receives requests.
-If more models are ready, the card shows their count.
+Select **In-house** or **Cloud** to see the models that your choice allows in this workspace.
+You can compare the lists before you save.
+If a workspace has models for questions or reviews only, the option says which.
 
 A workspace owner declares who operates each model.
 A model’s logo names its maker, not its operator.
@@ -367,8 +370,8 @@ Check them, and change them again if you still want them.
 Select **Dismiss** to hide the banner on every device.
 Your browser also reads your data again, so a page can show older values until it has loaded.
 
-### A card says Not set up in … yet
+### An option says Not set up in … yet
 
-No model in this workspace meets that answer, so nothing runs for you for that purpose here.
+The workspace has no model for your questions or practice reviews with that choice.
 You can keep the answer while a workspace admin adds a model.
 You do not need to allow **Cloud** to finish setup.

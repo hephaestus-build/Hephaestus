@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, retainSearchParams, useNavigate } from "@tanstack/react-router";
-import { LibraryBig, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import type { ReactNode } from "react";
-import { readRetry } from "@/components/common/panel-state";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { readRetry } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
@@ -33,14 +34,14 @@ import {
 } from "@/areas/practices/admin/catalog/catalog-search";
 import { CatalogPage } from "@/areas/practices/admin/catalog/CatalogPage";
 import { PracticeTreeSkeleton } from "@/areas/practices/admin/practices/PracticeSkeletons";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { parseDetailStack } from "@/components/layout/detail-drawer/detail-stack";
-import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
-import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
-import { levelPathAt } from "@/components/layout/detail-drawer/level-path";
-import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-stack";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
+import { parseDetailStack } from "@/components/patterns/details/drawer/detail-stack";
+import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { levelPathAt } from "@/components/patterns/details/drawer/level-path";
+import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { instanceAdminHead } from "@/lib/page-title";
@@ -53,7 +54,7 @@ import { CatalogPracticeCreateLevel } from "./-CatalogPracticeCreateLevel";
 import { CatalogPracticeEditLevel } from "./-CatalogPracticeEditLevel";
 
 export const Route = createFileRoute("/_authenticated/admin/catalog/")({
-	head: instanceAdminHead("Practice catalog"),
+	head: instanceAdminHead(PAGE_LABELS["practice-catalog"]),
 	validateSearch: catalogSearchSchema,
 	search: { middlewares: [retainSearchParams(CATALOG_SEARCH_PARAMS)] },
 	component: AdminCatalogPage,
@@ -319,9 +320,8 @@ function AdminCatalogPage() {
 	return (
 		<PageLayout>
 			<PageHeader
-				icon={<LibraryBig />}
-				title="Practice catalog"
-				description="Choose which groups and practices workspace admins can add. Changes here never rewrite existing workspace practices."
+				title={PAGE_LABELS["practice-catalog"]}
+				description="Choose which practices and groups workspace admins can add. Existing workspace practices stay the same."
 				actions={
 					<div className="flex flex-wrap gap-2">
 						{writePending ? (

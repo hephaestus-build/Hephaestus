@@ -171,11 +171,11 @@ describe("WorkspaceGeneratedPathsSettings", () => {
 		expect(rowOf("owner/repo").hidden).toBe(true);
 		expect(rowOf("group/nested/project").hidden).toBe(false);
 
-		fireEvent.change(screen.getByRole("searchbox", { name: "Search repositories" }), {
+		fireEvent.input(screen.getByRole("searchbox", { name: "Search repositories" }), {
 			target: { value: "absent" },
 		});
 		screen.getByText("No loaded repository matches “absent”.", { exact: false });
-		fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+		fireEvent.click(await screen.findByRole("button", { name: "Clear search" }));
 		expect(rowOf("owner/repo").hidden).toBe(false);
 	});
 

@@ -17,7 +17,6 @@ import { TeamProjectCard } from "./TeamProjectCard";
 const meta = preview.meta({
 	component: TeamProjectCard,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		team: { ...WAYFINDING, members: [ADA] },
 		candidates: [GRACE],

@@ -3,7 +3,7 @@ import type {
 	ResearchDays,
 	ResearchRemovalObligation,
 } from "@/api/types.gen";
-import { definitionFor, UNKNOWN_STATUS_DEF } from "@/components/common/status-def";
+import { definitionFor, UNKNOWN_STATUS_DEF } from "@/components/patterns/status/status-def";
 import { formatCalendarDate, formatUtcDayRange } from "@/lib/dates";
 
 /** Why the research team must remove a participant's rows from a copy. The one owner of these words. */

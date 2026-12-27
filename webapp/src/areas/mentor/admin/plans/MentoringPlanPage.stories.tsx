@@ -1,6 +1,8 @@
 import { expect, fn, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import { PageBack } from "@/components/layout/PageBack";
+import { PageBack } from "@/components/patterns/details/PageBack";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { withStandardPage } from "@/stories/decorators";
 
 import {
 	DRAFT_PLAN,
@@ -30,11 +32,16 @@ const READY: MentoringPlanReady & { status: "ready" } = {
 };
 
 const meta = preview.meta({
+	decorators: [withStandardPage],
 	component: MentoringPlanPage,
-	parameters: { layout: "padded" },
-	tags: ["autodocs"],
+	parameters: { layout: "fullscreen" },
+	tags: ["page"],
 	args: {
-		back: <PageBack parent={{ path: "/w/acme/admin/mentoring-plans", name: "Mentoring Plans" }} />,
+		back: (
+			<PageBack
+				parent={{ path: "/w/acme/admin/mentoring-plans", name: PAGE_LABELS["mentoring-plans"] }}
+			/>
+		),
 		state: READY,
 	},
 });
@@ -43,7 +50,7 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Publish plan" })).toBeEnabled();
-		await expect(canvas.getByText(/Publishing contacts nobody/u)).toBeVisible();
+		await expect(canvas.getByText(/Hephaestus does not notify members/u)).toBeVisible();
 		await expect(canvas.getByText(/These four people are invented/u)).toBeVisible();
 	},
 });
@@ -73,6 +80,30 @@ export const Problems = meta.story({
 			canvas.getByRole("link", { name: /must be between the start and the end/u }),
 		);
 		await waitFor(async () => expect(demo.getAllByRole("spinbutton")[0]).toHaveFocus());
+	},
+});
+
+/** The error link opens the first editable part of a time. Type the correction without another click. */
+export const MissingTime = meta.story({
+	args: {
+		state: {
+			...READY,
+			plan: {
+				...DRAFT_PLAN,
+				draft: { ...DRAFT_PLAN.draft, moments: [{ type: "WEEKLY", key: "weekly", day: "MONDAY" }] },
+				problems: [{ field: "moments[0].time", message: "Say at what time." }],
+			},
+			preview: { status: "problems" },
+		},
+	},
+	play: async ({ canvas, userEvent }) => {
+		const moment = within(canvas.getByRole("group", { name: /^Moment 1/u }));
+		await userEvent.click(canvas.getByRole("link", { name: "Say at what time." }));
+		const hour = moment.getByRole("spinbutton", { name: "hour" });
+		await waitFor(async () => expect(hour).toHaveFocus());
+		await userEvent.keyboard("1430");
+		await expect(hour).toHaveValue("14");
+		await expect(moment.getByRole("spinbutton", { name: "minute" })).toHaveValue("30");
 	},
 });
 

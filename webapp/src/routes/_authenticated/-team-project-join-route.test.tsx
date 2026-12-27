@@ -90,7 +90,7 @@ const REOPEN = "Open the link again";
 async function findReopen() {
 	await screen.findByText(REOPEN, {}, ROUTE_RENDER_WAIT);
 	expect(screen.queryByText(REFUSED)).toBeNull();
-	expect(screen.queryByRole("button", { name: "Join" })).toBeNull();
+	expect(screen.queryByRole("button", { name: "Join team project" })).toBeNull();
 }
 
 const stored = (storage: Storage) => JSON.stringify(Object.entries(storage));
@@ -129,7 +129,7 @@ describe("team project join page", () => {
 
 		await screen.findByText("Acme Lab", {}, ROUTE_RENDER_WAIT);
 		await screen.findByText("Team Lighthouse");
-		await screen.findByText(/member of the workspace as well/u);
+		await screen.findByText(/also join this workspace/u);
 		expect(calls.join).toStrictEqual([]);
 	});
 
@@ -156,16 +156,18 @@ describe("team project join page", () => {
 			LINK,
 			testQueryClient({ staleTime: QUERY_STALE_TIME_MS }),
 		);
-		fireEvent.click(await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT));
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Join team project" }, ROUTE_RENDER_WAIT),
+		);
 
 		await waitFor(() => expect(listRequestsAfterJoin).toBe(1));
 		// The join succeeded, but the list that the workspace gate reads is not there yet.
-		expect(screen.queryByRole("link", { name: "Open the workspace" })).toBeNull();
+		expect(screen.queryByRole("link", { name: "Open workspace" })).toBeNull();
 		listAnswer.resolve();
 
-		const open = await screen.findByRole("link", { name: "Open the workspace" });
+		const open = await screen.findByRole("link", { name: "Open workspace" });
 		expect(open.getAttribute("href")).toBe("/w/acme");
-		expect(screen.getByRole("link", { name: "Open your team" }).getAttribute("href")).toBe(
+		expect(screen.getByRole("link", { name: "Open team project" }).getAttribute("href")).toBe(
 			`/w/acme/team-projects/${team.teamId}`,
 		);
 		// The workspace gate reads this same list, so it finds the new member's workspace and stays on it.
@@ -185,9 +187,11 @@ describe("team project join page", () => {
 		queryClient.setQueryData(own, []);
 		queryClient.setQueryData(elsewhere, []);
 		renderRouteAtWithRouter(LINK, queryClient);
-		fireEvent.click(await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT));
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Join team project" }, ROUTE_RENDER_WAIT),
+		);
 
-		await screen.findByRole("link", { name: "Open your team" });
+		await screen.findByRole("link", { name: "Open team project" });
 		expect(queryClient.getQueryState(own)?.isInvalidated).toBe(true);
 		expect(queryClient.getQueryState(elsewhere)?.isInvalidated).toBe(false);
 	});
@@ -201,10 +205,12 @@ describe("team project join page", () => {
 		});
 		renderRouteAtWithRouter(LINK);
 
-		fireEvent.click(await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT));
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Join team project" }, ROUTE_RENDER_WAIT),
+		);
 
 		// The person did join, so the page must not say that it did not.
-		await screen.findByRole("link", { name: "Open the workspace" });
+		await screen.findByRole("link", { name: "Open workspace" });
 		expect(screen.queryByText("You did not join")).toBeNull();
 	});
 
@@ -226,7 +232,11 @@ describe("team project join page", () => {
 			LINK,
 			testQueryClient({ staleTime: QUERY_STALE_TIME_MS }),
 		);
-		const button = await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT);
+		const button = await screen.findByRole(
+			"button",
+			{ name: "Join team project" },
+			ROUTE_RENDER_WAIT,
+		);
 		// A read of the list that began before the join and answers after it, with the list as it was.
 		server.use(
 			http.get(
@@ -244,7 +254,7 @@ describe("team project join page", () => {
 		await waitFor(() => expect(readsAfterJoin).toBe(1));
 		early.resolve();
 
-		await screen.findByRole("link", { name: "Open the workspace" });
+		await screen.findByRole("link", { name: "Open workspace" });
 		const gateList = await queryClient.query(workspaceListGateOptions());
 		expect(gateList.map((workspace) => workspace.workspaceSlug)).toContain("acme");
 		expect(calls.join).toHaveLength(1);
@@ -259,7 +269,11 @@ describe("team project join page", () => {
 			},
 		});
 		renderRouteAtWithRouter(LINK);
-		const button = await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT);
+		const button = await screen.findByRole(
+			"button",
+			{ name: "Join team project" },
+			ROUTE_RENDER_WAIT,
+		);
 
 		act(() => {
 			button.click();
@@ -268,7 +282,7 @@ describe("team project join page", () => {
 		await screen.findByRole("button", { name: "Joining…" });
 		held.resolve();
 
-		await screen.findByRole("link", { name: "Open the workspace" });
+		await screen.findByRole("link", { name: "Open workspace" });
 		expect(calls.join).toHaveLength(1);
 	});
 
@@ -278,12 +292,14 @@ describe("team project join page", () => {
 		server.use(http.post("*/team-project-joins/acme", () => HttpResponse.error(), { once: true }));
 		renderRouteAtWithRouter(LINK);
 
-		fireEvent.click(await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT));
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Join team project" }, ROUTE_RENDER_WAIT),
+		);
 
 		await screen.findByText("We could not confirm that you joined");
 		expect(screen.queryByText("You did not join")).toBeNull();
-		fireEvent.click(screen.getByRole("button", { name: "Join" }));
-		await screen.findByRole("link", { name: "Open the workspace" });
+		fireEvent.click(screen.getByRole("button", { name: "Join team project" }));
+		await screen.findByRole("link", { name: "Open workspace" });
 		expect(calls.join).toHaveLength(1);
 	});
 
@@ -293,11 +309,13 @@ describe("team project join page", () => {
 		});
 		renderRouteAtWithRouter(LINK);
 
-		fireEvent.click(await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT));
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Join team project" }, ROUTE_RENDER_WAIT),
+		);
 
 		await screen.findByText("You did not join");
 		expect(screen.queryByText("We could not confirm that you joined")).toBeNull();
-		screen.getByRole("button", { name: "Join" });
+		screen.getByRole("button", { name: "Join team project" });
 	});
 
 	it("links the newer join to the workspace when an older join's answer arrives after it", async () => {
@@ -320,10 +338,12 @@ describe("team project join page", () => {
 			LINK,
 			testQueryClient({ staleTime: QUERY_STALE_TIME_MS }),
 		);
-		fireEvent.click(await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT));
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Join team project" }, ROUTE_RENDER_WAIT),
+		);
 		await screen.findByRole("button", { name: "Joining…" });
 		await router.navigate({ href: `/join/acme#${OTHER}` });
-		const newer = await screen.findByRole("button", { name: "Join" });
+		const newer = await screen.findByRole("button", { name: "Join team project" });
 		// From now on the server lists the workspace, and answers the list late.
 		server.use(
 			http.get("*/workspaces", async () => {
@@ -339,10 +359,10 @@ describe("team project join page", () => {
 		olderAnswer.resolve();
 		await waitFor(() => expect(listReads).toBe(2));
 		await nextFrame();
-		expect(screen.queryByRole("link", { name: "Open the workspace" })).toBeNull();
+		expect(screen.queryByRole("link", { name: "Open workspace" })).toBeNull();
 		listAnswer.resolve();
 
-		const open = await screen.findByRole("link", { name: "Open the workspace" });
+		const open = await screen.findByRole("link", { name: "Open workspace" });
 		fireEvent.click(open);
 		await waitFor(() => expect(router.state.location.pathname).toContain("/w/acme"));
 	});
@@ -358,14 +378,16 @@ describe("team project join page", () => {
 		// The first attempt gets no answer, and the server may have joined the person.
 		server.use(http.post(JOIN_URL, () => HttpResponse.error(), { once: true }));
 		renderRouteAtWithRouter(LINK);
-		fireEvent.click(await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT));
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Join team project" }, ROUTE_RENDER_WAIT),
+		);
 		await screen.findByText("We could not confirm that you joined");
 
-		fireEvent.click(screen.getByRole("button", { name: "Join" }));
+		fireEvent.click(screen.getByRole("button", { name: "Join team project" }));
 		await screen.findByRole("button", { name: "Joining…" });
 		secondAnswer.resolve();
 
-		await screen.findByRole("button", { name: "Join" });
+		await screen.findByRole("button", { name: "Join team project" });
 		screen.getByText("We could not confirm that you joined");
 		expect(screen.queryByText("You did not join")).toBeNull();
 	});
@@ -384,16 +406,18 @@ describe("team project join page", () => {
 		// The first attempt gets no answer, and the server may have joined the person.
 		server.use(http.post(JOIN_URL, () => HttpResponse.error(), { once: true }));
 		renderRouteAtWithRouter(LINK);
-		fireEvent.click(await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT));
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Join team project" }, ROUTE_RENDER_WAIT),
+		);
 		await screen.findByText("We could not confirm that you joined");
 
-		fireEvent.click(screen.getByRole("button", { name: "Join" }));
+		fireEvent.click(screen.getByRole("button", { name: "Join team project" }));
 		await screen.findByRole("button", { name: "Joining…" });
 		secondAnswer.resolve();
 
-		await screen.findByRole("button", { name: "Join" });
+		await screen.findByRole("button", { name: "Join team project" });
 		screen.getByText("We could not confirm that you joined");
-		screen.getByText("We got no answer that we could read.");
+		screen.getByText("The server did not confirm your membership.");
 		expect(screen.queryByText("Another change got in the way")).toBeNull();
 	});
 
@@ -411,14 +435,18 @@ describe("team project join page", () => {
 			}),
 		);
 		const { queryClient, router } = renderRouteAtWithRouter(LINK);
-		fireEvent.click(await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT));
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Join team project" }, ROUTE_RENDER_WAIT),
+		);
 		await firstArrived.promise;
 		const confirmation = router.state.location.href;
 
 		// The person leaves the page and opens the same link again while the first join is in flight.
 		cleanup();
 		renderRouteAtWithRouter(confirmation, queryClient);
-		fireEvent.click(await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT));
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Join team project" }, ROUTE_RENDER_WAIT),
+		);
 		await screen.findByRole("button", { name: "Joining…" });
 		await nextFrame();
 		await nextFrame();
@@ -426,7 +454,7 @@ describe("team project join page", () => {
 		firstAnswer.resolve();
 
 		// This arrival has joined, so the queued join sends nothing.
-		await screen.findByRole("link", { name: "Open the workspace" });
+		await screen.findByRole("link", { name: "Open workspace" });
 		await waitFor(() => expect(queryClient.isMutating()).toBe(0));
 		expect(sent).toStrictEqual([{ token: TOKEN }]);
 		expect(calls.join).toStrictEqual([]);
@@ -447,7 +475,11 @@ describe("team project join page", () => {
 			},
 		});
 		const { queryClient } = renderRouteAtWithRouter(LINK);
-		const button = await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT);
+		const button = await screen.findByRole(
+			"button",
+			{ name: "Join team project" },
+			ROUTE_RENDER_WAIT,
+		);
 		// As after the clock stepped back: the list was read "later" than now, so it counts as fresh at once.
 		queryClient.setQueryData(listWorkspacesQueryKey(), [], {
 			// oxlint-disable-next-line no-restricted-properties -- The query reads wall-clock time.
@@ -464,7 +496,7 @@ describe("team project join page", () => {
 
 		fireEvent.click(button);
 
-		const open = await screen.findByRole("link", { name: "Open the workspace" });
+		const open = await screen.findByRole("link", { name: "Open workspace" });
 		expect(open.getAttribute("href")).toBe("/w/acme");
 		expect(listRequests).toBe(1);
 	});
@@ -472,8 +504,10 @@ describe("team project join page", () => {
 	it("ignores the join of another account at the same address and asks it to open the link again", async () => {
 		const calls = serveJoin();
 		const { router } = renderRouteAtWithRouter(LINK);
-		fireEvent.click(await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT));
-		await screen.findByRole("link", { name: "Open the workspace" });
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Join team project" }, ROUTE_RENDER_WAIT),
+		);
+		await screen.findByRole("link", { name: "Open workspace" });
 		const confirmation = router.state.location.href;
 
 		// Another account signs in in the same tab and goes back to the same address.
@@ -486,7 +520,7 @@ describe("team project join page", () => {
 		await findReopen();
 		expect(screen.queryByText("Team Lighthouse")).toBeNull();
 		expect(screen.queryByText(/You joined/u)).toBeNull();
-		expect(screen.queryByRole("link", { name: "Open the workspace" })).toBeNull();
+		expect(screen.queryByRole("link", { name: "Open workspace" })).toBeNull();
 		expect(calls.preview).toHaveLength(1);
 		expect(calls.join).toHaveLength(1);
 	});
@@ -494,8 +528,10 @@ describe("team project join page", () => {
 	it("still says that the person joined when the page opens again after the join", async () => {
 		const calls = serveJoin();
 		const { router } = renderRouteAtWithRouter(LINK);
-		fireEvent.click(await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT));
-		await screen.findByRole("link", { name: "Open the workspace" });
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Join team project" }, ROUTE_RENDER_WAIT),
+		);
+		await screen.findByRole("link", { name: "Open workspace" });
 		const { arrival } = router.state.location.search;
 		const confirmation = router.state.location.href;
 
@@ -503,7 +539,7 @@ describe("team project join page", () => {
 		cleanup();
 		renderRouteAtWithRouter(confirmation);
 
-		const open = await screen.findByRole("link", { name: "Open the workspace" }, ROUTE_RENDER_WAIT);
+		const open = await screen.findByRole("link", { name: "Open workspace" }, ROUTE_RENDER_WAIT);
 		expect(open.getAttribute("href")).toBe("/w/acme");
 		screen.getByText("Team Lighthouse");
 		expect(screen.queryByText(REFUSED)).toBeNull();
@@ -520,7 +556,11 @@ describe("team project join page", () => {
 		});
 		const calls = serveJoin();
 		renderRouteAtWithRouter(LINK);
-		const button = await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT);
+		const button = await screen.findByRole(
+			"button",
+			{ name: "Join team project" },
+			ROUTE_RENDER_WAIT,
+		);
 
 		vi.setSystemTime(AFTER_LIFETIME);
 		fireEvent.click(button);
@@ -573,9 +613,11 @@ describe("team project join page", () => {
 		const calls = serveJoin();
 		renderRouteAtWithRouter(LINK);
 
-		fireEvent.click(await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT));
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Join team project" }, ROUTE_RENDER_WAIT),
+		);
 
-		const open = await screen.findByRole("link", { name: "Open the workspace" });
+		const open = await screen.findByRole("link", { name: "Open workspace" });
 		expect(open.getAttribute("href")).toBe("/w/acme");
 		expect(calls.join).toStrictEqual([{ token: TOKEN }]);
 		expect(calls.preview).toHaveLength(1);
@@ -600,7 +642,7 @@ describe("team project join page", () => {
 		renderRouteAtWithRouter(LINK);
 
 		await screen.findByText(REFUSED, {}, ROUTE_RENDER_WAIT);
-		expect(screen.queryByRole("button", { name: "Join" })).toBeNull();
+		expect(screen.queryByRole("button", { name: "Join team project" })).toBeNull();
 		expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
 	});
 
@@ -608,21 +650,25 @@ describe("team project join page", () => {
 		serveJoin({ join: notFound });
 		renderRouteAtWithRouter(LINK);
 
-		fireEvent.click(await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT));
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Join team project" }, ROUTE_RENDER_WAIT),
+		);
 
 		await screen.findByText(REFUSED);
-		expect(screen.queryByRole("button", { name: "Join" })).toBeNull();
+		expect(screen.queryByRole("button", { name: "Join team project" })).toBeNull();
 	});
 
 	it("starts a second link to the same workspace fresh, without the first link's join", async () => {
 		const calls = serveJoin();
 		const { router } = renderRouteAtWithRouter(LINK);
-		fireEvent.click(await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT));
-		await screen.findByRole("link", { name: "Open the workspace" });
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Join team project" }, ROUTE_RENDER_WAIT),
+		);
+		await screen.findByRole("link", { name: "Open workspace" });
 
 		await router.navigate({ href: `/join/acme#${OTHER}` });
 
-		await screen.findByRole("button", { name: "Join" });
+		await screen.findByRole("button", { name: "Join team project" });
 		expect(calls.preview).toStrictEqual([{ token: TOKEN }, { token: OTHER }]);
 		expect(calls.join).toStrictEqual([{ token: TOKEN }]);
 	});
@@ -681,9 +727,11 @@ describe("team project join token", () => {
 	it("is forgotten after the join", async () => {
 		serveJoin();
 		renderRouteAtWithRouter(LINK);
-		fireEvent.click(await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT));
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Join team project" }, ROUTE_RENDER_WAIT),
+		);
 
-		await screen.findByRole("link", { name: "Open the workspace" });
+		await screen.findByRole("link", { name: "Open workspace" });
 		expect(stored(sessionStorage)).not.toContain(TOKEN);
 	});
 
@@ -733,7 +781,7 @@ describe("team project join token", () => {
 		await screen.findByText("Team Lighthouse", {}, ROUTE_RENDER_WAIT);
 		const first = router.state.location.href;
 		await router.navigate({ href: `/join/acme#${OTHER}` });
-		await screen.findByRole("button", { name: "Join" });
+		await screen.findByRole("button", { name: "Join team project" });
 
 		await router.navigate({ href: first });
 
@@ -758,7 +806,7 @@ describe("team project join token", () => {
 		const { router, queryClient } = renderRouteAtWithRouter(LINK);
 		await waitFor(() => expect(router.state.location.pathname).toBe(PAGE), ROUTE_RENDER_WAIT);
 		await router.navigate({ href: `/join/acme#${OTHER}` });
-		await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("button", { name: "Join team project" }, ROUTE_RENDER_WAIT);
 		const { arrival } = router.state.location.search;
 
 		late.resolve();
@@ -778,7 +826,7 @@ describe("team project join token", () => {
 		await screen.findByText("Team Lighthouse", {}, ROUTE_RENDER_WAIT);
 		const first = router.state.location.search.arrival;
 		await router.navigate({ href: `/join/acme#${OTHER}` });
-		await screen.findByRole("button", { name: "Join" });
+		await screen.findByRole("button", { name: "Join team project" });
 		const second = router.state.location.search.arrival;
 
 		expect(first).not.toBe(second);

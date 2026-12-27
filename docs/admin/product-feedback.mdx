@@ -11,7 +11,7 @@ Until you name a repository, reports stay on the instance for instance admins to
 ## Before you start
 
 You need instance-admin access, a recent sign-in for destination changes, and permission to install the instance’s GitHub App.
-The **Product feedback** page is in the instance admin console.
+Open **Instance administration** and select **Product feedback** under **Operations**.
 Workspace admins cannot configure it.
 GitHub is the only issue destination. GitLab, Slack, and Outline are not destinations for product feedback.
 
@@ -196,7 +196,7 @@ Without email delivery, the saved report remains available in the console.
 
 ## Publish a private issue
 
-The reporter can select **Allow public** in **Your reports**.
+The reporter can select **Allow public** in **Feedback you sent**.
 This permits publication but does not publish the report.
 
 1. Confirm that the reporter allows public and that the report has a valid draft.
@@ -325,5 +325,5 @@ To resume new filing, turn off **Pause** after you correct the cause.
 | GitHub write stopped | `DESTINATION_UNAVAILABLE` or `GITHUB_REFUSED` explains the stop. `DESTINATION_UNAVAILABLE` also covers an issue that GitHub did not confirm. | Turn on **Pause** if privacy is in doubt. Correct app access or the refusal, then select **Retry**. |
 | `/publish` does nothing | **Pause**, missing reporter permission, insufficient repository access, or a safety condition blocks it. | Resume only when safe. Check the app’s response and both repository permissions. |
 | No admin email | No verified subscribed admin or no usable relay exists. | Read the saved report in the console. Restore email delivery and subscriptions. |
-| No reporter email | The account lacks a verified address, delivery is unavailable, or updates are off. | Use **Your reports** for status. Private comments do not generate reporter emails. |
+| No reporter email | The account lacks a verified address, delivery is unavailable, or updates are off. | Use **Feedback you sent** for status. Private comments do not generate reporter emails. |
 | Cleanup needs action | The app cannot remove edit history, cannot find the first issue of an older report, or did not finish within 30 days. | Complete the manual erasure steps above before you confirm them. |

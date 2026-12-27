@@ -45,7 +45,6 @@ const reviews: ProfileReview[] = [
 
 const meta = preview.meta({
 	component: ReviewTimeline,
-	tags: ["autodocs"],
 	parameters: { layout: "padded" },
 	args: { reviews, renderFeedback: ownFeedbackRows() },
 });

@@ -11,9 +11,16 @@ import { themeColor } from "@/stories/theme-color";
 
 const meta = preview.meta({
 	component: Input,
-	tags: ["autodocs"],
-	parameters: { layout: "padded" },
-	args: { onValueChange: fn() },
+	parameters: {
+		layout: "padded",
+	},
+	args: {
+		placeholder: "Atlas",
+		disabled: false,
+		readOnly: false,
+		required: false,
+		onValueChange: fn(),
+	},
 	render: (args) => (
 		<Field className="max-w-sm">
 			<FieldLabel>Project name</FieldLabel>
@@ -22,9 +29,11 @@ const meta = preview.meta({
 	),
 });
 
+/** Type a project name. A read-only field still lets you select and copy it. */
 export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const field = canvas.getByRole("textbox", { name: "Project name" });
+		await expect(field).toHaveAttribute("placeholder", args.placeholder);
 		await expect(getComputedStyle(field).borderTopColor).toBe(
 			themeColor(field, "control-edge", "border-top-color"),
 		);
@@ -45,7 +54,6 @@ export const Default = meta.story({
 
 export const DarkMode = meta.story({
 	...Default.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 
@@ -87,7 +95,6 @@ function DateField(args: ComponentProps<typeof Input>) {
 
 /** The controller rejects an invalid date before the browser can erase the value. */
 export const DateRefusesText = meta.story({
-	tags: ["!dev", "!autodocs"],
 	render: (args) => <DateField {...args} />,
 	play: async ({ args, canvas, userEvent }) => {
 		const field = canvas.getByLabelText("First day");

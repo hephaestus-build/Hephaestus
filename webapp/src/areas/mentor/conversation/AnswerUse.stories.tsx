@@ -1,6 +1,8 @@
 import { expect, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { expectNoPageOverflow } from "@/stories/reflow";
+
 import { AnswerUse } from "./AnswerUse";
 
 const meta = preview.meta({
@@ -50,7 +52,7 @@ export const Default = meta.story({
 });
 
 /**
- * The sources an answer used, in the order it first used them. The person's goal links to Our work, where they keep
+ * The sources an answer used, in the order it first used them. The person's goal links to Personal goal, where they keep
  * it. No source shows a name: the wire carries none yet.
  */
 export const Sources = meta.story({
@@ -293,5 +295,6 @@ export const PhoneWidth = meta.story({
 		await expect(
 			canvas.getByText("Practice feedback prepared for this conversation"),
 		).toBeVisible();
+		await expectNoPageOverflow();
 	},
 });

@@ -31,7 +31,6 @@ const runningBackfill: SyncJob = { ...runningJob, id: 2, type: "BACKFILL" };
 const meta = preview.meta({
 	component: WorkspaceSyncNowButton,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: { onClick: fn() },
 	argTypes: {
 		triggeringType: {

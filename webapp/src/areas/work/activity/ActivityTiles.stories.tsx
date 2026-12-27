@@ -24,9 +24,9 @@ import { ActivityTiles } from "./ActivityTiles";
  * read against the tile's own number, never against the tile beside it.
  */
 const meta = preview.meta({
+	parameters: { layout: "fullscreen" },
 	component: ActivityTiles,
 	decorators: [withStandardPage],
-	tags: ["autodocs"],
 	args: {
 		state: readyOverview(MONTH_OVERVIEW, "30d", PREVIOUS_TALLY),
 		providerType: "GITHUB",

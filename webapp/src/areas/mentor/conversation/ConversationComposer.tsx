@@ -1,3 +1,5 @@
+import { keepFocus } from "@ui-sdk/core";
+import { createInputController, type InputController } from "@ui-sdk/core/input";
 import { ArrowUpIcon, LockIcon, SquareIcon, UsersIcon } from "lucide-react";
 import {
 	type ReactNode,
@@ -17,7 +19,8 @@ import {
 	InputGroupTextarea,
 } from "@/components/ui/input-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { useMessageSubmitShortcut } from "@/lib/keyboard-shortcuts";
 import { rendersContent } from "@/lib/react-node";
 import { hasText } from "@/lib/text";
 
@@ -28,6 +31,10 @@ import { ComposerDescription } from "./composer-description";
  * because each audience has its own composer and its own draft.
  */
 export type ComposerAudience = { kind: "PRIVATE" } | { kind: "TEAM"; teamName: string };
+
+function hasFinePointer() {
+	return window.matchMedia("(pointer: fine)").matches;
+}
 
 function AudienceLabel({ audience, id }: { audience: ComposerAudience; id: string }) {
 	const Icon = audience.kind === "PRIVATE" ? LockIcon : UsersIcon;
@@ -63,6 +70,8 @@ export interface ConversationComposerProps {
 	context?: ReactNode;
 	/** Takes focus on mount, for a composer in a panel the developer just opened. */
 	focusOnMount?: boolean;
+	/** Lets another control, such as Reply on the thread starter, return to this field. */
+	controller?: InputController;
 	/** Changes to focus a composer that is already mounted, for example after choosing a question. */
 	focusRequest?: number;
 	/** Keeps unsent text under this key, such as one per thread, so returning to it restores the draft. */
@@ -70,13 +79,6 @@ export interface ConversationComposerProps {
 	/** Who reads what is sent, shown beside the controls for as long as the composer shows. */
 	audience?: ComposerAudience;
 }
-
-/**
- * A touch screen, as its main pointer tells: a phone keyboard has no Shift, so Enter there has to
- * start a new line. A tablet with a hardware keyboard may report this too, so the platform's
- * command key with Enter still sends.
- */
-const TOUCH = "(pointer: coarse)";
 
 /**
  * Where the developer writes to Hephaestus. Enter sends and Shift+Enter starts a new line. On a touch
@@ -101,19 +103,25 @@ function ComposerForm({
 	stop,
 	context,
 	focusOnMount = false,
+	controller,
 	focusRequest,
 	draftKey,
 	audience,
 }: ConversationComposerProps) {
 	const audienceId = useId();
 	const textareaRef = useRef<HTMLTextAreaElement>(null);
+	const [ownController] = useState(createInputController);
+	const field = controller ?? ownController;
+	const { focus: focusField } = field;
 	const previousFocusRequest = useRef(focusRequest);
 	useLayoutEffect(() => {
 		if (focusRequest !== previousFocusRequest.current) {
 			previousFocusRequest.current = focusRequest;
-			textareaRef.current?.focus({ preventScroll: true });
+			focusField();
 		}
-	}, [focusRequest]);
+	}, [focusRequest, focusField]);
+	// Stop leaves with the answer. On a touch screen, focus in the field would raise the keyboard.
+	const stopRef = useFocusOnLeave(() => (hasFinePointer() ? textareaRef.current : null));
 	const draft = useDraft(draftKey);
 	const [localInput, setLocalInput] = useState("");
 	const input = draftKey === undefined ? localInput : draft;
@@ -127,7 +135,7 @@ function ComposerForm({
 	const canSend = hasText(input.trim());
 	// The conversation's AI disclosure, read with the field's name when it takes focus.
 	const describedBy = use(ComposerDescription);
-	const touch = useMediaQuery(TOUCH);
+	const submitShortcut = useMessageSubmitShortcut();
 
 	const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
 		event.preventDefault();
@@ -136,10 +144,9 @@ function ComposerForm({
 		}
 		onSend(input.trim());
 		setInput("");
-		// Back to the text after a click on Send, but not on a touch screen, where focusing the field
-		// raises the keyboard over the answer the developer is about to read.
-		if (window.matchMedia("(pointer: fine)").matches) {
-			textareaRef.current?.focus();
+		// Clearing the draft disables Send. Recover lost focus without raising a touch keyboard.
+		if (hasFinePointer()) {
+			keepFocus(() => textareaRef.current ?? undefined);
 		}
 	};
 
@@ -152,6 +159,7 @@ function ComposerForm({
 					// content only after the timeline above it has scrolled to its end.
 					rows={1}
 					ref={textareaRef}
+					controller={field}
 					aria-label={label}
 					aria-describedby={
 						[audience === undefined ? undefined : audienceId, describedBy]
@@ -162,8 +170,8 @@ function ComposerForm({
 					placeholder={placeholder}
 					value={input}
 					onValueChange={setInput}
-					submitShortcut={touch ? "mod+enter" : "enter"}
-					enterKeyHint={touch ? "enter" : "send"}
+					submitShortcut={submitShortcut}
+					enterKeyHint={submitShortcut === "enter" ? "send" : "enter"}
 					// oxlint-disable-next-line jsx-a11y/no-autofocus -- Only where the composer is the one field of a surface the developer just opened: the Hephaestus panel, or a thread they chose to reply in.
 					autoFocus={focusOnMount}
 					// A popup the composer opens in moves its focus after mount; UI SDK sends it here.
@@ -178,6 +186,7 @@ function ComposerForm({
 								<TooltipTrigger
 									render={
 										<InputGroupButton
+											ref={stopRef}
 											variant="outline"
 											size="icon-sm"
 											aria-label={stop.label}

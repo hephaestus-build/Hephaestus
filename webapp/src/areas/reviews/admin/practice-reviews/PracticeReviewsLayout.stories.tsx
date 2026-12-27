@@ -2,6 +2,7 @@ import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { PageBack, workspaceSettingsBackParent } from "@/components/patterns/details/PageBack";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { precedes } from "@/test/dom";
@@ -21,11 +22,11 @@ const meta = preview.meta({
 	},
 	args: {
 		workspaceSlug: "demo",
+		back: <PageBack parent={workspaceSettingsBackParent("demo")} />,
 		children: <p className="text-sm text-muted-foreground">The section renders here.</p>,
 	},
 	argTypes: { children: { control: false } },
 	decorators: [withStandardPage],
-	tags: ["autodocs"],
 });
 
 const UNFILTERED: ResultsSearch = { outcome: undefined, severity: undefined };

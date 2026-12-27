@@ -1,4 +1,5 @@
-import { PageLayout } from "@/components/layout/PageLayout";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { PageHeaderSkeleton } from "@/components/patterns/page/PageSkeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody } from "@/components/ui/table";
 
@@ -10,15 +11,9 @@ import { PeopleSkeletonRows } from "./PeopleSkeletonRows";
  */
 export function PublicActivityPageSkeleton() {
 	return (
-		<PageLayout className="space-y-8" aria-busy>
+		<PageLayout aria-busy>
 			<p className="sr-only">Loading public activity</p>
-			<div className="flex items-start gap-3" aria-hidden>
-				<Skeleton className="mt-1 size-6 shrink-0" />
-				<div className="min-w-0 flex-1 space-y-2">
-					<Skeleton className="h-8 w-56 max-w-full" />
-					<Skeleton className="h-4 w-full max-w-2xl" />
-				</div>
-			</div>
+			<PageHeaderSkeleton />
 			<div className="flex sm:justify-end" aria-hidden>
 				<Skeleton className="h-8 w-full sm:w-80" />
 			</div>

@@ -1075,7 +1075,7 @@ describe("a member", () => {
 		vi.stubGlobal("IntersectionObserver", ObserverStub);
 		renderRouteAtWithRouter("/w/acme");
 
-		await screen.findByRole("heading", { name: /Activity/u }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("heading", { level: 1, name: "Your activity" }, ROUTE_RENDER_WAIT);
 		expect(asked).not.toHaveBeenCalled();
 		expect(screen.queryByRole("region", { name: /has a public activity page$/u })).toBeNull();
 	});

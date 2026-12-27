@@ -9,21 +9,11 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
-// Test-only, hidden from Storybook (`!dev`): these pin the rules of `webapp/DESIGN.md` § Motion on
-// what reduced motion leaves alone, because the story tests run under it. A popup's computed
-// `transition-property` survives the zero animation time of `.storybook/preview.tsx`: it names
-// `opacity` when the popup fades, and is "none" when it opens at once (`data-instant`).
+/** Compare how tooltips, menus and selects open. Use Canvas to run each interaction. */
 const meta = preview.meta({
-	tags: ["!dev"],
 	parameters: { chromatic: { disableSnapshot: true } },
 });
 
@@ -140,9 +130,7 @@ export const SelectOpensAtOnce = meta.story({
 			<SelectTrigger aria-label="Feedback mode">
 				<SelectValue />
 			</SelectTrigger>
-			<SelectContent aria-label="Feedback mode">
-				<SelectItem value="propose">Propose</SelectItem>
-			</SelectContent>
+			<SelectContent aria-label="Feedback mode" />
 		</Select>
 	),
 	play: async ({ canvas, userEvent }) => {

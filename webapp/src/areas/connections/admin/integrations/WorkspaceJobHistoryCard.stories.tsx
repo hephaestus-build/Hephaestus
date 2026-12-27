@@ -27,8 +27,7 @@ const succeeded: SyncJob = {
 const meta = preview.meta({
 	component: WorkspaceJobHistoryCard,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
-	args: { pending: false, jobs: [succeeded] },
+	args: { state: { status: "ready" }, jobs: [succeeded] },
 	argTypes: { jobs: { control: false } },
 });
 
@@ -41,7 +40,7 @@ export const Default = meta.story({
 
 /** The heading stands while the rows load, and no job is claimed before the history arrives. */
 export const Loading = meta.story({
-	args: { jobs: [], loading: true },
+	args: { jobs: [], state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		canvas.getByText("Sync history");
 		await expect(canvas.queryByText("No syncs yet")).not.toBeInTheDocument();
@@ -50,12 +49,15 @@ export const Loading = meta.story({
 });
 
 export const LoadFailed = meta.story({
-	args: { jobs: [], isError: true, error: { status: 503 }, onRetry: fn() },
+	args: {
+		jobs: [],
+		state: { status: "error", pending: false, error: { status: 503 }, onRetry: fn() },
+	},
 	play: async ({ args, canvas }) => {
 		canvas.getByText("Sync history");
 		canvas.getByText("We could not load the sync history");
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
-		await expect(args.onRetry).toHaveBeenCalledTimes(1);
+		await expect(args.state.status === "error" && args.state.onRetry).toHaveBeenCalledTimes(1);
 	},
 });
 

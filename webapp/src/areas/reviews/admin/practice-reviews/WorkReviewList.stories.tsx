@@ -40,7 +40,6 @@ const requested = {
 const meta = preview.meta({
 	component: WorkReviewList,
 	parameters: { layout: "padded", chromatic: { viewports: [320, 1440] } },
-	tags: ["autodocs"],
 	args: {
 		workspaceSlug: "demo",
 		itemId: "42",

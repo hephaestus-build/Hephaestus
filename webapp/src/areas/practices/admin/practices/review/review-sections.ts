@@ -1,9 +1,8 @@
 import { z } from "zod";
-
-// Section ids are URL contracts used by bookmarks and deep links.
-const REVIEW_SECTION_IDS = ["feedback-mode", "automated-review", "past-work"] as const;
-
-export type ReviewSectionId = (typeof REVIEW_SECTION_IDS)[number];
+import {
+	REVIEW_SECTION_IDS,
+	type ReviewSectionId,
+} from "@/components/practice-vocabulary/practice-setup-address";
 
 export const REVIEW_SECTIONS = [
 	{
@@ -25,8 +24,6 @@ export const REVIEW_SECTIONS = [
 			"Catch up on work that was already there before reviews were turned on. You get an estimate first, then decide whether to run it.",
 	},
 ] as const satisfies readonly { id: ReviewSectionId; label: string; description: string }[];
-
-export const DEFAULT_REVIEW_SECTION: ReviewSectionId = "feedback-mode";
 
 /**
  * `catch` rather than a hard failure: a stale bookmark naming a section that no longer exists should

@@ -175,11 +175,11 @@ async function tabTo(user: ReturnType<typeof userEvent.setup>, control: () => HT
 const needsGoal: Held["check"] = ({ goal }) =>
 	goal === undefined ? [{ field: "goal", message: "Say what people work toward." }] : [];
 
-/** The first part of the date input with this name. */
+/** The first part of the date or time input with this name. */
 const firstPartOf = (name: string) => () => {
 	const [first] = within(screen.getByRole("group", { name })).getAllByRole("spinbutton");
 	if (first === undefined) {
-		throw new Error(`The date input "${name}" has no parts`);
+		throw new Error(`The input "${name}" has no parts`);
 	}
 	return first;
 };
@@ -222,7 +222,7 @@ describe("an admin prepares a Mentoring Plan", () => {
 		await user.keyboard("{Enter}");
 		await byRole("option", { name: "Monday" });
 		await user.keyboard("Mon{Enter}");
-		await tabTo(user, () => screen.getByLabelText("Time"));
+		await tabTo(user, firstPartOf("Time"));
 		await user.keyboard("09:00");
 		await tabTo(user, () =>
 			screen.getByRole("textbox", { name: "What Hephaestus should help with" }),
@@ -282,6 +282,37 @@ describe("an admin prepares a Mentoring Plan", () => {
 				},
 			],
 		]);
+	});
+
+	it("saves a moment without its time, and links the problem to the first part of the time", async () => {
+		const held = serve(DRAFT_PLAN, () => [
+			{ field: "moments[0].time", message: "Say at what time." },
+		]);
+		const user = userEvent.setup();
+		renderRouteAt(PLAN);
+		const moment = within(await byRole("group", { name: /^Moment 1/u }));
+		await user.click(moment.getByRole("spinbutton", { name: "minute" }));
+		await user.keyboard("{Backspace}");
+		await user.click(screen.getByRole("button", { name: "Discard changes" }));
+		expect(moment.getByRole<HTMLInputElement>("spinbutton", { name: "minute" }).value).toBe("00");
+
+		await user.click(moment.getByRole("spinbutton", { name: "minute" }));
+		await user.keyboard("{Backspace}");
+		await user.click(screen.getByRole("button", { name: "Save draft" }));
+		const problem = await byRole("link", { name: "Say at what time." });
+		expect(held.plan.draft.moments?.[0]?.time).toBeUndefined();
+		const hour = moment.getByRole<HTMLInputElement>("spinbutton", { name: "hour" });
+		// jsdom does not follow fragment links. The MissingTime story checks focus in a browser.
+		expect(hour.id).not.toBe("");
+		expect(problem.getAttribute("href")).toBe(`#${hour.id}`);
+		await user.click(hour);
+		expect(hour.value).toBe("09");
+
+		held.check = () => [];
+		await user.keyboard("1430");
+		await user.click(screen.getByRole("button", { name: "Save draft" }));
+		await waitFor(() => expect(held.plan.draft.moments?.[0]?.time).toBe("14:30"));
+		await waitFor(() => expect(screen.queryByText("Say at what time.")).toBeNull());
 	});
 
 	it("keeps what was typed when another admin changed the plan, and does not save again by itself", async () => {
@@ -418,7 +449,7 @@ describe("an admin prepares a Mentoring Plan", () => {
 		await user.click(again.getByRole("combobox", { name: "Person to ask" }));
 		await user.click(await byRole("option", { name: "Nobody" }));
 		await user.click(again.getByRole("button", { name: "Save person" }));
-		await contact.findByText("Nobody is named.");
+		await contact.findByText("No contact selected.");
 		expect(held.writes).toStrictEqual([
 			["contact", { revision, accountId: "1" }],
 			["no contact", { revision: revision + 1 }],
@@ -464,7 +495,7 @@ describe("an admin prepares a Mentoring Plan", () => {
 		dialog.getByText(/You cannot undo this/u);
 		await user.click(dialog.getByRole("button", { name: "Delete plan" }));
 
-		await byRole("heading", { name: "Mentoring Plans" });
+		await byRole("heading", { name: "Manage mentoring plans" });
 		expect(held.writes).toStrictEqual([["delete", "4"]]);
 	});
 });

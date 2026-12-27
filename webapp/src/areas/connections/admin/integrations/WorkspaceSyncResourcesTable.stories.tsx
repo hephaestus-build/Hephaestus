@@ -3,6 +3,7 @@ import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { SyncResourceState } from "@/api/types.gen";
+import { Button } from "@/components/ui/button";
 import { expectSettledVisible } from "@/stories/overlay";
 import { Stateful } from "@/stories/stateful";
 import { daysBefore, minutesBefore } from "@/stories/story-clock";
@@ -385,9 +386,9 @@ function FacetFallbackHarness(
 	);
 	return (
 		<div className="space-y-3">
-			<button type="button" onClick={() => setHealed(true)}>
-				Heal the stale row
-			</button>
+			<Button variant="outline" size="sm" onClick={() => setHealed(true)}>
+				Sync the stale repository
+			</Button>
 			<WorkspaceSyncResourcesTable {...props} resources={healed ? allFresh : withAttention} />
 		</div>
 	);
@@ -396,9 +397,8 @@ function FacetFallbackHarness(
 const meta = preview.meta({
 	component: WorkspaceSyncResourcesTable,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
-		pending: false,
+		state: { status: "ready" },
 		resourceNoun: "repository",
 		resourceNounPlural: "repositories",
 		expectedClassKeys: SCM_CLASS_KEYS,
@@ -479,7 +479,8 @@ export const NeverSynced = meta.story({
 		canvas.getByText("0 Issues");
 
 		canvas.getByText("Never");
-		await userEvent.hover(canvas.getByText("Never"));
+		await userEvent.click(canvas.getByText("Never"));
+		await expect(await screen.findByRole("dialog", { name: "Last synced" })).toBeVisible();
 		await expectSettledVisible(await screen.findByText(/has not synced yet/iu));
 	},
 });
@@ -493,9 +494,11 @@ export const Backfilling = meta.story({
 });
 
 export const RowHover = meta.story({
+	name: "Resource details",
 	args: { resources },
 	play: async ({ canvas }) => {
-		await userEvent.hover(canvas.getByText("ls1intum/Artemis"));
+		await userEvent.click(canvas.getByText("ls1intum/Artemis"));
+		await expect(await screen.findByRole("dialog", { name: "ls1intum/Artemis" })).toBeVisible();
 		await expectSettledVisible(await screen.findByText("Records"));
 		await expectSettledVisible(await screen.findByText(/no backfill has run/iu));
 	},
@@ -574,6 +577,17 @@ export const EachFreshness = meta.story({
 			expect.stringMatching(/^acme\/UNKNOWN(?!.*[Ss]tale)/u),
 		]);
 		canvas.getByRole("radio", { name: "Needs attention (3)" });
+		const name = canvas.getByRole("columnheader", { name: /repository/iu });
+		const toggle = within(name).getByRole("button");
+		await userEvent.click(toggle);
+		await expect(name).toHaveAttribute("aria-sort", "ascending");
+		await expect(canvas.getAllByRole("row")[1]).toHaveTextContent(/^acme\/FRESH/u);
+		await userEvent.keyboard("{Enter}");
+		await expect(name).toHaveAttribute("aria-sort", "descending");
+		await userEvent.keyboard("{Enter}");
+		await expect(name).toHaveAttribute("aria-sort", "none");
+		await expect(toggle).toHaveFocus();
+		await expect(canvas.getAllByRole("row").map((row) => row.textContent)).toEqual(rows);
 	},
 });
 
@@ -687,7 +701,7 @@ export const AttentionFacetFallsBackWhenCleared = meta.story({
 		canvas.getByText("acme/stale-service");
 		await expect(canvas.queryByText("acme/fresh-service")).not.toBeInTheDocument();
 
-		await userEvent.click(canvas.getByRole("button", { name: /heal the stale row/iu }));
+		await userEvent.click(canvas.getByRole("button", { name: /sync the stale repository/iu }));
 
 		await expect(canvas.queryByRole("radio", { name: /attention/iu })).not.toBeInTheDocument();
 		await expect(
@@ -699,10 +713,23 @@ export const AttentionFacetFallsBackWhenCleared = meta.story({
 
 export const LongNames = meta.story({ args: { resources: longNames } });
 
-export const Loading = meta.story({ args: { resources: [], loading: true } });
+export const Loading = meta.story({
+	args: { resources: [], state: { status: "loading" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("table", { name: "repositories", busy: true })).toBeVisible();
+	},
+});
 
 export const ErrorState = meta.story({
-	args: { resources: [], isError: true, error: new Error("Network error"), onRetry: fn() },
+	args: {
+		resources: [],
+		state: { status: "error", pending: false, error: new Error("Network error"), onRetry: fn() },
+	},
+	play: async ({ canvas, args }) => {
+		await expect(canvas.queryByRole("table")).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
+		await expect(args.state.status === "error" && args.state.onRetry).toHaveBeenCalledOnce();
+	},
 });
 
 export const Empty = meta.story({ args: { resources: [] } });
@@ -711,7 +738,10 @@ export const Empty = meta.story({ args: { resources: [] } });
 export const RefreshFailed = meta.story({
 	args: {
 		resources,
-		refreshFailure: { error: { status: 503 }, pending: false, onRetry: fn() },
+		state: {
+			status: "ready",
+			refreshFailure: { error: { status: 503 }, pending: false, onRetry: fn() },
+		},
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText("The repository sync state may be out of date");
@@ -736,7 +766,10 @@ export const RefreshFailed = meta.story({
 export const RefreshRetrying = meta.story({
 	args: {
 		resources,
-		refreshFailure: { error: { status: 503 }, pending: true, onRetry: fn() },
+		state: {
+			status: "ready",
+			refreshFailure: { error: { status: 503 }, pending: true, onRetry: fn() },
+		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Retrying…" })).toHaveAttribute(

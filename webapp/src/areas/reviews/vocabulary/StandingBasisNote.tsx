@@ -1,6 +1,6 @@
-import { InfoTip } from "@/components/common/InfoTip";
-import { definitionFor } from "@/components/common/status-def";
-import { StatusBadge } from "@/components/common/StatusBadge";
+import { InfoTip } from "@/components/patterns/content/InfoTip";
+import { definitionFor } from "@/components/patterns/status/status-def";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 
 import { isEarlierBasis, STANDING_BASIS_DEFS, type StandingBasis } from "./standing-basis-defs";
 

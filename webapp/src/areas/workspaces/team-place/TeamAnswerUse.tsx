@@ -1,4 +1,7 @@
-import { AnswerUseDisclosure, UseGroup } from "@/areas/mentor/conversation/AnswerUseDisclosure";
+import {
+	AnswerUseDisclosure,
+	UseGroup,
+} from "@/components/patterns/conversation/AnswerUseDisclosure";
 
 import type { TeamAnswerUseData } from "./team-place-entries";
 

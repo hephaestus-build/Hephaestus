@@ -1,9 +1,6 @@
 import { ArrowRightIcon } from "lucide-react";
-import type { ComponentProps } from "react";
 
-import { cn } from "cn";
-
-import { ActionButton } from "@/components/common/ActionButton";
+import { Button } from "@/components/ui/button";
 import { DrawerFooter } from "@/components/ui/drawer";
 
 export interface PracticeFocusFooterProps {
@@ -21,12 +18,7 @@ export interface PracticeFocusFooterProps {
 	placement?: "drawer" | "page";
 }
 
-/**
- * The foot of a group or practice level on either practice page, with the one way to the same
- * group or practice on the other page. It sits in the same place on both pages, so the way there is
- * also the way back. A muted band with an outline button that turns dark on hover, focus and press,
- * so the way across is seen, not searched for, and stays quieter than the level's content.
- */
+/** Switch between your practice profile and the same group or practice across the workspace. */
 export function PracticeFocusFooter({
 	sentence,
 	label,
@@ -34,43 +26,35 @@ export function PracticeFocusFooter({
 	onSwitch,
 	placement = "drawer",
 }: PracticeFocusFooterProps) {
-	const Foot = placement === "drawer" ? DrawerFoot : PageFoot;
-	return (
-		<Foot className="sm:items-center sm:justify-between">
+	const content = (
+		<>
 			<p className="text-sm text-muted-foreground">{sentence}</p>
-			{/* The action button of Reviews of your work, with words, at the width of the footer on a
-			    phone, where the footer stacks: the one way to the other page is easy to see and to hit. */}
-			<ActionButton className="w-full sm:w-auto" aria-label={accessibleLabel} onClick={onSwitch}>
+			<Button
+				variant="action"
+				className="w-full sm:w-auto"
+				aria-label={accessibleLabel}
+				onClick={onSwitch}
+			>
 				{label}
 				<ArrowRightIcon aria-hidden />
-			</ActionButton>
-		</Foot>
+			</Button>
+		</>
 	);
-}
-
-/** The drawer's own foot, on its gray band. */
-function DrawerFoot(props: ComponentProps<"div">) {
-	return <DrawerFooter tone="band" {...props} />;
-}
-
-/**
- * The page's own foot, laid out as a drawer's: the sentence, then the button, stacked on a phone. The
- * same gray band, bordered all round, as the page has no edge for a top rule to separate it from.
- */
-function PageFoot({ className, ...props }: ComponentProps<"div">) {
-	return (
+	return placement === "drawer" ? (
+		<DrawerFooter tone="band" className="sm:items-center sm:justify-between">
+			{content}
+		</DrawerFooter>
+	) : (
 		<div
 			data-slot="page-focus-footer"
-			className={cn("flex flex-col gap-2 rounded-lg border bg-sidebar p-4 sm:flex-row", className)}
-			{...props}
-		/>
+			className="flex flex-col gap-2 rounded-lg border bg-sidebar p-4 sm:flex-row sm:items-center sm:justify-between"
+		>
+			{content}
+		</div>
 	);
 }
 
-/**
- * The button's accessible name on either page: its words, which it starts with so a voice command
- * that says them reaches it, then the group or practice it goes to.
- */
+/** Keep the visible label first so a voice command can use it. */
 export const focusSwitchName = (label: string, name: string | undefined): string =>
 	name === undefined || name === "" ? label : `${label}: ${name}`;
 

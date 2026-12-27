@@ -9,7 +9,6 @@ import { TeamMentorMessage } from "./TeamMentorMessage";
 const meta = preview.meta({
 	component: TeamMentorMessage,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		message: ANSWER,
 		subject: "Team discussion message 3",
@@ -52,6 +51,7 @@ export const NotMentoringThisReview = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Hephaestus is not mentoring this review.")).toBeVisible();
+		await expect(canvas.queryByText("AI", { exact: true })).toBeNull();
 		await expect(canvas.queryByRole("button", { name: /What Hephaestus used/u })).toBeNull();
 	},
 });
@@ -66,6 +66,7 @@ export const Stale = meta.story({
 			),
 		).toBeVisible();
 		await expect(canvas.queryByRole("group", { name: "Cited in the work" })).toBeNull();
+		await expect(canvas.queryByText("AI", { exact: true })).toBeNull();
 		await expect(canvas.queryByRole("button", { name: /What Hephaestus used/u })).toBeNull();
 	},
 });

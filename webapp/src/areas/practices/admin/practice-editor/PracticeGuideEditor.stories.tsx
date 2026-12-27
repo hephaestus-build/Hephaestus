@@ -45,7 +45,6 @@ const meta = preview.meta({
 			)}
 		</StatefulPatch>
 	),
-	tags: ["autodocs"],
 });
 
 /** No guide yet, so there is nothing to remove. */
@@ -101,6 +100,21 @@ export const AddFigure = meta.story({
 			);
 		});
 		await expect(canvas.getByText("figures/split-order-2.svg")).toBeVisible();
+	},
+});
+
+export const AddSomethingElse = meta.story({
+	name: "File is not a figure",
+	play: async ({ args, canvasElement, canvas }) => {
+		chooseFile(canvasElement, new File(["not a picture"], "photo.png", { type: "image/png" }));
+
+		await expect(await canvas.findByRole("alert")).toHaveTextContent(
+			"“photo.png” is not an SVG file. Choose an SVG file.",
+		);
+		await expect(canvas.getByRole("button", { name: "Add figure" })).toHaveAccessibleDescription(
+			/“photo\.png” is not an SVG file\. Choose an SVG file\.$/u,
+		);
+		await expect(args.onChange).not.toHaveBeenCalled();
 	},
 });
 

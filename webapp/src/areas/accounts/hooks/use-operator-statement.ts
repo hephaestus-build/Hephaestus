@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { readRetry } from "@/components/common/panel-state";
+import { readRetry } from "@/lib/panel-state";
 
 import { getOperatorStatementOptions } from "@/api/@tanstack/react-query.gen";
 

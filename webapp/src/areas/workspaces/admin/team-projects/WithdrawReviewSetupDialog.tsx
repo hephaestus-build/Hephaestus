@@ -1,4 +1,4 @@
-import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 
 import type { TeamProjectRow } from "./team-projects";
 

@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { AlertCircleIcon, ArrowLeftIcon, DownloadIcon, InfoIcon } from "lucide-react";
+import { AlertCircleIcon, DownloadIcon, InfoIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type {
@@ -11,8 +11,8 @@ import type {
 	ScanReportProblem,
 } from "@/api/types.gen";
 import { reviewLevel } from "@/areas/reviews/admin/practice-reviews/review-levels";
-import { ReviewDayTime } from "@/areas/reviews/admin/practice-reviews/ReviewDayTime";
 import { showsTimes, withheldContentWords } from "@/areas/reviews/vocabulary/review-content-state";
+import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
 import {
 	REMOVAL_GUARD_DEFS,
 	SCAN_COMPARISON_DEFS,
@@ -21,16 +21,14 @@ import {
 	type ScanEntryStatus,
 	SCAN_EXCLUSION_SENTENCES,
 } from "@/areas/reviews/vocabulary/scan-entry-defs";
-import {
-	PracticeTabsList,
-	PracticeTabsRail,
-	PracticeTabsTrigger,
-} from "@/components/common/practice-tabs";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { definitionFor } from "@/components/common/status-def";
-import { StatusBadge } from "@/components/common/StatusBadge";
-import { detailSearch } from "@/components/layout/detail-drawer/detail-stack";
-import { PageLayout } from "@/components/layout/PageLayout";
+import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
+import { LineTabsRail } from "@/components/patterns/details/LineTabsRail";
+import { PageBackLink } from "@/components/patterns/details/PageBack";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { definitionFor } from "@/components/patterns/status/status-def";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
 import {
 	shownReviewStatusDef,
@@ -39,12 +37,12 @@ import {
 } from "@/components/practice-vocabulary/review-status-defs";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { accountName } from "@/lib/account-name";
 import { formatDate } from "@/lib/dates";
 import { formatCapUsd } from "@/lib/money";
 import { problemDetailOf } from "@/lib/problem-detail";
-import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
+import type { PagedListState, RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
 import {
 	countedNothing,
@@ -55,7 +53,6 @@ import {
 	shortVersion,
 	withheldSentence,
 } from "./report-display";
-import type { ReportListState } from "./report-list-state";
 import { REPORT_TABS, type ReportTab } from "./report-search";
 import { ReportCounts } from "./ReportCounts";
 import { ReportFileTable } from "./ReportFileTable";
@@ -87,10 +84,10 @@ export interface ReviewReportPageProps {
 	state: ReviewReportState;
 	tab: ReportTab;
 	onTabChange: (tab: ReportTab) => void;
-	problems: ReportListState<ScanReportProblem>;
+	problems: PagedListState<ScanReportProblem>;
 	problemFilter: ProblemBaselineState | undefined;
 	onProblemFilterChange: (filter: ProblemBaselineState | undefined) => void;
-	files: ReportListState<ScanReportItem>;
+	files: PagedListState<ScanReportItem>;
 	fileFilter: ScanEntryStatus | undefined;
 	onFileFilterChange: (filter: ScanEntryStatus | undefined) => void;
 	exportSarif: SarifExport;
@@ -106,60 +103,74 @@ const TAB_LABELS: Record<ReportTab, string> = {
 	practices: "Practices",
 };
 
-export function ReviewReportPage(props: ReviewReportPageProps) {
-	const { state, workspaceSlug, reviewId } = props;
-	if (state.status === "loading") {
-		return <ReviewReportSkeleton />;
-	}
-	const back = <BackToReview workspaceSlug={workspaceSlug} reviewId={reviewId} />;
-	if (state.status === "error") {
-		return (
-			<PageLayout>
-				{back}
+export function ReviewReportPage({
+	state,
+	workspaceSlug,
+	reviewId,
+	exportSarif,
+	...tables
+}: ReviewReportPageProps) {
+	const review = state.status === "ready" || state.status === "withheld" ? state.review : undefined;
+	const report = state.status === "ready" ? state.report : undefined;
+	return (
+		<PageLayout>
+			<PageHeader
+				back={
+					<PageBackLink
+						render={
+							<Link
+								to="/w/$workspaceSlug/admin/practices/reviews"
+								params={{ workspaceSlug }}
+								search={detailSearch(reviewLevel(reviewId))}
+							/>
+						}
+					>
+						Back to the review
+					</PageBackLink>
+				}
+				title={review === undefined ? "Review report" : repositoryName(review.item)}
+				status={
+					review !== undefined && (
+						<StatusBadge
+							def={shownReviewStatusDef(
+								REVIEW_STATUS_DEFS,
+								review.status,
+								null,
+								review.feedbackAfterReview,
+							)}
+						/>
+					)
+				}
+				description={review !== undefined && <ReportMetadata review={review} report={report} />}
+				actions={
+					report === undefined ? undefined : (
+						<ExportSarif report={report} exportSarif={exportSarif} />
+					)
+				}
+			/>
+			{state.status === "loading" && <ReviewReportSkeleton />}
+			{state.status === "error" && (
 				<QueryErrorAlert
 					error={state.error}
 					title="We could not load this report"
 					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
-			</PageLayout>
-		);
-	}
-	if (state.status === "withheld") {
-		return (
-			<PageLayout>
-				<div className="space-y-2">
-					{back}
-					<ReportHeading review={state.review} />
-				</div>
+			)}
+			{state.status === "withheld" && (
 				<p className="text-sm text-muted-foreground">
 					{withheldContentWords(state.review.contentState)}
 				</p>
-			</PageLayout>
-		);
-	}
-	return (
-		<LoadedReport
-			{...props}
-			review={state.review}
-			report={state.report}
-			refreshFailure={state.refreshFailure}
-		/>
-	);
-}
-
-/** The review's own sheet has its history and Cancel; the report only reads. */
-function BackToReview({ workspaceSlug, reviewId }: { workspaceSlug: string; reviewId: string }) {
-	return (
-		<Link
-			to="/w/$workspaceSlug/admin/practices/reviews"
-			params={{ workspaceSlug }}
-			search={detailSearch(reviewLevel(reviewId))}
-			className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-		>
-			<ArrowLeftIcon aria-hidden className="size-4" />
-			Back to the review
-		</Link>
+			)}
+			{state.status === "ready" && (
+				<LoadedReport
+					workspaceSlug={workspaceSlug}
+					state={state}
+					exportSarif={exportSarif}
+					{...tables}
+				/>
+			)}
+		</PageLayout>
 	);
 }
 
@@ -175,61 +186,66 @@ const PUBLIC_ONLY_REASON: Record<
 		"SARIF export covers only repositories that are public on GitHub or GitLab. Hephaestus has not confirmed recently that this repository is public.",
 };
 
-function exportRefusal(report: ScanReport, active: boolean): string | undefined {
-	return active
-		? "SARIF export is available when the review has ended."
-		: PUBLIC_ONLY_REASON[report.availability.repositoryVisibility];
-}
-
-function ReportHeading({ review, report }: { review: ReviewDetail; report?: ScanReport }) {
-	const { itemVersion } = review;
+function ExportSarif({ report, exportSarif }: { report: ScanReport; exportSarif: SarifExport }) {
+	// The server refuses the export too; the reason shows before anyone tries (ADR 0125 decision 7).
+	const refusal =
+		reportProgress(report.status) === "active"
+			? "SARIF export is available when the review has ended."
+			: PUBLIC_ONLY_REASON[report.availability.repositoryVisibility];
 	return (
-		<header className="min-w-0 space-y-1">
-			<h1 className="type-display text-2xl break-words">{repositoryName(review.item)}</h1>
-			<p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-				<StatusBadge
-					def={shownReviewStatusDef(
-						REVIEW_STATUS_DEFS,
-						review.status,
-						null,
-						review.feedbackAfterReview,
-					)}
-				/>
-				{report !== undefined && itemVersion !== null && (
-					<span>
-						{report.ref}
-						<span className="font-mono"> · {shortVersion(itemVersion)}</span>
-					</span>
-				)}
-				{showsTimes(review.contentState) ? (
-					<span>{formatDate(review.createdAt)}</span>
-				) : (
-					<ReviewDayTime at={review.createdAt} utcDay />
-				)}
-				<span>
-					Started by{" "}
-					{report === undefined || report.requestedBy === null
-						? definitionFor(REVIEW_ORIGIN_DEFS, review.origin).label
-						: accountName(report.requestedBy)}
-				</span>
-				{report !== undefined && <span>Budget {formatCapUsd(Number(report.budgetUsd))}</span>}
-			</p>
-		</header>
+		<div className="flex min-w-0 flex-col items-start gap-2 @2xl/page-header:items-end">
+			<Button
+				pending={exportSarif.pending}
+				type="button"
+				variant="outline"
+				disabled={exportSarif.pending || report.availability.expired || refusal !== undefined}
+				aria-describedby={refusal === undefined ? undefined : EXPORT_REFUSAL_ID}
+				onClick={exportSarif.onRun}
+			>
+				<DownloadIcon aria-hidden />
+				{exportSarif.pending ? "Exporting SARIF…" : "Export SARIF"}
+			</Button>
+			{refusal !== undefined && (
+				<p
+					id={EXPORT_REFUSAL_ID}
+					className="max-w-xs text-sm text-muted-foreground @2xl/page-header:text-end"
+				>
+					{refusal}
+				</p>
+			)}
+		</div>
 	);
 }
 
-interface LoadedReportProps extends ReviewReportPageProps {
-	refreshFailure?: RefreshFailure;
-	review: ReviewDetail;
-	report: ScanReport;
+function ReportMetadata({ review, report }: { review: ReviewDetail; report?: ScanReport }) {
+	const { itemVersion } = review;
+	return (
+		<span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+			{report !== undefined && itemVersion !== null && (
+				<span>
+					{report.ref}
+					<span className="font-mono"> · {shortVersion(itemVersion)}</span>
+				</span>
+			)}
+			{showsTimes(review.contentState) ? (
+				<span>{formatDate(review.createdAt)}</span>
+			) : (
+				<ReviewDayTime at={review.createdAt} utcDay />
+			)}
+			<span>
+				Started by{" "}
+				{report === undefined || report.requestedBy === null
+					? definitionFor(REVIEW_ORIGIN_DEFS, review.origin).label
+					: accountName(report.requestedBy)}
+			</span>
+			{report !== undefined && <span>Budget {formatCapUsd(Number(report.budgetUsd))}</span>}
+		</span>
+	);
 }
 
 function LoadedReport({
-	refreshFailure,
+	state: { review, report, refreshFailure },
 	workspaceSlug,
-	reviewId,
-	review,
-	report,
 	tab,
 	onTabChange,
 	problems,
@@ -239,41 +255,16 @@ function LoadedReport({
 	fileFilter,
 	onFileFilterChange,
 	exportSarif,
-}: LoadedReportProps) {
+}: Omit<ReviewReportPageProps, "state" | "reviewId"> & {
+	state: Extract<ReviewReportState, { status: "ready" }>;
+}) {
 	const progress = reportProgress(report.status);
 	const active = progress === "active";
 	const { counts } = report;
 	const nothingCounted = countedNothing(report.status, counts);
-	// The server refuses the export too; the reason shows before anyone tries (ADR 0125 decision 7).
-	const refusal = exportRefusal(report, active);
 	return (
-		<PageLayout>
-			<div className="space-y-2">
-				<BackToReview workspaceSlug={workspaceSlug} reviewId={reviewId} />
-				<div className="flex flex-wrap items-start justify-between gap-4">
-					<ReportHeading review={review} report={report} />
-					<div className="flex flex-col items-end gap-2">
-						<Button
-							pending={exportSarif.pending}
-							type="button"
-							variant="outline"
-							disabled={exportSarif.pending || report.availability.expired || refusal !== undefined}
-							aria-describedby={refusal === undefined ? undefined : EXPORT_REFUSAL_ID}
-							onClick={exportSarif.onRun}
-						>
-							<DownloadIcon aria-hidden />
-							{exportSarif.pending ? "Exporting SARIF…" : "Export SARIF"}
-						</Button>
-						{refusal !== undefined && (
-							<p
-								id={EXPORT_REFUSAL_ID}
-								className="max-w-xs text-right text-sm text-muted-foreground"
-							>
-								{refusal}
-							</p>
-						)}
-					</div>
-				</div>
+		<>
+			<div className="flex flex-col gap-3">
 				{exportSarif.error !== undefined && (
 					<Alert variant="destructive">
 						<AlertCircleIcon />
@@ -283,25 +274,23 @@ function LoadedReport({
 						</AlertDescription>
 					</Alert>
 				)}
+				{refreshFailure !== undefined && (
+					<QueryErrorAlert title="The report may be out of date" {...refreshFailure} />
+				)}
+				<ReportNotes
+					report={report}
+					stopReason={review.stopReason}
+					progress={progress}
+					nothingCounted={nothingCounted}
+				/>
+
+				<ReportCounts
+					counts={counts}
+					recorded={!active && report.recordedCounts !== null}
+					progress={progress}
+					countedNothing={nothingCounted}
+				/>
 			</div>
-
-			{refreshFailure !== undefined && (
-				<QueryErrorAlert title="The report may be out of date" {...refreshFailure} />
-			)}
-			<ReportNotes
-				report={report}
-				stopReason={review.stopReason}
-				progress={progress}
-				nothingCounted={nothingCounted}
-			/>
-
-			<ReportCounts
-				counts={counts}
-				recorded={!active && report.recordedCounts !== null}
-				progress={progress}
-				countedNothing={nothingCounted}
-			/>
-
 			<Tabs
 				value={tab}
 				onValueChange={(next) => {
@@ -312,15 +301,15 @@ function LoadedReport({
 				}}
 				className="gap-4"
 			>
-				<PracticeTabsRail>
-					<PracticeTabsList aria-label="Report">
+				<LineTabsRail>
+					<TabsList variant="line" aria-label="Report">
 						{REPORT_TABS.map((value) => (
-							<PracticeTabsTrigger key={value} value={value}>
+							<TabsTrigger key={value} value={value}>
 								{TAB_LABELS[value]}
-							</PracticeTabsTrigger>
+							</TabsTrigger>
 						))}
-					</PracticeTabsList>
-				</PracticeTabsRail>
+					</TabsList>
+				</LineTabsRail>
 				<TabsContent value="problems">
 					{problems.status === "ready" && problems.refreshFailure !== undefined && (
 						<QueryErrorAlert title="Problems may be out of date" {...problems.refreshFailure} />
@@ -354,7 +343,7 @@ function LoadedReport({
 					<ReportPracticeTable practices={report.practices} progress={progress} />
 				</TabsContent>
 			</Tabs>
-		</PageLayout>
+		</>
 	);
 }
 
@@ -429,7 +418,7 @@ function ReportNotes({
 		report.removalGuard.state !== "NOT_NEEDED" &&
 		!(report.removalGuard.state === "INCOMPLETE_LISTING" && firstReview);
 	return (
-		<div className="flex flex-col gap-3">
+		<>
 			{progress === "active" && (
 				<Note title={shownReviewStatusDef(REVIEW_STATUS_DEFS, report.status).label}>
 					{progressSentence(report)}
@@ -488,7 +477,7 @@ function ReportNotes({
 					}))}
 				/>
 			)}
-		</div>
+		</>
 	);
 }
 

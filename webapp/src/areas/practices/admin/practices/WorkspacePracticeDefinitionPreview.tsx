@@ -10,8 +10,11 @@ import { PracticeGuideMarkdown } from "@/areas/practices/practice-guidance/Pract
 import { PracticeIntro } from "@/areas/practices/practice-guidance/PracticeIntro";
 import { aboutLabel } from "@/areas/practices/vocabulary/about-role-labels";
 import { WorkTypeLabel } from "@/areas/practices/vocabulary/WorkTypeLabel";
-import { UNTRUSTED_MARKDOWN_PROSE, UntrustedMarkdown } from "@/components/common/UntrustedMarkdown";
-import { LabelledBlock } from "@/components/layout/LabelledBlock";
+import {
+	UNTRUSTED_MARKDOWN_PROSE,
+	UntrustedMarkdown,
+} from "@/components/patterns/content/UntrustedMarkdown";
+import { Section } from "@/components/patterns/page/Section";
 import {
 	Accordion,
 	AccordionContent,
@@ -92,7 +95,7 @@ export function WorkspacePracticeDefinitionPreview({
 	return (
 		<div className="space-y-6">
 			<PracticeIntro
-				labelAs={headingLevel === 4 ? "h4" : "h2"}
+				headingLevel={headingLevel ?? 2}
 				practice={guidance}
 				guidance={{
 					status: "ready",
@@ -104,13 +107,9 @@ export function WorkspacePracticeDefinitionPreview({
 
 			{guidance.guide !== null && (
 				// One above the guide's own headings, as the outline may not skip a level.
-				<LabelledBlock
-					label="Guide"
-					as={headingLevel === 4 ? "h4" : "h3"}
-					className="flex flex-col gap-3"
-				>
+				<Section size="label" title="Guide" level={headingLevel ?? 3}>
 					<PracticeGuideMarkdown guide={guidance.guide} headingLevel={headingLevel === 4 ? 5 : 4} />
-				</LabelledBlock>
+				</Section>
 			)}
 
 			<Separator />

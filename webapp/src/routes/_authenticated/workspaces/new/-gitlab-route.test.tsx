@@ -273,6 +273,35 @@ describe("GitLab workspace wizard", () => {
 		expect(regionsBefore).toContain(region);
 	});
 
+	it("keeps the Back link focused if the user moved there while the groups loaded", async () => {
+		const user = userEvent.setup();
+		serveGitLab();
+		const groups = deferred();
+		server.use(
+			http.post("*/workspaces/gitlab/groups", async () => {
+				await groups.promise;
+				return HttpResponse.json({ content: GROUPS } satisfies CursorPageDtoGitLabGroup);
+			}),
+		);
+		renderRouteAt("/workspaces/new/gitlab");
+		try {
+			await user.type(
+				await screen.findByLabelText("Access token", {}, ROUTE_RENDER_WAIT),
+				"glpat-secret",
+			);
+			await user.click(screen.getByRole("button", { name: "Validate token" }));
+			await screen.findByText("Token valid");
+			await user.click(screen.getByRole("button", { name: "Next" }));
+			const back = screen.getByRole("link", { name: "Back to provider selection" });
+			back.focus();
+			groups.resolve();
+			await screen.findByRole("radio", { name: /Hephaestus/u });
+			expect(document.activeElement).toBe(back);
+		} finally {
+			groups.resolve();
+		}
+	});
+
 	it.each([
 		{
 			answer: "GitLab refuses the token",
@@ -391,11 +420,7 @@ describe("GitLab workspace wizard", () => {
 		);
 		renderRouteAt("/workspaces/new/gitlab");
 
-		await screen.findByText(
-			/connect your GitLab account on https:\/\/gitlab\.example\.com/u,
-			{},
-			ROUTE_RENDER_WAIT,
-		);
+		await screen.findByText(/Sign in at https:\/\/gitlab\.example\.com/u, {}, ROUTE_RENDER_WAIT);
 		screen.getByRole("button", { name: "Connect GitLab account" });
 		expect(screen.queryByLabelText("Access token")).toBeNull();
 	});
@@ -409,7 +434,7 @@ describe("GitLab workspace wizard", () => {
 			{ name: "GitLab sign-in is not configured" },
 			ROUTE_RENDER_WAIT,
 		);
-		screen.getByRole("link", { name: "Manage login providers" });
+		screen.getByRole("link", { name: "Manage sign-in providers" });
 		expect(screen.queryByLabelText("Access token")).toBeNull();
 	});
 
@@ -761,7 +786,13 @@ describe("GitLab workspace wizard: groups to choose from", () => {
 		try {
 			await retryAFailedPage(user, answers.promise);
 
-			await user.click(screen.getByRole("button", { name: "Back to previous step" }));
+			expect(
+				screen.getByRole("link", { name: "Back to provider selection" }).getAttribute("href"),
+			).toBe("/workspaces/new");
+			await user.click(screen.getByRole("button", { name: "Previous step" }));
+			expect(document.activeElement).toBe(
+				screen.getByRole("heading", { name: "Connect to GitLab" }),
+			);
 			await user.click(await screen.findByRole("button", { name: "Next" }));
 
 			expect(screen.queryByText("We could not load your groups")).toBeNull();
@@ -902,7 +933,7 @@ describe("GitLab workspace wizard: projects to monitor", () => {
 			await user.click(screen.getByRole("radio", { name: /^Selected projects/u }));
 			await waitFor(() => expect(requests.projects).toHaveLength(1));
 
-			await user.click(screen.getByRole("button", { name: "Back to previous step" }));
+			await user.click(screen.getByRole("button", { name: "Previous step" }));
 			await user.click(await screen.findByRole("radio", { name: /Artemis/u }));
 			await user.click(screen.getByRole("button", { name: "Next" }));
 			await user.click(await screen.findByRole("radio", { name: /^Selected projects/u }));

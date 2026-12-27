@@ -1,13 +1,24 @@
 import { expect, fn, screen, userEvent } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { DialogExample } from "@/stories/DialogExample";
 
 import { WAYFINDING } from "./fixtures";
 import { RevokeTeamProjectJoinLinkDialog } from "./RevokeTeamProjectJoinLinkDialog";
 
 const meta = preview.meta({
 	component: RevokeTeamProjectJoinLinkDialog,
-	parameters: { docs: modalDocs },
-	tags: ["autodocs"],
+	render: (args) => (
+		<DialogExample onClose={args.onClose}>
+			{({ open, onClose }) => (
+				<RevokeTeamProjectJoinLinkDialog
+					{...args}
+					team={open ? args.team : null}
+					onClose={onClose}
+				/>
+			)}
+		</DialogExample>
+	),
+	parameters: { docs: isolatedDocs },
 	args: { team: WAYFINDING, onConfirm: fn(), onClose: fn() },
 });
 
@@ -17,7 +28,7 @@ export const Default = meta.story({
 		const dialog = await screen.findByRole("alertdialog", {
 			name: "Revoke the join link for Team Wayfinding?",
 		});
-		await expect(dialog).toHaveTextContent(/stops working at once/u);
+		await expect(dialog).toHaveTextContent(/stops working immediately/u);
 		await expect(dialog).toHaveTextContent(/stay members/u);
 		await userEvent.click(screen.getByRole("button", { name: "Revoke link" }));
 		await expect(args.onConfirm).toHaveBeenCalledWith(WAYFINDING);

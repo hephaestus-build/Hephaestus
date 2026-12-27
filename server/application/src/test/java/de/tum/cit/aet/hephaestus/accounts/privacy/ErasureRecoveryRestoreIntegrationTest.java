@@ -358,6 +358,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     @Test
     void shouldDisconnectAgainAConnectionThatARestoreBroughtBack() throws Exception {
+        long event = StoredEventHandling.stored(inbox, jdbc, workspace.getId(), "github.org.app.issues");
         var backup = Backup.of(jdbc, workspace.getId());
         ConnectionFixtures.disconnect(
                 connectionLifecycle,
@@ -388,6 +389,10 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 .as("erasure releases the credential at once")
                 .isNull();
         assertThat(monitors.findByWorkspaceId(workspace.getId())).isEmpty();
+        assertThat(jdbc.queryForMap(
+                        "SELECT state, octet_length(payload) AS bytes FROM provider_event WHERE id = ?", event))
+                .containsEntry("state", "DONE")
+                .containsEntry("bytes", 0);
         // The same manifest is safe after a restart.
         recover(manifest);
         assertThat(state()).isEqualTo(ConnectionState.DISCONNECTED);

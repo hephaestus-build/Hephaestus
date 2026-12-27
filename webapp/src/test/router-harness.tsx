@@ -14,8 +14,8 @@ import { afterEach, expect, vi } from "vitest";
 
 import { loadFeedbackMarkdown } from "@/areas/reviews/admin/practice-reviews/FeedbackBody";
 import { loadFileCoverageTree } from "@/areas/reviews/admin/practice-reviews/ReviewLevel";
-import { loadMarkdownRenderer } from "@/components/common/UntrustedMarkdown";
-import { PageSkeleton } from "@/components/layout/PageSkeleton";
+import { loadMarkdownRenderer } from "@/components/patterns/content/UntrustedMarkdown";
+import { PageSkeleton } from "@/components/patterns/page/PageSkeleton";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { routeTree } from "@/routeTree.gen";
 import { RouteAuthProvider } from "@/runtime/auth/RouteAuthProvider";

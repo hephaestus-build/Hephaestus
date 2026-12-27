@@ -9,7 +9,6 @@ const retry = fn();
 const meta = preview.meta({
 	component: YourTeamProjects,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		state: {
 			status: "ready",

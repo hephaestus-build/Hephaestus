@@ -1,5 +1,6 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { renderDialog } from "@/stories/DialogExample";
 
 import type { LlmModelPrice } from "@/api/types.gen";
 import { expectDialogFitsViewport } from "@/stories/reflow";
@@ -26,8 +27,8 @@ const past: LlmModelPrice = {
 
 const meta = preview.meta({
 	component: AdminLlmModelCacheRatesDialog,
-	parameters: { docs: modalDocs, layout: "centered" },
-	tags: ["autodocs"],
+	render: renderDialog(AdminLlmModelCacheRatesDialog),
+	parameters: { docs: isolatedDocs, layout: "centered" },
 	args: {
 		open: true,
 		onOpenChange: fn(),
@@ -41,7 +42,7 @@ const meta = preview.meta({
 /** The current price lacks both rates, and an earlier one lacks only the rate for cache writes. */
 export const Default = meta.story({
 	play: async ({ args }) => {
-		const dialog = await screen.findByRole("dialog", { name: "Missing cache rates of GPT-5" });
+		const dialog = await screen.findByRole("dialog", { name: "Missing cache rates for GPT-5" });
 		const earlier = within(dialog).getByRole("group", { name: "1 May 2026 to 1 July 2026" });
 		await expect(within(earlier).queryByLabelText("Cache read (USD)")).not.toBeInTheDocument();
 		await userEvent.type(within(earlier).getByLabelText("Cache write (USD)"), "3.75");
@@ -77,16 +78,16 @@ export const Saving = meta.story({
 export const Loading = meta.story({
 	args: { prices: { status: "loading" } },
 	play: async () => {
-		await expect(await screen.findByRole("status", { name: "Loading prices" })).toBeVisible();
+		await expect(
+			await screen.findByRole("group", { name: "Loading prices", busy: true }),
+		).toBeVisible();
 	},
 });
 
 export const Complete = meta.story({
 	args: { prices: { status: "ready", prices: [], total: 0 } },
 	play: async () => {
-		await expect(
-			await screen.findByText("No price of this model lacks a cache rate."),
-		).toBeVisible();
+		await expect(await screen.findByText("All prices include cache rates.")).toBeVisible();
 	},
 });
 

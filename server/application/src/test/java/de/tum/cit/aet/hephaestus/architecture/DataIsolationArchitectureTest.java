@@ -191,12 +191,11 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             // Fleet-wide public keys that verify attempt tokens; a token's workspace is a signed claim
             "AttemptPublicKey",
             "PublicAddress", // One origin and hold for all connections of this instance
-            "InstanceSettings", // The switch and the withdrawals of the public usage page of this instance
+            "PublicUsageChoice", // The switch and the withdrawals of the public usage page of this instance
             "OperatorStatement", // Who runs this server
             "DatabaseRestore", // The last restore of the whole database
             "SilentMode", // One state for all sends of this instance
             "PublicActivityChoice", // Whether workspaces of this instance may publish their activity page
-            "ReleaseStart", // The releases this instance started, before its rollouts were recorded
             "ReleaseActivation", // Each rollout of this instance's server, by its Deployment revision
             "UsageRelease", // Hephaestus in numbers: instance totals after the disclosure rules (ADR 0153)
             "GitHubWebhookRedeliveryPosition" // Where webhook redelivery of the instance's one GitHub App reads from

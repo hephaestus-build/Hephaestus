@@ -5,7 +5,7 @@ import {
 	MODEL_PURPOSE_DEFS,
 } from "@/areas/ai-models/vocabulary/model-purpose-defs";
 import { ModelKindMark } from "@/areas/ai-models/vocabulary/ModelKindMark";
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
 import { andList } from "@/lib/text";
 
 export interface LlmConnectionApiProps {

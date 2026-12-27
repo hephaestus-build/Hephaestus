@@ -1,7 +1,7 @@
 import type { ActivityLastWork } from "@/api/types.gen";
-import { InlineLink } from "@/components/common/InlineLink";
-import { MetaRow } from "@/components/common/MetaRow";
-import { RelativeTime } from "@/components/common/RelativeTime";
+import { MetaRow } from "@/components/patterns/content/MetaRow";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
+import { InlineLink } from "@/components/ui/inline-link";
 import { type ProviderType, workReference } from "@/lib/provider/provider-terms";
 
 import { goneWork } from "./activity-kind-defs";
@@ -33,12 +33,8 @@ export function PersonLastWork({
 			)}
 			<div className="min-w-0 flex-1">
 				{work ? (
-					<InlineLink
-						href={work.htmlUrl}
-						external
-						className="line-clamp-3 break-words whitespace-normal sm:line-clamp-2"
-					>
-						{work.title}
+					<InlineLink href={work.htmlUrl} external className="wrap-anywhere whitespace-normal">
+						<span className="line-clamp-3 text-pretty sm:line-clamp-2">{work.title}</span>
 					</InlineLink>
 				) : (
 					<span className="whitespace-normal text-muted-foreground">

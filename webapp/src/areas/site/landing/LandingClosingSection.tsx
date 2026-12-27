@@ -1,14 +1,11 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
-import { InlineLink } from "@/components/common/InlineLink";
 import { Button } from "@/components/ui/button";
+import { InlineLink } from "@/components/ui/inline-link";
 
 interface LandingClosingSectionProps {
 	onSignIn: () => void;
 }
-
-const TEXT_LINK =
-	"inline-block py-0.5 font-medium text-foreground underline decoration-foreground/60 underline-offset-4 hover:text-foreground focus-visible:text-foreground";
 
 export function LandingClosingSection({ onSignIn }: LandingClosingSectionProps) {
 	// The band wears the dark palette in both color modes.
@@ -22,7 +19,7 @@ export function LandingClosingSection({ onSignIn }: LandingClosingSectionProps) 
 					<div className="flex-1">
 						<h2
 							id="landing-closing-heading"
-							className="type-display text-3xl text-balance sm:text-4xl"
+							className="text-3xl type-display text-balance sm:text-4xl"
 						>
 							Start with the work in front of you.
 						</h2>
@@ -39,11 +36,16 @@ export function LandingClosingSection({ onSignIn }: LandingClosingSectionProps) 
 							<InlineLink
 								href="https://github.com/hephaestus-build/Hephaestus"
 								external
-								className={TEXT_LINK}
+								tone="prose"
+								className="inline-block"
 							>
 								Code on GitHub
 							</InlineLink>
-							<InlineLink render={<Link to="/about" preload={false} />} className={TEXT_LINK}>
+							<InlineLink
+								render={<Link to="/about" preload={false} />}
+								tone="prose"
+								className="inline-block"
+							>
 								Developed at the Technical University of Munich
 							</InlineLink>
 						</p>

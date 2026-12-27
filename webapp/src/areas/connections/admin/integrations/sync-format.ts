@@ -7,7 +7,11 @@ import {
 	CircleXIcon,
 	BanIcon,
 } from "lucide-react";
-import { definitionFor, type StatusDefs, UNKNOWN_STATUS_DEF } from "@/components/common/status-def";
+import {
+	definitionFor,
+	type StatusDefs,
+	UNKNOWN_STATUS_DEF,
+} from "@/components/patterns/status/status-def";
 
 import type {
 	ConnectionSyncStatus,
@@ -16,7 +20,7 @@ import type {
 	SyncJob,
 	TriggerSyncJobRequest,
 } from "@/api/types.gen";
-import type { FreshnessTone } from "@/components/common/RelativeTime";
+import type { FreshnessTone } from "@/components/patterns/content/RelativeTime";
 import { asDate } from "@/lib/dates";
 
 /**

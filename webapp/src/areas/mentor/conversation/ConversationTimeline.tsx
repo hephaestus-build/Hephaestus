@@ -1,19 +1,12 @@
 import { ArrowDownIcon, MessageSquareWarningIcon } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactElement, type ReactNode, useEffect, useId, useRef, useState } from "react";
 
 import type { ConversationEntry, ConversationTurn } from "@/api/types.gen";
 import { StreamAnnouncements } from "@/areas/mentor/conversation/live/StreamAnnouncements";
 import type { PendingMessage } from "@/areas/mentor/lib/conversation-entry";
-import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import {
-	Empty,
-	EmptyContent,
-	EmptyDescription,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from "@/components/ui/empty";
 import { Marker, MarkerContent } from "@/components/ui/marker";
 import {
 	MessageScroller,
@@ -34,8 +27,6 @@ import { ConversationTimelineSkeleton } from "./ConversationTimelineSkeleton";
 import { LEAVE_NOTE, useTurnStatusLabel, useWaitedSeconds } from "./ConversationTurnStatus";
 import type { MessageVote } from "./MessageActions";
 import { linkedMessageSearch, type TimelineRow, timelineRows } from "./timeline-rows";
-
-export type { MessageVote } from "./MessageActions";
 
 /** The older messages above the loaded ones. */
 export type EarlierMessages =
@@ -90,13 +81,10 @@ export interface TimelineActions {
 	};
 }
 
-export interface TimelineThreads {
-	/** The thread open beside the conversation, if any. */
-	openParentId?: string;
-	/** The `id` of the thread panel, which a summary button controls. */
-	panelId: string;
-	onOpen: (parentEntryId: string, focus: ThreadFocus) => void;
-}
+/** A thread has its own URL on the conversation page. In the drawer it replaces the main view. */
+export type ThreadActions = {
+	onReply: () => void;
+} & ({ link: ReactElement } | { onRead: () => void });
 
 export interface ConversationTimelineProps {
 	/** Names the scroll region: the conversation, or one thread. */
@@ -110,11 +98,11 @@ export interface ConversationTimelineProps {
 	workspaceName?: string;
 	state: ConversationTimelineState;
 	developer: MessageAuthor;
-	onCopy: (text: string) => void;
+
 	/** The developer's writes. A read-only conversation passes none. */
 	actions?: TimelineActions;
 	/** Top level only: the threads on its messages. A thread passes none, since threads do not nest. */
-	threads?: TimelineThreads;
+	threadActions?: (parentEntryId: string) => ThreadActions;
 	/** Above the messages: a thread's parent message. */
 	lead?: ReactNode;
 	/** Shown when the scope has no message yet. */
@@ -349,34 +337,15 @@ function useAnchorKeys(rows: TimelineRow[], ready: boolean): AnchorKeys {
  */
 function deleteDescription(entry: ConversationEntry): string {
 	return [
-		"Hephaestus forgets it and erases its own later answers that used it. If it has not answered yet, it does not answer.",
-		(entry.thread?.replyCount ?? 0) > 0 ? "Your replies in its thread stay." : undefined,
+		"Hephaestus deletes this message and any later answers that used it. It cancels any pending answer to this message.",
+		(entry.thread?.replyCount ?? 0) > 0 ? "Your replies stay in the thread." : undefined,
 		entry.surface === "SLACK"
-			? "It stays in Slack. Hephaestus's answer leaves Slack if it is less than 24 hours old."
+			? "Your message stays in Slack. Hephaestus removes its Slack reply only if it’s less than 24 hours old."
 			: undefined,
 		"You cannot undo this.",
 	]
 		.filter(hasText)
 		.join(" ");
-}
-
-function TimelineError({ onRetry }: { onRetry: () => void }) {
-	return (
-		<Empty>
-			<EmptyHeader>
-				<EmptyMedia variant="icon">
-					<MessageSquareWarningIcon />
-				</EmptyMedia>
-				<EmptyTitle>We could not load these messages</EmptyTitle>
-				<EmptyDescription>Try again. If it keeps failing, reload the page.</EmptyDescription>
-			</EmptyHeader>
-			<EmptyContent>
-				<Button variant="outline" onClick={onRetry}>
-					Retry
-				</Button>
-			</EmptyContent>
-		</Empty>
-	);
 }
 
 /**
@@ -497,7 +466,20 @@ export function ConversationTimeline(props: ConversationTimelineProps) {
 					<MessageScrollerViewport aria-label={label}>
 						{state.status === "loading" && <ConversationTimelineSkeleton />}
 						<div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-6">
-							{state.status === "error" && <TimelineError onRetry={state.onRetry} />}
+							{state.status === "error" && (
+								<Alert variant="destructive">
+									<MessageSquareWarningIcon aria-hidden />
+									<AlertTitle>We could not load these messages</AlertTitle>
+									<AlertDescription>
+										Try again. If it keeps failing, reload the page.
+									</AlertDescription>
+									<AlertAction>
+										<Button variant="outline" size="sm" onClick={state.onRetry}>
+											Retry
+										</Button>
+									</AlertAction>
+								</Alert>
+							)}
 							{lead}
 							{state.status === "ready" && <EarlierMessagesControl earlier={state.earlier} />}
 							{state.status === "ready" && rows.length === 0 && empty}

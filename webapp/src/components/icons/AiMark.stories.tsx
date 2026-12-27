@@ -12,7 +12,6 @@ import { AiMark } from "./AiMark";
 const meta = preview.meta({
 	component: AiMark,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: { brand: "OPENAI", platform: "AZURE", size: "lg" },
 });
 

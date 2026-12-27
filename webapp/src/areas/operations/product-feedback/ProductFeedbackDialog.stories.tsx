@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { createInputController } from "@ui-sdk/core/input";
+import { useRef, useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
 
-import { FEEDBACK_SHORTCUT, isShortcut } from "@/lib/keyboard-shortcuts";
+import { FEEDBACK_SHORTCUT, useShellShortcut } from "@/lib/keyboard-shortcuts";
 import { expectPendingKeepsFocus, standInRequest } from "@/stories/confirm-by-keyboard";
 import { expectDismissed, expectSettledVisible } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -16,12 +17,12 @@ import {
 } from "./ProductFeedbackDialog";
 
 const meta = preview.meta({
-	parameters: { docs: modalDocs },
+	parameters: { docs: isolatedDocs },
 	component: ProductFeedbackDialog,
 	args: {
 		view: "open",
 		onViewChange: fn(),
-		reportsLink: <a href="/product-feedback">Your reports</a>,
+		reportsLink: <a href="/product-feedback">Feedback you sent</a>,
 		pagePath: "/w/$workspaceSlug/practice-profile",
 		sharing: { status: "off" },
 		pending: false,
@@ -41,7 +42,6 @@ const meta = preview.meta({
 			)}
 		</Stateful>
 	),
-	tags: ["autodocs"],
 });
 
 /** Every state of the sharing choice says who can read the report before Send. */
@@ -112,7 +112,15 @@ export const EmptySubmission = meta.story({
 		const dialog = within(await screen.findByRole("dialog"));
 		await userEvent.click(dialog.getByRole("button", { name: "Send" }));
 		await expect(dialog.getByText("Write your feedback before sending.")).toBeVisible();
-		await expect(dialog.getByRole("textbox", { name: "Your feedback" })).toHaveFocus();
+		const message = dialog.getByRole("textbox", { name: "Your feedback" });
+		await expect(message).toHaveFocus();
+		await userEvent.paste("   ");
+		await userEvent.click(dialog.getByRole("button", { name: "Send" }));
+		await expect(message).toHaveFocus();
+		await expect(message).toBeInvalid();
+		await userEvent.paste("Missing a link.");
+		await expect(message).toBeValid();
+		await expect(dialog.queryByText("Write your feedback before sending.")).toBeNull();
 	},
 });
 
@@ -142,13 +150,14 @@ export const Sending = meta.story({
 export const Error = meta.story({
 	args: {
 		error:
-			"We could not confirm receipt. Your draft is still here. Check Your reports before trying again.",
+			"We could not confirm receipt. Your draft is still here. Check “Feedback you sent” before trying again.",
 		onSubmit: fn(async () => false),
 	},
 	play: async () => {
 		const dialog = within(await screen.findByRole("dialog"));
-		await expect(dialog.getByRole("alert")).toBeVisible();
-		await expect(dialog.getByRole("link", { name: "Your reports" })).toBeVisible();
+		const alert = dialog.getByRole("alert");
+		await expect(alert).toHaveTextContent("Check “Feedback you sent” before trying again.");
+		await expectSettledVisible(within(alert).getByRole("link", { name: "Feedback you sent" }));
 	},
 });
 
@@ -217,26 +226,14 @@ export const Narrow = meta.story({
 function OnAPage(args: ProductFeedbackDialogProps) {
 	const openerRef = useRef<HTMLButtonElement>(null);
 	const [view, setView] = useState<ProductFeedbackComposerView>("closed");
-	const [focusRequest, setFocusRequest] = useState(0);
+	const [message] = useState(createInputController);
 	const [pending, setPending] = useState(false);
 	const changeView = (next: ProductFeedbackComposerView) => {
 		args.onViewChange(next);
 		setView(next);
 	};
-	const openPanel = () => {
-		changeView("open");
-		setFocusRequest((request) => request + 1);
-	};
-	useEffect(() => {
-		const onKeyDown = (event: KeyboardEvent) => {
-			if (isShortcut(event, FEEDBACK_SHORTCUT)) {
-				event.preventDefault();
-				openPanel();
-			}
-		};
-		window.addEventListener("keydown", onKeyDown);
-		return () => window.removeEventListener("keydown", onKeyDown);
-	});
+	const openPanel = view === "open" ? message.focus : () => changeView("open");
+	useShellShortcut(FEEDBACK_SHORTCUT, openPanel);
 	return (
 		<>
 			<div className="flex items-center gap-4">
@@ -248,7 +245,7 @@ function OnAPage(args: ProductFeedbackDialogProps) {
 				view={view}
 				onViewChange={changeView}
 				returnFocus={openerRef}
-				focusRequest={focusRequest}
+				messageController={message}
 				pending={pending}
 				onSubmit={async (request) => {
 					setPending(true);
@@ -325,13 +322,21 @@ export const TabReachesThePage = meta.story({
 		await userEvent.tab();
 		await expect(within(dialog).getByRole("button", { name: /^Send/u })).toHaveFocus();
 		await userEvent.tab();
-		await expect(screen.getByRole("link", { name: "Practice profile" })).toHaveFocus();
+		const page = screen.getByRole("link", { name: "Practice profile" });
+		await expect(page).toHaveFocus();
 		await expect(screen.getByRole("dialog", { name: "Send feedback" })).toBeVisible();
+		await userEvent.keyboard("{Control>}{Shift>}F{/Shift}{/Control}");
+		await expect(message).toHaveFocus();
+		await userEvent.type(message, "Keep this draft");
+		await userEvent.tab();
+		await userEvent.tab();
+		await expect(page).toHaveFocus();
 
 		await userEvent.tab({ shift: true });
 		await expect(opener()).toHaveFocus();
 		await userEvent.keyboard("{Enter}");
 		await waitFor(async () => expect(message).toHaveFocus());
+		await expect(message).toHaveValue("Keep this draft");
 
 		await userEvent.tab({ shift: true });
 		await userEvent.tab({ shift: true });

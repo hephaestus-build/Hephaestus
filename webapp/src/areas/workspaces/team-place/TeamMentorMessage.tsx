@@ -1,6 +1,11 @@
 import type { ReactElement } from "react";
 
-import { ConversationMessage } from "@/areas/mentor/conversation/ConversationMessage";
+import { Message, MessageContent } from "@/components/ui/message";
+
+import {
+	MessageAttribution,
+	MessageText,
+} from "@/components/patterns/conversation/MessageAttribution";
 
 import type { TeamAnchor, TeamMentorMessageData } from "./team-place-entries";
 import { TeamAnswerUse } from "./TeamAnswerUse";
@@ -25,28 +30,25 @@ export interface TeamMentorMessageProps {
  */
 export function TeamMentorMessage({ message, subject, anchorLink }: TeamMentorMessageProps) {
 	const composed = message.status === "COMPOSED";
-	const text = composed ? (message.body ?? "") : "";
 	return (
-		<ConversationMessage
-			message={{
-				kind: "ANSWER",
-				surface: "APP",
-				text,
-				createdAt: message.createdAt,
-				deleted: false,
-				links: [],
-			}}
-		>
-			{composed ? (
-				<>
-					<TeamCitations citations={message.citations} anchorLink={anchorLink} />
-					<TeamAnswerUse used={message.answerUse} subject={subject} />
-				</>
-			) : (
-				<p className="text-sm text-muted-foreground italic">
-					{message.status === "STALE" ? STALE : NOT_COMPOSED}
-				</p>
-			)}
-		</ConversationMessage>
+		<Message>
+			<MessageAttribution
+				speaker={{ kind: "hephaestus", ai: composed }}
+				createdAt={message.createdAt}
+			/>
+			<MessageContent>
+				{composed ? (
+					<>
+						<MessageText>{message.body ?? ""}</MessageText>
+						<TeamCitations citations={message.citations} anchorLink={anchorLink} />
+						<TeamAnswerUse used={message.answerUse} subject={subject} />
+					</>
+				) : (
+					<p className="text-sm text-muted-foreground italic">
+						{message.status === "STALE" ? STALE : NOT_COMPOSED}
+					</p>
+				)}
+			</MessageContent>
+		</Message>
 	);
 }

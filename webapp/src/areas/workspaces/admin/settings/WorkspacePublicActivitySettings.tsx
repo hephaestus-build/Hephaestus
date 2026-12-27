@@ -1,7 +1,8 @@
 import { InfoIcon } from "lucide-react";
 import { useId, useState } from "react";
+import { Section } from "@/components/patterns/page/Section";
 
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertDescription, AlertRegion } from "@/components/ui/alert";
 import {
 	AlertDialog,
@@ -13,7 +14,14 @@ import {
 	AlertDialogHeader,
 	AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
+import {
+	ItemGroup,
+	Item,
+	ItemActions,
+	ItemContent,
+	ItemDescription,
+	ItemTitle,
+} from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { ITEM_KIND, itemKindNoun } from "@/lib/item-kinds";
@@ -66,15 +74,12 @@ export function WorkspacePublicActivitySettings({
 	onSearchEnginesChange,
 	onContributorsWithoutAccountChange,
 }: WorkspacePublicActivitySettingsProps) {
-	const headingId = useId();
 	return (
-		<section aria-labelledby={headingId}>
-			<h2 id={headingId} className="text-lg font-semibold">
-				Public activity page
-			</h2>
-			<p className="mb-4 max-w-2xl text-sm text-muted-foreground">
-				Show anyone, without sign-in, who contributes to this workspace’s public repositories.
-			</p>
+		<Section
+			size="lg"
+			title="Public activity page"
+			description="Show who contributes to this workspace’s public repositories. Anyone can view the page without signing in."
+		>
 			{state.status === "loading" && <Skeleton className="h-24 rounded-xl" />}
 			{state.status === "error" && (
 				<QueryErrorAlert
@@ -95,7 +100,7 @@ export function WorkspacePublicActivitySettings({
 					onContributorsWithoutAccountChange={onContributorsWithoutAccountChange}
 				/>
 			)}
-		</section>
+		</Section>
 	);
 }
 
@@ -119,7 +124,7 @@ function ReadySettingsBody({
 				{state.refreshFailure !== undefined && (
 					<QueryErrorAlert title="These settings may be out of date" {...state.refreshFailure} />
 				)}
-				<ul className="rounded-xl border bg-card">
+				<ItemGroup variant="outline" render={<ul />}>
 					<SettingRow
 						title="Publish the page"
 						description={publishDescription(state.enabled, state.live, address)}
@@ -168,7 +173,7 @@ function ReadySettingsBody({
 							}}
 						/>
 					)}
-				</ul>
+				</ItemGroup>
 				<AlertRegion>
 					{state.enabled && !state.live && (
 						<Alert variant="warning">

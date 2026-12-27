@@ -32,7 +32,6 @@ const CHANGES: ProblemChange[] = [
 
 const meta = preview.meta({
 	component: ProjectReviewComparison,
-	tags: ["autodocs"],
 	args: { state: { status: "ready", kind: "changes", changes: CHANGES, partial: false } },
 });
 

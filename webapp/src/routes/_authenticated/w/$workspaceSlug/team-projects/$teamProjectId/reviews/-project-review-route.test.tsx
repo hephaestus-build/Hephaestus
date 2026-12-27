@@ -376,6 +376,9 @@ describe("the list of the team's reviews", () => {
 		page.reviews.answer = ok({ content: [open] });
 		const { queryClient, router } = renderRouteAtWithRouter(PAGE);
 		await screen.findByRole("heading", { name: "No reviews yet" }, ROUTE_RENDER_WAIT);
+		expect(screen.getByRole("link", { name: "Back to the team" }).getAttribute("href")).toBe(
+			`/w/acme/team-projects/${TEAM}`,
+		);
 
 		const nextPage = deferred();
 		page.reviews.answer = pages(
@@ -451,7 +454,7 @@ describe("the project review page", () => {
 		expect(
 			main.getByRole("link", { name: "See what this review covered" }).getAttribute("href"),
 		).toBe(COVERAGE_PAGE);
-		expect(screen.getByRole("link", { name: "Submitted versions" }).getAttribute("href")).toBe(
+		expect(screen.getByRole("link", { name: "Back to the team" }).getAttribute("href")).toBe(
 			`/w/acme/team-projects/${TEAM}`,
 		);
 

@@ -7,7 +7,6 @@ import { TeamAnswerUse } from "./TeamAnswerUse";
 const meta = preview.meta({
 	component: TeamAnswerUse,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		used: ANSWER.answerUse,
 		subject: "Team discussion message 3",

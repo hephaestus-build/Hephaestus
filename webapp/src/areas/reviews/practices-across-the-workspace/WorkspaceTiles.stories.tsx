@@ -17,7 +17,6 @@ import { WorkspaceTiles } from "./WorkspaceTiles";
  */
 const meta = preview.meta({
 	component: WorkspaceTiles,
-	tags: ["autodocs"],
 	parameters: { layout: "padded" },
 	args: { tiles: TILES_BY_WINDOW.DAYS_30, openFeedback: ACROSS_WORKSPACE.openFeedback },
 });

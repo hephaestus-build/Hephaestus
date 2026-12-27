@@ -1,5 +1,6 @@
 import { FileTextIcon, FlaskConicalIcon } from "lucide-react";
 import { type ReactNode, type Ref, type SubmitEvent, useId, useState } from "react";
+import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 
 import type { ConsentStatus } from "@/api/types.gen";
 import {
@@ -11,15 +12,14 @@ import {
 	researchAnswers,
 } from "@/areas/accounts/auth/consent-wording";
 import { WORDING_VERSION } from "@/areas/accounts/auth/consent-wording-version";
-import { FactList } from "@/areas/accounts/auth/FactList";
-import { LegalLinks } from "@/areas/accounts/auth/LegalLinks";
-import { StepMarker } from "@/areas/accounts/auth/StepMarker";
-import { HephaestusSays } from "@/areas/mentor/conversation/HephaestusSays";
 import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
-import { PageLayout } from "@/components/layout/PageLayout";
-import { Section } from "@/components/layout/Section";
+import { LegalLinks } from "@/components/patterns/access/LegalLinks";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { Section } from "@/components/patterns/page/Section";
+import { StandardPageSurface } from "@/components/patterns/page/StandardPageSurface";
+import { StepMarker } from "@/components/patterns/page/StepMarker";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -33,6 +33,7 @@ import {
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 
 export interface ConsentChoice {
 	noticeVersion: string;
@@ -60,15 +61,7 @@ export interface ConsentPageProps {
 
 type Answer = "yes" | "no";
 
-/**
- * Hephaestus carries the page, so `--highlight` is its accent throughout: the bubble it speaks from,
- * and the marker on each step. `PageHeader` and its lucide icon belong to the app chrome, which is not
- * up yet.
- *
- * The steps are not numbered. A member is handed workspace setup after this and a changed notice
- * brings an existing account back here, so "step 1 of n" would be a claim about a flow this screen
- * cannot see; the markers say what is answered, which is a claim it can make.
- */
+/** Terms apply to every account. Research participation is a separate choice when a research organization is configured. */
 export function ConsentPage({ state, onSignOut, onReload }: ConsentPageProps) {
 	const submitting = state.status === "ready" && state.submission.status === "saving";
 	const submissionFailed = state.status === "ready" && state.submission.status === "error";
@@ -163,19 +156,25 @@ export function ConsentPage({ state, onSignOut, onReload }: ConsentPageProps) {
 	}
 
 	return (
-		<div className="min-h-svh bg-background">
-			{/* Narrower than `PageLayout`'s default: this surface has no sidebar taking the other half. */}
+		<StandardPageSurface className="min-h-svh bg-background">
 			<form onSubmit={submit}>
-				<PageLayout className="max-w-2xl px-6 py-10">
-					<HephaestusLogo markClassName="size-7" wordmarkClassName="text-lg" />
+				<PageLayout width="reading">
+					<HephaestusLogo />
 
-					<header className="space-y-4">
-						<h1 className="type-display text-3xl break-words">Get set up</h1>
-						<HephaestusSays
-							intro="I am Hephaestus. I review your work as it happens and give you feedback on the engineering practices of this workspace. Ask me about any of it."
-							narration={narration}
-						/>
-					</header>
+					<PageHeader
+						title="Get set up"
+						description={
+							<div className="space-y-2">
+								<p>
+									I am Hephaestus. I review your work as it happens and give you feedback on the
+									engineering practices of this workspace. Ask me about any of it.
+								</p>
+								<p aria-live="polite" className="font-medium text-foreground">
+									{narration}
+								</p>
+							</div>
+						}
+					/>
 
 					<Separator />
 
@@ -202,7 +201,13 @@ export function ConsentPage({ state, onSignOut, onReload }: ConsentPageProps) {
 								</span>
 							}
 						>
-							<FactList facts={TERMS_FACTS} />
+							<DescriptionList variant="stacked">
+								{TERMS_FACTS.map(({ icon: Icon, term, detail }) => (
+									<DescriptionListRow key={term} icon={<Icon />} label={term}>
+										{detail}
+									</DescriptionListRow>
+								))}
+							</DescriptionList>
 							<Field orientation="horizontal">
 								<Checkbox
 									checked={termsAccepted}
@@ -312,7 +317,7 @@ export function ConsentPage({ state, onSignOut, onReload }: ConsentPageProps) {
 					<LegalLinks />
 				</PageLayout>
 			</form>
-		</div>
+		</StandardPageSurface>
 	);
 }
 

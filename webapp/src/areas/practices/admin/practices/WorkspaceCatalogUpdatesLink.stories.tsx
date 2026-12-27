@@ -5,7 +5,6 @@ import { WorkspaceCatalogUpdatesLink } from "./WorkspaceCatalogUpdatesLink";
 
 const meta = preview.meta({
 	component: WorkspaceCatalogUpdatesLink,
-	tags: ["autodocs"],
 	args: { workspaceSlug: "acme", count: 2 },
 });
 

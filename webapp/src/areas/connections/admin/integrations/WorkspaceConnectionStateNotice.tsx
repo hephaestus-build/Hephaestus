@@ -2,8 +2,8 @@ import { CircleAlertIcon, KeyRoundIcon, PlugZapIcon, WebhookOffIcon } from "luci
 import type * as React from "react";
 
 import type { ConnectionProblem, IntegrationKind } from "@/api/types.gen";
-import { RelativeTime } from "@/components/common/RelativeTime";
-import { definitionFor } from "@/components/common/status-def";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
+import { definitionFor } from "@/components/patterns/status/status-def";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 
 import { connectionProblemCopy } from "./connection-problem-copy";

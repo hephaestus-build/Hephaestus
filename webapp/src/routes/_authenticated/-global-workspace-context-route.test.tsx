@@ -14,8 +14,8 @@ import { describe, expect, it, vi } from "vitest";
 import { testQueryClient } from "@/test/router-harness";
 
 import { listWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
-import Header from "@/components/layout/Header";
-import { AppSidebar } from "@/components/layout/sidebar/AppSidebar";
+import Header from "@/components/patterns/navigation/Header";
+import { AppSidebar } from "@/components/patterns/navigation/sidebar/AppSidebar";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { ROUTER_SEARCH } from "@/lib/router-search";
@@ -140,7 +140,7 @@ describe("workspace context on global routes", () => {
 		expect(screen.getByRole("link", { name: "Your AI choice" }).getAttribute("href")).toContain(
 			"/w/beta/onboarding",
 		);
-		expect(screen.getByRole("link", { name: "Activity" }).getAttribute("href")).toBe(
+		expect(screen.getByRole("link", { name: "Your activity" }).getAttribute("href")).toBe(
 			"/w/beta/activity",
 		);
 	});

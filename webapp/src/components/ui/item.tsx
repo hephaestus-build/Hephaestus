@@ -6,18 +6,31 @@ import { cn } from "cn";
 import type { ElementProps } from "@/components/ui/element-props";
 import { Separator } from "@/components/ui/separator";
 
-/** A list. Give each child a list item role, or wrap a linked row in a list item. */
-function ItemGroup({ className, ...props }: React.ComponentProps<"div">) {
-	return (
-		<div
-			role="list"
-			data-slot="item-group"
-			className={cn(
-				"flex w-full min-w-0 flex-col gap-4 has-[>[data-size=sm]]:gap-2.5 has-[>[data-size=xs]]:gap-2 has-[>[data-variant=row]]:gap-0",
-				className,
-			)}
-			{...props}
-		/>
+/** Group related rows. Render a ul or ol for list items, and use outline for a single frame. */
+function ItemGroup({
+	className,
+	render,
+	variant = "default",
+	...props
+}: ElementProps<"div"> & { variant?: "default" | "outline" }) {
+	return renderElement(
+		"div",
+		mergeProps(
+			{
+				role: "list",
+				"data-slot": "item-group",
+				"data-variant": variant,
+				className: cn(
+					"flex w-full min-w-0 flex-col",
+					variant === "outline"
+						? "divide-y rounded-xl border bg-card [&>li:first-child>a[data-slot=item]]:rounded-t-xl [&>li:last-child>a[data-slot=item]]:rounded-b-xl"
+						: "gap-4 has-[>[data-size=sm]]:gap-2.5 has-[>[data-size=xs]]:gap-2 has-[>[data-variant=row]]:gap-0",
+					className,
+				),
+			},
+			props,
+		),
+		render,
 	);
 }
 
@@ -36,7 +49,7 @@ const itemVariants = cva(
 				muted: "border-transparent bg-muted/50",
 				interactive:
 					"border-transparent not-disabled:hover:bg-muted/60 enabled:active:bg-accent disabled:opacity-50",
-				row: "rounded-none border-x-0 border-t-0 border-b border-border last:border-b-0",
+				row: "rounded-none border-0 border-border not-last:border-b",
 			},
 			size: {
 				default: "gap-3 px-4 py-3",
@@ -82,12 +95,12 @@ function Item({
 }
 
 const itemMediaVariants = cva(
-	"flex shrink-0 items-center justify-center gap-2 group-has-[[data-slot=item-description]]/item:translate-y-0.5 group-has-[[data-slot=item-description]]/item:self-start [&_svg]:pointer-events-none",
+	"flex shrink-0 items-center justify-center gap-2 [&_svg]:pointer-events-none",
 	{
 		variants: {
 			variant: {
 				default: "bg-transparent",
-				icon: "text-muted-foreground [&_svg:not([class*='size-'])]:size-4",
+				icon: "min-h-5 text-muted-foreground group-has-[[data-slot=item-description]]/item:self-start [&_svg:not([class*='size-'])]:size-4",
 				image:
 					"size-10 overflow-hidden rounded-sm group-data-[size=sm]/item:size-8 group-data-[size=xs]/item:size-6 [&_img]:size-full [&_img]:object-cover",
 			},
@@ -156,12 +169,12 @@ function ItemDescription({ className, ...props }: React.ComponentProps<"p">) {
 	);
 }
 
-/** Controls for a static row. Keep them outside any nested link. */
+/** Actions stay at the trailing edge when they wrap below the record. Keep them outside nested links. */
 function ItemActions({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
 			data-slot="item-actions"
-			className={cn("flex max-w-full min-w-0 flex-wrap items-center gap-2", className)}
+			className={cn("ms-auto flex max-w-full min-w-0 flex-wrap items-center gap-2", className)}
 			{...props}
 		/>
 	);

@@ -11,7 +11,6 @@ import { STORY_GROUPS, STORY_PRACTICES } from "./story-scope-sources";
 const meta = preview.meta({
 	component: ReviewFilters,
 	parameters: { layout: "padded", chromatic: { viewports: [320, 1440] } },
-	tags: ["autodocs"],
 	args: {
 		search: { status: undefined },
 		onPatch: fn(),

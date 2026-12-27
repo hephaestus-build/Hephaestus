@@ -1,13 +1,13 @@
 import { ChevronRightIcon, RepeatIcon } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
 
 import { cn } from "cn";
 import type { ItemRef, ReviewDetail, ReviewLineage } from "@/api/types.gen";
-import { DotSeparator } from "@/components/common/DotSeparator";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DotSeparator } from "@/components/ui/separator";
 import { hasText } from "@/lib/text";
 
 import { TermSentence } from "./GlossaryTerm";
@@ -124,7 +124,7 @@ function stageSummary(
 			return undefined;
 		}
 		return (
-			<span className="text-2xs text-muted-foreground">
+			<span className="text-xs text-muted-foreground">
 				{spans.map((entry, index) => (
 					<Fragment key={entry.kind}>
 						{index > 0 && <DotSeparator inline />}
@@ -148,7 +148,7 @@ function stageSummary(
 			return undefined;
 		}
 		return (
-			<span className="text-2xs text-muted-foreground tabular-nums">
+			<span className="text-xs text-muted-foreground tabular-nums">
 				{`${countOf(counts.feedback, "listed piece", "listed pieces")}, ${counts.reached} reached the developer`}
 			</span>
 		);

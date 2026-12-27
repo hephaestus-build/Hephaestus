@@ -2,7 +2,7 @@ import { Volume2, VolumeX } from "lucide-react";
 import { type SubmitEvent, useState } from "react";
 
 import type { SilentMode } from "@/api/types.gen";
-import { RelativeTime } from "@/components/common/RelativeTime";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
 	AlertDialog,
@@ -95,18 +95,22 @@ export function SilentModeCard({
 	return (
 		<Card>
 			<CardHeader>
-				<CardTitle className="flex items-center gap-2">
-					{engaged ? (
-						<VolumeX className="size-4 text-destructive" aria-hidden />
-					) : (
-						<Volume2 className="size-4 text-muted-foreground" aria-hidden />
-					)}
-					Silent mode
-				</CardTitle>
+				<CardTitle
+					className="flex items-center gap-2"
+					render={
+						<h2>
+							{engaged ? (
+								<VolumeX className="size-4 text-destructive" aria-hidden />
+							) : (
+								<Volume2 className="size-4 text-muted-foreground" aria-hidden />
+							)}
+							Silent mode
+						</h2>
+					}
+				/>
 				<CardDescription>
-					The instance-wide emergency brake. While it is on, Hephaestus posts no feedback, replies
-					or messages to GitHub, GitLab or Slack from any workspace, and sends no email. Workspace
-					settings stay as they are and apply again the moment you turn silent mode off.
+					Silent mode stops posts to GitHub, GitLab, and Slack and blocks email across all
+					workspaces. Reviews continue and still count toward AI budgets.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-2">
@@ -156,11 +160,10 @@ export function SilentModeCard({
 					<DialogHeader>
 						<DialogTitle>Turn on silent mode</DialogTitle>
 						<DialogDescription>
-							Nothing will be posted to GitHub, GitLab or Slack from any workspace, and no email
-							goes out. This includes feedback on pull requests and merge requests, Slack messages,
-							and the acknowledgement reaction. Reviews keep running and keep costing AI budget.
-							Their observations are saved and their feedback is marked withheld. Anything withheld
-							while silent mode is on is never posted, not even after you turn silent mode off.
+							Hephaestus will stop sending feedback, replies, reactions, and messages to GitHub,
+							GitLab, and Slack across all workspaces. It will also stop sending email. Reviews will
+							still use AI budgets and save observations. Hephaestus will never post feedback
+							withheld during silent mode.
 						</DialogDescription>
 					</DialogHeader>
 					<Field>
@@ -173,7 +176,7 @@ export function SilentModeCard({
 							rows={3}
 						/>
 						<FieldDescription>
-							Shown on the banner to every admin, and recorded in the audit log.
+							Instance admins see this reason in the banner and audit log.
 						</FieldDescription>
 					</Field>
 					<DialogFooter>
@@ -208,18 +211,16 @@ export function SilentModeCard({
 					<AlertDialogHeader>
 						<AlertDialogTitle>Turn off silent mode?</AlertDialogTitle>
 						<AlertDialogDescription>
-							Hephaestus posts feedback on pull requests and merge requests again, and Slack
-							messages and email go out. This applies to every workspace, immediately. Anything
-							withheld while silent mode was on stays withheld. Turning it off does not post it. If
-							a bad review is what prompted this, check that it is fixed first: the next completed
-							review posts its feedback.
+							All workspace delivery settings take effect immediately. The next review can post
+							feedback, and Slack messages and email can go out again. Hephaestus will not send
+							anything it withheld. Check that you fixed the original problem before you continue.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					{releaseDisabled ? (
 						<Alert variant="destructive">
 							<AlertDescription>
-								The current settings could not be verified. Keep silent mode on, reload the page,
-								and try again.
+								We could not verify the current settings. Keep silent mode on, reload the page, and
+								try again.
 							</AlertDescription>
 						</Alert>
 					) : null}

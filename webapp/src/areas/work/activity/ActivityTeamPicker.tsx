@@ -1,7 +1,7 @@
 import { ChevronsUpDownIcon, UsersIcon } from "lucide-react";
 
 import type { ActivityTeam } from "@/api/types.gen";
-import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
+import { requireSelection, Select, SelectContent, SelectTrigger } from "@/components/ui/select";
 import { SelectEmpty, SelectInput, SelectList } from "@/components/ui/select-search";
 import { hasText } from "@/lib/text";
 
@@ -35,7 +35,7 @@ export function ActivityTeamPicker({ teams, value, onChange }: ActivityTeamPicke
 		<Select
 			items={options.map((option) => ({ value: option.key, label: option.label }))}
 			value={selected.key}
-			onValueChange={(key) => onChange(hasText(key) ? key : undefined)}
+			onValueChange={requireSelection((key) => onChange(hasText(key) ? key : undefined))}
 		>
 			<SelectTrigger
 				size="sm"
@@ -46,7 +46,7 @@ export function ActivityTeamPicker({ teams, value, onChange }: ActivityTeamPicke
 				className="w-full justify-between font-normal sm:w-56"
 			>
 				<UsersIcon aria-hidden className="text-muted-foreground" />
-				<span className="min-w-0 flex-1 truncate text-left">{selected.label}</span>
+				<span className="min-w-0 flex-1 truncate text-start">{selected.label}</span>
 			</SelectTrigger>
 			<SelectContent
 				align="start"
@@ -56,13 +56,7 @@ export function ActivityTeamPicker({ teams, value, onChange }: ActivityTeamPicke
 			>
 				<SelectInput placeholder="Search teams…" aria-label="Search teams" />
 				<SelectEmpty>{teams === undefined ? "No teams loaded" : "No team matches"}</SelectEmpty>
-				<SelectList aria-label="Teams">
-					{options.map((option) => (
-						<SelectItem key={option.key} value={option.key}>
-							<span className="min-w-0 truncate">{option.label}</span>
-						</SelectItem>
-					))}
-				</SelectList>
+				<SelectList aria-label="Teams" />
 			</SelectContent>
 		</Select>
 	);
