@@ -108,8 +108,8 @@ condition) mean that field is not confirmed.
 Runs of Hephaestus's automated practice review about this developer within `coverage`. Each `attempts` entry gives
 `reviewId`, `jobId`, `itemId`, `itemKind`, `attempt`, execution `status`, `processingStatus` and the run times
 `availableAt` (when a run could start; a retry moves it), `startedAt` and `completedAt`, and `work` (the reviewed
-work's `number`, `title` and `url` as its source names it now; absent when it cannot). They do not say who asked
-for the review or why. These describe a run, not what it observed and not whether feedback reached anyone. `reviewStatus` gives the review's
+work's `number`, `title` and `url` as its source names it now; absent when it cannot). A deleted document has the
+`title` `document`. The entries do not say who asked for the review or why. These describe a run, not what it observed and not whether feedback reached anyone. `reviewStatus` gives the review's
 status as the screens show it (`QUEUED` while its run waits to start), with `reviewStopReason` where it recorded one; a `COMPLETED` run can belong to a `PARTIAL` review.
 `assignmentCounts` counts that review's practices about this developer on this work: `total`, then `judged`,
 `reused`, `withheld` and `pending`. They are not outcomes. A practice counted in `reused` was not measured again: nothing it reads had changed, so the review kept its earlier observation. Never say that a review with only `reused` practices looked at the work again. A field is absent where it could not be read completely.
@@ -122,11 +122,13 @@ A bounded recent sample of the observations about this developer. Each entry in 
 `reviewId`, `practiceSlug`, `practiceName` (the practice as that version names it), `practiceVersion`, `itemId`,
 `itemKind`, `itemVersion`, `outcome`, `recordedAt`,
 `endedAt` and `endReason` when it ended, `capturedAt` when it is known, `storedWorkVersion`, `activeMarks`, the detail
-`resource`, and `work` (the reviewed work's `number`, `title` and `url` as its source names it now; absent when it
-cannot). Each entry also has `summary`, the observation's one-line summary, and `problems`, each with its `problemId`,
-`severity`, `summary` and any recorded source location: the words that their practice page shows. Quote and link them
-with `resultId` and `problemId`. It is not a list of only current observations or a complete history. Read the exact
-`resource` for the captured evidence, criteria, example, open questions and explanation. An entry with
+`resource`, and `work` (the reviewed work's `number` and `url` as its source names it now; absent when it cannot). The
+`title` in `work` is a reference and not the work's own title: its number as the provider writes it, such as `#41`, for
+a review `Review of #41`, or the kind of work that has no number, such as `document`. Each entry also has `summary`,
+the observation's one-line summary, and `problems`, each with its `problemId`, `severity`, `summary` and any recorded
+source location: the words that their practice page shows. Quote and link them with `resultId` and `problemId`. It is
+not a list of only current observations or a complete history. Read the exact `resource` for the captured evidence,
+criteria, example, open questions and explanation. An entry with
 `wordsUnavailable` has no `summary` and no `problems`: its words cannot be used here, so say that you cannot show
 what it recorded, never that it recorded nothing. `omittedForSize` counts rows left out.
 A problem with `developerResponse.resolution` is one that the developer answered with `DISAGREE` or `NOT_APPLICABLE`: it has

@@ -191,7 +191,7 @@ export const OBSERVATION = {
 	outcome: "NOT_MET",
 	recordedAt: "Mon 2026-10-26 23:26 +01:00",
 	resource: `inputs/context/results_history/${RESULT_ID}.json`,
-	work: WORK,
+	work: { ...WORK, title: "#46" },
 	activeMarks: [],
 	capturedAt: "Mon 2026-10-26 23:19 +01:00",
 	storedWorkVersion: "SAME",
