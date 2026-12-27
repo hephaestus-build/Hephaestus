@@ -127,12 +127,19 @@ The web app reaches the server only through its generated client.
 
 ### Files, timers and threads
 
-`files-and-timers.txt` in `server/application/src/test/resources/architecture` lists the classes that access the disk, start timers or create threads and executors.
-It also lists each scheduled method and each class that gives an executor to `CompletableFuture`.
-`EntryPointArchTest` refuses a new entry or an entry that no longer has a use.
-Remove the entry when you remove its last use.
-For work that needs a timer, use an existing job.
-The server provides the Spring `TaskScheduler` interface through `ServerSchedulingConfig`.
+`files-and-timers.txt` in `server/application/src/test/resources/architecture` lists the classes that use the disk, start a timer, create a thread or an executor, or give an executor to `CompletableFuture`.
+`EntryPointArchTest` refuses a use without an entry, and an entry without a use.
+The list may only shrink, so give new work of this kind to a class that the list already holds.
+When you rename or move a listed class, change its line in the same pull request.
+
+A new `@Scheduled` method needs no line there: [Several server replicas](#several-server-replicas) says what it needs, and a domain module (`domain-schedules.txt`) uses an existing job.
+
+The test does not see these uses:
+
+- `@Async` methods, and work on a shared pool: the `*Async` methods of `CompletableFuture` without an executor, `parallelStream()` and `ForkJoinPool.commonPool()`.
+- An `*Async` call on a variable of the type `CompletionStage`, and a `schedule` or `start` call on a subclass of an executor or of `Thread`.
+- `ProcessBuilder`, and a library that gets a file name as a `String` (only `FileSystemResource` and the JDK stream and archive classes count).
+- A timer or a thread that a library starts by itself, for example a cache or an HTTP client.
 
 ### Several server replicas
 

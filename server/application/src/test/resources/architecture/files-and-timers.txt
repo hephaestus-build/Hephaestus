@@ -1,5 +1,5 @@
 # debt: shrink-only
-# Remove a class when its last use of that kind goes away. Schedules identify individual methods.
+# Remove a class when its last use of that kind goes away.
 async de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor | The caller selects the executor for this task.
 async de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnContextLoads | The caller selects the executor for this task.
 async de.tum.cit.aet.hephaestus.work.scm.github.sync.backfill.GitHubHistoricalBackfillService | The caller selects the executor for this task.
@@ -37,110 +37,6 @@ disk de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmRepositoryCheckouts | 
 disk de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitMirrorRetention | Source copies and repository files.
 disk de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager | Source copies and repository files.
 disk de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTreeSnapshots | Source copies and repository files.
-schedule de.tum.cit.aet.hephaestus.accounts.auditlog.internal.ConfigAuditRetentionJob.sweep | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.accounts.auth.AccountHardDeleteSweeper.sweep | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventPartitionMaintenance.maintain | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.accounts.auth.clientsession.ClientSessionCleanupJob.cleanup | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.accounts.auth.export.ExportRetentionSweeper.sweep | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwtCleanupJob.cleanupExpired | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.accounts.auth.jwt.JwtSigningKeyService.retireSupersededKeys | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpClientGrantCleanupJob.cleanup | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitBucketSweeper.sweep | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataJobRunner.run | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJournalMaintenance.retryShipping | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJournalMaintenance.sweep | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper.reap | The write rechecks that the lease is still expired.
-schedule de.tum.cit.aet.hephaestus.agentruns.run.AgentRunSampler.sample | Each replica updates its own state.
-schedule de.tum.cit.aet.hephaestus.aimodels.catalog.ReviewModelToolChoiceGauge.sample | Each replica updates its own state.
-schedule de.tum.cit.aet.hephaestus.aimodels.usage.InstanceCallRecovery.recover | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRepricingSweeper.reprice | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRetentionSweeper.sweep | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.aimodels.usage.UnknownCostSampler.sample | Each replica updates its own state.
-schedule de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateFetchScheduler.fetchDaily | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupDispatcher.reconcile | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataSweeper.sweep | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.connections.connection.ConnectionProviderResourceCleanup.expire | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.connections.connection.ConnectionUpkeep.checkAll | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.connections.connection.ConnectionUpkeep.checkMissing | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.connections.connection.CredentialReencryptionJob.rotateBatch | Each replica locks its batch of credentials.
-schedule de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRetentionJob.sweep | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceCleanupJob.cleanupExpired | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer.deleteEnded | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer.reap | The next pass checks expired event leases again.
-schedule de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubMissedUninstalls.closeMissed | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubPendingInstallationJob.decidePending | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubAppSubscriptionMonitor.check | Each replica updates its own state.
-schedule de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubWebhookRedelivery.redeliverFailed | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackBotTokenRevocationService.checkRefusedTokens | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.delivery.action.ActionBacklogSampler.sample | Each replica updates its own state.
-schedule de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor.runDue | Replicas skip locked actions and lease the actions they claim.
-schedule de.tum.cit.aet.hephaestus.delivery.action.RestoreChecks.runDue | Each replica leases the checks it claims.
-schedule de.tum.cit.aet.hephaestus.delivery.notification.ClosedWorkspaceEmails.requestDue | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.delivery.notification.NotificationRedeliveryJob.resubmitFailed | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.delivery.notification.OverduePublicationMeter.measure | Each replica updates its own state.
-schedule de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRetentionSweeper.sampleDeadlineMargin | Each replica updates its own state.
-schedule de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRetentionSweeper.sweep | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRetentionSweeper.sweepCopies | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.mentor.conversation.support.SupportShareRetentionSweeper.sweep | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnQueueSampler.sample | Each replica updates its own state.
-schedule de.tum.cit.aet.hephaestus.mentor.conversation.web.ConversationLiveHub.heartbeat | Each replica sends heartbeats to its own streams.
-schedule de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackDeliveryFreshness.sample | Each replica updates its own state.
-schedule de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackMarkRecovery.reconsider | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.mentor.feedback.delivery.ConversationFeedbackTtlSweeper.sweep | The next pass selects feedback past the cutoff again.
-schedule de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass.run | The next pass retries intake for the team.
-schedule de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner.tick | Each replica leases the team attempts it claims.
-schedule de.tum.cit.aet.hephaestus.mentor.slack.item.SlackThreadEventScheduler.sweep | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackRetentionSweeper.sweep | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.mentor.slack.sync.SlackDataSyncScheduler.syncDataCron | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.operations.productfeedback.DestinationService.keepPrivateRepositoryOutOfWorkspaces | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.operations.productfeedback.DestinationService.refreshSnapshot | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.operations.productfeedback.FilingService.fileDue | Each replica claims a filing intent in a transaction.
-schedule de.tum.cit.aet.hephaestus.operations.productfeedback.FilingService.measureWaiting | Each replica updates its own state.
-schedule de.tum.cit.aet.hephaestus.operations.productfeedback.FollowService.followDue | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.operations.productfeedback.IssueRemoval.announceDue | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.operations.productfeedback.RoutingService.routeAnswered | Each replica claims a routing intent in a transaction.
-schedule de.tum.cit.aet.hephaestus.operations.release.ReleaseCheckService.poll | Each replica updates its own state.
-schedule de.tum.cit.aet.hephaestus.operations.release.ReleaseHistory.report | The database ignores duplicate rollout revisions. Each process can record its own start.
-schedule de.tum.cit.aet.hephaestus.operations.settings.PublicUsagePolicyService.refreshLastKnownAllowed | Each replica updates its own state.
-schedule de.tum.cit.aet.hephaestus.operations.usage.UsageReleaseJob.release | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.platform.backup.BackupScheduleMonitor.sample | Each replica updates its own state.
-schedule de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges.sample | Each replica updates its own state.
-schedule de.tum.cit.aet.hephaestus.platform.persistence.DatabaseSizeMonitor.sample | Each replica updates its own state.
-schedule de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrierMonitor.sample | Each replica updates its own state.
-schedule de.tum.cit.aet.hephaestus.platform.persistence.WalArchiveMonitor.sample | Each replica updates its own state.
-schedule de.tum.cit.aet.hephaestus.platform.security.SystemKeyRotation.rotate | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionResultSweeper.sweep | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService.tick | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRetentionService.runRetention | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService.purge | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.reviews.review.live.ReviewProgressHub.heartbeat | Each replica sends heartbeats to its own streams.
-schedule de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewBatchDriver.tick | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewScheduler.tick | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.reviews.scan.ScanDriver.tick | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.work.itemevent.PendingItemEventReaper.sweep | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.work.itemevent.QuietWindowCloser.close | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler.catchUp | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler.syncAll | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityChangeRetentionJob.deleteExpired | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionJob.run | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubClosedWorkspaceErasure.eraseDue | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDataSyncScheduler.syncDataCron | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabDataSyncScheduler.syncDataCron | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.work.scm.privacy.ScmRestrictedIdentitySweep.scheduled | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.work.scm.sync.backfill.HistoricalBackfillScheduler.runBackfillCycle | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.work.scm.workspace.UnclaimedTeamRetentionJob.deleteUnclaimed | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedWorkExpirySweeper.sweep | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.work.submission.adapter.TeamVersionExpirySweeper.sweep | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.work.sync.SyncJobService.flushBufferedProgress | Each replica flushes its own active handles.
-schedule de.tum.cit.aet.hephaestus.work.sync.SyncJobService.refreshLeases | Each replica renews its active jobs and retries its unsettled outcomes.
-schedule de.tum.cit.aet.hephaestus.work.sync.SyncJobZombieSweeper.hourlySweep | The next pass checks for abandoned jobs again.
-schedule de.tum.cit.aet.hephaestus.work.sync.push.SyncEventHub.sendHeartbeats | Each replica sends heartbeats to its own subscribers.
-schedule de.tum.cit.aet.hephaestus.work.workspace.RepositoryReadersMeter.measure | Each replica updates its own state.
-schedule de.tum.cit.aet.hephaestus.workspaces.ClosedWorkspaceOwnersMeter.measure | Each replica updates its own state.
-schedule de.tum.cit.aet.hephaestus.workspaces.OwnerlessWorkspaceMeter.measure | Each replica updates its own state.
-schedule de.tum.cit.aet.hephaestus.workspaces.WorkspaceDeletionJob.finishStopped | Replicas share a ShedLock.
-schedule de.tum.cit.aet.hephaestus.workspaces.WorkspaceErasureOverdueMeter.measure | Each replica updates its own state.
-schedule de.tum.cit.aet.hephaestus.workspaces.project.HostPairingSweeper.sweep | Replicas share a ShedLock.
 thread de.tum.cit.aet.hephaestus.agentruns.gateway.AgentNextWaits | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatcher | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayConnector | This process owns the worker or its executor.
