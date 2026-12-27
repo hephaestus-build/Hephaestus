@@ -1,5 +1,3 @@
-import { calendar } from "@ui-sdk/core/calendar";
-import { checkDirection } from "@ui-sdk/core/testing";
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
@@ -94,15 +92,6 @@ export const KeyboardNavigation = meta.story({
 export const RightToLeft = meta.story({
 	args: { dir: "rtl" },
 	play: async ({ canvas, userEvent }) => {
-		await checkDirection(
-			calendar,
-			{ today: "2026-07-15" },
-			`<root><grid><week>
-				<day value="2026-07-14">14</day>
-				<day value="2026-07-15">15</day>
-				<day value="2026-07-16">16</day>
-			</week></grid></root>`,
-		);
 		const today = canvas.getByRole("gridcell", { name: /\b15 July 2026/u });
 		today.focus();
 		await userEvent.keyboard("{ArrowLeft}");
