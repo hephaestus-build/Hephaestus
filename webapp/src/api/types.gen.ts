@@ -2838,6 +2838,7 @@ export type FeedbackItem = {
 	route: FilingReportRoute;
 	savedBeforeDisclosure: boolean;
 	state: FilingReportState;
+	visibility: FilingReportVisibility;
 	waitingForModel: boolean;
 	workspace?: FeedbackWorkspaceRef;
 };
@@ -3096,6 +3097,8 @@ export type FilingReportState =
 	| "FILING"
 	| "FILED"
 	| "STOPPED";
+
+export type FilingReportVisibility = "PUBLIC" | "CAN_BECOME_PUBLIC" | "PRIVATE" | "UNKNOWN";
 
 export type FilingRepositoryCheck =
 	| "UNSET"
@@ -5156,6 +5159,7 @@ export type MyProductFeedback = {
 	removed?: string;
 	route: FilingReportRoute;
 	state: FilingReportState;
+	visibility: FilingReportVisibility;
 	/**
 	 * the model is busy with other work, so the draft waits for it
 	 */
