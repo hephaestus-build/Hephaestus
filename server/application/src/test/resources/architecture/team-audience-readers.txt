@@ -114,6 +114,7 @@ ProblemRepository#findByWorkspaceIdAndIdIn CHECKED_IN_JAVA ids that the caller's
 ProblemRepository#findByWorkspaceIdAndResultIdInOrderByResultIdAscPositionAsc CHECKED_IN_JAVA problems of results that the caller already admitted or writes: history after its shown check, presentation, proofs, source authorization, preparation
 ProblemRepository#findByWorkspaceIdAndResultIdOrderByPositionAsc CHECKED_IN_JAVA problems of one result that the caller already admitted or writes: presentation, proofs, review lineage after findForStaff, source authorization, scan comparison
 ProblemRepository#findCitations CHECKED_IN_JAVA citations of results that ResultEvidenceQueryService's caller already holds; no problem text
+ProblemRepository#findIdsOfSameIdentity ONE_REVIEW the problem-lineage writer checks the quotes of the earlier problems of one result, of the same team or of no team; never shown
 ProblemRepository#findIdentities ALL_ROWS NEVER_SERVED the lineage writer and problem identities read the identity keys of problems; never shown
 ProblemStandingRepository#findPracticeIdsOfProblems ALL_ROWS NEVER_SERVED the standing of cited problems asks which practices they belong to; it returns practice ids only, which reach no reader
 ProblemStandingRepository#findStandingByMeaningKeys ALL_ROWS NEVER_SERVED the thread resolver job reads where a cited problem stands; lineage stays within one practice, item and person, so a verdict about the same work

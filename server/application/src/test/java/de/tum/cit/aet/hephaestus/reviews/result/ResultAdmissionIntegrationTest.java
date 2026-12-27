@@ -537,15 +537,13 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     /** What a review was measured with, when it differs from the method of the scenario's other reviews. */
     private enum OtherMethod {
         MODEL(1, """
-                [{"slot":"review","kind":"CHAT","model":{"modelId":"instance:2","providerProtocol":"OPENAI_COMPLETIONS",
-                  "providerModelId":"other-model","reasoningEffort":null,"options":{}}}]"""),
+                jsonb_set(method->'models', '{0,model,providerModelId}', '"other-model"')"""),
         /** A check of code alone asks for no model. */
-        NO_MODEL(1, "[]"),
-        ENGINE(2, """
-                [{"slot":"review","kind":"CHAT","model":{"modelId":"instance:1","providerProtocol":"OPENAI_COMPLETIONS",
-                  "providerModelId":"test-model","reasoningEffort":null,"options":{}}}]""");
+        NO_MODEL(1, "'[]'::jsonb"),
+        ENGINE(2, "method->'models'");
 
         private final int epoch;
+        /** SQL that gives the models from the method that the review was created with. */
         private final String models;
 
         OtherMethod(int epoch, String models) {
@@ -569,12 +567,10 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 candidate -> {
                     assertThat(jdbc.sql("""
                                     UPDATE review_practice SET method = jsonb_build_object('epoch', :epoch,
-                                      'models', CAST(:models AS jsonb),
-                                      'modelDigest', review_model_digest(CAST(:models AS jsonb)))
+                                      'models', %1$s, 'modelDigest', review_model_digest(%1$s))
                                     WHERE review_id = (SELECT id FROM review WHERE item_version = :version)
-                                    """)
+                                    """.formatted(method.models))
                                     .param("epoch", method.epoch)
-                                    .param("models", method.models)
                                     .param("version", version)
                                     .update())
                             .isOne();
@@ -856,6 +852,22 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         store.mark(workspaceId, other, ResultMarkKind.INCORRECT, scenarioAccountId, "Wrong");
 
         assertStanding(List.of(problemOf(cited)), gone, "ABSENT", true);
+    }
+
+    /** The first new review compares with the newest stored result only: what an earlier model found stays unknown. */
+    @Test
+    void shouldLinkANewResultOnlyToTheNewestStoredResult() {
+        var oldest = sealed("v1", 40, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        sealed("v2", 35, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        var newest = sealedWith(
+                OtherMethod.MODEL, "v3", 30, ResultOutcome.NOT_MET, UnaryOperator.identity(), CapturedTextProbe.NONE);
+        unlink(newest);
+
+        var now = sealedWith(
+                OtherMethod.ENGINE, "v4", 20, ResultOutcome.NOT_MET, UnaryOperator.identity(), CapturedTextProbe.NONE);
+
+        assertStanding(List.of(problemOf(oldest)), now, "UNCHANGED", true);
+        assertStanding(List.of(problemOf(newest)), now, "UNCHANGED", false);
     }
 
     /** Leaves {@code result} as a release that compared it with nothing wrote it. */

@@ -5,8 +5,8 @@ import org.springframework.modulith.NamedInterface;
 
 /**
  * Where one cited problem stands now: the comparison of the newest lineage row whose problem has the cited problem's
- * identity, and the result that wrote that row. {@code unchained} tells that a newer result of the same practice, item
- * and developer was never compared with the cited problem's own result, so no row proves anything about now.
+ * identity, and the result that wrote that row. {@code unchained} tells that no row proves anything about now, as
+ * {@link ProblemLineageRepository.ProblemStanding#getUnchained} says.
  * {@link ProblemStandings#findStanding} gives the rules.
  */
 @NamedInterface(name = "result", propagate = false)

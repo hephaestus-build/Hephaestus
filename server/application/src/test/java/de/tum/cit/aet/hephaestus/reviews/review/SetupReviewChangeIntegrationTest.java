@@ -126,7 +126,8 @@ class SetupReviewChangeIntegrationTest extends ScanEndToEndFixtures {
 
         assertThat(problems(second, false)).singleElement().satisfies(problem -> {
             assertThat(problem.item().path()).isEqualTo("src/Main.java");
-            assertThat(problem.baselineState()).isEqualTo(ProblemBaselineState.UNCHANGED);
+            // The problem cites the changed file, so it is the same problem with other content.
+            assertThat(problem.baselineState()).isEqualTo(ProblemBaselineState.UPDATED);
         });
         var report = mapper.readTree(
                 jdbc.queryForObject("SELECT report::text FROM review WHERE id = ?", String.class, second.id()));

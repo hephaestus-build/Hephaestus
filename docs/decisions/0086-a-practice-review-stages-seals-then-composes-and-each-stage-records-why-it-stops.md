@@ -596,15 +596,20 @@ This update changes the updates of 2026-11-21. Lineage no longer requires the sa
 A new model, a new engine or a check without a model does not change what a problem is.
 
 - The previous comparable result can have another model method. The practice must still expect the same.
-- The proof of No longer present does not change. A model that only finds nothing closes no thread.
+- A model that only finds nothing closes no thread.
+  No longer present still needs complete coverage, and the quoted text must be gone.
+- That proof is now stricter for each new result, also within one method.
+  The model chooses the keys, so a later review can use the key of a problem for another text.
+  So every text that an earlier problem with the same identity quoted must be gone.
 - A newer result with another method breaks the chain from the cited problem, unless a lineage row links it.
   That row must compare it with the result of the cited problem or with a newer usable one.
   A person can mark that newer result as incorrect. Then the row links nothing, until the mark is removed.
-- Earlier releases wrote no such rows. So a problem with stored results of two methods still has no standing.
+- Earlier releases wrote no such rows. So a problem with a later stored result of another method still has no standing.
   Hephaestus does not calculate old results again.
 - A newer result without problems can have no row, because there is nothing to compare.
-  After a change of the method, the problem then has no standing.
-  A team page also shows two such reviews as not comparable when neither has a problem. Hephaestus does not guess.
+  After a change of the method, a problem cited from a result before the change then has no standing.
+  A team page shows two such reviews as not comparable when neither has a problem.
+  It shows the same when only the older one had problems and nothing proves that they are gone.
 - Reuse of a result still requires the same method.
 
 Enforced by:
@@ -613,5 +618,7 @@ Enforced by:
 - `ResultAdmissionIntegrationTest#shouldNotRecordAProblemNoLongerPresentWithoutCompleteProofAcrossMethods`
 - `ResultAdmissionIntegrationTest#shouldReadNoStandingFromStoredResultsOfTwoMethodsThatNoRowLinks`
 - `ResultAdmissionIntegrationTest#shouldReadNoStandingFromAStoredRowThatNamesAResultMarkedIncorrect`
+- `ResultAdmissionIntegrationTest#shouldLinkANewResultOnlyToTheNewestStoredResult`
+- `FeedbackThreadResolutionIntegrationTest#shouldLeaveAThreadOpenWhileTheTextItCitesIsStillThereUnderAReusedKey`
 - `FeedbackThreadResolutionIntegrationTest#shouldResolveAndReopenAThreadAcrossModels`
 - `FeedbackThreadResolutionIntegrationTest#shouldLeaveAThreadOpenWhenAnotherModelFindsNothingWithoutCompleteProof`

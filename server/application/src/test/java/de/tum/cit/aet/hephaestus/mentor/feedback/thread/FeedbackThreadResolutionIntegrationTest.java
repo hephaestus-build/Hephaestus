@@ -649,6 +649,52 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         assertThat(provider.threads).containsEntry(thread, false);
     }
 
+    /**
+     * The model chooses the key, so the second review can use it for another text. When that text goes, the text that
+     * the thread cites is still there.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldLeaveAThreadOpenWhileTheTextItCitesIsStillThereUnderAReusedKey(boolean acrossModels) {
+        var first = sealed(
+                "o1",
+                30,
+                ResultOutcome.NOT_MET,
+                c -> withProblems(c, List.of(problem(0, "problem-1", "first();"))),
+                CapturedTextProbe.NONE);
+        String thread = note(first, problems(first));
+        var reused = sealed(
+                "o2",
+                20,
+                ResultOutcome.NOT_MET,
+                c -> withProblems(acrossModels ? withOtherModel(c) : c, List.of(problem(0, "problem-1", "second();"))),
+                CapturedTextProbe.NONE);
+        String threadOfReused = note(reused, problems(reused));
+
+        sealed(
+                "o3",
+                10,
+                ResultOutcome.MET,
+                c -> withProblems(acrossModels ? withOtherModel(c) : c, List.of()),
+                cited -> cited.quote().equals("first();")
+                        ? CapturedTextProbe.Presence.PRESENT
+                        : CapturedTextProbe.Presence.GONE);
+
+        assertThat(resolutions.findAll())
+                .noneMatch(row -> List.of(thread, threadOfReused).contains(row.getThreadRef()));
+        assertThat(provider.changes).isEmpty();
+
+        // A later review finds the problem again, and the next one proves that both texts are gone.
+        sealed(
+                "o4",
+                5,
+                ResultOutcome.NOT_MET,
+                c -> withProblems(c, List.of(problem(0, "problem-1", "second();"))),
+                CapturedTextProbe.NONE);
+        sealed("o5", 2, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        assertThat(resolution(threadOfReused).isResolved()).isTrue();
+    }
+
     /** Another model that finds nothing closes nothing, whether the text is still there or it did not read all of it. */
     @ParameterizedTest
     @CsvSource({"PRESENT,true", "UNKNOWN,true", "GONE,false"})
@@ -1050,14 +1096,13 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
 
     /** The same candidate, of a review that another model measures. */
     private ResultCandidate withOtherModel(ResultCandidate c) {
-        String models = """
-                [{"slot":"review","kind":"CHAT","model":{"modelId":"instance:2","providerProtocol":"OPENAI_COMPLETIONS",
-                  "providerModelId":"other-model","reasoningEffort":null,"options":{}}}]""";
         assertThat(jdbc.update("""
-                        UPDATE review_practice SET method = method || jsonb_build_object('models', ?::jsonb,
-                          'modelDigest', review_model_digest(?::jsonb))
+                        UPDATE review_practice SET method = method || (
+                          SELECT jsonb_build_object('models', m.models, 'modelDigest', review_model_digest(m.models))
+                          FROM (SELECT jsonb_set(method->'models', '{0,model,providerModelId}', '"other-model"')
+                            AS models) m)
                         WHERE review_id = (SELECT id FROM review WHERE item_version = ?)
-                        """, models, models, c.itemVersion())).isOne();
+                        """, c.itemVersion())).isOne();
         return c;
     }
 
