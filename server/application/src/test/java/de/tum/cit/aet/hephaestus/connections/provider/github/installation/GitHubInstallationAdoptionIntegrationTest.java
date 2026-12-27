@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.CreateWorkspaceRequestDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
@@ -137,6 +138,34 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
     @AfterEach
     void tearDown() {
         reset(userAuthorization);
+    }
+
+    @Test
+    void shouldRefuseWorkspaceCreationBeforeAskingANonAdminToSignInAgain() {
+        long member = accountId(persistUser("member"));
+        var request = new CreateWorkspaceRequestDTO(
+                "test-workspace",
+                "Test Workspace",
+                login,
+                null,
+                IntegrationKind.GITHUB,
+                "test-token",
+                null,
+                null,
+                null);
+
+        client.post()
+                .uri("/workspaces")
+                .headers(headers -> headers.setBearerAuth("mock-jwt-stale-member-" + member))
+                .bodyValue(request)
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody(Void.class);
+
+        assertThat(authEvents.findByAccountSince(member, Instant.EPOCH))
+                .noneMatch(event -> event.getEventType() == AuthEvent.EventType.WORKSPACE_CREATION_WITH_TOKEN);
+        assertThat(workspaces.findByWorkspaceSlug("test-workspace")).isEmpty();
     }
 
     @Test

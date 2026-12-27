@@ -249,7 +249,8 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .isCreated()
                 .expectBody(Void.class);
 
-        Workspace created = workspaceRepository.findByWorkspaceSlug("mentor-space").orElseThrow();
+        Workspace created =
+                workspaceRepository.findByWorkspaceSlug("mentor-space").orElseThrow();
         assertThat(jdbc.queryForList(
                         "SELECT actor_account_id FROM connection_audit WHERE workspace_id = ?"
                                 + " AND event_type = 'PAT_PROVISIONED' AND actor_kind = 'USER'",

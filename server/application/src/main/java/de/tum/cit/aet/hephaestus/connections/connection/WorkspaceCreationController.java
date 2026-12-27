@@ -59,6 +59,7 @@ public class WorkspaceCreationController {
 
     @RateLimited(RateLimit.PROVIDER_CALL)
     @PostMapping
+    @PreAuthorize("isAuthenticated() and @workspaceSecure.canCreate()")
     @RequiresRecentSignIn(refusal = "WORKSPACE_CREATION_WITH_TOKEN")
     @Operation(summary = "Create a new workspace")
     @ApiResponse(
@@ -102,7 +103,7 @@ public class WorkspaceCreationController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @Audited(ledger = AuditLedger.CONNECTION_AUDIT)
     public ResponseEntity<WorkspaceDTO> createWorkspace(@Valid @RequestBody CreateWorkspaceRequestDTO request) {
-        workspaces.requireCreationAllowed();
+        workspaces.requireCreationPasskey();
         long id = workspaceCreation.create(request);
         WorkspaceDTO created = workspaceQueryService.createdWorkspace(id);
         return ResponseEntity.created(publicApiUrls.uri("/workspaces/{workspaceSlug}", created.workspaceSlug()))

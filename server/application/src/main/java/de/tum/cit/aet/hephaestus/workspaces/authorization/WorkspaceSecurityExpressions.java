@@ -1,19 +1,22 @@
 package de.tum.cit.aet.hephaestus.workspaces.authorization;
 
+import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 @Component("workspaceSecure")
+@RequiredArgsConstructor
 public class WorkspaceSecurityExpressions {
 
     private final WorkspaceAccessService accessService;
 
-    /**
-     * Constructor injection for access service.
-     *
-     * @param accessService the workspace access service
-     */
-    public WorkspaceSecurityExpressions(WorkspaceAccessService accessService) {
-        this.accessService = accessService;
+    private final WorkspaceProperties settings;
+
+    /** Decide before asking for a recent sign-in. The write checks the role again under lock. */
+    public boolean canCreate() {
+        return settings.creationPolicy() == WorkspaceProperties.CreationPolicy.SELF_SERVICE
+                || SecurityUtils.isSuperAdmin();
     }
 
     /**
