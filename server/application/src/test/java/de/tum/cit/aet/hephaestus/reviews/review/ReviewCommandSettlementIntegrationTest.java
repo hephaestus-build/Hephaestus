@@ -97,7 +97,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
     private ReviewJobCompletionService completion;
 
     @Autowired
-    private ReviewSummaryQueryService summaries;
+    private ReviewDetailQueryService details;
 
     @Autowired
     private ReviewTraceService traces;
@@ -411,7 +411,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         ScheduledLocks.free(jdbc, ReviewJobCompletionService.class, "tick");
         completion.tick();
         when(runtime.usage(ws, id)).thenReturn(new ReviewUsageSnapshot(null, false, 0, 0, 0, List.of()));
-        var detail = summaries.detailForRequester(
+        var detail = details.detailForRequester(
                 ws, id, Objects.requireNonNull(requester.account().getId()));
         assertThat(detail.status()).isEqualTo(ReviewStatus.CANCELLED);
         assertThat(detail.stopReason()).isEqualTo(ReviewStopReason.CANCELLED);

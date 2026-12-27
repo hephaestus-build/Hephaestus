@@ -6,8 +6,8 @@ import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewDetailQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryController;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDetailDTO;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
@@ -43,10 +43,10 @@ class GetReviewTool implements McpTool {
                  "item": %s, "practices": {"type": "array", "items": %s}, "jobCount": {"type": "integer"}, "activeJobCount": {"type": "integer"}}}
             """.formatted(ItemReference.SCHEMA, ReviewStatusProjection.SCHEMA);
 
-    private final ReviewSummaryQueryService reviews;
+    private final ReviewDetailQueryService reviews;
     private final McpSchema.Tool definition;
 
-    GetReviewTool(ReviewSummaryQueryService reviews, JsonMapper jsonMapper) {
+    GetReviewTool(ReviewDetailQueryService reviews, JsonMapper jsonMapper) {
         this.reviews = reviews;
         this.definition = McpTools.readTool(
                 jsonMapper,

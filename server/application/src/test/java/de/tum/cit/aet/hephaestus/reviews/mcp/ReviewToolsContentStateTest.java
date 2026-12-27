@@ -5,7 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewDetailQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewAudienceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDetailDTO;
@@ -57,7 +57,7 @@ class ReviewToolsContentStateTest {
     void shouldGiveTheReviewItsContentStateAndNoPractices() {
         WorkspaceContextHolder.setContext(
                 new WorkspaceContext(WORKSPACE, "workspace", "Workspace", null, null, Set.of()));
-        var reviews = mock(ReviewSummaryQueryService.class);
+        var reviews = mock(ReviewDetailQueryService.class);
         var hidden = detail(summary(ReviewContentState.HIDDEN));
         SecurityContextHolder.getContext()
                 .setAuthentication(new JwtAuthenticationToken(Jwt.withTokenValue("token")

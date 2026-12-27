@@ -52,6 +52,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 public class ReviewSummaryController {
 
     private final ReviewSummaryQueryService queryService;
+    private final ReviewDetailQueryService details;
     private final ReviewService reviews;
     private final ReviewFileCoverageService coverage;
     private final ReviewResultQueryService results;
@@ -123,7 +124,7 @@ public class ReviewSummaryController {
     @GetMapping("/{reviewId}")
     @Operation(operationId = "getReview", summary = "Get a review")
     public ReviewDetailDTO get(WorkspaceContext ws, @PathVariable UUID reviewId) {
-        return queryService.detailForRequester(
+        return details.detailForRequester(
                 ws.id(), reviewId, SecurityUtils.getCurrentAccountId().orElseThrow());
     }
 

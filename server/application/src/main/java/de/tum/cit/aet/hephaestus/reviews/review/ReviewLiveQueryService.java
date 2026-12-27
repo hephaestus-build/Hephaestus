@@ -6,8 +6,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
+import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLiveDTO;
@@ -51,8 +50,7 @@ public class ReviewLiveQueryService {
     private final ReviewContentStates contentStates;
     private final ContentAudienceGuard guard;
     private final StandingWorkspaceAccess access;
-    private final PracticeVersions labels;
-    private final ReviewPracticeQueries practices;
+    private final PracticeVersions practices;
     private final FeedbackModeQuery feedbackModes;
     private final JsonMapper json;
 
@@ -229,7 +227,7 @@ public class ReviewLiveQueryService {
                 .filter(row -> grant.scope() != Scope.OWN || grant.named().contains(row.getPracticeId()))
                 .toList();
         if (rows.isEmpty()) return List.of();
-        var slugs = labels.slugs(
+        var slugs = practices.slugs(
                 workspaceId, rows.stream().map(ReviewPractice::getPracticeId).collect(Collectors.toSet()));
         var versions = practices.versions(
                 workspaceId,
@@ -255,8 +253,7 @@ public class ReviewLiveQueryService {
                     long pending = count == null ? 0 : count.getPending();
                     return new ReviewLivePracticeDTO(
                             Objects.requireNonNull(slugs.get(row.getPracticeId())),
-                            ReviewSummaryQueryService.practiceName(PracticeVersionFacts.pinned(
-                                    versions, row.getPracticeId(), row.getPracticeVersionId())),
+                            name(row, versions),
                             row.getStatus(),
                             ReviewWithholdings.shownToStaff(
                                     review.getAudience(), row.shownReason(refusals.get(row.getPracticeId()))),
@@ -264,5 +261,14 @@ public class ReviewLiveQueryService {
                             counted ? Math.toIntExact(listed - pending) : null);
                 })
                 .toList();
+    }
+
+    /** The name in the version that the review reads, as the read beside it names the practice. */
+    private static String name(ReviewPractice row, Map<Long, VersionFacts> versions) {
+        var id = row.getPracticeVersionId();
+        var version = id == null ? null : versions.get(id);
+        return version == null || version.practiceId() != row.getPracticeId() || version.title() == null
+                ? "Unknown practice version"
+                : version.title();
     }
 }

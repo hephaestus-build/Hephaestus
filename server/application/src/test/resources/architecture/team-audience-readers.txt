@@ -130,6 +130,7 @@ ResultHistoryRepository#forItem CHECKED_IN_JAVA its own SQL applies TeamAudience
 ResultRepository#countMatching CHECKED_IN_JAVA ResultQueriesImpl's SQL builder applies TeamAudience.STAFF_RESULT for staff and TeamAudience.RESULT for personal reads
 ResultRepository#countProblems CHECKED_IN_JAVA ResultQueriesImpl's SQL builder applies TeamAudience.STAFF_RESULT for staff and TeamAudience.RESULT for personal reads
 ResultRepository#deliveredGuidance CHECKED_IN_JAVA PracticeStandingService passes ids from forDevelopersSince, whose SQL applies TeamAudience.RESULT
+ResultRepository#existsByWorkspaceIdAndReviewIdAndItemIdAndDeveloperId CHECKED_IN_JAVA ReviewLiveQueryService.own refuses a review that TeamAudience.shown does not admit before it asks; a yes or no
 ResultRepository#expiredUnreferencedIds ALL_ROWS NEVER_SERVED the retention job finds expired results to delete; it serves no row to a reader
 ResultRepository#findBasisOfFeedback CHECKED_IN_JAVA the feedback thread reads the basis of feedback that its caller already let the reader read; the text_source trigger keeps a basis on its feedback's side of a team boundary
 ResultRepository#findById ALL_ROWS NEVER_SERVED ThreadEvidence.owner gives FeedbackThreadResolver the work of a result id it already holds; it serves no row
@@ -194,6 +195,7 @@ ReviewItemRepository#pending ALL_ROWS NEVER_SERVED the scan store reads the revi
 ReviewItemRepository#pendingReuse ALL_ROWS NEVER_SERVED listed reuse reads the review's pairs that wait for reuse
 ReviewItemRepository#people ALL_ROWS NEVER_SERVED the mentor's authority check reads whose No AI choice stops a call about the review; account ids only
 ReviewItemRepository#practiceCounts ONE_REVIEW per-practice counts of reviews whose summary the caller shows; R3-1b-i withholds per-practice counts of a TEAM review the reader may not read
+ReviewItemRepository#practicesNaming CHECKED_IN_JAVA ReviewLiveQueryService.own refuses a review that TeamAudience.shown does not admit before it asks; ids of the reader's own practices
 ReviewItemRepository#practicesReusedInFull ALL_ROWS NEVER_SERVED closure reads which practices of the scan it ends reused every pair, to set their status; ids only
 ReviewItemRepository#progress ALL_ROWS AGGREGATE_NO_TEXT review progress counts pairs by state; a count, no text and no outcome
 ReviewItemRepository#stateCounts ALL_ROWS NEVER_SERVED the command listener and the scan store count pairs by state; a count, no text

@@ -70,6 +70,7 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultQueryFilter;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewDetailQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewFilterParams;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewOverviewController;
@@ -236,6 +237,9 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
 
     @Autowired
     ReviewSummaryQueryService reviewReads;
+
+    @Autowired
+    ReviewDetailQueryService reviewDetails;
 
     @Autowired
     ReviewLineageService lineage;
@@ -1503,10 +1507,10 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 mapper.valueToTree(admin.getPracticeReviewTiming(workspaceContext, range, false)
                         .getBody()));
         output.set("resultList", mapper.valueToTree(result));
-        output.set("review", mapper.valueToTree(reviewReads.detailForRequester(ws, card.reviewId(), developerId)));
+        output.set("review", mapper.valueToTree(reviewDetails.detailForRequester(ws, card.reviewId(), developerId)));
         output.set(
                 "occurrenceReview",
-                mapper.valueToTree(reviewReads.detailForRequester(ws, occurrence.getReviewId(), developerId)));
+                mapper.valueToTree(reviewDetails.detailForRequester(ws, occurrence.getReviewId(), developerId)));
         output.set(
                 "reviewList",
                 mapper.valueToTree(reviewReads

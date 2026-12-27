@@ -10,9 +10,9 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.PrivateReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewDetailQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
@@ -67,7 +67,7 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
     private EndedVersionResultSweeper sweeper;
 
     @Autowired
-    private ReviewSummaryQueryService summaries;
+    private ReviewDetailQueryService details;
 
     @Autowired
     private MeterRegistry registry;
@@ -181,7 +181,7 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
         new TeamReviewRows(jdbc).teamMentoring(scm.workspace().getId(), true);
         long reader = developer(scm);
         asAccount(reader);
-        var review = summaries.detailForRequester(result.getWorkspaceId(), result.getReviewId(), reader);
+        var review = details.detailForRequester(result.getWorkspaceId(), result.getReviewId(), reader);
         assertThat(review.contentState()).isEqualTo(ReviewContentState.UNAVAILABLE);
         assertThat(review.results()).isNull();
         assertThat(review.practices()).isEmpty();

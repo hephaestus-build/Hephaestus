@@ -715,7 +715,8 @@ The stored state is the truth. An event says only that `live` is new, and the pa
 2. Each server listens on that channel and checks its own streams of that review (`ReviewProgressHub`).
 3. A check reads what this reader may see now, and compares its cursor with the last one. The server sends an event only if the cursor differs.
 
-The cursor is a digest of what the reader sees, so each server computes the same one, and a change that the reader may not see sends nothing.
+The cursor is a digest of what the reader sees, so each server computes the same one.
+A change that the reader may not see sends nothing.
 A stream that opens with a cursor gets an event at once if the state is not the same.
 Thus a lost event, a repeated event and a stream on another server all lead to the same page.
 Every 20 seconds, each stream makes the same check without a notification. This also finds a changed assignment or an ended access.
