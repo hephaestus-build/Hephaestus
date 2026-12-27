@@ -14,11 +14,13 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
@@ -51,6 +53,7 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope;
 import de.tum.cit.aet.hephaestus.work.spi.ScopeIdResolver;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -58,6 +61,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -67,7 +71,9 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest {
@@ -123,6 +129,18 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
+
+    @Autowired
+    private WorkspaceLifecycleService lifecycle;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private PeopleRegistry people;
 
     @Autowired
     private ConnectionRepository connections;
@@ -620,6 +638,101 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
                 .isFalse();
         assertThat(teamMembershipRepository.existsByTeam_IdAndUser_Id(kept.getId(), member.getId()))
                 .isTrue();
+    }
+
+    @Test
+    void shouldStoreAMemberOfATeamOnlyWhileTheWorkspaceIsActive() {
+        Workspace workspace = connectedWorkspace();
+        User person = userRepository.save(TestUserFactory.createUser(MEMBER_ID, "team-member", githubProvider));
+        teamMembershipRepository.save(
+                new TeamMembership(storeTeam(503L, testOrganization), person, TeamMembership.Role.MEMBER));
+        var removed = removalOf(person);
+
+        whileAnotherTransactionSuspends(workspace, () -> membershipListener.onMemberRemoved(removed));
+        assertThat(currentRoles(workspace)).isEmpty();
+        assertThat(people.findHuman(new PersonIdentity(githubProviderId(), Long.toString(MEMBER_ID), null)))
+                .as("no account for a person whom the paused workspace does not take")
+                .isEmpty();
+
+        lifecycle.resumeWorkspace(workspace.getWorkspaceSlug());
+        membershipListener.onMemberRemoved(removed);
+        assertThat(currentRoles(workspace)).containsExactly("MEMBER");
+    }
+
+    @Test
+    void shouldOnlyLowerTheRoleOfACurrentMemberWhileTheWorkspaceIsSuspended() {
+        Workspace workspace = connectedWorkspace();
+        User person = userRepository.save(TestUserFactory.createUser(MEMBER_ID, "member", githubProvider));
+        listed(person, OrganizationMemberRole.ADMIN);
+        assertThat(currentRoles(workspace)).containsExactly("ADMIN");
+        lifecycle.suspendWorkspace(workspace.getWorkspaceSlug());
+
+        jdbc.update("UPDATE membership SET role_source = 'PERSON' WHERE workspace_id = ?", workspace.getId());
+        listed(person, OrganizationMemberRole.MEMBER);
+        assertThat(currentRoles(workspace)).as("a role that a person set").containsExactly("ADMIN");
+
+        jdbc.update("UPDATE membership SET role_source = 'PROVIDER' WHERE workspace_id = ?", workspace.getId());
+        listed(person, OrganizationMemberRole.MEMBER);
+        assertThat(currentRoles(workspace)).containsExactly("MEMBER");
+
+        listed(person, OrganizationMemberRole.ADMIN);
+        assertThat(currentRoles(workspace)).as("a higher role").containsExactly("MEMBER");
+
+        // The former member below was an admin, so the provider's role is lower than the one that the row keeps.
+        jdbc.update("UPDATE membership SET role = 'ADMIN' WHERE workspace_id = ?", workspace.getId());
+        membershipRepository.deleteByOrganizationIdAndUserIdIn(
+                required(testOrganization.getId()), List.of(required(person.getId())));
+        membershipListener.onMemberRemoved(removalOf(person));
+        assertThat(currentRoles(workspace)).as("a removal").isEmpty();
+
+        listed(person, OrganizationMemberRole.MEMBER);
+        assertThat(currentRoles(workspace)).as("a former admin").isEmpty();
+    }
+
+    /** GitHub lists the person with this role, and the workspace hears of the change. */
+    private void listed(User person, OrganizationMemberRole role) {
+        membershipRepository.upsertMembership(required(testOrganization.getId()), required(person.getId()), role);
+        membershipListener.onMemberAdded(new MembershipChangedEvent(
+                required(testOrganization.getId()),
+                testOrganization.getLogin(),
+                required(person.getId()),
+                person.getLogin(),
+                role.name()));
+    }
+
+    private Workspace connectedWorkspace() {
+        Workspace workspace = workspaceRepository
+                .findByOrganizationId(required(testOrganization.getId()))
+                .orElseThrow();
+        WorkspaceTestFixtures.connectGitHubApp(connections, workspace, 4711L);
+        return workspace;
+    }
+
+    private MembershipChangedEvent removalOf(User person) {
+        return new MembershipChangedEvent(
+                required(testOrganization.getId()),
+                testOrganization.getLogin(),
+                required(person.getId()),
+                person.getLogin(),
+                null);
+    }
+
+    /** The transaction of {@code change} has read the workspace when another one suspends it. */
+    private void whileAnotherTransactionSuspends(Workspace workspace, Runnable change) {
+        transactions.executeWithoutResult(status -> {
+            assertThat(workspaceRepository.findById(required(workspace.getId())))
+                    .isPresent();
+            CompletableFuture.runAsync(() -> lifecycle.suspendWorkspace(workspace.getWorkspaceSlug()))
+                    .join();
+            change.run();
+        });
+    }
+
+    private List<@Nullable String> currentRoles(Workspace workspace) {
+        return jdbc.queryForList(
+                "SELECT role FROM membership WHERE workspace_id = ? AND left_at IS NULL",
+                String.class,
+                workspace.getId());
     }
 
     private Team storeTeam(long nativeId, Organization organization) {
