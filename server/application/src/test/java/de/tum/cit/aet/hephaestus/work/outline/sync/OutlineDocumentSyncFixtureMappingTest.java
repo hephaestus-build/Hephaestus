@@ -142,6 +142,7 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() throws IOException {
+        lenient().when(collectionRepository.databaseNow()).thenReturn(Instant.parse("2026-02-01T00:00:00Z"));
         lenient().when(locks.tryShare(WORKSPACE, REF.connection())).thenReturn(true);
         lenient().when(locks.share(WORKSPACE, REF.connection())).thenReturn(true);
         lenient()

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -1522,7 +1523,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldNotWaitForACollectionWhoseReadFailed() {
+    void shouldReadACollectionWhoseReadFailedOnlyInAJobThatAnotherCauseStarts() {
         assertThat(runner.sourcesWait(workspaceId, connectionId)).isTrue();
         when(outlineApiClient.listDocuments(any(), eq(COLLECTION_ID), any()))
                 .thenThrow(new OutlineApiException("Outline /api/documents.list failed (HTTP 500)"));
@@ -1531,6 +1532,14 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
         assertThat(onlyCollection().getSyncStatus()).isEqualTo(SyncStatus.PENDING);
         assertThat(runner.sourcesWait(workspaceId, connectionId)).isFalse();
+
+        doReturn(List.of()).when(outlineApiClient).listDocuments(any(), eq(COLLECTION_ID), any());
+        registerSecondCollection();
+        syncRuns.sourceAdded(workspaceId, connectionId, IntegrationKind.OUTLINE);
+
+        assertThat(collectionRepository.findByWorkspaceIdOrderByCreatedAtAsc(workspaceId))
+                .hasSize(2)
+                .allSatisfy(row -> assertThat(row.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE));
     }
 
     private void registerSecondCollection() {

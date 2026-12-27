@@ -540,12 +540,10 @@ public class SyncJobService implements SmartLifecycle {
 
     private void persistProgress(
             long jobId,
+            UUID hold,
             @Nullable Integer itemsProcessed,
             @Nullable Integer itemsTotal,
             Map<String, Object> progressDetail) {
-        SyncJobHandle handle = activeHandles.get(jobId);
-        UUID hold = handle == null ? null : handle.hold();
-        if (hold == null) return;
         transactionTemplate.executeWithoutResult(status -> Optional.of(jobId)
                 .filter(id ->
                         syncJobRepository.recordProgress(id, hold, itemsProcessed, itemsTotal, progressDetail) == 1)

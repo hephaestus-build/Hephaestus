@@ -31,6 +31,7 @@ public final class SyncJobHandle implements SyncExecutionHandle {
     interface ProgressWriter {
         void writeProgress(
                 long jobId,
+                UUID hold,
                 @Nullable Integer itemsProcessed,
                 @Nullable Integer itemsTotal,
                 Map<String, Object> progressDetail);
@@ -179,8 +180,11 @@ public final class SyncJobHandle implements SyncExecutionHandle {
      * flush. It never reaches the runner: progress is a report about the sync, not part of it.
      */
     private boolean persist(Write write) {
+        // Its own claim: this server can hold the same job again under a later one.
+        UUID claim = hold;
+        if (claim == null) return false;
         try {
-            write.apply(writer, jobId);
+            write.apply(writer, jobId, claim);
             return true;
         } catch (DataAccessException refused) {
             synchronized (writeLock) {
@@ -220,8 +224,8 @@ public final class SyncJobHandle implements SyncExecutionHandle {
     /** Immutable snapshot of the buffered triple, so the DB write happens outside {@link #writeLock}. */
     private record Write(
             @Nullable Integer itemsProcessed, @Nullable Integer itemsTotal, Map<String, Object> progressDetail) {
-        void apply(ProgressWriter writer, long jobId) {
-            writer.writeProgress(jobId, itemsProcessed, itemsTotal, progressDetail);
+        void apply(ProgressWriter writer, long jobId, UUID hold) {
+            writer.writeProgress(jobId, hold, itemsProcessed, itemsTotal, progressDetail);
         }
     }
 

@@ -11,7 +11,7 @@ A sync that runs when you stop the servers ends as canceled or failed, as before
 A sync whose server was killed can still show as running. If it is an Outline sync, it continues on the new release about three minutes after its last sign of life.
 If it is a sync of another tool, the new release ends it as failed within about an hour.
 
-A collection whose read failed is read again at the next scheduled sync or with **Sync now**, no longer after five minutes.
+A collection whose read failed no longer starts a sync after five minutes. The next sync reads it again, and **Sync now** starts one.
 
 Remove the environment variable `OUTLINE_SYNC_CATCH_UP_DELAY` if you set it. Its earlier name is `HEPHAESTUS_INTEGRATION_OUTLINE_SYNC_CATCH_UP_DELAY`.
 The property `hephaestus.integration.outline.sync.catch-up-delay` is gone too. Hephaestus ignores each of them.

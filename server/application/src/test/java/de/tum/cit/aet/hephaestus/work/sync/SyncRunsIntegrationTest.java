@@ -19,6 +19,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.Outline
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
+import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
+import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.sync.metrics.SyncMetrics;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -277,6 +279,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
             storePage();
             paused.complete(handle);
             awake.join();
+            handle.progress(7, 9, SyncProgress.of(SyncPhase.ISSUES, "late"));
             try {
                 storePage();
                 refused.complete(null);
@@ -361,12 +364,16 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(job.getFinishedAt() == null).isEqualTo(expected == SyncJobStatus.PENDING);
     }
 
-    /** The previous release wrote no hold, so its row of a killed server has none. */
-    @Test
-    void shouldTakeAJobOfThePreviousReleaseOnceWhenTwoServersLookAtTheSameTime() throws Exception {
-        long id = lostJob(0, false);
-        jdbc.update("UPDATE sync_job SET held_by = NULL WHERE id = ?", id);
-        var servers = List.of(server(), server());
+    /** The previous release wrote no hold, and it only marked a waiting job that an admin canceled. */
+    @ParameterizedTest
+    @CsvSource({"RUNNING,false,1,SUCCEEDED", "PENDING,true,0,CANCELLED"})
+    void shouldTakeAJobOfThePreviousReleaseOnceWhenTwoServersLookAtTheSameTime(
+            SyncJobStatus stored, boolean cancelRequested, int lost, SyncJobStatus expected) throws Exception {
+        long id = lostJob(0, cancelRequested);
+        jdbc.update("UPDATE sync_job SET held_by = NULL, status = ? WHERE id = ?", stored.name(), id);
+        var servers = List.of(
+                new Server(SyncRunsIntegrationTest::endWhenStopped),
+                new Server(SyncRunsIntegrationTest::endWhenStopped));
         var together = new CyclicBarrier(servers.size());
 
         try (var threads = Executors.newFixedThreadPool(servers.size())) {
@@ -382,8 +389,8 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(servers).flatExtracting(server -> server.reads).containsExactly(FULL);
         assertThat(onlyJob().getId()).isEqualTo(id);
-        assertThat(onlyJob().getLost()).isOne();
-        assertThat(onlyJob().getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED);
+        assertThat(onlyJob().getLost()).isEqualTo(lost);
+        assertThat(onlyJob().getStatus()).isEqualTo(expected);
     }
 
     /** After a pause of the database, the row of a healthy job is old until the next heartbeat. */

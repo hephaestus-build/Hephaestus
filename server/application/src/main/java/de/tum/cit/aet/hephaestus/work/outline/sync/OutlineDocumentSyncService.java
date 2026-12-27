@@ -167,7 +167,7 @@ public class OutlineDocumentSyncService {
     private void syncWorkspace(
             SyncContext ctx, @Nullable SyncExecutionHandle handle, SyncJobType type, EventAttempt attempt) {
         long workspaceId = ctx.workspaceId();
-        Instant now = Instant.now();
+        Instant now = collectionRepository.databaseNow();
         BooleanSupplier cancelled = cancellationOf(handle);
         Map<String, OutlineCollectionModel> live = refreshCatalog(ctx, attempt);
         deletionSweep.clearDeletedCollections(ctx.grant(), ctx.limitWaits(), live.keySet(), attempt);
@@ -227,7 +227,7 @@ public class OutlineDocumentSyncService {
         if (pending.isEmpty()) {
             return;
         }
-        Instant now = Instant.now();
+        Instant now = collectionRepository.databaseNow();
         BooleanSupplier cancelled = cancellationOf(handle);
         SyncPass pass = new SyncPass(properties.sync().exportBudget());
         Map<String, OutlineDocumentSnapshot> existing = loadExisting(ctx);
@@ -298,6 +298,7 @@ public class OutlineDocumentSyncService {
         return synced;
     }
 
+    /** Both times are of the database, so the clock of a server cannot hide a change that Outline had since. */
     private static boolean readInJob(@Nullable SyncExecutionHandle handle, OutlineCollection collection) {
         Instant startedAt = handle == null ? null : handle.startedAt();
         Instant syncedAt = collection.getDocumentsSyncedAt();

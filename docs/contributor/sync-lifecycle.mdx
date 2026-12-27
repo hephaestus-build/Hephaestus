@@ -441,11 +441,16 @@ So a server that lost its job stores nothing more, and its page rolls back with 
 
 The hold is bound to the thread of the job. A runner that stores on other threads must hand it on.
 
-**Sources that wait.** A new or resumed source sets `again` on the job that runs, and the next job reads the source right after it.
+**Sources that wait.** A new or resumed source sets `again` on the job that runs, and the next job reads the sources that then wait.
 If no job runs, the job starts at once. Such a job has the trigger `SYSTEM` and reads only the sources that wait.
 If sources still wait after a job, `SyncRuns` asks for the next one after 5 minutes.
 
-It does not ask for a source whose last read failed. The source shows its error, the job shows a warning, and the next scheduled job reads it again.
+A resumed collection has one exception. If an admin pauses and resumes a collection while a job reads it, that job can still mark it as read.
+Then a change in Outline during the pause waits for the next scheduled job.
+
+A source whose last read failed does not ask for a job. The source shows its error, and the job shows a warning.
+The next job reads it again, also a job that another waiting source asked for.
+
 After a job that failed, only the schedule or a person asks again.
 After an admin canceled a job, the sources that it did not read still wait, so the next job reads them after 5 minutes.
 

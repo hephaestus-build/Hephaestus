@@ -290,6 +290,8 @@ public class SyncRuns {
         SyncJob job = jobRows.findById(waiting.getId()).orElseThrow();
         SyncJobHandle handle = jobs.handleOf(job);
         handle.claimed(hold, job.getStartedAt());
+        // The previous release only marked a waiting job that an admin canceled.
+        handle.refreshCancellation(job.isCancelRequested());
         publish(job);
         return new Claim(new SyncJobService.Started(job, handle), source.toRef());
     }

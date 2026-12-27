@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.outline.domain;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection.MirrorState;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection.SyncStatus;
 import jakarta.persistence.QueryHint;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.hibernate.jpa.HibernateHints;
@@ -86,10 +88,15 @@ public interface OutlineCollectionRepository extends JpaRepository<OutlineCollec
 
     /**
      * Whether an ENABLED collection still awaits a clean pass. One whose last read failed is left out: its page shows the
-     * error, and the next full pass reads it again.
+     * error, and the next job reads it again, whatever asked for that job.
      */
     @Query("SELECT COUNT(c) > 0 FROM OutlineCollection c WHERE c.workspaceId = :workspaceId "
             + "AND c.connectionId = :connectionId AND c.state = ENABLED AND c.syncStatus = PENDING "
             + "AND c.lastSyncError IS NULL")
     boolean existsWaiting(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
+
+    /** The time of a pass. A job compares it with its own start, which the database wrote. */
+    @WorkspaceAgnostic("Reads the clock of the database and no table")
+    @Query(value = "SELECT now()", nativeQuery = true)
+    Instant databaseNow();
 }

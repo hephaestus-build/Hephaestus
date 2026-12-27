@@ -75,6 +75,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -196,6 +197,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
 
     @BeforeEach
     void setUp() {
+        lenient().when(collectionRepository.databaseNow()).thenReturn(T2);
         lenient().when(locks.tryShare(WORKSPACE, REF.connection())).thenReturn(true);
         lenient().when(locks.share(WORKSPACE, REF.connection())).thenReturn(true);
         lenient()
@@ -429,6 +431,36 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         // Newest-first ordering means the single budget unit went to doc-1.
         verify(outlineApiClient).exportDocument(SERVER_URL, "token", "doc-1");
         verify(outlineApiClient, never()).exportDocument(SERVER_URL, "token", "doc-2");
+    }
+
+    /** The clock of this server is ahead of the database in the first two rows and behind it in the last one. */
+    @ParameterizedTest
+    @CsvSource({
+        "2026-02-01T00:00:00Z,2026-02-01T00:01:00Z,false,2",
+        "2026-02-01T00:00:00Z,2026-02-01T00:01:00Z,true,2",
+        "2100-02-01T00:00:00Z,2100-01-31T23:59:00Z,false,1"
+    })
+    void shouldReadACollectionAgainInAJobThatStartedAfterItsLastPassByTheClockOfTheDatabase(
+            Instant passStart, Instant jobStart, boolean waitingPass, int reads) {
+        when(collectionRepository.databaseNow()).thenReturn(passStart);
+        when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID, LimitWaits.JOB))
+                .thenReturn(List.of());
+        var sync = service(10);
+        if (waitingPass) {
+            when(collectionRepository.findByWorkspaceIdAndStateAndSyncStatus(
+                            WORKSPACE, MirrorState.ENABLED, SyncStatus.PENDING))
+                    .thenReturn(List.of(collection));
+            sync.syncPendingCollections(REF, null);
+        } else {
+            sync.syncWorkspace(REF, null, SyncJobType.RECONCILIATION, EventAttempt.none());
+        }
+        assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
+
+        SyncExecutionHandle job = mock(SyncExecutionHandle.class);
+        when(job.startedAt()).thenReturn(jobStart);
+        sync.syncWorkspace(REF, job, SyncJobType.RECONCILIATION, EventAttempt.none());
+
+        verify(outlineApiClient, times(reads)).listDocuments(SERVER_URL, "token", COLLECTION_ID, LimitWaits.JOB);
     }
 
     @Test
