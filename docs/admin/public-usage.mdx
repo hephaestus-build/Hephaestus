@@ -169,13 +169,14 @@ That database has no released half-year, no saved choice and no withdrawal.
      > "$tmp" && mv "$tmp" usage-withdrawals.json || { rm -f "$tmp"; false; }
    ```
 
+   If the command fails with `relation "public_usage_policy" does not exist`, the upgrade stopped before it renamed the table.
+   Then run the command again with `instance_settings` in place of `public_usage_policy`.
+
    Each entry is a withdrawn half-year, such as `2026-04`, or one of its figures, such as `2026-04/REVIEWED_PEOPLE`.
-   If either command exits with an error, stop. Do not restore the database until both copies are saved.
+   If either command exits with another error, stop. Do not restore the database until both copies are saved.
 3. Follow [Roll back](./upgrade-to-1-0#roll-back): restore the verified backup into the database, then install the previous release.
    Do not start the previous release on the upgraded database.
    Its audit log does not know the events `PUBLIC_USAGE_CHANGED` and `PUBLIC_USAGE_WITHDRAWN`.
    A page of the audit log that holds one of them fails to load, also for the events beside it.
 4. Before you upgrade again, set `config.publicUsage.enabled: false`. The saved choice is gone, so the chart value decides.
 5. After the upgrade, follow [Recover after a restore or a rollback](#recover-after-a-restore-or-a-rollback).
-
-The migration refuses its own rollback while released half-years, a saved choice or a withdrawal exist.
