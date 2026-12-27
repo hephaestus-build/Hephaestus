@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.sync;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
@@ -39,6 +40,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.task.TaskRejectedException;
 import org.springframework.core.task.support.TaskExecutorAdapter;
@@ -473,13 +475,17 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         busy.busy = true;
         busy.runs.request(request(SyncJobTrigger.MANUAL), null);
 
+        var beans = new StaticListableBeanFactory(Map.of("syncRuns", busy.runs));
+        var guard = new SyncJobWorkspacePurgeGuard(jobRows, beans.getBeanProvider(SyncRuns.class));
+
+        assertThatCode(() -> guard.verifyQuiescent(workspace.getId())).doesNotThrowAnyException();
         // The other tools start a waiting job without a look at the workspace, so it blocks the purge as one that runs.
         jdbc.update("UPDATE sync_job SET kind = 'GITHUB' WHERE workspace_id = ?", workspace.getId());
-        assertThatThrownBy(() -> workspaceLifecycle.purgeWorkspace(workspace.getWorkspaceSlug()))
+        assertThatThrownBy(() -> guard.verifyQuiescent(workspace.getId()))
                 .isInstanceOf(WorkspacePurgeBlockedException.class);
         jdbc.update("UPDATE sync_job SET kind = 'OUTLINE' WHERE workspace_id = ?", workspace.getId());
 
-        workspaceLifecycle.purgeWorkspace(workspace.getWorkspaceSlug());
+        assertThat(workspaceLifecycle.purgeAgain(workspace.getId())).isTrue();
 
         var next = server();
         next.runs.tick();

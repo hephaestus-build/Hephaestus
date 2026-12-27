@@ -1445,15 +1445,15 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 .getContent();
     }
 
-    /** The first server stops between two collections. */
+    /** The first server stops while it reads the second collection. */
     @Test
     void shouldContinueTheJobOfAStoppedServerWithTheCollectionsThatItDidNotRead() {
         registerSecondCollection();
         var first = new SyncJobService(
                 syncJobRepository, syncRunRepository, syncConnections, syncRequests, events, transactions);
-        var stopped = new AtomicReference<@Nullable String>();
+        var readFirst = new AtomicReference<@Nullable String>();
         when(outlineApiClient.listDocuments(any(), any(), any())).thenAnswer(call -> {
-            if (stopped.compareAndSet(null, call.getArgument(1))) first.stop();
+            if (!readFirst.compareAndSet(null, call.getArgument(1))) first.stop();
             return List.of();
         });
         new SyncRuns(
@@ -1471,7 +1471,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         assertThat(jobs())
                 .singleElement()
                 .satisfies(job -> assertThat(job.getStatus()).isEqualTo(SyncJobStatus.PENDING));
-        String readBefore = Objects.requireNonNull(stopped.get());
+        String readBefore = Objects.requireNonNull(readFirst.get());
         clearInvocations(outlineApiClient);
 
         syncRuns.tick();
