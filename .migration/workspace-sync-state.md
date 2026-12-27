@@ -3,7 +3,7 @@
 - **When:** in the window
 - **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
 
-The migration copies the repository selection and the times of the last syncs of each workspace into the table `workspace_sync_state`.
+The migration copies the repository selection and the times of the last syncs of each workspace that is not purged into the table `workspace_sync_state`.
 It checks each copy before it removes the columns from `workspace`. If a copy differs, it stops and this step changes nothing.
 Changes that ran before this one stay in the database, so do not start the previous release on it. A second try gives the same result.
 Follow [If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) and report the error of the Job log to the maintainers.

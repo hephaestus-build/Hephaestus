@@ -563,6 +563,28 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     @Test
+    void shouldStoreTheTimeOfEachPartOnItsOwnAndGoOnToFollowEveryProject() {
+        long id = workspace("sync-times", persistUser("sync-times-owner")).getId();
+        Instant teams = Instant.parse("2026-10-22T08:00:00Z");
+        Instant issueTypes = teams.plusSeconds(1);
+        Instant issueDependencies = teams.plusSeconds(2);
+        Instant subIssues = teams.plusSeconds(3);
+        syncStates.recordSynced(id, WorkspaceSyncStates.Part.TEAMS, teams);
+        syncStates.recordSynced(id, WorkspaceSyncStates.Part.ISSUE_TYPES, issueTypes);
+        syncStates.recordSynced(id, WorkspaceSyncStates.Part.ISSUE_DEPENDENCIES, issueDependencies);
+        syncStates.recordSynced(id, WorkspaceSyncStates.Part.SUB_ISSUES, subIssues);
+
+        assertThat(syncStates.times(id))
+                .isEqualTo(new WorkspaceSyncStates.Times(issueTypes, issueDependencies, subIssues));
+        assertThat(syncStates.anyAwaitsTeamSync(List.of(id), teams.minusMillis(1)))
+                .isFalse();
+        assertThat(syncStates.anyAwaitsTeamSync(List.of(id), teams)).isTrue();
+        assertThat(syncStates.followsSelectedOnly(id))
+                .as("a workspace that stored times and no choice")
+                .isFalse();
+    }
+
+    @Test
     void shouldKeepTheProjectSelectionWhenASyncTimestampWriterLoadedTheWorkspaceBeforeTheChange() throws Exception {
         User owner = persistUser("stale-selection-owner");
         Workspace own = workspace("stale-selection", owner);

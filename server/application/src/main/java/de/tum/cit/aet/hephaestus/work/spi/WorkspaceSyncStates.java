@@ -16,7 +16,7 @@ public interface WorkspaceSyncStates {
     /** Stores the choice in the caller's transaction. The caller holds the row of the workspace. */
     void select(long workspaceId, RepositorySelection selection);
 
-    /** The times of the last syncs, each null before the first one. */
+    /** The times of the last syncs of these parts, each null before the first one. {@link #anyAwaitsTeamSync} is about the teams. */
     Times times(long workspaceId);
 
     /** Records when a sync last read this part. It locks the workspace and stores nothing if that is gone or purged. */

@@ -16,8 +16,9 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Row security shows a state only to its workspace. Each method binds that workspace itself, so a caller that forgot to
- * bind it never reads "it follows every project".
+ * Row security shows a state only to its workspace. Each method for one workspace binds it itself, so a caller that
+ * forgot to bind it never reads "it follows every project". The question about several workspaces goes to a function of
+ * the database that answers only yes or no.
  */
 @Component
 @RequiredArgsConstructor

@@ -487,7 +487,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var syncWaits = meetings.meet(
                 Tx.stopping(
                         () -> workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug()),
-                        "delete from workspace_sync_state"),
+                        "delete from workspace_sync_state wss1_0 where"),
                 Tx.running(() -> {
                     syncStates.recordSynced(workspaceId, WorkspaceSyncStates.Part.TEAMS, Instant.now());
                     return true;
