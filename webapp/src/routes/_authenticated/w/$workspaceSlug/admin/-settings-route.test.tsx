@@ -133,7 +133,7 @@ describe("workspace settings route", () => {
 			{ name: "The app is suspended in GitHub" },
 			ROUTE_RENDER_WAIT,
 		);
-		expect(link.getAttribute("href")).toBe("/w/acme/admin/integrations");
+		expect(link.getAttribute("href")).toBe("/w/acme/admin/integrations/scm");
 	});
 
 	it("says practice reviews are on from the workspace list and offers no feature switches", async () => {

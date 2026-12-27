@@ -640,6 +640,7 @@ de.tum.cit.aet.hephaestus.mentor.runtime.MentorSourceRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamAttemptRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamOwnerRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamQuestionRepository
+de.tum.cit.aet.hephaestus.delivery.notices.NoticeUpdates.requestCheck()
 de.tum.cit.aet.hephaestus.delivery.notification.ClosedWorkspaceEmails
 de.tum.cit.aet.hephaestus.delivery.notification.NotificationRedeliveryJob
 de.tum.cit.aet.hephaestus.delivery.notification.OverduePublicationMeter

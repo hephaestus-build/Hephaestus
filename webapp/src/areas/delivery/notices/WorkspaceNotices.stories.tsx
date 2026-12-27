@@ -51,16 +51,43 @@ export const Open = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("link", { name: "The app is suspended in GitHub" }),
-		).toHaveAttribute("href", "/w/ase/admin/integrations");
-		await expect(canvas.getByText("Slack did not confirm this token")).toBeVisible();
+		).toHaveAttribute("href", "/w/ase/admin/integrations/scm");
+		await expect(canvas.getByRole("link", { name: "Slack refused access" })).toHaveAttribute(
+			"href",
+			"/w/ase/admin/integrations/slack",
+		);
+		await expect(canvas.getByText(/connect the same Slack workspace/u)).toBeVisible();
+		await expect(canvas.queryByText(/disconnect Slack/iu)).toBeNull();
+	},
+});
+
+export const Webhook = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			notices: [
+				{
+					tool: "GITLAB",
+					cause: "WEBHOOK_UNAVAILABLE",
+					action: "GRANT_WEBHOOK_ACCESS",
+					openedAt: hoursBefore(1),
+				},
+			],
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("link", { name: "Hephaestus could not confirm a webhook in GitLab" }),
+		).toHaveAttribute("href", "/w/ase/admin/integrations/scm");
 	},
 });
 
 export const Closed = meta.story({
 	args: { state: { status: "ready", notices: [{ ...suspension, closedAt: minutesBefore(5) }] } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/Resolved “The app is suspended in GitHub”/u)).toBeVisible();
-		await expect(canvas.queryByText("Unsuspend the app in GitHub.")).toBeNull();
+		await expect(canvas.getByText("The app is suspended in GitHub")).toBeVisible();
+		await expect(canvas.getByText(/Closed/u)).toHaveTextContent("Closed 5 minutes ago");
+		await expect(canvas.queryByRole("link")).toBeNull();
 	},
 });
 

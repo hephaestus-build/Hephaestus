@@ -14,7 +14,7 @@ import {
 } from "./WorkspacePublicActivitySettings";
 
 export interface WorkspaceSettingsPageProps {
-	/** Whether members get value from the workspace yet, first because it is what an admin acts on. */
+	/** Whether members get value from the workspace yet. */
 	setupSummary?: ReactNode;
 	notices?: ReactNode;
 	/** The support resources that the workspace saved itself. Absent when it has none. */

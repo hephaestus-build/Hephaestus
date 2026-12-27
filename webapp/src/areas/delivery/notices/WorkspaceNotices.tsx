@@ -1,15 +1,32 @@
 import { Link } from "@tanstack/react-router";
 import { useId } from "react";
 
+import type { ConnectionProblemTypeSchema } from "@/api/schemas.gen";
 import type { WorkspaceNotice } from "@/api/types.gen";
-import { connectionProblemCopy } from "@/areas/connections/admin/integrations/connection-problem-copy";
 import { InlineLink } from "@/components/common/InlineLink";
 import type { PanelState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { RelativeTime } from "@/components/common/RelativeTime";
+import { definitionFor } from "@/components/common/status-def";
 import { Item, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
+import { DETAIL_ROUTE } from "@/lib/provider/integration-routes";
 import { getProviderLabel } from "@/lib/provider/provider-labels";
+
+type Cause = (typeof ConnectionProblemTypeSchema)["examples"][number];
+
+const titles = {
+	CREDENTIAL_UNREADABLE: (name) => `Hephaestus cannot read the stored credential for ${name}`,
+	PROVIDER_SUSPENDED: (name) => `The app is suspended in ${name}`,
+	PROVIDER_REFUSED: (name) => `${name} refused access to the app`,
+	CREDENTIAL_REFUSED: (name) => `${name} refused access`,
+	CREDENTIAL_SHARED: (name) => `Another workspace uses the same ${name} token`,
+	CREDENTIAL_EXPIRING: (name) => `The ${name} token expires soon`,
+	WEBHOOK_UNAVAILABLE: (name) => `Hephaestus could not confirm a webhook in ${name}`,
+	WEBHOOK_AT_OTHER_ADDRESS: (name) => `A webhook in ${name} points to another address`,
+	WEBHOOK_CONNECTION_ERROR: (name) => `${name} could not reach Hephaestus for a webhook`,
+	WEBHOOK_HTTP_ERROR: (name) => `Hephaestus returned an error for a webhook from ${name}`,
+} satisfies Record<Cause, (name: string) => string>;
 
 interface WorkspaceNoticesProps {
 	workspaceSlug: string;
@@ -59,26 +76,25 @@ export function WorkspaceNotices({ workspaceSlug, state }: WorkspaceNoticesProps
 function NoticeRow({ notice, workspaceSlug }: { notice: WorkspaceNotice; workspaceSlug: string }) {
 	const name = getProviderLabel(notice.tool);
 	const open = notice.closedAt === undefined;
-	const copy = connectionProblemCopy(
-		{ type: notice.cause, action: notice.action },
-		notice.tool,
-		name,
-	);
+	const title = definitionFor(titles, notice.cause, () => "Connection needs attention")(name);
+	const to =
+		definitionFor(DETAIL_ROUTE, notice.tool, undefined) ?? "/w/$workspaceSlug/admin/integrations";
 	return (
 		<Item render={<li />} variant="row">
 			<ItemContent>
 				<ItemTitle>
 					{open ? (
-						<InlineLink
-							render={<Link to="/w/$workspaceSlug/admin/integrations" params={{ workspaceSlug }} />}
-						>
-							{copy.title}
-						</InlineLink>
+						<InlineLink render={<Link to={to} params={{ workspaceSlug }} />}>{title}</InlineLink>
 					) : (
-						<>Resolved “{copy.title}”</>
+						title
 					)}
 				</ItemTitle>
-				{open && <ItemDescription>{copy.repair}</ItemDescription>}
+				{open && notice.tool === "SLACK" && notice.cause === "CREDENTIAL_REFUSED" && (
+					<ItemDescription>
+						If Slack ended access, check the deletion date in Integrations. To keep the data,
+						connect the same Slack workspace before that date.
+					</ItemDescription>
+				)}
 				<ItemDescription>
 					{name} · {open ? "Opened" : "Closed"}{" "}
 					<RelativeTime value={notice.closedAt ?? notice.openedAt} />

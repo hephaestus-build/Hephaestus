@@ -1,7 +1,6 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { WorkspaceNotices } from "@/areas/delivery/notices/WorkspaceNotices";
 import { withStandardPage } from "@/stories/decorators";
 import { daysAfter, daysBefore } from "@/stories/story-clock";
 
@@ -45,7 +44,6 @@ const meta = preview.meta({
 	tags: ["autodocs"],
 	args: {
 		workspaceSlug: "ase",
-		notices: <WorkspaceNotices workspaceSlug="ase" state={{ status: "ready", notices: [] }} />,
 		practicesEnabled: true,
 		publicActivity,
 		hiddenPeople,

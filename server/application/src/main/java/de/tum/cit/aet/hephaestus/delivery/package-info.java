@@ -35,6 +35,8 @@
             "work::items",
             "work::scm-spi",
             "work::spi",
+            "workspaces::authorization",
+            "workspaces::context",
             "workspaces::spi",
         })
 @org.jspecify.annotations.NullMarked
