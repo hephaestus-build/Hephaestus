@@ -1084,6 +1084,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 scan.getId(),
                 job,
                 0,
+                null,
                 List.of(new ReviewCaptureDecision(
                         scenario.owner().practice().getId(),
                         ReviewPracticeStatus.READY,
