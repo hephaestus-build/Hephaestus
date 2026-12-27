@@ -105,7 +105,7 @@ public class ReviewOccasionPass {
 
     /**
      * @param retire also removes old decisions. The query reads each one that a review still names, so {@link #tick}
-     *     asks for them less often, and only when no event is due.
+     *     asks for them less often, and only after a pass has worked through its due events.
      * @return whether the pass came to the end of the queue
      */
     boolean run(Instant now, boolean enabled, boolean retire, int limit, long stop) {
