@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798339285613-1" author="hephaestus">
+        <preConditions onFail="HALT">
+            <sqlCheck expectedResult="1">SELECT count(*) FROM pg_trigger WHERE tgname = 'agent_sandbox_deleted_report_draft' AND tgrelid = 'public.agent_sandbox'::regclass</sqlCheck>
+        </preConditions>
+        <comment>The server that deletes a sandbox starts the next waiting work itself, for every kind of sandbox. The database told the servers only about the sandbox of a report draft.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+DROP TRIGGER agent_sandbox_deleted_report_draft ON public.agent_sandbox;
+DROP FUNCTION public.wake_report_draft_dispatch();
+]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+CREATE FUNCTION public.wake_report_draft_dispatch() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+ PERFORM pg_notify('agent_run', 'DRAFT_REPORT');
+ RETURN OLD;
+END $$;
+CREATE TRIGGER agent_sandbox_deleted_report_draft AFTER DELETE ON public.agent_sandbox
+    FOR EACH ROW WHEN (OLD.kind = 'DRAFT_REPORT') EXECUTE FUNCTION public.wake_report_draft_dispatch();
+]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
