@@ -35,6 +35,17 @@ export function preservationSql(preserved: PreservedPeopleIds): string {
      ) fixture ORDER BY kind,value;`;
 }
 
+/** The kind and first id of each row that only one fingerprint holds, and so no name and no login. */
+export function changedRows(before: string, after: string): string[] {
+	const earlier = new Set(before.split("\n"));
+	const later = new Set(after.split("\n"));
+	const changed = [...earlier.symmetricDifference(later)].flatMap((row) => {
+		const found = /^(?<kind>account|identity|user|workspace|membership|connection)\|(?<id>\d+)/u.exec(row);
+		return found ? [`${found.groups?.kind} ${found.groups?.id}`] : [];
+	});
+	return [...new Set(changed)].toSorted();
+}
+
 /** How a migration that an event trigger was to stop after `applied` of `pending` new change sets ended. */
 export type PartialMigration =
 	| { readonly kind: "stopped"; readonly reached: number }
