@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import java.sql.DriverManager;
 import java.util.UUID;
 import liquibase.Liquibase;
@@ -106,13 +107,14 @@ class PracticeMeaningKeyMigrationTest {
                         "987201 old",
                         "987202 current");
 
-        try (var connection =
-                        DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
-                var liquibase = new Liquibase(
-                        "db/master.xml",
-                        new ClassLoaderResourceAccessor(),
-                        DatabaseFactory.getInstance()
-                                .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
+        // A stopped process can commit a change set before Liquibase records it, so a second run must also pass.
+        try (var liquibase = liquibase(database)) {
+            PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG);
+        }
+        PracticeMigrationFixture.execute(
+                database, "DELETE FROM databasechangelog WHERE filename LIKE '%" + CHANGELOG + "'");
+
+        try (var liquibase = liquibase(database)) {
             PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG);
 
             assertThat(PracticeMigrationFixture.column(database, BY_MEANING)).isEqualTo(currentness);
@@ -166,5 +168,13 @@ class PracticeMeaningKeyMigrationTest {
             assertThat(PracticeMigrationFixture.column(database, BY_DIGEST))
                     .containsAll(currentness.subList(1, currentness.size()));
         }
+    }
+
+    private static Liquibase liquibase(TestDatabase database) throws Exception {
+        var connection = DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
+        return new Liquibase(
+                "db/master.xml",
+                new ClassLoaderResourceAccessor(),
+                DatabaseFactory.getInstance().findCorrectDatabaseImplementation(new JdbcConnection(connection)));
     }
 }
