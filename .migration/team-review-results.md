@@ -10,8 +10,8 @@ The migration deletes this data of every team in every workspace:
 - the guidance that Hephaestus wrote for a team, with its earlier versions;
 - the team feedback that Hephaestus wrote from one of these.
 
-It also ends each finished data export that holds a member's question. That person can request a new export.
-A person who wants to keep their own team questions can download a data export before the window.
+It also ends each finished data export of a person who asked a team question or recorded a team decision. That person can request a new export.
+A person who wants to keep their own team questions and decisions can download a data export before the window.
 Team reviews, their results and the other feedback on them stay. So do the reviews and conversations of each person.
 
 A server of the previous release still reads and writes this data, so none can run beside the new release.

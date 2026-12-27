@@ -23,8 +23,9 @@ class TeamQuestionsRemovalMigrationTest {
 
     /**
      * One team of workspace 979901. Account 979902 asked a question there and one in their own conversation, account
-     * 979903 recorded a decision, and account 979904 did neither. The rows need no parents, because the replica role skips the foreign keys. The body of each
-     * team message says what must happen to it.
+     * 979903 recorded a decision, and account 979904 did neither. The replica role skips the foreign keys, so a row can
+     * name a parent that is not here. The body of each team message says what must happen to it. Key 50 is the attempt
+     * of the team's review, 51 of the person's own question, and 52 of the team question.
      */
     private static final String EARLIER_ROWS = """
             SET session_replication_role = replica;
@@ -75,16 +76,27 @@ class TeamQuestionsRemovalMigrationTest {
                 'thread', 0, 0, 0, 'PERSONAL', '1', n::text, now(), now() + interval '1 day', 'OPEN'
             FROM (VALUES (20, 'TEAM', pg_temp.key(90), pg_temp.key(92)), (21, 'PERSONAL', NULL::uuid, NULL::uuid))
                 source(n, owner_kind, team_id, review_id);
-            INSERT INTO mentor_event(id, kind, disposition, workspace_id, review_id, job_id, admission_digest, occurred_at,
-                received_at, owner_kind, team_id)
-            VALUES (pg_temp.key(42), 'REVIEW_SEALED', 'PENDING', 979901, gen_random_uuid(), gen_random_uuid(), 'digest',
-                now(), now(), 'TEAM', pg_temp.key(90));
+            INSERT INTO mentor_event(id, kind, disposition, request_id, workspace_id, review_id, job_id, admission_digest,
+                occurred_at, received_at, owner_kind, team_id)
+            VALUES (pg_temp.key(42), 'REVIEW_SEALED', 'OPENED', pg_temp.key(32), 979901, pg_temp.key(93),
+                gen_random_uuid(), 'digest', now(), now(), 'TEAM', pg_temp.key(90));
+            INSERT INTO mentor_request(id, workspace_id, owner_kind, team_id, review_id, event_id, kind, version, opened_at,
+                deadline, state)
+            VALUES (pg_temp.key(32), 979901, 'TEAM', pg_temp.key(90), pg_temp.key(93), pg_temp.key(42), 'REVIEW', 1, now(),
+                now() + interval '1 day', 'OPEN');
+            INSERT INTO mentor_attempt(id, account_id, workspace_id, owner_kind, team_id, request_id, request_version,
+                work_class, state, claims, lease_epoch, due_at, deadline, created_at)
+            SELECT pg_temp.key(n), account_id, workspace_id, owner_kind, team_id, id, 1, 'BACKGROUND', 'QUEUED', 0, 0, now(),
+                now() + interval '1 day', now()
+            FROM mentor_request JOIN (VALUES (50, 32), (51, 31), (52, 30)) attempt(n, request) ON id = pg_temp.key(request);
+            INSERT INTO mentor_attempt_basis(attempt_id, account_id, owner_kind, team_id, workspace_id, recorded_at)
+            SELECT id, account_id, owner_kind, team_id, workspace_id, now() FROM mentor_attempt
+            WHERE id IN (pg_temp.key(50), pg_temp.key(51), pg_temp.key(52));
             INSERT INTO mentor_attempt_basis_edge(attempt_id, ordinal, account_id, owner_kind, team_id, workspace_id, kind,
                 ref_id, bounded)
-            SELECT pg_temp.key(50), ordinal, NULL, 'TEAM', pg_temp.key(90), 979901, kind, gen_random_uuid()::text, false
-            FROM (VALUES (0, 'REVIEW'), (1, 'RESULT'), (2, 'DECISION'), (3, 'ADVICE'), (4, 'MESSAGE')) edge(ordinal, kind);
-            INSERT INTO mentor_attempt_basis_edge(attempt_id, ordinal, account_id, owner_kind, kind, ref_id, bounded)
-            VALUES (pg_temp.key(51), 5, 979902, 'PERSONAL', 'MESSAGE', gen_random_uuid()::text, false);
+            SELECT id, ordinal, account_id, owner_kind, team_id, workspace_id, kind, gen_random_uuid()::text, false
+            FROM mentor_attempt JOIN (VALUES (50, 0, 'REVIEW'), (50, 1, 'RESULT'), (50, 2, 'DECISION'), (50, 3, 'ADVICE'),
+                (51, 0, 'MESSAGE'), (52, 0, 'MESSAGE'), (52, 1, 'RESULT')) edge(n, ordinal, kind) ON id = pg_temp.key(n);
 
             INSERT INTO account_export(account_id, status, expires_at, payload)
             SELECT account_id, 'READY', now() + interval '1 day', convert_to('{}', 'UTF8')
@@ -118,17 +130,21 @@ class TeamQuestionsRemovalMigrationTest {
                 .containsExactly("stays", "NOT_COMPOSED");
         assertThat(PracticeMigrationFixture.column(database, "SELECT kind FROM team_message_source ORDER BY ordinal"))
                 .containsExactly("RESULT", "VERSION");
-        for (String table : new String[] {"mentor_source", "mentor_request"}) {
-            assertThat(PracticeMigrationFixture.column(database, "SELECT owner_kind FROM " + table))
-                    .as("the person's own question in %s", table)
-                    .containsExactly("PERSONAL");
+        assertThat(PracticeMigrationFixture.column(database, "SELECT owner_kind FROM mentor_source"))
+                .containsExactly("PERSONAL");
+        assertThat(PracticeMigrationFixture.column(
+                        database, "SELECT owner_kind || ' ' || kind FROM mentor_request ORDER BY id"))
+                .containsExactly("PERSONAL MESSAGE", "TEAM REVIEW");
+        assertThat(PracticeMigrationFixture.column(database, "SELECT owner_kind || ' ' || kind FROM mentor_event"))
+                .containsExactly("TEAM REVIEW_SEALED");
+        for (String table : new String[] {"mentor_attempt", "mentor_attempt_basis"}) {
+            assertThat(PracticeMigrationFixture.column(database, "SELECT owner_kind FROM " + table + " ORDER BY 1"))
+                    .as("the attempt of the team question went with its request in %s", table)
+                    .containsExactly("PERSONAL", "TEAM");
         }
         assertThat(PracticeMigrationFixture.column(
-                        database, "SELECT owner_kind || ' ' || kind FROM mentor_event ORDER BY id"))
-                .as("the finished review still waits for its feedback")
-                .containsExactly("TEAM REVIEW_SEALED");
-        assertThat(PracticeMigrationFixture.column(
-                        database, "SELECT owner_kind || ' ' || kind FROM mentor_attempt_basis_edge ORDER BY ordinal"))
+                        database,
+                        "SELECT owner_kind || ' ' || kind FROM mentor_attempt_basis_edge ORDER BY attempt_id, ordinal"))
                 .containsExactly("TEAM REVIEW", "TEAM RESULT", "PERSONAL MESSAGE");
         assertThat(PracticeMigrationFixture.column(
                         database, "SELECT account_id || ' ' || status FROM account_export ORDER BY account_id"))
