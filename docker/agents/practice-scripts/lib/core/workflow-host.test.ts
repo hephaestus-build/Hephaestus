@@ -5,8 +5,8 @@ import path from "node:path";
 import { after, describe, test } from "node:test";
 
 import type { Candidate, ReviewOptions } from "./contract.ts";
-import { EvidenceReader, noReceipts } from "./evidence-reader.ts";
-import type { HostMessage } from "./ipc.ts";
+import { EvidenceReader, MAX_READ_BYTES, noReceipts } from "./evidence-reader.ts";
+import type { HostMessage, JobFiles } from "./ipc.ts";
 import { renderReviewInput } from "./leads.ts";
 import { UnratedError } from "./practice-script.ts";
 import { forkedProgram } from "./script-run.ts";
@@ -77,6 +77,9 @@ function textOf(outcome: AssignmentOutcome | undefined): string {
 
 interface RunOptions {
 	files?: Record<string, string>;
+	change?: NonNullable<JobFiles["change"]>;
+	/** The captured files of the repository. */
+	tree?: Record<string, string>;
 	review?: WorkflowServices["review"];
 	signal?: AbortSignal;
 	deadlineMs?: number;
@@ -102,6 +105,12 @@ export default defineWorkflow(async (ctx) => {${body}\n});\n`,
 			],
 		}),
 	);
+	const repo = path.join(base, "repo");
+	await mkdir(repo);
+	for (const [file, text] of Object.entries(options.tree ?? {})) {
+		await writeFile(path.join(repo, file), text);
+	}
+	const { change = null } = options;
 	const steps: string[] = [];
 	const logs: string[] = [];
 	const sent: HostMessage[] = [];
@@ -128,7 +137,7 @@ export default defineWorkflow(async (ctx) => {${body}\n});\n`,
 				labels: [],
 				assignees: [],
 			},
-			files: null,
+			files: change && { head: { commit: change.head }, change },
 			// The host may know more about an assignment than the program does.
 			assignments: [A_OF_THE_HOST, B],
 			deadline: Date.now() + (options.deadlineMs ?? 30_000),
@@ -148,12 +157,12 @@ export default defineWorkflow(async (ctx) => {${body}\n});\n`,
 				await work(
 					new EvidenceReader(
 						{
-							repo: null,
-							headRevision: null,
+							repo: change && repo,
+							headRevision: change && change.head,
 							treeSourceFile: "",
 							contextDir,
 							contextReference: "context",
-							change: null,
+							change,
 							sourceKindOf: () => "scm.linked-work-items",
 						},
 						receipts,
@@ -395,7 +404,7 @@ void describe("a failure", () => {
 		assert.deepEqual(steps, [`check-practice ${A.practice}`, `check-practice ${B.practice}`]);
 	});
 
-	for (const reason of ["cancelled", "budget", "too-large"] as const) {
+	for (const reason of ["cancelled", "budget", "deadline", "refused"] as const) {
 		void test(`has the reason "error" when the program makes up "${reason}"`, async () => {
 			const thrown = `throw Object.assign(new UnratedError("${reason}"), { message: "made up" });`;
 			const ended = await run(
@@ -415,6 +424,24 @@ void describe("a failure", () => {
 			assert.deepEqual([read.a, read.b], ["error: made up", ANSWERED_B]);
 		});
 	}
+
+	void test("keeps that a changed file is too large, which the kit finds after the host read it", async () => {
+		const change = {
+			base: "1".repeat(40),
+			head: "0".repeat(40),
+			files: new Map([
+				[
+					"big.ts",
+					{ path: "big.ts", addedLines: new Map([[1, "x"]]), removedLines: new Map(), hunks: [] },
+				],
+			]),
+		};
+		const { a, b } = await run(
+			rounds(`await ctx.read("read-files", (from) => scm(from, "scm.pull_request").sources());`),
+			{ change, tree: { "big.ts": "x\n".repeat(MAX_READ_BYTES) } },
+		);
+		assert.deepEqual([a, b], ["too-large: big.ts was not read completely", ANSWERED_B]);
+	});
 
 	void test("keeps a reason of the host that the program passes on", async () => {
 		const { outcome, b } = await run(

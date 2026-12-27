@@ -150,9 +150,12 @@ export async function runWorkflow(
 			child.send(message);
 		}
 	};
-	/** A program can pass on a reason of the host, and cannot make one up: some of them end a practice for good. */
+	/**
+	 * A program can pass on a reason of the host, and cannot make one up. Only `too-large` counts from the program too:
+	 * the kits give it for a file that the host read in part, and it ends only practices of this run.
+	 */
 	const reasonOfProgram = (reason: UnratedReason | undefined): UnratedReason =>
-		reason !== undefined && told.has(reason) ? reason : "error";
+		reason === "too-large" || (reason !== undefined && told.has(reason)) ? reason : "error";
 	/** A failure inside `ctx.each` ends the practice of the round. Any other failure ends the run. */
 	const fail = (error: unknown) => {
 		if (ended !== undefined) {
