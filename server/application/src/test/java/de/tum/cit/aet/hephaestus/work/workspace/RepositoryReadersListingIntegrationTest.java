@@ -980,6 +980,9 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         recorder.report(connection, scope(monitor), ConnectionProblemType.CREDENTIAL_REFUSED, false);
         recorder.report(connection, scope(monitor), ConnectionProblemType.PROVIDER_SUSPENDED, false);
         assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED PROVIDER_SUSPENDED");
+        confirm(observations, read(monitor), true);
+        assertThat(countsAsPublic(monitor)).isFalse();
+        assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED PROVIDER_SUSPENDED");
 
         recorder.report(connection, scope(monitor), ConnectionProblemType.PROVIDER_SUSPENDED, true);
         assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED CREDENTIAL_REVOKED");

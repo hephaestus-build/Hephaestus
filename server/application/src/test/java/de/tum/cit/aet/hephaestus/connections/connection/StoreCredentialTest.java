@@ -10,6 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -142,10 +143,18 @@ class StoreCredentialTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldTellNobodyWhenTheProviderGivesNoCredential() {
-        credentials.store(connection(ConnectionState.ACTIVE), null, BY_AN_ADMIN);
+    void shouldTellOnlyOfTheNewAccessWhenTheProviderGivesNoCredentialAndNothingStopsTheSync() {
+        var connection = connection(ConnectionState.ACTIVE);
+        var stopped = connection(ConnectionState.ACTIVE);
+        ConnectionFixtures.report(stopped, ConnectionProblemType.PROVIDER_SUSPENDED, Instant.EPOCH);
 
-        verifyNoInteractions(history, events);
+        credentials.store(connection, null, BY_AN_ADMIN);
+        credentials.store(stopped, null, BY_AN_ADMIN);
+        credentials.store(connection(ConnectionState.DISCONNECTED), null, BY_AN_ADMIN);
+
+        verify(events).publishEvent(connection.accessRestored(false, null));
+        verifyNoMoreInteractions(events);
+        verifyNoInteractions(history);
     }
 
     @Test

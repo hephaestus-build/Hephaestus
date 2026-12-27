@@ -239,6 +239,8 @@ class StoredTransitionQualificationTest {
                     "UPDATE connection SET problems = '{}' WHERE id = 997112",
                     """
                     SELECT visibility_class = 'UNPROVEN' AND proof_state = 'FAILED' AND proof_reason = 'RESOURCE_UNAVAILABLE'
+                        AND (SELECT unavailable_retry_at = now() + interval '1 day'
+                             FROM repository_to_monitor WHERE id = monitor_id)
                     FROM repository_proof WHERE monitor_id = 997112"""),
             new StoredTransition(
                     "the profile of an erased person keeps its values when a sync writes new ones (#6185)",

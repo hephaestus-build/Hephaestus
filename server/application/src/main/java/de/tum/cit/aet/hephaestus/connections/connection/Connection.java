@@ -160,7 +160,7 @@ public class Connection {
     @ColumnDefault("1")
     private long repositoryAccessGeneration;
 
-    /** The time of the last such change. It is null if none came since the upgrade that added the column. */
+    /** The time of the last such change, or of the creation. An older row has none until its first change. */
     @Column(name = "repository_access_changed_at", insertable = false, updatable = false)
     private @Nullable Instant repositoryAccessChangedAt;
 

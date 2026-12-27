@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.platform.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.sql.DriverManager;
@@ -115,5 +116,40 @@ class RepositoryProofKeysMigrationTest {
                             "971706 UNPROVEN FAILED RESOURCE_UNAVAILABLE");
             assertThat(PracticeMigrationFixture.column(owner, READERS)).isEmpty();
         }
+    }
+
+    /** No provider belongs to the server of the connection, so the new view would show a proof that counted as ended. */
+    @Test
+    void shouldStopWithoutAChangeWhenAProofThatCountedWouldNotCountAnymore() throws Exception {
+        String name = "repository_proof_stop_" + UUID.randomUUID().toString().replace("-", "");
+        var database = PostgreSQLTestContainer.createDatabase(name);
+        PostgreSQLTestContainer.applyDatabaseRoles(name);
+        var owner = PostgreSQLTestContainer.asOwner(database);
+        PracticeMigrationFixture.upgradeBefore(owner, "prod", CHANGELOG);
+        PracticeMigrationFixture.execute(owner, """
+            INSERT INTO workspace(id, slug, display_name, account_login, account_type, status)
+            VALUES (971701, 'proofs-971701', 'Proofs', 'proofs', 'ORG', 'ACTIVE');
+            INSERT INTO connection(id, workspace_id, kind, credentials_associated_data, state, config, server_url, origin,
+                                   gitlab_group_id)
+            VALUES (971701, 971701, 'GITLAB', '971701', 'ACTIVE', '{"mode":"GITLAB"}', 'https://gitlab.example.test',
+                'https://gitlab.example.test', 971701);
+            INSERT INTO repository_to_monitor(id, workspace_id, generated_paths, name_with_owner, native_id)
+            VALUES (971701, 971701, '[]', 'group/project', 971701);
+            UPDATE repository_to_monitor SET visibility_class = 'RESTRICTED', proof_state = 'PROVEN',
+                proof_reason = 'READERS_LISTED', readers_synced_at = now() WHERE id = 971701;
+            """);
+        var stored = PracticeMigrationFixture.column(owner, STORED);
+        var code = PracticeMigrationFixture.column(owner, CODE);
+        try (var connection = DriverManager.getConnection(owner.jdbcUrl(), owner.username(), owner.password());
+                var liquibase = new Liquibase(
+                        "db/master.xml",
+                        new ClassLoaderResourceAccessor(),
+                        DatabaseFactory.getInstance()
+                                .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
+            assertThatThrownBy(() -> PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG))
+                    .hasStackTraceContaining("1 proofs of repository access counted before, and 0 count now");
+        }
+        assertThat(PracticeMigrationFixture.column(owner, STORED)).isEqualTo(stored);
+        assertThat(PracticeMigrationFixture.column(owner, CODE)).isEqualTo(code);
     }
 }
