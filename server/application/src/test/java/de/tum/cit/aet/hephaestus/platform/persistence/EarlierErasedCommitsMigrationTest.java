@@ -283,43 +283,32 @@ class EarlierErasedCommitsMigrationTest {
     }
 
     @Test
-    void shouldKeepTheEmptyPartsOfAnEarlierCommitEmptyAndLetANewOneTakeThem() throws Exception {
+    void shouldKeepTheMessageOfAnEarlierCommitEmptyAndLetANewOneTakeIt() throws Exception {
         String changelog = "-fix-commits-without-a-message.xml";
         TestDatabase owner = database();
         PracticeMigrationFixture.upgradeBefore(owner, "prod", changelog);
         PracticeMigrationFixture.execute(owner, """
             INSERT INTO identity_provider(id, type, server_url)
-            VALUES (984001, 'GITHUB', 'https://github.no-message.example.test'),
-                   (984002, 'GITLAB', 'https://gitlab.no-message.example.test');
+            VALUES (984001, 'GITHUB', 'https://github.no-message.example.test');
             INSERT INTO repository(id, native_id, provider_id, name, name_with_owner, is_archived, is_disabled,
                                    is_private, visibility)
-            VALUES (984001, 1, 984001, 'repo', 'course/repo', false, false, false, 'PUBLIC'),
-                   (984002, 1, 984002, 'repo', 'course/repo', false, false, false, 'PRIVATE');
+            VALUES (984001, 1, 984001, 'repo', 'course/repo', false, false, false, 'PUBLIC');
             INSERT INTO git_commit(id, repository_id, sha, message, message_body, author_email, committer_email,
                                    git_details_captured_at, created_at, authored_at, committed_at, additions, deletions,
                                    changed_files)
-            SELECT 984100 + n, 984001, lpad(n::text, 40, '0'), message, body, 'live@x', committer,
+            SELECT 984100 + n, 984001, lpad(n::text, 40, '0'), message, body, 'live@x', 'live@x',
                    CASE WHEN captured THEN now() END, now() - age, now(), now(), 0, 0, 0
             FROM (VALUES
-                (1, '', NULL, false, interval '2 days', 'live@x'),
-                (2, '', NULL, true, interval '2 days', 'live@x'),
-                (3, '', NULL, false, NULL, 'live@x'),
-                (4, '', NULL, false, interval '2 days', 'live@x'),
-                (5, '', 'Body', false, interval '2 days', 'live@x'),
-                (6, 'Headline', NULL, false, interval '2 days', 'live@x'),
-                (7, '', NULL, false, interval '-1 minute', NULL),
-                (8, 'Headline', NULL, false, interval '2 days', NULL),
-                (9, 'Headline', NULL, false, interval '2 days', NULL)
-            ) AS kind(n, message, body, captured, age, committer);
+                (1, '', NULL, false, interval '2 days'),
+                (2, '', NULL, true, interval '2 days'),
+                (3, '', NULL, false, NULL),
+                (4, '', NULL, false, interval '2 days'),
+                (5, '', 'Body', false, interval '2 days'),
+                (6, 'Headline', NULL, false, interval '2 days'),
+                (7, '', NULL, false, interval '-1 minute')
+            ) AS kind(n, message, body, captured, age);
             INSERT INTO commit_file_change(commit_id, filename, change_type, additions, deletions, changes)
-            VALUES (984104, 'file', 'MODIFIED', 1, 0, 1);
-            INSERT INTO commit_contributor(commit_id, role, name, email, ordinal)
-            VALUES (984109, 'COMMITTER', 'Live', 'live@x', 0);
-            INSERT INTO git_commit(id, repository_id, sha, message, author_email, parent_count, created_at,
-                                   authored_at, committed_at, additions, deletions, changed_files)
-            SELECT 984100 + n, 984002, lpad(n::text, 40, '0'), 'Headline', author, parents, now() - interval '2 days',
-                   now(), now(), 0, 0, 0
-            FROM (VALUES (10, 'live@x', NULL), (11, 'live@x', 1), (12, NULL, NULL)) AS kind(n, author, parents)
+            VALUES (984104, 'file', 'MODIFIED', 1, 0, 1)
             """);
 
         try (var connection = DriverManager.getConnection(owner.jdbcUrl(), owner.username(), owner.password());
@@ -327,32 +316,18 @@ class EarlierErasedCommitsMigrationTest {
             PracticeMigrationFixture.upgradeOnly(liquibase, "prod", changelog);
 
             // A file list, a body or a message each says that no erasure emptied the commit. 7 came after the marks:
-            // its message and committer can still be on their way.
+            // its message can still be on its way.
             assertThat(PracticeMigrationFixture.column(
                             owner, "SELECT id - 984100 FROM git_commit WHERE authored_text_erased ORDER BY id"))
                     .containsExactly("1", "2", "3");
-            // The record of a contributor names the committer of 9. A GitLab push stored 10 without its committer.
-            // A sync can still add it. A sync stored 11, and 12 lost its author too.
-            assertThat(PracticeMigrationFixture.column(
-                            owner, "SELECT id - 984100 FROM git_commit WHERE committer_erased ORDER BY id"))
-                    .containsExactly("8", "11", "12");
             PracticeMigrationFixture.execute(
                     owner,
-                    "UPDATE git_commit SET message = 'Again', message_body = 'Again', committer_email = 'again@x'"
-                            + " WHERE id IN (984101, 984107, 984108)");
+                    "UPDATE git_commit SET message = 'Again', message_body = 'Again' WHERE id IN (984101, 984107)");
             assertThat(PracticeMigrationFixture.column(
                             owner,
-                            "SELECT concat_ws(' ', id - 984100, message, message_body, committer_email) FROM git_commit"
-                                    + " WHERE id IN (984101, 984107, 984108) ORDER BY id"))
-                    .containsExactly("1  again@x", "7 Again Again again@x", "8 Again Again");
-            // The author of 10 is its committer too.
-            PracticeMigrationFixture.execute(
-                    owner, "UPDATE git_commit SET committer_email = 'live@x' WHERE id = 984110");
-            assertThat(PracticeMigrationFixture.column(
-                            owner,
-                            "SELECT concat_ws(' ', message, author_email, committer_email) FROM git_commit"
-                                    + " WHERE id = 984110"))
-                    .containsExactly("Headline live@x live@x");
+                            "SELECT concat_ws(' ', id - 984100, message, message_body) FROM git_commit"
+                                    + " WHERE id IN (984101, 984107) ORDER BY id"))
+                    .containsExactly("1 ", "7 Again Again");
             assertThatThrownBy(() -> PracticeMigrationFixture.rollbackOnly(liquibase, "prod", changelog))
                     .hasStackTraceContaining("restore the verified pre-upgrade database backup");
         }

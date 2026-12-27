@@ -980,11 +980,8 @@ Person export includes the rows that name the person, and erasure deletes them.
 The server deletes a row after 90 days, whether the job is enabled or not.
 
 The commit-erasure migrations mark the commits that they recognize as emptied by an earlier erasure.
-They also mark each older commit that has no message and no file list, or no committer.
-A GitLab push does not name the committer.
-So a commit from such a push that no sync completed gets no mark for its committer, if it still names its author.
-
-The migrations remove the person's part from each commit that still names a person whose erasure is complete.
+They also mark each older commit that has no message and no file list.
+They remove the person's part from each commit that still names a person whose erasure is complete.
 They also delete the file list of each commit that is linked to such a person as author or co-author.
 They cannot be reversed.
 
