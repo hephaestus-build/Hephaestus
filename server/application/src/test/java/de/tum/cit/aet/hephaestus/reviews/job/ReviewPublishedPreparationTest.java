@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.practice.PracticeSandboxSpec;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxTestLimits;
@@ -276,7 +277,6 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
     void shouldPassTheClaimedSessionLimitToTheRunner() {
         job.setConfigSnapshot(RunModelPortFixtures.frozenModels(mapper)
                 .withSessionLimit(snapshot().toJson(mapper), 3));
-        job.setCallPoolId(1L);
 
         var prepared = prepare(first);
         try (var staged = prepared.stagedInputs()) {
@@ -286,13 +286,15 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRefuseAPooledReviewWhoseClaimReservedNoSessionLimit() {
+    void shouldGiveBackAnOpenReviewWhoseClaimReservedNoSessionWithoutCaptureOrCredential() {
         job.setConfigSnapshot(mapper.valueToTree(snapshot()));
-        job.setCallPoolId(1L);
 
         assertThatThrownBy(() -> prepare(first))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("joined its call pool without a session limit");
+                .isInstanceOfSatisfying(
+                        ReviewAttemptPreparation.FreshEpochRequired.class,
+                        fresh -> assertThat(fresh.charge()).isEqualTo(AgentRuns.Charge.FREE));
+        assertThat(captures).hasValue(0);
+        assertThat(tokenDeadlines).isEmpty();
         verify(adapter, never()).buildSandboxSpec(any());
     }
 
