@@ -1,4 +1,4 @@
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import type { ResultList } from "@/api/types.gen";
@@ -122,7 +122,7 @@ const meta = preview.type<{ args: PracticeLevelPartsInput & PracticeObservations
 		await expect(await settledDrawerPanel()).toBeVisible();
 	},
 	component: PracticeDetailLevel,
-	parameters: { layout: "fullscreen" },
+	parameters: { docs: modalDocs, layout: "fullscreen" },
 	decorators: [withPageBehind, withProvider("GITHUB")],
 	args: {
 		pending: false,

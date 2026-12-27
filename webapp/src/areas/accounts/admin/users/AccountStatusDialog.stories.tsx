@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import type { AdminAccountView } from "@/api/types.gen";
 import { Button } from "@/components/ui/button";
@@ -30,6 +30,7 @@ const blocked: AdminAccountView = {
 /** Confirms blocking or unblocking an account in the instance users table. */
 const meta = preview.meta({
 	component: AccountStatusDialog,
+	parameters: { docs: modalDocs },
 	tags: ["autodocs"],
 	args: { user: active, open: true, pending: false, onOpenChange: fn(), onConfirm: fn() },
 });

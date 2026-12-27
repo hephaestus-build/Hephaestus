@@ -1,15 +1,3 @@
-/**
- * ⚠️ Diverges from the shadcn registry:
- *
- * 1. `AccordionItem` takes `variant="card"`, each item its own bounded card rather than a row
- *    divided from the next.
- * 2. `AccordionTrigger` takes `headingLevel`. See `AccordionTrigger`.
- * 3. `focus-visible:outline-hidden`, not `outline-none`, so keyboard focus stays visible in
- *    forced-colors mode (`hephaestus/focus-outline-in-forced-colors`).
- * 4. The trigger takes `tabIndex={0}`. Safari's default Tab order skips a plain `<button>` (only
- *    Option-Tab reaches it), and without it the triggers drop out of the Tab order that the controls
- *    around them keep.
- */
 import {
 	AccordionHeader,
 	AccordionPanel,
@@ -17,28 +5,28 @@ import {
 	AccordionItem as AccordionItemPrimitive,
 	AccordionTrigger as AccordionTriggerPrimitive,
 } from "@ui-sdk/react/accordion";
-import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
+import { ChevronDownIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
 import { cn } from "cn";
+import { partClass } from "./part-class";
 
-/** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
-type Styled<P> = Omit<P, "className"> & { className?: string };
-
-function Accordion({ className, ...props }: Styled<ComponentProps<typeof AccordionPrimitive>>) {
-	return <AccordionPrimitive className={cn("flex w-full flex-col", className)} {...props} />;
-}
-
-function AccordionItem({
+/**
+ * **Use it** for related sections that each have a heading. Use `multiple` to compare panels.
+ * **Not for** a single section. Use Collapsible.
+ *
+ * Set the heading level to match the page. Tab moves between headings. Enter or Space toggles a panel.
+ *
+ * [APG accordion](https://www.w3.org/WAI/ARIA/apg/patterns/accordion/) · [UI SDK](https://ui-sdk.dev/docs/react/components/accordion)
+ */
+function Accordion<Value extends string>({
 	className,
-	variant = "default",
 	...props
-}: Styled<ComponentProps<typeof AccordionItemPrimitive>> & { variant?: "default" | "card" }) {
+}: ComponentProps<typeof AccordionPrimitive<Value>>) {
 	return (
-		<AccordionItemPrimitive
-			data-variant={variant}
-			className={cn(
-				variant === "card" ? "rounded-lg border bg-card" : "not-last:border-b",
+		<AccordionPrimitive<Value>
+			className={partClass(
+				"flex w-full min-w-0 flex-col has-[>[data-variant=card]]:gap-2",
 				className,
 			)}
 			{...props}
@@ -46,20 +34,33 @@ function AccordionItem({
 	);
 }
 
-/**
- * A trigger is a heading, so its level has to follow the page it sits in: directly under a page's
- * `<h1>` it is a 2, and 3 is only right under an `<h2>` (WCAG 2.2 SC 1.3.1).
- * The header, not the trigger, is the layout item in a flex row or a grid cell, so it takes the full
- * width: a caller's `className` lands on the trigger inside it, and could not widen it from outside.
- * `aria-disabled:`, never `disabled:`: a disabled trigger stays focusable, so it carries
- * `aria-disabled` and never the native attribute.
- */
+/** A section with a stable value. The card variant gives each section its own edge. */
+function AccordionItem({
+	className,
+	variant = "default",
+	...props
+}: ComponentProps<typeof AccordionItemPrimitive> & { variant?: "default" | "card" }) {
+	return (
+		<AccordionItemPrimitive
+			data-variant={variant}
+			className={partClass(
+				variant === "card"
+					? "accordion-card min-w-0 rounded-xl border bg-card text-card-foreground"
+					: "min-w-0 not-last:border-b",
+				className,
+			)}
+			{...props}
+		/>
+	);
+}
+
+/** Choose the level below the section heading. A disabled trigger stays in the tab order. */
 function AccordionTrigger({
 	className,
 	children,
 	headingLevel = 3,
 	...props
-}: Styled<ComponentProps<typeof AccordionTriggerPrimitive>> & {
+}: Omit<ComponentProps<typeof AccordionTriggerPrimitive>, "children"> & {
 	headingLevel?: 2 | 3 | 4 | 5;
 	children?: ReactNode;
 }) {
@@ -68,39 +69,40 @@ function AccordionTrigger({
 		<AccordionHeader render={<Heading />} className="flex w-full min-w-0 flex-1">
 			<AccordionTriggerPrimitive
 				tabIndex={0}
-				className={cn(
-					"group/accordion-trigger relative flex min-w-0 flex-1 items-start justify-between rounded-lg border border-transparent py-2.5 text-left text-sm font-medium transition-all hover:underline focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus-halo focus-visible:outline-hidden aria-disabled:pointer-events-none aria-disabled:opacity-50 **:data-[slot=accordion-trigger-icon]:ml-auto **:data-[slot=accordion-trigger-icon]:size-4 **:data-[slot=accordion-trigger-icon]:text-muted-foreground",
+				className={partClass(
+					"group/accordion-trigger relative flex min-w-0 flex-1 items-center justify-between gap-3 rounded-lg py-3 text-start text-sm font-medium wrap-anywhere underline-offset-4 transition-colors hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-disabled:pointer-events-none aria-disabled:opacity-50",
 					className,
 				)}
 				{...props}
 			>
 				{children}
 				<ChevronDownIcon
+					aria-hidden
 					data-slot="accordion-trigger-icon"
-					className="pointer-events-none shrink-0 group-aria-expanded/accordion-trigger:hidden"
-				/>
-				<ChevronUpIcon
-					data-slot="accordion-trigger-icon"
-					className="pointer-events-none hidden shrink-0 group-aria-expanded/accordion-trigger:inline"
+					className="pointer-events-none ms-auto size-4 shrink-0 text-muted-foreground transition-transform duration-150 ease-enter group-data-open/accordion-trigger:rotate-180 motion-reduce:transition-none"
 				/>
 			</AccordionTriggerPrimitive>
 		</AccordionHeader>
 	);
 }
 
+/** The SDK measures the panel, including its padding, before it moves. */
 function AccordionContent({
 	className,
 	children,
 	...props
-}: Styled<ComponentProps<typeof AccordionPanel>> & { children?: ReactNode }) {
+}: Omit<ComponentProps<typeof AccordionPanel>, "children" | "className"> & {
+	className?: string;
+	children?: ReactNode;
+}) {
 	return (
 		<AccordionPanel
-			className="overflow-hidden text-sm data-open:animate-accordion-down data-closed:animate-accordion-up"
+			className="h-(--accordion-panel-height) overflow-clip text-sm transition-[height,opacity] duration-200 ease-enter focus-within:overflow-visible data-ending-style:h-0 data-ending-style:opacity-0 data-ending-style:duration-150 data-ending-style:ease-exit data-starting-style:h-0 data-starting-style:opacity-0 motion-reduce:transition-none"
 			{...props}
 		>
 			<div
 				className={cn(
-					"h-(--accordion-panel-height) pt-0 pb-2.5 data-ending-style:h-0 data-starting-style:h-0 [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground [&_p:not(:last-child)]:mb-4",
+					"pb-3 leading-relaxed wrap-anywhere [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground [&_p:not(:last-child)]:mb-4",
 					className,
 				)}
 			>

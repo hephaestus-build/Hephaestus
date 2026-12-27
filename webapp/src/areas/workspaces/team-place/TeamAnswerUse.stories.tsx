@@ -8,7 +8,10 @@ const meta = preview.meta({
 	component: TeamAnswerUse,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
-	args: { used: ANSWER.answerUse, answeredAt: ANSWER.createdAt, text: ANSWER.body ?? "" },
+	args: {
+		used: ANSWER.answerUse,
+		subject: "Team discussion message 3",
+	},
 });
 
 /** Closed until opened; it counts what the message read and says it read no private conversation. */

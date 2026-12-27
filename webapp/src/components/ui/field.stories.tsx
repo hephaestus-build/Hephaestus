@@ -2,7 +2,18 @@ import { expect, screen } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
+import {
+	Field,
+	FieldContent,
+	FieldDescription,
+	FieldError,
+	FieldGroup,
+	FieldLabel,
+	FieldLegend,
+	FieldSeparator,
+	FieldSet,
+	FieldTitle,
+} from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
 	Select,
@@ -17,6 +28,17 @@ const color = (element: HTMLElement) => getComputedStyle(element).color;
 
 const meta = preview.meta({
 	component: Field,
+	subcomponents: {
+		FieldContent,
+		FieldDescription,
+		FieldError,
+		FieldGroup,
+		FieldLabel,
+		FieldLegend,
+		FieldSeparator,
+		FieldSet,
+		FieldTitle,
+	},
 	tags: ["autodocs"],
 	parameters: { layout: "centered" },
 	render: (args) => (
@@ -173,4 +195,10 @@ export const SelectBesideSwitch = meta.story({
 		await expect(toggle).toBeChecked();
 		await expect(trigger).toHaveTextContent("Large model");
 	},
+});
+
+export const DarkMode = meta.story({
+	...WithError.input,
+	tags: ["!dev", "!autodocs"],
+	globals: { theme: "dark" },
 });

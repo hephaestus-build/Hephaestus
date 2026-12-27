@@ -235,6 +235,15 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map.entry(
                     W + "/conversation/events",
                     "A stream of the asker's own conversation events, which never ends a response."),
+            Map.entry(
+                    W + "/practices/items/{itemId}/own-trace/events",
+                    "A stream that never ends a response; it names only a cursor (ReviewEventsIntegrationTest)."),
+            Map.entry(
+                    W + "/practices/reviews/{reviewId}/events",
+                    "A stream that never ends a response; it names only a cursor (ReviewEventsIntegrationTest)."),
+            Map.entry(
+                    W + "/reviews/{reviewId}/events",
+                    "A stream that never ends a response; it names only a cursor (ReviewEventsIntegrationTest)."),
             Map.entry(W + "/sync/events", "A stream of sync progress, which never ends a response; no review content."),
             Map.entry(
                     W + "/practice-catalog/adoption/groups/{slug}", "A catalog group's definition; no review content."),

@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import type { PracticeGroup } from "@/api/types.gen";
 import { Button } from "@/components/ui/button";
@@ -20,6 +20,7 @@ const communication = practiceGroup({ id: "2", slug: "communication", name: "Com
 /** Confirms deleting a practice group on the workspace's practices page. */
 const meta = preview.meta({
 	component: WorkspaceDeletePracticeGroupDialog,
+	parameters: { docs: modalDocs },
 	tags: ["autodocs"],
 	args: {
 		group: reviewReady,

@@ -19,7 +19,7 @@ type Styled<P> = Omit<P, "className"> & { className?: string };
  * **Do** name the list and show which options are selected.
  * **Don't** put search fields or empty messages among the options.
  *
- * [UI SDK](https://ui-sdk.dev/docs/components/listbox) · [ARIA pattern](https://www.w3.org/WAI/ARIA/apg/patterns/listbox/)
+ * [UI SDK](https://ui-sdk.dev/docs/react/components/listbox) · [ARIA pattern](https://www.w3.org/WAI/ARIA/apg/patterns/listbox/)
  *
  * A checklist that stays on the page, such as the options under a search field. Arrow keys move
  * between the options, and Space or a press toggles one. Keep the search field and the empty message
@@ -28,34 +28,22 @@ type Styled<P> = Omit<P, "className"> & { className?: string };
 function Listbox<Value extends string>({
 	className,
 	value,
-	onValueChange,
-	disabled,
-	id,
-	children,
-	...name
-}: {
-	className?: string;
-	value: readonly Value[];
-	onValueChange: (value: Value[]) => void;
-	disabled?: boolean;
-	id?: string;
-	children?: ReactNode;
-} & AccessibleNameProps) {
+	...props
+}: Omit<
+	Styled<ComponentProps<typeof ListboxPrimitive<Value, true>>>,
+	"multiple" | "value" | "defaultValue" | "aria-label" | "aria-labelledby"
+> &
+	AccessibleNameProps & { value: readonly Value[] }) {
 	return (
 		<ListboxPrimitive<Value, true>
-			id={id}
 			multiple
 			value={[...value]}
-			onValueChange={onValueChange}
-			disabled={disabled}
 			className={cn(
 				"max-h-72 scroll-py-1 overflow-x-hidden overflow-y-auto p-1 outline-none",
 				className,
 			)}
-			{...name}
-		>
-			{children}
-		</ListboxPrimitive>
+			{...props}
+		/>
 	);
 }
 

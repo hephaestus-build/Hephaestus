@@ -1,21 +1,37 @@
-import { CircleAlertIcon } from "lucide-react";
+import { CircleAlertIcon, CircleCheckIcon, InfoIcon, TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
-import { expect, within } from "storybook/test";
+import { expect, within, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
+import {
+	AlertAction,
+	Alert,
+	AlertDescription,
+	AlertRegion,
+	AlertTitle,
+} from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+
+const retryReviews = fn();
 
 const meta = preview.meta({
 	component: Alert,
+	subcomponents: { AlertAction, AlertDescription, AlertRegion, AlertTitle },
 	parameters: { layout: "padded" },
+	decorators: [
+		(Story) => (
+			<div className="mx-auto max-w-xl">
+				<Story />
+			</div>
+		),
+	],
 	tags: ["autodocs"],
 	args: {
 		children: (
 			<>
-				<CircleAlertIcon aria-hidden />
-				<AlertTitle>Reviews are paused</AlertTitle>
-				<AlertDescription>The workspace has used its monthly budget.</AlertDescription>
+				<InfoIcon aria-hidden />
+				<AlertTitle>Only you can see this draft</AlertTitle>
+				<AlertDescription>You can edit it before you share it.</AlertDescription>
 			</>
 		),
 	},
@@ -30,14 +46,32 @@ export const Default = meta.story({
 });
 
 export const Warning = meta.story({
-	args: { variant: "warning" },
+	args: {
+		variant: "warning",
+		children: (
+			<>
+				<TriangleAlertIcon aria-hidden />
+				<AlertTitle>Reviews are paused</AlertTitle>
+				<AlertDescription>The workspace has used its monthly budget.</AlertDescription>
+			</>
+		),
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("alert")).toBeNull();
 	},
 });
 
 export const Success = meta.story({
-	args: { variant: "success" },
+	args: {
+		variant: "success",
+		children: (
+			<>
+				<CircleCheckIcon aria-hidden />
+				<AlertTitle>Reviews resumed</AlertTitle>
+				<AlertDescription>The workspace has a new monthly budget.</AlertDescription>
+			</>
+		),
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("alert")).toBeNull();
 	},
@@ -45,9 +79,58 @@ export const Success = meta.story({
 
 /** A destructive alert interrupts. */
 export const Destructive = meta.story({
-	args: { variant: "destructive" },
+	args: {
+		variant: "destructive",
+		children: (
+			<>
+				<CircleAlertIcon aria-hidden />
+				<AlertTitle>We could not save your draft</AlertTitle>
+				<AlertDescription>Check your connection and try again.</AlertDescription>
+			</>
+		),
+	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("alert")).toHaveTextContent("Reviews are paused");
+		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not save your draft");
+	},
+});
+
+function ReminderAlert() {
+	const [paused, setPaused] = useState(true);
+	return (
+		<Alert variant={paused ? "warning" : "success"}>
+			{paused ? <TriangleAlertIcon aria-hidden /> : <CircleCheckIcon aria-hidden />}
+			<AlertTitle role="status">{paused ? "Reminders paused" : "Reminders resumed"}</AlertTitle>
+			<AlertDescription>
+				{paused
+					? "Your weekly schedule is still saved."
+					: "Your next reminder is on Monday at 9 am."}
+			</AlertDescription>
+			<AlertAction>
+				<Button size="sm" variant="outline" onClick={() => setPaused(!paused)}>
+					{paused ? "Resume" : "Pause"}
+				</Button>
+			</AlertAction>
+		</Alert>
+	);
+}
+
+/** Pause and resume reminders. Focus stays on the action while the outcome changes. */
+export const WithAction = meta.story({
+	render: () => <ReminderAlert />,
+	play: async ({ canvas, userEvent }) => {
+		const action = canvas.getByRole("button", { name: "Resume" });
+		const outcome = canvas.getByRole("status");
+		await expect(action.getBoundingClientRect().left).toBeGreaterThan(
+			outcome.getBoundingClientRect().right,
+		);
+		await userEvent.tab();
+		await userEvent.keyboard("{Enter}");
+		await expect(outcome).toHaveTextContent("Reminders resumed");
+		await expect(action).toHaveFocus();
+		await expect(action).toHaveAccessibleName("Pause");
+		await userEvent.keyboard(" ");
+		await expect(outcome).toHaveTextContent("Reminders paused");
+		await expect(action).toHaveFocus();
 	},
 });
 
@@ -97,6 +180,7 @@ export const InARegion = meta.story({
 
 /** An assertive region interrupts the screen reader when its message arrives. */
 export const AssertiveRegion = meta.story({
+	tags: ["!dev", "!autodocs"],
 	render: () => <RegionWithToggle priority="assertive" />,
 	play: async ({ canvas, userEvent }) => {
 		const region = canvas.getByRole("alert");
@@ -104,5 +188,44 @@ export const AssertiveRegion = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Show the warning" }));
 		await expect(canvas.getAllByRole("alert")).toEqual([region]);
 		await expect(region).toHaveTextContent("This removes your current workspace");
+	},
+});
+
+export const DarkMode = meta.story({
+	...Destructive.input,
+	tags: ["!dev", "!autodocs"],
+	globals: { theme: "dark", viewport: { value: "reflow" } },
+});
+
+/** A long action fits below the text in a narrow panel, even on a wide page. */
+export const Retry = meta.story({
+	tags: ["!dev", "!autodocs"],
+	args: { variant: "warning", urgent: true, dir: "rtl", lang: "ar" },
+	render: (args) => (
+		<div className="max-w-64">
+			<Alert {...args}>
+				<CircleAlertIcon aria-hidden />
+				<AlertTitle>تعذر تحميل المراجعات</AlertTitle>
+				<AlertDescription>تحقق من اتصالك بالإنترنت.</AlertDescription>
+				<AlertAction>
+					<Button variant="outline" size="sm" onClick={retryReviews}>
+						إعادة تحميل المراجعات
+					</Button>
+				</AlertAction>
+			</Alert>
+		</div>
+	),
+	play: async ({ canvas, userEvent }) => {
+		const alert = canvas.getByRole("alert");
+		const retry = within(alert).getByRole("button");
+		const description = within(alert).getByText("تحقق من اتصالك بالإنترنت.");
+		await expect(retry.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+			description.getBoundingClientRect().bottom,
+		);
+		await expect(alert.scrollWidth).toBeLessThanOrEqual(alert.clientWidth + 1);
+		await userEvent.tab();
+		await expect(retry).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
+		await expect(retryReviews).toHaveBeenCalledOnce();
 	},
 });

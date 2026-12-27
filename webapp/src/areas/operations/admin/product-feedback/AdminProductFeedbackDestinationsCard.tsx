@@ -31,6 +31,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { NumberInput, NumberInputControl } from "@/components/ui/number-input";
 import {
+	requireSelection,
 	Select,
 	SelectContent,
 	SelectItem,
@@ -225,7 +226,12 @@ function DestinationsForm({
 								was written, with the details Hephaestus finds removed.
 							</FieldDescription>
 						</FieldContent>
-						<Select items={modelItems} value={model} disabled={pending} onValueChange={setModel}>
+						<Select
+							items={modelItems}
+							value={model}
+							disabled={pending}
+							onValueChange={requireSelection(setModel)}
+						>
 							<SelectTrigger className="w-full @md/field-group:w-56">
 								<SelectValue placeholder="Select a model" />
 							</SelectTrigger>

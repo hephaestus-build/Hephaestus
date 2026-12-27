@@ -27,7 +27,7 @@ export const Default = meta.story({
 		const field = canvas.getByRole("textbox", { name: "Why it matters" });
 		await expect(field.tagName).toBe("TEXTAREA");
 		await expect(field).toHaveAttribute("data-slot", "textarea");
-		await expect(getComputedStyle(field).borderTopColor).toBe(
+		await expect(getComputedStyle(field).borderBottomColor).toBe(
 			themeColor(field, "control-edge", "border-top-color"),
 		);
 		await userEvent.tab();
@@ -41,6 +41,7 @@ export const Default = meta.story({
 
 export const DarkMode = meta.story({
 	...Default.input,
+	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 
@@ -174,6 +175,7 @@ function Page() {
 
 /** The page tools find the textarea by its kind, with its label, and fill it. */
 export const FoundByPageTools = meta.story({
+	tags: ["!dev", "!autodocs"],
 	render: () => <Page />,
 	play: async ({ canvas }) => {
 		const { agent } = await pageBridge();

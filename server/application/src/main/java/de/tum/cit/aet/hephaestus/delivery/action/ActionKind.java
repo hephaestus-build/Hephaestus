@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.delivery.action;
 
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import java.util.Arrays;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
  * What an action does in the outside world. The database CHECK lists the same names, and each kind has exactly one
@@ -24,22 +26,15 @@ public enum ActionKind {
     FILE_ISSUE(false, true, RestoreTreatment.CHECK, RestoreScopeRule.SOURCE_TIME),
 
     /**
-     * Posts the copies of one feedback on the reviewed work, or reads back copies whose write may have reached the
-     * provider. Each copy carries a marker, so an attempt whose write may have started reads back first.
+     * The comments of one feedback on the reviewed work. {@link FeedbackSendAction} says what the action does: post
+     * them, read back comments whose write may have reached the provider, correct them in place, or remove and restore
+     * them. Each comment carries a marker, so an attempt whose write may have started reads back first. A removal wants
+     * {@link Wanted#PRESENT}, the change made, because the adapter decides at the attempt which of the two it is.
      */
-    DELIVER_FEEDBACK(false, false, RestoreTreatment.CHECK, RestoreScopeRule.TARGET),
+    WORK_COMMENT(false, false, RestoreTreatment.CHECK, RestoreScopeRule.TARGET),
 
     /** One answer to a review command. Every attempt checks the command and its reply marker before posting. */
     REVIEW_COMMAND_REPLY(false, false, RestoreTreatment.CHECK, RestoreScopeRule.NOT_NEEDED),
-
-    /** Corrects the posted copies of one feedback in place, to a newer revision. */
-    EDIT_FEEDBACK(false, false, RestoreTreatment.REPEAT, RestoreScopeRule.NOT_NEEDED),
-
-    /**
-     * Removes or restores the posted copies of one feedback. It wants {@link Wanted#PRESENT}, the change made, because
-     * the adapter decides at the attempt which of the two it is.
-     */
-    RETRACT_FEEDBACK(false, false, RestoreTreatment.REPEAT, RestoreScopeRule.NOT_NEEDED),
 
     /**
      * Resolves or reopens the provider thread of one posted note, when the problems it cites are no longer present or
@@ -132,13 +127,15 @@ public enum ActionKind {
     /**
      * The restore scope of an action that wants this. The removal of a Slack reply repeats after a restore without a
      * check ({@link RestoreBarrierRepository#mark}): Slack answers a second delete that the reply is not there. The
-     * removal of a report's issue has no report left to take the time from, and each of its steps can repeat. Its restore
-     * check still looks whether the marker is there.
+     * correction and the removal of a comment on the work repeat too, because they set a comment to a state that the
+     * restored rows name. The removal of a report's issue has no report left to take the time from, and each of its
+     * steps can repeat. Its restore check still looks whether the marker is there.
      */
-    RestoreScopeRule restoreScopeRule(Wanted wanted) {
-        return (this == SLACK_POST || this == FILE_ISSUE) && wanted == Wanted.GONE
-                ? RestoreScopeRule.NOT_NEEDED
-                : restoreScopeRule;
+    RestoreScopeRule restoreScopeRule(Wanted wanted, @Nullable FeedbackSendAction operation) {
+        boolean repeats = operation == FeedbackSendAction.EDIT
+                || operation == FeedbackSendAction.RETRACT
+                || ((this == SLACK_POST || this == FILE_ISSUE) && wanted == Wanted.GONE);
+        return repeats ? RestoreScopeRule.NOT_NEEDED : restoreScopeRule;
     }
 
     /** Whether an action of this kind may belong to no workspace, such as an email to an account. */

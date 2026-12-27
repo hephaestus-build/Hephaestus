@@ -31,7 +31,7 @@ import {
 import { formatNumber } from "@/lib/numbers";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
 
-import { RESTORE_OUTCOME_DEFS, RESTORE_SEND_KIND_LABELS } from "./restore-barrier-defs";
+import { RESTORE_OUTCOME_DEFS, restoreSendLabel } from "./restore-barrier-defs";
 
 /** The barrier as the card shows it: its state, its counts, and the sends of every loaded page. */
 export type RestoreBarrierView = Pick<
@@ -297,7 +297,7 @@ function HeldSendRow({ send }: { send: RestoreSend }) {
 	const def = definitionFor(RESTORE_OUTCOME_DEFS, send.outcome);
 	return (
 		<TableRow>
-			<TableCell>{definitionFor(RESTORE_SEND_KIND_LABELS, send.kind, "Other send")}</TableCell>
+			<TableCell>{restoreSendLabel(send)}</TableCell>
 			<TableCell>
 				{send.workspaceSlug ?? <span className="text-muted-foreground">Not shown</span>}
 			</TableCell>

@@ -221,7 +221,7 @@ function SyncRunReceipt({ job, details, historyHref }: SyncRunReceiptProps) {
 			{job && (
 				<>
 					{details != null && <p className="text-muted-foreground">{details}</p>}
-					<a className="text-primary underline underline-offset-4" href={historyHref}>
+					<a className="text-highlight underline underline-offset-4" href={historyHref}>
 						Sync history
 					</a>
 				</>

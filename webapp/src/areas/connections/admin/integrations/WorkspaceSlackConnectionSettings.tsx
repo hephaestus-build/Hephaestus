@@ -289,7 +289,7 @@ function SlackConnected({
 					</ItemMedia>
 					<ItemContent>
 						<ItemTitle>Slack workspace</ItemTitle>
-						<ItemDescription className={status === "connected" ? undefined : "line-clamp-none"}>
+						<ItemDescription className={status === "connected" ? "line-clamp-2" : undefined}>
 							{status === "scopes-missing" ? (
 								<MissingScopes scopes={missingScopes} />
 							) : (

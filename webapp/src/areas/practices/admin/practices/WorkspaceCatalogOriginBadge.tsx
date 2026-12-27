@@ -75,7 +75,7 @@ export function CatalogOriginNote({
 		<Item variant="muted" size="sm" role="listitem">
 			<ItemContent>
 				<ItemTitle>{text.label}</ItemTitle>
-				<ItemDescription className="line-clamp-none">{text.explanation}</ItemDescription>
+				<ItemDescription>{text.explanation}</ItemDescription>
 				{action}
 			</ItemContent>
 		</Item>

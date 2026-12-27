@@ -15,15 +15,29 @@ import { buttonVariants } from "@/components/ui/button";
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className" | "children"> & { className?: string };
 
-/**
- * The current page takes the outline look of a `Button`, every other page and step the ghost look.
- * `buttonVariants` styles the parts, and not a `Button` rendered into them, because a part owns its
- * element, role and state attributes. A step at its end is `aria-disabled`, never `disabled`, so it
- * stays focusable: the same dimming as `Button`'s `disabled:`, on the attribute UI SDK sets.
- */
-const stepClass =
-	"aria-disabled:pointer-events-none aria-disabled:opacity-50 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5";
+// The SDK's default window has seven pages and gaps, plus two steps. Keep all nine
+// on one row at 320 px, even inside a panel with 16 px of padding on each side.
+const cellSize = "size-(--page-size)";
+const pageControl = cn(
+	buttonVariants({ variant: "ghost", size: "icon" }),
+	cellSize,
+	"aria-disabled:pointer-events-none aria-disabled:opacity-50",
+);
+const stepClass = cn(
+	pageControl,
+	"@lg/pagination:w-auto @lg/pagination:gap-1.5 @lg/pagination:px-2",
+);
 
+/**
+ * **Use it** to move between pages of results with a known page count.
+ * **Not for** switching views of the same record. Use Tabs.
+ *
+ * Pass `getHref` to make pages addressable. Otherwise UI SDK renders buttons.
+ * Use `siblings` and `boundaries` to limit the range in a small panel.
+ * During a refresh, set `disabled` to keep the current page and block duplicate requests.
+ *
+ * [UI SDK](https://ui-sdk.dev/docs/react/components/pagination)
+ */
 function Pagination({
 	className,
 	"aria-label": ariaLabel = "pagination",
@@ -32,19 +46,23 @@ function Pagination({
 	return (
 		<PaginationPrimitive
 			aria-label={ariaLabel}
-			className={cn("mx-auto flex w-full justify-center", className)}
+			className={cn("@container/pagination mx-auto flex w-full justify-center", className)}
 			{...props}
 		/>
 	);
 }
 
+/** Read `items` in the render function to keep page numbers and gaps in SDK order. */
 function PaginationList({
 	className,
 	...props
 }: Omit<ComponentProps<typeof PaginationListPrimitive>, "className"> & { className?: string }) {
 	return (
 		<PaginationListPrimitive
-			className={cn("flex flex-wrap items-center justify-center gap-x-0.5 gap-y-1", className)}
+			className={cn(
+				"flex flex-wrap items-center justify-center gap-1 [--page-size:--spacing(9)] *:flex @max-sm/pagination:[--page-size:--spacing(8)] @max-xs/pagination:gap-x-0.5 @max-xs/pagination:[--page-size:--spacing(7)]",
+				className,
+			)}
 			{...props}
 		/>
 	);
@@ -62,7 +80,10 @@ function PaginationLink({
 			aria-label={`Go to page ${page}`}
 			className={(state) =>
 				cn(
-					buttonVariants({ variant: state.current ? "outline" : "ghost", size: "icon" }),
+					pageControl,
+					"w-auto min-w-(--page-size) whitespace-nowrap tabular-nums",
+					state.current &&
+						"border-brand/30 bg-highlight-wash font-semibold text-highlight hover:bg-highlight-wash hover:text-highlight",
 					className,
 				)
 			}
@@ -71,7 +92,7 @@ function PaginationLink({
 	);
 }
 
-/** The text of a step shows from `sm` up. Below, the chevron stays, and the label names it. */
+/** The previous step keeps its accessible name when the container fits only a chevron. */
 function PaginationPrevious({
 	className,
 	...props
@@ -79,15 +100,16 @@ function PaginationPrevious({
 	return (
 		<PaginationPreviousPrimitive
 			aria-label="Go to previous page"
-			className={cn(buttonVariants({ variant: "ghost" }), stepClass, className)}
+			className={cn(stepClass, className)}
 			{...props}
 		>
-			<ChevronLeftIcon data-icon="inline-start" />
-			<span className="hidden sm:block">Previous</span>
+			<ChevronLeftIcon aria-hidden className="rtl:rotate-180" />
+			<span className="hidden @lg/pagination:block">Previous</span>
 		</PaginationPreviousPrimitive>
 	);
 }
 
+/** Move forward one page. The step stays focusable on the last page. */
 function PaginationNext({
 	className,
 	...props
@@ -95,11 +117,11 @@ function PaginationNext({
 	return (
 		<PaginationNextPrimitive
 			aria-label="Go to next page"
-			className={cn(buttonVariants({ variant: "ghost" }), stepClass, className)}
+			className={cn(stepClass, className)}
 			{...props}
 		>
-			<span className="hidden sm:block">Next</span>
-			<ChevronRightIcon data-icon="inline-end" />
+			<span className="hidden @lg/pagination:block">Next</span>
+			<ChevronRightIcon aria-hidden className="rtl:rotate-180" />
 		</PaginationNextPrimitive>
 	);
 }
@@ -111,17 +133,15 @@ function PaginationEllipsis({
 }: Styled<ComponentProps<typeof PaginationEllipsisPrimitive>>) {
 	return (
 		<PaginationEllipsisPrimitive
-			className={cn(
-				"flex size-8 items-center justify-center [&_svg:not([class*='size-'])]:size-4",
-				className,
-			)}
+			className={cn(cellSize, "flex items-center justify-center text-muted-foreground", className)}
 			{...props}
 		>
-			<MoreHorizontalIcon />
+			<MoreHorizontalIcon className="size-4" />
 		</PaginationEllipsisPrimitive>
 	);
 }
 
+/** Wrap each step, page or gap in its own list item. */
 export { PaginationItem } from "@ui-sdk/react/pagination";
 export {
 	Pagination,

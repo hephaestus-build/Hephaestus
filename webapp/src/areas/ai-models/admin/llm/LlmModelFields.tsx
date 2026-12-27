@@ -368,7 +368,9 @@ export function LlmModelFields({
 					id={`${idPrefix}-brand`}
 					items={BRAND_OPTIONS.map((brand) => ({ value: brand, label: brandLabel(brand) }))}
 					value={value.brand ?? "NONE"}
-					onValueChange={(brand) => update({ brand: brand === "NONE" ? undefined : brand })}
+					onValueChange={(brand) =>
+						update({ brand: brand === "NONE" ? undefined : (brand ?? undefined) })
+					}
 				>
 					<SelectTrigger
 						icon={

@@ -1,60 +1,126 @@
-import { expect } from "storybook/test";
+import { ArrowUpRightIcon, GitCommitHorizontalIcon } from "lucide-react";
+import { expect, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { Button } from "@/components/ui/button";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
+import { expectNoPageOverflow } from "@/stories/reflow";
 
-/** A native scrolling region follows the browser's keyboard behavior. */
+const commits = [
+	["31ec898", "Add an example to the guide"],
+	["b5a0342", "Keep focus on the selected file"],
+	["250ba73", "Cover an empty file list"],
+	["51da067", "Make the file name wrap"],
+	["4cb327a", "Restore the last selection"],
+	["6f28add", "Update the screenshots"],
+] as const;
+
 const meta = preview.meta({
 	component: ScrollArea,
+	subcomponents: { ScrollBar },
 	tags: ["autodocs"],
-	parameters: { layout: "centered" },
-	args: { viewportClassName: "max-h-24" },
+	parameters: { layout: "padded" },
+	args: { type: "auto", viewportClassName: "max-h-48" },
 	render: (args) => (
-		<div className="grid gap-2">
-			<Button variant="outline">Before the log</Button>
+		<section className="mx-auto max-w-sm rounded-xl border bg-card text-sm">
+			<h2 className="flex items-center gap-2 border-b px-4 py-3 font-medium">
+				<GitCommitHorizontalIcon aria-hidden className="size-4 text-muted-foreground" />
+				Commits
+				<span className="ms-auto text-xs text-muted-foreground">{commits.length}</span>
+			</h2>
+			<ScrollArea {...args} role="region" aria-label="Commit history">
+				<ol className="divide-y px-4">
+					{commits.map(([id, summary]) => (
+						<li key={id} className="flex items-baseline justify-between gap-3 py-3">
+							{summary}
+							<code className="text-xs text-muted-foreground">{id}</code>
+						</li>
+					))}
+				</ol>
+			</ScrollArea>
+		</section>
+	),
+});
+
+/** A keyboard reader can scroll the history when it has no links or buttons. */
+export const Overflowing = meta.story({
+	play: async ({ canvas }) => {
+		const history = canvas.getByRole("region", { name: "Commit history" });
+		await waitFor(async () => expect(history).toHaveAttribute("data-overflow-y"));
+		const bar = history.querySelector(
+			"[data-slot=scroll-area-scrollbar][data-orientation=vertical]",
+		);
+		await expect(bar).toHaveAttribute("data-visible");
+		await expect(history.querySelector("[data-slot=scroll-area-viewport]")).toHaveAttribute(
+			"tabindex",
+			"0",
+		);
+		await expectNoPageOverflow();
+	},
+});
+
+/** A list that fits needs neither a thumb nor a tab stop. */
+export const Fits = meta.story({
+	args: { viewportClassName: "max-h-96" },
+	play: async ({ canvas }) => {
+		const history = canvas.getByRole("region", { name: "Commit history" });
+		await expect(history).not.toHaveAttribute("data-overflow-y");
+		const viewport = history.querySelector<HTMLElement>("[data-slot=scroll-area-viewport]");
+		await expect(viewport?.tabIndex).toBe(-1);
+		await expect(
+			history.querySelector("[data-slot=scroll-area-scrollbar][data-visible]"),
+		).toBeNull();
+	},
+});
+
+/** Tab moves directly to the link and scrolls the whole focus ring into view. */
+export const LinkBelowTheFold = meta.story({
+	tags: ["!dev", "!autodocs"],
+	globals: { viewport: { value: "reflow" } },
+	args: { type: "hover" },
+	render: (args) => (
+		<div className="mx-auto max-w-sm rounded-xl border bg-card text-sm">
 			<ScrollArea {...args}>
-				<ol className="space-y-2">
-					<li>Review started</li>
-					<li>Read the changed files</li>
-					<li>Checked the sign-in flow</li>
-					<li>Recorded an observation</li>
-					<li>Prepared feedback</li>
+				<ol className="space-y-4 p-4 leading-relaxed">
+					<li>Keep each action close to the work it changes.</li>
+					<li>Give the main action a solid fill and use a quiet color for nearby actions.</li>
+					<li>Keep focus visible when menus and dialogs close.</li>
+					<li>Check the page with a keyboard and a narrow window.</li>
 					<li>
-						<a href="?view=result" className="underline">
-							Open the review result
+						<a
+							href="./?path=/docs/design-system-foundations--docs"
+							target="_top"
+							className="inline-flex items-center gap-1 rounded-sm font-medium hover:text-highlight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+						>
+							Design system foundations <ArrowUpRightIcon aria-hidden className="size-4" />
 						</a>
 					</li>
 				</ol>
 			</ScrollArea>
-			<Button variant="outline">After the log</Button>
 		</div>
 	),
-});
-
-/** Tabbing to a link below the fold brings it into view. */
-export const Overflowing = meta.story({
 	play: async ({ canvas, userEvent }) => {
-		const list = canvas.getByRole("list");
-		const topBeforeFocus = list.getBoundingClientRect().top;
+		const link = canvas.getByRole("link", { name: "Design system foundations" });
+		const viewport = link.closest("[data-slot=scroll-area-viewport]");
+		await waitFor(async () => expect(viewport).toHaveAttribute("data-overflow-y"));
+		const topBeforeFocus = link.getBoundingClientRect().top;
 		await userEvent.tab();
-		await expect(canvas.getByRole("button", { name: "Before the log" })).toHaveFocus();
-		await userEvent.tab();
-		await expect(canvas.getByRole("link", { name: "Open the review result" })).toHaveFocus();
-		await expect(list.getBoundingClientRect().top).toBeLessThan(topBeforeFocus);
-		await userEvent.tab();
-		await expect(canvas.getByRole("button", { name: "After the log" })).toHaveFocus();
+		await expect(link).toHaveFocus();
+		await expect(link.getBoundingClientRect().top).toBeLessThan(topBeforeFocus);
+		await expect(viewport?.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(
+			link.getBoundingClientRect().bottom + 4,
+		);
+		await expectNoPageOverflow();
 	},
 });
 
-export const Fits = meta.story({
-	args: { viewportClassName: "max-h-96" },
+export const DarkMode = meta.story({
 	play: async ({ canvas, userEvent }) => {
+		const history = canvas.getByRole("region", { name: "Commit history" });
+		const viewport = history.querySelector("[data-slot=scroll-area-viewport]");
+		await waitFor(async () => expect(viewport).toHaveAttribute("tabindex", "0"));
 		await userEvent.tab();
-		await expect(canvas.getByRole("button", { name: "Before the log" })).toHaveFocus();
-		await userEvent.tab();
-		await expect(canvas.getByRole("link", { name: "Open the review result" })).toHaveFocus();
-		await userEvent.tab();
-		await expect(canvas.getByRole("button", { name: "After the log" })).toHaveFocus();
+		await expect(viewport).toHaveFocus();
 	},
+	tags: ["!dev", "!autodocs"],
+	globals: { theme: "dark", viewport: { value: "reflow" } },
 });

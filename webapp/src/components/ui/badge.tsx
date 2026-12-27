@@ -4,39 +4,28 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 import type { ElementProps } from "@/components/ui/element-props";
 
-/**
- * ⚠️ Diverges from the shadcn registry — `shadcn add badge` drops the following; re-apply them.
- *
- * 1. `success` and `warning`, the two status tones the registry does not ship.
- * 2. `muted`, an outlined tag that must not read as a status, and `highlight`, reserved for where Hephaestus
- *    is introduced rather than wherever Hephaestus appears.
- * 3. `label`, painted by the caller through `--label` and `--label-foreground`: a provider's own label
- *    colour is data, not a theme tone.
- * 4. The `size` axis: `xs` for a count or identifier inside a control, `lg` for a pill that carries a
- *    sentence.
- */
 const badgeVariants = cva(
-	"group/badge inline-flex h-5 w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-4xl border border-transparent px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-all focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus-halo has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none [&>svg]:size-3!",
+	"group/badge inline-flex h-5 w-fit max-w-full shrink-0 items-center justify-center gap-1 overflow-hidden rounded-md border border-transparent px-1.5 text-xs leading-none font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-invalid:border-destructive [&>svg]:pointer-events-none [&>svg]:size-3! [&>svg]:shrink-0",
 	{
 		variants: {
 			variant: {
-				default: "bg-primary text-primary-foreground [a]:hover:bg-primary/80",
-				secondary: "bg-secondary text-secondary-foreground [a]:hover:bg-secondary/80",
+				default: "bg-foreground text-background [a]:hover:bg-foreground/90",
+				secondary: "bg-secondary text-secondary-foreground [a]:hover:bg-secondary-hover",
 				destructive:
-					"bg-destructive/10 text-destructive focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:focus-visible:ring-destructive/40 [a]:hover:bg-destructive/20",
-				success: "bg-success/10 text-success dark:bg-success/20",
-				warning: "bg-warning/10 text-warning dark:bg-warning/20",
+					"border-destructive/15 bg-badge-destructive text-destructive [a]:hover:underline",
+				success: "border-success/15 bg-badge-success text-success [a]:hover:underline",
+				warning: "border-warning/15 bg-badge-warning text-warning [a]:hover:underline",
 				outline: "border-border text-foreground [a]:hover:bg-muted [a]:hover:text-muted-foreground",
-				muted: "border-border text-muted-foreground [a]:hover:bg-muted",
-				highlight: "border-brand/30 bg-highlight-wash text-highlight",
+				muted: "bg-muted text-muted-foreground [a]:hover:text-foreground",
+				highlight: "border-brand/20 bg-highlight-wash text-highlight",
 				label: "border-(--label) bg-(--label) text-(--label-foreground)",
-				ghost: "hover:bg-muted hover:text-muted-foreground dark:hover:bg-muted/50",
-				link: "text-primary underline-offset-4 hover:underline",
+				ghost: "text-muted-foreground [a]:hover:bg-muted [a]:hover:text-foreground",
+				link: "text-highlight underline-offset-3 [a]:hover:underline",
 			},
 			size: {
 				default: "",
-				xs: "h-4 px-1.5 text-2xs [&>svg]:size-2.5!",
-				lg: "h-auto gap-1.5 px-2.5 py-1 text-sm whitespace-normal [&>svg]:size-4!",
+				xs: "h-4 rounded-sm px-1 text-2xs [&>svg]:size-2.5!",
+				lg: "h-auto gap-1.5 px-2 py-1 text-sm leading-5 wrap-anywhere whitespace-normal [&>svg]:size-4!",
 			},
 		},
 		defaultVariants: {
@@ -46,6 +35,13 @@ const badgeVariants = cva(
 	},
 );
 
+/**
+ * **Use it** for a short status, count or category next to the thing it describes.
+ * **Not for** a command. Use Button, or Toggle for an on/off choice.
+ *
+ * Pair a status with an icon and a short label. Keep plain counts and categories quiet.
+ * Use `size="lg"` for labels that wrap. Use `render={<a href="…" />}` for a link.
+ */
 function Badge({
 	className,
 	variant = "default",

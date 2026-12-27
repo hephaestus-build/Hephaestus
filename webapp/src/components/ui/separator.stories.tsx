@@ -70,3 +70,9 @@ export const Decorative = meta.story({
 		await expectNoPageOverflow();
 	},
 });
+
+export const DarkMode = meta.story({
+	...Horizontal.input,
+	tags: ["!dev", "!autodocs"],
+	globals: { theme: "dark", viewport: { value: "reflow" } },
+});

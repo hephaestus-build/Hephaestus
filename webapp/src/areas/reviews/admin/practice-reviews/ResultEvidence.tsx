@@ -14,10 +14,10 @@ import {
 	CodeBlock,
 	CodeBlockActions,
 	CodeBlockContent,
-	CodeBlockCopyButton,
 	CodeBlockFooter,
 	CodeBlockHeader,
 } from "@/components/ui/code-block";
+import { CopyButton } from "@/components/ui/copy-button";
 import { hasText } from "@/lib/text";
 
 export interface ResultEvidenceProps {
@@ -143,7 +143,7 @@ function CitationQuote({
 		location === undefined || path === null ? undefined : path.slice(path.lastIndexOf("/") + 1);
 	const copy = quote !== null && (
 		<CodeBlockActions>
-			<CodeBlockCopyButton
+			<CopyButton
 				value={quote}
 				aria-label={fileName === undefined ? "Copy passage" : `Copy passage from ${fileName}`}
 			/>

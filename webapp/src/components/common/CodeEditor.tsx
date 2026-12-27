@@ -1,8 +1,7 @@
 import { CatchBoundary } from "@tanstack/react-router";
-import { cn } from "cn";
 import { lazy, Suspense, useState } from "react";
 
-import { CodeEditorError, CodeEditorSkeleton } from "./CodeEditorStates";
+import { CodeEditorError, CodeEditorFrame, CodeEditorSkeleton } from "./CodeEditorStates";
 
 export interface CodeEditorProps {
 	value: string;
@@ -25,7 +24,7 @@ export function CodeEditor({ className, ...editor }: CodeEditorProps) {
 	// dropped connection; after a deploy the old chunk is gone, so the alert names the reload.
 	const [Editor, setEditor] = useState(lazyEditor);
 	return (
-		<div className={cn("overflow-hidden rounded-md border", className)}>
+		<CodeEditorFrame className={className}>
 			<CatchBoundary
 				getResetKey={() => 0}
 				onCatch={() => setEditor(lazyEditor)}
@@ -35,6 +34,6 @@ export function CodeEditor({ className, ...editor }: CodeEditorProps) {
 					<Editor {...editor} />
 				</Suspense>
 			</CatchBoundary>
-		</div>
+		</CodeEditorFrame>
 	);
 }

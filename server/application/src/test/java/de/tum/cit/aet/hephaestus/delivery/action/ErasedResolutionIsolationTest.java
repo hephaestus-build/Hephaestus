@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.delivery.action;
 import static de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport.fixtureScope;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -26,8 +27,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
  */
 class ErasedResolutionIsolationTest extends BaseIntegrationTest {
     private static final Duration LEASE = Duration.ofMinutes(2);
-    private static final ActionAdmission ADMISSION =
-            new ActionAdmission("{\"DELIVER_FEEDBACK\":\"$\",\"EDIT_FEEDBACK\":\"$\",\"RETRACT_FEEDBACK\":\"$\"}");
+    private static final ActionAdmission ADMISSION = new ActionAdmission("{\"WORK_COMMENT\":\"$\"}");
 
     @Autowired
     private AgentActions actions;
@@ -57,20 +57,20 @@ class ErasedResolutionIsolationTest extends BaseIntegrationTest {
 
     @Test
     void shouldEndOnlyTheUnresolvedWorkWritesOfTheSameWorkspaceAndOwner() {
-        UUID post = uncertain(workspace, ActionKind.DELIVER_FEEDBACK, workLane(workspace), key(owner, "1:POST"));
-        UUID edit = uncertain(workspace, ActionKind.EDIT_FEEDBACK, workLane(workspace), key(owner, "2:EDIT"));
+        UUID post = uncertain(workspace, FeedbackSendAction.POST, workLane(workspace), key(owner, "1:POST"));
+        UUID edit = uncertain(workspace, FeedbackSendAction.EDIT, workLane(workspace), key(owner, "2:EDIT"));
 
         UUID otherWorkspacePost =
-                uncertain(otherWorkspace, ActionKind.DELIVER_FEEDBACK, workLane(otherWorkspace), key(owner, "3:POST"));
-        UUID live = enqueued(workspace, ActionKind.DELIVER_FEEDBACK, workLane(workspace), key(owner, "4:POST"));
-        UUID resolved = uncertain(workspace, ActionKind.DELIVER_FEEDBACK, workLane(workspace), key(owner, "5:POST"));
+                uncertain(otherWorkspace, FeedbackSendAction.POST, workLane(otherWorkspace), key(owner, "3:POST"));
+        UUID live = enqueued(workspace, FeedbackSendAction.POST, workLane(workspace), key(owner, "4:POST"));
+        UUID resolved = uncertain(workspace, FeedbackSendAction.POST, workLane(workspace), key(owner, "5:POST"));
         assertThat(actions.resolveUncertainty(workspace, resolved, UncertaintyResolution.FOUND))
                 .isTrue();
-        UUID retract = uncertain(workspace, ActionKind.RETRACT_FEEDBACK, "feedback:" + owner, key(owner, "6:RETRACT"));
-        UUID prefixClash = uncertain(
-                workspace, ActionKind.DELIVER_FEEDBACK, workLane(workspace), "feedback:" + owner + "x:1:POST");
-        UUID otherOwner = uncertain(
-                workspace, ActionKind.DELIVER_FEEDBACK, workLane(workspace), key(UUID.randomUUID(), "1:POST"));
+        UUID retract = uncertain(workspace, FeedbackSendAction.RETRACT, "feedback:" + owner, key(owner, "6:RETRACT"));
+        UUID prefixClash =
+                uncertain(workspace, FeedbackSendAction.POST, workLane(workspace), "feedback:" + owner + "x:1:POST");
+        UUID otherOwner =
+                uncertain(workspace, FeedbackSendAction.POST, workLane(workspace), key(UUID.randomUUID(), "1:POST"));
         var postBefore = row(post);
         var editBefore = row(edit);
         var otherWorkspaceBefore = row(otherWorkspacePost);
@@ -116,19 +116,19 @@ class ErasedResolutionIsolationTest extends BaseIntegrationTest {
         return "feedback:" + feedbackId + ":" + send;
     }
 
-    private UUID enqueued(long workspaceId, ActionKind kind, String lane, String idempotencyKey) {
+    private UUID enqueued(long workspaceId, FeedbackSendAction operation, String lane, String idempotencyKey) {
         return actions.enqueue(ActionRequest.keyedByIdempotency(
-                kind,
+                ActionKind.WORK_COMMENT,
                 workspaceId,
                 lane,
                 idempotencyKey,
                 JsonNodeFactory.instance.objectNode(),
-                new ActionRequest.Options(null, 3, null, null, fixtureScope(kind))));
+                new ActionRequest.Options(null, 3, null, null, fixtureScope(operation), operation)));
     }
 
     /** The write started and the outcome stayed unknown, as a send that timed out. */
-    private UUID uncertain(long workspaceId, ActionKind kind, String lane, String idempotencyKey) {
-        UUID id = enqueued(workspaceId, kind, lane, idempotencyKey);
+    private UUID uncertain(long workspaceId, FeedbackSendAction operation, String lane, String idempotencyKey) {
+        UUID id = enqueued(workspaceId, operation, lane, idempotencyKey);
         var claim = store.claim(id, LEASE, ADMISSION).orElseThrow();
         assertThat(store.beginWrite(claim, Duration.ZERO, () -> true, () -> true))
                 .isTrue();
@@ -139,7 +139,7 @@ class ErasedResolutionIsolationTest extends BaseIntegrationTest {
 
     private Map<String, @Nullable Object> row(UUID id) {
         return jdbc.sql("""
-                SELECT state, stop_reason, write_started_at, ended_at, lane_key, idempotency_key, kind,
+                SELECT state, stop_reason, write_started_at, ended_at, lane_key, idempotency_key, kind, operation,
                        uncertainty_resolution
                 FROM agent_action WHERE id = :id
                 """).param("id", id).query().singleRow();

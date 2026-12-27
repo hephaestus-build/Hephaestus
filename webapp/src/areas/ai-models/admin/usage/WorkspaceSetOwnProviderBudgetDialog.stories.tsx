@@ -1,5 +1,5 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import { expectAmountRejected } from "@/stories/budget-amount-field";
 import { expectControlOnScreen, expectDialogFitsViewport } from "@/stories/reflow";
@@ -11,7 +11,7 @@ const capDialog = async () => within(await screen.findByRole("dialog"));
 /** The workspace's cap on spend through its own provider — their money, so theirs to change. */
 const meta = preview.meta({
 	component: WorkspaceSetOwnProviderBudgetDialog,
-	parameters: { layout: "centered" },
+	parameters: { docs: modalDocs, layout: "centered" },
 	tags: ["autodocs"],
 	args: {
 		open: true,

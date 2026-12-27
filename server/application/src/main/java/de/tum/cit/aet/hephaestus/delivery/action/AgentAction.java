@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.action;
 
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -54,6 +55,11 @@ public class AgentAction {
     @Enumerated(EnumType.STRING)
     @Column(name = "kind", nullable = false, length = 32)
     private ActionKind kind;
+
+    /** What a {@link ActionKind#WORK_COMMENT} does; NULL for every other kind. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "operation", length = 16)
+    private @Nullable FeedbackSendAction operation;
 
     /** Actions with the same key run one at a time, in the order they were enqueued. */
     @Column(name = "lane_key", nullable = false, length = 255)

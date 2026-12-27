@@ -4,44 +4,35 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { docsGaps, measure } from "./check-primitive-stories.ts";
+import { catalogGaps, docsGaps, measure } from "./check-primitive-stories.ts";
 
 const UI = "webapp/src/components/ui";
 const COMPONENT = "function Card() { return null; }\nexport { Card };\n";
 
-async function measureTree(
-	files: Record<string, string>,
-	withoutStory: readonly string[] = [],
-	withoutDocs: readonly string[] = ["card"],
-) {
+async function measureTree(files: Record<string, string>) {
 	const root = await mkdtemp(path.join(tmpdir(), "primitive-stories-"));
 	try {
 		await mkdir(path.join(root, UI), { recursive: true });
 		for (const [name, source] of Object.entries(files)) {
 			await writeFile(path.join(root, UI, name), source);
 		}
-		return await measure(root, new Set(withoutStory), new Set(withoutDocs));
+		return await measure(root);
 	} finally {
 		await rm(root, { recursive: true, force: true });
 	}
 }
 
-void test("a primitive with its own story passes", async () => {
-	const result = await measureTree({ "card.tsx": COMPONENT, "card.stories.tsx": "" });
-	assert.deepEqual(result, {
-		primitives: ["card"],
-		missing: [],
-		stale: [],
-		undocumented: [],
-		staleDocs: [],
+void test("a primitive with a documented story passes", async () => {
+	const result = await measureTree({
+		"tabs.tsx": DOCUMENTED,
+		"tabs.stories.tsx": DOCUMENTED_STORY,
 	});
+	assert.deepEqual(result, { primitives: ["tabs"], missing: [], undocumented: [] });
 });
 
-void test("a primitive with no story fails unless the list names it", async () => {
-	const unlisted = await measureTree({ "card.tsx": COMPONENT });
-	assert.deepEqual(unlisted.missing, ["card"]);
-	const listed = await measureTree({ "card.tsx": COMPONENT }, ["card"]);
-	assert.deepEqual(listed.missing, []);
+void test("a primitive with no story fails", async () => {
+	const result = await measureTree({ "card.tsx": COMPONENT });
+	assert.deepEqual(result.missing, ["card"]);
 });
 
 void test("a gallery story does not count for a primitive", async () => {
@@ -56,23 +47,11 @@ void test("a module that exports no component is not a primitive", async () => {
 	assert.deepEqual(result.primitives, []);
 });
 
-void test("a listed primitive that got its story, or a gone file, is stale", async () => {
-	const result = await measureTree({ "card.tsx": COMPONENT, "card.stories.tsx": "" }, [
-		"card",
-		"removed",
-	]);
-	assert.deepEqual(result.stale, ["card", "removed"]);
-});
-
-void test("the repository's list matches its primitives", async () => {
-	const { primitives, missing, stale, undocumented, staleDocs } = await measure(
-		path.resolve(import.meta.dirname, ".."),
-	);
-	assert.ok(primitives.length > 0);
-	assert.deepEqual(
-		{ missing, stale, undocumented, staleDocs },
-		{ missing: [], stale: [], undocumented: [], staleDocs: [] },
-	);
+void test("the library has no missing stories or documentation gaps", async () => {
+	const result = await measure(path.resolve(import.meta.dirname, ".."));
+	assert.ok(result.primitives.length > 0);
+	assert.deepEqual(result.missing, []);
+	assert.deepEqual(result.undocumented, []);
 });
 
 const DOCUMENTED = `import { Tabs as TabsPrimitive } from "@ui-sdk/react/tabs";
@@ -82,7 +61,7 @@ const DOCUMENTED = `import { Tabs as TabsPrimitive } from "@ui-sdk/react/tabs";
  * **Use it** to show one of a few views of the same thing.
  * **Not for** steps of a task: use a stepper.
  *
- * [UI SDK](https://ui-sdk.dev/docs/components/tabs)
+ * [UI SDK](https://ui-sdk.dev/docs/react/components/tabs)
  */
 function Tabs() { return null; }
 function TabsList() { return null; }
@@ -107,7 +86,7 @@ void test("each checked part of the docs standard is reported when it is missing
 		.replace('globals: { theme: "dark" }', "args: {}")
 		.replace('await checkPattern(canvas.getByRole("tablist"), "tabs");', "");
 	const source = DOCUMENTED.replace(" * **Not for** steps of a task: use a stepper.\n", "").replace(
-		"https://ui-sdk.dev/docs/components/tabs",
+		"https://ui-sdk.dev/docs/react/components/tabs",
 		"https://example.invalid",
 	);
 	assert.deepEqual(docsGaps(source, story, ["Tabs", "TabsList"]), [
@@ -141,7 +120,7 @@ void test("owned markup needs no SDK link, and a part nobody operates needs no k
 		"",
 	);
 	const ownedSource = owned.replace(
-		"https://ui-sdk.dev/docs/components/tabs",
+		"https://ui-sdk.dev/docs/react/components/tabs",
 		"https://example.invalid",
 	);
 	assert.deepEqual(docsGaps(ownedSource, story, ["Tabs", "TabsList"]), []);
@@ -149,16 +128,20 @@ void test("owned markup needs no SDK link, and a part nobody operates needs no k
 	assert.deepEqual(docsGaps(meter, story, ["Tabs", "TabsList"]), []);
 });
 
-void test("a story file below the standard fails unless WITHOUT_DOCS names it, and a met entry is stale", async () => {
-	const unlisted = await measureTree({ "card.tsx": COMPONENT, "card.stories.tsx": "" }, [], []);
+void test("an empty story file leaves its component undocumented", async () => {
+	const result = await measureTree({ "card.tsx": COMPONENT, "card.stories.tsx": "" });
 	assert.deepEqual(
-		unlisted.undocumented.map(({ primitive }) => primitive),
+		result.undocumented.map(({ primitive }) => primitive),
 		["card"],
 	);
-	const met = await measureTree(
-		{ "tabs.tsx": DOCUMENTED, "tabs.stories.tsx": DOCUMENTED_STORY },
-		[],
-		["tabs", "gone"],
-	);
-	assert.deepEqual(met.staleDocs, ["gone", "tabs"]);
+});
+
+void test("the library reports missing, stale and duplicate entries even when the totals match", () => {
+	assert.deepEqual(catalogGaps(["ToastHost", "date-input"], ["Toast Host", "Date Input"]), []);
+	assert.deepEqual(catalogGaps(["select", "tabs", "toggle"], ["Tabs", "Tabs", "Tab List"]), [
+		"Duplicate primitive in the library: Tabs",
+		"Unknown primitive in the library: Tab List",
+		"Missing library preview for select",
+		"Missing library preview for toggle",
+	]);
 });

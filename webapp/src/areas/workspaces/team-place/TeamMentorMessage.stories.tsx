@@ -11,7 +11,11 @@ const meta = preview.meta({
 	component: TeamMentorMessage,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
-	args: { message: ANSWER, anchorLink: () => <a href="#version-1" /> },
+	args: {
+		message: ANSWER,
+		subject: "Team discussion message 3",
+		anchorLink: () => <a href="#version-1" />,
+	},
 	decorators: [
 		(Story) => (
 			<div className="max-w-3xl">
@@ -30,7 +34,9 @@ export const Default = meta.story({
 			canvas.getByRole("link", { name: "Students × Define in version 1" }),
 		).toHaveAttribute("href", "#version-1");
 		const lastCitation = canvas.getByRole("link", { name: "Students × Ideate in version 1" });
-		const used = canvas.getByRole("button", { name: /^What Hephaestus used/u });
+		const used = canvas.getByRole("button", {
+			name: "What Hephaestus used (Team discussion message 3)",
+		});
 		await expect(precedes(lastCitation, used)).toBe(true);
 	},
 });
