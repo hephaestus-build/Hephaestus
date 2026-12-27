@@ -32,3 +32,17 @@ BEGIN
     END IF;
 END
 $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT FROM operator_statement WHERE id = 1 AND name = 'Seeded University'
+            AND statement_url = 'https://example.org/operator' AND not_employer
+            AND support_resources = 'Ask the counselling service') THEN
+        RAISE EXCEPTION 'The stored operator statement did not survive the upgrade';
+    END IF;
+    IF NOT EXISTS (SELECT FROM database_restore WHERE id = 1 AND restored_at = '2026-12-20 09:15:30.123+00'
+            AND restore_point = '2026-12-20 07:00:00.123456+00') THEN
+        RAISE EXCEPTION 'The stored restore did not survive the upgrade';
+    END IF;
+END
+$$;

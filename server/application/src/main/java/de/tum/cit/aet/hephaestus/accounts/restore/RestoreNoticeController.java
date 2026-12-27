@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.operations.settings;
+package de.tum.cit.aet.hephaestus.accounts.restore;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;

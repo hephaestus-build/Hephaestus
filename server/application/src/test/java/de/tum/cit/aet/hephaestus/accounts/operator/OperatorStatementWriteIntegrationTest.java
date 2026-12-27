@@ -1,8 +1,8 @@
-package de.tum.cit.aet.hephaestus.operations.settings;
+package de.tum.cit.aet.hephaestus.accounts.operator;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.operations.settings.OperatorStatementAdminController.OperatorStatementSettingsDTO;
+import de.tum.cit.aet.hephaestus.accounts.operator.OperatorStatementAdminController.OperatorStatementSettingsDTO;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -57,25 +57,25 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
                 workspace.getId(),
                 ownerId);
 
-        put(null, "\"0\"", statement("Example University", null, true, null))
+        put(null, "\"none\"", statement("Example University", null, true, null))
                 .expectStatus()
                 .isUnauthorized()
                 .expectBody(Void.class);
         for (long accountId : new long[] {memberId, ownerId}) {
-            put("mock-jwt-member-" + accountId, "\"0\"", statement("Example University", null, true, null))
+            put("mock-jwt-member-" + accountId, "\"none\"", statement("Example University", null, true, null))
                     .expectStatus()
                     .isForbidden()
                     .expectBody(Void.class);
         }
 
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM instance_settings", Long.class))
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM operator_statement", Long.class))
                 .isZero();
     }
 
     @Test
-    void shouldInsertTheRowOnTheFirstSaveAndLeaveSilentModeAlone() {
+    void shouldInsertTheRowOnTheFirstSaveAndLeaveTheOtherSettingsAlone() {
         OperatorStatementSettingsDTO initial = get();
-        assertThat(initial).isEqualTo(new OperatorStatementSettingsDTO(null, null, false, null, "\"0\""));
+        assertThat(initial).isEqualTo(new OperatorStatementSettingsDTO(null, null, false, null, "\"none\""));
 
         OperatorStatementSettingsDTO saved = save(
                 initial.etag(),
@@ -85,6 +85,8 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(saved.notEmployer()).isTrue();
         assertThat(saved.etag()).isNotEqualTo(initial.etag());
         assertThat(SilentModeRows.exists(jdbc)).isFalse();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM instance_settings", Long.class))
+                .isZero();
     }
 
     @Test
@@ -180,15 +182,29 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(get().notEmployer()).isTrue();
     }
 
+    /** The tag of a version counter can come back after a restore, and an old page would then undo a change. */
     @Test
-    void shouldSaveAFormLoadedBeforeSilentModeWasTurnedOn() {
-        SilentModeRows.turnOff(jdbc);
-        OperatorStatementSettingsDTO loaded = get();
-        SilentModeRows.turnOn(jdbc);
+    void shouldRefuseAFormLoadedFromAnEarlierStatementWithTheSameText() {
+        OperatorStatementSettingsDTO loaded = save(get().etag(), statement("Example University", null, true, null));
+        OperatorStatementSettingsDTO changed = save(loaded.etag(), statement("Other University", null, true, null));
+        save(changed.etag(), statement("Example University", null, true, null));
 
-        save(loaded.etag(), statement("Example University", null, false, null));
+        put(admin(), loaded.etag(), statement("Example University", null, false, null))
+                .expectStatus()
+                .isEqualTo(412)
+                .expectBody(Void.class);
+    }
 
-        assertThat(SilentModeRows.isOn(jdbc)).isTrue();
+    @Test
+    void shouldSaveAFormLoadedBeforeAnotherAdminChangedThePublicUsagePage() {
+        OperatorStatementSettingsDTO loaded = save(get().etag(), statement("Example University", null, false, null));
+        jdbc.update("INSERT INTO instance_settings (id, public_usage_allowed, version) VALUES (1, TRUE, 3)");
+
+        save(loaded.etag(), statement("Example University", null, true, null));
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT public_usage_allowed AND version = 3 FROM instance_settings", Boolean.class))
+                .isTrue();
     }
 
     private List<@Nullable String> events() {

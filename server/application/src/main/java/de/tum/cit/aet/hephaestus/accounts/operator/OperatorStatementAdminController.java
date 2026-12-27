@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.operations.settings;
+package de.tum.cit.aet.hephaestus.accounts.operator;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
@@ -53,13 +53,13 @@ public class OperatorStatementAdminController {
 
             @Nullable String supportResources,
             @NonNull String etag) {
-        static OperatorStatementSettingsDTO from(InstanceSettings settings) {
+        static OperatorStatementSettingsDTO from(OperatorStatementState state) {
             return new OperatorStatementSettingsDTO(
-                    settings.getOperatorName(),
-                    settings.getOperatorStatementUrl(),
-                    settings.isOperatorNotEmployer(),
-                    settings.getSupportResources(),
-                    EntityTagPrecondition.format(Long.toString(settings.getVersion())));
+                    state.name(),
+                    state.statementUrl(),
+                    state.notEmployer(),
+                    state.supportResources(),
+                    EntityTagPrecondition.format(state.tag()));
         }
     }
 
@@ -128,8 +128,8 @@ public class OperatorStatementAdminController {
                 ifMatch == null ? null : EntityTagPrecondition.parse(ifMatch)));
     }
 
-    private static ResponseEntity<OperatorStatementSettingsDTO> response(InstanceSettings settings) {
-        var body = OperatorStatementSettingsDTO.from(settings);
+    private static ResponseEntity<OperatorStatementSettingsDTO> response(OperatorStatementState state) {
+        var body = OperatorStatementSettingsDTO.from(state);
         return ResponseEntity.ok().eTag(body.etag()).body(body);
     }
 }

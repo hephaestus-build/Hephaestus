@@ -1,34 +1,32 @@
-package de.tum.cit.aet.hephaestus.operations.settings;
+package de.tum.cit.aet.hephaestus.accounts.operator;
 
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIssuanceHolds;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
-import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.platform.errors.PreconditionFailedException;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Locale;
-import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Changes who runs this server (ADR 0125 decision 10). The change and its audit event commit together, or neither
+ * Reads and changes who runs this server (ADR 0125 decision 10). The change and its audit event commit together, or neither
  * does.
  */
 @Service
-@WorkspaceAgnostic("Singleton instance-wide settings row: no tenant dimension exists")
-class OperatorStatementService {
-    private final InstanceSettingsRepository settings;
+class OperatorStatementService implements OperatorStatementQuery {
+    private final OperatorStatementRepository repository;
     private final AccountIssuanceHolds accounts;
     private final AuditLog audit;
 
-    OperatorStatementService(InstanceSettingsRepository settings, AccountIssuanceHolds accounts, AuditLog audit) {
-        this.settings = settings;
+    OperatorStatementService(OperatorStatementRepository repository, AccountIssuanceHolds accounts, AuditLog audit) {
+        this.repository = repository;
         this.accounts = accounts;
         this.audit = audit;
     }
@@ -40,14 +38,26 @@ class OperatorStatementService {
             boolean notEmployer,
             @Nullable String supportResources) {}
 
-    /** The settings row, or the empty values that a first write starts from. Inserts no row. */
+    @Override
     @Transactional(readOnly = true)
-    public InstanceSettings current() {
-        return settings.findById(InstanceSettings.SINGLETON_ID).orElseGet(InstanceSettings::unset);
+    public OperatorStatementDTO operatorStatement() {
+        var state = read();
+        return new OperatorStatementDTO(
+                state.name(), state.statementUrl(), state.notEmployer(), state.supportResources());
+    }
+
+    /** The stored statement, or the empty one that a first change starts from. Inserts no row. */
+    @Transactional(readOnly = true)
+    public OperatorStatementState current() {
+        return read();
+    }
+
+    private OperatorStatementState read() {
+        return repository.findState().orElse(OperatorStatementState.WITHOUT_ROW);
     }
 
     @Transactional
-    public InstanceSettings update(Change requested, @Nullable EntityTagPrecondition precondition) {
+    public OperatorStatementState update(Change requested, @Nullable EntityTagPrecondition precondition) {
         String name = blankToNull(requested.name());
         String statementUrl = blankToNull(requested.statementUrl());
         String supportResources = blankToNull(requested.supportResources());
@@ -61,26 +71,17 @@ class OperatorStatementService {
         }
 
         lockActingAdmin();
-        settings.insertSingletonIfMissing();
-        InstanceSettings row = settings.lockById(InstanceSettings.SINGLETON_ID).orElseThrow();
-        EntityTagPrecondition.requireExact(precondition, Long.toString(row.getVersion()));
-
-        boolean previousNotEmployer = row.isOperatorNotEmployer();
-        if (Objects.equals(row.getOperatorName(), name)
-                && Objects.equals(row.getOperatorStatementUrl(), statementUrl)
-                && previousNotEmployer == requested.notEmployer()
-                && Objects.equals(row.getSupportResources(), supportResources)) {
-            return row;
+        OperatorStatementState read = read();
+        EntityTagPrecondition.requireExact(precondition, read.tag());
+        if (read.says(name, statementUrl, requested.notEmployer(), supportResources)) {
+            return read;
         }
-        row.setOperatorName(name);
-        row.setOperatorStatementUrl(statementUrl);
-        row.setOperatorNotEmployer(requested.notEmployer());
-        row.setSupportResources(supportResources);
-        // The row lock holds off a change of the public usage page, so the full-row update writes that page as it
-        // stands. The version bump makes a stale full-row save fail instead of restoring an old statement.
-        InstanceSettings saved = settings.saveAndFlush(row);
-        record(previousNotEmployer, requested.notEmployer());
-        return saved;
+        int written = read.revision() == null
+                ? repository.insert(name, statementUrl, requested.notEmployer(), supportResources)
+                : repository.update(read.revision(), name, statementUrl, requested.notEmployer(), supportResources);
+        if (written == 0) throw new PreconditionFailedException();
+        record(read.notEmployer(), requested.notEmployer());
+        return read();
     }
 
     private static @Nullable String blankToNull(@Nullable String text) {
@@ -103,7 +104,7 @@ class OperatorStatementService {
     }
 
     /**
-     * Share-locks the acting admin's account before the settings row, the order in which an erasure takes them, and
+     * Share-locks the acting admin's account before the row of the statement, the order in which an erasure takes them, and
      * refuses the change unless the account is still active.
      */
     private void lockActingAdmin() {
