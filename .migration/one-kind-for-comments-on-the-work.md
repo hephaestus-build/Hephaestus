@@ -9,8 +9,8 @@ It writes in the new column `operation` what each message does.
 
 The migration Job does this by itself. You run no SQL.
 It makes no call to GitHub or GitLab, and it sends and deletes no message.
-A message that waits goes on after the start of the new release, with one exception.
-A new comment that a review sends must start within two hours after the end of the review. If these two hours end while the server is stopped, Hephaestus withholds the comment.
+After the start of the new release, a message that waits goes on if the usual checks before a send still allow it.
+For example, Hephaestus withholds a comment if its workspace is not active. A new comment that a review sends must also start within two hours after the end of the review. If these two hours end while the server is stopped, Hephaestus withholds the comment.
 
 | Earlier `kind` | New `kind` | `operation` |
 | --- | --- | --- |
