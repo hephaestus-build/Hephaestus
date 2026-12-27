@@ -3,7 +3,9 @@ package de.tum.cit.aet.hephaestus.accounts.operator;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.operator.OperatorStatementAdminController.OperatorStatementSettingsDTO;
+import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -12,6 +14,8 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,7 +26,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -39,6 +47,12 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private OperatorStatementService service;
 
     private long adminId;
 
@@ -182,17 +196,51 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(get().notEmployer()).isTrue();
     }
 
-    /** The tag of a version counter can come back after a restore, and an old page would then undo a change. */
+    /** A counter would give the first change after a restore the tag of the change that the restore took away. */
     @Test
-    void shouldRefuseAFormLoadedFromAnEarlierStatementWithTheSameText() {
-        OperatorStatementSettingsDTO loaded = save(get().etag(), statement("Example University", null, true, null));
-        OperatorStatementSettingsDTO changed = save(loaded.etag(), statement("Other University", null, true, null));
-        save(changed.etag(), statement("Example University", null, true, null));
+    void shouldRefuseAFormLoadedFromAChangeThatARestoreTookAway() {
+        OperatorStatementSettingsDTO inBackup = save(get().etag(), statement("Example University", null, true, null));
+        UUID revision = jdbc.queryForObject("SELECT revision FROM operator_statement WHERE id = 1", UUID.class);
+        OperatorStatementSettingsDTO lost = save(inBackup.etag(), statement("Lost University", null, true, null));
 
-        put(admin(), loaded.etag(), statement("Example University", null, false, null))
+        jdbc.update("UPDATE operator_statement SET name = 'Example University', revision = ? WHERE id = 1", revision);
+        save(inBackup.etag(), statement("New University", null, true, null));
+
+        put(admin(), lost.etag(), statement("Lost University", null, false, null))
                 .expectStatus()
                 .isEqualTo(412)
                 .expectBody(Void.class);
+        assertThat(get().name()).isEqualTo("New University");
+    }
+
+    /** The second save has read the statement before the first one commits. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRefuseTheSecondOfTwoSavesAtTheSameTime(boolean rowExists) throws Exception {
+        if (rowExists) save(get().etag(), statement("Example University", null, false, null));
+        String read = get().etag();
+        int eventsBefore = events().size();
+        long otherId =
+                Objects.requireNonNull(persistInstanceAdmin("Other admin").getId());
+        var first = HeldTransaction.holdIn(transactions, jdbc, () -> {
+            actAs(adminId);
+            service.update(
+                    new OperatorStatementService.Change("First University", null, true, null),
+                    EntityTagPrecondition.parse(read));
+        });
+
+        var second = CompletableFuture.supplyAsync(
+                () -> put("mock-jwt-admin-" + otherId, read, statement("Second University", null, true, null))
+                        .expectBody(Void.class)
+                        .returnResult()
+                        .getStatus()
+                        .value());
+        first.commitAfter(second);
+
+        assertThat(second.get()).isEqualTo(412);
+        assertThat(get().name()).isEqualTo("First University");
+        assertThat(events()).hasSize(eventsBefore + 1);
+        assertThat(eventsOf(otherId)).isEmpty();
     }
 
     @Test
@@ -207,12 +255,25 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
                 .isTrue();
     }
 
+    /** Signs the admin in on the calling thread, which ends with its transaction. */
+    private static void actAs(long accountId) {
+        var jwt = Jwt.withTokenValue("token")
+                .header("alg", "none")
+                .subject(String.valueOf(accountId))
+                .build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
+    }
+
     private List<@Nullable String> events() {
+        return eventsOf(adminId);
+    }
+
+    private List<@Nullable String> eventsOf(long accountId) {
         return jdbc.queryForList(
                 "SELECT details FROM auth_event WHERE event_type = 'OPERATOR_STATEMENT_CHANGED'"
                         + " AND acting_account_id = ? AND result = 'SUCCESS' ORDER BY id",
                 String.class,
-                adminId);
+                accountId);
     }
 
     /** A JSON object that keeps its null keys, which the application's own mapper would leave out. */
