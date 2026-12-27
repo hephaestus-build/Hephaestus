@@ -249,7 +249,8 @@ The runner's own usage report is not a billing source.
 - A review call or a mentor review call that the pause of its connection refused never leaves the server.
   Its row has the failure `upstream_paused`, no tokens and a cost of $0.
   It holds nothing against a budget.
-  Thus, the row also opens with an unset or used budget, or with an unknown price.
+  Thus, the row also opens with an unset or used budget.
+  The row of a review call also opens with an unknown price.
   In usage reports and in the call limit of the attempt it is one call.
   Other kinds of paused calls have no row, unless an earlier try of the same call opened one.
 - A practice script call names its practice (`practice_id`). Its chat calls bill as the review's own calls (`REVIEW_JOB`).
