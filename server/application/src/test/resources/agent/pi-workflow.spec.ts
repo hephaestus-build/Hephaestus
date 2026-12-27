@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, beforeEach, describe, test } from "node:test";
 
+import { ATTEMPT_ENDED } from "../../../main/resources/agent/pi-model-failure.ts";
 import { z } from "../../../main/resources/agent/work/practice-scripts/lib/core/practice-script.ts";
 import {
 	capturedLines,
@@ -64,6 +65,8 @@ interface StoredStep extends z.infer<typeof sentSchema> {
 let steps: StoredStep[] = [];
 /** The routes that the gateway drops without an answer. */
 let lost: (step: StoredStep) => boolean = () => false;
+/** The steps that come after the server ended the attempt. */
+let late: (step: StoredStep) => boolean = () => false;
 let server: Server;
 let url = "";
 
@@ -85,6 +88,10 @@ before(async () => {
 				const step: StoredStep = { ...sent, id: randomUUID(), status: "RUNNING" };
 				if (lost(step)) {
 					request.socket.destroy();
+					return;
+				}
+				if (late(step)) {
+					answer(response, 409, { detail: ATTEMPT_ENDED });
 					return;
 				}
 				const done = steps.find((each) => each.path === sent.path && each.status === "SUCCEEDED");
@@ -116,6 +123,7 @@ after(() => server.close());
 beforeEach(() => {
 	steps = [];
 	lost = () => false;
+	late = () => false;
 });
 
 interface AttemptOptions {
@@ -396,6 +404,16 @@ void test("the receipts of a stored review stay with the host", async () => {
 	});
 	assert.equal(outcomeOf(A), "NOT_MET");
 	assert.deepEqual(field(coverageOf(A), "receipts"), [receipt]);
+});
+
+void test("an attempt that ended between two reviews keeps the first answer and leaves the other one open", async () => {
+	late = (step) => step.loopKey === `package-${B}`;
+	const { exit, staged, outcomeOf, asked, admitted } = await attempt();
+	assert.equal(exit.status, 78, exit.stderr);
+	assert.equal(outcomeOf(A), "NOT_MET");
+	assert.deepEqual([...staged.keys()], [A]);
+	assert.deepEqual(asked, [A]);
+	assert.equal(admitted, 0);
 });
 
 void test("a gateway that is lost between two reviews keeps the first answer and ends retryable", async () => {
