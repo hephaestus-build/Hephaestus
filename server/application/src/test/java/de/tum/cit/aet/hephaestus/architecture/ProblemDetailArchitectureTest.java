@@ -9,7 +9,9 @@ import com.sun.source.util.TreePath;
 import com.sun.source.util.TreePathScanner;
 import com.sun.source.util.Trees;
 import com.tngtech.archunit.core.domain.JavaClass;
+import de.tum.cit.aet.hephaestus.accounts.auth.mcp.dto.McpTokenErrorDTO;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRoute;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.WorkspaceBudgetExceededException;
 import de.tum.cit.aet.hephaestus.platform.web.ProblemResponse;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -29,11 +31,11 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import org.springframework.web.server.ResponseStatusException;
 import org.yaml.snakeyaml.Yaml;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+/** The check cannot infer fields from hand-written JSON or a new error body outside these two contracts. */
 class ProblemDetailArchitectureTest extends HephaestusArchitectureTest {
     private static final Set<String> STANDARD = Set.of("type", "title", "status", "detail", "instance");
 
@@ -41,12 +43,23 @@ class ProblemDetailArchitectureTest extends HephaestusArchitectureTest {
     void shouldDescribeExactlyTheExtensionsThatPublicProblemsCarry() throws IOException {
         Object yaml = new Yaml().load(Files.readString(Path.of("..", "openapi.yaml")));
         JsonNode api = JsonMapper.shared().valueToTree(yaml);
+        assertThat(classes.stream().filter(type -> type.isAssignableTo(ProblemDetail.class)))
+                .as("Use ProblemDetail extension members instead of a subclass")
+                .isEmpty();
+        // The MCP token endpoint declares its own OAuth error body (RFC 6749 §5.2).
+        JsonNode tokenError = JsonMapper.shared().valueToTree(new McpTokenErrorDTO("invalid_grant"));
+        var schema = api.at("/components/schemas/McpTokenError/properties");
+        assertThat(api.at("/paths/~1mcp~1oauth~1token/post/responses/400/content/application~1json/schema/$ref")
+                        .asString())
+                .isEqualTo("#/components/schemas/McpTokenError");
+        assertThat(schema.propertyNames()).containsExactlyInAnyOrderElementsOf(tokenError.propertyNames());
+        assertThat(shape(schema.path("error"))).isEqualTo("string");
+
         Map<String, String> published = new HashMap<>();
         api.at("/components/schemas/ProblemDetail/properties").properties().forEach(entry -> {
             if (!STANDARD.contains(entry.getKey())) published.put(entry.getKey(), shape(entry.getValue()));
         });
 
-        // AgentGatewayDescriptionConfiguration gives the sandbox gateway its own API description.
         var accesses = classes.stream()
                 .flatMap(type -> type.getCodeUnitAccessesFromSelf().stream())
                 .filter(call -> Set.of("setProperty", "setProperties", "getProperties")
@@ -94,6 +107,7 @@ class ProblemDetailArchitectureTest extends HephaestusArchitectureTest {
         }
     }
 
+    // AgentGatewayDescriptionConfiguration gives the sandbox gateway its own API description.
     private static boolean sandboxOnly(JavaClass type) {
         if (type.isAnnotatedWith(SandboxRoute.class)) return true;
         if (type.isAnnotatedWith(RestControllerAdvice.class)) {
@@ -101,8 +115,7 @@ class ProblemDetailArchitectureTest extends HephaestusArchitectureTest {
             return List.of(advice.annotations()).equals(List.of(SandboxRoute.class));
         }
         // The gateway's budget exception supplies data for a refused attempt, outside the public HTTP responses.
-        return type.getPackageName().equals(SandboxRoute.class.getPackageName())
-                && type.isAssignableTo(ResponseStatusException.class);
+        return type.isEquivalentTo(WorkspaceBudgetExceededException.class);
     }
 
     private static final class Writes extends TreePathScanner<@Nullable Void, @Nullable Void> {
