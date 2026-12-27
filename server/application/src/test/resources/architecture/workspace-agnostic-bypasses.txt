@@ -588,6 +588,7 @@ de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipReposito
 de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitMirrorRetention
 de.tum.cit.aet.hephaestus.work.scm.github.installation.InstallationRepositoryListing
 de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubClosedWorkspaceErasure
+de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabApprovalRepository
 de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabTokenValidationService
 de.tum.cit.aet.hephaestus.work.scm.privacy.ScmRestrictedIdentitySweep
 de.tum.cit.aet.hephaestus.work.scm.sync.backfill.HistoricalBackfillScheduler
