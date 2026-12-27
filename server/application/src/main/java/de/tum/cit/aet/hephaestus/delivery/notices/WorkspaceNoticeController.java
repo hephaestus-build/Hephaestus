@@ -25,7 +25,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 @RequiredArgsConstructor
 @Tag(name = "Workspace notices", description = "Problems that need a workspace admin")
 public class WorkspaceNoticeController {
-    private final WorkspaceNotices notices;
+    private final WorkspaceNoticesPurgeContributor notices;
 
     @GetMapping
     @Operation(summary = "List workspace notices, with open problems first")

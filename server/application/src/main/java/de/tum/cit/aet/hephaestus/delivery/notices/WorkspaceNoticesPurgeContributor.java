@@ -11,7 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
-class WorkspaceNotices implements WorkspaceBoundPurge {
+class WorkspaceNoticesPurgeContributor implements WorkspaceBoundPurge {
     private final NoticeRepository notices;
     private final OwnerScope owners;
 

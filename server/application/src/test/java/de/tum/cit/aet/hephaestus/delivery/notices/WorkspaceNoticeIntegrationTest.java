@@ -75,7 +75,7 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private WorkspaceLifecycleService workspaces;
 
     @Autowired
-    private WorkspaceNotices notices;
+    private WorkspaceNoticesPurgeContributor notices;
 
     @Autowired
     private ConnectionNotices updates;
