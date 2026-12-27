@@ -183,8 +183,7 @@ public class ReviewSummaryQueryService {
         return summaries(ws, page, true);
     }
 
-    /** {@code member} reads as {@link #memberSummaries} does. */
-    Map<UUID, ReviewSummaryDTO> summaries(long ws, List<Review> page, boolean member) {
+    private Map<UUID, ReviewSummaryDTO> summaries(long ws, List<Review> page, boolean member) {
         if (page.isEmpty()) return Map.of();
         var reads = new SummaryReads(ws, page, member);
         Map<UUID, ReviewSummaryDTO> summaries = new LinkedHashMap<>();

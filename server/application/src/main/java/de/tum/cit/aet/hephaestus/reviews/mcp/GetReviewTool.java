@@ -6,8 +6,8 @@ import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewDetailController;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewDetailQueryService;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryController;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDetailDTO;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
@@ -22,9 +22,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 
-/** {@code get_review}: where one review stands, as {@code ReviewSummaryController.get} reads it. */
+/** {@code get_review}: where one review stands, as {@code ReviewDetailController.get} reads it. */
 @Component
-@McpToolFor(controller = ReviewSummaryController.class, method = "get", scope = McpScope.PRACTICES_READ)
+@McpToolFor(controller = ReviewDetailController.class, method = "get", scope = McpScope.PRACTICES_READ)
 @ConditionalOnServerRole
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
 class GetReviewTool implements McpTool {

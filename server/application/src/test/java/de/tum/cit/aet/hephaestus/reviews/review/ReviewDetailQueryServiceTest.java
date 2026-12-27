@@ -44,7 +44,7 @@ class ReviewDetailQueryServiceTest {
         when(ended.contentState()).thenReturn(ReviewContentState.UNAVAILABLE);
         var summaries = mock(ReviewSummaryQueryService.class);
         when(summaries.require(1L, id)).thenReturn(review);
-        when(summaries.summaries(eq(1L), any(), eq(true))).thenReturn(Map.of(id, ended));
+        when(summaries.memberSummaries(eq(1L), any())).thenReturn(Map.of(id, ended));
         var runtime = mock(ReviewRuntimeQuery.class);
         when(runtime.usage(anyLong(), any())).thenReturn(new ReviewUsageSnapshot(null, false, 0, 0, 0, List.of()));
 

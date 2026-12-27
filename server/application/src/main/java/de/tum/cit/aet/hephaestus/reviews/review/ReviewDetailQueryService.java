@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDetailDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewJobDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLiveDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRuntimeDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewUsageAttemptDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewUsageDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
@@ -54,14 +55,12 @@ public class ReviewDetailQueryService {
         var id = review.getId();
         // A job's error text can quote the reviewed work. Load it before the summary checks attribution.
         var snapshot = runtime.runtime(ws, id).orElse(null);
-        var s = Objects.requireNonNull(
-                summaries.summaries(ws, List.of(review), member).get(id));
+        var s = summary(ws, review, member);
         // The version can end after the summary read it, while a restriction lifts before the attribution check. An
         // ended version stays ended, so the summary read again projects every field, the snapshot's error text too, as
         // unavailable.
         if (s.contentState() == ReviewContentState.SHOWN && !references.available(ws, review))
-            s = Objects.requireNonNull(
-                    summaries.summaries(ws, List.of(review), member).get(id));
+            s = summary(ws, review, member);
         boolean shown = s.contentState() == ReviewContentState.SHOWN;
         boolean hidden = s.contentState() == ReviewContentState.HIDDEN;
         var runtimeDTO = snapshot == null
@@ -112,6 +111,12 @@ public class ReviewDetailQueryService {
                 s.coverage(),
                 s.change(),
                 shown ? state : state.statusOnly());
+    }
+
+    private ReviewSummaryDTO summary(long ws, Review review, boolean member) {
+        var page = List.of(review);
+        var read = member ? summaries.memberSummaries(ws, page) : summaries.summaries(ws, page);
+        return Objects.requireNonNull(read.get(review.getId()));
     }
 
     private ReviewUsageDTO usage(long ws, UUID id) {
