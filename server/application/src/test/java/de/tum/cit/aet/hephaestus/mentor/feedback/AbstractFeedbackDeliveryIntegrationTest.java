@@ -26,6 +26,9 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentBatch;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentCopyReader;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyForm;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
@@ -38,16 +41,13 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CopyWriteFence;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyWriteResult;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyReader;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
-import de.tum.cit.aet.hephaestus.delivery.spi.LineNote;
-import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
-import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkPackage;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryContent;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.InlineComment;
+import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryComment;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryCommentWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryReceipt;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.CopyCorrectionTransactions;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackOwnCopyEditor;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackReadbackMeters;
@@ -87,6 +87,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.work.spi.LookupPresence;
+import de.tum.cit.aet.hephaestus.work.spi.PostedComments;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -151,7 +152,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
 
     protected UUID feedbackId;
     protected Result supportingResult;
-    protected FeedbackTarget target;
+    protected CommentTarget target;
     protected Provider provider;
     protected Sender sender;
 
@@ -190,9 +191,13 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                     Instant.now(),
                     new FeedbackCheckFacts(0, 0, true, true, true, true, incorrect, true, true, false));
         });
+        prepareDelivery();
+    }
+
+    protected final void prepareDelivery() {
         supportingResult = negativeResult();
         feedbackId = FeedbackIds.onWork(workspace.getId(), reviewId, developerId);
-        target = new FeedbackTarget(
+        target = new CommentTarget(
                 new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), 42L, null, null),
                 new WorkspaceConnectionRef(IntegrationKind.GITHUB, workspace.getId(), "https://example.test", 1L),
                 new ItemVersion("v1", null));
@@ -207,16 +212,16 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
     }
 
     /** A sender that writes packages on work through {@code notes}, and everything else through this test's provider. */
-    protected Sender newSender(LineNoteWriter notes) {
+    protected Sender newSender(InlineCommentWriter notes) {
         return newSender(notes, mock(SilentModeQuery.class));
     }
 
-    /** A sender like {@link #newSender(LineNoteWriter)} that reads Silent Mode from {@code silentMode}. */
-    protected Sender newSender(LineNoteWriter notes, SilentModeQuery silentMode) {
+    /** A sender like {@link #newSender(InlineCommentWriter)} that reads Silent Mode from {@code silentMode}. */
+    protected Sender newSender(InlineCommentWriter notes, SilentModeQuery silentMode) {
         return newSender(notes, silentMode, mock(FeedbackOwnCopyEditor.class));
     }
 
-    protected Sender newSender(LineNoteWriter notes, SilentModeQuery silentMode, FeedbackOwnCopyEditor editor) {
+    protected Sender newSender(InlineCommentWriter notes, SilentModeQuery silentMode, FeedbackOwnCopyEditor editor) {
         var targets = spy(context.getBean(FeedbackTargetResolver.class));
         doReturn(target).when(targets).resolve(any());
         doReturn(target).when(targets).resolveExisting(any());
@@ -235,7 +240,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
     }
 
     protected Sender newSender(
-            LineNoteWriter notes,
+            InlineCommentWriter notes,
             SilentModeQuery silentMode,
             FeedbackOwnCopyEditor editor,
             FeedbackTargetResolver targets) {
@@ -256,7 +261,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
 
     /** An editor whose reader finds a summary only while the provider's copy carries the requested marker. */
     protected FeedbackOwnCopyEditor markerEditor() {
-        var reader = mock(FeedbackCopyReader.class);
+        var reader = mock(CommentCopyReader.class);
         when(reader.kind()).thenReturn(IntegrationKind.GITHUB);
         when(reader.read(eq(target), anyList())).thenAnswer(call -> {
             List<CopyReadRequest> requests = call.getArgument(1);
@@ -598,6 +603,19 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                 feedbackId);
     }
 
+    protected void deletedOnWork(FeedbackCopy comment) {
+        provider.physical.remove(comment.getId());
+        new TransactionTemplate(transactionManager)
+                .executeWithoutResult(status -> context.getBean(PostedComments.class)
+                        .removed(workspace.getId(), itemId, List.of(Objects.requireNonNull(comment.getExternalRef()))));
+        assertThat(children().stream()
+                        .filter(copy -> copy.getId().equals(comment.getId()))
+                        .findFirst()
+                        .orElseThrow()
+                        .getSeen())
+                .isEqualTo("GONE");
+    }
+
     /**
      * Moves the feedback's package writes back past {@code WRITE_SETTLED}, as if no request of them could land any
      * more, so readback may prove its copies absent.
@@ -724,7 +742,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         AFTER_CREATE
     }
 
-    protected final class Provider implements SummaryWriter, LineNoteWriter {
+    protected final class Provider implements SummaryCommentWriter, InlineCommentWriter {
         int summaryCreates, noteCreates, updates;
         final List<UUID> retracted = new ArrayList<>();
         final List<UUID> restored = new ArrayList<>();
@@ -757,6 +775,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         @Nullable
         String lastSummaryLookupMarker;
 
+        final Map<UUID, String> references = new HashMap<>();
         final Map<UUID, String> physical = new HashMap<>();
         final Map<UUID, String> markers = new HashMap<>();
 
@@ -772,7 +791,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         }
 
         @Override
-        public LiveHead liveHead(FeedbackTarget target) {
+        public LiveHead liveHead(CommentTarget target) {
             return head;
         }
 
@@ -787,7 +806,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
             assertThat(copies.findById(id).orElseThrow().getWriteStartedAt()).isNotNull();
         }
 
-        private SummaryHandle postSummary(SummaryContent content) {
+        private SummaryReceipt postSummary(SummaryComment content) {
             during();
             committed(content.copyId());
             summaryCreates++;
@@ -796,11 +815,13 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
             physical.put(content.copyId(), content.body());
             if (content.writeMarker() != null) markers.put(content.copyId(), content.writeMarker());
             if (summaryFailure == Failure.AFTER_CREATE) throw new IllegalStateException("Provider response was lost.");
-            return new SummaryHandle(content.copyId().toString(), "https://example.test/comments/" + content.copyId());
+            return new SummaryReceipt(
+                    references.getOrDefault(content.copyId(), content.copyId().toString()),
+                    "https://example.test/comments/" + content.copyId());
         }
 
         @Override
-        public CopyUpdateReceipt updateSummary(FeedbackTarget target, SummaryHandle existing, SummaryContent content) {
+        public CopyUpdateReceipt updateSummary(CommentTarget target, SummaryReceipt existing, SummaryComment content) {
             during();
             updates++;
             if (updateFailure == Failure.LIMITED) return CopyUpdateReceipt.limited(content.copyId());
@@ -825,7 +846,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
          * throws for a provider failure: a lost answer leaves the copy attempted, so only readback can settle it.
          */
         @Override
-        public CopyWriteResult postPackage(FeedbackTarget target, OnWorkPackage publication, CopyWriteFence fence) {
+        public CopyWriteResult postPackage(CommentTarget target, CommentBatch publication, CopyWriteFence fence) {
             if (summaryFailure == Failure.NOT_SENT)
                 return publication.notSent(CopyNotSentReason.DISCUSSION_READ_INCOMPLETE);
             var receipts = new ArrayList<CopyReceipt>();
@@ -844,7 +865,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
             if (beforeNotes != null) beforeNotes.run();
             var notes = publication.notes();
             if (notes.isEmpty()) return CopyWriteResult.of(receipts);
-            if (!fence.beforeCreate(notes.stream().map(LineNote::copyId).toList(), List.copyOf(receipts)))
+            if (!fence.beforeCreate(notes.stream().map(InlineComment::copyId).toList(), List.copyOf(receipts)))
                 return CopyWriteResult.of(receipts);
             for (var note : notes) {
                 if (noteFailure == Failure.NOT_SENT) {
@@ -869,14 +890,14 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
             return new CopyReceipt(
                     id,
                     CopyDisposition.POSTED,
-                    id.toString(),
+                    references.getOrDefault(id, id.toString()),
                     "https://example.test/notes/" + id,
                     true,
                     fallback ? CopyForm.FILE_NOTE : CopyForm.LINE_NOTE);
         }
 
         @Override
-        public @Nullable List<CopyReceipt> findPosted(FeedbackTarget target, OnWorkPackage publication) {
+        public @Nullable List<CopyReceipt> findPosted(CommentTarget target, CommentBatch publication) {
             var notes = publication.notes();
             if (this.readback == LookupPresence.UNKNOWN) return null;
             var found = new ArrayList<CopyReceipt>();
@@ -887,7 +908,8 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                     found.add(new CopyReceipt(
                             summary.copyId(),
                             CopyDisposition.PRESERVED_EXISTING,
-                            summary.copyId().toString(),
+                            references.getOrDefault(
+                                    summary.copyId(), summary.copyId().toString()),
                             "https://example.test/comments/" + summary.copyId(),
                             true,
                             null));
@@ -900,7 +922,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         }
 
         @Override
-        public List<CopyUpdateReceipt> editOwn(FeedbackTarget target, List<OwnedEdit> notes) {
+        public List<CopyUpdateReceipt> editOwn(CommentTarget target, List<OwnedEdit> notes) {
             during();
             return notes.stream()
                     .map(note -> {
@@ -926,7 +948,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         }
 
         @Override
-        public List<CopyUpdateReceipt> restore(FeedbackTarget target, List<RetractedNote> notes) {
+        public List<CopyUpdateReceipt> restore(CommentTarget target, List<RetractedNote> notes) {
             during();
             return notes.stream()
                     .map(note -> {
@@ -947,7 +969,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         }
 
         @Override
-        public List<CopyUpdateReceipt> delete(FeedbackTarget target, List<CopyReceipt> receipts) {
+        public List<CopyUpdateReceipt> delete(CommentTarget target, List<CopyReceipt> receipts) {
             during();
             return receipts.stream()
                     .map(receipt -> {
@@ -961,7 +983,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         }
 
         @Override
-        public List<CopyUpdateReceipt> retract(FeedbackTarget target, List<CopyReceipt> receipts) {
+        public List<CopyUpdateReceipt> retract(CommentTarget target, List<CopyReceipt> receipts) {
             during();
             return receipts.stream()
                     .map(receipt -> {

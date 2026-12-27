@@ -23,6 +23,8 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentBatch;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
@@ -32,9 +34,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CopyWriteResult;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
-import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
-import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkPackage;
+import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyReadback;
@@ -105,12 +105,12 @@ class FeedbackSendServiceTest {
             .build();
     final ItemRef item = mock(ItemRef.class);
     final SimpleMeterRegistry meters = new SimpleMeterRegistry();
-    FeedbackTarget target;
+    CommentTarget target;
     FeedbackSendService sender;
 
     @BeforeEach
     void setup() {
-        target = mock(FeedbackTarget.class);
+        target = mock(CommentTarget.class);
         when(item.kind()).thenReturn(new ItemKind("scm.issue"));
         when(target.item()).thenReturn(item);
         var integration = mock(WorkspaceConnectionRef.class);
@@ -378,7 +378,7 @@ class FeedbackSendServiceTest {
         verify(transactions, never()).withholdCopies(anyLong(), any(), any(), anyList(), any());
     }
 
-    final LineNoteWriter notes = mock(LineNoteWriter.class);
+    final InlineCommentWriter notes = mock(InlineCommentWriter.class);
     final UUID noteId = UUID.randomUUID();
 
     FeedbackCopy note(FeedbackCopyState state) {
@@ -400,7 +400,8 @@ class FeedbackSendServiceTest {
                 .build();
     }
 
-    FeedbackSendService pullRequest(List<LineNoteWriter> writers, FeedbackCopyState summary, FeedbackCopyState line) {
+    FeedbackSendService pullRequest(
+            List<InlineCommentWriter> writers, FeedbackCopyState summary, FeedbackCopyState line) {
         when(item.kind()).thenReturn(new ItemKind("scm.pull_request"));
         when(notes.kind()).thenReturn(IntegrationKind.GITHUB);
         when(notes.liveHead(target)).thenReturn(LiveHead.CURRENT);
@@ -428,7 +429,7 @@ class FeedbackSendServiceTest {
                 new CopyReceipt(noteId, CopyDisposition.POSTED, "PRRC_1", null, true, null));
         when(notes.postPackage(eq(target), any(), any())).thenReturn(CopyWriteResult.of(posted));
         sender.send(owner);
-        ArgumentCaptor<OnWorkPackage> sent = ArgumentCaptor.captor();
+        ArgumentCaptor<CommentBatch> sent = ArgumentCaptor.captor();
         verify(notes, times(1)).postPackage(eq(target), sent.capture(), any());
         assertThat(sent.getValue().copyIds()).containsExactly(copyId, noteId);
         assertThat(sent.getValue().summary()).isNotNull();
@@ -443,8 +444,8 @@ class FeedbackSendServiceTest {
 
         sender.send(owner);
 
-        ArgumentCaptor<FeedbackTarget> read = ArgumentCaptor.captor();
-        ArgumentCaptor<OnWorkPackage> publication = ArgumentCaptor.captor();
+        ArgumentCaptor<CommentTarget> read = ArgumentCaptor.captor();
+        ArgumentCaptor<CommentBatch> publication = ArgumentCaptor.captor();
         verify(notes).findPosted(read.capture(), publication.capture());
         assertThat(read.getValue().commandCommentId()).isEqualTo(87L);
         var summary = Objects.requireNonNull(publication.getValue().summary());
@@ -466,12 +467,12 @@ class FeedbackSendServiceTest {
     @Test
     void shouldWriteAPackageToThePlaceThatWorkKnowsAfterTheHeadWasRead() {
         var sender = pullRequest(List.of(notes), FeedbackCopyState.PLANNED, FeedbackCopyState.PLANNED);
-        var renamed = mock(FeedbackTarget.class);
+        var renamed = mock(CommentTarget.class);
         when(notes.liveHead(target)).thenAnswer(call -> {
             when(targets.current(target)).thenReturn(renamed);
             return LiveHead.CURRENT;
         });
-        var places = new ArrayList<FeedbackTarget>();
+        var places = new ArrayList<CommentTarget>();
         when(notes.postPackage(any(), any(), any())).thenAnswer(call -> {
             places.add(call.getArgument(0));
             return CopyWriteResult.of(List.of());
@@ -827,7 +828,7 @@ class FeedbackSendServiceTest {
     }
 
     /** Stages each note behind a staging check, then sends one notifying write behind the notifying check. */
-    private static final class StagingWriter implements LineNoteWriter {
+    private static final class StagingWriter implements InlineCommentWriter {
         private final List<String> steps;
 
         StagingWriter(List<String> steps) {
@@ -840,12 +841,12 @@ class FeedbackSendServiceTest {
         }
 
         @Override
-        public LiveHead liveHead(FeedbackTarget target) {
+        public LiveHead liveHead(CommentTarget target) {
             return LiveHead.CURRENT;
         }
 
         @Override
-        public CopyWriteResult postPackage(FeedbackTarget target, OnWorkPackage publication, CopyWriteFence fence) {
+        public CopyWriteResult postPackage(CommentTarget target, CommentBatch publication, CopyWriteFence fence) {
             if (!fence.beforeCreate(publication.copyIds(), List.of())) return CopyWriteResult.of(List.of());
             steps.add("fenced");
             for (int note = 0; note < 2; note++) {
@@ -861,27 +862,27 @@ class FeedbackSendServiceTest {
         }
 
         @Override
-        public @Nullable List<CopyReceipt> findPosted(FeedbackTarget target, OnWorkPackage publication) {
+        public @Nullable List<CopyReceipt> findPosted(CommentTarget target, CommentBatch publication) {
             return null;
         }
 
         @Override
-        public List<CopyUpdateReceipt> retract(FeedbackTarget target, List<CopyReceipt> copies) {
+        public List<CopyUpdateReceipt> retract(CommentTarget target, List<CopyReceipt> copies) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public List<CopyUpdateReceipt> delete(FeedbackTarget target, List<CopyReceipt> copies) {
+        public List<CopyUpdateReceipt> delete(CommentTarget target, List<CopyReceipt> copies) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public List<CopyUpdateReceipt> restore(FeedbackTarget target, List<RetractedNote> notes) {
+        public List<CopyUpdateReceipt> restore(CommentTarget target, List<RetractedNote> notes) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public List<CopyUpdateReceipt> editOwn(FeedbackTarget target, List<OwnedEdit> notes) {
+        public List<CopyUpdateReceipt> editOwn(CommentTarget target, List<OwnedEdit> notes) {
             throw new UnsupportedOperationException();
         }
     }

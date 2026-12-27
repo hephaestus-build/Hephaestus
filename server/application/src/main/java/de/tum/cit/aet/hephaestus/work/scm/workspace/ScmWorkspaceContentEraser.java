@@ -15,8 +15,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.event.ScmMirrorErasedEvent;
+import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
@@ -130,17 +130,16 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
     private void eraseMirror(long workspaceId, Supplier<List<Long>> repositories) {
         // Locked first: a withdrawal of this workspace holds the row while it waits for a removal lock, and the
         // organization link below needs the row.
-        Workspace workspace = workspaceLocks
-                .lock(workspaceId)
-                .filter(row -> !row.isPersonal())
-                .orElse(null);
+        SyncedWorkspace workspace =
+                workspaceLocks.lock(workspaceId).filter(row -> !row.personal()).orElse(null);
         if (workspace == null) {
             log.debug("Skipped SCM mirror erase: reason=workspaceNotFound, workspaceId={}", workspaceId);
             return;
         }
 
         List<Long> repositoryIds = repositories.get();
-        Organization organization = organizations.find(workspace).orElse(null);
+        Organization organization =
+                organizations.find(workspace.organizationId()).orElse(null);
         // Read while the repositories still show which of these teams belong here.
         List<Long> unassignedTeamIds = organization == null
                 ? List.of()

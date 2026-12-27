@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798379069000-1" author="hephaestus">
+        <comment>A sync job names the claim of the server that runs it, so that another server can continue it. It counts the servers that disappeared, and it remembers that a source was added while it ran. A job that runs during the upgrade has no claim, so a server takes it as one that lost its server.</comment>
+        <addColumn tableName="sync_job">
+            <column name="held_by" type="UUID"/>
+            <column name="lost" type="INTEGER" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="again" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

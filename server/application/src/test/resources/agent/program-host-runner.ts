@@ -224,6 +224,8 @@ const sessionScriptSchema = z.strictObject({
 		.optional(),
 	/** What admission would refuse of a checked result. */
 	checkRefusals: z.array(z.object({ reason: z.string(), message: z.string() })).optional(),
+	/** The server's decision on the next candidate, or a failed check. */
+	followUp: z.union([z.literal("failed"), z.boolean()]).optional(),
 	/** How many checks the server answers but the runner never receives. */
 	checkFailures: z.number().int().nonnegative().optional(),
 	/** What each native session of the practice does, in turn, where it differs from the values above. */
@@ -676,7 +678,7 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 		if (url.endsWith("/start-practice")) {
 			return Response.json({ practiceSlug: field(request, "practiceSlug"), current: true });
 		}
-		if (url.endsWith("/check-result")) {
+		if (new URL(url).pathname.endsWith("/check-result")) {
 			// Admission refuses what the practice's session script names, as a correction would answer it.
 			const results = field(request, "results");
 			const practiceSlug = Array.isArray(results) ? field(results[0], "practiceSlug") : undefined;
@@ -1063,22 +1065,32 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 	const refusedSince = new Map<string, number>();
 	const grantedCorrections = new Map<string, string>();
 	const lostChecks = new Map<string, number>();
-	const checkResult = (init?: RequestInit): Response => {
-		// As on the server, the first check that finds a refusal grants a correction, and a check of the same result
-		// again answers as the grant did. The server can grant a practice of a team's work more; this host grants one.
+	const checkResult = (followUp: boolean, init?: RequestInit): Response => {
+		// A repeated check keeps its first grant. A script can also grant a follow-up on a revised result.
 		assert.ok(typeof init?.body === "string");
 		const request = parseJson(init.body);
 		assert.ok(isJsonObject(request));
 		const { results } = request;
 		assert.ok(Array.isArray(results) && results.length === 1);
 		const practiceSlug = String(field(results[0], "practiceSlug"));
-		capture("checked", { body: request, pass: sessionsOf.get(practiceSlug) });
+		capture("checked", { body: request, followUp, pass: sessionsOf.get(practiceSlug) });
 		const checked = JSON.stringify(field(results[0], "candidate"));
 		const script = scripts[practiceSlug];
 		const refusals = script?.checkRefusals ?? [];
 		const refused = refusals.length > 0;
 		if (refused && !grantedCorrections.has(practiceSlug)) {
 			grantedCorrections.set(practiceSlug, checked);
+		}
+		if (followUp && script?.followUp !== undefined) {
+			if (script.followUp === "failed") {
+				return new Response(null, { status: 503 });
+			}
+			return Response.json({
+				practiceSlug,
+				correctable: script.followUp,
+
+				refusals,
+			});
 		}
 		const lost = lostChecks.get(practiceSlug) ?? 0;
 		if (lost < (script?.checkFailures ?? 0)) {
@@ -1111,8 +1123,8 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 			}
 			return Response.json({ practiceSlug: request.practiceSlug, current: true });
 		}
-		if (url.endsWith("/check-result")) {
-			return checkResult(init);
+		if (new URL(url).pathname.endsWith("/check-result")) {
+			return checkResult(url.endsWith("?followUp=true"), init);
 		}
 		if (url.endsWith("/stage-result")) {
 			assert.ok(typeof init?.body === "string");

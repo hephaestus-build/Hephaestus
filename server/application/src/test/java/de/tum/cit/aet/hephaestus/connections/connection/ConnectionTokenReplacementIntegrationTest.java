@@ -141,7 +141,7 @@ class ConnectionTokenReplacementIntegrationTest extends AbstractWorkspaceIntegra
 
     private List<@Nullable String> syncsOfTheServer(long connectionId) {
         return jdbc.queryForList(
-                "SELECT type FROM sync_job WHERE connection_id = ? AND trigger_source = 'SYSTEM'",
+                "SELECT type FROM sync_job WHERE connection_id = ? AND trigger_source = 'LIFECYCLE'",
                 String.class,
                 connectionId);
     }

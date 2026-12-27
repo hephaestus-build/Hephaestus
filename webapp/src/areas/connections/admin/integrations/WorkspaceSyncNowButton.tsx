@@ -3,7 +3,7 @@ import { RefreshCwIcon } from "lucide-react";
 import type { SyncJob } from "@/api/types.gen";
 import { Button } from "@/components/ui/button";
 
-import { JOB_TYPE_LABEL, jobTypeLabel, type SyncTriggerType } from "./sync-format";
+import { JOB_TYPE_LABEL, jobTypeLabel, type SyncTriggerType, waitsToContinue } from "./sync-format";
 
 export interface WorkspaceSyncNowButtonProps {
 	onClick: () => void;
@@ -55,8 +55,9 @@ export function WorkspaceSyncNowButton({
 		}
 		announcement = `${jobTypeLabel(activeJob.type)} stopping`;
 	} else if (activeJob != null) {
-		text = "Syncing…";
-		announcement = `${jobTypeLabel(activeJob.type)} in progress`;
+		const waits = waitsToContinue(activeJob);
+		text = waits ? "Waiting to continue…" : "Syncing…";
+		announcement = `${jobTypeLabel(activeJob.type)} ${waits ? "waiting to continue" : "in progress"}`;
 	} else if (triggeringType != null) {
 		text = "Starting…";
 		announcement = `Starting ${JOB_TYPE_LABEL[triggeringType].toLowerCase()}`;

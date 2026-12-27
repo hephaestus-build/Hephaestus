@@ -21,19 +21,19 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentAnchor;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentCopyReader;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadRequest;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadback;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateReceipt;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyReader;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
-import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryCommentWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.WorkCopyGenerations;
 import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackOwnCopyEditor;
@@ -145,7 +145,7 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
             assertThat(after.getStopReason()).isEqualTo(FeedbackStopReason.DELIVERY_UNCONFIRMED);
         } else {
             assertThat(after.getState()).isEqualTo(FeedbackCopyState.PLANNED);
-            var reader = mock(FeedbackCopyReader.class);
+            var reader = mock(CommentCopyReader.class);
             when(reader.kind()).thenReturn(IntegrationKind.GITHUB);
             var editor = new FeedbackOwnCopyEditor(
                     copies,
@@ -482,7 +482,7 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
                         workspace.getId(), newestAction(), developerId, lane(), 5, List.of(found)))
                 .isEqualTo(WorkCopyGenerations.Adoption.REPLACED);
 
-        var reader = mock(FeedbackCopyReader.class);
+        var reader = mock(CommentCopyReader.class);
         when(reader.kind()).thenReturn(IntegrationKind.GITHUB);
         when(reader.read(eq(target), anyList())).thenAnswer(call -> {
             List<CopyReadRequest> requests = call.getArgument(1);
@@ -604,14 +604,14 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
                         workspace.getId(), newestAction(), developerId, lane(), 5, List.of(found)))
                 .isEqualTo(WorkCopyGenerations.Adoption.REPLACED);
 
-        var reader = mock(FeedbackCopyReader.class);
+        var reader = mock(CommentCopyReader.class);
         when(reader.kind()).thenReturn(IntegrationKind.GITHUB);
         when(reader.read(target, List.of(new CopyReadRequest(copyId, found.nativeRef(), null, oldMarker, null))))
                 .thenReturn(List.of(new CopyReadback(
                         copyId, CopyReadback.Status.FOUND, "Lost content", "Lost content", null, false, false)));
-        var writer = mock(SummaryWriter.class);
+        var writer = mock(SummaryCommentWriter.class);
         when(writer.kind()).thenReturn(IntegrationKind.GITHUB);
-        var handle = new SummaryHandle(found.nativeRef(), null);
+        var handle = new SummaryReceipt(found.nativeRef(), null);
         when(writer.updateSummary(eq(target), eq(handle), any()))
                 .thenReturn(new CopyUpdateReceipt(copyId, outcome, null, null, null));
         var editor = new FeedbackOwnCopyEditor(
@@ -742,13 +742,13 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
             IntegrationKind kind, String providerTarget, String nativeRef, String threadRef) {
         long workspaceId = workspace.getId();
         workIs(itemId, providerTarget);
-        target = new FeedbackTarget(
+        target = new CommentTarget(
                 target.item(),
                 new WorkspaceConnectionRef(kind, workspaceId, "https://example.test", 1L),
                 target.version());
         prepare(true);
         var note = children().get(1);
-        var anchor = new FeedbackAnchor("src/A.java", 10, 12, note.getSide());
+        var anchor = new CommentAnchor("src/A.java", 10, 12, note.getSide());
         String oldKey = DeliveryKeys.key(DeliveryKeys.Kind.WORK, workspaceId, "lost note");
         String oldMarker = DeliveryKeys.workMarker(lane(), 5, oldKey, "line-1");
         String url = "https://example.test/notes/42";
@@ -756,7 +756,7 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
         assertThat(generations.adoptAfterRestore(workspaceId, newestAction(), developerId, lane(), 5, List.of(found)))
                 .isEqualTo(WorkCopyGenerations.Adoption.REPLACED);
 
-        var reader = mock(FeedbackCopyReader.class);
+        var reader = mock(CommentCopyReader.class);
         when(reader.kind()).thenReturn(kind);
         var oldRead = new CopyReadRequest(note.getId(), nativeRef, threadRef, oldMarker, anchor);
         when(reader.read(target, List.of(oldRead)))
@@ -769,10 +769,10 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
                         false,
                         false)));
 
-        var writer = mock(LineNoteWriter.class);
+        var writer = mock(InlineCommentWriter.class);
         when(writer.kind()).thenReturn(kind);
         when(writer.editOwn(eq(target), anyList())).thenAnswer(call -> {
-            List<LineNoteWriter.OwnedEdit> edits = call.getArgument(1);
+            List<InlineCommentWriter.OwnedEdit> edits = call.getArgument(1);
             assertThat(edits).singleElement().satisfies(edit -> {
                 assertThat(edit.copy().externalRef()).isEqualTo(nativeRef);
                 assertThat(edit.copy().threadRef()).isEqualTo(threadRef);

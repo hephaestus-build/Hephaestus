@@ -5,5 +5,5 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface ActivityAutomationRepository extends JpaRepository<ActivityAutomation, ActivityAutomation.Id> {
-    void deleteAllByWorkspace_Id(Long workspaceId);
+    void deleteAllById_WorkspaceId(Long workspaceId);
 }

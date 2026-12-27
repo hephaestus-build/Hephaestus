@@ -130,7 +130,7 @@ de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentEvent
 de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentEventHandler -> de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO x10
 
 # Work has no interface with work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO$GitHubCommentDTO yet.
-de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentEventHandler -> de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO$GitHubCommentDTO x8
+de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentEventHandler -> de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO$GitHubCommentDTO x7
 
 # Work has no interface with work.scm.github.repository.dto.GitHubRepositoryRefDTO yet.
 de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentEventHandler -> de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepositoryRefDTO x1
@@ -189,7 +189,7 @@ de.tum.cit.aet.hephaestus.mentor.slack.sync.status.SlackIntegrationSyncRunner ->
 
 # Workspaces has no interface with workspaces.addresses.WorkspaceAddresses yet.
 de.tum.cit.aet.hephaestus.delivery.notification.email.EmailRenderer -> de.tum.cit.aet.hephaestus.workspaces.addresses.WorkspaceAddresses x1
-de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter -> de.tum.cit.aet.hephaestus.workspaces.addresses.WorkspaceAddresses x1
+de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentFormatter -> de.tum.cit.aet.hephaestus.workspaces.addresses.WorkspaceAddresses x1
 de.tum.cit.aet.hephaestus.mentor.slack.SlackHephaestusUiLinks -> de.tum.cit.aet.hephaestus.workspaces.addresses.WorkspaceAddresses x2
 
 # Workspaces has no interface with workspaces.project.HostSessionPrincipal yet.

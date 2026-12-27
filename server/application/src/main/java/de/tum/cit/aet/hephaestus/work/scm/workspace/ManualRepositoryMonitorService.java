@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryIdentity;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -33,10 +33,10 @@ public class ManualRepositoryMonitorService {
     private final TransactionTemplate transactionTemplate;
     private final WorkspaceScopeFilter scopeFilter;
 
-    public RepositoryToMonitor add(Workspace workspace, String nameWithOwner) {
-        String slug = workspace.getWorkspaceSlug();
+    public RepositoryToMonitor add(SyncedWorkspace workspace, String nameWithOwner) {
+        String slug = workspace.slug();
 
-        Long workspaceId = workspace.getId();
+        Long workspaceId = workspace.id();
         ActiveConnection source =
                 sources.findActive(workspaceId).orElseThrow(() -> new RepositoryProviderNotConnectedException(slug));
         if (source.kind() == IntegrationKind.GITLAB) {

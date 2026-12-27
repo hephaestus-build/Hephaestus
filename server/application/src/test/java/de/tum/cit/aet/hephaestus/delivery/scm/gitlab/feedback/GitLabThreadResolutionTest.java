@@ -16,9 +16,9 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsF
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadChange;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.ReplacedGitLabConnection;
@@ -34,7 +34,7 @@ import org.springframework.http.HttpMethod;
 
 /** The GitLab side of the thread resolution contract: read the discussion, change it only when needed, confirm it. */
 class GitLabThreadResolutionTest extends BaseUnitTest {
-    private static final FeedbackTarget TARGET = ScmFeedbackFixtures.target(
+    private static final CommentTarget TARGET = ScmFeedbackFixtures.target(
             new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1L, null, 1L),
             "group/project!42",
             "3f2b9c1d0e8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c");

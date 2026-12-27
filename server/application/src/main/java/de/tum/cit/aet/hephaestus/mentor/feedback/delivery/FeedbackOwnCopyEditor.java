@@ -3,21 +3,21 @@ package de.tum.cit.aet.hephaestus.mentor.feedback.delivery;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentAnchor;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentCopyReader;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadRequest;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadback;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateReceipt;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyReader;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
-import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryContent;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryComment;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryCommentWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryReceipt;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
@@ -38,9 +38,9 @@ import org.springframework.stereotype.Service;
 public class FeedbackOwnCopyEditor {
     private final FeedbackCopyRepository copies;
     private final FeedbackRepository feedback;
-    private final List<FeedbackCopyReader> readers;
-    private final List<SummaryWriter> summaries;
-    private final List<LineNoteWriter> notes;
+    private final List<CommentCopyReader> readers;
+    private final List<SummaryCommentWriter> summaries;
+    private final List<InlineCommentWriter> notes;
     private final FeedbackSendTransactions transactions;
     private final FeedbackVisibilityService visibility;
     private final FeedbackTargetResolver targets;
@@ -52,7 +52,7 @@ public class FeedbackOwnCopyEditor {
      * with them.
      */
     public ProviderReply.@Nullable ThrottleException edit(
-            FeedbackSendTransactions.Attempt attempt, FeedbackTarget target, ActionAttempt owner, FirstWrite writes) {
+            FeedbackSendTransactions.Attempt attempt, CommentTarget target, ActionAttempt owner, FirstWrite writes) {
         var row = attempt.feedback();
         long workspace = row.getWorkspaceId();
         UUID feedbackId = row.getId();
@@ -84,9 +84,21 @@ public class FeedbackOwnCopyEditor {
         for (var copy : attempt.copies()) {
             if (copy.getState() != FeedbackCopyState.PLANNED && copy.getState() != FeedbackCopyState.WRITE_STARTED)
                 continue;
-            var prior = adopted ? provisional(copy) : previous(copy, owned);
-            if (prior == null) continue;
             boolean started = copy.getState() == FeedbackCopyState.WRITE_STARTED;
+            var old = adopted ? null : previous(copy, owned);
+            if ((old != null && old.deletedOnWork()) || (started && "GONE".equals(copy.getSeen()))) {
+                if (started) transactions.absent(workspace, feedbackId, owner, copy.getId(), clock.instant());
+                else
+                    transactions.withholdCopies(
+                            workspace,
+                            feedbackId,
+                            owner,
+                            List.of(copy.getId()),
+                            FeedbackStopReason.DELIVERY_UNCONFIRMED);
+                continue;
+            }
+            var prior = old == null ? provisional(copy) : receipt(old);
+            if (prior == null) continue;
             if (!started && closedToEdits(workspace, previous)) {
                 // ADR 0184 rule 5: the lineage closed, so no new write is due. Withhold for that reason before a
                 // provider read can withhold the copy as unconfirmed. Each copy checks again: the cutoff can pass
@@ -192,7 +204,7 @@ public class FeedbackOwnCopyEditor {
     }
 
     private static boolean showsTheEdit(
-            FeedbackCopyReader reader, FeedbackTarget target, FeedbackCopy copy, Prior prior) {
+            CommentCopyReader reader, CommentTarget target, FeedbackCopy copy, Prior prior) {
         try {
             return read(reader, target, copy, prior, Objects.requireNonNull(copy.getWriteMarker()))
                     .status()
@@ -208,7 +220,7 @@ public class FeedbackOwnCopyEditor {
     }
 
     private static CopyReadback read(
-            FeedbackCopyReader reader, FeedbackTarget target, FeedbackCopy copy, Prior prior, String marker) {
+            CommentCopyReader reader, CommentTarget target, FeedbackCopy copy, Prior prior, String marker) {
         var proof = reader.read(
                 target,
                 List.of(new CopyReadRequest(
@@ -223,7 +235,7 @@ public class FeedbackOwnCopyEditor {
     }
 
     private CopyUpdateReceipt update(
-            FeedbackSendTransactions.Attempt attempt, FeedbackTarget target, FeedbackCopy copy, Prior prior) {
+            FeedbackSendTransactions.Attempt attempt, CommentTarget target, FeedbackCopy copy, Prior prior) {
         if (copy.getKind() == FeedbackCopyKind.SUMMARY) {
             var matching = summaries.stream()
                     .filter(writer -> writer.kind() == target.integration().kind())
@@ -233,8 +245,8 @@ public class FeedbackOwnCopyEditor {
             return matching.getFirst()
                     .updateSummary(
                             target,
-                            new SummaryHandle(prior.nativeRef(), prior.url()),
-                            new SummaryContent(
+                            new SummaryReceipt(prior.nativeRef(), prior.url()),
+                            new SummaryComment(
                                     copy.getId(),
                                     Objects.requireNonNull(attempt.feedback().getBody()),
                                     Objects.requireNonNull(copy.getWriteKey()),
@@ -251,7 +263,7 @@ public class FeedbackOwnCopyEditor {
                 .getFirst()
                 .editOwn(
                         target,
-                        List.of(new LineNoteWriter.OwnedEdit(
+                        List.of(new InlineCommentWriter.OwnedEdit(
                                 new CopyReceipt(
                                         copy.getId(),
                                         CopyDisposition.POSTED,
@@ -290,13 +302,16 @@ public class FeedbackOwnCopyEditor {
             @Nullable String url,
             String marker,
             String key,
-            @Nullable FeedbackAnchor anchor) {}
+            @Nullable CommentAnchor anchor) {}
 
-    private static @Nullable Prior previous(FeedbackCopy copy, List<FeedbackCopy> owned) {
-        var old = owned.stream()
+    private static FeedbackCopy previous(FeedbackCopy copy, List<FeedbackCopy> owned) {
+        return owned.stream()
                 .filter(part -> part.getPosition() == copy.getPosition() && part.getKind() == copy.getKind())
                 .findFirst()
                 .orElseThrow();
+    }
+
+    private static @Nullable Prior receipt(FeedbackCopy old) {
         String nativeRef = old.getExternalRef();
         String marker = old.getWriteMarker();
         if (nativeRef == null || marker == null || old.getWriteKey() == null) return null;
@@ -320,8 +335,8 @@ public class FeedbackOwnCopyEditor {
                 anchor(copy));
     }
 
-    private static @Nullable FeedbackAnchor anchor(FeedbackCopy copy) {
+    private static @Nullable CommentAnchor anchor(FeedbackCopy copy) {
         if (copy.getPath() == null) return null;
-        return new FeedbackAnchor(copy.getPath(), copy.getStartLine(), copy.getEndLine(), copy.getSide());
+        return new CommentAnchor(copy.getPath(), copy.getStartLine(), copy.getEndLine(), copy.getSide());
     }
 }

@@ -56,8 +56,8 @@ import de.tum.cit.aet.hephaestus.work.outline.identity.OutlineRosterIdentityReso
 import de.tum.cit.aet.hephaestus.work.outline.item.OutlineDocumentEventRecorder;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
-import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -75,6 +75,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -186,6 +187,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         return new OutlineMirrorWriter(new OutlineMirrorTransactions(
                 access,
                 locks,
+                mock(SyncRunFence.class),
                 documentRepository,
                 collectionRepository,
                 people,
@@ -195,6 +197,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
 
     @BeforeEach
     void setUp() {
+        lenient().when(collectionRepository.databaseNow()).thenReturn(T2);
         lenient().when(locks.tryShare(WORKSPACE, REF.connection())).thenReturn(true);
         lenient().when(locks.share(WORKSPACE, REF.connection())).thenReturn(true);
         lenient()
@@ -351,7 +354,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
 
     @Test
     void shouldRejectAnotherRowForTheSameTeamThroughTheManualRunner() {
-        var scheduler = new OutlineDocumentSyncScheduler(
+        var runner = new OutlineIntegrationSyncRunner(
                 new OutlineConnectionResolver(
                         workspaces.query(),
                         workspaces,
@@ -359,8 +362,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                         mock(ConnectionProblemRecorder.class)),
                 service(10),
                 collectionRepository,
-                mock(SyncJobService.class));
-        var runner = new OutlineIntegrationSyncRunner(scheduler);
+                "0 0 3 * * *");
         var handle = mock(SyncExecutionHandle.class);
         var selected = new WorkspaceConnectionRef(IntegrationKind.OUTLINE, WORKSPACE, "team-1", 99L);
         runner.reconcile(selected, handle, SyncJobType.RECONCILIATION);
@@ -396,7 +398,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         sync.refreshCollectionCatalog(REF, EventAttempt.none());
 
         workspaces.disconnect(WORKSPACE);
-        sync.syncCollection(REF, COLLECTION_ID);
+        sync.syncPendingCollections(REF, null);
 
         connected(REF.connection());
         workspaces.suspend(WORKSPACE);
@@ -429,6 +431,36 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         // Newest-first ordering means the single budget unit went to doc-1.
         verify(outlineApiClient).exportDocument(SERVER_URL, "token", "doc-1");
         verify(outlineApiClient, never()).exportDocument(SERVER_URL, "token", "doc-2");
+    }
+
+    /** The clock of this server is ahead of the database in the first two rows and behind it in the last one. */
+    @ParameterizedTest
+    @CsvSource({
+        "2026-02-01T00:00:00Z,2026-02-01T00:01:00Z,false,2",
+        "2026-02-01T00:00:00Z,2026-02-01T00:01:00Z,true,2",
+        "2100-02-01T00:00:00Z,2100-01-31T23:59:00Z,false,1"
+    })
+    void shouldReadACollectionAgainInAJobThatStartedAfterItsLastPassByTheClockOfTheDatabase(
+            Instant passStart, Instant jobStart, boolean waitingPass, int reads) {
+        when(collectionRepository.databaseNow()).thenReturn(passStart);
+        when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID, LimitWaits.JOB))
+                .thenReturn(List.of());
+        var sync = service(10);
+        if (waitingPass) {
+            when(collectionRepository.findByWorkspaceIdAndStateAndSyncStatus(
+                            WORKSPACE, MirrorState.ENABLED, SyncStatus.PENDING))
+                    .thenReturn(List.of(collection));
+            sync.syncPendingCollections(REF, null);
+        } else {
+            sync.syncWorkspace(REF, null, SyncJobType.RECONCILIATION, EventAttempt.none());
+        }
+        assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
+
+        SyncExecutionHandle job = mock(SyncExecutionHandle.class);
+        when(job.startedAt()).thenReturn(jobStart);
+        sync.syncWorkspace(REF, job, SyncJobType.RECONCILIATION, EventAttempt.none());
+
+        verify(outlineApiClient, times(reads)).listDocuments(SERVER_URL, "token", COLLECTION_ID, LimitWaits.JOB);
     }
 
     @Test
@@ -1685,17 +1717,6 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     }
 
     @Test
-    void syncCollection_rateLimit_abortsWithoutMarkingComplete() {
-        when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID, LimitWaits.JOB))
-                .thenThrow(new ThrottleException(Instant.now().plusSeconds(600)));
-
-        service(10).syncCollection(REF, COLLECTION_ID);
-
-        assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.PENDING);
-        assertThat(collection.getDocumentsSyncedAt()).isNull();
-    }
-
-    @Test
     void refreshDocument_optimisticLockConflict_retriesInAFreshTransactionThenSucceeds() {
         // The retry must be a whole new unit of work, not a second save inside the failed one: an
         // optimistic-lock failure marks its transaction rollback-only, so a same-transaction retry could
@@ -1868,7 +1889,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         assertThat(collection.getDocumentsSyncedAt()).isNull();
     }
 
-    /** A lost PENDING would leave the collection COMPLETE, and no catch-up would look for the document. */
+    /** A lost PENDING would leave the collection COMPLETE, and no later job would look for the document. */
     @Test
     void shouldFailTheEventWhenTheStatusOfACollectionLosesEachWrite() {
         inMirror(mirrored("vanished"));
@@ -1944,7 +1965,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
 
     /**
      * An aborted enumeration is an incomplete one, so it must take the same exit a budget-exhausted pass
-     * takes: PENDING (so the catch-up tick resumes it), never COMPLETE, and above all never the
+     * takes: PENDING (so a later job resumes it), never COMPLETE, and above all never the
      * tombstone-by-absence sweep — its {@code seen} set is short by every document it did not reach.
      */
     @Test

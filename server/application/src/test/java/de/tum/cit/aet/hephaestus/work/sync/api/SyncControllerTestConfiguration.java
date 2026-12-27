@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRuns;
 import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRepository;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -29,6 +30,7 @@ public class SyncControllerTestConfiguration {
     SyncStatusService testSyncStatusService(
             SyncConnections syncConnections,
             SyncJobService syncJobService,
+            SyncRuns syncRuns,
             SyncJobRepository syncJobRepository,
             ConnectionActivityRepository connectionActivityRepository,
             @Qualifier("syncJobExecutor") AsyncTaskExecutor taskExecutor,
@@ -36,6 +38,7 @@ public class SyncControllerTestConfiguration {
         return new SyncStatusService(
                 syncConnections,
                 syncJobService,
+                syncRuns,
                 syncJobRepository,
                 connectionActivityRepository,
                 taskExecutor,

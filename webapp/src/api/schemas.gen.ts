@@ -12879,8 +12879,9 @@ export const PracticeScriptRunSchema = {
 			type: ["string", "null"],
 		},
 		finishedAt: {
-			type: "string",
+			type: ["string", "null"],
 			format: "date-time",
+			description: "When the practice finished. Absent in the review of a person's own work.",
 		},
 		jobId: {
 			type: "string",
