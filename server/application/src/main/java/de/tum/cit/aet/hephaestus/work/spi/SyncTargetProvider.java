@@ -31,6 +31,9 @@ public interface SyncTargetProvider
      */
     List<SyncTarget> getSyncTargetsForScope(Long scopeId);
 
+    /** Repositories of this connection that still need their first read. A failed read waits for the scheduled sync. */
+    List<SyncTarget> waitingRepositories(long workspaceId, long connectionId, IntegrationKind kind);
+
     /**
      * Checks if a scope is active and eligible for synchronization: not SUSPENDED or PURGED, and
      * its credential not refused by the provider. Check before initiating sync to avoid wasted API
@@ -194,6 +197,17 @@ public interface SyncTargetProvider
             @Nullable RecentWindow issueRecentWindow,
             @Nullable RecentWindow pullRequestRecentWindow,
             Long nativeId) {
+        /** Both recent reads finished in this job. An unfinished window keeps the repository in the next pass. */
+        public boolean readSince(@Nullable Instant start) {
+            return start != null
+                    && issueRecentWindow == null
+                    && pullRequestRecentWindow == null
+                    && lastIssuesSyncedAt != null
+                    && !lastIssuesSyncedAt.isBefore(start)
+                    && lastPullRequestsSyncedAt != null
+                    && !lastPullRequestsSyncedAt.isBefore(start);
+        }
+
         /** @return true if issue backfill has been initialized (high water mark captured) */
         public boolean isIssueBackfillInitialized() {
             return issueBackfillHighWaterMark != null;

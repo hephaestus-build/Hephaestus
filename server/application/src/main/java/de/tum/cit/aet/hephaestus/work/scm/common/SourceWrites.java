@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
 import java.time.Duration;
@@ -40,6 +41,7 @@ public class SourceWrites {
     private final WorkspaceSummaryQuery workspaces;
     private final ConnectionLocks locks;
     private final TransactionTemplate transactions;
+    private final SyncRunFence fence;
     private final RetryTemplate retries = new RetryTemplate(CONTENTION);
 
     /** The connection of one workspace that authorizes one read. */
@@ -112,6 +114,15 @@ public class SourceWrites {
             if (!locks.share(grant.workspaceId(), grant.connection())) {
                 throw new ConnectionEndedException(grant.workspaceId());
             }
+            fence.check();
+            return write.get();
+        });
+    }
+
+    /** A write from stored data, without a provider answer. A sync must still own its job and connection. */
+    public <T extends @Nullable Object> T writeLocal(Supplier<T> write) {
+        return transactions.execute(status -> {
+            fence.checkWithConnection();
             return write.get();
         });
     }

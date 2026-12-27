@@ -308,7 +308,8 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldNotTakeAJobWhileItsServerStoresAPage() throws Exception {
         long id = lostJob(0, false);
-        UUID hold = Objects.requireNonNull(onlyJob().getHeldBy());
+        SyncJob original = onlyJob();
+        UUID hold = Objects.requireNonNull(original.getHeldBy());
         var page = HeldTransaction.holdIn(
                 transactions, jdbc, () -> assertThat(rows.shareHold(id, hold)).isPresent());
 
@@ -320,7 +321,8 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         next.runs.tick();
         assertThat(next.reads).containsExactly(FULL);
-        assertThatThrownBy(() -> SyncRunFence.run(id, hold, this::storePage)).isInstanceOf(SyncRunLostException.class);
+        assertThatThrownBy(() -> SyncRunFence.run(original, hold, this::storePage))
+                .isInstanceOf(SyncRunLostException.class);
     }
 
     @Test
