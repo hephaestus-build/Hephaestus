@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.trace;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -41,6 +42,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -183,9 +185,15 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
         }
         var event = startedByAnEvent(result, "scm.pull_request.opened");
         for (var reason : ReviewRequestReason.values()) {
+            if (reason == ReviewRequestReason.SOURCE_UNAVAILABLE) continue;
             OccasionHistory.decide(event, "WITHHELD", reason.name(), null);
             assertNamesNoChoice(trace(result), reason.name());
         }
+        // The history shows this reason from a flag. A rollback could not restore a row that stores it.
+        assertThatThrownBy(() ->
+                        OccasionHistory.decide(event, "WITHHELD", ReviewRequestReason.SOURCE_UNAVAILABLE.name(), null))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_review_occasion_reason");
     }
 
     @Test

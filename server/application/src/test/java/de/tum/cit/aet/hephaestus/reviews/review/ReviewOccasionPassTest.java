@@ -5,7 +5,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -22,8 +21,10 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.List;
 import java.util.Optional;
+import java.util.Queue;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -164,7 +165,7 @@ class ReviewOccasionPassTest {
     }
 
     @Test
-    void shouldLookForOldDecisionsOnceWhenNoEventIsDueAnyMore() {
+    void shouldLookForOldDecisionsUntilNoneIsLeftWhenNoEventIsDueAnyMore() {
         var repository = mock(ReviewOccasionRepository.class);
         var properties = mock(ItemEventLedgerProperties.class);
         when(properties.pendingLapseAfter()).thenReturn(Duration.ofDays(7));
@@ -186,15 +187,26 @@ class ReviewOccasionPassTest {
                 mock(WorkEvents.class));
         var cutoff = now.minus(Duration.ofDays(7));
         var retained = now.minus(Duration.ofDays(30));
-        when(repository.claimDue(now, cutoff, Instant.EPOCH, true, 1, 0))
-                .thenReturn(List.of(event()))
-                .thenReturn(List.of());
+        var due = new ArrayDeque<>(List.of(event()));
+        var old = new ArrayDeque<>(List.of(event(), event()));
+        when(repository.claimDue(now, cutoff, Instant.EPOCH, true, 1, 0)).thenAnswer(call -> next(due));
+        when(repository.claimDue(now, cutoff, retained, true, 1, 0)).thenAnswer(call -> next(old));
 
         pass.tick();
-        verify(repository, never()).claimDue(now, cutoff, retained, true, 1, 0);
+        assertThat(old).as("an event was due").hasSize(2);
         pass.tick();
+        assertThat(old).hasSize(1);
         pass.tick();
-        verify(repository).claimDue(now, cutoff, retained, true, 1, 0);
+        assertThat(old).as("the pass before found a full page").isEmpty();
+        pass.tick();
+        old.add(event());
+        pass.tick();
+        assertThat(old).as("the next look comes 15 minutes after none was left").hasSize(1);
+    }
+
+    private static List<ReviewOccasionRepository.DueEvent> next(Queue<ReviewOccasionRepository.DueEvent> keys) {
+        var key = keys.poll();
+        return key == null ? List.of() : List.of(key);
     }
 
     private record Key(UUID getId, long getWorkspaceId, long getItemId) implements ReviewOccasionRepository.DueEvent {}
