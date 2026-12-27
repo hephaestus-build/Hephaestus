@@ -89,7 +89,7 @@ class ReviewPlanner {
             Map<Long, ReviewMethod> methods,
             ObjectNode checks) {}
 
-    /** The model purposes that a version names. No practice lists them yet, so each needs the agent that reviews with it. */
+    /** A workflow package can list the purposes of its practices, but reviews do not read that list yet. Each practice gets the review agent. */
     static List<String> namedPurposes(PracticeVersionFacts version) {
         return List.of(PracticeModelPurpose.REVIEW_AGENT.purpose());
     }
