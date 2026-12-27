@@ -587,7 +587,10 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(1);
     }
 
-    /** Test tables are too small to be slow, so this reads the plan that PostgreSQL keeps for any values. */
+    /**
+     * The plan decides here, not the time. The repository needs many issues: with a few, PostgreSQL reads all of them as
+     * cheaply as it finds one by its number.
+     */
     @Test
     void shouldComputeTheSourceRowsOnceAndFindASiblingByItsNumberInEveryStatement() {
         issue("PULL_REQUEST", 1, authorId);
@@ -597,6 +600,13 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
                 .filter(sql -> sql.contains("candidate"))
                 .distinct()
                 .toList();
+        jdbc.update("""
+            INSERT INTO issue(issue_type,native_id,provider_id,repository_id,number,
+                created_at,state,comments_count,is_locked,is_merged,title,is_draft,additions,deletions,changed_files,commits)
+            SELECT 'ISSUE',n,?,?,n,now(),'OPEN',0,false,false,'Work',false,0,0,0,0
+            FROM generate_series(3,2000) n
+            """, providerId, repositoryId);
+        jdbc.execute("ANALYZE issue");
 
         assertThat(statements)
                 .anyMatch(sql -> sql.contains("e.target_type='review'"))
