@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.context.PublicFeedbackSnapshot;
 import de.tum.cit.aet.hephaestus.mentor.context.providers.PublicHistoryContentSource;
@@ -371,7 +371,7 @@ public class CompositionAdmissions {
             if (stored == null) return Optional.<PreparedReview>empty();
             var trace = stored.trace();
             var rows = proof.forAttempt(job.getWorkspaceId(), job.getReviewId(), job.getId(), citationAttempt(job));
-            var anchorsAt = new HashMap<FeedbackAnchor, List<ComposedFeedback.Anchor>>();
+            var anchorsAt = new HashMap<CommentAnchor, List<ComposedFeedback.Anchor>>();
             projection
                     .admitted(job, rows, false)
                     .anchors()

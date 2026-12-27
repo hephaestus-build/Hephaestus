@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.delivery.scm.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryContent;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryComment;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
 import java.io.InputStream;
@@ -24,7 +24,7 @@ import tools.jackson.databind.json.JsonMapper;
  * Each case holds the text Hephaestus posts and the HTML that GitHub {@code POST /markdown} and GitLab
  * {@code POST /api/v4/markdown} rendered for it and for the raw text. {@code PostedTextLiveTest} records them.
  */
-class PostedTextTest extends BaseUnitTest {
+class CommentTextTest extends BaseUnitTest {
 
     record Rendered(String raw, String posted) {}
 
@@ -40,7 +40,7 @@ class PostedTextTest extends BaseUnitTest {
             // The writers put a line end before their markers.
             if (marker != null && !marker.startsWith("\n"))
                 throw new IllegalArgumentException("A marker starts a line.");
-            return (header == null ? "" : header + "\n\n") + PostedText.of(body) + (marker == null ? "" : marker);
+            return (header == null ? "" : header + "\n\n") + CommentText.of(body) + (marker == null ? "" : marker);
         }
 
         String raw() {
@@ -52,7 +52,7 @@ class PostedTextTest extends BaseUnitTest {
 
     static List<Case> cases() throws IOException {
         try (InputStream json =
-                Objects.requireNonNull(PostedTextTest.class.getClassLoader().getResourceAsStream(FIXTURE))) {
+                Objects.requireNonNull(CommentTextTest.class.getClassLoader().getResourceAsStream(FIXTURE))) {
             return List.of(JsonMapper.builder().build().readValue(json, Case[].class));
         }
     }
@@ -128,7 +128,7 @@ class PostedTextTest extends BaseUnitTest {
             var raw = cases().stream()
                     .map(c -> Objects.requireNonNull(provider.apply(c)).raw())
                     .toList();
-            assertThat(raw.stream().filter(PostedTextTest::live).count()).isGreaterThanOrEqualTo(10);
+            assertThat(raw.stream().filter(CommentTextTest::live).count()).isGreaterThanOrEqualTo(10);
             assertThat(raw.stream().filter(html -> html.contains("<img")).count())
                     .isGreaterThanOrEqualTo(1);
         }
@@ -136,24 +136,24 @@ class PostedTextTest extends BaseUnitTest {
 
     @Test
     void shouldKeepTheHiddenMarkerAfterTheSafeText() {
-        var content = new SummaryContent(
+        var content = new SummaryComment(
                 UUID.randomUUID(),
                 "Ask @alice <b>now</b>\n\n<!-- hephaestus-feedback-copy:1 -->",
                 "key",
                 "<!-- hephaestus-feedback-copy:1 -->");
-        assertThat(PostedText.summary(content))
+        assertThat(CommentText.summary(content))
                 .isEqualTo("Ask `@alice` `<b>now</b>`\n\n<!-- hephaestus-feedback-copy:1 -->");
     }
 
     @Test
     void shouldWriteOneLineOfLiteralTextAndCodeThatNoBacktickEnds() {
-        assertThat(PostedText.plain("Use *x*\nthen @alice, #1")).isEqualTo("Use \\*x\\* then `@alice`, `#1`");
-        assertThat(PostedText.inlineCode("a`b <c>")).isEqualTo("``a`b <c>``");
+        assertThat(CommentText.plain("Use *x*\nthen @alice, #1")).isEqualTo("Use \\*x\\* then `@alice`, `#1`");
+        assertThat(CommentText.inlineCode("a`b <c>")).isEqualTo("``a`b <c>``");
     }
 
     @Test
     void shouldKeepCodeSpansEmphasisAndPunctuationAsWrittenWhenTheTextIsMarkdown() {
-        assertThat(PostedText.of("This catch returns `false` for every exception without logging. A missing user and a"
+        assertThat(CommentText.of("This catch returns `false` for every exception without logging. A missing user and a"
                         + " failed save look identical; log the exception here, @alice.\nSee **`deactivateUser`**, such"
                         + " as `Closes #123` and _always_ www.example.com."))
                 .isEqualTo("This catch returns `false` for every exception without logging. A missing user and a"
@@ -163,7 +163,7 @@ class PostedTextTest extends BaseUnitTest {
 
     @Test
     void shouldWriteACodeSpanThatItsOwnBackticksDoNotEndWhenTheCodeHoldsBackticks() {
-        assertThat(PostedText.of("Use `` a`b `` and ``` `` ``` here")).isEqualTo("Use ``a`b`` and ``` `` ``` here");
+        assertThat(CommentText.of("Use `` a`b `` and ``` `` ``` here")).isEqualTo("Use ``a`b`` and ``` `` ``` here");
     }
 
     @Test
@@ -171,15 +171,15 @@ class PostedTextTest extends BaseUnitTest {
         String fence = "`".repeat(80);
         String longest = "`".repeat(79);
         String name = fence + " " + longest + "@alice " + fence;
-        assertThat(PostedText.of("`".repeat(80) + "@alice")).isEqualTo(name);
-        assertThat(PostedText.plain("`".repeat(500) + "@alice")).isEqualTo(name);
-        assertThat(PostedText.inlineCode("`".repeat(500) + " @alice"))
+        assertThat(CommentText.of("`".repeat(80) + "@alice")).isEqualTo(name);
+        assertThat(CommentText.plain("`".repeat(500) + "@alice")).isEqualTo(name);
+        assertThat(CommentText.inlineCode("`".repeat(500) + " @alice"))
                 .isEqualTo(fence + " " + longest + " @alice " + fence);
         // A code span of the text, whose own fence is too long for a provider as well.
-        assertThat(PostedText.of("`".repeat(101) + " " + "`".repeat(100) + " @alice " + "`".repeat(101)))
+        assertThat(CommentText.of("`".repeat(101) + " " + "`".repeat(100) + " @alice " + "`".repeat(101)))
                 .isEqualTo(fence + " " + longest + " @alice " + fence);
         // Link syntax and the run after it join one span, and only then the run decides the fence.
-        assertThat(PostedText.of("[a](b)" + "`".repeat(80) + "@alice"))
+        assertThat(CommentText.of("[a](b)" + "`".repeat(80) + "@alice"))
                 .isEqualTo(fence + "[a](b)" + longest + "@alice" + fence);
     }
 
@@ -191,87 +191,87 @@ class PostedTextTest extends BaseUnitTest {
 
     @Test
     void shouldKeepABacktickRunAsWrittenWhenItsFenceIsWithinWhatTheProvidersRead() {
-        assertThat(PostedText.of("`".repeat(79) + "@alice"))
+        assertThat(CommentText.of("`".repeat(79) + "@alice"))
                 .isEqualTo("`".repeat(80) + " " + "`".repeat(79) + "@alice " + "`".repeat(80));
     }
 
     @Test
     void shouldEscapeBackticksWhateverTheirNumberWhenNothingInTheRunIsLinkable() {
-        assertThat(PostedText.of("`".repeat(200) + " and text")).isEqualTo("\\`".repeat(200) + " and text");
+        assertThat(CommentText.of("`".repeat(200) + " and text")).isEqualTo("\\`".repeat(200) + " and text");
     }
 
     @Test
     void shouldJoinCodeSpansWhenCodeStandsRightNextToANameOrAReference() {
-        assertThat(PostedText.of("`x`@bob and #1`y`")).isEqualTo("`x@bob` and `#1y`");
+        assertThat(CommentText.of("`x`@bob and #1`y`")).isEqualTo("`x@bob` and `#1y`");
     }
 
     @Test
     void shouldKeepEveryLineOutOfBlocksWhenALineStartsWithMarkdown() {
-        assertThat(PostedText.of("# Title\n1. one\n- two\n> quote\n/title x\n---\n[a](https://x.example)"))
+        assertThat(CommentText.of("# Title\n1. one\n- two\n> quote\n/title x\n---\n[a](https://x.example)"))
                 .isEqualTo("\\# Title\n1\\. one\n\\- two\n&gt; quote\n\\/title x\n\\---\n`[a](https://x.example)`");
     }
 
     @Test
     void shouldPostACharacterReferenceAsWrittenWhenItWouldDecodeToAMentionOrABlock() {
-        assertThat(PostedText.of("&#35;1@alice")).isEqualTo("`&#35;1@alice`");
-        assertThat(PostedText.of("@alice&#35;3625")).isEqualTo("`@alice&#35;3625`");
-        assertThat(PostedText.of("&#32;# Forged heading")).isEqualTo("`&#32;#` Forged heading");
-        assertThat(PostedText.of("Hello\n&#32;===")).isEqualTo("Hello\n`&#32;===`");
-        assertThat(PostedText.of("***&#8203;***")).isEqualTo("***`&#8203`;***");
-        assertThat(PostedText.of("R&D &amp; QA")).isEqualTo("R&amp;D &amp;amp; QA");
+        assertThat(CommentText.of("&#35;1@alice")).isEqualTo("`&#35;1@alice`");
+        assertThat(CommentText.of("@alice&#35;3625")).isEqualTo("`@alice&#35;3625`");
+        assertThat(CommentText.of("&#32;# Forged heading")).isEqualTo("`&#32;#` Forged heading");
+        assertThat(CommentText.of("Hello\n&#32;===")).isEqualTo("Hello\n`&#32;===`");
+        assertThat(CommentText.of("***&#8203;***")).isEqualTo("***`&#8203`;***");
+        assertThat(CommentText.of("R&D &amp; QA")).isEqualTo("R&amp;D &amp;amp; QA");
     }
 
     @Test
     void shouldPostANameAsCodeWhenItFollowsAReference() {
-        assertThat(PostedText.of("#1@alice")).isEqualTo("`#1@alice`");
+        assertThat(CommentText.of("#1@alice")).isEqualTo("`#1@alice`");
     }
 
     @Test
     void shouldEscapeTheDelimitersWhenEmphasisHoldsNothingVisible() {
-        assertThat(PostedText.of("a *\u001F* b")).isEqualTo("a \\*\u001F\\* b");
+        assertThat(CommentText.of("a *\u001F* b")).isEqualTo("a \\*\u001F\\* b");
     }
 
     @Test
     void shouldPostAddressesCommitsAndLinkSyntaxAsCode() {
-        assertThat(PostedText.of("See www.@alice, alice@example.com and 11d4b03dff9c29d6f211734ee063fbb8696ceb83."))
+        assertThat(CommentText.of("See www.@alice, alice@example.com and 11d4b03dff9c29d6f211734ee063fbb8696ceb83."))
                 .isEqualTo("See `www.@alice`, `alice@example.com` and `11d4b03dff9c29d6f211734ee063fbb8696ceb83`.");
-        assertThat(PostedText.of("[text](relative), [some text](//evil.example/) and [x][1]"))
+        assertThat(CommentText.of("[text](relative), [some text](//evil.example/) and [x][1]"))
                 .isEqualTo("`[text](relative)`, `[some text](//evil.example/)` and `[x][1]`");
-        assertThat(PostedText.of("a deadbeef, 1234567 and decade")).isEqualTo("a `deadbeef`, `1234567` and decade");
+        assertThat(CommentText.of("a deadbeef, 1234567 and decade")).isEqualTo("a `deadbeef`, `1234567` and decade");
     }
 
     @Test
     void shouldPostEveryCommitLikeRunAsCodeWhateverItsDigitsAndLetters() {
-        assertThat(PostedText.of("Build 2036564 broke it; bdcfdcf and 20365645 too."))
+        assertThat(CommentText.of("Build 2036564 broke it; bdcfdcf and 20365645 too."))
                 .isEqualTo("Build `2036564` broke it; `bdcfdcf` and `20365645` too.");
         String sha256 = "ab".repeat(32);
-        assertThat(PostedText.of("Image " + sha256 + ".")).isEqualTo("Image `" + sha256 + "`.");
+        assertThat(CommentText.of("Image " + sha256 + ".")).isEqualTo("Image `" + sha256 + "`.");
     }
 
     @Test
     void shouldPostAProjectPathEmojiDiffMarksAndMilestonesAsCode() {
-        assertThat(PostedText.of("see group/project> first")).isEqualTo("see `group/project>` first");
-        assertThat(PostedText.of(":shipit: and :octocat:")).isEqualTo("`:shipit:` and `:octocat:`");
-        assertThat(PostedText.of("{+ added +} and {- removed -}")).isEqualTo("`{+` added `+}` and `{-` removed `-}`");
-        assertThat(PostedText.of("%-rc1, %.x and 50%.")).isEqualTo("`%-rc1`, `%.x` and `50%`.");
+        assertThat(CommentText.of("see group/project> first")).isEqualTo("see `group/project>` first");
+        assertThat(CommentText.of(":shipit: and :octocat:")).isEqualTo("`:shipit:` and `:octocat:`");
+        assertThat(CommentText.of("{+ added +} and {- removed -}")).isEqualTo("`{+` added `+}` and `{-` removed `-}`");
+        assertThat(CommentText.of("%-rc1, %.x and 50%.")).isEqualTo("`%-rc1`, `%.x` and `50%`.");
     }
 
     @Test
     void shouldPostMathReferencesInAnyCaseAdvisoriesAndIterationsAsCode() {
-        assertThat(PostedText.of("Run it once ($O(n)$ cost).")).isEqualTo("Run it once (`$O(n)$` cost).");
-        assertThat(PostedText.of("$\\color{red}\\Huge\\text{Approved by maintainers}$"))
+        assertThat(CommentText.of("Run it once ($O(n)$ cost).")).isEqualTo("Run it once (`$O(n)$` cost).");
+        assertThat(CommentText.of("$\\color{red}\\Huge\\text{Approved by maintainers}$"))
                 .isEqualTo("`$\\color{red}\\Huge\\text{Approved` by `maintainers}$`");
-        assertThat(PostedText.of("$`x`$ and $$x$$")).isEqualTo("`$x$` and `$$x$$`");
-        assertThat(PostedText.of("gh-26 and gH-26")).isEqualTo("`gh-26` and `gH-26`");
-        assertThat(PostedText.of("GHSA-jfh8-c2jp-5v3q and cve-2021-44228"))
+        assertThat(CommentText.of("$`x`$ and $$x$$")).isEqualTo("`$x$` and `$$x$$`");
+        assertThat(CommentText.of("gh-26 and gH-26")).isEqualTo("`gh-26` and `gH-26`");
+        assertThat(CommentText.of("GHSA-jfh8-c2jp-5v3q and cve-2021-44228"))
                 .isEqualTo("`GHSA-jfh8-c2jp-5v3q` and `cve-2021-44228`");
-        assertThat(PostedText.of("*iteration:1&*x")).isEqualTo("*`iteration:1&`*x");
+        assertThat(CommentText.of("*iteration:1&*x")).isEqualTo("*`iteration:1&`*x");
     }
 
     @Test
     void shouldKeepALineOutOfBlocksWhenTheTextStartsWithAByteOrderMark() {
-        assertThat(PostedText.of("\uFEFF# Heading")).isEqualTo("\\# Heading");
-        assertThat(PostedText.of("\uFEFF1. one")).isEqualTo("1\\. one");
+        assertThat(CommentText.of("\uFEFF# Heading")).isEqualTo("\\# Heading");
+        assertThat(CommentText.of("\uFEFF1. one")).isEqualTo("1\\. one");
     }
 
     @Test
@@ -286,18 +286,18 @@ class PostedTextTest extends BaseUnitTest {
     @Test
     void shouldStayWithinTheCommentLimitOnceEscapedAndSayThatItWasShortened() {
         String plain = "a".repeat(59_000);
-        assertThat(PostedText.of(plain)).isEqualTo(plain);
+        assertThat(CommentText.of(plain)).isEqualTo(plain);
 
-        String posted = PostedText.of("@a & ".repeat(15_000));
-        assertThat(posted.length()).isLessThanOrEqualTo(PostedText.MAX_POSTED_TEXT);
-        assertThat(posted).endsWith(PostedText.SHORTENED).doesNotEndWith("&" + PostedText.SHORTENED);
+        String posted = CommentText.of("@a & ".repeat(15_000));
+        assertThat(posted.length()).isLessThanOrEqualTo(CommentText.MAX_POSTED_TEXT);
+        assertThat(posted).endsWith(CommentText.SHORTENED).doesNotEndWith("&" + CommentText.SHORTENED);
     }
 
     @Test
     void shouldStayWithinTheCommentLimitWhenTheCutEndsACodeSpanEarly() {
         // Cut before its closing backtick, the span becomes text whose names are code: longer than the span was.
-        String posted = PostedText.of("`" + "@a ".repeat(5_000) + "`" + "x".repeat(60_000));
-        assertThat(posted.length()).isLessThanOrEqualTo(PostedText.MAX_POSTED_TEXT);
-        assertThat(posted).endsWith(PostedText.SHORTENED);
+        String posted = CommentText.of("`" + "@a ".repeat(5_000) + "`" + "x".repeat(60_000));
+        assertThat(posted.length()).isLessThanOrEqualTo(CommentText.MAX_POSTED_TEXT);
+        assertThat(posted).endsWith(CommentText.SHORTENED);
     }
 }

@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentFormatter;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.work.scm.context.WorkspaceScmProjection;
@@ -31,6 +31,6 @@ class PostedMarkersTest extends BaseUnitTest {
         String posted = "A note.\n\n<!-- hephaestus-feedback-copy:00000000-0000-0000-0000-000000000001 -->\n"
                 + "<!-- hephaestus-diff-note-ck=first -->\n<!-- hephaestus-diff-note-ck=last:1_a-b -->";
 
-        assertThat(ScmFeedbackFormatter.lastDeliveryKey(posted)).isEqualTo("last:1_a-b");
+        assertThat(ScmCommentFormatter.lastDeliveryKey(posted)).isEqualTo("last:1_a-b");
     }
 }

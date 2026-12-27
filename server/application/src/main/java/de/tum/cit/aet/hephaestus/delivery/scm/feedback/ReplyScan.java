@@ -6,13 +6,13 @@ import de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerReader.ReadFailure;
 import org.jspecify.annotations.Nullable;
 
 /** Collects the command and our answer across all pages of the provider's comments. */
-public final class ReplyRead {
+public final class ReplyScan {
     private final String marker;
     private boolean present;
     private boolean foreign;
     private @Nullable String receipt;
 
-    public ReplyRead(String marker) {
+    public ReplyScan(String marker) {
         this.marker = marker;
     }
 

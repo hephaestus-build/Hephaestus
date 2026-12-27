@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.delivery;
 
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -26,11 +26,11 @@ public class FeedbackTargetResolver {
     private final ItemSourceRegistry sources;
     private final Evidence evidence;
 
-    public FeedbackTarget resolve(Feedback feedback) {
+    public CommentTarget resolve(Feedback feedback) {
         return resolve(feedback, false);
     }
 
-    public FeedbackTarget resolveExisting(Feedback feedback) {
+    public CommentTarget resolveExisting(Feedback feedback) {
         return resolve(feedback, true);
     }
 
@@ -38,18 +38,18 @@ public class FeedbackTargetResolver {
      * The same target at the place that Work knows now. Ask directly before a write that follows a wait or a call to the
      * provider: in between, the repository can get a new path, or the workspace can stop monitoring it.
      */
-    public FeedbackTarget current(FeedbackTarget target) {
+    public CommentTarget current(CommentTarget target) {
         var item = target.item();
         var version = target.version();
         return target.at(evidence.place(item.workspaceId(), item.itemId(), version.value(), version.baseVersion())
                 .filter(place ->
                         place.provider().equals(target.integration().kind().name()))
-                .map(place -> new FeedbackTarget.Place(
+                .map(place -> new CommentTarget.Place(
                         place.serverUrl(), place.subject(), place.nativeId(), place.base(), place.head()))
                 .orElse(null));
     }
 
-    private FeedbackTarget resolve(Feedback feedback, boolean existing) {
+    private CommentTarget resolve(Feedback feedback, boolean existing) {
         long itemId = Objects.requireNonNull(feedback.getItemId());
         var rows = work.items(feedback.getWorkspaceId(), Set.of(itemId));
         if (rows.size() != 1 || rows.getFirst().removedAt() != null)
@@ -78,7 +78,7 @@ public class FeedbackTargetResolver {
             if (command != null && (review.itemId() != itemId || integration.kind() != command.kind()))
                 throw new TargetUnavailable(FeedbackStopReason.RECIPIENT_UNAVAILABLE);
             return current(
-                    new FeedbackTarget(item, integration, version, command == null ? null : command.commentId(), null));
+                    new CommentTarget(item, integration, version, command == null ? null : command.commentId(), null));
         } catch (ItemCaptureException failure) {
             switch (failure.code()) {
                 case ITEM_REMOVED -> throw new TargetUnavailable(FeedbackStopReason.ITEM_GONE, failure);

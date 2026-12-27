@@ -3,12 +3,12 @@ package de.tum.cit.aet.hephaestus.delivery.spi;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import org.jspecify.annotations.Nullable;
 
-public record FeedbackAnchor(
+public record CommentAnchor(
         String path,
         @Nullable Integer startLine,
         @Nullable Integer endLine,
         @Nullable CitationSide side) {
-    public FeedbackAnchor {
+    public CommentAnchor {
 
         if (path.isBlank()
                 || (startLine != null && startLine <= 0)

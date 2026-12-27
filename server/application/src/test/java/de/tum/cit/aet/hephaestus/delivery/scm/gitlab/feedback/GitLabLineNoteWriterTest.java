@@ -22,17 +22,17 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.PostedText;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.CommentText;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentFormatter;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentBatch;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateReceipt;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
-import de.tum.cit.aet.hephaestus.delivery.spi.LineNote;
-import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
-import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkPackage;
+import de.tum.cit.aet.hephaestus.delivery.spi.InlineComment;
+import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -130,7 +130,7 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
                         discussion("gid://Disc/B", List.of(note("gid://gitlab/Note/B", located(b), BOT)))),
                 BOT);
         noDrafts();
-        assertThat(channel.findPosted(target(), new OnWorkPackage(null, List.of(a, b))))
+        assertThat(channel.findPosted(target(), new CommentBatch(null, List.of(a, b))))
                 .extracting(CopyReceipt::externalRef)
                 .containsExactlyInAnyOrder("gid://gitlab/Note/A", "gid://gitlab/Note/B");
         // Readback writes nothing: it only lists the drafts that it would delete.
@@ -153,12 +153,12 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
                 diffVersions,
                 ScmFeedbackFixtures.formatter());
         when(graphQl.graphQl(any())).thenReturn(client);
-        LineNote wanted = item("fix", "result:a:0");
+        InlineComment wanted = item("fix", "result:a:0");
         stubDiscussions(
                 List.of(discussion("gid://Disc/A", List.of(note("gid://gitlab/Note/A", located(wanted), BOT)))), BOT);
         noDrafts();
 
-        assertThat(channel.findPosted(target(), new OnWorkPackage(null, List.of(wanted))))
+        assertThat(channel.findPosted(target(), new CommentBatch(null, List.of(wanted))))
                 .extracting(CopyReceipt::externalRef)
                 .containsExactly("gid://gitlab/Note/A");
     }
@@ -166,7 +166,7 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
     @Test
     void shouldChooseTheAuthoredOriginalOverAHumanReplyCopyingItsMarker() {
         when(graphQl.graphQl(any())).thenReturn(client);
-        LineNote wanted = item("fix", "result:a:0");
+        InlineComment wanted = item("fix", "result:a:0");
         stubDiscussions(
                 List.of(discussion(
                         "gid://Disc/A",
@@ -176,7 +176,7 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
                 BOT);
 
         noDrafts();
-        assertThat(channel.findPosted(target(), new OnWorkPackage(null, List.of(wanted))))
+        assertThat(channel.findPosted(target(), new CommentBatch(null, List.of(wanted))))
                 .singleElement()
                 .satisfies(receipt -> assertThat(receipt.externalRef()).isEqualTo("gid://Note/A"));
     }
@@ -184,10 +184,10 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
     @Test
     void shouldReadACopyPostedWithAnEarlierFooterAsPosted() {
         when(graphQl.graphQl(any())).thenReturn(client);
-        LineNote expectedCopy = item("fix", "result:a:0");
+        InlineComment expectedCopy = item("fix", "result:a:0");
         // As rc.1 posted it: no disclosure marker, and another footer.
         String earlierFooter = posted(expectedCopy)
-                .replace(ScmFeedbackFormatter.DISCLOSURE + "\n", "")
+                .replace(ScmCommentFormatter.DISCLOSURE + "\n", "")
                 .replaceAll("<sub>[^\\n]*</sub>", "<sub>An earlier footer.</sub>");
         assertThat(earlierFooter).isNotEqualTo(posted(expectedCopy));
         stubDiscussions(
@@ -196,7 +196,7 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
                 BOT);
 
         noDrafts();
-        assertThat(channel.findPosted(target(), new OnWorkPackage(null, List.of(expectedCopy))))
+        assertThat(channel.findPosted(target(), new CommentBatch(null, List.of(expectedCopy))))
                 .singleElement()
                 .satisfies(receipt -> assertThat(receipt.externalRef()).isEqualTo("gid://Note/7"));
     }
@@ -204,7 +204,7 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
     @Test
     void shouldReadOnlyTheBotAuthoredCopyWithItsExpectedMarkerAndKey() {
         when(graphQl.graphQl(any())).thenReturn(client);
-        LineNote expectedCopy = item("fix", "result:a:0");
+        InlineComment expectedCopy = item("fix", "result:a:0");
         stubDiscussions(
                 List.of(discussion(
                         "gid://Disc/1",
@@ -214,7 +214,7 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
                 BOT);
 
         noDrafts();
-        assertThat(channel.findPosted(target(), new OnWorkPackage(null, List.of(expectedCopy))))
+        assertThat(channel.findPosted(target(), new CommentBatch(null, List.of(expectedCopy))))
                 .singleElement()
                 .satisfies(receipt -> assertThat(receipt.externalRef()).isEqualTo("gid://Note/7"));
     }
@@ -228,7 +228,7 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
         stubDiscussions(List.of(crowded), BOT);
         noDrafts();
 
-        assertThat(channel.findPosted(target(), new OnWorkPackage(null, List.of(item("fix", "result:a:0")))))
+        assertThat(channel.findPosted(target(), new CommentBatch(null, List.of(item("fix", "result:a:0")))))
                 .isNull();
     }
 
@@ -285,7 +285,7 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
             rest.answer(call -> ScriptedGitLabRest.respond(200, storedAs(stored, call)));
 
         var result = channel.editOwn(
-                target(), List.of(new LineNoteWriter.OwnedEdit(copy, original.writeKey(), replacement)));
+                target(), List.of(new InlineCommentWriter.OwnedEdit(copy, original.writeKey(), replacement)));
 
         assertThat(result)
                 .singleElement()
@@ -307,13 +307,13 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
     void shouldWriteAWithdrawnDiffNoteBackInPlaceWithItsOriginalWords() {
         var item = item("fix", "result:a:0");
         String original = posted(item);
-        Map<String, Object> stored = restNote(5303062, "DiffNote", ScmFeedbackFormatter.withdrawnCopyBody(original), 1);
+        Map<String, Object> stored = restNote(5303062, "DiffNote", ScmCommentFormatter.withdrawnCopyBody(original), 1);
         rest.answer(200, Map.of("id", 1, "username", "bot"));
         rest.answer(200, stored);
         rest.answer(call -> ScriptedGitLabRest.respond(200, storedAs(stored, call)));
         var copy = copy("gid://gitlab/DiffNote/5303062");
 
-        assertThat(channel.restore(target(), List.of(new LineNoteWriter.RetractedNote(copy, item))))
+        assertThat(channel.restore(target(), List.of(new InlineCommentWriter.RetractedNote(copy, item))))
                 .singleElement()
                 .satisfies(update -> assertThat(update.kind()).isEqualTo(CopyUpdateKind.EDITED));
         assertThat(rest.calls())
@@ -334,11 +334,11 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
                 restNote(
                         5303062,
                         "DiffNote",
-                        ScmFeedbackFormatter.withdrawnCopyBody(posted(item("other", "result:b:0"))),
+                        ScmCommentFormatter.withdrawnCopyBody(posted(item("other", "result:b:0"))),
                         1));
         var copy = copy("gid://gitlab/DiffNote/5303062");
 
-        assertThat(channel.restore(target(), List.of(new LineNoteWriter.RetractedNote(copy, item))))
+        assertThat(channel.restore(target(), List.of(new InlineCommentWriter.RetractedNote(copy, item))))
                 .singleElement()
                 .satisfies(update -> assertThat(update.kind()).isEqualTo(CopyUpdateKind.UNSUPPORTED));
         assertThat(rest.calls()).extracting(ScriptedGitLabRest.Call::method).doesNotContain(HttpMethod.PUT);
@@ -518,7 +518,7 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
                 .satisfies(update -> assertThat(update.kind()).isEqualTo(CopyUpdateKind.TRANSIENT));
 
         rest.answer(200, Map.of("id", 1));
-        rest.answer(200, restNote(5303062, "DiffNote", ScmFeedbackFormatter.withdrawnCopyBody(original), 1));
+        rest.answer(200, restNote(5303062, "DiffNote", ScmCommentFormatter.withdrawnCopyBody(original), 1));
         assertThat(channel.retract(target(), List.of(copy))).singleElement().satisfies(update -> {
             assertThat(update.kind()).isEqualTo(CopyUpdateKind.EDITED);
             assertThat(update.externalRef()).isEqualTo("gid://gitlab/DiffNote/5303062");
@@ -643,20 +643,20 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
         return stored;
     }
 
-    private static LineNote item(String body, String key) {
+    private static InlineComment item(String body, String key) {
         return ScmFeedbackFixtures.workNote(ScmFeedbackFixtures.anchor("src/Foo.java", 10, null), body, key);
     }
 
-    private static String posted(LineNote item) {
+    private static String posted(InlineComment item) {
         return posted(item, target());
     }
 
-    private static String posted(LineNote item, FeedbackTarget target) {
-        return ScmFeedbackFixtures.formatter().footer(target.item()).appendLineNotePrompt(PostedText.of(item.body()))
+    private static String posted(InlineComment item, CommentTarget target) {
+        return ScmFeedbackFixtures.formatter().footer(target.item()).appendLineNotePrompt(CommentText.of(item.body()))
                 + "\n" + item.writeMarker();
     }
 
-    private static String located(LineNote item) {
+    private static String located(InlineComment item) {
         return "**[View code at line 10]("
                 + SERVER
                 + "/group/project/-/blob/"
@@ -739,10 +739,10 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
         return disc;
     }
 
-    private static final FeedbackTarget TARGET = ScmFeedbackFixtures.target(
+    private static final CommentTarget TARGET = ScmFeedbackFixtures.target(
             new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1L, null, 1L), "group/project!42", REVIEWED);
 
-    private static FeedbackTarget target() {
+    private static CommentTarget target() {
         return TARGET;
     }
 }

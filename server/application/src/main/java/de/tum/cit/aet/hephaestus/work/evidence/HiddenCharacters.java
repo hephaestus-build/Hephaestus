@@ -17,7 +17,7 @@ import java.util.Locale;
  *
  * <p>Applied where captured provider text enters a job's evidence ({@code JobFolderIndexBuilder}) and a
  * conversation's context ({@code WorkspaceContextBuilder}). On output, {@code FeedbackTextPolicy} refuses the same
- * characters, {@code PostedText} strips them, and the copy guardrails ({@code CopyMarkdown}) drop them.
+ * characters, {@code CommentText} strips them, and the copy guardrails ({@code CopyMarkdown}) drop them.
  */
 public final class HiddenCharacters {
 

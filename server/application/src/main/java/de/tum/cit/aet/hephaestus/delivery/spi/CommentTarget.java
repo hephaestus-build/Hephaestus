@@ -12,19 +12,19 @@ import org.jspecify.annotations.Nullable;
  * @param commandCommentId identifies a reply on this work. It never selects the work or its connection
  * @param place where the work is at the provider. Null when the workspace cannot reach it now, so no write can start
  */
-public record FeedbackTarget(
+public record CommentTarget(
         ItemRef item,
         WorkspaceConnectionRef integration,
         ItemVersion version,
         @Nullable Long commandCommentId,
         @Nullable Place place) {
-    public FeedbackTarget(ItemRef item, WorkspaceConnectionRef integration, ItemVersion version) {
+    public CommentTarget(ItemRef item, WorkspaceConnectionRef integration, ItemVersion version) {
         this(item, integration, version, null, null);
     }
 
     /** The same work at the place that it has now. */
-    public FeedbackTarget at(@Nullable Place now) {
-        return new FeedbackTarget(item, integration, version, commandCommentId, now);
+    public CommentTarget at(@Nullable Place now) {
+        return new CommentTarget(item, integration, version, commandCommentId, now);
     }
 
     /** @throws FeedbackNotSentException when the workspace cannot reach the work now */

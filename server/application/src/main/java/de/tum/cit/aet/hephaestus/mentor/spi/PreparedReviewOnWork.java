@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.spi;
 
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentAnchor;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -17,5 +17,5 @@ public record PreparedReviewOnWork(
     }
 
     /** One placed note, at its copy position. */
-    public record Note(int position, String body, FeedbackAnchor anchor) {}
+    public record Note(int position, String body, CommentAnchor anchor) {}
 }
