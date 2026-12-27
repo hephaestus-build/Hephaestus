@@ -255,6 +255,14 @@ class WebhookRegistrarTest extends BaseUnitTest {
         assertThat(connection.isDueAgain(tool)).isTrue();
     }
 
+    /** A server of a release that kept the wait in memory left only the problem. */
+    @Test
+    void shouldAskAtOnceWithANewCredentialWhenTheConnectionShowsAProblemAndHasNoWait() {
+        connection.problems.add(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
+
+        assertThat(connection.isDueAgain(tool)).isTrue();
+    }
+
     @Test
     void shouldAskAtOnceWithANewCredentialWhenTheReceiverNoLongerAcceptsTheStoredWebhook() {
         connection.held = ConnectionWebhookFixtures.group(REGISTRATION, ACCOUNT_WEBHOOK);

@@ -39,8 +39,8 @@ public final class Upkeep {
 
     /**
      * Whether the provider can still work on a renewal without a stored result, because a server stopped after it sent
-     * the request. A look before the end of that request says nothing: the provider can accept the token and end it right
-     * after. A second renewal at that time can end the new token too.
+     * the request, or the answer did not come in time. A look before the end of that request says nothing: the provider
+     * can accept the token and end it right after. A second renewal at that time can end the new token too.
      *
      * @param sentAt  stored before the request; null if each renewal of the stored token has a stored result
      * @param longest how long the provider can work on a renewal
@@ -85,9 +85,12 @@ public final class Upkeep {
             return new Failure(lost, refused, !refused && expiring, lost);
         }
 
-        /** The provider can have renewed the token. Only a token that ends soon is renewed. */
+        /**
+         * The provider can have renewed the token. Without a refusal, the request can still run, so a later look settles
+         * the renewal. Only a token that ends soon is renewed.
+         */
         public static Failure ofRenewal(boolean refused) {
-            return new Failure(true, refused, !refused, true);
+            return new Failure(true, refused, !refused, refused);
         }
 
         /** A limit of the provider stopped the renewal, so the old token stays. */

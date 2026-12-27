@@ -648,6 +648,11 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
         tokens.check(workspace, renewal);
 
         verify(rotation, times(2)).probe(forWorkspace(workspace));
+        verify(rotation, times(1)).rotateToken(forWorkspace(workspace), any());
+        assertThat(renewalSentAt(connection)).isNull();
+
+        tokens.check(workspace, renewal);
+
         assertThat(tokenOf(connection)).isEqualTo("after-stop");
         assertThat(renewalSentAt(connection)).isNull();
         assertThat(uncertainties(connection)).isZero();
@@ -798,6 +803,9 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .satisfies(detail -> assertThat(detail)
                         .contains("Verify the token")
                         .doesNotContain("secret-rotation-response", "uncertain-old"));
+        // GitLab can still work on the request, so not even a look follows at once.
+        tokens.check(workspace, renewal);
+        verify(rotation, times(1)).probe(forWorkspace(workspace));
         assertThat(output)
                 .contains("workspaceId=" + workspace + ", renewalAttempted=true, status=-")
                 .doesNotContain("secret-rotation-response", "uncertain-old");

@@ -224,7 +224,8 @@ class TokenRenewerTest extends BaseUnitTest {
                 .recordSystemEvent(eq(WORKSPACE), eq(CONNECTION), eq("GITLAB_TOKEN_ROTATION_UNCERTAIN"), any());
         verify(problems).report(CONNECTION, WORKSPACE, ConnectionProblemType.CREDENTIAL_EXPIRING, false);
         verifyNoInteractions(replaceToken);
-        assertThat(connection.getCredentialsRenewalSentAt()).isNull();
+        // The request can still run, so no other server renews the token now.
+        assertThat(connection.getCredentialsRenewalSentAt()).isEqualTo(NOW);
     }
 
     @Test
@@ -294,16 +295,33 @@ class TokenRenewerTest extends BaseUnitTest {
         verify(changeLogWriter, never()).recordSystemEvent(anyLong(), anyLong(), any(), any());
     }
 
-    /** Silent mode holds the next renewal back, but the look already says that the earlier one did not take effect. */
+    /** The lock ended with its database connection, and another server sent a renewal while this one waited. */
+    @Test
+    void shouldLeaveTheRenewalOfAnotherServerWhenItsOwnIsRefused() {
+        ConnectionFixtures.nameToken(connection, TOKEN);
+        when(renewal.look(any())).thenReturn(new Look.Accepted(TODAY, null));
+        when(sharedTokens.compare(IntegrationKind.GITLAB)).thenReturn(Set.of(CONNECTION));
+        Instant other = NOW.plusSeconds(180);
+        when(renewal.renew(any(), any())).thenAnswer(request -> {
+            connection.recordRenewalSent(other);
+            return new NoAnswer(true, 401);
+        });
+
+        renewer(7).check(WORKSPACE, renewal);
+
+        assertThat(connection.getCredentialsRenewalSentAt()).isEqualTo(other);
+    }
+
+    /** The next check of every token renews it, so a provider that is too slow does not get a renewal every 5 minutes. */
     @Test
     void shouldEndARenewalWithoutAResultWhenTheProviderStillAcceptsTheToken() {
         connection.recordRenewalSent(NOW.minus(LONGEST_RENEWAL));
-        when(silentMode.isSilentModeEngaged()).thenReturn(true);
         when(renewal.look(any())).thenReturn(new Look.Accepted(TODAY, null));
 
         renewer(7).check(WORKSPACE, renewal);
 
         assertThat(connection.getCredentialsRenewalSentAt()).isNull();
+        verify(renewal, never()).renew(any(), any());
         verify(changeLogWriter, never()).recordSystemEvent(anyLong(), anyLong(), any(), any());
     }
 

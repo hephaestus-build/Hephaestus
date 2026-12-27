@@ -134,8 +134,8 @@ public class Connection {
     private Instant credentialsReencryptionFailedAt;
 
     /**
-     * When a server was about to ask the provider for a new token with the stored one. It is null again as soon as a
-     * result is stored, so a value says that a server stopped in between, or that the request still runs.
+     * When a server was about to ask the provider for a new token with the stored one. A value says that the result of
+     * that request is not known.
      */
     @Column(name = "credentials_renewal_sent_at")
     private @Nullable Instant credentialsRenewalSentAt;
@@ -497,7 +497,7 @@ public class Connection {
         this.credentialsRenewalSentAt = now;
     }
 
-    /** The result of the renewal is known, or nothing more can be learned about it. */
+    /** The result of the renewal is known. */
     void endRenewal() {
         this.credentialsRenewalSentAt = null;
     }

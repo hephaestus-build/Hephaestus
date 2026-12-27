@@ -329,8 +329,9 @@ public class WebhookRegistrar {
 
     /** @param confirmedBefore whether the first try without a result shows no problem, because the webhooks delivered before */
     private void leaveUnconfirmed(WebhookSetup setup, Connection connection, Binding binding, boolean confirmedBefore) {
+        boolean again = connection.webhookWait() != null;
         postpone(connection, binding);
-        if (connection.webhookWait() == null && confirmedBefore) return;
+        if (!again && confirmedBefore) return;
         // The connection shows that problem until the provider answers otherwise.
         if (connection.hasReported(ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS)) return;
         Set<Long> without = new HashSet<>(binding.monitoredProjects());

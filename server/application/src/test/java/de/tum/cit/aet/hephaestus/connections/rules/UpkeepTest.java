@@ -91,7 +91,7 @@ class UpkeepTest {
     @Test
     void shouldRecordARenewalAsUncertainUnlessALimitStoppedIt() {
         assertThat(Failure.ofRenewal(true)).isEqualTo(new Failure(true, true, false, true));
-        assertThat(Failure.ofRenewal(false)).isEqualTo(new Failure(true, false, true, true));
+        assertThat(Failure.ofRenewal(false)).isEqualTo(new Failure(true, false, true, false));
         assertThat(Failure.ofLimitedRenewal()).isEqualTo(new Failure(false, false, true, true));
     }
 

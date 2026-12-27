@@ -108,11 +108,12 @@ It discards a late answer after a token replacement or a disconnect, also if the
 The connection audit records each rotation as `PAT_ROTATED`, and an uncertain attempt as `GITLAB_TOKEN_ROTATION_UNCERTAIN`.
 
 The server stores the time of a rotation before it sends the request.
-If it stops before it stores the result, GitLab can still work on the request.
+If it stops before it stores the result, or GitLab does not answer in time, GitLab can still work on the request.
 Thus no check of this token starts until two minutes after that time.
-The next check then first asks GitLab about the stored token:
+Two minutes are enough for the default request timeout of GitLab, which is 60 seconds.
+The next check then asks GitLab only whether it accepts the stored token:
 
-- If GitLab accepts the token, the rotation did not take effect. The check goes on, and it can rotate the token.
+- If GitLab accepts the token, the rotation did not take effect. The next check of all tokens can rotate it.
 - If GitLab refuses the token, the new token is lost. The connection audit records `GITLAB_TOKEN_ROTATION_UNCERTAIN`, and the workspace needs a new token from GitLab.
 - If GitLab does not answer, Hephaestus asks again after 5 minutes.
 
@@ -363,9 +364,8 @@ If only the projects change, no second email follows.
 When the notice ends, an email says so only if the first one went out.
 
 Hephaestus tries again after 5 minutes. The wait doubles with each try, up to one hour.
-A restart does not start the wait again. The check 30 seconds after a server start asks in any case.
+A restart does not start the wait again.
 A new token starts the check at once.
-
 The notice ends when each monitored project has a webhook, and a sync then starts by itself.
 Until then, Hephaestus can miss changes in the affected projects until a sync runs:
 
