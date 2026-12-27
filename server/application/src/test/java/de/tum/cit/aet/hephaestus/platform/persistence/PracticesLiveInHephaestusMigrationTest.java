@@ -19,11 +19,13 @@ import org.junit.jupiter.api.Test;
 /**
  * A practice is edited in Hephaestus only (ADR 0199). The upgrade gives each practice that a repository edited one
  * system entry in the change log. It changes no practice or version: a practice in use stays
- * in use, and one that nobody reviews, a draft, and one with feedback off stay as they are.
+ * in use, and one that nobody reviews, a draft, and one with feedback off stay as they are. A later upgrade drops the
+ * table of the stored settings, with its rows, and leaves what this one took over.
  */
 @Tag("database")
 class PracticesLiveInHephaestusMigrationTest {
     private static final String CHANGELOG = "-refactor-practices-live-in-hephaestus.xml";
+    private static final String DROP = "-refactor-remove-practice-repo-table.xml";
     private static final String CONTEXT = "prod";
 
     private static final String PRACTICES = """
@@ -40,6 +42,12 @@ class PracticesLiveInHephaestusMigrationTest {
     private static final String COLUMN = """
             SELECT column_name::text FROM information_schema.columns
             WHERE table_schema = 'public' AND table_name = 'practice' AND column_name = 'edited_in'""";
+
+    private static final String TAKEN_OVER = """
+            SELECT concat_ws(' ', p.id, p.slug, p.feedback_mode, p.position, v.number, v.source_commit)
+            FROM practice p JOIN practice_version v ON v.id = p.current_version_id
+            WHERE p.workspace_id IN (986001, 986002) ORDER BY p.id""";
+    private static final String TABLE = "SELECT to_regclass('public.workspace_practice_repository')::text";
 
     private static final String DEFINITION = """
             '{"name":"Practice","criteria":"Explain the purpose.","about":"AUTHOR",
@@ -81,6 +89,16 @@ class PracticesLiveInHephaestusMigrationTest {
 
             assertThatThrownBy(() -> PracticeMigrationFixture.rollbackOnly(liquibase, CONTEXT, CHANGELOG))
                     .hasStackTraceContaining("restore the database backup from before the upgrade");
+
+            var takenOver = rows(database, TAKEN_OVER);
+            var audit = rows(database, AUDIT);
+            PracticeMigrationFixture.upgradeBefore(database, CONTEXT, DROP);
+            assertThat(rows(database, TABLE)).containsExactly("workspace_practice_repository");
+            PracticeMigrationFixture.upgradeOnly(liquibase, CONTEXT, DROP);
+
+            assertThat(rows(database, TABLE)).containsOnlyNulls();
+            assertThat(rows(database, TAKEN_OVER)).isEqualTo(takenOver);
+            assertThat(rows(database, AUDIT)).isEqualTo(audit);
         }
     }
 
@@ -116,6 +134,8 @@ class PracticesLiveInHephaestusMigrationTest {
                        (986035,986001,986024,1,%1$s,NULL),
                        (986036,986002,986025,1,%1$s,NULL),
                        (986037,986002,986026,1,%1$s,'0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c');
+                INSERT INTO workspace_practice_repository(workspace_id,repository_item_id,updated_at)
+                VALUES (986001,986041,'2026-11-30T08:00:00Z');
                 SET session_replication_role = DEFAULT;
                 """.formatted(DEFINITION.formatted("HEPHAESTUS"), DEFINITION.formatted("NOBODY"));
     }
