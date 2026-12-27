@@ -22,8 +22,7 @@ final class AccountJoining {
     }
 
     static boolean mayJoin(Account.Status source, Account.Status target) {
-        return source == Account.Status.UNCLAIMED
-                && (target == Account.Status.ACTIVE || target == Account.Status.BLOCKED);
+        return source == Account.Status.UNCLAIMED && (target == Account.Status.ACTIVE);
     }
 
     record Answers(
@@ -39,7 +38,7 @@ final class AccountJoining {
      */
     static Answers answers(Answers source, Answers target) {
         boolean delivery = source.delivery() && target.delivery();
-        if (source.at() != null && (target.at() == null || source.at().isAfter(target.at()))) {
+        if (source.at() != null && (target.at() == null || !source.at().isBefore(target.at()))) {
             return new Answers(delivery, source.choice(), source.at(), source.wording(), null);
         }
         return new Answers(delivery, target.choice(), target.at(), target.wording(), target.personalScopeAt());
