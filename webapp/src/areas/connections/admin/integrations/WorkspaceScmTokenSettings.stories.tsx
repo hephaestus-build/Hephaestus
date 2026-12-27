@@ -1,5 +1,6 @@
 import { expect, fn, userEvent, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
+import { CredentialChallenge, expectCredentialChallenge } from "@/stories/credential-confirmation";
 
 import { formatCalendarDate } from "@/lib/dates";
 import { STORY_NOW, daysAfter, hoursBefore } from "@/stories/story-clock";
@@ -212,5 +213,26 @@ export const GitLabExpiryError = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load the token expiry.")).toBeVisible();
 		await expect(canvas.getByLabelText("New access token")).toBeEnabled();
+	},
+});
+
+export const ConfirmAccess = meta.story({
+	render: (args) => (
+		<CredentialChallenge>
+			{(ask) => (
+				<WorkspaceScmTokenSettings
+					{...args}
+					onSave={async () => {
+						ask();
+						return false;
+					}}
+				/>
+			)}
+		</CredentialChallenge>
+	),
+	play: async ({ canvas }) => {
+		await userEvent.type(canvas.getByLabelText("New personal access token"), "example-token");
+		await userEvent.click(canvas.getByRole("button", { name: "Replace token" }));
+		await expectCredentialChallenge();
 	},
 });

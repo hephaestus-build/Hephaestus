@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { CredentialChallenge, expectCredentialChallenge } from "@/stories/credential-confirmation";
 
 import {
 	expectPendingKeepsFocus,
@@ -428,5 +429,19 @@ export const CheckingKey = meta.story({
 		disconnectTarget: target,
 		connectionState: "ACTIVE",
 		tokenState: { status: "loading" },
+	},
+});
+
+export const ConfirmAccess = meta.story({
+	args: { initialServerUrl: "https://wiki.acme.dev" },
+	render: (args) => (
+		<CredentialChallenge>
+			{(ask) => <OutlineConnectCard {...args} onConnect={ask} />}
+		</CredentialChallenge>
+	),
+	play: async ({ canvas }) => {
+		await userEvent.type(canvas.getByLabelText("API key"), "example-key");
+		await userEvent.click(canvas.getByRole("button", { name: "Connect Outline" }));
+		await expectCredentialChallenge();
 	},
 });

@@ -1,5 +1,7 @@
 import { expect, fn, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
+import { Button } from "@/components/ui/button";
+import { CredentialChallenge, expectCredentialChallenge } from "@/stories/credential-confirmation";
 
 import type { GitLabGroup } from "@/api/types.gen";
 
@@ -277,5 +279,31 @@ export const SlugEnteredNotYetLeft = meta.story({
 		await userEvent.tab();
 		await expect(slug).toBeInvalid();
 		await expect(slug).toHaveAccessibleDescription(`Used in URLs: /w/he ${shortSlug}`);
+	},
+});
+
+export const ConfirmAccess = meta.story({
+	decorators: [
+		withWizardReducer({
+			step: 3,
+			selectedGroup: defaultGroup,
+			displayName: "Hephaestus",
+			workspaceSlug: "hephaestus",
+			tokenValidationResult: { username: "admin-user", userId: 42 },
+		}),
+	],
+	render: (args) => (
+		<CredentialChallenge>
+			{(ask) => (
+				<>
+					<ConfigureWorkspaceStep {...args} />
+					<Button onClick={ask}>Create workspace</Button>
+				</>
+			)}
+		</CredentialChallenge>
+	),
+	play: async ({ canvas }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Create workspace" }));
+		await expectCredentialChallenge();
 	},
 });
