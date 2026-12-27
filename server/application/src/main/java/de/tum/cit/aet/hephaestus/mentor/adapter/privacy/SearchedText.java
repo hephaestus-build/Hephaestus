@@ -6,19 +6,18 @@ import java.util.stream.Stream;
 
 /**
  * The rows whose stored text is searched for a person's names. The search reads every string value of the row, at any
- * depth of a JSON column. It reads no column name, no JSON key and no number.
+ * depth of a JSON column. It reads no column name, no JSON key, no number, and no value that is as a whole a UUID.
  *
- * <p>{@link #unsearched} names the places that hold a code, an id or a time and no words. A place is a column, or a
- * path in a JSON column in which {@code []} stands for each element of an array, and everything inside it is left out
- * too. A column or a field that is not named here is searched.
+ * <p>{@link #unsearched} names the places that hold a code, a time, a hash, a signature, or an id that no person or
+ * model writes. By decision it also names three places that can hold words: {@code item_path} of a result, and
+ * {@code path} and {@code chat_last_error} of a copy. A place is a column, or a path in a JSON column in which
+ * {@code []} stands for each element of an array, and everything inside it is left out too. A column or a field that is
+ * not named here is searched.
  */
 enum SearchedText {
     /** {@code item_path} names the file that the result is about, and an erasure keeps it. */
     RESULT(
             List.of("evidence.citations[]", "evidence.openQuestions[].citation", "example.citation"),
-            "id",
-            "review_id",
-            "lineage_setup_id",
             "item_kind",
             "item_path",
             "item_version",
@@ -39,15 +38,14 @@ enum SearchedText {
             "coverage.scope.chosenBy",
             "coverage.scope.version"),
     /** {@code identity} repeats the key, which is searched, or holds a hash. */
-    PROBLEM(List.of("citations[]"), "id", "result_id", "severity", "identity", "basis.type"),
+    PROBLEM(List.of("citations[]"), "severity", "identity", "basis.type"),
     /**
-     * {@code checks} holds only codes, times and flags of each check. {@code provenance} is a signed record with a hash
-     * of the body.
+     * {@code checks} holds codes, times and flags of each check. A row that a migration copied can hold more there, and
+     * it has no record of a person whom it only names, so the search never reads it. {@code provenance} is a signed
+     * record with a hash of the body.
      */
     FEEDBACK(
             List.of(),
-            "id",
-            "review_id",
             "item_kind",
             "item_tool",
             "destination",
@@ -55,22 +53,15 @@ enum SearchedText {
             "stop_reason",
             "provenance",
             "checks",
-            "replaces_id",
             "created_at",
             "delivered_at",
             "composition.omittedEvidenceOrdinals",
-            "composition.root",
-            "composition.editOf",
-            "composition.latest",
             "composition.readAt",
-            "composition.readback[].copyId",
             "composition.readback[].status",
             "composition.readback[].anchor.side"),
     /** {@code path} is the place of a note, and {@code chat_last_error} is what a send reported. */
     FEEDBACK_COPY(
             List.of(),
-            "id",
-            "feedback_id",
             "kind",
             "path",
             "side",
@@ -82,17 +73,14 @@ enum SearchedText {
             "chat_write_started_at",
             "chat_write_key",
             "chat_posted_at",
-            "conversation_entry_id",
-            "conversation_turn_id",
             "removal_asked_at",
             "created_at"),
-    /** {@code search_text} repeats the text. The payload is the Pi entry of an answer. */
+    /**
+     * {@code search_text} repeats the text. The payload is the Pi entry of an answer, and Pi makes its {@code id}. The
+     * {@code thinkingSignature} is searched: a provider can send its reasoning there alone.
+     */
     CONVERSATION_ENTRY(
             List.of(),
-            "id",
-            "conversation_id",
-            "turn_id",
-            "basis_id",
             "request_id",
             "kind",
             "surface",
@@ -113,18 +101,15 @@ enum SearchedText {
             "payload.message.provider",
             "payload.message.model",
             "payload.message.responseModel",
-            "payload.message.responseId",
+            "payload.message.thinkingLevel",
+            "payload.message.providerThinkingLevel",
             "payload.message.stopReason",
             "payload.message.rawStopReason",
             "payload.message.content[].type",
-            "payload.message.content[].id",
             "payload.message.content[].name",
             "payload.message.content[].namespace",
             "payload.message.content[].textSignature",
-            "payload.message.content[].thoughtSignature",
-            "payload.message.content[].arguments.resultId",
-            "payload.message.content[].arguments.problemId",
-            "payload.message.content[].arguments.feedbackId");
+            "payload.message.content[].thoughtSignature");
 
     @SuppressWarnings("ImmutableEnumChecker") // Stream.toList returns an unmodifiable list.
     private final List<String> unsearched;
@@ -138,14 +123,14 @@ enum SearchedText {
                 .toList();
     }
 
-    /** The places that the search leaves out. */
+    /** The places that the search leaves out by name. */
     List<String> unsearched() {
         return unsearched;
     }
 
     /**
-     * Whether the row {@code alias} of this table holds one of {@code :names} in a searched value. A line break counts
-     * as a space, so a name that a line break divides is found too.
+     * Whether the row {@code alias} of this table holds one of {@code :names} in a searched value. A run of white space
+     * counts as one space, as in {@link PersonBindings}, so a name that a line break divides is found too.
      */
     String namesThePerson(String alias) {
         return """
@@ -160,13 +145,17 @@ enum SearchedText {
                   FROM jsonb_array_elements(CASE jsonb_typeof(part.value) WHEN 'array' THEN part.value END) element
                  ) inner_part(place,value) WHERE inner_part.place<>ALL(CAST('{%s}' AS text[]))
                 ) SELECT 1 FROM part WHERE jsonb_typeof(value)='string'
-                 AND regexp_replace(value#>>'{}','[\\n\\r\\t\\f\\b]',' ','g')~*ANY(:names))
+                 AND value#>>'{}' !~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+                 AND regexp_replace(value#>>'{}','[ \\n\\r\\t\\f\\v]+',' ','g')~*ANY(:names))
                 """.formatted(alias, String.join(",", unsearched));
     }
 
-    /** What a citation holds beside its words, its path and the label of the element that it names. */
+    /**
+     * What a citation holds beside its words, its path, and the id and label of the element that it names. The author of
+     * a diagram can choose the id of an element.
+     */
     private static final class Citation {
-        private static final List<String> CODES = List.of(
-                "sourceKind", "side", "commit", "verification", "anchor.versionId", "anchor.elementId", "anchor.kind");
+        private static final List<String> CODES =
+                List.of("sourceKind", "side", "commit", "verification", "anchor.kind");
     }
 }

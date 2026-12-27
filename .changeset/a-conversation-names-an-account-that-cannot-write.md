@@ -2,4 +2,4 @@
 "hephaestus": patch
 ---
 
-If your account is not active or has no connected sign-in account, a conversation with Hephaestus says so when you write in it. Hephaestus stores nothing then.
+You can write in a conversation with Hephaestus if your account is active or not claimed yet, and has a connected sign-in account. For another account, Hephaestus stores nothing and names the account as the reason.

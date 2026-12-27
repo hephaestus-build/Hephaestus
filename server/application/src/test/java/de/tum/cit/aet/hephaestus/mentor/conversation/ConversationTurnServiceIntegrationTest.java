@@ -23,6 +23,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -121,10 +122,15 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
                                 .isEqualTo(ConversationRejectedException.Reason.PERSON_ERASED));
     }
 
-    @Test
-    void shouldStoreNothingAndNameTheAccountWhenAnActiveAccountHasNoLinkedIdentity() {
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "DELETE FROM identity WHERE account_id = :id",
+                "UPDATE account SET status = 'BLOCKED' WHERE id = :id"
+            })
+    void shouldStoreNothingAndNameTheAccountWhenItIsBlockedOrHasNoLinkedIdentity(String change) {
         transactionTemplate.executeWithoutResult(tx -> entityManager
-                .createNativeQuery("DELETE FROM identity WHERE account_id = :id")
+                .createNativeQuery(change)
                 .setParameter("id", account)
                 .executeUpdate());
 

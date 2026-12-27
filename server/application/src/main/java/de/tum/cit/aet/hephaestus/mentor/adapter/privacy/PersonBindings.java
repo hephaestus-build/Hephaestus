@@ -30,6 +30,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 public class PersonBindings {
+    private static final Pattern WHITE_SPACE = Pattern.compile("\\s+");
     private static final Pattern METACHARACTER = Pattern.compile("[\\\\^$.|?*+()\\[\\]{}]");
 
     private final PersonIdentityResolver identities;
@@ -82,10 +83,12 @@ public class PersonBindings {
 
     /**
      * The name as a word, also with the {@code s} of a genitive. Only an ASCII letter or digit beside it makes it a part
-     * of a longer word: some scripts write no spaces, and Markdown puts an underscore beside a word.
+     * of a longer word: some scripts write no spaces, and Markdown puts an underscore beside a word. A run of white space
+     * is one space, as in {@link SearchedText#namesThePerson}.
      */
     private static String asWord(String name) {
-        return "(^|[^a-z0-9])" + METACHARACTER.matcher(name).replaceAll("\\\\$0") + "s?($|[^a-z0-9])";
+        String spaced = WHITE_SPACE.matcher(name).replaceAll(" ");
+        return "(^|[^a-z0-9])" + METACHARACTER.matcher(spaced).replaceAll("\\\\$0") + "s?($|[^a-z0-9])";
     }
 
     private List<Long> activeWorkspaces(PersonScope person) {

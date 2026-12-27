@@ -436,6 +436,10 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 outside("the destination of the feedback", "practice_page"),
                 outside("the role of the answer", "assistant"),
                 outside("the tool that the answer called", "show_feedback"),
+                outside("the type of a block of the answer", "thinking"),
+                outside("the thinking level", "medium"),
+                outside("the thinking level of the provider", "high"),
+                outside("a part of an id that the answer names", "D9CD"),
                 outside("a numeric id", Long.toString(PRACTICE_VERSION_ID)),
                 Named.of(
                         "a year",
@@ -457,18 +461,19 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     private record Words(
             String table, String column, @Nullable String path, String value) {}
 
-    /** One case for each searched column. {@link #shouldSearchEachTextColumnOrNameItAsUnsearched} reads the columns. */
+    /** At least one case for each searched column. {@link #shouldSearchEachTextColumnOrNameItAsUnsearched} reads the columns. */
     static Stream<Words> searchedWords() {
         return Stream.of(
                 new Words("result", "summary", null, "Ask merger-login."),
                 new Words("result", "explanation", null, "The change is merger-logins work."),
                 new Words("result", "evidence", "{citations,0,quote}", "\"Reviewed by\\nmerger-login\""),
+                new Words("result", "evidence", "{citations,0,anchor}", "{\"elementId\":\"merger-login\"}"),
                 new Words("result", "example", "{note}", "\"_merger-login_\""),
                 new Words(
                         "result", "coverage", "{receipts}", "[{\"status\":\"SEARCHED\",\"pattern\":\"merger-login\"}]"),
                 new Words("problem", "key", null, "ask-merger-login"),
                 new Words("problem", "summary", null, "Ask merger-login."),
-                new Words("problem", "explanation", null, "Ask\nErika\nMuster."),
+                new Words("problem", "explanation", null, "Ask\nErika\r\nMuster."),
                 new Words("problem", "citations", "{0,quote}", "\"Reviewed-by: MERGER-LOGIN\""),
                 new Words("problem", "basis", "{explanation}", "\"The change is Erika Musters work.\""),
                 new Words("problem", "next_step", null, "Ask _merger-login_."),
@@ -483,8 +488,20 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 new Words(
                         "conversation_entry",
                         "payload",
-                        "{message,content,0,arguments,text}",
-                        "\"The change is\\nmerger-logins work.\""));
+                        "{message,content,1,arguments,text}",
+                        "\"The change is\\nmerger-logins work.\""),
+                new Words(
+                        "conversation_entry",
+                        "payload",
+                        "{message,content,1,arguments,feedbackId}",
+                        "\"the one for merger-login\""),
+                new Words("conversation_entry", "payload", "{message,content,1,id}", "\"merger-login:0\""),
+                new Words("conversation_entry", "payload", "{message,responseId}", "\"merger-login-1\""),
+                new Words(
+                        "conversation_entry",
+                        "payload",
+                        "{message,content,0,thinkingSignature}",
+                        "\"[{\\\"type\\\":\\\"reasoning.summary\\\",\\\"summary\\\":\\\"Ask merger-login.\\\"}]\""));
     }
 
     @ParameterizedTest
@@ -517,7 +534,8 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                             default -> feedback;
                         }))
                 .isOne());
-        var person = mirrored("merger-login", "Erika Muster");
+        // The profile and the text can space a name in different ways.
+        var person = mirrored("merger-login", "Erika  Muster");
 
         var exported = export(person);
         assertThat(exported.get("result")).hasSize(ofResult ? 1 : 0);
@@ -538,7 +556,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         String table = searched.name().toLowerCase(Locale.ROOT);
         var columns = jdbc.queryForList(
                 "SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name=?"
-                        + " AND data_type NOT IN ('bigint','integer','smallint','boolean')",
+                        + " AND data_type NOT IN ('uuid','bigint','integer','smallint','boolean')",
                 String.class,
                 table);
 
@@ -546,7 +564,8 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 .containsExactlyInAnyOrderElementsOf(Stream.concat(
                                 searchedWords()
                                         .filter(words -> words.table().equals(table))
-                                        .map(Words::column),
+                                        .map(Words::column)
+                                        .distinct(),
                                 searched.unsearched().stream()
                                         .filter(place -> !place.contains(".") && !place.contains("[")))
                         .toList());
@@ -683,7 +702,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         shownIn(answer, card);
         asOwnerOfHistory(() -> {
             jdbc.update(
-                    "UPDATE conversation_entry SET payload=jsonb_set(payload,'{message,content,0,arguments,text}',"
+                    "UPDATE conversation_entry SET payload=jsonb_set(payload,'{message,content,1,arguments,text}',"
                             + "to_jsonb(CAST('Ask' || chr(10) || 'Erika Muster.' AS text))) WHERE id=?",
                     answer);
             jdbc.update(
@@ -704,7 +723,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(resultIsKept()).isTrue();
     }
 
-    /** An answer of the turn that calls a link tool, as Pi stores it. */
+    /** An answer of the turn that thinks and calls a link tool, as Pi stores it. The model can write an id in capitals. */
     private UUID answer(UUID turn) {
         UUID id = UUID.randomUUID();
         asOwnerOfHistory(() -> jdbc.update(
@@ -718,9 +737,11 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 """
                 {"type":"message","id":"a1b2c3d4","parentId":null,"timestamp":"2026-01-02T03:04:05.000Z","message":{
                  "role":"assistant","api":"openai-completions","provider":"gateway","model":"served-model",
-                 "stopReason":"toolUse","content":[{"type":"toolCall","id":"call_1","name":"show_feedback",
-                  "arguments":{"feedbackId":"%s","text":"Look at this."}}]}}
-                """.formatted(UUID.randomUUID())));
+                 "thinkingLevel":"medium","providerThinkingLevel":"high","stopReason":"toolUse","content":[
+                  {"type":"thinking","thinking":"I look at it first.","thinkingSignature":"reasoning_content"},
+                  {"type":"toolCall","id":"call_1","name":"show_feedback",
+                  "arguments":{"feedbackId":"0F8FAD5B-D9CD-469F-A165-70867728950E","text":"Look at this."}}]}}
+                """));
         return id;
     }
 

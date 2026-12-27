@@ -91,7 +91,7 @@ public class ConversationService {
      * Call it before any ledger lock.
      *
      * @throws ConversationRejectedException when the account's data was erased or its erasure was requested, and when
-     *     the account is not one that a write may store content about
+     *     the account is neither active nor unclaimed or has no linked identity
      */
     static void holdWrite(Removals removals, long accountId) {
         if (removals.holdForAccount(accountId, Removals.AccountWrite.CONTENT)) return;
