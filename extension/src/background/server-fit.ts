@@ -12,7 +12,10 @@ import {
 
 const discoverySchema = z.object({
 	version: z.string().max(64).optional(),
-	oldestExtensionVersion: z.string().max(64).optional().catch(undefined),
+	oldestExtensionVersion: z.preprocess(
+		(value) => (typeof value === "string" && value.length <= 64 ? value : undefined),
+		z.string().optional(),
+	),
 });
 
 async function installation(): Promise<ExtensionTooOld["installation"]> {

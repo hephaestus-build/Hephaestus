@@ -66,11 +66,14 @@ export const EXTENSION_TOO_OLD = "This extension is too old for this server";
 export function extensionTooOldText(facts: ExtensionTooOld & { instanceHost: string }): string {
 	const version = `You have extension version ${facts.extensionVersion}. Hephaestus on ${facts.instanceHost} needs extension version ${facts.oldestExtension} or newer.`;
 	switch (facts.installation) {
-		case "managed":
+		case "managed": {
 			return `${version} Ask your organization to update the extension in Chrome.`;
-		case "unpacked":
+		}
+		case "unpacked": {
 			return `${version} Get a newer package from your Hephaestus admins. Replace the contents of the same folder and reload the extension on chrome://extensions.`;
-		case "unknown":
+		}
+		case "unknown": {
 			return `${version} If you loaded the package yourself, get a newer one from your Hephaestus admins and reload it in Chrome. If your organization manages the extension, ask them to update it.`;
+		}
 	}
 }

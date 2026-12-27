@@ -356,7 +356,10 @@ describe("worker instance transitions", () => {
 		expect(h.launch).not.toHaveBeenCalled();
 		await expect(h.ask({ type: "configure-instance", origin: B.origin })).resolves.toMatchObject({
 			ok: false,
-			error: { message: expect.stringContaining("Ask your organization") },
+			error: {
+				message:
+					"You have extension version 1.9.0. Hephaestus on b.test needs extension version 1.10.0 or newer. Ask your organization to update the extension in Chrome.",
+			},
 		});
 		expect(new Set(h.sent.map(({ path }) => path))).toStrictEqual(
 			new Set(["/.well-known/hephaestus.json"]),
