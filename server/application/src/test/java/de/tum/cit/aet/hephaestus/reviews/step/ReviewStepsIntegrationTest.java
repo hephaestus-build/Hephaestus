@@ -393,7 +393,7 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         assertThat(checked("read" + round(PRACTICE))).as("no agent step").isFalse();
         // It pins the version that the practice has before the next one.
         var elsewhere = running(data.onOtherWork(scenario));
-        long another = version(scenario, "other-steps", "export const other = 1;\n");
+        long another = version(scenario, "steps", "export const other = 1;\n");
         assertThat(query.checked(
                         job(),
                         new WorkflowInvocation(invocation().workflowId(), List.of(-1L)),
@@ -402,7 +402,7 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
                 .as("another run of the package")
                 .isFalse();
         assertThat(query.checked(job(), invocation(), root() + "/" + judge, another))
-                .as("another package")
+                .as("another version of the package")
                 .isFalse();
         assertThat(query.checked(job(), invocation(), root() + "/" + judge, 0))
                 .as("a version without a package")

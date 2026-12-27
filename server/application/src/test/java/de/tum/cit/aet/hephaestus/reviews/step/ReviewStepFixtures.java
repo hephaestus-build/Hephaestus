@@ -4,6 +4,7 @@ import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.contract.PinnedWorkflow;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowInvocation;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.util.List;
 import java.util.UUID;
@@ -21,10 +22,15 @@ public final class ReviewStepFixtures {
         return mock(ReviewSteps.class);
     }
 
-    /** A step of the job for one practice that ended well, on the job's current copy of the work. Returns its path. */
+    /** A step of {@code run} for one practice that ended well, on the job's current copy of the work. Returns its path. */
     public static String succeeded(
-            JdbcTemplate owner, UUID jobId, ReviewStepKind kind, String name, PinnedWorkflow practice) {
-        String path = ReviewStepPath.root(practice.workflow().key(), "run") + "/" + name + "["
+            JdbcTemplate owner,
+            UUID jobId,
+            WorkflowInvocation run,
+            ReviewStepKind kind,
+            String name,
+            PinnedWorkflow practice) {
+        String path = ReviewStepPath.root(practice.workflow().key(), run.identity()) + "/" + name + "["
                 + CanonicalDigest.sha256Hex(practice.practiceKey()).substring(0, 32) + "]";
         owner.update("""
                 INSERT INTO review_step(id,workspace_id,job_id,path,try_number,name,kind,evidence_copy_id,job_attempt,

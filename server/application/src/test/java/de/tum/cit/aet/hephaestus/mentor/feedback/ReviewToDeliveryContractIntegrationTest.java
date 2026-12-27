@@ -1122,15 +1122,16 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 admissions.assigned(review.pending(), second);
                 admissions.assigned(review.pending(), third);
                 var identity = review.identity();
+                var run = checkedTogether(owner, review, workflow, first, second);
                 useCurrentCopy(owner, identity.jobId());
                 var ofFirst = Objects.requireNonNull(pinned.get(explains));
                 var ofSecond = Objects.requireNonNull(pinned.get(verify));
                 var checkedFirst = ReviewStepFixtures.succeeded(
-                        owner, identity.jobId(), ReviewStepKind.AGENT, "check-practice", ofFirst);
+                        owner, identity.jobId(), run, ReviewStepKind.AGENT, "check-practice", ofFirst);
                 var checkedSecond = ReviewStepFixtures.succeeded(
-                        owner, identity.jobId(), ReviewStepKind.AGENT, "check-practice", ofSecond);
+                        owner, identity.jobId(), run, ReviewStepKind.AGENT, "check-practice", ofSecond);
                 var read = ReviewStepFixtures.succeeded(
-                        owner, identity.jobId(), ReviewStepKind.READ, "read-record", ofFirst);
+                        owner, identity.jobId(), run, ReviewStepKind.READ, "read-record", ofFirst);
 
                 for (var refused : List.of(
                         answer(review, first.getSlug(), checkedFirst.replace("check-practice", "missing")),
@@ -1169,6 +1170,17 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                 "JUDGED|" + checkedFirst, "JUDGED|" + checkedSecond, "WITHHELD|ANSWER_CONFLICT");
             }
         }
+    }
+
+    /** Stores the one run of the package that checks both practices, as the plan of a review does. */
+    private WorkflowInvocation checkedTogether(
+            JdbcTemplate owner, ClaimedReview review, long workflow, Practice first, Practice second) {
+        var run = new WorkflowInvocation(workflow, List.of(first.getId(), second.getId()));
+        owner.update(
+                "UPDATE review SET checks=jsonb_set(checks,'{invocations}',CAST(? AS jsonb)) WHERE id=?",
+                mapper.writeValueAsString(List.of(run)),
+                review.reviewId());
+        return run;
     }
 
     private Practice beside(ClaimedReview review, String slug) {
@@ -1226,11 +1238,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 admissions.assigned(review.pending(), second);
                 admissions.onCloudModel(review.pending());
                 var identity = review.identity();
-                var both = List.of(first.getId(), second.getId());
-                owner.update(
-                        "UPDATE review SET checks=jsonb_set(checks,'{invocations}',CAST(? AS jsonb)) WHERE id=?",
-                        mapper.writeValueAsString(List.of(new WorkflowInvocation(workflow, both))),
-                        review.reviewId());
+                checkedTogether(owner, review, workflow, first, second);
                 // Both practices read the same sources of the one capture.
                 owner.update("""
                         UPDATE review_practice p SET capture_decision=f.capture_decision FROM review_practice f
