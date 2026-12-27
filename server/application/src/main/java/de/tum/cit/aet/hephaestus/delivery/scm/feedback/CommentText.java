@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.feedback;
 
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryContent;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryComment;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -32,9 +32,9 @@ import org.commonmark.parser.Parser;
  *
  * <p>It runs once on each untrusted text; every write and every readback comparison calls it with the same input.
  */
-public final class PostedText {
+public final class CommentText {
 
-    private PostedText() {}
+    private CommentText() {}
 
     // What a provider links in a run: a name or an e-mail address; an issue, pull request, merge request, epic,
     // label, milestone or iteration reference, in any case; a security advisory; a GitLab project path before `>`; a
@@ -133,7 +133,7 @@ public final class PostedText {
     /**
      * A summary before its disclosure footer: the bot's own header, the posted text and its physical marker.
      */
-    public static String summary(SummaryContent content) {
+    public static String summary(SummaryComment content) {
         String marker = content.writeMarker();
         String body = marker == null || marker.isBlank()
                 ? content.body()

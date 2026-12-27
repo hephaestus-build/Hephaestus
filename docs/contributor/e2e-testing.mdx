@@ -194,7 +194,8 @@ The two answers must be the same.
 The test sends these requests as people of one workspace, and again as people who belong to both workspaces.
 
 For a read, the test also shows that the answer is another one for a record of the own workspace. `NO_CONTROL` lists the exceptions.
-For a write, it does not show that.
+For AI models, MCP client grants and review schedules, each owner reads the same records before and after the requests from the other workspace.
+Each owner then deletes those records in their own workspace and checks that the lists no longer include them.
 
 If a request can have more than one form, the test sends the first form only.
 

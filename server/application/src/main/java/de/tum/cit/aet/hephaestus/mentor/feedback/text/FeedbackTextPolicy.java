@@ -46,7 +46,7 @@ import org.jspecify.annotations.Nullable;
  * Nor does a text repeat a key, token or password of a known form that the work holds: a comment, a message and a page
  * live longer than the committed secret. Code spans and code blocks render as text, so they may quote code; Slack
  * syntax and a credential are refused in them too. Delivery still sanitizes each copy for its provider
- * ({@code ScmFeedbackFormatter}); this policy refuses the text before anything is prepared.
+ * ({@code ScmCommentFormatter}); this policy refuses the text before anything is prepared.
  */
 public final class FeedbackTextPolicy {
     public enum Rule {

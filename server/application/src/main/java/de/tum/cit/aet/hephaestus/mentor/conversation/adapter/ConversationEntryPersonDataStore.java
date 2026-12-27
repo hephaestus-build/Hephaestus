@@ -57,10 +57,6 @@ class ConversationEntryPersonDataStore extends JdbcPersonDataStore {
                 querySelected(ConversationEntryRepository.POSTED_ROW, ConversationEntryRepository.POSTED, selection);
         var unlinked = querySelected(
                 ConversationEntryRepository.UNLINKED_ROW, ConversationEntryRepository.UNLINKED, selection);
-        return Stream.concat(
-                        posted.stream().map(ConversationSlackReplyLocators::delivery),
-                        ConversationSlackReplyLocators.unconfirmed(unlinked, actions).stream())
-                .distinct()
-                .toList();
+        return ConversationSlackReplyLocators.answers(posted, unlinked, actions);
     }
 }

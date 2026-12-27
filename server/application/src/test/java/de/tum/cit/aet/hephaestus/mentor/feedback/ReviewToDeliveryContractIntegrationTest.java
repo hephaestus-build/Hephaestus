@@ -60,7 +60,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerTok
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.PostedText;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.CommentText;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadback;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
@@ -2723,7 +2723,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     github.threads().on(ScriptedGitHub.pullRequest(review.repository(), review.pullRequestNumber()));
             assertThat(posted)
                     .singleElement()
-                    .satisfies(comment -> assertThat(comment.body()).contains(PostedText.of(SUMMARY)));
+                    .satisfies(comment -> assertThat(comment.body()).contains(CommentText.of(SUMMARY)));
             assertThat(feedback.findByIdAndWorkspaceId(feedbackId, review.workspaceId()))
                     .hasValueSatisfying(row -> {
                         assertThat(row.getState()).isEqualTo(FeedbackState.DELIVERED);
@@ -4389,7 +4389,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     });
             assertThat(github.threads().on(ScriptedGitHub.pullRequest(review.repository(), review.pullRequestNumber())))
                     .singleElement()
-                    .satisfies(comment -> assertThat(comment.body()).contains(PostedText.of(SUMMARY)));
+                    .satisfies(comment -> assertThat(comment.body()).contains(CommentText.of(SUMMARY)));
             // The run's end released the inputs it held: holding the attempt again prepares anew.
             var released = new PreparedJobInputs(Map.of(), List.of(), List.of(), null, null);
             var attempt = new ResultAdmissionService.AdmissionIdentity(

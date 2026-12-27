@@ -7,15 +7,15 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.GraphQlWrite;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentFormatter;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentTargetResolver;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDeliveryException;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryContent;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryComment;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryCommentWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryReceipt;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Map;
@@ -30,22 +30,22 @@ import org.springframework.web.util.UriComponentsBuilder;
 @Component
 @ConditionalOnServerRole
 @OutboundEgressGateway
-public class GitHubSummaryWriter implements SummaryWriter {
+public class GitHubSummaryWriter implements SummaryCommentWriter {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubSummaryWriter.class);
 
     private final GitHubCalls gitHub;
     private final GitHubPrNodeIdResolver nodeIds;
     private final OutboundEgressGuard egressGuard;
-    private final ScmFeedbackTargetResolver targets;
-    private final ScmFeedbackFormatter formatter;
+    private final ScmCommentTargetResolver targets;
+    private final ScmCommentFormatter formatter;
 
     public GitHubSummaryWriter(
             GitHubCalls gitHub,
             GitHubPrNodeIdResolver nodeIds,
             OutboundEgressGuard egressGuard,
-            ScmFeedbackTargetResolver targets,
-            ScmFeedbackFormatter formatter) {
+            ScmCommentTargetResolver targets,
+            ScmCommentFormatter formatter) {
         this.gitHub = gitHub;
         this.nodeIds = nodeIds;
         this.egressGuard = egressGuard;
@@ -59,8 +59,7 @@ public class GitHubSummaryWriter implements SummaryWriter {
     }
 
     // A GitHub conversation has no nested replies. Link to the command even when the reader opens the review by email.
-    static String reviewBody(
-            ScmFeedbackTargetResolver targets, FeedbackTarget target, PrCoordinates pr, String summary) {
+    static String reviewBody(ScmCommentTargetResolver targets, CommentTarget target, PrCoordinates pr, String summary) {
         Long comment = target.commandCommentId();
         if (comment == null) return summary;
         var link = UriComponentsBuilder.fromUriString(targets.serverUrl(target, IntegrationKind.GITHUB))
@@ -85,7 +84,7 @@ public class GitHubSummaryWriter implements SummaryWriter {
      * edit is {@code WRITTEN_BY_ANOTHER_ACCOUNT}; only a blank external id — a data bug — throws.
      */
     @Override
-    public CopyUpdateReceipt updateSummary(FeedbackTarget target, SummaryHandle existing, SummaryContent content) {
+    public CopyUpdateReceipt updateSummary(CommentTarget target, SummaryReceipt existing, SummaryComment content) {
         String externalId = existing.externalRef();
         String subject = targets.subject(target, kind());
         long scopeId = target.integration().workspaceId();
@@ -142,7 +141,7 @@ public class GitHubSummaryWriter implements SummaryWriter {
         log.info("Edited GitHub comment in place: workspaceId={}, commentId={}", scopeId, commentNodeId);
         return CopyUpdateReceipt.edited(
                 content.copyId(),
-                new SummaryHandle(
+                new SummaryReceipt(
                         commentNodeId,
                         response.field((review
                                                 ? "updatePullRequestReview.pullRequestReview"

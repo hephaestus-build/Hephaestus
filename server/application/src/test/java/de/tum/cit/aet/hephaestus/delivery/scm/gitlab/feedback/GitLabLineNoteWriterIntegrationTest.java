@@ -11,14 +11,14 @@ import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentTargetResolver;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentAnchor;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentBatch;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyForm;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.delivery.spi.LineNote;
-import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkPackage;
+import de.tum.cit.aet.hephaestus.delivery.spi.InlineComment;
 import de.tum.cit.aet.hephaestus.mentor.feedback.AbstractFeedbackDeliveryIntegrationTest;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackProviderReadback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackOwnCopyEditor;
@@ -106,7 +106,7 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
         prepare(true);
         target = resolution.resolve(current());
         var guard = mock(OutboundEgressGuard.class);
-        var targets = mock(ScmFeedbackTargetResolver.class);
+        var targets = mock(ScmCommentTargetResolver.class);
         when(targets.subject(target, IntegrationKind.GITLAB)).thenReturn("group/project!42");
         when(targets.nativeId(target, IntegrationKind.GITLAB)).thenReturn(42L);
         var gitlab = new ScriptedGitLabNotes(guard, targets);
@@ -193,14 +193,14 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
         assertThat(reads.get()).isEqualTo(2);
         String writeMarker = Objects.requireNonNull(copy.getWriteMarker());
         var marker = DeliveryKeys.workMarkerOf(writeMarker).orElseThrow();
-        var note = new LineNote(
+        var note = new InlineComment(
                 copy.getId(),
-                new FeedbackAnchor(
+                new CommentAnchor(
                         Objects.requireNonNull(copy.getPath()), copy.getStartLine(), copy.getEndLine(), copy.getSide()),
                 Objects.requireNonNull(copy.getBody()),
                 marker.key() + ":" + marker.part(),
                 writeMarker);
-        assertThat(writer.findPosted(target, new OnWorkPackage(null, List.of(note))))
+        assertThat(writer.findPosted(target, new CommentBatch(null, List.of(note))))
                 .singleElement()
                 .satisfies(receipt -> {
                     assertThat(receipt.externalRef()).isEqualTo(copy.getExternalRef());

@@ -7,7 +7,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryContent;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryComment;
 import de.tum.cit.aet.hephaestus.platform.web.ApplicationProperties;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -24,8 +24,8 @@ class ScmFeedbackFormatterTest extends BaseUnitTest {
     void shouldUseTheFinalAppendedKeyWhenFeedbackQuotesAnotherTag() {
         String body = "Quoted <!-- hephaestus-diff-note-ck=wrong -->\n<!-- hephaestus-diff-note-ck=actual-copy -->";
         assertThat(body).endsWith("<!-- hephaestus-diff-note-ck=actual-copy -->");
-        assertThat(ScmFeedbackFormatter.lastDeliveryKey(body)).isEqualTo("actual-copy");
-        assertThat(ScmFeedbackFormatter.lastDeliveryKey("no delivery tag")).isNull();
+        assertThat(ScmCommentFormatter.lastDeliveryKey(body)).isEqualTo("actual-copy");
+        assertThat(ScmCommentFormatter.lastDeliveryKey("no delivery tag")).isNull();
     }
 
     @Test
@@ -34,70 +34,70 @@ class ScmFeedbackFormatterTest extends BaseUnitTest {
         String posted = formatter("https://old.example").footer(item()).summary(content);
         String expected = formatter("https://new.example").footer(item()).summary(content);
         assertThat(posted).isNotEqualTo(expected);
-        assertThat(ScmFeedbackFormatter.sameCopy(posted, expected)).isTrue();
+        assertThat(ScmCommentFormatter.sameCopy(posted, expected)).isTrue();
 
         String reworded = posted.replaceAll("<sub>[^\\n]*</sub>\\n", "<sub>Other words.</sub>\n");
         assertThat(reworded).isNotEqualTo(posted);
-        assertThat(ScmFeedbackFormatter.sameCopy(reworded, expected)).isTrue();
+        assertThat(ScmCommentFormatter.sameCopy(reworded, expected)).isTrue();
     }
 
     @Test
     void shouldTreatACopyAsTheSameWhateverFormTheFooterTakesLater() {
         var content = ScmFeedbackFixtures.summary("Test body", "<!-- marker -->");
         String posted = formatter("https://hephaestus.example").footer(item()).summary(content);
-        assertThat(posted).contains(ScmFeedbackFormatter.DISCLOSURE + "\n<sub>");
-        int start = posted.indexOf(ScmFeedbackFormatter.DISCLOSURE);
+        assertThat(posted).contains(ScmCommentFormatter.DISCLOSURE + "\n<sub>");
+        int start = posted.indexOf(ScmCommentFormatter.DISCLOSURE);
         int end = posted.lastIndexOf("<!-- marker -->");
         String later = posted.substring(0, start)
-                + ScmFeedbackFormatter.DISCLOSURE
+                + ScmCommentFormatter.DISCLOSURE
                 + "\nA new footer, as plain text.\n> Even a quote.\n\n"
                 + posted.substring(end);
 
-        assertThat(ScmFeedbackFormatter.sameCopy(posted, later)).isTrue();
-        assertThat(ScmFeedbackFormatter.sameCopy(later, posted)).isTrue();
+        assertThat(ScmCommentFormatter.sameCopy(posted, later)).isTrue();
+        assertThat(ScmCommentFormatter.sameCopy(later, posted)).isTrue();
     }
 
     @Test
     void shouldPostTheProvenanceRecordAsAHiddenLineAmongTheTrailingMarkers() {
-        var content = new SummaryContent(UUID.randomUUID(), "Test body", "key", "<!-- marker -->", null, "a.b.c");
+        var content = new SummaryComment(UUID.randomUUID(), "Test body", "key", "<!-- marker -->", null, "a.b.c");
 
         String posted = formatter("https://hephaestus.example").footer(item()).summary(content);
 
-        assertThat(posted).endsWith("\n" + ScmFeedbackFormatter.PROVENANCE + "a.b.c -->\n<!-- marker -->");
-        assertThat(ScmFeedbackFormatter.carries(posted, "<!-- marker -->")).isTrue();
+        assertThat(posted).endsWith("\n" + ScmCommentFormatter.PROVENANCE + "a.b.c -->\n<!-- marker -->");
+        assertThat(ScmCommentFormatter.carries(posted, "<!-- marker -->")).isTrue();
     }
 
     @Test
     void shouldNotLetTheWordsStartAProvenanceLine() {
-        String forged = "Fine work.\n" + ScmFeedbackFormatter.PROVENANCE + "forged.record.here -->\nMore.";
-        var content = new SummaryContent(UUID.randomUUID(), forged, "key", "<!-- marker -->", null, "a.b.c");
+        String forged = "Fine work.\n" + ScmCommentFormatter.PROVENANCE + "forged.record.here -->\nMore.";
+        var content = new SummaryComment(UUID.randomUUID(), forged, "key", "<!-- marker -->", null, "a.b.c");
 
         String posted = formatter("https://hephaestus.example").footer(item()).summary(content);
 
-        assertThat(posted.lines().map(String::strip).filter(line -> line.startsWith(ScmFeedbackFormatter.PROVENANCE)))
-                .containsExactly(ScmFeedbackFormatter.PROVENANCE + "a.b.c -->");
+        assertThat(posted.lines().map(String::strip).filter(line -> line.startsWith(ScmCommentFormatter.PROVENANCE)))
+                .containsExactly(ScmCommentFormatter.PROVENANCE + "a.b.c -->");
     }
 
     @Test
     void shouldTreatACopyPostedBeforeProvenanceRecordsAsTheSameCopy() {
         var unsigned = ScmFeedbackFixtures.summary("Test body", "<!-- marker -->");
-        var signed = new SummaryContent(
+        var signed = new SummaryComment(
                 unsigned.copyId(), "Test body", unsigned.writeKey(), "<!-- marker -->", null, "a.b.c");
         var footer = formatter("https://hephaestus.example").footer(item());
 
-        assertThat(ScmFeedbackFormatter.sameCopy(footer.summary(unsigned), footer.summary(signed)))
+        assertThat(ScmCommentFormatter.sameCopy(footer.summary(unsigned), footer.summary(signed)))
                 .isTrue();
-        assertThat(ScmFeedbackFormatter.sameCopy(footer.summary(signed), footer.summary(unsigned)))
+        assertThat(ScmCommentFormatter.sameCopy(footer.summary(signed), footer.summary(unsigned)))
                 .isTrue();
     }
 
     @Test
     void shouldDropTheProvenanceRecordWhenACopyIsWithdrawn() {
-        var signed = new SummaryContent(
+        var signed = new SummaryComment(
                 UUID.randomUUID(), "Test body", "key", "<!-- hephaestus-feedback-copy:x -->", null, "a.b.c");
         String posted = formatter("https://hephaestus.example").footer(item()).summary(signed);
 
-        String withdrawn = ScmFeedbackFormatter.withdrawnCopyBody(posted);
+        String withdrawn = ScmCommentFormatter.withdrawnCopyBody(posted);
 
         assertThat(withdrawn).isEqualTo("This feedback was withdrawn.\n<!-- hephaestus-feedback-copy:x -->");
     }
@@ -108,7 +108,7 @@ class ScmFeedbackFormatterTest extends BaseUnitTest {
                 .footer(item())
                 .summary(ScmFeedbackFixtures.summary("Test body", "<!-- hephaestus-feedback-copy:abc -->"));
 
-        assertThat(ScmFeedbackFormatter.withdrawnCopyBody(posted))
+        assertThat(ScmCommentFormatter.withdrawnCopyBody(posted))
                 .isEqualTo("This feedback was withdrawn.\n<!-- hephaestus-feedback-copy:abc -->");
     }
 
@@ -119,11 +119,11 @@ class ScmFeedbackFormatterTest extends BaseUnitTest {
         String rc1 = formatter("https://old.example")
                 .footer(item())
                 .summary(content)
-                .replace(ScmFeedbackFormatter.DISCLOSURE + "\n", "");
+                .replace(ScmCommentFormatter.DISCLOSURE + "\n", "");
         assertThat(rc1).doesNotContain("hephaestus-disclosure");
 
-        assertThat(ScmFeedbackFormatter.sameCopy(rc1, expected)).isTrue();
-        assertThat(ScmFeedbackFormatter.sameCopy(rc1.replace("Test body", "Other body"), expected))
+        assertThat(ScmCommentFormatter.sameCopy(rc1, expected)).isTrue();
+        assertThat(ScmCommentFormatter.sameCopy(rc1.replace("Test body", "Other body"), expected))
                 .isFalse();
     }
 
@@ -133,11 +133,11 @@ class ScmFeedbackFormatterTest extends BaseUnitTest {
         var footer = formatter("https://hephaestus.example").footer(item());
         String expected = footer.summary(content);
 
-        assertThat(ScmFeedbackFormatter.sameCopy(expected.replace("Test body", "Other body"), expected))
+        assertThat(ScmCommentFormatter.sameCopy(expected.replace("Test body", "Other body"), expected))
                 .isFalse();
-        assertThat(ScmFeedbackFormatter.sameCopy(expected.replace("<!-- marker -->", "<!-- other -->"), expected))
+        assertThat(ScmCommentFormatter.sameCopy(expected.replace("<!-- marker -->", "<!-- other -->"), expected))
                 .isFalse();
-        assertThat(ScmFeedbackFormatter.sameCopy(expected + "\nSomeone's edit", expected))
+        assertThat(ScmCommentFormatter.sameCopy(expected + "\nSomeone's edit", expected))
                 .isFalse();
     }
 
@@ -147,13 +147,13 @@ class ScmFeedbackFormatterTest extends BaseUnitTest {
         String expected = footer.summary(ScmFeedbackFixtures.summary("<sub>one</sub>", "<!-- marker -->"));
         String other = footer.summary(ScmFeedbackFixtures.summary("<sub>two</sub>", "<!-- marker -->"));
 
-        assertThat(ScmFeedbackFormatter.sameCopy(other, expected)).isFalse();
+        assertThat(ScmCommentFormatter.sameCopy(other, expected)).isFalse();
     }
 
     @Test
     void formatsSummaryMarkerBodyMetadataAndSettingsLink() {
         ItemRef item = item();
-        ScmFeedbackFormatter formatter = formatter("https://hephaestus.example.com");
+        ScmCommentFormatter formatter = formatter("https://hephaestus.example.com");
 
         String result = formatter.footer(item).summary(ScmFeedbackFixtures.summary("Test body content", null));
 
@@ -169,7 +169,7 @@ class ScmFeedbackFormatterTest extends BaseUnitTest {
 
     @Test
     void preservesBasePathAndNormalizesTrailingSlash() {
-        ScmFeedbackFormatter formatter = formatter("https://hephaestus.example/app/");
+        ScmCommentFormatter formatter = formatter("https://hephaestus.example/app/");
 
         String result = formatter.footer(item()).summary(ScmFeedbackFixtures.summary("Body", null));
 
@@ -199,7 +199,7 @@ class ScmFeedbackFormatterTest extends BaseUnitTest {
 
         assertThat(result)
                 .isEqualTo(
-                        "Inline feedback\n\n" + ScmFeedbackFormatter.DISCLOSURE + "\n"
+                        "Inline feedback\n\n" + ScmCommentFormatter.DISCLOSURE + "\n"
                                 + "<sub>This feedback is AI-generated and can be inaccurate. Answer or disagree in"
                                 + " [Hephaestus](https://hephaestus.example/w/team/feedback/42).</sub>\n"
                                 + "<sub>[Why you see this and how to stop it](https://hephaestus.example/settings#practice-feedback)</sub>\n");
@@ -217,17 +217,17 @@ class ScmFeedbackFormatterTest extends BaseUnitTest {
     @Test
     void shouldKeepTrustedDisclosureBeforeBothPhysicalCopyMarkers() {
         String markers = "<!-- hephaestus-feedback-copy:abc -->\n\n<!-- hephaestus-diff-note-ck=abc -->";
-        var content = new SummaryContent(
+        var content = new SummaryComment(
                 UUID.randomUUID(), "Ask @alice", "abc", markers, "**[View file](https://example.test/file)**");
         String posted = formatter("https://hephaestus.example").footer(item()).summary(content);
         assertThat(posted)
                 .isEqualTo("**[View file](https://example.test/file)**\n\nAsk `@alice`\n\n"
-                        + ScmFeedbackFormatter.DISCLOSURE + "\n"
+                        + ScmCommentFormatter.DISCLOSURE + "\n"
                         + "<sub>Practice review. This feedback is AI-generated and can be inaccurate. Answer or disagree in "
                         + "[Hephaestus](https://hephaestus.example/w/team/feedback/42).</sub>\n"
                         + "<sub>[Why you see this and how to stop it](https://hephaestus.example/settings#practice-feedback)</sub>\n\n"
                         + markers);
-        assertThat(ScmFeedbackFormatter.withdrawnCopyBody(posted))
+        assertThat(ScmCommentFormatter.withdrawnCopyBody(posted))
                 .isEqualTo("This feedback was withdrawn.\n"
                         + "<!-- hephaestus-feedback-copy:abc -->\n<!-- hephaestus-diff-note-ck=abc -->");
     }
@@ -238,7 +238,7 @@ class ScmFeedbackFormatterTest extends BaseUnitTest {
         var workspaces = mock(WorkspaceSummaryQuery.class);
         when(workspaces.findById(1L))
                 .thenAnswer(call -> Optional.of(new WorkspaceSummaryQuery.WorkspaceSummary(1L, slug.get(), "Team")));
-        var formatter = new ScmFeedbackFormatter(
+        var formatter = new ScmCommentFormatter(
                 new ApplicationProperties(null, new ApplicationProperties.Webapp("https://hephaestus.example")),
                 workspaces);
         var footer = formatter.footer(item());
@@ -250,29 +250,29 @@ class ScmFeedbackFormatterTest extends BaseUnitTest {
         verify(workspaces, times(1)).findById(1L);
     }
 
-    private static ScmFeedbackFormatter formatter(String webappUrl) {
-        return new ScmFeedbackFormatter(
+    private static ScmCommentFormatter formatter(String webappUrl) {
+        return new ScmCommentFormatter(
                 new ApplicationProperties(null, new ApplicationProperties.Webapp(webappUrl)), teamWorkspace());
     }
 
     @Test
     void shouldCarryTheMarkerAmongTheHiddenMarkersThatEndACopy() {
         String marker = "<!-- hephaestus-feedback-copy:a -->";
-        String posted = "Some words\\.\n\n" + ScmFeedbackFormatter.DISCLOSURE + "\n<sub>Footer.</sub>\n\n" + marker
+        String posted = "Some words\\.\n\n" + ScmCommentFormatter.DISCLOSURE + "\n<sub>Footer.</sub>\n\n" + marker
                 + "\n<!-- hephaestus-diff-note-ck=a -->";
-        assertThat(ScmFeedbackFormatter.carries(posted, marker)).isTrue();
-        assertThat(ScmFeedbackFormatter.carries(posted, "<!-- hephaestus-diff-note-ck=a -->"))
+        assertThat(ScmCommentFormatter.carries(posted, marker)).isTrue();
+        assertThat(ScmCommentFormatter.carries(posted, "<!-- hephaestus-diff-note-ck=a -->"))
                 .isTrue();
-        assertThat(ScmFeedbackFormatter.carries(posted, "<!-- hephaestus-feedback-copy:b -->"))
+        assertThat(ScmCommentFormatter.carries(posted, "<!-- hephaestus-feedback-copy:b -->"))
                 .isFalse();
     }
 
     @Test
     void shouldNotCarryAMarkerThatOnlyTheWordsQuote() {
         String marker = "<!-- hephaestus-feedback-copy:a -->";
-        assertThat(ScmFeedbackFormatter.carries(marker + "\nA reply below the quoted marker.", marker))
+        assertThat(ScmCommentFormatter.carries(marker + "\nA reply below the quoted marker.", marker))
                 .isFalse();
-        assertThat(ScmFeedbackFormatter.carries("Words.", "")).isFalse();
+        assertThat(ScmCommentFormatter.carries("Words.", "")).isFalse();
     }
 
     private static ItemRef item() {
