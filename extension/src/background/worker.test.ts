@@ -357,6 +357,19 @@ describe("worker instance transitions", () => {
 		expect(h.sent.map(({ path }) => path)).toStrictEqual(["/.well-known/hephaestus.json"]);
 	});
 
+	it("keeps the update instructions when a blocked session needs a new access token", async () => {
+		const h = await harness();
+		requireNewerExtension(h);
+		const { epoch } = await h.session.snapshot();
+		await h.session.adopt(
+			{ issuer: A, tokens: { ...tokens("expired"), accessTokenExpiresAt: "2020-01-01T00:00:00Z" } },
+			epoch,
+		);
+		await h.ask({ type: "get-state" });
+		await expect(h.session.access()).rejects.toThrow("Ask your organization");
+		expect(h.refresh).not.toHaveBeenCalled();
+	});
+
 	it("blocks account, report, sign-in and setup requests when the extension is too old", async () => {
 		const h = await harness();
 		requireNewerExtension(h);

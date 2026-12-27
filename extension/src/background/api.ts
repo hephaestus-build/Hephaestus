@@ -143,10 +143,11 @@ export const publicApi = {
 	},
 
 	async refresh(apiBase: string, refreshToken: string): Promise<RefreshOutcome> {
+		const client = await clientFor(apiBase);
 		let result: CallResult<unknown>;
 		try {
 			result = await refreshClientSession({
-				client: await clientFor(apiBase),
+				client,
 				body: { refreshToken },
 			});
 		} catch {
