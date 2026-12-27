@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ActivityScmFacts;
@@ -587,12 +588,8 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(1);
     }
 
-    /**
-     * The plan decides here, not the time. The repository needs many issues: with a few, PostgreSQL reads all of them as
-     * cheaply as it finds one by its number.
-     */
     @Test
-    void shouldComputeTheSourceRowsOnceAndFindASiblingByItsNumberInEveryStatement() {
+    void shouldComputeTheSourceRowsOnceInEveryStatement() {
         issue("PULL_REQUEST", 1, authorId);
         issue("ISSUE", 2, authorId);
 
@@ -600,26 +597,38 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
                 .filter(sql -> sql.contains("candidate"))
                 .distinct()
                 .toList();
-        jdbc.update("""
-            INSERT INTO issue(issue_type,native_id,provider_id,repository_id,number,
-                created_at,state,comments_count,is_locked,is_merged,title,is_draft,additions,deletions,changed_files,commits)
-            SELECT 'ISSUE',n,?,?,n,now(),'OPEN',0,false,false,'Work',false,0,0,0,0
-            FROM generate_series(3,2000) n
-            """, providerId, repositoryId);
-        jdbc.execute("ANALYZE issue");
 
         assertThat(statements)
                 .anyMatch(sql -> sql.contains("e.target_type='review'"))
                 .anyMatch(sql -> sql.contains("e.target_type='issue'"))
                 .anyMatch(sql -> sql.contains("SELECT DISTINCT actor_id"))
                 .anyMatch(sql -> sql.contains("INSERT INTO activity_event"))
-                .allSatisfy(sql -> {
-                    assertThat(plans.storedQueries(List.of(sql))).containsExactly("candidate");
-                    assertThat(plans.indexScans(List.of(sql))).anySatisfy(scan -> {
-                        assertThat(scan.index()).isEqualTo("uq_issue_current_number");
-                        assertThat(scan.condition()).contains("repository_id", "number");
-                    });
-                });
+                .allSatisfy(sql -> assertThat(plans.storedQueries(List.of(sql))).containsExactly("candidate"));
+    }
+
+    /**
+     * Plans the search for one issue. In the whole statement, PostgreSQL chooses between this search and one read of all
+     * pull requests, and that choice depends on what other tests left in the table.
+     */
+    @Test
+    void shouldFindThePullRequestThatContradictsAnIssueByItsNumber() {
+        jdbc.update("""
+            INSERT INTO issue(issue_type,native_id,provider_id,repository_id,number,
+                created_at,state,comments_count,is_locked,is_merged,title,is_draft,additions,deletions,changed_files,commits)
+            SELECT 'PULL_REQUEST',n,?,?,n,now(),'OPEN',0,false,false,'Work',false,0,0,0,0
+            FROM generate_series(1,2000) n
+            """, providerId, repositoryId);
+        // PostgreSQL only warns, and changes nothing, when a role that does not own the table runs this.
+        PostgreSQLTestContainer.ownerJdbc().execute("ANALYZE issue");
+        String sibling = ActivityLedgerRepository.PULL_REQUEST_SIBLING.replace(":#{#chunk.providerType()}", "'GITHUB'");
+
+        var scans = plans.indexScans(List.of("SELECT " + sibling + " FROM (VALUES (" + providerId + "," + repositoryId
+                + ",2)) i(provider_id,repository_id,number)"));
+
+        assertThat(scans).singleElement().satisfies(scan -> {
+            assertThat(scan.index()).isEqualTo("uq_issue_current_number");
+            assertThat(scan.condition()).contains("repository_id", "number");
+        });
     }
 
     @Test

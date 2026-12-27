@@ -66,7 +66,7 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
      *
      * <p>{@code NOT p.retired} changes no result, because only a GitLab row is ever retired. The unique index on
      * repository, type and number holds only the rows that are not retired, so PostgreSQL uses it only with this
-     * condition. Without it, each issue reads all issues of its repository.
+     * condition. Without it, the search for one number can read all issues of the repository.
      */
     String PULL_REQUEST_SIBLING = """
                 EXISTS (SELECT 1 FROM issue p
