@@ -2754,6 +2754,10 @@ components:
     CloseRequest:
       type: object
       properties:
+        sessionStops:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/CompositionStop"
         stops:
           type: object
           additionalProperties:
@@ -3245,6 +3249,8 @@ components:
           description: "whether this attempt is the review's last: a passing cause then withholds instead of handing on"
         session:
           $ref: "#/components/schemas/Session"
+        sessionId:
+          type: string
         unavailable:
           $ref: "#/components/schemas/CompositionStop"
       required:
@@ -3258,6 +3264,11 @@ components:
           description: the destinations whose sessions the composition already ended
           items:
             $ref: "#/components/schemas/FeedbackDestination"
+        finishedSessions:
+          type: array
+          items:
+            type: string
+          uniqueItems: true
       required:
         - finished
     OmissionReason:
@@ -3905,6 +3916,8 @@ components:
         publicationContext:
           type: string
           description: the public history the review was rendered on; the loop sends it with each tool call
+        scope:
+          type: string
         system:
           type: string
         tools:
@@ -4083,6 +4096,14 @@ components:
         publicationContext:
           type: string
           description: the session's public history, as the session gave it
+        scope:
+          type: string
+          maxLength: 64
+          minLength: 0
+        sessionId:
+          type: string
+          maxLength: 64
+          minLength: 0
       required:
         - arguments
         - callId
