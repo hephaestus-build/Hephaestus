@@ -14,6 +14,7 @@ EndedVersionRepository#holdingContent ALL_ROWS NEVER_SERVED the withdrawal job e
 EndedVersionRepository#lockReviewAndReusers ALL_ROWS NEVER_SERVED the withdrawal job locks the review and every review that reuses its results
 EndedVersionRepository#resultIds ALL_ROWS NEVER_SERVED the withdrawal job deletes the results of a withdrawn version's review
 EndedVersionRepository#reviewsUsingResults ALL_ROWS NEVER_SERVED the withdrawal job finds every review that judged or reuses a withdrawn version's result
+EvidenceReceipts#currentCopy ALL_ROWS NEVER_SERVED a new attempt reads which practices of its own job are checked on the kept copy; practice ids only
 ExternalFeedbackPersonDataStore#unresolved ALL_ROWS NEVER_SERVED erasure names the review of a feedback copy whose provider write is unresolved, in its refusal; ids only
 FeedbackBasisRepository#findByWorkspaceIdAndFeedbackIdInOrderByOrdinalAsc ALL_ROWS NEVER_SERVED the feedback gate and practice-page preparation read the basis of pieces they evaluate; they serve no row
 FeedbackBasisRepository#findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc ALL_ROWS NEVER_SERVED the gate, preparation and supersession read the basis of the piece they write

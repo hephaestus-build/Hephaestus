@@ -1,20 +1,23 @@
 package de.tum.cit.aet.hephaestus.reviews.context;
 
+import static de.tum.cit.aet.hephaestus.reviews.context.EvidenceFolders.copyDirectory;
 import static de.tum.cit.aet.hephaestus.reviews.context.EvidenceFolders.delete;
 import static de.tum.cit.aet.hephaestus.reviews.context.EvidenceFolders.directory;
+import static de.tum.cit.aet.hephaestus.reviews.context.EvidenceFolders.makeReadOnly;
+import static de.tum.cit.aet.hephaestus.reviews.context.EvidenceFolders.requireBudget;
 import static de.tum.cit.aet.hephaestus.reviews.context.EvidenceFolders.safePath;
 
 import de.tum.cit.aet.hephaestus.agentruns.context.AttemptFolderBusyException;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.WorkspaceBudgetExceededException;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
+import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceCaptures;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
+import de.tum.cit.aet.hephaestus.reviews.handler.spi.ReviewSourceNotReadyException;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxResultListener;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
@@ -46,7 +49,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -104,6 +106,9 @@ public class JobEvidenceFiles implements SandboxResultListener {
      */
     public static final String COPIES_EXPIRE_AT = "copiesExpireAt";
 
+    /** How long after its capture a later attempt may start from a copy, when no occasion record ends it earlier. */
+    static final Duration COPY_RETENTION = Duration.ofHours(24);
+
     public static final long TRACE_BYTE_BUDGET = 8L * 1024 * 1024;
 
     private final FabricLayout layout;
@@ -147,14 +152,21 @@ public class JobEvidenceFiles implements SandboxResultListener {
         boolean published = capture != null
                 && capture.path("attempt").asInt(-1) == job.getAttempt()
                 && job.getRunId().toString().equals(capture.path("runId").asString(null));
-        boolean recorded = !attemptInputs.list(job).isEmpty();
         if (published && capture != null)
-            return recorded
+            return recorded(job)
                             && !expired(capture)
                             && receipts.vouchesForLiveAttempt(job.getId(), job.getWorkspaceId(), job.getAttempt())
                     ? Preparation.PUBLISHED
                     : Preparation.UNAVAILABLE;
-        return recorded || receipts.hasAttemptCapture(job) ? Preparation.INTERRUPTED : Preparation.NEW;
+        return receipts.hasAttemptCapture(job) ? Preparation.INTERRUPTED : Preparation.NEW;
+    }
+
+    private boolean recorded(ReviewJob job) {
+        try {
+            return !attemptInputs.list(job).isEmpty();
+        } catch (CheckoutUnverifiedException incomplete) {
+            return false;
+        }
     }
 
     private boolean expired(JsonNode capture) {
@@ -176,7 +188,7 @@ public class JobEvidenceFiles implements SandboxResultListener {
                 afterLease.run();
                 var recorded = attemptInputs.list(job);
                 if (!Files.exists(root, LinkOption.NOFOLLOW_LINKS))
-                    rebuild(job, root, capture, recorded, Runnable::run);
+                    rebuild(job, root, capture, recorded, Map.of(), Runnable::run);
                 var paths = new LinkedHashMap<String, Path>();
                 for (var file : recorded) {
                     Path path = safePath(root, file.path());
@@ -237,8 +249,9 @@ public class JobEvidenceFiles implements SandboxResultListener {
         });
     }
 
-    public void beginPersonCapture(ReviewJob job) {
-        captures.beginCapture(job);
+    /** @return the id that names the copy, once {@link #prepare} publishes it */
+    public UUID beginPersonCapture(ReviewJob job) {
+        return captures.beginCapture(job);
     }
 
     public void abortPersonCapture(ReviewJob job) {
@@ -256,8 +269,25 @@ public class JobEvidenceFiles implements SandboxResultListener {
         }
     }
 
+    /** Publishes the inputs of an attempt whose job never goes on from them, such as a composition. */
     public PreparedJobInputs prepare(
             ReviewJob job, PreparedEvidence inputs, @Nullable AutomatedReviewReadinessReport report) {
+        return prepare(job, inputs, report, null, null);
+    }
+
+    /**
+     * Publishes the folder of the job's attempt with its copy, which a later attempt of the job can take over.
+     *
+     * @param captured what the capture keeps beside its files. The files of {@code inputs} that it does not name as
+     *     captured belong to this attempt
+     * @param expiresAt when the occasion record that the inputs copy expires; null when they copy none
+     */
+    public PreparedJobInputs prepare(
+            ReviewJob job,
+            PreparedEvidence inputs,
+            @Nullable AutomatedReviewReadinessReport report,
+            @Nullable Captured captured,
+            @Nullable Instant expiresAt) {
         try {
             requireBudget(inputs);
         } catch (RuntimeException exception) {
@@ -317,8 +347,6 @@ public class JobEvidenceFiles implements SandboxResultListener {
             // rename(2) refuses a populated target, so two preparations of one attempt cannot both publish.
             Files.move(staging, root, StandardCopyOption.ATOMIC_MOVE);
             staging = null;
-            // Any server rebuilds this folder from these rows and the checkouts' recorded keys.
-            attemptInputs.record(job.getId(), job.getWorkspaceId(), job.getAttempt(), staged);
             inputs.close();
             var cleanups = new ArrayList<AutoCloseable>();
             var closed = new AtomicBoolean();
@@ -327,8 +355,26 @@ public class JobEvidenceFiles implements SandboxResultListener {
                     sweep.retire(root);
                 }
             });
-            cleanups.add(captures.finishCapture(job));
-            return new PreparedJobInputs(staged, directories, cleanups, inputs.manifest(), report);
+            var checkouts = checkoutDigests(directories);
+            var checkoutKeys = new TreeMap<String, CheckoutKey>();
+            for (var directory : directories)
+                if (directory.checkout() != null) checkoutKeys.put(directory.target(), directory.checkout());
+            // Any server builds this folder again from the recorded files and the checkouts' keys.
+            cleanups.add(captures.finishCapture(
+                    job,
+                    copy -> new CopyContents(
+                            attemptInputs.record(
+                                    job.getWorkspaceId(),
+                                    job.getId(),
+                                    copy,
+                                    staged,
+                                    captured == null ? null : captured.inputs()),
+                            captured == null ? Set.of() : captured.attemptFiles(),
+                            copyExpiry(expiresAt),
+                            directories.stream().map(EvidenceDirectory::target).toList(),
+                            checkouts,
+                            checkoutKeys)));
+            return new PreparedJobInputs(staged, directories, cleanups, inputs.manifest(), report, expiresAt);
         } catch (DataAccessException | TransactionException exception) {
             if (staging != null) delete(staging);
             inputs.close();
@@ -340,73 +386,84 @@ public class JobEvidenceFiles implements SandboxResultListener {
         }
     }
 
-    private static void requireBudget(PreparedEvidence inputs) {
-        long bytes = 0;
+    /**
+     * What a review's capture hands over with its files.
+     *
+     * @param attemptFiles the paths that follow from the open practices and the attempt, not from the captured work
+     */
+    public record Captured(CapturedInputs inputs, Set<String> attemptFiles) {}
+
+    private Instant copyExpiry(@Nullable Instant recordExpiry) {
+        Instant latest = clock.instant().plus(COPY_RETENTION);
+        return recordExpiry != null && recordExpiry.isBefore(latest) ? recordExpiry : latest;
+    }
+
+    /**
+     * Prepares the job's attempt from the copy that an earlier attempt captured: builds the folder from the recorded
+     * files and {@code attemptFiles}, takes the copy over, and then moves the folder into place. It reads no source; a
+     * checkout comes from this server's mirror and is checked against its recorded digest.
+     *
+     * @param expiresAt as in {@link #prepare(ReviewJob, PreparedEvidence, AutomatedReviewReadinessReport, Captured,
+     *     Instant)}
+     * @return empty when the recorded copy does not build here; the attempt then captures the work again
+     * @throws EvidenceReceipts.CopyUnavailableException when an erasure took the copy
+     */
+    public Optional<PreparedJobInputs> reuse(
+            ReviewJob job,
+            KeptCopy kept,
+            Map<String, byte[]> attemptFiles,
+            AutomatedReviewReadinessReport report,
+            @Nullable Instant expiresAt) {
+        requireNoTransaction();
+        var contents = kept.contents();
+        Path root = directory(layout.jobsRoot(), job);
+        var lease = EvidenceFolderLease.tryAcquire(layout.root(), job.getWorkspaceId(), job.getId())
+                .orElseThrow(
+                        () -> new ReviewSourceNotReadyException("Another attempt still holds this evidence folder"));
         try {
-            for (byte[] value : inputs.files().values()) bytes = Math.addExact(bytes, value.length);
-            for (var directory : inputs.directories()) {
-                try (var entries = Files.walk(directory.source())) {
-                    var files = entries.filter(path -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
-                            .iterator();
-                    while (files.hasNext()) {
-                        bytes = Math.addExact(bytes, Files.size(files.next()));
-                        checkBudget(bytes);
-                    }
-                }
-            }
-            for (var entry : inputs.filesOnDisk().entrySet()) {
-                if (inputs.directories().stream()
-                        .noneMatch(directory -> entry.getKey().startsWith(directory.target()))) {
-                    bytes = Math.addExact(bytes, Files.size(entry.getValue()));
-                    checkBudget(bytes);
-                }
-            }
-            checkBudget(bytes);
-        } catch (IOException exception) {
-            throw new UncheckedIOException(exception);
+            var recorded = attemptInputs.list(job).stream()
+                    .filter(file -> !contents.attemptFiles().contains(file.path()))
+                    .toList();
+            rebuild(
+                    job,
+                    root,
+                    CHECKOUT_KEY_READER.valueToTree(contents),
+                    recorded,
+                    attemptFiles,
+                    publication -> captures.adoptCopy(
+                            job,
+                            kept.id(),
+                            () -> attemptInputs.replaceAttemptFiles(job, kept, attemptFiles),
+                            publication));
+            var paths = new LinkedHashMap<String, Path>();
+            for (var file : recorded) paths.put(file.path(), safePath(root, file.path()));
+            for (String path : attemptFiles.keySet()) paths.put(path, safePath(root, path));
+            var directories = contents.directories().stream()
+                    .map(target -> new EvidenceDirectory(
+                            target,
+                            safePath(root, target.substring(0, target.length() - 1)),
+                            contents.checkoutKeys().get(target)))
+                    .toList();
+            var manifest = CHECKOUT_KEY_READER.readValue(
+                    Files.readAllBytes(safePath(root, SandboxLayout.MANIFEST_PATH)), JobFolderIndex.class);
+            lease.shareWithRemovals();
+            return Optional.of(new PreparedJobInputs(
+                    paths, directories, List.of(() -> sweep.retire(root), lease), manifest, report, expiresAt));
+        } catch (CheckoutUnverifiedException failure) {
+            lease.close();
+            log.warn(
+                    "The kept copy does not build here, so the work is captured again: jobId={}, attempt={}, reason={}",
+                    job.getId(),
+                    job.getAttempt(),
+                    failure.reason().tag());
+            return Optional.empty();
+        } catch (IOException failure) {
+            lease.close();
+            throw new UncheckedIOException(failure);
+        } catch (RuntimeException | Error failure) {
+            lease.close();
+            throw failure;
         }
-    }
-
-    private static void checkBudget(long bytes) {
-        long budget = SandboxGatewaySessions.WORKSPACE_BYTE_BUDGET;
-        if (bytes > budget) {
-            throw new WorkspaceBudgetExceededException(bytes, budget);
-        }
-    }
-
-    private static void copyDirectory(Path source, Path target) throws IOException {
-        if (!Files.isDirectory(source, LinkOption.NOFOLLOW_LINKS) || Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
-            throw new IllegalArgumentException("Invalid or overlapping prepared directory");
-        }
-        Files.walkFileTree(source, new SimpleFileVisitor<>() {
-            @Override
-            public FileVisitResult preVisitDirectory(Path directory, BasicFileAttributes attributes)
-                    throws IOException {
-                Files.createDirectories(target.resolve(source.relativize(directory)));
-                return FileVisitResult.CONTINUE;
-            }
-
-            @Override
-            public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
-                if (!attributes.isRegularFile())
-                    throw new IllegalArgumentException("Prepared directory contains a non-regular file");
-                Path destination = target.resolve(source.relativize(file));
-                Files.copy(file, destination);
-                makeReadOnly(destination, file);
-                return FileVisitResult.CONTINUE;
-            }
-        });
-    }
-
-    private static void makeReadOnly(Path target, Path source) throws IOException {
-        var permissions = EnumSet.of(
-                PosixFilePermission.OWNER_READ, PosixFilePermission.GROUP_READ, PosixFilePermission.OTHERS_READ);
-        if (Files.isExecutable(source)) {
-            permissions.add(PosixFilePermission.OWNER_EXECUTE);
-            permissions.add(PosixFilePermission.GROUP_EXECUTE);
-            permissions.add(PosixFilePermission.OTHERS_EXECUTE);
-        }
-        Files.setPosixFilePermissions(target, permissions);
     }
 
     /**
@@ -443,7 +500,7 @@ public class JobEvidenceFiles implements SandboxResultListener {
             var lease = acquireForRebuild(job);
             try (lease) {
                 beforeRebuild.run();
-                rebuild(job, root, capture, files, publication);
+                rebuild(job, root, capture, files, Map.of(), publication);
             }
         } catch (CheckoutUnverifiedException failure) {
             // An erasure that committed during the rebuild keeps its own reason. The reconcile removes a folder that
@@ -502,11 +559,13 @@ public class JobEvidenceFiles implements SandboxResultListener {
         }
     }
 
+    /** @param capture names the directories with their checkout digests and keys, as {@link CopyContents} does */
     private void rebuild(
             ReviewJob job,
             Path root,
             JsonNode capture,
             List<AttemptInputs.RecordedFile> files,
+            Map<String, byte[]> attemptFiles,
             Consumer<Runnable> publication) {
         Path staging = null;
         try {
@@ -546,6 +605,12 @@ public class JobEvidenceFiles implements SandboxResultListener {
                 if (inCheckout) Files.deleteIfExists(target);
                 Files.write(target, content, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
                 Files.setPosixFilePermissions(target, PosixFilePermissions.fromString(file.permissions()));
+            }
+            for (var file : attemptFiles.entrySet()) {
+                Path target = safePath(staging, file.getKey());
+                Files.createDirectories(target.getParent());
+                Files.write(target, file.getValue(), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+                Files.setPosixFilePermissions(target, Set.of(PosixFilePermission.OWNER_READ));
             }
             var prepared = staging;
             var published = new AtomicBoolean();

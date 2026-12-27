@@ -28,7 +28,7 @@ config:
 ---
 flowchart TB
     accTitle: The stages of a practice review and what each refusal withholds
-    accDescr: An event, a request, a schedule or a backfill starts selection. Selection either holds or withholds the event, or selects the practices that run now and queues a REVIEW run. The run's first request in the review's sandbox captures the sources: it withholds each practice that it cannot capture. The sandbox then measures. A lost lease with attempts left queues the run again, and the next lease captures again. A run that fails with no attempt left gives each open practice a runtime non-result. When the sandbox proposes its candidates, admission withholds each refused candidate, and a practice with no outcome gets a runtime non-result. The server seals the admitted results and the withholdings. When the sandbox uploads its result, the server ends the REVIEW run and queues REVIEW_COMPOSE in one transaction. Composition prepares or withholds each destination. Delivery withholds a copy for policy, rejection or silent mode, and delivers and reads back the rest.
+    accDescr: An event, a request, a schedule or a backfill starts selection. Selection either holds or withholds the event, or selects the practices that run now and queues a REVIEW run. The run's first request in the review's sandbox captures the sources: it withholds each practice that it cannot capture. The sandbox then measures. A lost lease with attempts left queues the run again, and the next lease goes on with the captured copy while that is allowed. A run that fails with no attempt left gives each open practice a runtime non-result. When the sandbox proposes its candidates, admission withholds each refused candidate, and a practice with no outcome gets a runtime non-result. The server seals the admitted results and the withholdings. When the sandbox uploads its result, the server ends the REVIEW run and queues REVIEW_COMPOSE in one transaction. Composition prepares or withholds each destination. Delivery withholds a copy for policy, rejection or silent mode, and delivers and reads back the rest.
     Start([Event, request, schedule or backfill]) --> Selection
     subgraph Selection
         direction LR
@@ -40,7 +40,7 @@ flowchart TB
     end
     subgraph Measurement
         direction LR
-        Measure[The sandbox measures] -->|lease lost, attempts left| Retry[The run is queued again, and the next lease captures again]
+        Measure[The sandbox measures] -->|lease lost, attempts left| Retry[The run is queued again, and the next lease goes on with the captured copy, or captures again]
         Measure -->|run fails, no attempt left| StopF[Each open practice: runtime non-result]:::stop
     end
     subgraph Admission
@@ -196,7 +196,7 @@ At claim, before the retry, budget, model and pool checks, `ReviewStart.endIfUnw
 The review ends `CANCELLED`, and no sandbox starts.
 A superseded review and its job end with `REPLACED`.
 An out-of-scope review and its job end with `STALE_ROLLOUT_REVISION`.
-Moved sources alone end nothing: the run captures the sources again.
+Moved sources alone end nothing: the run captures the sources when it starts.
 A started review, a person's requested review, a trial, a scheduled or backfill review, and a review in an inactive workspace are never ended here.
 
 An admin can hide each person whose work a queued review would read.
@@ -243,7 +243,8 @@ This is the same rule as for a practice that waits for checks.
 
 An attempt that leaves practices open does not seal because the review's sources moved, for example by a new comment.
 Its open practices run in the next attempt if that attempt can still read the reviewed version.
-There, each one's own start decides whether its sources changed.
+A new attempt uses the captured copy of the job again when nothing forbids it, and otherwise captures for its open practices.
+[A copy for each capture](#a-copy-for-each-capture) gives the rule.
 An attempt seals early only when the submitted version ended or no practice is open.
 A refusal that can pass, such as an exhausted budget, keeps every event of the window waiting, so that the retry still selects their union.
 
@@ -576,7 +577,7 @@ If a writer refuses AI, the model gateway sends nothing:
   The gateway counts the call as `inputs_outdated`.
   The return spends a retry, so a review whose captures all fail this check ends at its retry limit.
   The workspace pays for the calls that the attempt sent before.
-  The next attempt captures again.
+  The next attempt captures again, because it does not use a copy with a writer who chose No AI.
 - After the seal, nothing captures again.
   A composition stops with `INPUTS_GONE`, and a request to the mentor ends with `AUTHORIZATION_CHANGED`.
   The results stay.
@@ -775,6 +776,34 @@ The diff source is `PARTIAL`, with the limitation `CHANGED_FILE_NOT_CAPTURED`. W
 - `appliesWhen` on the changed paths or the diff text stays undecided.
 
 A binary file is not text at any size, so leaving it out limits nothing.
+
+### A copy for each capture
+
+A capture makes one copy of the work for its job.
+The copy has its files, the keys and digests of its checkouts, and the decision of each practice's readiness.
+The receipt in `person_evidence_copy` names the copy.
+One transaction stores the files, the digest of their list and the job's current copy (`EvidenceCaptures.finishCapture`).
+That transaction needs the lease of the attempt, so an attempt that lost its lease publishes no copy.
+If one file is missing or changed, the copy does not count.
+
+A new attempt uses the current copy again only when each of these is true (`KeptCopies`):
+
+- The copy is complete, and it has not expired. No erasure took it.
+- Every open practice of the job is checked on this copy.
+- The review may still read the work, and no writer in the copy chose No AI for reviews.
+- The sources of every open practice are current. The check syncs them first.
+
+If one is false, all open practices start again on a new copy.
+A practice that has its result, or that the capture proved not to apply, keeps its own copy.
+Thus, no practice is checked on two copies.
+`review_item.evidence_copy_id` and `result.evidence_copy_id` name the copy.
+
+The server builds the files that name the attempt or a pinned practice again, such as `task.json`.
+The other files stay as the capture read them.
+A source that moves during an attempt still ends its practice with `SOURCES_MOVED`.
+
+The seal deletes the files of the copy in its transaction, after it stored the inputs of the composition.
+[Data retention](../admin/data-retention.mdx#postgresql) gives the other limits.
 
 ### Capture failures
 

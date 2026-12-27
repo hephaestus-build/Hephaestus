@@ -629,6 +629,49 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         assertThat(state(kept)).isEqualTo(tuple("RUNNING", false));
     }
 
+    @Test
+    void shouldForgetTheCapturedWorkOfAnOpenReviewWhenItsToolDeletedTheDocument() {
+        var deleted = running("docs.document");
+        var kept = running("docs.document");
+        capture(deleted);
+        capture(kept);
+
+        transactions.executeWithoutResult(status -> modules.forEach(module -> module.erase(
+                workspace,
+                new ItemKind("docs.document"),
+                List.of(source(deleted)),
+                ItemErasure.Reason.DELETED_AT_TOOL)));
+
+        assertThat(capturedFiles(deleted)).isZero();
+        assertThat(capturedFiles(kept)).isOne();
+    }
+
+    /** The work that an attempt of the review's job recorded for the next one. */
+    private void capture(ReviewAdmissionData.Pending pending) {
+        var copy = UUID.randomUUID();
+        sql.sql("INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload)"
+                        + " VALUES(:copy,:ws,:job,'READY','{\"identities\":[]}'::jsonb)")
+                .param("copy", copy)
+                .param("ws", workspace)
+                .param("job", pending.jobId())
+                .update();
+        sql.sql("INSERT INTO review_attempt_input(id,workspace_id,job_id,copy_id,path,sha256,permissions,content)"
+                        + " VALUES(:id,:ws,:job,:copy,'context/item.json',:sha,'r--------','work'::bytea)")
+                .param("id", UUID.randomUUID())
+                .param("ws", workspace)
+                .param("job", pending.jobId())
+                .param("copy", copy)
+                .param("sha", "a".repeat(64))
+                .update();
+    }
+
+    private int capturedFiles(ReviewAdmissionData.Pending pending) {
+        return sql.sql("SELECT COUNT(*) FROM review_attempt_input WHERE job_id=:id")
+                .param("id", pending.jobId())
+                .query(Integer.class)
+                .single();
+    }
+
     private void settle() {
         ScheduledLocks.free(jdbc, ReviewJobCompletionService.class, "tick");
         settlement.tick();

@@ -441,6 +441,8 @@ Each of these takes a pair of locks against the table. Do not add one without it
   A second statement checks the locked results for incorrect marks and loss of text.
   An earlier result can still supply text after it ends.
 - The transaction that publishes feedback takes the shared copy fence before it locks the job and the review.
+- The transaction that publishes a captured copy, and the one that gives the copy to the next attempt, run under the shared copy fence.
+  Each locks the job, and then its run.
   Feedback composition and repair hold every result that a text rests on before they lock any feedback (`Results.hold`).
   Composition also holds the results of the queued conversation feedback that a text replaces.
   With recorded sources, composition holds each result it read and each result that the earlier texts it read cite.

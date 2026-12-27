@@ -118,7 +118,12 @@ public class ReviewAssignmentStoreService
     @Override
     @Transactional
     public Set<Long> capture(
-            long workspaceId, UUID reviewId, UUID jobId, int attempt, List<ReviewCaptureDecision> decisions) {
+            long workspaceId,
+            UUID reviewId,
+            UUID jobId,
+            int attempt,
+            @Nullable UUID copyId,
+            List<ReviewCaptureDecision> decisions) {
         var reused = new HashSet<Long>();
         var review = fence.lock(workspaceId, reviewId, jobId, attempt);
         var copied = custody.find(workspaceId, List.of(jobId));
@@ -169,7 +174,7 @@ public class ReviewAssignmentStoreService
                     locked.reuse(reusable.orElseThrow().result().getId());
                     assignment.finish();
                     reused.add(decision.practiceId());
-                }
+                } else if (!refused) locked.setEvidenceCopyId(copyId);
                 locked.setDetail(detail);
                 if (refused) {
                     locked.withhold(Objects.requireNonNull(decision.reason()));

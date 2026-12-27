@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
@@ -2585,7 +2586,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 recorder,
                 copyFence,
                 workerReceipts,
-                new DefaultListableBeanFactory().getBeanProvider(AgentSandboxes.class));
+                new DefaultListableBeanFactory().getBeanProvider(AgentSandboxes.class),
+                transactions,
+                beans.getBean(AgentRuns.class));
         var worker = new EvidenceFolderPersonDataCatalog(
                 evidenceLayout,
                 jdbc,

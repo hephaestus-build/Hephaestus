@@ -354,7 +354,8 @@ class LineageCurrentResultsIntegrationTest extends BaseIntegrationTest {
                 pending.review(),
                 admissions.candidate(pending, ResultOutcome.MET),
                 Instant.now(),
-                CapturedTextProbe.NONE);
+                CapturedTextProbe.NONE,
+                null);
     }
 
     /** As {@code ReuseCandidateQuery} asks: a result of any version that shares the current version's review key. */

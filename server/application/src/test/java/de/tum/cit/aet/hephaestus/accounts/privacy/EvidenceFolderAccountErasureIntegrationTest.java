@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopy;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceCaptures;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
@@ -33,6 +34,7 @@ import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts.CopyUnavailableException;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts.OriginalCopy;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptInputs;
+import de.tum.cit.aet.hephaestus.reviews.context.CapturedCopies;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFolderLease;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
@@ -156,6 +158,9 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private PlatformTransactionManager transactions;
 
+    @Autowired
+    private AgentRuns runs;
+
     /** One server's evidence receipts: their erasure, their reads and their captures. */
     private record Evidence(
             EvidenceFolderPersonDataCatalog catalog, EvidenceReceipts receipts, EvidenceCaptures captures) {}
@@ -189,7 +194,9 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
                         recorder,
                         captureFence,
                         receipts,
-                        new DefaultListableBeanFactory().getBeanProvider(AgentSandboxes.class)));
+                        new DefaultListableBeanFactory().getBeanProvider(AgentSandboxes.class),
+                        new TransactionTemplate(transactions),
+                        runs));
     }
 
     private Evidence failingCloseEvidence(RuntimeException provenanceFailure, RuntimeException admissionFailure) {
@@ -259,7 +266,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
             assertThat(progressVersion(job)).isEqualTo(indexed);
             assertThat(payload(job).has("copiedJobs")).isFalse();
             if (finish) {
-                try (var lease = evidence.captures().finishCapture(job)) {
+                try (var lease = evidence.captures().finishCapture(job, CapturedCopies.noFiles())) {
                     assertThat(lease).isNotNull();
                 }
             } else {
@@ -297,7 +304,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         recorder.recordIdentity(named);
         recorder.recordWriter(writer);
         recorder.recordCopiedJob(source.getId());
-        try (var lease = evidence.captures().finishCapture(job)) {
+        try (var lease = evidence.captures().finishCapture(job, CapturedCopies.noFiles())) {
             assertThat(lease).isNotNull();
         }
 
@@ -426,7 +433,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         var evidence = failingCloseEvidence(provenanceFailure, admissionFailure);
         evidence.captures().beginCapture(job);
         var failure = Objects.requireNonNull(catchThrowable(() -> {
-            if (finish) evidence.captures().finishCapture(job);
+            if (finish) evidence.captures().finishCapture(job, CapturedCopies.noFiles());
             else evidence.captures().abortCapture(job);
         }));
         assertThat(failure).isSameAs(provenanceFailure);
@@ -437,7 +444,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         }
         var next = job("same-thread-after-close-failure");
         evidence.captures().beginCapture(next);
-        try (var transferred = evidence.captures().finishCapture(next)) {
+        try (var transferred = evidence.captures().finishCapture(next, CapturedCopies.noFiles())) {
             assertThat(transferred).isNotNull();
             assertThat(EvidenceFolderLease.tryAcquire(root, next.getWorkspaceId(), next.getId()))
                     .isEmpty();
@@ -468,7 +475,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         var failure = Objects.requireNonNull(catchThrowable(() -> {
             switch (operation) {
                 case "begin" -> evidence.captures().beginCapture(job);
-                case "finish" -> evidence.captures().finishCapture(job);
+                case "finish" -> evidence.captures().finishCapture(job, CapturedCopies.noFiles());
                 case "abort" -> evidence.captures().abortCapture(job);
                 default -> throw new IllegalArgumentException(operation);
             }
@@ -486,7 +493,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         }
         var next = job("same-thread-after-capture-failure");
         evidence.captures().beginCapture(next);
-        try (var transferred = evidence.captures().finishCapture(next)) {
+        try (var transferred = evidence.captures().finishCapture(next, CapturedCopies.noFiles())) {
             assertThat(transferred).isNotNull();
         }
     }
@@ -546,7 +553,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         }
 
         evidence.captures().beginCapture(job);
-        try (var transferred = evidence.captures().finishCapture(job)) {
+        try (var transferred = evidence.captures().finishCapture(job, CapturedCopies.noFiles())) {
             assertThat(transferred).isNotNull();
         }
         assertThat(jdbc.queryForObject(
@@ -564,7 +571,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         try {
             assertThatThrownBy(() -> evidence.captures().abortCapture(foreign))
                     .hasMessage("Wrong evidence capture owner");
-            try (var transferred = evidence.captures().finishCapture(owner)) {
+            try (var transferred = evidence.captures().finishCapture(owner, CapturedCopies.noFiles())) {
                 assertThat(transferred).isNotNull();
             }
         } finally {
@@ -634,13 +641,13 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         var history = jobIn(workspaces.findById(job.getWorkspaceId()).orElseThrow());
         evidence.captures().beginCapture(history);
         recorder.recordChangeMaker(earlierMaker);
-        evidence.captures().finishCapture(history).close();
+        evidence.captures().finishCapture(history, CapturedCopies.noFiles()).close();
 
         evidence.captures().beginCapture(job);
         recorder.recordChangeMaker(maker);
         recorder.recordIdentity(commenter);
         recorder.recordCopiedJob(history.getId());
-        evidence.captures().finishCapture(job).close();
+        evidence.captures().finishCapture(job, CapturedCopies.noFiles()).close();
         assertThat(evidence.receipts()
                         .custody(job.getWorkspaceId(), List.of(job.getId()))
                         .copiedIdentities())
@@ -656,7 +663,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         evidence.captures().beginCapture(job);
         evidence.captures().inheritReceipt(job, first, 0);
         recorder.recordIdentity(maker);
-        evidence.captures().finishCapture(job).close();
+        evidence.captures().finishCapture(job, CapturedCopies.noFiles()).close();
         jdbc.update("DELETE FROM person_evidence_copy WHERE id=?", first);
         assertThat(evidence.receipts()
                         .custody(job.getWorkspaceId(), List.of(job.getId()))
@@ -1351,7 +1358,9 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
                         recorder,
                         fence,
                         receipts,
-                        runtime.getBeanProvider(AgentSandboxes.class)));
+                        runtime.getBeanProvider(AgentSandboxes.class),
+                        new TransactionTemplate(transactions),
+                        runs));
         var job = job("folder-runtime-removal");
         UUID sandboxId = UUID.randomUUID();
         String subject = ReviewRunKind.subject(job.getReviewId());
