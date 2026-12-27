@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 
-import { contrast, measure } from "./check-theme-tokens.ts";
+import { contrast, measure, staleEmailColors } from "./check-theme-tokens.ts";
 
 const TINTS = `
 	--badge-destructive: color-mix(in oklab, var(--destructive) 20%, transparent);
@@ -232,4 +232,13 @@ void test("the repository's tokens meet the contrast requirements", async () => 
 	const { pairs, failing, unmeasured } = measure(tokens);
 	assert.ok(pairs.length > 0);
 	assert.deepEqual({ failing, unmeasured }, { failing: [], unmeasured: [] });
+});
+
+const emailWith = (style: string) => `<p style="${style}">&#160;<a href="#add">x</a></p>`;
+
+void test("an email color that is not a light token value is stale", () => {
+	const tokens = css(GROUNDS);
+	assert.deepEqual(staleEmailColors(tokens, emailWith("color: #161616; margin: 0;")), []);
+	assert.deepEqual(staleEmailColors(tokens, emailWith("color:#120E0C")), ["#120e0c"]);
+	assert.deepEqual(staleEmailColors(tokens, emailWith("border: #000 solid 1px")), ["#000"]);
 });
