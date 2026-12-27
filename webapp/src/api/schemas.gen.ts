@@ -11849,7 +11849,7 @@ export const PracticeFileCheckRequestSchema = {
 				type: "string",
 			},
 			description:
-				"File contents by path, such as practice.md, guide.md, visual.svg, script.ts and figures/<name>.svg",
+				"File contents by path, such as practice.md, guide.md, visual.svg, script.ts, figures/<name>.svg and workflow/workflow.json",
 		},
 	},
 	required: ["files"],
@@ -11865,7 +11865,6 @@ export const PracticeFileProblemSchema = {
 			examples: [
 				"PRACTICE_MISSING",
 				"UNKNOWN_FILE",
-				"FILE_TOO_LARGE",
 				"FOLDER_TOO_LARGE",
 				"SLUG_INVALID",
 				"FRONT_MATTER_MISSING",
@@ -11879,6 +11878,7 @@ export const PracticeFileProblemSchema = {
 				"VISUAL_ALT_MISSING",
 				"FILE_INVALID",
 				"FIGURE_UNUSED",
+				"WORKFLOW_MISSING",
 				"DEFINITION_INVALID",
 				"UNKNOWN_GROUP",
 			],
