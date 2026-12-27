@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.JournalPendingException;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.annotation.PostConstruct;
@@ -43,6 +44,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -72,6 +74,9 @@ public class PersonDataService implements AccountErasure {
 
     /** A copy outside Hephaestus stops the erasure until an administrator settles it and resumes. */
     static final String WAITING_FOR_ADMINISTRATOR = "EXTERNAL_COPIES_REQUIRE_REMOVAL";
+
+    /** A writer that never ends must not keep a pass and the copy fence busy for ever. A Resume starts to count again. */
+    private static final int MAX_ROUNDS = 3;
 
     private final PersonDataScopeResolver scopes;
     private final PersonDataRegistry registry;
@@ -467,216 +472,15 @@ public class PersonDataService implements AccountErasure {
         try {
             // A recovery runs with no other writer, so it only selects again.
             if (recovery == null && PersonDataOpenWrites.holdUp(id, requests, tx, jdbc, failures)) return true;
-            var admission = hold.erase();
-            try (admission) {
-                // Another pass can commit a store receipt and a new fact while this pass waits for the lease.
-                requireJournalProof(id, recovery != null);
-                var admitted = tx.execute(status -> {
-                    PersonDataRequest r = lockAdmittedErasure(id);
-                    if (r == null) return null;
-                    var selected = selections(r).keySet();
-                    Set<String> stores = registry.names();
-                    // A store that this release does not register can be erased only by a release that does.
-                    if (!stores.containsAll(selected))
-                        throw new IllegalStateException("Erasure contributor inventory changed");
-                    // A request frozen before an upgrade that registered a store has no selection of its rows. It
-                    // selects again too, also when it did so before the upgrade.
-                    if (r.getSelectedAgainAt() == null || !selected.containsAll(stores)) {
-                        // A Resume while this pass waited for the lease starts a new wait, which the next pass begins.
-                        if (recovery == null && r.getSelectedAgainAt() == null && PersonDataOpenWrites.waits(r, jdbc)) {
-                            waitsAgain.set(true);
-                            return null;
-                        }
-                        var confirmed = ListedCopies.confirmed(mapper, registry, replies, selections(r), r, scope(r));
-                        // The rows that matched the person after the admission selected them (#6793).
-                        var rebuilt = PersonDataSelectionRebuild.rebuild(
-                                scopes, registry, mapper, r, scope(r), selections(r));
-                        var found =
-                                ListedCopies.unconfirmed(mapper, registry, replies, confirmed, rebuilt, r, scope(r));
-                        // A resolution that recovery replays covers a new copy.
-                        boolean covered = recovery != null && recovery.resolution();
-                        boolean starts =
-                                PersonDataOpenWrites.selectedAgain(r, found.isEmpty() || covered, jdbc, failures);
-                        requests.saveAndFlush(r);
-                        if (!starts) return null;
-                    }
-                    return new FrozenErasure(selections(r), scopes.forErasure(scope(r)), stores);
-                });
-                if (admitted == null) return waitsAgain.get();
-                Map<String, PersonDataSelection> frozen = admitted.selections();
-                Set<String> inventory = admitted.inventory();
-                for (var store : registry.stores()) prepare(id, store, admitted, activeStore);
-                for (var store : registry.stores()) {
-                    // A writer that slipped past the preparation before the steps, such as a re-armed notice, gets its
-                    // removal now, before the step reads what it waits for. It commits on its own connection wherever
-                    // it runs. Until the step's read, the account's write fence keeps out every new writer of the
-                    // person.
-                    if (store.policy().removesOutside()) prepare(id, store, admitted, activeStore);
-                    // Before the step, which holds the account and the request: an ask waits for an attempt that is
-                    // ending. The admission has committed, so no newer answer can follow. No outbox runs during a
-                    // recovery.
-                    if (recovery == null && store.store().equals(SlackReplyDeletion.STORE)) {
-                        activeStore.set(store.store());
-                        replies.record(id, Objects.requireNonNull(frozen.get(store.store())));
-                        replies.remove(id);
-                        activeStore.set(null);
-                    }
-                    Boolean proceed = tx.execute(status -> {
-                        if (store.policy().locksWorkspaces()) {
-                            // Workspace rows before the account rows, the order of every writer (#6803).
-                            activeStore.set(store.store());
-                            store.owner()
-                                    .erase(new LockWorkspaces(
-                                            store.store(),
-                                            Objects.requireNonNull(frozen.get(store.store())),
-                                            admitted.scope()));
-                            activeStore.set(null);
-                        } else {
-                            // A store that holds its own workspaces meets a purge there. Every other store meets it at
-                            // the administrator's. Never both: two passes would not keep the id order. Nothing to hold
-                            // without an administrator: a purge does not update the account of the person being erased.
-                            jdbc.query(
-                                            "SELECT administrator_account_id FROM person_data_request WHERE id=? AND"
-                                                    + " state='ERASING' AND administrator_account_id IS NOT NULL",
-                                            (rs, row) -> rs.getLong(1),
-                                            id)
-                                    .forEach(hold::holdWorkspacesOfAdministrator);
-                        }
-                        PersonDataRequest r = lockAdmittedErasure(id);
-                        if (r == null) return false;
-                        var completed = PersonDataStoreReceipt.read(mapper, r.getCompletedJson());
-                        if (!inventory.containsAll(completed.keySet()))
-                            throw new IllegalStateException("Erasure contributor inventory changed");
-                        boolean sending = false;
-                        if (store.store().equals(SlackReplyDeletion.STORE)) {
-                            activeStore.set(store.store());
-                            // Before the replies: a send that ends in between has its answer among them.
-                            sending = replies.sending(scope(r).accountId());
-                            // A send that was under way at the admission ends only now. No outbox runs during a
-                            // recovery.
-                            if (recovery == null) {
-                                int known = Objects.requireNonNull(frozen.get(store.store()))
-                                        .rows()
-                                        .size();
-                                // Once the step has passed, no send is under way. A later step's redaction drops the
-                                // outbox row of an answer that Slack refused, so nothing unconfirmed is added then.
-                                boolean passed = completed.containsKey(store.store());
-                                // While one is, its end can still change the count of its DM's line.
-                                for (var line : addReplies(r, frozen, scope(r), !passed && !sending))
-                                    replies.recordUnconfirmed(id, line);
-                                // A pass after a failure can find more replies. The step then settles again, so that
-                                // the journal names them too.
-                                if (Objects.requireNonNull(frozen.get(store.store()))
-                                                        .rows()
-                                                        .size()
-                                                > known
-                                        && completed.remove(store.store()) != null)
-                                    r.setCompletedJson(mapper.writeValueAsString(completed));
-                            }
-                            activeStore.set(null);
-                        }
-                        var selection = Objects.requireNonNull(frozen.get(store.store()));
-                        var previous = completed.get(store.store());
-                        var erasing = store.policy().stillErases(selection, previous != null);
-                        if (erasing != null) {
-                            activeStore.set(store.store());
-                            if (store.store().equals(SlackReplyDeletion.STORE)) {
-                                var frozenReplies = Objects.requireNonNull(frozen.get(store.store()));
-                                var gate = replies.gate(id, frozenReplies, recovery);
-                                // Only a running outbox ends a send, so a recovery leaves it to the administrator's
-                                // Resume.
-                                if (sending)
-                                    gate = recovery == null
-                                            ? PersonDataReplyDeletions.Gate.WAITING
-                                            : PersonDataReplyDeletions.Gate.NEEDS_ADMINISTRATOR;
-                                if (gate == PersonDataReplyDeletions.Gate.WAITING) {
-                                    Instant now = PersonDataOpenWrites.databaseTime(jdbc);
-                                    r.waitFor(
-                                            PersonDataRequest.WaitingFor.SLACK_REPLY_DELETION,
-                                            now,
-                                            now.plus(PersonDataReplyDeletions.CHECK_AGAIN));
-                                    requests.saveAndFlush(r);
-                                    activeStore.set(null);
-                                    return false;
-                                }
-                                if (gate == PersonDataReplyDeletions.Gate.NEEDS_ADMINISTRATOR) {
-                                    r.fail(WAITING_FOR_ADMINISTRATOR);
-                                    requests.saveAndFlush(r);
-                                    activeStore.set(null);
-                                    return false;
-                                }
-                                // Each gate ends only its own wait, so a wait keeps its start across passes.
-                                if (r.getWaitingFor() == PersonDataRequest.WaitingFor.SLACK_REPLY_DELETION)
-                                    r.stopWaiting();
-                                // The first pass that settles frozen replies records it for a later recovery (#5979).
-                                if (recovery == null
-                                        && !completed.containsKey(store.store())
-                                        && !frozenReplies.rows().isEmpty())
-                                    ScopedValue.where(PrivacyJournalShipping.ERASURE_REQUEST, id)
-                                            .run(() -> replies.settled(id, scope(r)));
-                            }
-                            var result = ScopedValue.where(PrivacyJournalShipping.ERASURE_REQUEST, id)
-                                    .call(() -> store.owner()
-                                            .erase(new EraseRows(
-                                                    store.store(),
-                                                    erasing,
-                                                    admitted.scope(),
-                                                    removals -> settled(
-                                                            r, store.store(), removals, recovery, previous == null))));
-                            if (result instanceof Waits waits) {
-                                Instant now = PersonDataOpenWrites.databaseTime(jdbc);
-                                r.waitFor(
-                                        PersonDataRequest.WaitingFor.MENTOR_RETRACT, now, now.plus(waits.checkAgain()));
-                            } else if (result instanceof NeedsAdmin) r.fail(WAITING_FOR_ADMINISTRATOR);
-                            if (!(result instanceof Done done)) {
-                                requests.saveAndFlush(r);
-                                activeStore.set(null);
-                                return false;
-                            }
-                            boolean reapplying =
-                                    previous != null && store.policy().reapplies();
-                            long count = done.count();
-                            activeStore.set(null);
-                            Instant erasedAt = PersonDataOpenWrites.databaseTime(jdbc);
-                            // A live step adds to its receipt. A step that a Resume left unerased rows adds to its
-                            // earlier count, which the Resume kept with the selection. A step that only re-applies its
-                            // redaction keeps its receipt: it erased those rows already (#6208).
-                            long total = count + selection.erasedBefore() + (previous == null ? 0 : previous.count());
-                            completed.put(
-                                    store.store(),
-                                    reapplying
-                                            ? Objects.requireNonNull(previous)
-                                            : new PersonDataStoreReceipt(
-                                                    total, erasedAt, r.getAdministratorAccountId()));
-                            r.setCompletedJson(mapper.writeValueAsString(completed));
-                            if (!selection.unerased().isEmpty()) {
-                                // With the receipt, so no later pass erases or counts these rows again.
-                                var stored = selections(r);
-                                stored.put(
-                                        store.store(),
-                                        new PersonDataSelection(
-                                                selection.rows(), selection.externalDeliveryRevision()));
-                                r.setSelectionsJson(mapper.writeValueAsString(stored));
-                            }
-                            requests.saveAndFlush(r);
-                        }
-                        return true;
-                    });
-                    if (!Boolean.TRUE.equals(proceed)) return false;
-                    requireJournalProof(id, recovery != null);
-                }
-                tx.executeWithoutResult(status -> {
-                    PersonDataRequest r = requests.lock(id).orElseThrow(() -> notFound());
-                    if (r.getState() != PersonDataRequest.State.ERASING) return;
-                    if (!PersonDataStoreReceipt.read(mapper, r.getCompletedJson())
-                            .keySet()
-                            .equals(inventory))
-                        throw new IllegalStateException("Erasure store receipts are incomplete");
-                    hold.release(id);
-                    replies.forget(id);
-                    r.complete(Instant.now());
-                    requests.saveAndFlush(r);
-                });
+            var stores = registry.names();
+            for (int round = 1; ; round++) {
+                // Each round gives the copy fence back, so another person's erasure or a capture can go in between.
+                var left = runRound(id, recovery, tx, activeStore, waitsAgain, failures, stores);
+                if (left.isEmpty()) return waitsAgain.get();
+                if (round == MAX_ROUNDS) throw new PersonDataLeft(left);
+                // The replies come before the rows that name them, and the copies after every other store.
+                stores = Stream.concat(left.keySet().stream(), Stream.of(SlackReplyDeletion.STORE, ErasureOrder.COPIES))
+                        .collect(Collectors.toSet());
             }
         } catch (JournalPendingException pending) {
             throw pending;
@@ -730,6 +534,8 @@ public class PersonDataService implements AccountErasure {
                 // A refusal names what the administrator must settle, such as a feedback copy and its delivery check.
                 if (exception instanceof ResponseStatusException refused && refused.getReason() != null)
                     event = event.addKeyValue("person_data.refusal", refused.getReason());
+                if (exception instanceof PersonDataLeft left)
+                    event = event.addKeyValue("person_data.left", left.rows());
                 event.addKeyValue(
                                 "event.name",
                                 retry
@@ -752,6 +558,245 @@ public class PersonDataService implements AccountErasure {
             }
         }
         return false;
+    }
+
+    /**
+     * Erases these stores under one lease of the copy fence, and then looks for rows that are left. It completes the
+     * request if there is none.
+     *
+     * @return the number of rows left in each store that has some; empty also when the request waits or stopped
+     */
+    private Map<String, Integer> runRound(
+            UUID id,
+            PersonDataReplyDeletions.@Nullable Evidence recovery,
+            TransactionTemplate tx,
+            AtomicReference<@Nullable String> activeStore,
+            AtomicBoolean waitsAgain,
+            Counter failures,
+            Set<String> round) {
+        var admission = hold.erase();
+        try (admission) {
+            // Another pass can commit a store receipt and a new fact while this pass waits for the lease.
+            requireJournalProof(id, recovery != null);
+            var admitted = tx.execute(status -> {
+                PersonDataRequest r = lockAdmittedErasure(id);
+                if (r == null) return null;
+                var selected = selections(r).keySet();
+                Set<String> stores = registry.names();
+                // A store that this release does not register can be erased only by a release that does.
+                if (!stores.containsAll(selected))
+                    throw new IllegalStateException("Erasure contributor inventory changed");
+                // A request frozen before an upgrade that registered a store has no selection of its rows. It
+                // selects again too, also when it did so before the upgrade.
+                if (r.getSelectedAgainAt() == null || !selected.containsAll(stores)) {
+                    // A Resume while this pass waited for the lease starts a new wait, which the next pass begins.
+                    if (recovery == null && r.getSelectedAgainAt() == null && PersonDataOpenWrites.waits(r, jdbc)) {
+                        waitsAgain.set(true);
+                        return null;
+                    }
+                    var confirmed = ListedCopies.confirmed(mapper, registry, replies, selections(r), r, scope(r));
+                    // The rows that matched the person after the admission selected them (#6793).
+                    var rebuilt =
+                            PersonDataSelectionRebuild.rebuild(scopes, registry, mapper, r, scope(r), selections(r));
+                    var found = ListedCopies.unconfirmed(mapper, registry, replies, confirmed, rebuilt, r, scope(r));
+                    // A resolution that recovery replays covers a new copy.
+                    boolean covered = recovery != null && recovery.resolution();
+                    boolean starts = PersonDataOpenWrites.selectedAgain(r, found.isEmpty() || covered, jdbc, failures);
+                    requests.saveAndFlush(r);
+                    if (!starts) return null;
+                }
+                return new FrozenErasure(selections(r), scopes.forErasure(scope(r)), stores);
+            });
+            if (admitted == null) return Map.of();
+            Map<String, PersonDataSelection> frozen = admitted.selections();
+            Set<String> inventory = admitted.inventory();
+            for (var store : registry.stores())
+                if (round.contains(store.store())) prepare(id, store, admitted, activeStore);
+            for (var store : registry.stores()) {
+                if (!round.contains(store.store())) continue;
+                // A writer that slipped past the preparation before the steps, such as a re-armed notice, gets its
+                // removal now, before the step reads what it waits for. It commits on its own connection wherever
+                // it runs. Until the step's read, the account's write fence keeps out every new writer of the
+                // person.
+                if (store.policy().removesOutside()) prepare(id, store, admitted, activeStore);
+                // Before the step, which holds the account and the request: an ask waits for an attempt that is
+                // ending. The admission has committed, so no newer answer can follow. No outbox runs during a
+                // recovery.
+                if (recovery == null && store.store().equals(SlackReplyDeletion.STORE)) {
+                    activeStore.set(store.store());
+                    replies.record(id, Objects.requireNonNull(frozen.get(store.store())));
+                    replies.remove(id);
+                    activeStore.set(null);
+                }
+                Boolean proceed = tx.execute(status -> {
+                    if (store.policy().locksWorkspaces()) {
+                        // Workspace rows before the account rows, the order of every writer (#6803).
+                        activeStore.set(store.store());
+                        store.owner()
+                                .erase(new LockWorkspaces(
+                                        store.store(),
+                                        Objects.requireNonNull(frozen.get(store.store())),
+                                        admitted.scope()));
+                        activeStore.set(null);
+                    } else {
+                        // A store that holds its own workspaces meets a purge there. Every other store meets it at
+                        // the administrator's. Never both: two passes would not keep the id order. Nothing to hold
+                        // without an administrator: a purge does not update the account of the person being erased.
+                        jdbc.query(
+                                        "SELECT administrator_account_id FROM person_data_request WHERE id=? AND"
+                                                + " state='ERASING' AND administrator_account_id IS NOT NULL",
+                                        (rs, row) -> rs.getLong(1),
+                                        id)
+                                .forEach(hold::holdWorkspacesOfAdministrator);
+                    }
+                    PersonDataRequest r = lockAdmittedErasure(id);
+                    if (r == null) return false;
+                    var completed = PersonDataStoreReceipt.read(mapper, r.getCompletedJson());
+                    if (!inventory.containsAll(completed.keySet()))
+                        throw new IllegalStateException("Erasure contributor inventory changed");
+                    boolean sending = false;
+                    if (store.store().equals(SlackReplyDeletion.STORE)) {
+                        activeStore.set(store.store());
+                        // Before the replies: a send that ends in between has its answer among them.
+                        sending = replies.sending(scope(r).accountId());
+                        // A send that was under way at the admission ends only now. No outbox runs during a
+                        // recovery.
+                        if (recovery == null) {
+                            int known = Objects.requireNonNull(frozen.get(store.store()))
+                                    .rows()
+                                    .size();
+                            // Once the step has passed, no send is under way. A later step's redaction drops the
+                            // outbox row of an answer that Slack refused, so nothing unconfirmed is added then.
+                            boolean passed = completed.containsKey(store.store());
+                            // While one is, its end can still change the count of its DM's line.
+                            for (var line : addReplies(r, frozen, scope(r), !passed && !sending))
+                                replies.recordUnconfirmed(id, line);
+                            // A pass after a failure can find more replies. The step then settles again, so that
+                            // the journal names them too.
+                            if (Objects.requireNonNull(frozen.get(store.store()))
+                                                    .rows()
+                                                    .size()
+                                            > known
+                                    && completed.remove(store.store()) != null)
+                                r.setCompletedJson(mapper.writeValueAsString(completed));
+                        }
+                        activeStore.set(null);
+                    }
+                    var selection = Objects.requireNonNull(frozen.get(store.store()));
+                    var previous = completed.get(store.store());
+                    var erasing = store.policy().stillErases(selection, previous != null);
+                    if (erasing != null) {
+                        activeStore.set(store.store());
+                        if (store.store().equals(SlackReplyDeletion.STORE)) {
+                            var frozenReplies = Objects.requireNonNull(frozen.get(store.store()));
+                            var gate = replies.gate(id, frozenReplies, recovery);
+                            // Only a running outbox ends a send, so a recovery leaves it to the administrator's
+                            // Resume.
+                            if (sending)
+                                gate = recovery == null
+                                        ? PersonDataReplyDeletions.Gate.WAITING
+                                        : PersonDataReplyDeletions.Gate.NEEDS_ADMINISTRATOR;
+                            if (gate == PersonDataReplyDeletions.Gate.WAITING) {
+                                Instant now = PersonDataOpenWrites.databaseTime(jdbc);
+                                r.waitFor(
+                                        PersonDataRequest.WaitingFor.SLACK_REPLY_DELETION,
+                                        now,
+                                        now.plus(PersonDataReplyDeletions.CHECK_AGAIN));
+                                requests.saveAndFlush(r);
+                                activeStore.set(null);
+                                return false;
+                            }
+                            if (gate == PersonDataReplyDeletions.Gate.NEEDS_ADMINISTRATOR) {
+                                r.fail(WAITING_FOR_ADMINISTRATOR);
+                                requests.saveAndFlush(r);
+                                activeStore.set(null);
+                                return false;
+                            }
+                            // Each gate ends only its own wait, so a wait keeps its start across passes.
+                            if (r.getWaitingFor() == PersonDataRequest.WaitingFor.SLACK_REPLY_DELETION) r.stopWaiting();
+                            // The first pass that settles frozen replies records it for a later recovery (#5979).
+                            if (recovery == null
+                                    && !completed.containsKey(store.store())
+                                    && !frozenReplies.rows().isEmpty())
+                                ScopedValue.where(PrivacyJournalShipping.ERASURE_REQUEST, id)
+                                        .run(() -> replies.settled(id, scope(r)));
+                        }
+                        var result = ScopedValue.where(PrivacyJournalShipping.ERASURE_REQUEST, id)
+                                .call(() -> store.owner()
+                                        .erase(new EraseRows(
+                                                store.store(),
+                                                erasing,
+                                                admitted.scope(),
+                                                removals -> settled(
+                                                        r, store.store(), removals, recovery, previous == null))));
+                        if (result instanceof Waits waits) {
+                            Instant now = PersonDataOpenWrites.databaseTime(jdbc);
+                            r.waitFor(PersonDataRequest.WaitingFor.MENTOR_RETRACT, now, now.plus(waits.checkAgain()));
+                        } else if (result instanceof NeedsAdmin) r.fail(WAITING_FOR_ADMINISTRATOR);
+                        if (!(result instanceof Done done)) {
+                            requests.saveAndFlush(r);
+                            activeStore.set(null);
+                            return false;
+                        }
+                        boolean reapplying = previous != null && store.policy().reapplies();
+                        long count = done.count();
+                        activeStore.set(null);
+                        Instant erasedAt = PersonDataOpenWrites.databaseTime(jdbc);
+                        // A live step adds to its receipt. A step that a Resume left unerased rows adds to its
+                        // earlier count, which the Resume kept with the selection. A step that only re-applies its
+                        // redaction keeps its receipt: it erased those rows already (#6208).
+                        long total = count + selection.erasedBefore() + (previous == null ? 0 : previous.count());
+                        completed.put(
+                                store.store(),
+                                reapplying
+                                        ? Objects.requireNonNull(previous)
+                                        : new PersonDataStoreReceipt(total, erasedAt, r.getAdministratorAccountId()));
+                        r.setCompletedJson(mapper.writeValueAsString(completed));
+                        if (!selection.unerased().isEmpty()) {
+                            // With the receipt, so no later pass erases or counts these rows again.
+                            var stored = selections(r);
+                            stored.put(
+                                    store.store(),
+                                    new PersonDataSelection(selection.rows(), selection.externalDeliveryRevision()));
+                            r.setSelectionsJson(mapper.writeValueAsString(stored));
+                        }
+                        requests.saveAndFlush(r);
+                    }
+                    return true;
+                });
+                if (!Boolean.TRUE.equals(proceed)) return Map.of();
+                requireJournalProof(id, recovery != null);
+            }
+            return Objects.requireNonNull(tx.execute(status -> {
+                PersonDataRequest r = requests.lock(id).orElseThrow(() -> notFound());
+                if (r.getState() != PersonDataRequest.State.ERASING) return Map.of();
+                if (!PersonDataStoreReceipt.read(mapper, r.getCompletedJson())
+                        .keySet()
+                        .equals(inventory)) throw new IllegalStateException("Erasure store receipts are incomplete");
+                var erased = selections(r);
+                var erasedScope = scope(r);
+                var left = PersonDataSelectionRebuild.left(scopes, registry, mapper, r, erasedScope, erased);
+                if (left.isEmpty()) {
+                    hold.release(id);
+                    replies.forget(id);
+                    r.complete(Instant.now());
+                } else if ((recovery == null || !recovery.resolution()) && listsNewCopy(r, erased, erasedScope)) {
+                    PersonDataOpenWrites.stopForCopy(r, failures);
+                    left = Map.of();
+                }
+                requests.saveAndFlush(r);
+                return left;
+            }));
+        }
+    }
+
+    /** Whether the rows that are left name a copy outside Hephaestus that the frozen rows did not, as a Resume asks. */
+    private boolean listsNewCopy(
+            PersonDataRequest r, Map<String, PersonDataSelection> frozen, PersonScope frozenScope) {
+        var left = selections(r);
+        var listed = Snapshot.deliveries(ListedCopies.listed(registry, replies, left, r.getId(), scope(r)));
+        var shown = Snapshot.deliveries(ListedCopies.listed(registry, replies, frozen, r.getId(), frozenScope));
+        return !ListedCopies.added(shown, frozen, listed, left).isEmpty();
     }
 
     private void prepare(

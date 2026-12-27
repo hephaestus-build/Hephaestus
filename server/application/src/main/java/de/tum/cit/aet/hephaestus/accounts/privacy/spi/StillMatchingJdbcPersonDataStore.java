@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import tools.jackson.databind.ObjectMapper;
 
@@ -9,6 +10,7 @@ import tools.jackson.databind.ObjectMapper;
  */
 public final class StillMatchingJdbcPersonDataStore extends JdbcPersonDataStore implements StillMatchingErasure {
     private final boolean reapplyOnRetry;
+    private final @Nullable String filled;
 
     public StillMatchingJdbcPersonDataStore(
             NamedParameterJdbcTemplate jdbc,
@@ -36,10 +38,35 @@ public final class StillMatchingJdbcPersonDataStore extends JdbcPersonDataStore 
             String keys,
             String redaction,
             boolean reapplyOnRetry) {
+        this(jdbc, mapper, store, table, predicate, columns, keys, redaction, reapplyOnRetry, null);
+    }
+
+    /**
+     * A store whose redaction keeps rows that still match the person.
+     *
+     * @param filled the condition on {@code t} of a kept row that holds something of the person again
+     */
+    public StillMatchingJdbcPersonDataStore(
+            NamedParameterJdbcTemplate jdbc,
+            ObjectMapper mapper,
+            String store,
+            String table,
+            String predicate,
+            String columns,
+            String keys,
+            String redaction,
+            boolean reapplyOnRetry,
+            @Nullable String filled) {
         super(jdbc, mapper, store, table, predicate, columns, keys, redaction);
         if (reapplyOnRetry && redaction.isEmpty())
             throw new IllegalArgumentException("Only a redaction can run again: a delete would change its count");
         this.reapplyOnRetry = reapplyOnRetry;
+        this.filled = filled;
+    }
+
+    @Override
+    public PersonDataSelection left(PersonScope person) {
+        return filled == null ? super.left(person) : selectAlso(person, filled);
     }
 
     @Override

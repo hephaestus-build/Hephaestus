@@ -198,6 +198,15 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
                 .toList());
     }
 
+    /**
+     * The selection names workspaces and their sandboxes, which stay, and any new turn there changes it. When another
+     * store has rows left, this step runs again after it.
+     */
+    @Override
+    public PersonDataSelection left(PersonScope person) {
+        return new PersonDataSelection(List.of());
+    }
+
     @Override
     public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
         return List.of();

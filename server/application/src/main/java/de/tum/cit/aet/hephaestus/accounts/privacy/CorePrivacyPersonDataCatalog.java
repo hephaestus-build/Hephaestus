@@ -149,6 +149,12 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                         return 0L;
                     }
 
+                    // Every fact stays, for the reason that erase gives.
+                    @Override
+                    public PersonDataSelection left(PersonScope person) {
+                        return new PersonDataSelection(List.of());
+                    }
+
                     @Override
                     public boolean selectionMustStayUnchanged() {
                         return false;
@@ -388,7 +394,13 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                         "id",
                         "scope_json=CASE WHEN state IN ('ERASING','FAILED') THEN scope_json"
                                 + " END,selections_json=CASE WHEN state IN ('ERASING','FAILED') THEN"
-                                + " selections_json END"),
+                                + " selections_json END") {
+                    // An open erasure, such as the one that asks, needs its scope until it is complete.
+                    @Override
+                    public PersonDataSelection left(PersonScope person) {
+                        return selectAlso(person, "t.state NOT IN ('ERASING','FAILED')");
+                    }
+                },
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -413,6 +425,13 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                     @Override
                     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
                         return 0;
+                    }
+
+                    // The restriction keeps out new data of the person, and the request releases it when it is
+                    // complete.
+                    @Override
+                    public PersonDataSelection left(PersonScope person) {
+                        return new PersonDataSelection(List.of());
                     }
                 });
     }

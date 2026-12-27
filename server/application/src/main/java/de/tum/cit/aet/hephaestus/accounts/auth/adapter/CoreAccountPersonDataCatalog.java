@@ -42,6 +42,19 @@ public class CoreAccountPersonDataCatalog implements PersonDataCatalog {
                                     Long.valueOf(row.columns().get("id")));
                         return selection.rows().size();
                     }
+
+                    // The step keeps the row as a tombstone. A row that is no longer one holds something again.
+                    @Override
+                    public PersonDataSelection left(PersonScope person) {
+                        return selectAlso(
+                                person,
+                                "t.status<>'DELETED' OR t.display_name<>'" + AccountPurger.TOMBSTONE_DISPLAY_NAME
+                                        + "' OR t.feedback_delivery_enabled OR t.public_activity_visible"
+                                        + " OR num_nonnulls(t.primary_email, t.primary_email_verified_at, t.time_zone,"
+                                        + " t.ai_choice, t.ai_choice_at, t.ai_choice_wording, t.ai_personal_scope_at,"
+                                        + " t.first_agreement_answered_at, t.restore_notice_dismissed_at,"
+                                        + " t.passkey_user_handle) > 0");
+                    }
                 });
     }
 }

@@ -898,8 +898,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
     /**
      * A restored erasure that is still erasing selects the person's data again before its first step, once (#6793).
-     * One that did so before the recovery point finishes on its frozen selection. One that stopped for an
-     * administrator stays as it is.
+     * One that did so before the recovery point finds the later row when it looks a second time at its end. One that
+     * stopped for an administrator stays as it is.
      */
     @ParameterizedTest
     @CsvSource({"ERASING,false", "ERASING,true", "FAILED,false"})
@@ -918,10 +918,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         if (erasing) {
             assertThat(store.erased())
                     .extracting(row -> row.columns().get("key"))
-                    .containsExactlyElementsOf(
-                            selectedAgain
-                                    ? List.of("before admission")
-                                    : List.of("before admission", "after admission"));
+                    .containsExactly("before admission", "after admission");
             assertStopped(stopped, "COMPLETE", null, false);
         } else {
             assertThat(store.erased()).isEmpty();
@@ -1516,7 +1513,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
             String redaction,
             String failingStore,
             AtomicInteger failures) {
-        return new JdbcPersonDataStore(named, mapper, name, "account", "t.id=:account", "id", "id", redaction) {
+        return new JdbcPersonDataStore(
+                named, mapper, name, "account", "t.id=:account AND NOT (" + redaction + ")", "id", "id", redaction) {
             @Override
             public long erase(PersonDataSelection selection, PersonScope person) {
                 if (name.equals(failingStore) && failures.getAndDecrement() > 0)
@@ -2320,6 +2318,12 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                     .toList());
         }
 
+        /** None, as in the real store. */
+        @Override
+        public PersonDataSelection left(PersonScope person) {
+            return new PersonDataSelection(List.of());
+        }
+
         @Override
         public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
             return List.of();
@@ -2373,6 +2377,12 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         @Override
         public PersonDataSelection select(PersonScope person) {
             return new PersonDataSelection(rows);
+        }
+
+        @Override
+        public PersonDataSelection left(PersonScope person) {
+            return new PersonDataSelection(
+                    rows.stream().filter(row -> !erased.contains(row)).toList());
         }
 
         @Override

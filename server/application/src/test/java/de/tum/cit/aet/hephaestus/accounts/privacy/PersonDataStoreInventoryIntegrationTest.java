@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.LiveJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
@@ -126,19 +127,33 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
         adminId = Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         var profile = new JdbcPersonDataStore(
-                namedJdbc, mapper, "profile_step", "user", "t.id = ANY(:users)", "id,name", "id", "name=NULL");
+                namedJdbc,
+                mapper,
+                "profile_step",
+                "user",
+                "t.id = ANY(:users) AND t.name IS NOT NULL",
+                "id,name",
+                "id",
+                "name=NULL");
         var avatar = new LiveJdbcPersonDataStore(
                 namedJdbc,
                 mapper,
                 "avatar_step",
                 "user",
-                "t.id = ANY(:users)",
+                "t.id = ANY(:users) AND t.avatar_url IS NOT NULL",
                 "id,avatar_url",
                 "id",
                 "avatar_url=NULL");
         contributors = List.of(profile, avatar);
         link = new JdbcPersonDataStore(
-                namedJdbc, mapper, "link_step", "user", "t.id = ANY(:users)", "id,html_url", "id", "html_url=NULL");
+                namedJdbc,
+                mapper,
+                "link_step",
+                "user",
+                "t.id = ANY(:users) AND t.html_url IS NOT NULL",
+                "id,html_url",
+                "id",
+                "html_url=NULL");
         older = service(List.of(profile), new SimpleMeterRegistry());
         newer = service(contributors, new SimpleMeterRegistry());
         tx = new TransactionTemplate(transactions);
@@ -268,7 +283,7 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
                 "UPDATE person_data_request SET waiting_for='SLACK_REPLY_DELETION', waiting_since=? WHERE id=?",
                 Timestamp.from(start),
                 id);
-        var unavailable = mock(PersonDataContributor.class, delegatesTo(link));
+        var unavailable = mock(PersonDataCatalog.Store.class, delegatesTo(link));
         doThrow(new TransientDataAccessResourceException("The database is away for a moment"))
                 .when(unavailable)
                 .erase(any(), any());
@@ -343,7 +358,7 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
 
     /** The store, whose rows also name a copy outside Hephaestus. */
     private static PersonDataContributor listing(PersonDataContributor store) {
-        var listing = mock(PersonDataContributor.class, delegatesTo(store));
+        var listing = mock(PersonDataCatalog.Store.class, delegatesTo(store));
         doAnswer(call -> call.<PersonDataSelection>getArgument(0).rows().isEmpty() ? List.of() : List.of(COPY))
                 .when(listing)
                 .externalDeliveries(any());

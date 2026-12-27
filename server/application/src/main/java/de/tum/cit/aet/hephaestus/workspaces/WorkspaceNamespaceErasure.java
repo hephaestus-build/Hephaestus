@@ -30,6 +30,15 @@ public class WorkspaceNamespaceErasure {
         return workspaces.findPersonalIdsByAccountLogin(login);
     }
 
+    /** Whether the workspace exists, in any status, and its namespace is a person's. Without a lock. */
+    @Transactional(readOnly = true)
+    public boolean isPersonal(long workspaceId) {
+        return workspaces
+                .findById(workspaceId)
+                .filter(workspace -> workspace.getAccountType() == AccountType.USER)
+                .isPresent();
+    }
+
     /** Locks the workspace row for the caller's transaction. Empty when the workspace is gone. */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<State> lock(long workspaceId) {

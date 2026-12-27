@@ -79,6 +79,9 @@ public interface DataOwner {
     /** The row keys of the person in one store. */
     record Rows(String store, PersonScope scope) implements Search {}
 
+    /** The rows of one store that still hold something of the person after its step. */
+    record Left(String store, PersonScope scope) implements Search {}
+
     /** The copies outside Hephaestus that the selected rows name. */
     record OutsideCopies(String store, PersonDataSelection selection) implements Search {}
 

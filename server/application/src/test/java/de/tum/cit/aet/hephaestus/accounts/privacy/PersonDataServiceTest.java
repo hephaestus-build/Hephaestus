@@ -139,6 +139,8 @@ class PersonDataServiceTest extends BaseUnitTest {
         var approved = withoutAdministrator(new PersonScope(null, List.of(identity), List.of()));
         var module = mock(DataOwner.class);
         when(module.erase(ArgumentMatchers.any())).thenReturn(new DataOwner.Done(0));
+        when(module.find(ArgumentMatchers.any()))
+                .thenReturn(new DataOwner.Selected(new PersonDataSelection(List.of())));
         when(registry.names()).thenReturn(Set.of("profile"));
         when(registry.stores())
                 .thenReturn(List.of(new PersonDataRegistry.Store(

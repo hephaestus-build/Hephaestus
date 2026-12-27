@@ -95,8 +95,17 @@ public class JdbcPersonDataStore implements PersonDataCatalog.Store {
     }
 
     protected PersonDataSelection selectUsing(Map<String, Object> bindings) {
+        return selectWhere(bindings, predicate);
+    }
+
+    /** The rows of the person for which {@code condition} holds too. */
+    protected final PersonDataSelection selectAlso(PersonScope scope, String condition) {
+        return selectWhere(parameters(scope, mapper), "(" + predicate + ") AND (" + condition + ")");
+    }
+
+    private PersonDataSelection selectWhere(Map<String, Object> bindings, String where) {
         return new PersonDataSelection(jdbc.query(
-                "SELECT " + keyExpression() + "::text FROM " + quotedTable() + " t WHERE " + predicate + " ORDER BY "
+                "SELECT " + keyExpression() + "::text FROM " + quotedTable() + " t WHERE " + where + " ORDER BY "
                         + keyExpression() + "::text",
                 bindings,
                 (rs, row) -> {

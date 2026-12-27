@@ -825,7 +825,14 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
     private PersonDataContributor sourceThatFails(int failures, Runnable fail) {
         var remaining = new AtomicInteger(failures);
         return new JdbcPersonDataStore(
-                namedJdbc, mapper, "source_step", "user", "t.id = ANY(:users)", "id,name", "id", "name=NULL") {
+                namedJdbc,
+                mapper,
+                "source_step",
+                "user",
+                "t.id = ANY(:users) AND t.name IS NOT NULL",
+                "id,name",
+                "id",
+                "name=NULL") {
             @Override
             public long erase(PersonDataSelection selection, PersonScope frozenScope) {
                 long count = super.erase(selection, frozenScope);

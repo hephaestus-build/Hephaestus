@@ -17,6 +17,15 @@ public interface PersonDataContributor {
     PersonDataSelection select(PersonScope person);
 
     /**
+     * The rows that still hold something of the person after the step. An erasure asks at its end, erases these rows
+     * too, and stops for an administrator if it keeps finding some. A store whose step keeps rows that {@link #select}
+     * finds overrides this and says why such a row holds nothing more to erase.
+     */
+    default PersonDataSelection left(PersonScope person) {
+        return select(person);
+    }
+
+    /**
      * Erase the selection and return the count for the store's receipt. After a Resume, a store whose step already ran
      * gets only the rows that the Resume added ({@link PersonDataSelection#unerased()}), and its count adds to the
      * earlier one, so it counts only what it erases for those rows.

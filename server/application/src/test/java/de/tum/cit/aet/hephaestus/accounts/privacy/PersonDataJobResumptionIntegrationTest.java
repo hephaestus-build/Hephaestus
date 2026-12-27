@@ -102,7 +102,7 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
                         mapper,
                         "preferences_step",
                         "user",
-                        "t.id = ANY(:users)",
+                        "t.id = ANY(:users) AND t.avatar_url IS NOT NULL",
                         "id,avatar_url",
                         "id",
                         "avatar_url=NULL") {
@@ -119,7 +119,14 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
                 };
         var profile =
                 new JdbcPersonDataStore(
-                        namedJdbc, mapper, "profile_step", "user", "t.id = ANY(:users)", "id,name", "id", "name=NULL") {
+                        namedJdbc,
+                        mapper,
+                        "profile_step",
+                        "user",
+                        "t.id = ANY(:users) AND t.name IS NOT NULL",
+                        "id,name",
+                        "id",
+                        "name=NULL") {
                     @Override
                     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
                         secondCalls.incrementAndGet();

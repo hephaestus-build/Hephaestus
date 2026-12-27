@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.EraseActions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.EraseReferences;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.EraseRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Found;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Left;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.LockWorkspaces;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.OutsideCopies;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.OutsideRemovals;
@@ -72,6 +73,7 @@ public record OwnedStores(Map<String, PersonDataCatalog.Store> stores) {
         return switch (search) {
             case Sources _ -> throw new IllegalStateException("This module knows nothing more about a person");
             case Rows rows -> new Selected(store(rows.store()).select(rows.scope()));
+            case Left left -> new Selected(store(left.store()).left(left.scope()));
             case OutsideCopies copies -> new Copies(store(copies.store()).externalDeliveries(copies.selection()));
             case OutsideRemovals removals ->
                 new RemovalStates(((ExternalRemovals) store(removals.store()))

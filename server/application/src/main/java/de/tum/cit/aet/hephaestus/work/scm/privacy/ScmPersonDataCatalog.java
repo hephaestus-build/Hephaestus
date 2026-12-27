@@ -75,7 +75,11 @@ public class ScmPersonDataCatalog implements PersonDataCatalog.WorkStores {
                         "t.id = ANY(:users)",
                         "id,created_at,updated_at,avatar_url,email,html_url,login,name,type,native_id,provider_id",
                         "id",
-                        "login='" + ERASED_LOGIN + "'||t.id::text,name=NULL,email=NULL,avatar_url='',html_url=''"),
+                        "login='" + ERASED_LOGIN + "'||t.id::text,name=NULL,email=NULL,avatar_url='',html_url=''",
+                        false,
+                        // The step keeps the emptied row, because the team's work still names its author by it.
+                        "t.login<>'" + ERASED_LOGIN + "'||t.id::text OR t.name IS NOT NULL"
+                                + " OR t.email IS NOT NULL OR t.avatar_url<>'' OR t.html_url<>''"),
                 new StillMatchingJdbcPersonDataStore(
                         jdbc,
                         mapper,

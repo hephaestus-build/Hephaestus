@@ -21,6 +21,9 @@ import java.util.List;
  * a check of what it reads. The server does not start if this list and the stores of the modules differ.
  */
 final class ErasureOrder {
+    /** The last step. It redacts what other people's conversations read of rows that every other step erases. */
+    static final String COPIES = "conversation_entry_tool_result_copy";
+
     private ErasureOrder() {}
 
     record Step(Owner owner, String store) {}
@@ -209,6 +212,6 @@ final class ErasureOrder {
             // After the steps that erase what these events would write, and before the last step.
             new Step(CONNECTIONS, "provider_event"),
             new Step(CONNECTIONS, "provider_event_replay"),
-            // Always last: it redacts what other people's conversations read of rows that every other step erases.
-            new Step(MENTOR, "conversation_entry_tool_result_copy"));
+            // Always last, for the reason that its name gives.
+            new Step(MENTOR, COPIES));
 }

@@ -341,8 +341,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
             "user",
             "identity_restriction",
             "privacy_journal",
-            "person_data_request",
-            "person_evidence_copy",
             "slack_thread",
             // The frozen selection names workspaces, not entries.
             ConversationEntryRepository.COPIES_PERSON_DATA_STORE);
@@ -1499,6 +1497,25 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(namespace(connection))
                 .containsEntry("connection_name", "Erased connection")
                 .containsEntry("erased", true);
+    }
+
+    /** The step leaves the namespace of a workspace that is no person's, so the erasure must not wait for it. */
+    @Test
+    void shouldCompleteWhenAWorkspaceOfAnOrganizationStoresThePersonsAccountId() {
+        long connection = erasableInstallation(4949L, "organization-login", "organization-install");
+        Connection token = connections.findById(connection).orElseThrow();
+        token.setConfig(new GitHubPatConfig(null, 4949L));
+        connections.saveAndFlush(token);
+        jdbc.update(
+                "UPDATE workspace SET account_type='ORG' WHERE id=(SELECT workspace_id FROM connection WHERE id=?)",
+                connection);
+
+        eraseAndComplete(previewErasure());
+
+        assertThat(namespace(connection))
+                .containsEntry("account_login", "organization-login")
+                .containsEntry("pending", false)
+                .containsEntry("awaiting", 0L);
     }
 
     /** The former owner of the login renamed their account, and the person of this request took the login. */
@@ -3363,7 +3380,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject(
                         "SELECT kind FROM privacy_journal WHERE entry_id=?", String.class, recoveryEntry))
                 .isEqualTo("MEMBERSHIP_ENDED");
-        // Both closures may retain only anonymised, tombstone or control rows.
+        // Both closures may retain only anonymised, tombstone or control rows. The store of each such row says why
+        // nothing of the person is left in it. A store that needs no such exception any more must lose it.
         var resolvedAfter = resolver.resolve(targetAccount.getId(), frozen.identities());
         Map<String, Long> reselected = asJob(targetId, () -> registry.counts(registry.select(resolvedAfter)));
         var frozenAfter = asJob(targetId, () -> registry.select(frozen));
@@ -3377,7 +3395,15 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         }
         assertThat(remaining.keySet())
                 .as("Rows still selected after erasure [re-resolved, frozen]: %s", remaining)
-                .isSubsetOf(RETAINED_AFTER_ERASURE);
+                .isEqualTo(RETAINED_AFTER_ERASURE);
+        assertThat(registry.stores())
+                .allSatisfy(store -> assertThat(asJob(
+                                targetId,
+                                () -> List.of(
+                                        store.left(resolvedAfter).rows(),
+                                        store.left(frozen).rows())))
+                        .as("rows left in %s [re-resolved, frozen]", store.store())
+                        .allSatisfy(rows -> assertThat(rows).isEmpty()));
         assertThat(accounts.findById(Objects.requireNonNull(targetAccount.getId()))
                         .orElseThrow()
                         .getStatus())

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Copies;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Left;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.OutsideCopies;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.OutsideRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Owner;
@@ -68,6 +69,11 @@ public class PersonDataRegistry {
     public record Store(String store, DataOwner owner, Policy policy) {
         public PersonDataSelection select(PersonScope scope) {
             if (owner.find(new Rows(store, scope)) instanceof Selected found) return found.selection();
+            throw unanswered();
+        }
+
+        PersonDataSelection left(PersonScope scope) {
+            if (owner.find(new Left(store, scope)) instanceof Selected found) return found.selection();
             throw unanswered();
         }
 

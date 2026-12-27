@@ -24,7 +24,7 @@ public class AccountPurger {
     private static final Logger log = LoggerFactory.getLogger(AccountPurger.class);
 
     // The erased tombstone still needs a non-null display name.
-    private static final String TOMBSTONE_DISPLAY_NAME = "deleted-account";
+    public static final String TOMBSTONE_DISPLAY_NAME = "deleted-account";
 
     private final AccountRepository accountRepository;
     private final AccountErasureRepository erasureRepository;

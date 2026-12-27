@@ -60,6 +60,19 @@ final class InstallationAccountPersonDataStore implements PersonDataCatalog.Stor
                 .toList());
     }
 
+    /**
+     * Not a connection that the step recorded for the purge of its live workspace, which erases it then. Not one of a
+     * workspace that is no person's either: the step leaves its namespace.
+     */
+    @Override
+    public PersonDataSelection left(PersonScope person) {
+        return new PersonDataSelection(select(person).rows().stream()
+                .filter(row -> namespaces.isLeft(
+                        Long.parseLong(Objects.requireNonNull(row.columns().get("workspace_id"))),
+                        Long.parseLong(Objects.requireNonNull(row.columns().get("id")))))
+                .toList());
+    }
+
     private record OwnConnection(String id, String workspaceId) {}
 
     /**

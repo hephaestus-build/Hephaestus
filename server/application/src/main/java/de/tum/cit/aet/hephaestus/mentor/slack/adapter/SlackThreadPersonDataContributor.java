@@ -39,6 +39,15 @@ final class SlackThreadPersonDataContributor implements PersonDataCatalog.Store 
                 (rs, row) -> new PersonDataSelection.RowKey(Map.of("id", Long.toString(rs.getLong(1))))));
     }
 
+    /** The thread stays for its other participants. The person's part is only their place among the participants. */
+    @Override
+    public PersonDataSelection left(PersonScope person) {
+        return new PersonDataSelection(jdbc.query(
+                "SELECT t.id FROM slack_thread t WHERE :account = ANY(t.participant_account_ids) ORDER BY t.id",
+                Map.of("account", account(person)),
+                (rs, row) -> new PersonDataSelection.RowKey(Map.of("id", Long.toString(rs.getLong(1))))));
+    }
+
     @Override
     public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
         List<JsonNode> rows = new ArrayList<>();
