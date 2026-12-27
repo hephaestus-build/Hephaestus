@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -43,7 +44,7 @@ public class ScanComparisonService {
     private final JsonMapper json;
 
     public Map<ProblemBaselineState, Integer> compare(
-            Review review, @Nullable Review baseline, Map<Long, Comparison> comparisons) {
+            Review review, @Nullable Review baseline, Map<Long, Comparison> comparisons, Set<Long> matchedPractices) {
         var changes = new EnumMap<ProblemBaselineState, Integer>(ProblemBaselineState.class);
         ScanReportCursor after = null;
         while (true) {
@@ -84,7 +85,9 @@ public class ScanComparisonService {
                             : comparison.identities(old, key.path());
                     boolean comparable = comparisons.get(member.getPracticeId()) == Comparison.COMPARABLE;
                     for (var entry : currentKeys.entrySet()) {
-                        var prior = comparable ? previousKeys.get(entry.getKey()) : null;
+                        var prior = matchedPractices.contains(member.getPracticeId())
+                                ? previousKeys.get(entry.getKey())
+                                : null;
                         var state = prior == null
                                 ? ProblemBaselineState.NEW
                                 : comparison
