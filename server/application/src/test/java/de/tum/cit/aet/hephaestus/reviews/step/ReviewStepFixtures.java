@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.step;
 import static org.mockito.Mockito.mock;
 
 import java.util.UUID;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /** The routes of a step for a test of the gateway in another package. */
@@ -24,6 +25,11 @@ public final class ReviewStepFixtures {
                   repeat('c',64),repeat('d',64),repeat('e',64),'{}','SUCCEEDED',now(),now(),'{"output":1}',12
                 FROM review_job WHERE id=?
                 """, path, jobId);
+    }
+
+    /** The routes over the application's own steps. */
+    public static ReviewStepController controller(ApplicationContext context) {
+        return new ReviewStepController(context.getBean(ReviewSteps.class));
     }
 
     public static ReviewStepController controller(Object steps) {

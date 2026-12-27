@@ -48,6 +48,7 @@ import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.ComposeRunGateway;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
+import de.tum.cit.aet.hephaestus.agentruns.task.TaskEnvelope;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmAuthMode;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionRepository;
@@ -126,6 +127,8 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.version.WorkflowPin;
+import de.tum.cit.aet.hephaestus.practices.version.WorkflowVersionService;
 import de.tum.cit.aet.hephaestus.reviews.call.ReviewCallFixtures;
 import de.tum.cit.aet.hephaestus.reviews.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
@@ -136,8 +139,11 @@ import de.tum.cit.aet.hephaestus.reviews.handler.AdmissionConflictException;
 import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.reviews.handler.FeedbackProducerProperties;
 import de.tum.cit.aet.hephaestus.reviews.handler.FeedbackProducerSelection;
+import de.tum.cit.aet.hephaestus.reviews.handler.PracticeCatalogInjector;
+import de.tum.cit.aet.hephaestus.reviews.handler.PracticeScriptInputs;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.RetainedFeedbackTestData;
+import de.tum.cit.aet.hephaestus.reviews.handler.WorkflowInputs;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.job.CompositionAttemptEnded;
@@ -186,10 +192,12 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSealed;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewHandoff;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowInvocation;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.AfterCommitCheckpoint;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -229,6 +237,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -284,6 +293,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -1139,10 +1149,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var second = sibling(review, "second-answer", DefinitionTestFixtures.definition());
             var third = sibling(review, "no-answer", DefinitionTestFixtures.definition());
             var identity = review.identity();
-            owner.update("""
-                    UPDATE review_job j SET evidence_copy_id=(SELECT c.id FROM person_evidence_copy c
-                      WHERE c.job_id=j.id AND c.workspace_id=j.workspace_id AND c.state='READY') WHERE j.id=?
-                    """, identity.jobId());
+            useCurrentCopy(owner, identity.jobId());
             ReviewStepFixtures.succeeded(owner, identity.jobId(), "check-issue/check-practice");
 
             assertThatThrownBy(() -> admission.stage(
@@ -1179,6 +1186,161 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             "JUDGED/check-issue/check-practice",
                             "WITHHELD/ANSWER_CONFLICT");
         }
+    }
+
+    /**
+     * The whole path of a review with a workflow package, with the runner's real process: the server stages the package,
+     * the program reads the record once and starts one agent step for each practice, and both answers are sealed
+     * together. Only the capture and the model's sessions are the test's.
+     */
+    @Test
+    void shouldReviewTwoPracticesWithOnePackageFromItsProgramToTheSeal(
+            @Autowired WorkflowVersionService packages,
+            @Autowired ReviewSnapshotQuery snapshots,
+            @Autowired PracticeCatalogInjector catalog,
+            @Autowired PracticeScriptInputs inputs,
+            @Autowired WorkflowInputs workflows,
+            @TempDir Path workspace)
+            throws Exception {
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        var definition = DefinitionTestFixtures.definition();
+        try (var earlier = claimedReview(FeedbackMode.AUTOMATIC)) {
+            var first = earlier.pending().scenario().practice();
+            var second = versions.create(new PracticeVersionService.NewPractice(
+                    earlier.workspaceId(),
+                    "says-how-to-verify",
+                    earlier.item().kind(),
+                    definition,
+                    null,
+                    1,
+                    earlier.developerId()));
+            long workflow = packages.save(
+                    earlier.workspaceId(),
+                    "hand-off",
+                    Map.of("workflow.json", workflowManifest(earlier.item().kind(), definition), "workflow.ts", """
+                            import { defineWorkflow } from "@hephaestus/practice-scripts";
+
+                            export default defineWorkflow(async (ctx) => {
+                              const record = await ctx.read(
+                                "read-record",
+                                async (from) => (await from.evidence.record("pull-request.md")).text,
+                              );
+                              await ctx.each(ctx.assignments, async (assignment) => {
+                                const context = [{ label: "Record", value: record }];
+                                ctx.answer(assignment, await ctx.review("check-practice", assignment, { context }));
+                              });
+                            });
+                            """),
+                    null);
+            versions.appendWithWorkflow(first, definition, new WorkflowPin(workflow, "explains"), null);
+            versions.appendWithWorkflow(second, definition, new WorkflowPin(workflow, "verify"), null);
+
+            try (var review = claim(earlier.work(), List.of(), false)) {
+                admissions.assigned(review.pending(), second);
+                admissions.onCloudModel(review.pending());
+                var identity = review.identity();
+                var both = List.of(first.getId(), second.getId());
+                owner.update(
+                        "UPDATE review SET checks=jsonb_set(checks,'{invocations}',CAST(? AS jsonb)) WHERE id=?",
+                        mapper.writeValueAsString(List.of(new WorkflowInvocation(workflow, both))),
+                        review.reviewId());
+                useCurrentCopy(owner, identity.jobId());
+
+                for (var file : review.inputs().filesOnDisk().entrySet())
+                    stageInto(workspace, file.getKey(), Files.readAllBytes(file.getValue()));
+                var stored =
+                        snapshots.find(review.workspaceId(), review.reviewId()).orElseThrow();
+                var assigned = assignments.load(jobs.findById(identity.jobId()).orElseThrow());
+                var staged = new TreeMap<String, byte[]>();
+                catalog.inject(staged, assigned, Map.of());
+                for (var assignment : assigned)
+                    staged.putAll(inputs.stage(stored, assignment, mapper.createObjectNode(), Instant.now()));
+                workflows.stage(staged, identity.jobId(), stored, assigned);
+                staged.put(
+                        SandboxLayout.TASK_ENVELOPE_FILENAME,
+                        mapper.writeValueAsBytes(TaskEnvelope.practiceReview(
+                                review.reviewId(), identity.jobId(), identity.attempt(), review.workspaceId())));
+                for (var file : staged.entrySet()) stageInto(workspace, file.getKey(), file.getValue());
+
+                try (var server = new ReviewRunnerServer(context, identity)) {
+                    assertThat(server.run(
+                                    workspace,
+                                    Map.of(
+                                            first.getSlug(), session("The export handler drops the failure cause"),
+                                            second.getSlug(), session("The export handler hides why it failed"))))
+                            .as("exit of the runner")
+                            .isZero();
+                }
+
+                var steps = owner.queryForList(
+                        "SELECT kind, status, path FROM review_step WHERE job_id=? ORDER BY started_at, path",
+                        identity.jobId());
+                assertThat(steps)
+                        .extracting(step -> step.get("kind") + "/" + step.get("status"))
+                        .containsExactly("WORKFLOW/SUCCEEDED", "READ/SUCCEEDED", "AGENT/SUCCEEDED", "AGENT/SUCCEEDED");
+                assertThat(jdbc.queryForList(
+                                "SELECT concat_ws('/', i.state, i.reason, r.summary, i.detail->>'stepPath')"
+                                        + " FROM review_item i JOIN result r ON r.review_id=i.review_id"
+                                        + " AND r.practice_id=i.practice_id AND r.workspace_id=i.workspace_id"
+                                        + " WHERE i.workspace_id=? AND i.review_id=? ORDER BY i.practice_id",
+                                String.class,
+                                review.workspaceId(),
+                                review.reviewId()))
+                        .containsExactly(
+                                "JUDGED/The export handler drops the failure cause/"
+                                        + steps.get(2).get("path"),
+                                "JUDGED/The export handler hides why it failed/"
+                                        + steps.get(3).get("path"));
+            }
+        }
+    }
+
+    /** What the model's session of one practice reads and submits: {@code SessionScript} of the runner's test host. */
+    private Map<String, Object> session(String summary) {
+        return Map.of("reads", RECORD, "submits", List.of(mapper.readTree("""
+                {"outcome":"NOT_MET","summary":"%1$s",
+                 "explanation":"The pull request says its new export handler returns without the failure cause.",
+                 "citations":[],
+                 "problems":[{"severity":"MAJOR","summary":"%1$s",
+                   "explanation":"The new handler catches the export failure and returns without it.",
+                   "citations":[{"sourceKind":"scm.pull-request.core","sourcePath":"%2$s","path":"%2$s",
+                     "startLine":3,"endLine":3,"quote":"%3$s"}],
+                   "basis":{"type":"duty","criterionQuote":"Explain the change and its purpose.","event":0,
+                     "explanation":"The pull request must explain its change."},
+                   "nextStep":"Rethrow the failure with its cause."}],
+                 "evidence":{}}
+                """.formatted(summary, RECORD, QUOTE))));
+    }
+
+    private String workflowManifest(ItemKind kind, PracticeDefinition definition) {
+        var practice = Map.of("itemKind", kind.value(), "modelPurposes", List.of(), "reads", definition.reads());
+        return mapper.writeValueAsString(Map.of(
+                "format",
+                "hephaestus.workflow/1",
+                "name",
+                "Hand-off",
+                "runsTogether",
+                true,
+                "steps",
+                List.of(
+                        Map.of("name", "read-record", "label", "Reading the pull request"),
+                        Map.of("name", "check-practice", "label", "Checking the practice")),
+                "practices",
+                Map.of("explains", practice, "verify", practice)));
+    }
+
+    private static void stageInto(Path workspace, String path, byte[] content) throws IOException {
+        var file = workspace.resolve(path);
+        Files.createDirectories(file.getParent());
+        Files.write(file, content);
+    }
+
+    /** Names the copy that the capture recorded as the job's current one. */
+    private static void useCurrentCopy(JdbcTemplate owner, UUID jobId) {
+        owner.update("""
+                UPDATE review_job j SET evidence_copy_id=(SELECT c.id FROM person_evidence_copy c
+                  WHERE c.job_id=j.id AND c.workspace_id=j.workspace_id AND c.state='READY') WHERE j.id=?
+                """, jobId);
     }
 
     /** The first result of {@link #request(ClaimedReview)} for this practice, as a step of a package gave it. */

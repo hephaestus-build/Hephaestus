@@ -202,7 +202,7 @@ type ScriptedTool = z.infer<typeof scriptedToolSchema>;
  * What one practice's session does, and what admission answers it, in place of the run-wide PI_HOST_* value. Practices
  * with their own script can then share one runner, because the runner judges each of them alone.
  */
-const sessionScriptSchema = z.strictObject({
+export const sessionScriptSchema = z.strictObject({
 	/** What the session submits, in turn. With one entry, a refusal ends the session, as PI_HOST_SESSION_CANDIDATE's. */
 	submits: z.array(z.unknown()).min(1).optional(),
 	/** Whether the session drafts each problem on its own, then submits the result by their keys. */
@@ -313,6 +313,22 @@ export default definePracticeScript({
 `;
 }
 
+/** The toolkit beside the programs, as the agent image links it. */
+export function linkToolkit(cwd: string, practiceScripts = PRACTICES_DIR): void {
+	writeFileSync(nodePath.join(cwd, "package.json"), '{"type":"module"}\n');
+	const beside = nodePath.join(cwd, nodePath.dirname(practiceScripts));
+	mkdirSync(beside, { recursive: true });
+	symlinkSync(LIB, nodePath.join(beside, "lib"));
+	symlinkSync(nodePath.resolve(LIB, "../kits"), nodePath.join(beside, "kits"));
+}
+
+/** What each practice's session does, for the run of `runRunner` in this workspace. */
+export function scriptSessions(cwd: string, scripts: Record<string, SessionScript>): void {
+	const file = nodePath.join(cwd, SESSION_SCRIPTS);
+	mkdirSync(nodePath.dirname(file), { recursive: true });
+	writeFileSync(file, JSON.stringify(scripts));
+}
+
 export function stagePractices(
 	cwd: string,
 	practices: readonly StagedPractice[],
@@ -331,12 +347,7 @@ export function stagePractices(
 		mkdirSync(nodePath.dirname(nodePath.join(cwd, file)), { recursive: true });
 		writeFileSync(nodePath.join(cwd, file), text);
 	};
-	write("package.json", '{"type":"module"}\n');
-	symlinkSync(LIB, nodePath.join(cwd, nodePath.dirname(practiceScripts), "lib"));
-	symlinkSync(
-		nodePath.resolve(LIB, "../kits"),
-		nodePath.join(cwd, nodePath.dirname(practiceScripts), "kits"),
-	);
+	linkToolkit(cwd, practiceScripts);
 	write(
 		"catalog/practices/index.json",
 		JSON.stringify(
@@ -362,7 +373,7 @@ export function stagePractices(
 		session === undefined ? [] : [[slug, session] as const],
 	);
 	if (scripts.length > 0) {
-		write(SESSION_SCRIPTS, JSON.stringify(Object.fromEntries(scripts)));
+		scriptSessions(cwd, Object.fromEntries(scripts));
 	}
 	for (const { slug, program, inputs = true, itemKind = GOLDEN_INPUTS.kind } of practices) {
 		write(`catalog/practices/${slug}.md`, AUTHENTICATION_PRACTICE);
@@ -1091,8 +1102,13 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 			refusals,
 		});
 	};
+	// PI_HOST_REAL_SERVER: LLM_PROXY_URL names a server that answers the runner itself.
+	const answersItself = hasText(process.env.PI_HOST_REAL_SERVER);
 	mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
 		const url = input instanceof Request ? input.url : String(input);
+		if (answersItself) {
+			return realFetch(input, init);
+		}
 		if (url.endsWith("/start-practice")) {
 			assert.ok(typeof init?.body === "string");
 			const request = parseJson(init.body);
