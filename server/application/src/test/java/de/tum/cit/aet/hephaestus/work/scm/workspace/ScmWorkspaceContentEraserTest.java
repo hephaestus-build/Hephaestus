@@ -110,14 +110,13 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
                         workspaceRepository,
                         mock(ReviewScopeRepositoryRepository.class),
                         mock(WorkspaceQueryService.class)),
-                states,
                 organizations,
                 new WorkspaceMirrorSources(monitors, repositoryRepository, connections, identityProviders),
                 monitors,
                 repositoryRepository,
                 unusedRepositories,
                 teamRepository,
-                organizationMembershipRepository,
+                new OrganizationMirrorEraser(teamRepository, organizationMembershipRepository, states),
                 eventPublisher,
                 context);
     }

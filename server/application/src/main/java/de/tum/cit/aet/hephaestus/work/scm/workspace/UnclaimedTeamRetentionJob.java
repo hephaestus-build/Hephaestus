@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
@@ -30,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @Profile("!specs & !cds-training")
 @RequiredArgsConstructor
+@WorkspaceAgnostic("A team without an organization belongs to no workspace")
 public class UnclaimedTeamRetentionJob {
 
     static final Duration RETENTION = Duration.ofDays(30);
