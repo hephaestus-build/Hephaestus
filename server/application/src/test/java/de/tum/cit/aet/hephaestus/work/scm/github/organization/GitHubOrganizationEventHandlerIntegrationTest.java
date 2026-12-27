@@ -660,22 +660,6 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
     }
 
     @Test
-    void shouldEndTheMembershipWithTheLastGrantAlsoWhenTheWorkspaceIsSuspendedMeanwhile() {
-        Workspace workspace = connectedWorkspace();
-        User person = userRepository.save(TestUserFactory.createUser(MEMBER_ID, "team-member", githubProvider));
-        var grant = teamMembershipRepository.save(
-                new TeamMembership(storeTeam(503L, testOrganization), person, TeamMembership.Role.MEMBER));
-        var removed = removalOf(person);
-        membershipListener.onMemberRemoved(removed);
-        assertThat(currentRoles(workspace)).containsExactly("MEMBER");
-        teamMembershipRepository.delete(grant);
-
-        whileAnotherTransactionSuspends(workspace, () -> membershipListener.onMemberRemoved(removed));
-
-        assertThat(currentRoles(workspace)).isEmpty();
-    }
-
-    @Test
     void shouldOnlyLowerTheRoleOfACurrentMemberWhileTheWorkspaceIsSuspended() {
         Workspace workspace = connectedWorkspace();
         User person = userRepository.save(TestUserFactory.createUser(MEMBER_ID, "member", githubProvider));

@@ -237,7 +237,8 @@ public class WorkspaceOrganizationMembershipAdapter {
                         event.userId());
                 return;
             }
-            // A removal or a lower role applies also to a paused workspace. Only a connected one takes a new grant.
+            // The workspace can be paused or disconnected while this event is handled. The event then adds no member
+            // and raises no role.
             boolean onlyLowers =
                     role.isPresent() && !(sync.get().active() && holdConnection(workspaceId, organization.get()));
             providerMembers.apply(

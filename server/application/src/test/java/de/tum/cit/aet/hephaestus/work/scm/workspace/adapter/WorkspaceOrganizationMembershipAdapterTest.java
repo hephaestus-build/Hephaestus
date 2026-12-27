@@ -213,7 +213,7 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldGrantOneChangedMemberARoleOnlyWhileTheWorkspaceIsConnectedAndApplyARemovalAlways() {
+    void shouldOnlyLowerOrEndTheMembershipOfAChangedMemberWhenTheGitHubConnectionIsNotActive() {
         Workspace linked = linked(3L);
         when(actorSelector.connectedProviderId(3L)).thenReturn(Optional.of(PROVIDER_ID));
         when(providers.providerTypeName(PROVIDER_ID)).thenReturn(IdentityProviderType.GITHUB.name());

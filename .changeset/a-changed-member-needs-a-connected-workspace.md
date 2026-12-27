@@ -2,4 +2,4 @@
 "hephaestus": patch
 ---
 
-A changed organization member joins a workspace or gets a higher role only while the workspace is active and connected. A removal or a lower role applies also while the workspace is paused. A workspace keeps the organization that it is linked to until that link ends.
+If a workspace is paused or disconnected while Hephaestus handles the change of one organization member, the change adds no member and raises no role. A workspace keeps the organization that it is linked to until that link ends.
