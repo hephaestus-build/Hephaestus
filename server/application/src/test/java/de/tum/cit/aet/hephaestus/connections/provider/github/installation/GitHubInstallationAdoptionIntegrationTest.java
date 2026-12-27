@@ -38,7 +38,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -391,7 +390,6 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
                         installationId,
                         "Organization",
                         new AppInstallation.Account(accountId, login, null),
-                        "selected",
                         Instant.now()))
                 .when(appTokens)
                 .installation(installationId);
@@ -406,11 +404,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         installationCreated(GitHubAccountType.ORGANIZATION);
         Account admin = persistInstanceAdmin("Adopting admin");
         doReturn(new AppInstallation(
-                        installationId,
-                        "Organization",
-                        new AppInstallation.Account(accountId + 1, login, null),
-                        "selected",
-                        null))
+                        installationId, "Organization", new AppInstallation.Account(accountId + 1, login, null), null))
                 .when(appTokens)
                 .installation(installationId);
 
@@ -767,9 +761,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     private void installationCreated(GitHubAccountType type) {
-        binding.report(
-                new InstallationData(installationId, accountId, login, type, null, List.of()),
-                RepositorySelection.SELECTED);
+        binding.report(new InstallationData(installationId, accountId, login, type, null, List.of()));
     }
 
     private void installationDeleted() {
@@ -826,7 +818,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
 
     private AppInstallation confirmed(String targetType) {
         return new AppInstallation(
-                installationId, targetType, new AppInstallation.Account(accountId, login, null), "selected", null);
+                installationId, targetType, new AppInstallation.Account(accountId, login, null), null);
     }
 
     private void givenTheCodeProves(long githubUserId, boolean accessible) {

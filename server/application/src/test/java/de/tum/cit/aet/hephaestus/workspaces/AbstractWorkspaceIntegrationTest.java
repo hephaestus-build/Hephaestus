@@ -112,7 +112,7 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
             GitHubAccountType accountType,
             @Nullable String avatarUrl) {
         var installation = new InstallationData(installationId, accountId, login, accountType, avatarUrl, List.of());
-        var reported = installations.report(installation, RepositorySelection.ALL);
+        var reported = installations.report(installation);
         return installedWorkspaces
                 .findById(Objects.requireNonNull(reported.workspaceId()))
                 .orElseThrow();

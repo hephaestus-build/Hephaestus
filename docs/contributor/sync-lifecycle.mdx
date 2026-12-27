@@ -424,8 +424,9 @@ An event binds only an installation that has no ended connection in the workspac
 `GitHubInstallations#awaitsPerson` applies this rule.
 The audit rows record what happened and do not decide it.
 
-GitHub sends no rename or selection event while it suspends the installation.
-The next server start reads both from GitHub, if GitHub lists the installation as active and the allowed-organizations filter admits it.
+While GitHub suspends the installation, it sends no event about a new account name or about other repositories.
+The next server start reads the account name from GitHub, if GitHub lists the installation as active and the allowed-organizations filter admits it.
+The next sync of the connection reads the repositories of the installation. Hephaestus does not store whether the installation reaches all or selected repositories.
 
 A disconnected installation no longer changes the workspace.
 A pause that an admin requested stays.
