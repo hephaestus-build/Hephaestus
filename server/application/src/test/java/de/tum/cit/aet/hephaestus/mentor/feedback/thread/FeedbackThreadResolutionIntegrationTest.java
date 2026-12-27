@@ -580,11 +580,10 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         String thread = note(first, problems(first));
         sealed("c2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
         when(sources.findActive(anyLong(), any()))
-                .thenReturn(
-                        Optional.of(connection(
-                                1L, NOW.serverUrl(), target.integration().providerAccountId())),
-                        Optional.of(connection(
-                                2L, NOW.serverUrl(), target.integration().providerAccountId())));
+                .thenReturn(Optional.of(
+                        connection(1L, NOW.serverUrl(), target.integration().providerAccountId())))
+                .thenReturn(Optional.of(
+                        connection(2L, NOW.serverUrl(), target.integration().providerAccountId())));
         assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Reread.class);
         assertThat(resolution(thread).getActor()).isEqualTo(Threads.BOT);
         assertThat(resolution(thread).getState()).isEqualTo(FeedbackThreadResolutionState.PENDING);
