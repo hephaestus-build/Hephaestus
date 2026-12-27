@@ -494,8 +494,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
         pr.setHeadRefName(dto.sourceBranch());
         pr.setBaseRefName(dto.targetBranch());
         pr.setCreatedAt(parseGitLabTimestamp(dto.createdAt()));
-        // The note can be newer than the opening, but it carries no head to version the open work.
-        if (mappedState != Issue.State.OPEN) pr.setUpdatedAt(parseGitLabTimestamp(dto.updatedAt()));
+        pr.setUpdatedAt(parseGitLabTimestamp(dto.updatedAt()));
         pr.setRepository(repository);
         pr.setLastSyncAt(Instant.now());
 

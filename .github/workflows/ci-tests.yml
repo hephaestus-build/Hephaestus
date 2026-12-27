@@ -99,6 +99,12 @@ jobs:
       - name: Run the unit tests
         if: env.TEST_TIER == 'unit'
         run: vp run test:server:unit --max-workers=4
+      - name: Check opening order after comments
+        if: env.TEST_TIER == 'unit'
+        run: >-
+          node scripts/run-gradlew.ts :application:integrationTest
+          --tests '*GitHubPartialPullRequestIntegrationTest.shouldReviewTheOpeningAfterACommentAndThenThePush'
+          --tests '*GitLabMergeRequestEventHandlerIntegrationTest.shouldReviewTheOpeningAfterANoteAndThenThePush'
       - name: Record server architecture counts
         if: env.TEST_TIER == 'architecture' && success()
         run: node scripts/check-architecture-debt.ts --snapshot > server/application/build/spring-modulith-docs/architecture.json

@@ -208,20 +208,6 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
         // snapshots).
         if (!isNew && !promotedFromIssue && !moved) {
             PullRequest existing = existingOpt.get();
-            // A comment dates its text so an older review cannot supply branches. Only a full opening
-            // can replace that entire stub under this lock, including the date checked by the upsert.
-            if (opening
-                    && existing.getState() == Issue.State.OPEN
-                    && existing.getDeletedAt() == null
-                    && existing.getHeadRefOid() == null
-                    && existing.getHeadRefName() == null
-                    && existing.getBaseRefName() == null
-                    && !existing.countsKnown()
-                    && dto.updatedAt() != null
-                    && dto.head() != null
-                    && dto.head().sha() != null) {
-                existing.setUpdatedAt(null);
-            }
             // Provider dates have second precision: a push in the same second as the stored change is new work when it
             // continues from the stored head. Any other push in that second is older, and never moves the head back.
             boolean sameSecondPush = "synchronize".equals(context.webhookAction())
