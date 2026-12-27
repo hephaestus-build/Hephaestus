@@ -399,6 +399,28 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(page().people()).extracting(p -> p.login()).contains(roster.getLogin());
         }
 
+        @Test
+        void shouldRespectAnUnansweredMembershipInAnotherWorkspaceAndTheLocalVisibilityChoice() {
+            var contributor = persistUser("other-roster");
+            record(contributor, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -1, DAY);
+            assertThat(page().people()).extracting(person -> person.login()).containsExactly(contributor.getLogin());
+            var other = createWorkspace(
+                    "second-roster", "Other", "other-roster-org", AccountType.ORG, persistUser("second-owner"));
+            var member = ensureMembership(other, contributor, WorkspaceRole.MEMBER);
+            assertThat(page().people()).extracting(person -> person.login()).doesNotContain(contributor.getLogin());
+            member.setLeftAt(member.getJoinedAt());
+            workspaceMembershipRepository.saveAndFlush(member);
+            assertThat(page().people()).extracting(person -> person.login()).containsExactly(contributor.getLogin());
+            publicObjections.hide(workspace.getId(), contributor.getId(), true);
+            assertThat(page().people()).isEmpty();
+            assertThat(publicObjections.hiddenContributors(workspace.getId()))
+                    .extracting(person -> person.login())
+                    .containsExactly(contributor.getLogin());
+            assertThat(publicObjections.hiddenContributors(other.getId())).isEmpty();
+            publicObjections.hide(workspace.getId(), contributor.getId(), false);
+            assertThat(page().people()).extracting(person -> person.login()).containsExactly(contributor.getLogin());
+        }
+
         private void answerNotice(Consumer<HttpHeaders> caller, boolean visible) {
             webTestClient
                     .put()

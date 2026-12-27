@@ -70,6 +70,12 @@ final class NativePracticeFixture {
                     jdbc.queryForObject("SELECT to_regclass('public.text_source') IS NOT NULL", Boolean.class)))
                 sql = sql.replace("feedback_basis", "text_source");
             jdbc.execute(sql);
+            seed(
+                    database,
+                    PracticeMigrationFixture.column(database, "SELECT to_regclass('comment_placement') IS NULL")
+                                    .contains("t")
+                            ? "previous-copies.sql"
+                            : "copies.sql");
         } catch (IOException error) {
             throw new UncheckedIOException(error);
         }

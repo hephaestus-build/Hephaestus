@@ -28,13 +28,15 @@ if (session === undefined || session === null) {
 	throw new Error("The composition offered no session");
 }
 
+const sendBy = Date.parse(offer?.deadline ?? "");
+
 // The composer's own request, captured before anything is sent.
 let captured = "";
 let live = false;
 const model = new ModelSession(
 	async (protocol, body): Promise<Answer> => {
 		captured = body;
-		return live ? client.model(protocol, body) : { status: 503, body: "", refusal: null };
+		return live ? client.model(protocol, body, sendBy) : { status: 503, body: "", refusal: null };
 	},
 	session.model,
 	session.system,
@@ -86,7 +88,7 @@ const forged = {
 };
 const refused: Record<string, { status: number; refusal: string | null }> = {};
 for (const [name, body] of Object.entries(forged)) {
-	const answer = await client.model(session.model.protocol, body);
+	const answer = await client.model(session.model.protocol, body, sendBy);
 	refused[name] = { status: answer.status, refusal: answer.refusal };
 }
 

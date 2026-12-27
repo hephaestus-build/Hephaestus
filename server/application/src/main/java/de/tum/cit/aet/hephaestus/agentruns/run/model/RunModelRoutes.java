@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.agentruns.run.model;
 
+import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -35,6 +36,9 @@ public interface RunModelRoutes {
 
     /** Whether a call for {@code developerId} of a review, or of the mentor's work on it, may go to {@code model}. */
     boolean allowsInReview(long workspaceId, @Nullable Long developerId, ModelTarget model);
+
+    /** The kind of {@code model} as it is declared now; empty for a model that the workspace does not hold. */
+    Optional<DataHandlingTier> kindOf(long workspaceId, ModelTarget model);
 
     /** Whether {@code model} is the workspace's model for team work. */
     boolean isTeamModel(long workspaceId, ModelTarget model);

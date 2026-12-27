@@ -5,7 +5,7 @@ import path from "node:path";
 import { XMLParser } from "fast-xml-parser";
 import { SyntaxValidator } from "fast-xml-validator";
 
-import { committedShards } from "./lib/integration-durations.ts";
+import { committedDatabaseShards, committedShards } from "./lib/integration-durations.ts";
 import { isRecord } from "./lib/json.ts";
 import { run } from "./lib/process.ts";
 
@@ -133,10 +133,15 @@ export function assertCoverage(
 const topLevelClasses = (tests: Set<string>) =>
 	new Set([...tests].map((id) => id.split(/[#$]/u, 1)[0] ?? id));
 
-export function assertIntegrationParts(integration: Set<string>, parts: Set<string>[]): void {
-	assertCoverage(integration, parts, true);
+/** Each test of a split tier belongs to exactly one part, and so does each class with all its tests. */
+export function assertParts(tier: Set<string>, parts: Set<string>[]): void {
+	assertCoverage(tier, parts, true);
 	// Different methods of one class must not run in different JVMs.
-	assertCoverage(topLevelClasses(integration), parts.map(topLevelClasses), true);
+	assertCoverage(topLevelClasses(tier), parts.map(topLevelClasses), true);
+}
+
+export function assertIntegrationParts(integration: Set<string>, parts: Set<string>[]): void {
+	assertParts(integration, parts);
 	const [first, second] = parts;
 	assert.ok(first && second, "Missing a review part");
 	assertArchitectureInReview(integration, first.union(second));
@@ -177,6 +182,10 @@ async function main(): Promise<void> {
 		"Review",
 		...Array.from({ length: shards }, (_, index) => `Shard${index + 1}`),
 	].flatMap((shard) => [1, 2].map((part) => `integration${shard}Part${part}Inventory`));
+	const databaseInventories = Array.from(
+		{ length: committedDatabaseShards() },
+		(_, index) => `databaseShard${index + 1}Inventory`,
+	);
 	// Dry-run reports are isolated from execution and coverage reports.
 	await rm(reports, { recursive: true, force: true });
 	await run(
@@ -185,7 +194,9 @@ async function main(): Promise<void> {
 			wrapper,
 			":application:testInventory",
 			...tierInventories.map((inventory) => `:application:${inventory}`),
-			...shardInventories.map((inventory) => `:application:${inventory}`),
+			...[...shardInventories, ...databaseInventories].map(
+				(inventory) => `:application:${inventory}`,
+			),
 			// CI names the architecture tier here, so one Gradle start serves both.
 			...process.argv.slice(2),
 		],
@@ -211,8 +222,10 @@ async function main(): Promise<void> {
 	const integration = await readIdentities("integrationInventory");
 	const groups = await Promise.all(shardInventories.map(readIdentities));
 	assertIntegrationParts(integration, groups);
+	const database = await readIdentities("databaseInventory");
+	assertParts(database, await Promise.all(databaseInventories.map(readIdentities)));
 	console.log(
-		`JUnit discovery: ${all.size} non-live discovery entries covered; ${integration.size} integration entries partitioned exactly once into review and ${shards} shards.`,
+		`JUnit discovery: ${all.size} non-live discovery entries covered; ${integration.size} integration entries partitioned exactly once into review and ${shards} shards; ${database.size} database entries partitioned exactly once into ${databaseInventories.length} jobs.`,
 	);
 }
 

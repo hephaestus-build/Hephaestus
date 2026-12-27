@@ -381,8 +381,8 @@ BEGIN
     END LOOP;
 
     -- Copy p of feedback k has id 8f1e2026-000N-4c0p-8000-00000000000k.
-    INSERT INTO feedback_copy (id, workspace_id, feedback_id, kind, position, body, path, start_line, end_line, side,
-      state, last_error, external_ref, external_url, created_at, posted_at)
+    WITH sample (id, workspace_id, feedback_id, kind, position, body, path, start_line, end_line, side,
+      state, last_error, external_ref, external_url, created_at, posted_at) AS (
     SELECT format('8f1e2026-%s-4c0%s-8000-%s', lpad(target.number::text, 4, '0'), c.position,
         lpad(c.ordinal::text, 12, '0'))::uuid, 20,
       format('8f1e2026-%s-4b00-8000-%s', lpad(target.number::text, 4, '0'), lpad(c.ordinal::text, 12, '0'))::uuid,
@@ -404,7 +404,18 @@ BEGIN
       (7, 0, 'SUMMARY', NULL, NULL, NULL, 'FAILED', NULL),
       (8, 0, 'SUMMARY', NULL, NULL, NULL, 'POSTED', 8)
     ) AS c(ordinal, position, kind, body, path, line, state, note)
-    ON CONFLICT (id) DO NOTHING;
+    ), stored AS (
+      INSERT INTO feedback_copy (id, workspace_id, feedback_id, kind, position, body, path, start_line, end_line, side,
+        chat_state, created_at, chat_posted_at)
+      SELECT id, workspace_id, feedback_id, kind, position, body, path, start_line, end_line, side,
+        CASE WHEN kind = 'CHAT_TURN' THEN state END, created_at, CASE WHEN kind = 'CHAT_TURN' THEN posted_at END
+      FROM sample ON CONFLICT (id) DO NOTHING RETURNING id
+    )
+    INSERT INTO comment_placement (copy_id, workspace_id, owner_id, wanted, seen, state, last_error, external_ref,
+      external_url, posted_at)
+    SELECT id, workspace_id, feedback_id, 'PRESENT', CASE WHEN state = 'POSTED' THEN 'PRESENT' ELSE 'NOTHING' END,
+      state, last_error, external_ref, external_url, posted_at
+    FROM sample JOIN stored USING (id) WHERE kind <> 'CHAT_TURN';
   END LOOP;
 END $$;
 

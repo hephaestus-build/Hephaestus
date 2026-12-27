@@ -26,6 +26,7 @@ import {
 	step,
 	stepInputs,
 	workflowSources,
+	databaseWorkers,
 } from "./ci-contract-support.ts";
 import { isSet } from "./lib/env.ts";
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
@@ -386,7 +387,7 @@ void describe("ci-contract: server", () => {
 				},
 			);
 			const readsDrillInputs = event === "pull_request" && selected["postgres-drill"] === "true";
-			for (const name of ["server-database", "postgres-drill"]) {
+			for (const name of [...databaseWorkers, "postgres-drill"]) {
 				assert.equal(
 					jobRuns(build, name, event, {}, false, {
 						contracts_changed: contracts,
@@ -397,7 +398,7 @@ void describe("ci-contract: server", () => {
 					}),
 					// The contract checks gate both jobs; within them, a server change selects the database tests.
 					contracts === "true" &&
-						(name === "server-database"
+						(databaseWorkers.includes(name)
 							? database || (server && shards)
 							: database || readsDrillInputs),
 					`${name}: ${label}`,
@@ -575,7 +576,7 @@ void describe("ci-contract: server", () => {
 				]),
 			);
 			// A draft leaves the database tests and the drills to its ready run: ci-cd.mdx § Draft tier.
-			for (const name of ["server-database", "postgres-drill"]) {
+			for (const name of [...databaseWorkers, "postgres-drill"]) {
 				assert.equal(
 					built && jobRuns(build, name, "pull_request", {}, false, inputs),
 					built && !draft,
@@ -969,7 +970,7 @@ void describe("ci-contract: server", () => {
 			config,
 			/"gate:server-test-analysis": run\(`\$\{gradlew\} :application:compileTestJava --quiet`, \{\s*dependsOn: \["gate:server"\],/u,
 		);
-		for (const name of ["server-api", "server-database", "postgres-drill"]) {
+		for (const name of ["server-api", "server-database-1", "postgres-drill"]) {
 			const consumer = job(build, name);
 			assert.doesNotMatch(consumer, /needs:/u);
 			assert.match(consumer, /uses: \.\/\.github\/actions\/restore-server-build/u);
@@ -980,12 +981,12 @@ void describe("ci-contract: server", () => {
 			);
 		}
 		assert.match(
-			job(build, "server-database"),
+			job(build, "server-database-1"),
 			/:application:databaseTest -PpackagedServer=true --max-workers=4$/mu,
 		);
 		// Without the hand-off, each of the four JVMs would build the Dockerfile and the job would still pass.
 		const database = parseDocument(build);
-		const databaseSteps = database.getIn(["jobs", "server-database", "steps"]);
+		const databaseSteps = database.getIn(["jobs", "server-database-1", "steps"]);
 		assert.ok(isSeq(databaseSteps));
 		const resolved = databaseSteps.items.find(
 			(candidate) =>
@@ -993,7 +994,7 @@ void describe("ci-contract: server", () => {
 		);
 		assert.ok(isMap(resolved));
 		assert.equal(
-			namedStep(database, ["jobs", "server-database"], "Run database contract tests").getIn([
+			namedStep(database, ["jobs", "server-database-1"], "Run database contract tests").getIn([
 				"env",
 				"HEPHAESTUS_TEST_POSTGRES_IMAGE",
 			]),
@@ -1068,7 +1069,7 @@ void describe("ci-contract: server", () => {
 		}
 		// docs/contributor/ci-cd.mdx § Parallelism and concurrency owns action-context setup ordering.
 		for (const [file, names] of [
-			[".github/workflows/ci-build.yml", ["server-api", "server-database", "postgres-drill"]],
+			[".github/workflows/ci-build.yml", ["server-api", ...databaseWorkers, "postgres-drill"]],
 			[".github/workflows/ci-browser-tests.yml", ["webapp-e2e", "extension-e2e"]],
 			[".github/workflows/ci-tests.yml", ["server-verification", "server-integration"]],
 		] as const) {
@@ -1269,7 +1270,9 @@ void describe("ci-contract: server", () => {
 				restores.push(`${file}: ${String(key)}`);
 			}
 		}
-		assert.ok(suites.includes(".github/workflows/ci-build.yml: server-database"));
+		for (const name of databaseWorkers) {
+			assert.ok(suites.includes(`.github/workflows/ci-build.yml: ${name}`));
+		}
 		assert.ok(suites.includes(".github/workflows/ci-tests.yml: server-verification"));
 		assert.deepEqual(restores, suites);
 	});

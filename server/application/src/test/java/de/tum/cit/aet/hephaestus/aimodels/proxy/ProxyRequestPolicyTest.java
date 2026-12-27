@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelPin;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
@@ -42,17 +43,22 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCancellationReason;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobStateConflictException;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Why;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.EndReason;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -62,6 +68,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 
 class ProxyRequestPolicyTest extends BaseUnitTest {
+    private static final ReviewPermission.May MAY = new ReviewPermission.May(Set.of(DataHandlingTier.IN_HOUSE));
     private static final UUID LEASE = UUID.fromString("508d958c-100e-594f-8b4e-6d5c60e59470");
 
     @Mock
@@ -74,7 +81,7 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
     private ConversationTurnAccess turns;
 
     @Mock
-    private ReviewMemberAiPolicy reviews;
+    private ReviewPermission permission;
 
     @Mock
     private RunModelRoutes routing;
@@ -114,7 +121,7 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
                 mock(LlmModelResolver.class),
                 egress,
                 CallOwnerFixtures.owners(
-                        ReviewCallFixtures.calls(jobs, reviews, teamAi, lifecycle, receipts, reviewRuns),
+                        ReviewCallFixtures.calls(jobs, permission, routing, lifecycle, receipts, reviewRuns),
                         TurnCallFixtures.calls(
                                 turns,
                                 mock(ConversationScopeFence.class),
@@ -152,7 +159,7 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
     void shouldRefuseASourceThatDoesNotBelongToTheAuthenticatedWorkspace() {
         assertThat(policy.refusal(request(UsageSourceType.REVIEW_JOB))).isEqualTo(ProxyRefusal.AI_CHOICE);
         verify(jobs).findCall(id, 1L);
-        verifyNoInteractions(reviews, routing);
+        verifyNoInteractions(permission, routing);
     }
 
     @Test
@@ -162,27 +169,51 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
         RuntimeJobTestData.initialize(entity, 1L);
         var job = RuntimeJobTestData.call(entity);
         when(jobs.findCall(id, 1L)).thenReturn(Optional.of(job));
-        when(teamAi.permits(1L, job.reviewId())).thenReturn(true);
-        when(reviews.allows(job, model)).thenReturn(true, false);
+        when(permission.ask(run(job))).thenReturn(MAY, new ReviewPermission.Never(Why.AI_CHOICE, null));
+        when(routing.kindOf(1L, model)).thenReturn(Optional.of(DataHandlingTier.IN_HOUSE));
         assertThat(policy.refusal(request(UsageSourceType.REVIEW_JOB))).isNull();
         assertThat(policy.refusal(request(UsageSourceType.REVIEW_JOB))).isEqualTo(ProxyRefusal.AI_CHOICE);
     }
 
+    /** A pause, and an end that every reader may learn, are left to the dispatch recheck, which ends the run with them. */
     @Test
-    void shouldRefuseTeamWorkThatNoTeamAiRulePermitsBeforeItReadsAnyMembersChoice() {
+    void shouldNameEachAnswerThatKeepsACallOfAReviewFromItsModel() {
         var job = reviewJob();
-        when(teamAi.permits(1L, job.reviewId())).thenReturn(false);
-        assertThat(policy.refusal(request(UsageSourceType.REVIEW_JOB))).isEqualTo(ProxyRefusal.TEAM_AI_NOT_PERMITTED);
-        verifyNoInteractions(reviews, routing);
+        var answers = new LinkedHashMap<ReviewPermission.Decision, @Nullable ProxyRefusal>();
+        answers.put(new ReviewPermission.Never(Why.TEAM_AI, EndReason.TEAM_AI_OFF), ProxyRefusal.TEAM_AI_NOT_PERMITTED);
+        answers.put(new ReviewPermission.Never(Why.ERASED, null), ProxyRefusal.AI_CHOICE);
+        answers.put(new ReviewPermission.Never(Why.AI_CHOICE, null), ProxyRefusal.AI_CHOICE);
+        answers.put(new ReviewPermission.Never(Why.NOT_SERVED, EndReason.SWITCHED_OFF), null);
+        answers.put(new ReviewPermission.Later(WaitReason.PAUSED), null);
+
+        answers.forEach((answer, refusal) -> {
+            when(permission.ask(run(job))).thenReturn(answer);
+            assertThat(policy.refusal(request(UsageSourceType.REVIEW_JOB)))
+                    .as(answer.toString())
+                    .isEqualTo(refusal);
+        });
+    }
+
+    @Test
+    void shouldRefuseACallToAKindOfModelThatTheAnswerDoesNotAllow() {
+        var job = reviewJob();
+        when(permission.ask(run(job))).thenReturn(MAY);
+        when(routing.kindOf(1L, model))
+                .thenReturn(Optional.of(DataHandlingTier.CLOUD))
+                .thenReturn(Optional.empty());
+
+        assertThat(policy.refusal(request(UsageSourceType.REVIEW_JOB))).isEqualTo(ProxyRefusal.AI_CHOICE);
+        assertThat(policy.refusal(request(UsageSourceType.REVIEW_JOB)))
+                .as("a model that the workspace does not hold")
+                .isEqualTo(ProxyRefusal.AI_CHOICE);
     }
 
     @Test
     void shouldThrowWhenTheTeamAiRuleCannotBeRead() {
         var job = reviewJob();
-        when(teamAi.permits(1L, job.reviewId())).thenThrow(new IllegalStateException("read failed"));
+        when(permission.ask(run(job))).thenThrow(new IllegalStateException("read failed"));
         assertThatThrownBy(() -> policy.refusal(request(UsageSourceType.REVIEW_JOB)))
                 .isInstanceOf(IllegalStateException.class);
-        verifyNoInteractions(reviews);
     }
 
     /**
@@ -292,7 +323,7 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
 
         assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT)))
                 .isEqualTo(ProxyRefusal.TEAM_AI_NOT_PERMITTED);
-        verifyNoInteractions(reviews, routing, turns, models);
+        verifyNoInteractions(permission, routing, turns, models);
     }
 
     /**
@@ -313,7 +344,7 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
         assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT))).isNull();
         assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT))).isEqualTo(ProxyRefusal.AI_CHOICE);
         verify(routing, never()).allowsInReview(anyLong(), any(), any());
-        verifyNoInteractions(reviews, turns);
+        verifyNoInteractions(permission, turns);
     }
 
     /** A person's review call is sent only while a review job may put their work on its model, read for each call. */
@@ -393,9 +424,13 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
         }
         var job = RuntimeJobTestData.call(entity);
         when(jobs.findCall(id, 1L)).thenReturn(Optional.of(job));
-        when(teamAi.permits(1L, job.reviewId())).thenReturn(true);
-        when(reviews.allows(job, model)).thenReturn(true);
+        when(permission.ask(run(job))).thenReturn(MAY);
+        when(routing.kindOf(1L, model)).thenReturn(Optional.of(DataHandlingTier.IN_HOUSE));
         return job;
+    }
+
+    private static AgentRunRef run(ReviewJobRepository.ReviewJobCall job) {
+        return new AgentRunRef(job.runId(), job.workspaceId());
     }
 
     private ReviewJobRepository.ReviewJobCall reviewJob() {
@@ -413,7 +448,7 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
             names = {"PRACTICE_SCRIPT_DECISION", "PRACTICE_SCRIPT_EMBEDDING", "PRACTICE_SCRIPT_RERANKING"})
     void shouldRefuseHistoricalScriptSourcesWhenTheyAreUsedForANewCall(UsageSourceType source) {
         assertThat(policy.refusal(request(source))).isEqualTo(ProxyRefusal.AI_CHOICE);
-        verifyNoInteractions(jobs, turns, reviews, routing);
+        verifyNoInteractions(jobs, turns, permission, routing);
     }
 
     /**
@@ -437,7 +472,7 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
                 4_000L);
 
         assertThat(policy.refusal(request)).isNull();
-        verifyNoInteractions(jobs, turns, reviews, routing, mentorCalls, models, drafts);
+        verifyNoInteractions(jobs, turns, permission, routing, mentorCalls, models, drafts);
         assertThatThrownBy(() ->
                         new ProxyRouting.BilledAttempt(UsageSourceType.PERSONAL_CONVERSATION, id, 2, null, null, null))
                 .isInstanceOf(IllegalArgumentException.class);
@@ -473,7 +508,7 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
         assertThat(policy.refusal(request)).isEqualTo(ProxyRefusal.AI_CHOICE);
         when(drafts.waiting(id, 3)).thenReturn(Optional.empty());
         assertThat(policy.refusal(request)).isEqualTo(ProxyRefusal.AI_CHOICE);
-        verifyNoInteractions(jobs, turns, routing, reviews);
+        verifyNoInteractions(jobs, turns, routing, permission);
     }
 
     @Test
@@ -490,6 +525,6 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
                 null,
                 null);
         assertThat(policy.refusal(request)).isEqualTo(ProxyRefusal.AI_CHOICE);
-        verifyNoInteractions(jobs, turns, routing, reviews);
+        verifyNoInteractions(jobs, turns, routing, permission);
     }
 }

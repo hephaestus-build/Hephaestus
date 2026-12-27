@@ -194,7 +194,7 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
     private String settled(UUID feedbackId) {
         ConversationReceipts.awaitSettled(jdbc);
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT f.state||'/'||c.state||'/'||(c.posted_at IS NOT NULL OR c.last_error IS NOT NULL)||'/'"
+                "SELECT f.state||'/'||c.chat_state||'/'||(c.chat_posted_at IS NOT NULL OR c.chat_last_error IS NOT NULL)||'/'"
                         + "||COALESCE((SELECT e.payload->>'id' FROM conversation_entry e WHERE e.id=c.conversation_entry_id),'-')"
                         + " FROM feedback f JOIN feedback_copy c ON c.feedback_id=f.id WHERE f.id=?",
                 String.class,

@@ -167,7 +167,7 @@ Add it when a transaction takes it together with a lock that is.
 
 | Place | Lock | How | Who takes it |
 | --- | --- | --- | --- |
-| 1 | The copy fence (`PersonDataCopyFence`) | Shared. The admission and the pass of a person erasure hold it exclusively, one at a time in all runtimes. | Each write that copies a person's data, each registration of a provider namespace, a mentor run, an erasure |
+| 1 | The copy fence (`PersonDataCopyFence`) | Shared. The admission and the pass of a person erasure hold it exclusively, one at a time in all runtimes. | Each write that copies a person's data, each registration of a provider namespace, a mentor run, the start and each model call of a review, an erasure |
 | 2 | The keys of the people: native keys, then ownership keys (`ProviderSyncLocks`) | Native keys: shared, or exclusive by an erasure admission. Ownership keys: always exclusive. | A provider sync, a member event, a sign-in, a connect, a claim. An erasure admission takes only native keys. |
 | 3 | The GitHub installation ID, or the practice catalog (`CatalogLock`) | Exclusive | An installation, its OAuth completion, its adoption and its uninstall; each change of the catalog, the adoption of a practice and a new workspace |
 | 4 | The owner's history scope (`ConversationScopeFence`) | Shared, or exclusive by a removal from the history | A turn, its model call, a live frame, a developer's deletion, the retention sweep |
@@ -181,6 +181,7 @@ Add it when a transaction takes it together with a lock that is.
 | 12 | The main conversation rows of every tree | One `lockTreesOf` call | A conversation, an erasure |
 | 13 | Basis edges, then entries | `FOR UPDATE`, or shared to cite | A conversation, an erasure |
 | 14 | The mentor rows: the owner row, sources, requests, attempts, events, effects, messages, places | A run takes the owner row and the attempt. An eraser takes the other tables, each in one pass before its first delete. | A mentor run, a mentor eraser |
+| 14a | The comments on the work (`comment_placement`) | Lock the feedback, its copies in ID order, then their placements in copy ID order, before the action. | Send, correction, restore, retention and erasure |
 | 15 | The records of what Hephaestus did after a review (`review_feedback`) | Each person's record in account order, with that person's write fence before it. Then the record of the work. | The store of feedback, the end of a review or of a mentor request, an erasure |
 | 16 | Outbox actions | `FOR UPDATE`, after the row that the action serves | The start of a write, the end of an action, a change that cancels or repeats one, an erasure, a purge |
 | 17 | The instance settings row, the frozen model and its connection, the usage row, the personal budget | `FOR UPDATE`, the model and its connection `FOR SHARE` | The grant of a personal model call (`PersonalModelAdmission.grant`) |
@@ -267,6 +268,13 @@ A transaction that holds a later lock and needs an earlier one asks without wait
 - **The workspace, account and membership rows, by a feedback send.** A send that creates or edits copies takes them in share mode after its write fence and its feedback row (`Members.mayServeHeld`).
   It waits for none of these rows. If another transaction changes one of them, the fence rolls back.
   The send tries again a few times, each time in a new transaction, and then ends as a normal retry.
+- **The copy fence and the workspace, account and membership rows, by a review.** The send of a model call first takes its run's row in share mode. It can wait there for a write of that row, such as a renewed lease, and it holds nothing else then.
+  It then takes the copy fence, the review, its job and these rows, all in share mode (`ReviewPermission.askHeld`).
+  It waits for none of them. If another transaction holds one, the call gets `503` with `Retry-After: 1` (`CONTEXT_BUSY`), and the runtime calls again.
+  Two seconds after the start of the transaction, a statement fails, and the call also gets that answer.
+  The claim of a review asks without a lock first (`ReviewPermission.askBeforeClaim`), and takes these rows only immediately before the start.
+  If a row is busy then, the run goes back to the queue and spends no retry.
+  A claim that ends a review takes none of these rows, because the end of a review waits for the write fence of its person.
 - **The workspace and membership rows, by a new question.** The question holds its person's write fence, the account row and the conversation.
   It then takes the key of the workspace row and the membership row in share mode (`Members.tryHold`).
   It waits for neither. A leave holds the workspace row while it waits for the membership or the account, so a wait here could close a cycle.

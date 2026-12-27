@@ -45,6 +45,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
@@ -306,17 +307,11 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     "PublicActivityDTO: provider activity counts by login (ADR 0045)."),
             Map.entry("/user", "CurrentUserViewDTO: the account's identity, roles and consent."),
             Map.entry("/user/ai-choice", "AccountAiChoiceDTO: one choice and its time."),
-            Map.entry(
-                    "/user/check-ins",
-                    "CheckInDTO: the account's weekly check-ins, their schedule and state; no review content."),
             Map.entry("/user/consent", "ConsentStatusDTO: the notice version and consent flags."),
             Map.entry(
                     "/user/exports/{id}",
                     "ExportStatusDTO: an export's status and times; the download is probed apart."),
             Map.entry("/user/features", "FeatureFlagsDTO: two flags."),
-            Map.entry(
-                    "/user/first-agreement",
-                    "FirstAgreementDTO: when the person answered their own first agreement; no review content."),
             Map.entry(
                     "/user/host-pairings/{pairingId}",
                     "HostPairingRequestDTO: the host kind, the device label, the times and three codes."),
@@ -1707,15 +1702,17 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         long workspace = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT workspace_id FROM feedback WHERE id = ?", Long.class, feedback));
         UUID id = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO feedback_copy(id, workspace_id, feedback_id, kind, position, state, external_ref,"
-                        + " write_started_at, posted_at, write_key)"
-                        + " VALUES (?, ?, ?, 'SUMMARY', 0, 'POSTED', ?, now(), now(), ?)",
-                id,
-                workspace,
-                feedback,
-                "canary:" + id,
-                id.toString());
+        PostgreSQLTestContainer.ownerJdbc().update("""
+                WITH sample (id,workspace_id,feedback_id,kind,position,state,external_ref,write_started_at,posted_at,write_key) AS (
+                 VALUES (CAST(? AS uuid),?,CAST(? AS uuid),'SUMMARY',0,'POSTED',?,now(),now(),?)
+                ), stored AS (
+                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position)
+                 SELECT id,workspace_id,feedback_id,kind,position FROM sample RETURNING id
+                )
+                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,external_ref,write_started_at,posted_at,write_key)
+                SELECT id,workspace_id,feedback_id,'PRESENT','PRESENT',
+                       state,external_ref,write_started_at,posted_at,write_key FROM sample JOIN stored USING(id)
+                """, id, workspace, feedback, "canary:" + id, id.toString());
     }
 
     /** An update that the table's guard trigger refuses: written as a fixture, with the triggers off for it alone. */

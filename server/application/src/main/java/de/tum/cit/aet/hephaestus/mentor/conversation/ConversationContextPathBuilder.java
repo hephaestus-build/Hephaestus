@@ -289,9 +289,6 @@ public class ConversationContextPathBuilder {
         String parentId = null;
         for (Head head : selected) {
             ConversationEntry entry = Objects.requireNonNull(rows.get(head.id()));
-            if (entry.getKind() == ConversationEntry.Kind.DIGEST
-                    && entry.getTurnId() != null
-                    && statuses.get(entry.getTurnId()) != ConversationTurn.Status.DONE) continue;
             ObjectNode rendered = renderEntry(entry, head.piId(), parentId, zone);
             if (rendered == null) {
                 continue;
@@ -356,11 +353,9 @@ public class ConversationContextPathBuilder {
     private static @Nullable ObjectNode renderEntry(
             ConversationEntry entry, String piId, @Nullable String parentId, ZoneId zone) {
         JsonNode payload = entry.getPayload();
-        boolean question =
-                entry.getKind() == ConversationEntry.Kind.USER || entry.getKind() == ConversationEntry.Kind.DIGEST;
-        if (question) {
+        if (entry.getKind() == ConversationEntry.Kind.USER) {
             ObjectNode rendered;
-            if (payload != null && payload.isObject() && entry.getKind() == ConversationEntry.Kind.USER) {
+            if (payload != null && payload.isObject()) {
                 rendered = ((ObjectNode) payload).deepCopy();
                 if (entry.getEditedAt() != null) {
                     ((ObjectNode) rendered.path("message")).put("content", userText(entry, zone));

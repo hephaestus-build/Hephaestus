@@ -55,7 +55,7 @@ public class FeedbackResultErasure {
                     throw new PersonDataSelectionIncomplete("Feedback composed after the erasure was admitted has a"
                             + " copy outside Hephaestus that the erasure's selection does not name.");
         ErasedFeedbackWrites.release(actions, workspaceId, citing);
-        return feedback.deleteByWorkspaceIdAndIds(workspaceId, citing.toArray(UUID[]::new));
+        return lineages.erase(workspaceId, citing);
     }
 
     /**
@@ -76,9 +76,11 @@ public class FeedbackResultErasure {
     private static boolean mayBeOutside(FeedbackCopy copy) {
         boolean absent = (copy.getState() == FeedbackCopyState.FAILED || copy.getState() == FeedbackCopyState.WITHHELD)
                 && copy.getReadback() == FeedbackCopyReadback.ABSENT;
-        return !absent
-                && (copy.getPostedAt() != null
-                        || copy.getWriteStartedAt() != null
-                        || copy.getState() == FeedbackCopyState.WRITE_STARTED);
+        return copy.needsRemoval()
+                || copy.located()
+                || (!absent
+                        && (copy.getPostedAt() != null
+                                || copy.getWriteStartedAt() != null
+                                || copy.getState() == FeedbackCopyState.WRITE_STARTED));
     }
 }

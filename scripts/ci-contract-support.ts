@@ -18,7 +18,7 @@ import {
 } from "yaml";
 import { isSet } from "./lib/env.ts";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
-import { committedShards } from "./lib/integration-durations.ts";
+import { committedShards, databaseJobs } from "./lib/integration-durations.ts";
 import { asArray, asRecord, asString, isRecord } from "./lib/json.ts";
 import { exitStatus, CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
 import { commandsOf } from "./lib/task-graph.ts";
@@ -677,6 +677,9 @@ export const numberedIntegrationJobs = Array.from(
 	{ length: shardCount },
 	(_, index) => `Server tests / Integration (${index + 1} of ${shardCount})`,
 );
+
+/** The keys of the database test jobs in ci-build.yml. */
+export const databaseWorkers = databaseJobs().map((_, index) => `server-database-${index + 1}`);
 
 /** `review`, then the numbered shards that the committed integration test durations define. */
 export function integrationShards(): string[] {

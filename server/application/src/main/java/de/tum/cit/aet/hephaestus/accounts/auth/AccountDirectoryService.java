@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIssuanceHolds;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountStandings;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.CommittedConsentQuery;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.FirstAgreementAnswers;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PersonalAiScope;
 import de.tum.cit.aet.hephaestus.accounts.event.AiChoiceChangedEvent;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
@@ -46,7 +45,6 @@ public class AccountDirectoryService
                 AccountIssuanceHolds,
                 AccountStandings,
                 CommittedConsentQuery,
-                FirstAgreementAnswers,
                 People,
                 PersonalAiScope {
     /** The zone ids this runtime knows. A stored id can be unknown after a time zone data update. */
@@ -244,25 +242,6 @@ public class AccountDirectoryService
         var account = accounts.findByIdForUpdate(accountId).orElseThrow();
         account.setTimeZone(timeZone);
         accounts.save(account);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Optional<Instant> firstAgreementAnsweredAt(long accountId) {
-        return accounts.findById(accountId).map(Account::getFirstAgreementAnsweredAt);
-    }
-
-    @Override
-    @Transactional
-    public Instant answerFirstAgreement(long accountId) {
-        var account = accounts.findByIdForUpdate(accountId).orElseThrow();
-        if (account.getStatus() != Account.Status.ACTIVE)
-            throw new IllegalStateException("Only an active account can answer the first agreement");
-        // PostgreSQL keeps microseconds: the moment returned is the moment stored.
-        Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
-        account.setFirstAgreementAnsweredAt(now);
-        accounts.save(account);
-        return now;
     }
 
     private static AccountView view(Account account) {

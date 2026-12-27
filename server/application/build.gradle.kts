@@ -287,6 +287,8 @@ require(!providers.gradleProperty("testSelection").isPresent) {
 val testJvmArgs = providers.gradleProperty("testJvmArgs").orElse("")
 val releaseVersion = providers.gradleProperty("hephaestus.releaseVersion")
 val integrationShard = providers.environmentVariable("HEPHAESTUS_INTEGRATION_SHARD").orElse("")
+// One of the numbered database jobs, or empty for the whole tier.
+val databaseShard = providers.environmentVariable("HEPHAESTUS_DATABASE_SHARD").orElse("")
 // The comma-separated classes of the `affected` shard.
 // scripts/affected-integration-tests.ts selects them for a ready pull request.
 val affectedIntegrationTests =
@@ -361,7 +363,7 @@ fun integrationShards(
     count: Int,
     selected: (String) -> Boolean,
 ): IntegrationShards {
-    require(count > 0) { "The integration test durations need at least one shard" }
+    require(count > 0) { "The test durations need at least one shard" }
     fun <T> entries(field: String, value: (Any?) -> T): Map<String, T> =
         (document[field] as Map<*, *>? ?: emptyMap<String, Any>()).entries.associate {
             it.key as String to value(it.value)
@@ -433,15 +435,13 @@ class OutsideShard(
     }
 }
 
-val integrationDurations =
+fun testDurations(file: String) =
     groovy.json
         .JsonSlurper()
-        .parseText(
-            providers
-                .fileContents(layout.projectDirectory.file("integration-test-durations.json"))
-                .asText
-                .get()
-        ) as Map<*, *>
+        .parseText(providers.fileContents(layout.projectDirectory.file(file)).asText.get())
+        as Map<*, *>
+
+val integrationDurations = testDurations("integration-test-durations.json")
 val integrationPartition =
     integrationShards(integrationDurations, (integrationDurations["shards"] as Number).toInt()) {
         !inReviewShard(it)
@@ -457,12 +457,19 @@ val integrationInventories =
         }
         .toMap()
 
+val databaseDurations = testDurations("database-test-durations.json")
+val databasePartition =
+    integrationShards(databaseDurations, (databaseDurations["shards"] as Number).toInt()) { true }
+val databaseInventories =
+    (1..databasePartition.count).associate { "databaseShard${it}Inventory" to "$it" }
+
 // The limit of one test task. The integration tier sets its own.
 val testTaskTimeout: Duration = Duration.ofMinutes(20)
 val testInventories =
     mapOf("testInventory" to "") +
         testTiers.values.filter { it != "live" }.associateBy { "${it}Inventory" } +
-        integrationInventories.mapValues { "integration" }
+        integrationInventories.mapValues { "integration" } +
+        databaseInventories.mapValues { "database" }
 
 tasks.withType<Test>().configureEach {
     testClassesDirs = sourceSets.test.get().output.classesDirs
@@ -578,6 +585,14 @@ fun Test.selectIntegrationShard(shard: String, shards: IntegrationShards, part: 
     }
 }
 
+fun Test.selectDatabaseShard(shard: String) {
+    if (shard.isEmpty()) return
+    val index =
+        shard.toIntOrNull()?.takeIf { it in 1..databasePartition.count }
+            ?: error("Unknown database shard: $shard (1 to ${databasePartition.count})")
+    exclude(OutsideShard(index, databasePartition))
+}
+
 val splitTasks =
     if (integrationShard.get() in setOf("", "affected")) emptyMap()
     else integrationParts.mapValues { "integration" }
@@ -594,6 +609,7 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" } + splitTasks) {
             // org.gradle.workers.max caps the JVMs at two; the CI job raises it to its four cores.
             maxParallelForks = if (profileTests.get()) 1 else 4
             maxHeapSize = "2g"
+            selectDatabaseShard(databaseShard.get())
         }
         if (tag == "live") {
             // Real provider records carry real names, which only the report may count.
@@ -1091,11 +1107,10 @@ for ((taskName, command) in
                 // review_history keeps from when a review is context. It has no entity.
                 // workspace_source_provider is the view that Connections offers to the SQL of
                 // other modules.
-                // workspace_standing is the view that Workspaces offers to the SQL of other
-                // modules.
+                // Workspaces offers workspace_standing and member_view to the SQL of other modules.
                 // person_view, account_view, identity_provider_view and standing_link_view are the
                 // views that Accounts offers to the SQL of other modules.
-                "--exclude-objects=view:workspace_source_provider,view:workspace_standing,view:person_view,view:account_view,view:identity_provider_view,view:standing_link_view,table:shedlock,table:restore_barrier,table:review_history,table:account_public_activity_hidden_by_default,table:event_publication,table:reply_coverage,table:support_share,table:card_command,table:workspace_practice_repository,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:idx_activity_event_workspace_covering,index:uq_issued_jwt_live_successor,index:uk_mentor_source_app,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version",
+                "--exclude-objects=view:workspace_source_provider,view:workspace_standing,view:member_view,view:person_view,view:account_view,view:identity_provider_view,view:standing_link_view,table:shedlock,table:restore_barrier,table:review_history,table:account_public_activity_hidden_by_default,table:event_publication,table:reply_coverage,table:support_share,table:card_command,table:workspace_practice_repository,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:idx_activity_event_workspace_covering,index:uq_issued_jwt_live_successor,index:uk_mentor_source_app,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version",
             )
         }
     }
@@ -1142,5 +1157,6 @@ for ((taskName, tag) in testInventories) {
         integrationInventories[taskName]?.let { (shard, part) ->
             selectIntegrationShard(shard, integrationPartition, part)
         }
+        databaseInventories[taskName]?.let { selectDatabaseShard(it) }
     }
 }

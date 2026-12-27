@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckFacts;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 
@@ -61,11 +62,12 @@ class EarlierWithdrawalIntegrationTest extends AbstractFeedbackCardIntegrationTe
         run();
         restore();
         // An attempt of the earlier release got no answer. Silent Mode then stops the next one.
-        jdbc.update(
-                "UPDATE feedback_copy SET readback='TRANSIENT', last_error='No answer'"
-                        + " WHERE workspace_id=? AND feedback_id=?",
-                workspace.getId(),
-                feedbackId);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE comment_placement SET readback='TRANSIENT', last_error='No answer'"
+                                + " WHERE workspace_id=? AND owner_id=?",
+                        workspace.getId(),
+                        feedbackId);
         doReturn(new FeedbackCheck(
                         FeedbackCheckStage.EGRESS,
                         false,

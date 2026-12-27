@@ -112,7 +112,7 @@ public class AgentRunAuthority {
                 status.setRollbackOnly();
                 return false;
             }
-            if (handler instanceof WorkspaceRunHandler owner)
+            if (handler instanceof RecheckedRunHandler owner)
                 owner.refused(fence.run(), fence.epoch(), refused.cause());
             else handler.ended(fence.run(), fence.epoch(), AgentRunStopReason.AUTHORITY_CHANGED);
             if (runs.end(fence, AgentRunStopReason.AUTHORITY_CHANGED) == AgentRuns.EndOutcome.ENDED) return true;
@@ -139,14 +139,16 @@ public class AgentRunAuthority {
     /**
      * The refusal for the run's stamp at {@code boundary}; empty while its authority holds. A report draft is instance
      * work: it belongs to no workspace and no person, and carries no authority to recheck. An account stamp holds while
-     * the account on the run is active at the stamped generation. Every other run does work in a
-     * workspace, and its owner names that work.
+     * the account on the run is active at the stamped generation. Every other run does work in a workspace: its {@link
+     * RunOwner} answers, or its {@link WorkspaceRunHandler} names that work.
      */
     private Optional<Refused> refusal(AgentRun run, AgentRunRef ref, AuthorityBoundary boundary) {
         if (run.getKind() == AgentRunKind.DRAFT_REPORT) return Optional.empty();
         Long requested = run.getAuthorizationStamp().account();
         if (requested == null) {
-            var work = handler(run.getKind()) instanceof WorkspaceRunHandler owner
+            var handler = handler(run.getKind());
+            if (handler instanceof RunOwner owner) return refusal(owner.mayGo(ref), boundary);
+            var work = handler instanceof WorkspaceRunHandler owner
                     ? owner.work(ref).orElse(null)
                     : null;
             if (work == null)
@@ -163,23 +165,38 @@ public class AgentRunAuthority {
                 new Refused(new AuthorityRefusal(boundary, AuthorityRefusal.Reason.ACCOUNT_AUTHORITY_NARROWED), null));
     }
 
+    private static Optional<Refused> refusal(RunOwner.Answer answer, AuthorityBoundary boundary) {
+        return switch (answer) {
+            case RunOwner.Go _ -> Optional.empty();
+            case RunOwner.Wait(var reason) ->
+                narrowed(reason).map(narrowed -> new Refused(new AuthorityRefusal(boundary, narrowed), null));
+            case RunOwner.End(var cause) ->
+                Optional.of(new Refused(new AuthorityRefusal(boundary, narrowed(cause)), cause));
+        };
+    }
+
     /** The authority that the answer says is gone; empty while the run goes on. It tells nothing of an AI choice. */
     private static Optional<AuthorityRefusal.Reason> narrowed(ServingAnswer answer) {
         return switch (answer) {
             case ServingAnswer.Go _ -> Optional.empty();
-            case ServingAnswer.Wait(var reason) ->
-                switch (reason) {
-                    case BUSY -> Optional.empty();
-                    // A run does not wait for a workspace to come back.
-                    case PAUSED, CLOSING -> Optional.of(AuthorityRefusal.Reason.WORKSPACE_AUTHORITY_NARROWED);
-                };
-            case ServingAnswer.Ended(var reason) ->
-                Optional.of(
-                        reason == ServingAnswer.EndReason.PERSON_GONE || reason == ServingAnswer.EndReason.NOT_ACTIVE
-                                ? AuthorityRefusal.Reason.ACCOUNT_AUTHORITY_NARROWED
-                                : AuthorityRefusal.Reason.WORKSPACE_AUTHORITY_NARROWED);
+            case ServingAnswer.Wait(var reason) -> narrowed(reason);
+            case ServingAnswer.Ended(var reason) -> Optional.of(narrowed(reason));
             case ServingAnswer.PrivateEnd _ -> Optional.of(AuthorityRefusal.Reason.WORKSPACE_AUTHORITY_NARROWED);
         };
+    }
+
+    private static Optional<AuthorityRefusal.Reason> narrowed(ServingAnswer.WaitReason reason) {
+        return switch (reason) {
+            case BUSY -> Optional.empty();
+            // A run does not wait for a workspace to come back.
+            case PAUSED, CLOSING -> Optional.of(AuthorityRefusal.Reason.WORKSPACE_AUTHORITY_NARROWED);
+        };
+    }
+
+    private static AuthorityRefusal.Reason narrowed(ServingAnswer.@Nullable EndReason cause) {
+        return cause == ServingAnswer.EndReason.PERSON_GONE || cause == ServingAnswer.EndReason.NOT_ACTIVE
+                ? AuthorityRefusal.Reason.ACCOUNT_AUTHORITY_NARROWED
+                : AuthorityRefusal.Reason.WORKSPACE_AUTHORITY_NARROWED;
     }
 
     private AgentRunHandler handler(AgentRunKind kind) {

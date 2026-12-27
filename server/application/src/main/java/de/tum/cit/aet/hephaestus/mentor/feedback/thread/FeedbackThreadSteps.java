@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadChange;
 import de.tum.cit.aet.hephaestus.mentor.adapter.FeedbackThreadStateRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
@@ -107,9 +106,7 @@ class FeedbackThreadSteps {
 
     private @Nullable FeedbackCopy boundCopy(FeedbackThreadResolution row) {
         return copies.findByIdAndWorkspaceId(row.getCopyId(), row.getWorkspaceId())
-                .filter(copy -> copy.getState() == FeedbackCopyState.POSTED
-                        && copy.getExternalRef() != null
-                        && row.getThreadRef().equals(copy.getThreadRef()))
+                .filter(copy -> copy.hasPostingReceipt() && row.getThreadRef().equals(copy.getThreadRef()))
                 .orElse(null);
     }
 
@@ -235,7 +232,8 @@ class FeedbackThreadSteps {
         if (resolutions.humanControlled(row.getWorkspaceId(), row.getItemId(), row.getThreadRef()))
             return FeedbackThreadStopReason.HUMAN_CONTROLLED;
         // A note whose own evidence a person marked incorrect is being retracted: its thread is no longer the claim.
-        if (copy.getRemovalAskedAt() != null
+        if ("GONE".equals(copy.getWanted())
+                || copy.getRemovalAskedAt() != null
                 || visibility.withdrawn(row.getWorkspaceId(), copy.getFeedbackId())
                 || basis.isIncorrect(row.getWorkspaceId(), copy.getFeedbackId()))
             return FeedbackThreadStopReason.WITHDRAWN;

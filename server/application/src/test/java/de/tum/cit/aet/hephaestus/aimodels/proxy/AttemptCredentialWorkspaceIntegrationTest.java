@@ -36,6 +36,8 @@ import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
+import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
+import de.tum.cit.aet.hephaestus.aimodels.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.mentor.composer.ComposerConversations;
 import de.tum.cit.aet.hephaestus.mentor.composer.ComposerTranscript;
 import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
@@ -358,6 +360,24 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
                 Instant.now(),
                 Objects.requireNonNull(scenario.account().getId()));
         admissions.running(pending, 0);
+        // Each step rechecks the review, and the recheck reads the model that the job froze.
+        var model = new FrozenModel(
+                LlmApiProtocol.OPENAI_COMPLETIONS,
+                "https://model.invalid/v1",
+                "model",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                false);
+        jdbc.update(
+                "UPDATE review_job SET config_snapshot=CAST(? AS jsonb) WHERE id=?",
+                json.writeValueAsString(
+                        new ConfigSnapshot(ConfigSnapshot.SCHEMA_VERSION, model, null, null, 600).toJson(json)),
+                pending.jobId());
         long workspaceId = pending.review().getWorkspaceId();
         UUID reviewId = pending.review().getId();
         // The attempt's copies of person data are complete and vouch for it, so admission keeps their authority.

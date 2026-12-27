@@ -315,7 +315,7 @@ class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceInteg
         failed(request);
         var messages = jdbc.query("""
                 SELECT e.id FROM conversation_entry e JOIN conversation c ON c.id=e.conversation_id
-                WHERE c.account_id=? AND e.kind IN ('USER','ANSWER','DIGEST') AND e.redacted_at IS NULL
+                WHERE c.account_id=? AND e.kind IN ('USER','ANSWER') AND e.redacted_at IS NULL
                 """, (rs, row) -> Objects.requireNonNull(rs.getObject(1, UUID.class)), teammate);
         var leftOut = Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
             ownerScope.ofJob(teammate);
@@ -328,7 +328,7 @@ class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceInteg
         assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         var redacted = jdbc.queryForList("""
                 SELECT e.id FROM conversation_entry e JOIN conversation c ON c.id=e.conversation_id
-                WHERE c.account_id=? AND e.kind IN ('USER','ANSWER','DIGEST') AND e.redacted_at IS NOT NULL
+                WHERE c.account_id=? AND e.kind IN ('USER','ANSWER') AND e.redacted_at IS NOT NULL
                 """, UUID.class, teammate);
         assertThat(redacted).isNotEmpty();
         assertThat(leftOut).containsAll(redacted);
@@ -347,7 +347,7 @@ class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceInteg
         entry(in, conversation, account, read, "USER", "Read the file.", null);
         entry(in, conversation, account, read, "TOOL_RESULT", "", readResult());
         entry(in, conversation, account, read, "ANSWER", COPIED, null);
-        entry(in, conversation, account, null, "DIGEST", "A digest of the week.", null);
+        entry(in, conversation, account, null, "ANSWER", "A digest of the week.", null);
         return conversation;
     }
 
@@ -524,8 +524,8 @@ class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceInteg
 
     private void postedReceipt(UUID feedback, UUID turn, UUID answer) {
         jdbc.update(
-                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,state,conversation_turn_id,"
-                        + "conversation_entry_id,created_at,posted_at) VALUES (?,?,?,'CHAT_TURN',?,NULL,'POSTED',?,?,?,?)",
+                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,chat_state,conversation_turn_id,"
+                        + "conversation_entry_id,created_at,chat_posted_at) VALUES (?,?,?,'CHAT_TURN',?,NULL,'POSTED',?,?,?,?)",
                 UUID.randomUUID(),
                 workspace.getId(),
                 feedback,
@@ -541,8 +541,8 @@ class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceInteg
         UUID copy = UUID.randomUUID();
         if (settledUnconfirmed)
             jdbc.update(
-                    "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_key,write_started_at,"
-                            + "conversation_turn_id,stop_reason,readback,last_error,created_at) VALUES (?,?,?,'CHAT_TURN',?,"
+                    "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,chat_state,chat_write_key,chat_write_started_at,"
+                            + "conversation_turn_id,stop_reason,chat_readback,chat_last_error,created_at) VALUES (?,?,?,'CHAT_TURN',?,"
                             + "'WRITE_STARTED',?,?,?,'DELIVERY_UNCONFIRMED','UNKNOWN','The turn stopped.',?)",
                     copy,
                     workspace.getId(),
@@ -554,7 +554,7 @@ class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceInteg
                     Timestamp.from(AT));
         else
             jdbc.update(
-                    "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,state,conversation_turn_id,"
+                    "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,chat_state,conversation_turn_id,"
                             + "created_at) VALUES (?,?,?,'CHAT_TURN',?,NULL,'PLANNED',?,?)",
                     copy,
                     workspace.getId(),

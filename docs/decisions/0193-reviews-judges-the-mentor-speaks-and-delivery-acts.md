@@ -31,10 +31,10 @@ One rule divides the path from a result to a copy on the work:
 3. Delivery acts. It owns a neutral placement record for each copy. The record holds what Delivery placed where, and for which owner key. It also holds the state, receipt, readback, drift, retries and provider identity of the posted copy. The generation of each placement lane (`work_copy_generation`) moves to Delivery.
 
 The decision to withhold a copy and its reason stay with the Mentor. The states and stop reasons of the effect go to Delivery.
-The change decides whether the placement record extends `agent_action`, which already holds the delivery key and the readback.
+Delivery stores each placement in `comment_placement` because one leased send can write several comments and each receipt must outlive the lease.
 
 Delivery names no feedback concept. A receipt goes up through a contract that Delivery owns and the Mentor implements.
-The copy of the Mentor refers to its placement by the delivery key of [ADR 0151](0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md).
+The copy of the Mentor and its placement share the copy ID and workspace. The write keeps the delivery key of [ADR 0151](0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md).
 The columns of the effect move from `feedback_copy` to the placement record of Delivery in one migration.
 This change needs published interfaces and that migration. It needs no move window.
 

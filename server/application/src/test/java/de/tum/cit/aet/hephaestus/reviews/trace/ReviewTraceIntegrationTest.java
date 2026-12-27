@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.lang.reflect.Modifier;
@@ -382,11 +383,18 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
     }
 
     private void comment(UUID feedback) {
-        jdbc.sql("""
-            INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,path,body,state,external_ref,external_url,
-                created_at,write_started_at,posted_at)
-            VALUES(:id,:ws,:feedback,'FILE_NOTE',0,'src/Main.java','Copy text','POSTED','comment-1',:url,:at,:at,:at)
-            """)
+        JdbcClient.create(PostgreSQLTestContainer.ownerJdbc())
+                .sql("""
+                WITH sample (id,workspace_id,feedback_id,kind,position,path,body,state,external_ref,external_url,created_at,write_started_at,posted_at) AS (
+                 VALUES (CAST(:id AS uuid),:ws,CAST(:feedback AS uuid),'FILE_NOTE',0,'src/Main.java','Copy text','POSTED','comment-1',:url,CAST(:at AS timestamptz),CAST(:at AS timestamptz),CAST(:at AS timestamptz))
+                ), stored AS (
+                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position,path,body,created_at)
+                 SELECT id,workspace_id,feedback_id,kind,position,path,body,created_at FROM sample RETURNING id
+                )
+                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,external_ref,external_url,write_started_at,posted_at)
+                SELECT id,workspace_id,feedback_id,'PRESENT','PRESENT',
+                       state,external_ref,external_url,write_started_at,posted_at FROM sample JOIN stored USING(id)
+                """)
                 .param("id", UUID.randomUUID())
                 .param("ws", scenario.workspace().getId())
                 .param("feedback", feedback)
@@ -396,10 +404,18 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
     }
 
     private void noteKeptBackAfterAReaction(UUID feedback) {
-        jdbc.sql("""
-            INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,path,body,state,stop_reason,created_at)
-            VALUES(:id,:ws,:feedback,'FILE_NOTE',1,'src/Main.java','Not sent again','WITHHELD','REACTED_DISAGREE',:at)
-            """)
+        JdbcClient.create(PostgreSQLTestContainer.ownerJdbc())
+                .sql("""
+                WITH sample (id,workspace_id,feedback_id,kind,position,path,body,state,stop_reason,created_at) AS (
+                 VALUES (CAST(:id AS uuid),:ws,CAST(:feedback AS uuid),'FILE_NOTE',1,'src/Main.java','Not sent again','WITHHELD','REACTED_DISAGREE',CAST(:at AS timestamptz))
+                ), stored AS (
+                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position,path,body,created_at,stop_reason)
+                 SELECT id,workspace_id,feedback_id,kind,position,path,body,created_at,CASE WHEN state='WITHHELD' OR stop_reason NOT IN ('DELIVERY_UNCONFIRMED','WRITTEN_BY_ANOTHER_ACCOUNT') THEN stop_reason END FROM sample RETURNING id
+                )
+                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,stop_reason)
+                SELECT id,workspace_id,feedback_id,'PRESENT','NOTHING',
+                       state,CASE WHEN state<>'WITHHELD' AND stop_reason IN ('DELIVERY_UNCONFIRMED','WRITTEN_BY_ANOTHER_ACCOUNT') THEN stop_reason END FROM sample JOIN stored USING(id)
+                """)
                 .param("id", UUID.randomUUID())
                 .param("ws", scenario.workspace().getId())
                 .param("feedback", feedback)

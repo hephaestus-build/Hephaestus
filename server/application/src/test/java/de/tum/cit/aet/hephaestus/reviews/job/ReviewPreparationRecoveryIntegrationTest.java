@@ -23,6 +23,8 @@ import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxResult;
 import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceCaptures;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts;
@@ -40,6 +42,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.micrometer.tracing.Tracer;
@@ -101,6 +104,9 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private AttemptInputs inputs;
+
+    @Autowired
+    private PracticeVersionService versions;
 
     @TempDir
     Path root;
@@ -386,13 +392,18 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
 
     private ReviewJob running(String slug) {
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(slug));
+        var kind = new ItemKind("scm.pull_request");
+        var definition = DefinitionTestFixtures.withAbout(
+                DefinitionTestFixtures.definition(kind, "Practice", "Check.", null), null);
+        var practice = versions.create(
+                new PracticeVersionService.NewPractice(workspace.getId(), "practice", kind, definition, null, 0, null));
         var job = new ReviewJob();
         RuntimeJobTestData.initialize(job, workspace.getId());
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
         job.setStartedAt(Instant.now());
         job.setConfigSnapshot(snapshot().toJson(new JsonMapper()));
         job.prePersist();
-        return jobs.saveAndFlush(RuntimeJobTestData.persistParent(jdbc, job));
+        return jobs.saveAndFlush(RuntimeJobTestData.persistParent(jdbc, job, List.of(practice)));
     }
 
     private ReviewSandboxRuns replacement(

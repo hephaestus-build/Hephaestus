@@ -16,6 +16,7 @@ import {
 	render,
 	runScript,
 	runStep,
+	databaseWorkers,
 } from "./ci-contract-support.ts";
 
 // The Kubernetes legs and the release preflight install every image under the
@@ -603,7 +604,7 @@ for (const event of ["pull_request", "merge_group"]) {
 				{
 					package: result.packaged,
 					generatedApi: buildJob("server-api"),
-					databaseMigrations: buildJob("server-database"),
+					databaseMigrations: databaseWorkers.every(buildJob),
 					postgresDrills: buildJob("postgres-drill"),
 					seededUpgrade: job("Database-upgrade"),
 					startup: job("Server-image"),

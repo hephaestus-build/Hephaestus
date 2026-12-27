@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -280,10 +281,18 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
     }
 
     private void copy(UUID feedbackId, long workspaceId, FeedbackCopyState state, int position, String body) {
-        jdbc.sql("""
-            INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,path,body,state,created_at,write_started_at,posted_at)
-            VALUES(:id,:ws,:feedback,'FILE_NOTE',:position,'src/Example.java',:body,:state,:at,:started,:posted)
-            """)
+        JdbcClient.create(PostgreSQLTestContainer.ownerJdbc())
+                .sql("""
+                WITH sample (id,workspace_id,feedback_id,kind,position,path,body,state,created_at,write_started_at,posted_at) AS (
+                 VALUES (CAST(:id AS uuid),:ws,CAST(:feedback AS uuid),'FILE_NOTE',CAST(:position AS integer),'src/Example.java',:body,:state,CAST(:at AS timestamptz),CAST(:started AS timestamptz),CAST(:posted AS timestamptz))
+                ), stored AS (
+                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position,path,body,created_at)
+                 SELECT id,workspace_id,feedback_id,kind,position,path,body,created_at FROM sample RETURNING id
+                )
+                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,write_started_at,posted_at)
+                SELECT id,workspace_id,feedback_id,'PRESENT',CASE state WHEN 'POSTED' THEN 'PRESENT' WHEN 'RETRACTED' THEN 'GONE' WHEN 'WRITE_STARTED' THEN 'UNKNOWN' ELSE 'NOTHING' END,
+                       state,write_started_at,posted_at FROM sample JOIN stored USING(id)
+                """)
                 .param("id", UUID.randomUUID())
                 .param("ws", workspaceId)
                 .param("feedback", feedbackId)

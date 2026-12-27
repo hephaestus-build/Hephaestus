@@ -457,7 +457,7 @@ class FeedbackSendTransactionsTest {
 
         verify(actions, times(released)).resolveUncertainty(1, action, UncertaintyResolution.FOUND);
         verify(actions, times(released)).resolveUncertainty(anyLong(), any(), any());
-        verify(copies, times(released)).failUnstarted(1, id);
+        verify(copies, times(released)).failUnstarted(1, id, false);
     }
 
     private FeedbackCheck allowed() {

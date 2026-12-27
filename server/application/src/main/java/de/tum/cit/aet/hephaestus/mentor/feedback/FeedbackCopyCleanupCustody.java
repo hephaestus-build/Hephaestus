@@ -71,6 +71,11 @@ public class FeedbackCopyCleanupCustody {
         checks.ifPresent(started -> started.start(workspaceId, List.copyOf(feedbackIds)));
     }
 
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int eraseSelected(long workspaceId, Collection<UUID> selected) {
+        return copies.erase(workspaceId, selected, true);
+    }
+
     private void refuseUnacknowledged(long workspaceId, Collection<UUID> feedbackIds, boolean passUnanswered) {
         var waiting = new LinkedHashSet<UUID>();
         @Nullable PersonDataCopyUnresolved refusal = null;

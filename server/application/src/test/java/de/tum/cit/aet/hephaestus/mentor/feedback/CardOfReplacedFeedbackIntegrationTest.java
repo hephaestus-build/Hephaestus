@@ -666,19 +666,21 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
         int generation = Integer.parseInt(marker.replaceAll(".* gen=([0-9]+) .*", "$1"));
         // The send plans its copy with the lane's next marker and then writes it: a marker changes only while planned.
         var newer = onAnotherReview(FeedbackState.DELIVERED, FeedbackCopyState.PLANNED);
-        jdbc.update(
-                "UPDATE feedback_copy SET write_marker = ? WHERE workspace_id = ? AND feedback_id = ?",
-                marker.replace(" gen=" + generation + " ", " gen=" + (generation + 1) + " "),
-                workspace.getId(),
-                newer.getId());
-        jdbc.update(
-                "UPDATE feedback_copy SET state = 'POSTED', write_started_at = ?, external_ref = ?, posted_at = ?"
-                        + " WHERE workspace_id = ? AND feedback_id = ?",
-                Timestamp.from(AT),
-                "copy-" + newer.getId(),
-                Timestamp.from(AT),
-                workspace.getId(),
-                newer.getId());
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE comment_placement SET write_marker = ? WHERE workspace_id = ? AND owner_id = ?",
+                        marker.replace(" gen=" + generation + " ", " gen=" + (generation + 1) + " "),
+                        workspace.getId(),
+                        newer.getId());
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE comment_placement SET state = 'POSTED', write_started_at = ?, external_ref = ?, posted_at = ?"
+                                + " WHERE workspace_id = ? AND owner_id = ?",
+                        Timestamp.from(AT),
+                        "copy-" + newer.getId(),
+                        Timestamp.from(AT),
+                        workspace.getId(),
+                        newer.getId());
         var newest = page(developerId, newer.getReviewId(), Instant.now());
         withEvidence(newest);
         replaceUnanswered(between, newest);
@@ -756,12 +758,13 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
     @Test
     void shouldKeepTheReplacedCardWhoseSendStartedItsWriteWhenANewerGenerationFollows() {
         var first = replacedWhileItsSendWaits();
-        jdbc.update(
-                "UPDATE feedback_copy SET state = 'WRITE_STARTED', write_started_at = ?"
-                        + " WHERE workspace_id = ? AND feedback_id = ?",
-                Timestamp.from(AT),
-                workspace.getId(),
-                feedbackId);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE comment_placement SET state = 'WRITE_STARTED', write_started_at = ?"
+                                + " WHERE workspace_id = ? AND owner_id = ?",
+                        Timestamp.from(AT),
+                        workspace.getId(),
+                        feedbackId);
 
         newerGeneration(developerId, true);
 
@@ -815,19 +818,21 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
                 .deliveredAt(AT)
                 .build());
         summary(onWork, FeedbackCopyState.PLANNED);
-        jdbc.update(
-                "UPDATE feedback_copy SET write_marker = ? WHERE workspace_id = ? AND feedback_id = ?",
-                newer,
-                workspace.getId(),
-                onWork.getId());
-        jdbc.update(
-                "UPDATE feedback_copy SET state = 'POSTED', write_started_at = ?, external_ref = ?, posted_at = ?"
-                        + " WHERE workspace_id = ? AND feedback_id = ?",
-                Timestamp.from(AT),
-                "copy-" + onWork.getId(),
-                Timestamp.from(AT),
-                workspace.getId(),
-                onWork.getId());
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE comment_placement SET write_marker = ? WHERE workspace_id = ? AND owner_id = ?",
+                        newer,
+                        workspace.getId(),
+                        onWork.getId());
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE comment_placement SET state = 'POSTED', write_started_at = ?, external_ref = ?, posted_at = ?"
+                                + " WHERE workspace_id = ? AND owner_id = ?",
+                        Timestamp.from(AT),
+                        "copy-" + onWork.getId(),
+                        Timestamp.from(AT),
+                        workspace.getId(),
+                        onWork.getId());
     }
 
     /**

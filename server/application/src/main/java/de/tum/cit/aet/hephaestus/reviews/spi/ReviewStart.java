@@ -42,20 +42,32 @@ public interface ReviewStart {
     ReviewStopReason stopReason(long workspaceId, UUID reviewId);
 
     /**
-     * Ends a queued event review, before its claim spends a sandbox, when it is provably obsolete. The review
-     * scope no longer covers its work, or the person of each listed practice: each ends withheld
+     * Ends a queued event review, before its claim spends a sandbox, when what changed around it left it without a
+     * purpose. First it asks {@link #replaceByNewerOccasion}. When that ends nothing, it ends a review that is provably
+     * obsolete. The review scope no longer covers its work, or the person of each listed practice: each ends withheld
      * {@code OUTSIDE_REVIEW_SCOPE}, as admission would withhold it after the run, and the review ends with
      * {@code STALE_ROLLOUT_REVISION}. No other review setting ends a review. Or a newer review of the item measured
-     * each listed practice or can still measure it:
-     * each ends withheld {@code REPLACED}, and the next readiness edge selects one again if that newer review ends
-     * without measuring it. Moved sources alone end nothing: the run captures them again. A person's request, a trial,
-     * a scheduled or backfill review, a started review and a review in an inactive workspace are never ended here. The
-     * caller's transaction holds the parent's lock and must cancel the job in the same commit.
+     * each listed practice or can still measure it: each ends withheld {@code REPLACED}, and the next readiness edge
+     * selects one again if that newer review ends without measuring it. Moved sources alone end nothing: the run
+     * captures them again. A person's request, a trial, a scheduled or backfill review, a started review and a review
+     * in an inactive workspace are never ended here. The caller's transaction holds the parent's lock and must cancel
+     * the job in the same commit.
      *
      * @return the review's stop reason when it ended here, or null when it runs
      */
     @Nullable
-    ReviewStopReason endBeforeStart(long workspaceId, UUID reviewId);
+    ReviewStopReason endIfUnwanted(long workspaceId, UUID reviewId);
+
+    /**
+     * Ends a review that never started and whose every listed practice is about a hidden person. The review ends as it
+     * would end after a run: each listed practice is withheld with {@code ROLE_UNAVAILABLE}, and the review is partial
+     * with {@code READINESS_REFUSED}. The caller asked {@link #endIfUnwanted} first and must cancel the job in the same
+     * commit.
+     *
+     * @return false, and nothing changes, when the review has ended or its cancellation was requested
+     * @throws IllegalStateException when the review started and has not ended, or lists no practice
+     */
+    boolean endForHiddenPeople(long workspaceId, UUID reviewId);
 
     /** Why a review of the item waits for its tool now, or null when it need not wait. */
     @Nullable

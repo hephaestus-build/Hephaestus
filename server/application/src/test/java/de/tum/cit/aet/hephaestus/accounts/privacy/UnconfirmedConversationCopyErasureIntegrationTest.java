@@ -2326,7 +2326,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
     /** Why the receipt left the feedback's conversation copy unconfirmed; {@code null} while no receipt settled it. */
     private @Nullable String lastError(UUID feedback) {
         return jdbc.queryForObject(
-                "SELECT last_error FROM feedback_copy WHERE feedback_id=? AND kind='CHAT_TURN'",
+                "SELECT chat_last_error FROM feedback_copy WHERE feedback_id=? AND kind='CHAT_TURN'",
                 String.class,
                 feedback);
     }

@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmModelUnavailableException;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunLease;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.FrozenRunModel;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
@@ -17,10 +18,15 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Later;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.May;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Never;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Why;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamAiPermission;
 import java.time.Duration;
 import java.time.Instant;
@@ -37,7 +43,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 
 @Component
 @ConditionalOnAgentRuntime
@@ -56,9 +61,9 @@ public class ReviewJobClaimService {
 
     private final ReviewJobRepository jobRepository;
     private final ReviewMemberAiPolicy memberAiPolicy;
+    private final ReviewPermission permission;
     private final ReviewMethodVerifier methods;
     private final ReviewJobAssignments assignments;
-    private final ObjectMapper objectMapper;
     private final ReviewStart reviewStart;
     private final RunModelBudgets budgets;
     private final RunModelAdmission models;
@@ -70,9 +75,9 @@ public class ReviewJobClaimService {
     public ReviewJobClaimService(
             ReviewJobRepository jobRepository,
             ReviewMemberAiPolicy memberAiPolicy,
+            ReviewPermission permission,
             ReviewMethodVerifier methods,
             ReviewJobAssignments assignments,
-            ObjectMapper objectMapper,
             ReviewStart reviewStart,
             RunModelBudgets budgets,
             RunModelAdmission models,
@@ -85,9 +90,9 @@ public class ReviewJobClaimService {
         this.reviewRuns = reviewRuns;
         this.poolAdmission = poolAdmission;
         this.memberAiPolicy = memberAiPolicy;
+        this.permission = permission;
         this.methods = methods;
         this.assignments = assignments;
-        this.objectMapper = objectMapper;
         this.reviewStart = reviewStart;
         this.budgets = budgets;
         this.models = models;
@@ -110,6 +115,9 @@ public class ReviewJobClaimService {
     /** The run's model pool takes no other measuring review now, so the run waits for its next pull. */
     record PoolWait(UUID runId, long poolId) implements ClaimAttempt {}
 
+    /** The workspace or a person of the review ended it for good. The cause is what every reader may learn, or null. */
+    record NotServed(ServingAnswer.@Nullable EndReason cause) implements ClaimAttempt {}
+
     enum ClaimOutcome implements ClaimAttempt {
         /** The workspace's budget holds the job. */
         BUDGET_HELD,
@@ -117,6 +125,8 @@ public class ReviewJobClaimService {
         SOURCE_HELD,
         /** The provider paused this server's access to the tool of the work; the wait spends no retry. */
         SOURCE_PAUSED,
+        /** Something keeps the review from its start only for now; the wait spends no retry. */
+        WAITS,
         /** The team AI rule could not be read; the run waits and spends a retry, so the wait has an end. */
         TEAM_CHECK_FAILED
     }
@@ -183,12 +193,20 @@ public class ReviewJobClaimService {
                     ReviewJobTerminal.endRun(runs, fence, ended.status());
                     yield Optional.empty();
                 }
+                case NotServed(var cause) -> {
+                    // What a boundary records for a review that already runs.
+                    reviewRuns.refused(fence.run(), fence.epoch(), cause);
+                    runs.end(fence, AgentRunStopReason.AUTHORITY_CHANGED);
+                    jobTelemetry.claimRefused("not_served");
+                    yield Optional.empty();
+                }
                 case PoolWait waiting -> {
                     runs.deferReviewForPool(fence);
                     yield Optional.empty();
                 }
                 case ClaimOutcome held -> {
                     switch (held) {
+                        case WAITS -> runs.defer(fence, AgentRuns.Deferral.LOCKED);
                         case TEAM_CHECK_FAILED ->
                             runs.requeue(fence, AgentRuns.Charge.SPEND, TEAM_CHECK_RETRY_INTERVAL, null);
                         case SOURCE_HELD ->
@@ -222,7 +240,7 @@ public class ReviewJobClaimService {
                 job.getWorkspaceId(),
                 job.getAttempt(),
                 job.getRunId(),
-                preparation.diagnosis(objectMapper, job.getAttempt()));
+                preparation.diagnosis(job.getAttempt()));
         jobTelemetry.preparationFailed(job, preparation, "FAILED");
         return new TerminalClaim(job, ReviewJobStatus.FAILED);
     }
@@ -233,10 +251,11 @@ public class ReviewJobClaimService {
         if (memberAiPolicy.isJobSuppressed(job)) return cancelErased(job);
         // The claim holds the review and job. Reuse its frozen assignments, but read every policy live.
         var assigned = assignments.load(job);
-        var suppressed = memberAiPolicy.suppressedAssignment(job, assigned);
-        if (suppressed == ReviewJobCancellationReason.PERSON_ATTRIBUTION_UNKNOWN) return cancelUnattributed(job);
-        if (suppressed != null) return cancelErased(job);
-        if (memberAiPolicy.requesterLeft(job)) return cancelLeft(job);
+        ReviewPermission.Decision may = mayStart(job);
+        Why why = may instanceof Never never ? never.why() : null;
+        if (why == Why.UNATTRIBUTED) return cancelUnattributed(job);
+        if (why == Why.ERASED) return cancelErased(job);
+        if (why == Why.REQUESTER_LEFT) return cancelLeft(job);
 
         // A trial or a review handed to another producer has no composition to resume after a lost lease.
         if (ResultAdmissionService.isAdmitted(job) && !reviewRuns.composes(job)) {
@@ -263,8 +282,7 @@ public class ReviewJobClaimService {
         // review that no model may read. A refused job is cancelled, also with staged results, because an attempt that
         // only withholds still prepares its sandbox for an open practice. Only a composition, which reads no work, is
         // claimed to withhold.
-        Boolean refused = refusesTeamWork(job);
-        if (refused == null) {
+        if (may == null) {
             if (!reviewRuns.retriesExhausted(job, assignments.hasStaged(job))) return ClaimOutcome.TEAM_CHECK_FAILED;
             job.fail(Instant.now());
             job.setErrorMessage(
@@ -272,7 +290,7 @@ public class ReviewJobClaimService {
             jobRepository.save(job);
             return new TerminalClaim(job, ReviewJobStatus.FAILED);
         }
-        if (refused) {
+        if (why == Why.TEAM_AI) {
             if (composing) return claimToWithhold(job, fence, assigned, CompositionStop.TEAM_AI_NOT_PERMITTED);
             job.cancel(
                     ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED, TeamAiPermission.NOT_PERMITTED, Instant.now());
@@ -283,30 +301,27 @@ public class ReviewJobClaimService {
 
         // One gate and one metric for each choice that keeps the models from the work. What staff see of the job
         // must not tell In-house from No AI, because the choice is private (ADR 0125 decision 1).
-        if (!memberAiPolicy.permitsReview(job, assigned)
-                || memberAiPolicy.choiceExcludesEveryReadyModel(job, assigned)) {
+        if (why == Why.AI_CHOICE || memberAiPolicy.choiceExcludesEveryReadyModel(job, assigned)) {
             if (composing) return claimToWithhold(job, fence, assigned, CompositionStop.NO_AI);
             return refuseMemberAi(job);
         }
 
-        ReviewStopReason replaced = reviewStart.replaceByNewerOccasion(job.getWorkspaceId(), job.getReviewId());
-        if (replaced != null) {
-            var reason = ReviewJobCancellationReason.forEndedReview(replaced);
-            job.cancel(reason, "A newer update of the work replaced this review before it started.", Instant.now());
-            jobRepository.save(job);
-            jobTelemetry.claimRefused(reason.name().toLowerCase(Locale.ROOT));
-            return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
-        }
+        // The workspace is paused or closing: the review waits, and no claim takes it before the workspace is back.
+        if (may instanceof Later) return ClaimOutcome.WAITS;
+        if (may instanceof Never never && why != Why.HIDDEN) return new NotServed(never.cause());
 
-        // Before retries, budget, model and pool: a provably obsolete review ends here, so its claim spends no sandbox,
-        // capture or model call.
-        ReviewStopReason ended = reviewStart.endBeforeStart(job.getWorkspaceId(), job.getReviewId());
+        // Before retries, budget, model and pool: a review that a newer update replaced, or that is provably obsolete,
+        // ends here, so its claim spends no sandbox, capture or model call. It holds no row of a person or of the
+        // workspace yet, because the end of a review waits for the write fence of each person.
+        ReviewStopReason ended = reviewStart.endIfUnwanted(job.getWorkspaceId(), job.getReviewId());
         if (ended != null) {
             var reason = ReviewJobCancellationReason.forEndedReview(ended);
-            job.cancel(reason, "Its review ended before it started: " + ended.name() + ".", Instant.now());
-            jobRepository.save(job);
-            jobTelemetry.claimRefused(reason.name().toLowerCase(Locale.ROOT));
-            return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
+            return cancelEnded(job, reason, "Its review ended before it started: " + ended.name() + ".");
+        }
+        if (why == Why.HIDDEN) {
+            if (!reviewStart.endForHiddenPeople(job.getWorkspaceId(), job.getReviewId())) return cancelWithParent(job);
+            return cancelEnded(
+                    job, ReviewJobCancellationReason.REVIEW_ENDED, "Nobody whose work it reads is reviewed any more.");
         }
 
         // Before retries, budget and model: an attempt could read no source, and a composition would withhold its
@@ -361,6 +376,10 @@ public class ReviewJobClaimService {
             if (!pool.admitted()) return new PoolWait(fence.runId(), pool.poolId());
         }
 
+        // Asked again, and held until the start commits. Whatever changed since the first answer, the run goes back
+        // without a spent retry, and its next claim finds and records the reason.
+        if (!(permission.askHeld(job.run()) instanceof May)) return ClaimOutcome.WAITS;
+
         if (!(ResultAdmissionService.isContinuation(job)
                 ? reviewStart.compose(job.getWorkspaceId(), job.getReviewId())
                 : reviewStart.start(job.getWorkspaceId(), job.getReviewId()))) return cancelWithParent(job);
@@ -375,17 +394,24 @@ public class ReviewJobClaimService {
         return new ClaimResult(job, fence, model, itemKind);
     }
 
-    /** Whether the team AI rule keeps the job's review from every model; null when the rule could not be read. */
-    private @Nullable Boolean refusesTeamWork(ReviewJob job) {
+    /** Whether the review may start, without a lock; null when the team AI rule could not be read. */
+    private ReviewPermission.@Nullable Decision mayStart(ReviewJob job) {
         try {
-            return memberAiPolicy.refusesTeamWork(job.getWorkspaceId(), job.getReviewId());
-        } catch (RuntimeException failure) {
+            return permission.askBeforeClaim(job.run());
+        } catch (ReviewMemberAiPolicy.TeamAiRuleUnreadable failure) {
             log.warn(
                     "The team AI rule could not be read; the claim waits: jobId={}, failure={}",
                     job.getId(),
                     failure.getClass().getSimpleName());
             return null;
         }
+    }
+
+    private TerminalClaim cancelEnded(ReviewJob job, ReviewJobCancellationReason reason, String message) {
+        job.cancel(reason, message, Instant.now());
+        jobRepository.save(job);
+        jobTelemetry.claimRefused(reason.name().toLowerCase(Locale.ROOT));
+        return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
     }
 
     /**

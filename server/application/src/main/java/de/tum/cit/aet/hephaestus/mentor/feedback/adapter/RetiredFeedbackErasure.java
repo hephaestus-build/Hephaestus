@@ -52,7 +52,7 @@ class RetiredFeedbackErasure implements FeedbackErasure {
                 lineages.lockForErasure(workspaceId, feedback.idsBasedOn(workspaceId, resultIds.toArray(UUID[]::new)));
         if (ids.isEmpty()) return 0;
         if (cause != ResultErasureCause.RETENTION) redactChatAnswers(workspaceId, ids);
-        return feedback.deleteByWorkspaceIdAndIds(workspaceId, ids.toArray(UUID[]::new));
+        return lineages.erase(workspaceId, ids);
     }
 
     /** After the results are locked, as the person erasure orders them, and before the copies go. */
@@ -78,6 +78,6 @@ class RetiredFeedbackErasure implements FeedbackErasure {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public int deleteWorkspaceFeedback(long workspaceId) {
-        return feedback.deleteOfWorkspace(workspaceId);
+        return lineages.erase(workspaceId, feedback.idsOfWorkspace(workspaceId));
     }
 }

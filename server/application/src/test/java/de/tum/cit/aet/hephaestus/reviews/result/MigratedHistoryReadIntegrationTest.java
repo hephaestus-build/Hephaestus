@@ -910,17 +910,29 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                     scenario.account().getId(),
                     body);
         }
-        jdbc.update(
-                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,path,state,posted_at,conversation_entry_id) VALUES (?,?,?,?,0,?,?,'POSTED',now(),?)",
-                UUID.randomUUID(),
-                scenario.workspace().getId(),
-                feedbackId,
-                destination == FeedbackDestination.CONVERSATION
-                        ? "CHAT_TURN"
-                        : destination == FeedbackDestination.ON_WORK ? "FILE_NOTE" : "SUMMARY",
-                destination == FeedbackDestination.ON_WORK ? body : null,
-                destination == FeedbackDestination.ON_WORK ? "src/Main.java" : null,
-                destination == FeedbackDestination.CONVERSATION ? message : null);
+        if (destination == FeedbackDestination.CONVERSATION) {
+            jdbc.update(
+                    "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,chat_state,chat_posted_at,conversation_entry_id) VALUES (gen_random_uuid(),?,?,'CHAT_TURN',0,'POSTED',now(),?)",
+                    scenario.workspace().getId(),
+                    feedbackId,
+                    message);
+        } else {
+            PostgreSQLTestContainer.ownerJdbc()
+                    .update(
+                            """
+              WITH stored AS (
+                INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,path)
+                VALUES (gen_random_uuid(),?,?,?,0,?,?) RETURNING id,workspace_id,feedback_id
+              )
+              INSERT INTO comment_placement(copy_id,workspace_id,owner_id,wanted,seen,state,posted_at)
+              SELECT id,workspace_id,feedback_id,'PRESENT','PRESENT','POSTED',now() FROM stored
+              """,
+                            scenario.workspace().getId(),
+                            feedbackId,
+                            destination == FeedbackDestination.ON_WORK ? "FILE_NOTE" : "SUMMARY",
+                            destination == FeedbackDestination.ON_WORK ? body : null,
+                            destination == FeedbackDestination.ON_WORK ? "src/Main.java" : null);
+        }
         var other = data.member(scenario.workspace().getId());
         jdbc.update(
                 "UPDATE membership SET role='ADMIN' WHERE workspace_id=? AND account_id=?",

@@ -97,7 +97,7 @@ public class FeedbackLineages {
         if (expired.isEmpty()) return;
         custody.release(workspaceId, expired);
         locations.keepOf(workspaceId, expired);
-        feedback.deleteByWorkspaceIdAndIds(workspaceId, array(expired));
+        copies.erase(workspaceId, expired, false);
     }
 
     /**
@@ -131,6 +131,11 @@ public class FeedbackLineages {
             if (locked.containsAll(written)) return lineages;
             locked.addAll(feedback.lockIds(workspaceId, array(written)));
         }
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int erase(long workspaceId, Collection<UUID> locked) {
+        return copies.erase(workspaceId, locked, false);
     }
 
     private static UUID[] array(Collection<UUID> ids) {

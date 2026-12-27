@@ -67,6 +67,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -157,7 +158,8 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
         UUID review = review();
         var piece = publicPiece(review, "Name the missing failure case.", contextFor(review));
         var other = sibling(developerId, itemId, FeedbackCopyState.WRITE_STARTED);
-        jdbc.update("UPDATE feedback_copy SET readback='UNKNOWN' WHERE feedback_id=?", other.getId());
+        PostgreSQLTestContainer.ownerJdbc()
+                .update("UPDATE comment_placement SET readback='UNKNOWN' WHERE owner_id=?", other.getId());
         settledSend(other);
         newSender().send(workspace.getId(), piece);
         assertThat(provider.summaryCreates).isZero();
@@ -169,7 +171,10 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
         UUID review = review();
         var piece = publicPiece(review, "Name the missing failure case.", contextFor(review));
         var other = sibling(developerId, itemId, FeedbackCopyState.WRITE_STARTED);
-        jdbc.update("UPDATE feedback_copy SET state='FAILED', readback='ABSENT' WHERE feedback_id=?", other.getId());
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE comment_placement SET state='FAILED', readback='ABSENT' WHERE owner_id=?",
+                        other.getId());
         newSender().send(workspace.getId(), piece);
         assertThat(provider.summaryCreates).isEqualTo(1);
     }
@@ -270,7 +275,8 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
         newSender(staging).send(workspace.getId(), feedbackId);
         staging.inFlight.clear();
         // As an earlier release left it: the write started, and nobody recorded when it was sent.
-        jdbc.update("UPDATE feedback_copy SET write_sent_at = NULL WHERE feedback_id = ?", feedbackId);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update("UPDATE comment_placement SET write_sent_at = NULL WHERE owner_id = ?", feedbackId);
 
         due();
         newSender(staging).send(workspace.getId(), feedbackId);
@@ -290,12 +296,13 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
         newSender(staging).send(workspace.getId(), feedbackId);
         // The request ended without publishing anything, and the settle time has passed.
         staging.inFlight.clear();
-        jdbc.update(
-                "UPDATE feedback_copy SET write_sent_at = ? WHERE feedback_id = ?",
-                Timestamp.from(Instant.now()
-                        .minus(FeedbackSendTransactions.WRITE_SETTLED)
-                        .minusSeconds(60)),
-                feedbackId);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE comment_placement SET write_sent_at = ? WHERE owner_id = ?",
+                        Timestamp.from(Instant.now()
+                                .minus(FeedbackSendTransactions.WRITE_SETTLED)
+                                .minusSeconds(60)),
+                        feedbackId);
 
         due();
         newSender(staging).send(workspace.getId(), feedbackId);

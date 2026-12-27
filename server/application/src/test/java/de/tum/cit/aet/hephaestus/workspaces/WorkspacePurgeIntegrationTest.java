@@ -1215,7 +1215,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             var delivered = modelFixtures.feedback(
                     second, FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, "Delivered guidance");
             UUID copyId = FeedbackIds.copy(delivered.getId(), FeedbackCopyKind.CHAT_TURN, 0);
-            feedbackCopyRepository.save(FeedbackCopy.builder()
+            feedbackCopyRepository.saveAndFlush(FeedbackCopy.builder()
                     .id(copyId)
                     .writeKey(copyId.toString())
                     .writeMarker(FeedbackTestMarkers.copyMarker(copyId))

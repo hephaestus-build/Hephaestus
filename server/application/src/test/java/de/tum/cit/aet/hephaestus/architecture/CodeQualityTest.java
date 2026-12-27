@@ -129,6 +129,9 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // The one store of the outbox: every claim, lease, write fence and settlement of an agent_action
                     // goes through it.
                     "ActionStore",
+                    // A placement has one writer. The copy repository pairs its reads and writes with the stored text.
+                    "StoredCommentPlacements",
+                    "FeedbackCopyRepository",
                     // The one lease model of agent work: every transition a caller makes on agent_run goes through it
                     // (docs/contributor/agent-runs.mdx). Only the reaper writes runs on its own, for expired leases and
                     // overdue runs.
@@ -202,6 +205,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "FeedbackCopyRepository.confirmPosted",
                     "FeedbackCopyRepository.recordConversationDelivered",
                     "FeedbackCopyRepository.recordConversationOutcome",
+                    "FeedbackCopyRows.recordConversationOutcome",
                     "FeedbackRepository.recordFirstRead",
                     "ItemEventRepository.insertIfAbsent",
                     // Native INSERT ... ON CONFLICT DO NOTHING of a pairing request; each column is a distinct @Param.

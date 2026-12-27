@@ -125,6 +125,11 @@ public class AttemptCopyReceipts {
         receipts.holdCopyAdmission();
     }
 
+    /** See {@link EvidenceReceipts#tryHoldCopyAdmission}. */
+    public boolean tryHoldCopyAdmission() {
+        return receipts.tryHoldCopyAdmission();
+    }
+
     /** See {@link EvidenceReceipts#vouchesForLiveAttempt}. */
     public boolean vouchesForLiveAttempt(ResultAdmissionService.AdmissionIdentity identity) {
         return receipts.vouchesForLiveAttempt(identity.jobId(), identity.workspaceId(), identity.attempt());

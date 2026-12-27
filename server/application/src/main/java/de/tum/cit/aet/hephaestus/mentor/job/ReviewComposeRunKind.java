@@ -4,15 +4,13 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
-import de.tum.cit.aet.hephaestus.agentruns.run.WorkspaceRunHandler;
+import de.tum.cit.aet.hephaestus.agentruns.run.RunOwner;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
-import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
-import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -27,7 +25,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @ConditionalOnServerRole
-public class ReviewComposeRunKind implements WorkspaceRunHandler {
+public class ReviewComposeRunKind implements RunOwner {
     private final ReviewRunKind review;
     private final ReviewJobRepository jobs;
     private final ReviewAttemptCustody custody;
@@ -49,8 +47,13 @@ public class ReviewComposeRunKind implements WorkspaceRunHandler {
     }
 
     @Override
-    public Optional<Members.Work> work(AgentRunRef run) {
-        return review.work(run);
+    public Answer mayGo(AgentRunRef run) {
+        return review.mayGo(run);
+    }
+
+    @Override
+    public Answer mayGoHeld(AgentRunRef run) {
+        return review.mayGoHeld(run);
     }
 
     @Override
