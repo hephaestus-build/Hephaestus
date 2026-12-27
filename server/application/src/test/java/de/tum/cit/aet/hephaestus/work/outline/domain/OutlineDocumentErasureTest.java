@@ -22,7 +22,7 @@ import org.mockito.ArgumentCaptor;
 
 /**
  * While the connection stays, the other modules erase between the lock of the document rows and their deletion, and hear
- * why. After its end they erased before Work, each in its own transaction.
+ * why. When it ends, they erase before Work.
  */
 @Tag("unit")
 class OutlineDocumentErasureTest {

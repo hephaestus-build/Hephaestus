@@ -51,8 +51,8 @@ public class OutlineDocumentErasure {
     }
 
     /**
-     * Erases the documents of an ended connection and returns how many it deleted. The other modules erased what they
-     * derived from them before, each as an owner of derived rows ({@code ConnectionDataErasure}).
+     * Erases the documents of a connection that ends or ended, and returns how many it deleted. The other modules erased
+     * what they derived from them before, each as an owner of derived rows ({@code ConnectionDataErasure}).
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public long eraseWorkspace(long workspaceId) {

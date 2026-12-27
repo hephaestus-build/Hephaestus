@@ -26,7 +26,8 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>Nothing can read a document after this commits and before Work deletes it. The end of the connection revoked every
  * conversation sandbox of the workspace, a later one is given no Outline document, and the workspace cannot connect
- * Outline again until the erasure is complete.
+ * Outline again until the erasure is complete. A purge and a restore keep the context fence from this step until they
+ * commit, so nothing reads a document there either.
  */
 @Component
 @ConditionalOnServerRole

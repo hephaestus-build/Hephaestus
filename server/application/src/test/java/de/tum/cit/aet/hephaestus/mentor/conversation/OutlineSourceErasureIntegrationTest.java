@@ -489,34 +489,20 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(redacted(read.answer())).containsExactly(true);
     }
 
-    /** Where the erasure after a disconnect stops: PostgreSQL refuses the first change of this table. */
-    enum Stop {
-        AT_THE_MENTOR("UPDATE", "conversation_entry"),
-        AT_WORK("DELETE", "outline_document");
-
-        private final String change;
-        private final String table;
-
-        Stop(String change, String table) {
-            this.change = change;
-            this.table = table;
-        }
-    }
-
     /**
-     * O3b: Reviews, the Mentor and Work each commit their own part. What an earlier module erased stays erased, a later
-     * one keeps its rows, and the stored date starts the next pass.
+     * O3b: The Mentor and Work each commit their own part. If Work cannot delete the documents, the answers stay erased,
+     * and the stored date starts the next pass.
      */
-    @ParameterizedTest
-    @EnumSource(Stop.class)
-    void shouldKeepWhatEarlierModulesErasedAndFinishLaterWhenAModuleCannotErase(Stop stop) {
+    @Test
+    void shouldKeepTheAnswersErasedAndFinishLaterWhenTheDocumentsCannotBeDeleted() {
         OutlineDocument document = document("stopped-disconnect");
         Answered read = answerReadingArchive(List.of(document), readCall(FILE), "From the document.");
         Result result = resultOn(document);
         schemaOwner.execute("CREATE FUNCTION " + BLOCK
                 + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'erasure blocked'; END $$");
-        schemaOwner.execute("CREATE TRIGGER " + BLOCK + " BEFORE " + stop.change + " ON " + stop.table
-                + " FOR EACH ROW WHEN (OLD.workspace_id = " + ws + ") EXECUTE FUNCTION " + BLOCK + "()");
+        schemaOwner.execute(
+                "CREATE TRIGGER " + BLOCK + " BEFORE DELETE ON outline_document FOR EACH ROW WHEN (OLD.workspace_id = "
+                        + ws + ") EXECUTE FUNCTION " + BLOCK + "()");
         try {
             assertThatThrownBy(this::disconnect).hasStackTraceContaining("erasure blocked");
         } finally {
@@ -524,8 +510,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         }
 
         assertThat(exists(result)).isFalse();
-        assertThat(redacted(read.answer(), read.toolResult()))
-                .containsExactly(stop == Stop.AT_WORK, stop == Stop.AT_WORK);
+        assertThat(redacted(read.answer(), read.toolResult())).containsExactly(true, true);
         assertThat(documents.existsById(document.getId())).isTrue();
         assertThat(reloaded().getState()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(reloaded().getEraseAfter()).isNotNull();

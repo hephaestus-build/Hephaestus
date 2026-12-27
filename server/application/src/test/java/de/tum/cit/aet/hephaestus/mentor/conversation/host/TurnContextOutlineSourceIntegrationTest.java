@@ -366,9 +366,11 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
         review(document);
         TurnSandboxRunKind kind = kind(ConversationTurnFixtures.contexts(beans));
         Conversation other = colleagueConversation();
-        ask(other, "How do we release?");
+        ConversationTurn before = ask(other, "How do we release?");
         SandboxRun earlier = claim(kind, other);
         kind.context(earlier);
+        assertThat(sources(before.getId()))
+                .anyMatch(source -> Objects.requireNonNull(source).startsWith("OUTLINE_DOCUMENT"));
 
         lifecycle.disconnect(
                 connections.findById(connection.getId()).orElseThrow(),
