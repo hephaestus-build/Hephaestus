@@ -1,12 +1,14 @@
-package de.tum.cit.aet.hephaestus.workspaces.resource;
+package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import java.util.Optional;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.MDC;
+import org.springframework.modulith.NamedInterface;
 
 /** The durable's workspace on the dispatch thread; installation deliveries have no workspace. */
+@NamedInterface(name = "inbox", propagate = false)
 public record IntegrationDispatchScope(@Nullable Long workspaceId) {
 
     private static final ThreadLocal<@Nullable IntegrationDispatchScope> CURRENT = new ThreadLocal<>();

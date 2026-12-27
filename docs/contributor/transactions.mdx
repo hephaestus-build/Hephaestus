@@ -533,6 +533,7 @@ Each of these takes a pair of locks against the table. Do not add one without it
 
   A workspace purge or a restore must finish in the caller's transaction.
   Call every `hold` before the fence, then erase all batches in the same order.
+  Two owners of derived rows go in their `@Order`: Reviews (place 11) before the Mentor (place 12).
   `hold` is its own step because a collection removal and a channel erasure hold their source rows while they wait for the fence.
   The results go before the source rows because review admission locks a review before its item.
   Each `erase` refuses to run without the fence.

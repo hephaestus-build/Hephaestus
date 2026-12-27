@@ -115,6 +115,13 @@ class ScanReportComparisonTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldMatchProblemsAcrossMethodsButNotAcrossStandards() {
+        assertThat(Comparison.values())
+                .filteredOn(ProblemComparison::matches)
+                .containsExactlyInAnyOrder(Comparison.COMPARABLE, Comparison.METHOD_CHANGED);
+    }
+
+    @Test
     void normalizationPreservesEmptyLinesAndInteriorSpacing() {
         assertThat(ProblemComparison.normalize(" \tcall(  x ); \r\n\r\n")).isEqualTo("call(  x );\n\n");
     }

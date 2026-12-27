@@ -33,7 +33,6 @@
             "workspaces::context",
             "workspaces::dto",
             "workspaces::events",
-            "workspaces::resource",
             "workspaces::spi",
             "workspaces::validation",
         })
