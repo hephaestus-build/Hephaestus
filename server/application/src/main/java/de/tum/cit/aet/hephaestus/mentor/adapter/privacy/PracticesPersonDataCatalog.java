@@ -65,7 +65,6 @@ import tools.jackson.databind.ObjectMapper;
     "feedback_response",
     "card_command",
     "feedback_thread_resolution",
-    "feedback_thread_resolution_actor",
     "feedback_copy",
     "work_copy_generation",
     "review_feedback",
@@ -418,12 +417,20 @@ public class PracticesPersonDataCatalog
                                 return querySelected(
                                                 "(CASE WHEN EXISTS(SELECT 1 FROM feedback_copy c JOIN feedback f ON"
                                                         + " f.id=c.feedback_id AND f.workspace_id=c.workspace_id WHERE"
-                                                        + " c.id=t.copy_id AND f.person_account_id=" + account
+                                                        + " c.id=t.copy_id AND c.workspace_id=t.workspace_id AND f.person_account_id="
+                                                        + account
                                                         + ") THEN "
                                                         + full
                                                         + " ELSE jsonb_build_object('id',t.id,'workspace_id',"
                                                         + "t.workspace_id) END)::text",
-                                                "feedback_thread_resolution t",
+                                                """
+                                                (SELECT r.*, coalesce(m.wanted,false) AS resolved,
+                                                  CASE WHEN r.stop_reason IS NOT NULL THEN 'STOPPED'
+                                                    WHEN m.wanted IS DISTINCT FROM m.seen THEN 'PENDING' ELSE 'DONE' END AS state,
+                                                  m.generation,m.actor,m.provider,m.reopens,m.resolve_written
+                                                 FROM feedback_thread_resolution r
+                                                 JOIN LATERAL public.thread_receipt(r.workspace_id,r.id) m ON true) t
+                                                """,
                                                 selection)
                                         .stream()
                                         .sorted(Comparator.comparing(
@@ -431,19 +438,6 @@ public class PracticesPersonDataCatalog
                                         .toList();
                             }
                         },
-                        // Its actor is the connection's provider account: with a personal token, a person. Only the
-                        // account id goes, so Hephaestus still knows its resolution of the thread of another developer.
-                        new JdbcPersonDataStore(
-                                jdbc,
-                                mapper,
-                                "feedback_thread_resolution_actor",
-                                "feedback_thread_resolution",
-                                "t.actor IN(SELECT i.provider_user_key FROM person_view i JOIN identity_provider_view p"
-                                        + " ON p.id=i.provider_id WHERE i.account_id=:account AND p.type=t.provider)",
-                                "id,workspace_id,item_id,thread_ref,actor,provider",
-                                "id,workspace_id",
-                                "actor=NULL",
-                                -216),
                         new SlackReplyDeletionPersonDataStore(copies, replies, places, slackReplyDeletion),
                         copies,
                         places,
