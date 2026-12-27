@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.EvidenceCitationDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewContentStates;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewDetailQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamContentReader;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
@@ -52,6 +53,7 @@ public class ReviewTraceService {
     private static final Logger log = LoggerFactory.getLogger(ReviewTraceService.class);
 
     private final ReviewSummaryQueryService reviews;
+    private final ReviewDetailQueryService details;
     private final ReviewResultQueryService results;
     private final ResultRepository resultRows;
     private final ResultEvidenceQuery evidence;
@@ -62,6 +64,7 @@ public class ReviewTraceService {
 
     ReviewTraceService(
             ReviewSummaryQueryService reviews,
+            ReviewDetailQueryService details,
             ReviewResultQueryService results,
             ResultRepository resultRows,
             ResultEvidenceQuery evidence,
@@ -70,6 +73,7 @@ public class ReviewTraceService {
             JsonMapper json,
             MeterRegistry meters) {
         this.reviews = reviews;
+        this.details = details;
         this.results = results;
         this.resultRows = resultRows;
         this.evidence = evidence;
@@ -88,7 +92,7 @@ public class ReviewTraceService {
         var recorded = results(workspaceId, reviewId);
         var given = feedback(workspaceId, reviewId, recorded);
         // The detail decides last. If the submitted version ended during the reads above, nothing of them shows.
-        var detail = reviews.detailForRequester(workspaceId, reviewId, readerAccountId);
+        var detail = details.detailForRequester(workspaceId, reviewId, readerAccountId);
         return trace(
                 review,
                 detail.status(),

@@ -206,6 +206,14 @@ It also calls each registered kind and rule, and makes sure that the function re
 The functions search only `pg_catalog` and `pg_temp`, and a trigger runs with the search path of the function that fires it.
 An unqualified table name in such a trigger can find a temporary table, or no table.
 
+### Triggers that wake the servers
+
+The triggers `review_progress_*` on `review`, `review_practice` and `review_item` wake the open pages of a review.
+A migration that corrects many rows of these tables does not wake them one by one.
+An `UPDATE` that changes more than 50 reviews sends one `*`, and each server then checks its open streams once.
+A stream whose reader sees no difference sends nothing.
+Thus, correct the rows in one statement, and do not loop over the reviews.
+
 ### Trigger timing
 
 A trigger that only validates an UPDATE is an AFTER UPDATE row trigger.

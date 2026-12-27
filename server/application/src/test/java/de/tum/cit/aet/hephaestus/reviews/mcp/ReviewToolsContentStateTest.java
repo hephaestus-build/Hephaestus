@@ -5,10 +5,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewDetailQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewAudienceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDetailDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLiveDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewUsageDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -56,7 +57,7 @@ class ReviewToolsContentStateTest {
     void shouldGiveTheReviewItsContentStateAndNoPractices() {
         WorkspaceContextHolder.setContext(
                 new WorkspaceContext(WORKSPACE, "workspace", "Workspace", null, null, Set.of()));
-        var reviews = mock(ReviewSummaryQueryService.class);
+        var reviews = mock(ReviewDetailQueryService.class);
         var hidden = detail(summary(ReviewContentState.HIDDEN));
         SecurityContextHolder.getContext()
                 .setAuthentication(new JwtAuthenticationToken(Jwt.withTokenValue("token")
@@ -138,6 +139,7 @@ class ReviewToolsContentStateTest {
                 s.audience(),
                 s.reviewedVersion(),
                 s.coverage(),
-                s.change());
+                s.change(),
+                new ReviewLiveDTO("cursor", s.status(), false, s.stopReason(), List.of()));
     }
 }
