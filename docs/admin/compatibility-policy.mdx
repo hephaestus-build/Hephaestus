@@ -57,12 +57,13 @@ Other surfaces can change in any release without notice:
 
 `GET /.well-known/hephaestus.json` is part of the public contract.
 The web app host serves this document.
-Both fields are present:
+The document contains these fields.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `apexOrigin` | String | Configured instance origin. It can be empty when unset. |
 | `version` | String | Application version. |
+| `oldestExtensionVersion` | String | Oldest Chrome extension version that the server supports. |
 
 These browser routes are also part of the contract, although OpenAPI does not list all of them:
 

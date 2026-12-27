@@ -212,6 +212,7 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
                 ItemEventState.RECORDED,
                 null,
                 null,
+                null,
                 null);
     }
 }

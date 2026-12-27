@@ -83,9 +83,12 @@ public interface ProblemStandingRepository extends Repository<ProblemLineage, UU
             AND later.team IS NOT DISTINCT FROM w.cited_team
             AND (later.ordered_at > w.cited_ordered
               OR (later.ordered_at = w.cited_ordered AND later.recorded_at > w.cited_recorded))
-            AND (later.meaning_key IS DISTINCT FROM w.cited_meaning
-              OR later.digest IS DISTINCT FROM w.cited_digest OR later.epoch IS DISTINCT FROM w.cited_epoch
-              OR later.ended_at_once)) AS unchained
+            AND (later.meaning_key IS DISTINCT FROM w.cited_meaning OR later.ended_at_once
+              OR ((later.digest IS DISTINCT FROM w.cited_digest OR later.epoch IS DISTINCT FROM w.cited_epoch)
+                AND NOT EXISTS (SELECT 1 FROM problem_lineage link
+                  JOIN usable compared ON compared.id = link.prior_result_id
+                  WHERE link.workspace_id = :workspaceId AND link.result_id = later.id
+                    AND (compared.ordered_at, compared.recorded_at) >= (w.cited_ordered, w.cited_recorded))))) AS unchained
         FROM newest w
         """, nativeQuery = true)
     List<ProblemStanding> findStandingByMeaningKeys(

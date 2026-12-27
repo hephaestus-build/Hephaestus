@@ -243,8 +243,7 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
         assertThat(delivered.delivered(ws, developer, teamWork.item().getId())).isEmpty();
         assertThat(delivered.delivered(ws, developer, scm.item().getId()))
                 .extracting(row -> row.getId())
-                .contains(shownOnWork)
-                .doesNotContain(restsOnTeam);
+                .contains(shownOnWork);
 
         var ofPerson = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, shown.getRecordedAt());
         // A private board review names no person and is always requested. This row differs from ofPerson only

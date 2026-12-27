@@ -57,6 +57,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
+import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
+import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.EndedVersionAssignments;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
@@ -96,8 +98,10 @@ import de.tum.cit.aet.hephaestus.reviews.spi.WithheldItem;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
+import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.work.api.ItemEventOffered;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -519,8 +523,24 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
             ResultOutcome outcome,
             UnaryOperator<ResultCandidate> shaped,
             CapturedTextProbe probe) {
+        return sealed(null, version, minutesAgo, outcome, shaped, probe);
+    }
+
+    /** A result of a review that {@code setup} started, or no setup when it is null. */
+    private UUID sealed(
+            @Nullable UUID setup,
+            String version,
+            int minutesAgo,
+            ResultOutcome outcome,
+            UnaryOperator<ResultCandidate> shaped,
+            CapturedTextProbe probe) {
         var pending = admissions.pending(
-                scenario, Instant.now().minus(Duration.ofMinutes(minutesAgo)), scenarioAccountId, version);
+                scenario,
+                Instant.now().minus(Duration.ofMinutes(minutesAgo)),
+                scenarioAccountId,
+                version,
+                ReviewOrigin.REQUEST,
+                setup);
         running(pending, 1);
         var candidate = shaped.apply(admissions.candidate(pending, outcome));
         return store.admit(
@@ -536,6 +556,58 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
 
     private UUID sealed(String version, int minutesAgo, ResultOutcome outcome, CapturedTextProbe probe) {
         return sealed(version, minutesAgo, outcome, UnaryOperator.identity(), probe);
+    }
+
+    /** What a review was measured with, when it differs from the method of the scenario's other reviews. */
+    private enum OtherMethod {
+        MODEL(1, """
+                jsonb_set(method->'models', '{0,model,providerModelId}', '"other-model"')"""),
+        /** A check of code alone asks for no model. */
+        NO_MODEL(1, "'[]'::jsonb"),
+        ENGINE(2, "method->'models'");
+
+        private final int epoch;
+        /** SQL that gives the models from the method that the review was created with. */
+        private final String models;
+
+        OtherMethod(int epoch, String models) {
+            this.epoch = epoch;
+            this.models = models;
+        }
+    }
+
+    /** {@link #sealed(String, int, ResultOutcome, UnaryOperator, CapturedTextProbe)}, measured with {@code method}. */
+    private UUID sealedWith(
+            OtherMethod method,
+            String version,
+            int minutesAgo,
+            ResultOutcome outcome,
+            UnaryOperator<ResultCandidate> shaped,
+            CapturedTextProbe probe) {
+        return sealed(
+                version,
+                minutesAgo,
+                outcome,
+                candidate -> {
+                    assertThat(jdbc.sql("""
+                                    UPDATE review_practice SET method = jsonb_build_object('epoch', :epoch,
+                                      'models', %1$s, 'modelDigest', review_model_digest(%1$s))
+                                    WHERE review_id = (SELECT id FROM review WHERE item_version = :version)
+                                    """.formatted(method.models))
+                                    .param("epoch", method.epoch)
+                                    .param("version", version)
+                                    .update())
+                            .isOne();
+                    return shaped.apply(candidate);
+                },
+                probe);
+    }
+
+    private UUID problemOf(UUID result) {
+        return jdbc.sql("SELECT id FROM problem WHERE result_id = :result")
+                .param("result", result)
+                .query(UUID.class)
+                .single();
     }
 
     private Map<ProblemBaselineState, Long> lineageOf(UUID result) {
@@ -584,6 +656,23 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     }
 
     private static final CapturedTextProbe GONE = cited -> CapturedTextProbe.Presence.GONE;
+
+    /** The candidate of a review that did not read the work whole. */
+    private static ResultCandidate readInPart(ResultCandidate c) {
+        return new ResultCandidate(
+                c.practiceId(),
+                c.practiceVersionId(),
+                c.itemId(),
+                c.itemVersion(),
+                c.developerId(),
+                c.outcome(),
+                c.summary(),
+                c.explanation(),
+                c.evidence(),
+                c.example(),
+                incomplete((HostCoverage) c.coverage()),
+                c.problems());
+    }
 
     private static HostCoverage incomplete(HostCoverage host) {
         return new HostCoverage(
@@ -635,6 +724,275 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         assertThat(standings.findStanding(workspaceId, cited))
                 .singleElement()
                 .satisfies(standing -> assertThat(standing.getUnchained()).isTrue());
+    }
+
+    @ParameterizedTest
+    @EnumSource(OtherMethod.class)
+    void shouldKeepProblemHistoryAcrossMethods(OtherMethod method) {
+        long workspaceId = scenario.workspace().getId();
+        var first = sealed("v1", 40, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        var cited = List.of(problemOf(first));
+
+        var again =
+                sealedWith(method, "v2", 30, ResultOutcome.NOT_MET, UnaryOperator.identity(), CapturedTextProbe.NONE);
+        assertThat(lineage.findByWorkspaceIdAndResultId(workspaceId, again))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.getComparison()).isEqualTo(ProblemBaselineState.UNCHANGED);
+                    assertThat(row.getPriorResultId()).isEqualTo(first);
+                });
+        assertStanding(cited, again, "UNCHANGED", false);
+
+        var gone = sealedWith(method, "v3", 20, ResultOutcome.MET, UnaryOperator.identity(), GONE);
+        assertThat(lineageOf(gone)).containsExactlyEntriesOf(Map.of(ProblemBaselineState.ABSENT, 1L));
+        assertStanding(cited, gone, "ABSENT", false);
+
+        var back = sealed("v4", 10, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        assertStanding(cited, back, "NEW", false);
+    }
+
+    /** Another model that finds nothing repairs nothing: the proof is the one that the same model needs. */
+    @ParameterizedTest
+    @EnumSource(OtherMethod.class)
+    void shouldNotRecordAProblemNoLongerPresentWithoutCompleteProofAcrossMethods(OtherMethod method) {
+        sealed("a1", 60, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        assertThat(lineageOf(sealedWith(
+                        method,
+                        "a2",
+                        55,
+                        ResultOutcome.MET,
+                        UnaryOperator.identity(),
+                        quoted -> CapturedTextProbe.Presence.PRESENT)))
+                .as("the quoted text is still there")
+                .isEmpty();
+        sealed("b1", 50, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        assertThat(lineageOf(sealedWith(
+                        method, "b2", 45, ResultOutcome.MET, UnaryOperator.identity(), CapturedTextProbe.NONE)))
+                .as("the capture cannot say whether the quoted text is there")
+                .isEmpty();
+        var unread = sealed("c1", 40, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        assertThat(lineageOf(sealedWith(
+                        method, "c2", 35, ResultOutcome.MET, ResultAdmissionIntegrationTest::readInPart, GONE)))
+                .as("the quoted text is gone, but the review did not read the work whole")
+                .isEmpty();
+        assertThat(standings.findStanding(scenario.workspace().getId(), List.of(problemOf(unread))))
+                .as("no result says how the problem stands now")
+                .noneMatch(standing -> !standing.getUnchained());
+        practiceVersions.append(
+                scenario.practice(),
+                DefinitionTestFixtures.withCriteria(
+                        practiceVersions.definitionOf(scenario.practice().getCurrentVersion()),
+                        "Show the expected result."),
+                scenarioAccountId);
+        sealed("d1", 30, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        practiceVersions.append(
+                scenario.practice(),
+                DefinitionTestFixtures.withCriteria(
+                        practiceVersions.definitionOf(scenario.practice().getCurrentVersion()),
+                        "Show the expected result and its unit."),
+                scenarioAccountId);
+        assertThat(lineageOf(sealedWith(method, "d2", 25, ResultOutcome.MET, UnaryOperator.identity(), GONE)))
+                .as("the practice expects something else now")
+                .isEmpty();
+    }
+
+    private void assertStanding(List<UUID> problem, UUID result, String comparison, boolean unchained) {
+        assertThat(standings.findStanding(scenario.workspace().getId(), problem))
+                .singleElement()
+                .satisfies(standing -> {
+                    assertThat(standing.getResultId()).isEqualTo(result);
+                    assertThat(standing.getComparison()).isEqualTo(comparison);
+                    assertThat(standing.getUnchained()).isEqualTo(unchained);
+                });
+    }
+
+    /**
+     * Releases before the comparison across methods wrote no lineage row between results of two methods. A problem that
+     * one model proved gone and another model found again had no standing then, and it has none now.
+     */
+    @ParameterizedTest
+    @EnumSource(OtherMethod.class)
+    void shouldReadNoStandingFromStoredResultsOfTwoMethodsThatNoRowLinks(OtherMethod method) {
+        long workspaceId = scenario.workspace().getId();
+        var first = sealed("v1", 40, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        var gone = sealed("v2", 30, ResultOutcome.MET, GONE);
+        assertThat(standings.findStanding(workspaceId, List.of(problemOf(first))))
+                .singleElement()
+                .satisfies(standing -> assertThat(standing.getUnchained()).isFalse());
+        var again =
+                sealedWith(method, "v3", 20, ResultOutcome.NOT_MET, UnaryOperator.identity(), CapturedTextProbe.NONE);
+        unlink(again);
+
+        assertThat(standings.findStanding(workspaceId, List.of(problemOf(first))))
+                .singleElement()
+                .satisfies(standing -> {
+                    assertThat(standing.getResultId()).isEqualTo(gone);
+                    assertThat(standing.getComparison()).isEqualTo("ABSENT");
+                    assertThat(standing.getUnchained()).isTrue();
+                });
+    }
+
+    /** The other method's row can name a result that is older than the cited one: it says nothing about that one. */
+    @Test
+    void shouldReadNoStandingFromAStoredRowThatNamesAResultOlderThanTheCitedOne() {
+        long workspaceId = scenario.workspace().getId();
+        var before = sealedWith(
+                OtherMethod.MODEL, "v1", 50, ResultOutcome.NOT_MET, UnaryOperator.identity(), CapturedTextProbe.NONE);
+        sealed("v2", 40, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        var cited = sealed("v3", 30, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        var later = sealedWith(OtherMethod.MODEL, "v4", 20, ResultOutcome.MET, UnaryOperator.identity(), GONE);
+        unlink(later);
+        jdbc.sql("""
+                INSERT INTO problem_lineage(id, workspace_id, result_id, prior_result_id, prior_problem_id, comparison,
+                  recorded_at)
+                VALUES (gen_random_uuid(), :ws, :later, :before, :problem, 'ABSENT', now())
+                """)
+                .param("ws", workspaceId)
+                .param("later", later)
+                .param("before", before)
+                .param("problem", problemOf(before))
+                .update();
+
+        assertThat(standings.findStanding(workspaceId, List.of(problemOf(cited))))
+                .singleElement()
+                .satisfies(standing -> {
+                    assertThat(standing.getResultId()).isEqualTo(later);
+                    assertThat(standing.getUnchained()).isTrue();
+                });
+    }
+
+    /** The marked result breaks no chain itself, so the row that names it must not hide that two methods meet there. */
+    @Test
+    void shouldReadNoStandingFromAStoredRowThatNamesAResultMarkedIncorrect() {
+        long workspaceId = scenario.workspace().getId();
+        sealed("v1", 50, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        var cited = sealed("v2", 40, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        var other = sealedWith(
+                OtherMethod.MODEL, "v3", 30, ResultOutcome.NOT_MET, UnaryOperator.identity(), CapturedTextProbe.NONE);
+        unlink(other);
+        var gone = sealedWith(OtherMethod.MODEL, "v4", 20, ResultOutcome.MET, UnaryOperator.identity(), GONE);
+        assertStanding(List.of(problemOf(cited)), gone, "ABSENT", true);
+
+        store.mark(workspaceId, other, ResultMarkKind.INCORRECT, scenarioAccountId, "Wrong");
+
+        assertStanding(List.of(problemOf(cited)), gone, "ABSENT", true);
+    }
+
+    /** The first new review compares with the newest stored result only: what an earlier model found stays unknown. */
+    @Test
+    void shouldLinkANewResultOnlyToTheNewestStoredResult() {
+        var oldest = sealed("v1", 40, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        sealed("v2", 35, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        var newest = sealedWith(
+                OtherMethod.MODEL, "v3", 30, ResultOutcome.NOT_MET, UnaryOperator.identity(), CapturedTextProbe.NONE);
+        unlink(newest);
+
+        var now = sealedWith(
+                OtherMethod.ENGINE, "v4", 20, ResultOutcome.NOT_MET, UnaryOperator.identity(), CapturedTextProbe.NONE);
+
+        assertStanding(List.of(problemOf(oldest)), now, "UNCHANGED", true);
+        assertStanding(List.of(problemOf(newest)), now, "UNCHANGED", false);
+    }
+
+    /** A row does not speak for a problem of other criteria, so the text of that problem can stay. */
+    @Test
+    void shouldRecordAProblemNoLongerPresentWhileATextQuotedUnderOtherCriteriaIsStillThere() {
+        sealed("v0", 50, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        var before = sealed("v1", 40, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        practiceVersions.append(
+                scenario.practice(),
+                DefinitionTestFixtures.withCriteria(
+                        practiceVersions.definitionOf(scenario.practice().getCurrentVersion()),
+                        "Show the expected result."),
+                scenarioAccountId);
+        sealed(
+                "v2",
+                30,
+                ResultOutcome.NOT_MET,
+                c -> withProblems(c, p -> quoting(p, "other();")),
+                CapturedTextProbe.NONE);
+
+        var gone = sealed(
+                "v3",
+                20,
+                ResultOutcome.MET,
+                cited -> cited.quote().equals("other();")
+                        ? CapturedTextProbe.Presence.GONE
+                        : CapturedTextProbe.Presence.PRESENT);
+
+        assertThat(lineageOf(gone)).containsExactlyEntriesOf(Map.of(ProblemBaselineState.ABSENT, 1L));
+        assertStanding(List.of(problemOf(before)), gone, "ABSENT", true);
+    }
+
+    /** A standing reads the results of every setup, so the row of one setup also speaks for a problem of another. */
+    @Test
+    void shouldNotRecordAProblemNoLongerPresentWhileATextThatAnotherSetupQuotedIsStillThere() {
+        sealed("v1", 50, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        var cited = sealed("v2", 40, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        UUID setup = data.setup(scenario);
+        sealed(
+                setup,
+                "v3",
+                30,
+                ResultOutcome.NOT_MET,
+                c -> withProblems(c, p -> quoting(p, "other();")),
+                CapturedTextProbe.NONE);
+
+        var later = sealed(
+                setup,
+                "v4",
+                20,
+                ResultOutcome.MET,
+                UnaryOperator.identity(),
+                quoted -> quoted.quote().equals("other();")
+                        ? CapturedTextProbe.Presence.GONE
+                        : CapturedTextProbe.Presence.PRESENT);
+
+        assertThat(lineageOf(later)).isEmpty();
+        assertStanding(List.of(problemOf(cited)), cited, "UNCHANGED", false);
+    }
+
+    @Test
+    void shouldNotRecordAProblemNoLongerPresentWhileAnEarlierCitationCannotBeRead() {
+        var first = sealed("v1", 40, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        sealed("v2", 30, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        jdbc.sql("UPDATE problem SET citations = '[\"unreadable\"]'::jsonb WHERE result_id = :result")
+                .param("result", first)
+                .update();
+
+        assertThat(lineageOf(sealed("v3", 20, ResultOutcome.MET, GONE))).isEmpty();
+    }
+
+    private static ProblemCandidate quoting(ProblemCandidate p, String quote) {
+        var digest = ProblemComparison.sha256(quote);
+        return new ProblemCandidate(
+                p.position(),
+                p.key(),
+                p.severity(),
+                p.summary(),
+                p.explanation(),
+                p.citations().stream()
+                        .map(c -> new EvidenceCitation(
+                                c.sourceKind(),
+                                c.sourcePath(),
+                                c.path(),
+                                c.side(),
+                                c.commit(),
+                                c.startLine(),
+                                c.endLine(),
+                                quote,
+                                new CitationProof(CitationVerificationStatus.VERIFIED, digest, digest),
+                                null))
+                        .toList(),
+                p.basis(),
+                p.nextStep());
+    }
+
+    /** Leaves {@code result} as a release that compared it with nothing wrote it. */
+    private void unlink(UUID result) {
+        jdbc.sql("DELETE FROM problem_lineage WHERE result_id = :result")
+                .param("result", result)
+                .update();
     }
 
     @Test
@@ -721,24 +1079,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         assertThat(lineageOf(sealed("d1", 25, ResultOutcome.MET, GONE))).isEmpty();
         // A review that did not read the work whole.
         sealed("e1", 20, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
-        assertThat(lineageOf(sealed(
-                        "e2",
-                        15,
-                        ResultOutcome.MET,
-                        c -> new ResultCandidate(
-                                c.practiceId(),
-                                c.practiceVersionId(),
-                                c.itemId(),
-                                c.itemVersion(),
-                                c.developerId(),
-                                c.outcome(),
-                                c.summary(),
-                                c.explanation(),
-                                c.evidence(),
-                                c.example(),
-                                incomplete((HostCoverage) c.coverage()),
-                                c.problems()),
-                        GONE)))
+        assertThat(lineageOf(sealed("e2", 15, ResultOutcome.MET, ResultAdmissionIntegrationTest::readInPart, GONE)))
                 .isEmpty();
         // A person accepted the earlier result: a marked result proves no repair.
         var accepted = sealed("f1", 10, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
@@ -2109,13 +2450,14 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                     input.foundBy().name(),
                     input.actorUserId(),
                     input.requestedById(),
-                    Instant.now(),
+                    null,
                     null,
                     null);
             publishedEvents.publishEvent(new ItemEventRecorded(input.workspaceId(), eventId, input.itemId()));
         });
         assertThat(eventRows
                         .findByIdAndWorkspaceId(eventId, input.workspaceId())
+                        .map(OccasionHistory::of)
                         .orElseThrow()
                         .getState())
                 .isEqualTo(ItemEventState.STARTED);
@@ -2147,7 +2489,10 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         var ended = results.findById(current.getId()).orElseThrow();
         assertThat(ended.getEndReason()).isEqualTo(ResultEndReason.REMOVED);
         assertThat(ended.getEndedAt()).isAfterOrEqualTo(at);
-        var event = eventRows.findByIdAndWorkspaceId(eventId, workspace).orElseThrow();
+        var event = eventRows
+                .findByIdAndWorkspaceId(eventId, workspace)
+                .map(OccasionHistory::of)
+                .orElseThrow();
         assertThat(event.getState()).isEqualTo(ItemEventState.WITHHELD);
         // The item left the index, which a withdrawal does too: the stop claims only that it is no longer visible.
         assertThat(event.getReason()).isEqualTo(ReviewRequestReason.ITEM_NOT_VISIBLE);
@@ -2167,6 +2512,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         assertThat(review.getStatus()).isEqualTo(ReviewStatus.QUEUED);
         assertThat(eventRows
                         .findByIdAndWorkspaceId(eventId, workspace)
+                        .map(OccasionHistory::of)
                         .orElseThrow()
                         .getState())
                 .isEqualTo(ItemEventState.STARTED);
@@ -2216,7 +2562,10 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         when(budget.canRequest(input.workspaceId(), ReviewKind.ITEM, null)).thenReturn(false);
         var offeredAt = Instant.now();
         var id = itemEvents.record(input);
-        var waiting = eventRows.findByIdAndWorkspaceId(id, input.workspaceId()).orElseThrow();
+        var waiting = eventRows
+                .findByIdAndWorkspaceId(id, input.workspaceId())
+                .map(OccasionHistory::of)
+                .orElseThrow();
         assertThat(waiting.getState()).isEqualTo(ItemEventState.WAITING);
         assertThat(waiting.getReason()).isEqualTo(ReviewRequestReason.BUDGET_EXHAUSTED);
         assertThat(waiting.getRetryAt()).isNotNull();
@@ -2231,9 +2580,10 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         when(budget.canRequest(input.workspaceId(), ReviewKind.ITEM, null)).thenReturn(true);
         new TransactionTemplate(transactions)
                 .executeWithoutResult(ignored ->
-                        publishedEvents.publishEvent(new ItemEventRecorded(input.workspaceId(), id, input.itemId())));
+                        publishedEvents.publishEvent(new ItemEventOffered(input.workspaceId(), id, input.itemId())));
         assertThat(eventRows
                         .findByIdAndWorkspaceId(id, input.workspaceId())
+                        .map(OccasionHistory::of)
                         .orElseThrow()
                         .getState())
                 .isEqualTo(ItemEventState.STARTED);
@@ -2251,7 +2601,10 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .param("id", input.workspaceId())
                 .update();
         var id = itemEvents.record(input);
-        var decision = eventRows.findByIdAndWorkspaceId(id, input.workspaceId()).orElseThrow();
+        var decision = eventRows
+                .findByIdAndWorkspaceId(id, input.workspaceId())
+                .map(OccasionHistory::of)
+                .orElseThrow();
         assertThat(decision.getState()).isEqualTo(ItemEventState.WITHHELD);
         assertThat(decision.getReason()).isEqualTo(ReviewRequestReason.PRACTICES_DISABLED);
         assertThat(decision.getRetryAt()).isNull();
@@ -2315,7 +2668,10 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         doReturn(mismatch).when(productItems).pin(eq(ref), eq(wanted));
         doReturn(mismatch).when(productItems).pinOccasion(eq(ref), eq(wanted), any(UUID.class));
         var id = itemEvents.record(input);
-        var decision = eventRows.findByIdAndWorkspaceId(id, input.workspaceId()).orElseThrow();
+        var decision = eventRows
+                .findByIdAndWorkspaceId(id, input.workspaceId())
+                .map(OccasionHistory::of)
+                .orElseThrow();
         assertThat(decision.getState()).isEqualTo(ItemEventState.WITHHELD);
         assertThat(decision.getReason()).isEqualTo(ReviewRequestReason.VERSION_SUPERSEDED);
         assertThat(decision.getRetryAt()).isNull();
@@ -3048,10 +3404,11 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     }
 
     private UUID started(UUID occasion) {
-        jdbcTemplate.update(
-                "UPDATE item_event SET state='STARTED', decided_at=now() WHERE workspace_id=? AND id=?",
-                scenario.workspace().getId(),
-                occasion);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE review_occasion SET state='STARTED', decided_at=now() WHERE workspace_id=? AND id=?",
+                        scenario.workspace().getId(),
+                        occasion);
         return occasion;
     }
 

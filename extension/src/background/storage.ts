@@ -8,6 +8,7 @@ import {
 	type SessionRecord,
 	type SessionStorage,
 } from "~/background/session";
+import { type ExtensionTooOld, extensionTooOldSchema } from "~/shared/server-version";
 
 /**
  * Two areas, split by what may reach the disk. `storage.local` holds only the instance — no credential,
@@ -100,4 +101,20 @@ export async function writeReportView(
 	await (view === undefined
 		? browser.storage.session.remove(key)
 		: browser.storage.session.set({ [key]: view }));
+}
+
+// An open report can ask for results before discovery runs again in a new worker.
+export async function readExtensionBlock(origin: string): Promise<ExtensionTooOld | undefined> {
+	const key = `extensionBlock:${origin}`;
+	const stored = await browser.storage.session.get(key);
+	return extensionTooOldSchema.safeParse(stored[key]).data;
+}
+
+export async function writeExtensionBlock(origin: string, block?: ExtensionTooOld): Promise<void> {
+	const key = `extensionBlock:${origin}`;
+	if (block === undefined) {
+		await browser.storage.session.remove(key);
+	} else {
+		await browser.storage.session.set({ [key]: block });
+	}
 }

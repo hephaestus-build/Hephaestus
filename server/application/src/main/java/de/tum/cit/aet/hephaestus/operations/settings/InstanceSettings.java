@@ -5,7 +5,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.Getter;
@@ -49,37 +48,4 @@ public class InstanceSettings {
     @Column(name = "version", nullable = false)
     @ColumnDefault("0")
     private long version;
-
-    /** Who runs this server (ADR 0125 decision 10). Null: the operator has not said. */
-    @Column(name = "operator_name", length = 200)
-    private @Nullable String operatorName;
-
-    @Column(name = "operator_statement_url", length = 2000)
-    private @Nullable String operatorStatementUrl;
-
-    /** The operator's declaration that it is not the employer of the people who use this server. */
-    @Column(name = "operator_not_employer", nullable = false)
-    @ColumnDefault("false")
-    private boolean operatorNotEmployer;
-
-    /** Where a person finds human help, in the operator's words (ADR 0157 decision 12). Plain text with links. */
-    @Column(name = "support_resources", length = 4000)
-    private @Nullable String supportResources;
-
-    /**
-     * When the last database restore finished, set once per restore by the erasure recovery (ADR 0140 decision 8). Null:
-     * the instance was never restored. A client that reads a new value drops its cached data.
-     */
-    @Column(name = "restored_at")
-    private @Nullable Instant restoredAt;
-
-    /** The recovery point of that restore: the time of the backup that the database came from. */
-    @Column(name = "restore_point")
-    private @Nullable Instant restorePoint;
-
-    static InstanceSettings unset() {
-        InstanceSettings settings = new InstanceSettings();
-        settings.setId(SINGLETON_ID);
-        return settings;
-    }
 }

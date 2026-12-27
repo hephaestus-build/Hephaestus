@@ -5,9 +5,10 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import org.springframework.modulith.NamedInterface;
 
 /**
- * The one spelling of "not the content of a {@code TEAM} review and not of a private review ({@link PrivateReviews})",
- * for every route, job and export that exists today (ADR 0167 decision 3). Current team members read a team review's
- * content. Shared readers bind {@link #RESULT_READABLE} and {@link #FEEDBACK_READABLE} through
+ * The spelling of "not the content of a {@code TEAM} review and not of a private review ({@link PrivateReviews})" for
+ * the routes, jobs and exports that read the tables of Reviews (ADR 0167 decision 3). Feedback reads of the Mentor that
+ * use the audience stored with the feedback have {@code FeedbackAudience.SHOWN} instead. Current team members read a
+ * team review's content. Shared readers bind {@link #RESULT_READABLE} and {@link #FEEDBACK_READABLE} through
  * {@link TeamContentReader}. These fragments also drop reviews in {@code :endedReviews}. The version's state belongs
  * to another module, so the read asks for it once and binds the
  * answer. Readers of other audiences use the fragments below to exclude team content.

@@ -152,13 +152,23 @@
 		},
 		{
 			"module": "Work",
+			"contract": "WorkEvents",
+			"kind": "call",
+			"calls": [
+				"attributedEvents(accountId: long, actorIds: Long[]): List<WorkEvents.Attribution>",
+				"events(workspaceId: long, ids: List<UUID>): List<WorkEvents.Recorded>",
+				"history(workspaceId: long, itemId: long, page: int, size: int): WorkEvents.History",
+				"page(occurredAt: Instant, id: UUID, recordedBy: Instant, size: int): List<WorkEvents.Key>"
+			]
+		},
+		{
+			"module": "Work",
 			"contract": "WorkItems",
 			"kind": "call",
 			"calls": [
 				"activeRepositoryIds(workspaceId: long, sourceId: long): List<Long>",
 				"directory(workspaceId: long, kind: String?, page: int, size: int): WorkItems.Directory",
 				"event(workspaceId: long, itemId: long, eventId: UUID): WorkItems.Event",
-				"eventTimes(workspaceId: long, eventIds: Set<UUID>): Map<UUID, WorkItems.EventTime>",
 				"items(workspaceId: long, itemIds: Set<Long>): List<WorkItems.Stored>",
 				"kinds(workspaceId: long, itemIds: Set<Long>): Map<Long, String>",
 				"repositoryItemId(workspaceId: long, itemId: long): Long?",
@@ -484,6 +494,42 @@
 		},
 		{
 			"module": "Work",
+			"value": "WorkEvents.Attribution",
+			"parts": ["id: UUID", "workspaceId: long", "actor: boolean"]
+		},
+		{
+			"module": "Work",
+			"value": "WorkEvents.History",
+			"parts": ["events: List<WorkEvents.Recorded>", "total: long"]
+		},
+		{
+			"module": "Work",
+			"value": "WorkEvents.Key",
+			"parts": [
+				"id: UUID",
+				"workspaceId: long",
+				"itemId: long",
+				"occurredAt: Instant",
+				"pinned: boolean",
+				"stopped: boolean"
+			]
+		},
+		{
+			"module": "Work",
+			"value": "WorkEvents.Recorded",
+			"parts": [
+				"id: UUID",
+				"itemId: long",
+				"name: String",
+				"itemVersion: String?",
+				"occurredAt: Instant",
+				"foundBy: String",
+				"pinDueAt: Instant?",
+				"merge: boolean"
+			]
+		},
+		{
+			"module": "Work",
 			"value": "WorkItems.Directory",
 			"parts": ["ids: List<Long>", "total: long"]
 		},
@@ -492,16 +538,10 @@
 			"value": "WorkItems.Event",
 			"parts": [
 				"name: String",
-				"state: String",
 				"occurredAt: Instant",
 				"itemVersion: String?",
 				"evidenceExpiresAt: Instant?"
 			]
-		},
-		{
-			"module": "Work",
-			"value": "WorkItems.EventTime",
-			"parts": ["itemId: long", "occurredAt: Instant?", "merge: boolean"]
 		},
 		{
 			"module": "Work",

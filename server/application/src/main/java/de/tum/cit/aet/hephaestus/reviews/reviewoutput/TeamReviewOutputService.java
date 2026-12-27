@@ -149,7 +149,7 @@ public class TeamReviewOutputService {
         for (var result : currentResults) {
             var version = result.getPracticeVersionId();
             if (version == null) continue;
-            results.findPreviousComparable(workspaceId, result.getId(), keys.alike(Set.of(version)))
+            results.findRecordedComparable(workspaceId, result.getId(), keys.alike(Set.of(version)))
                     .filter(previous -> prior.contains(previous.getId())
                             && !previous.isMigratedHistory()
                             && previous.isAdmissibleProof())

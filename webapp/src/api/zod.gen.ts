@@ -5679,6 +5679,7 @@ export const zItemEvent = z.object({
 	name: z.string(),
 	occurredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	reason: zReviewRequestReason.nullable(),
+	retryAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullish(),
 	reviewId: z.uuid().nullable(),
 	state: zItemEventState,
 });

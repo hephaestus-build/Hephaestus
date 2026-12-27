@@ -46,6 +46,28 @@ public interface ProblemRepository extends JpaRepository<Problem, UUID> {
     record Identity(UUID id, String identity) {}
 
     /**
+     * The problems with {@code identity} of the other results of the same practice, item, developer and team as
+     * {@code resultId}, of a version that expects the same ({@code alikeVersionIds}, from {@code MeaningKeys}). A row
+     * that says No longer present speaks for each of them.
+     */
+    @Query(value = """
+        SELECT p.id FROM result n
+        JOIN review nv ON nv.id = n.review_id AND nv.workspace_id = n.workspace_id
+        JOIN result r ON r.workspace_id = n.workspace_id AND r.practice_id = n.practice_id AND r.item_id = n.item_id
+          AND r.id <> n.id AND r.person_account_id IS NOT DISTINCT FROM n.person_account_id
+          AND r.practice_version_id IN (:alikeVersionIds)
+        JOIN review rv ON rv.id = r.review_id AND rv.workspace_id = r.workspace_id
+          AND rv.audience_team_id IS NOT DISTINCT FROM nv.audience_team_id
+        JOIN problem p ON p.workspace_id = r.workspace_id AND p.result_id = r.id AND p.identity = :identity
+        WHERE n.workspace_id = :workspaceId AND n.id = :resultId
+        """, nativeQuery = true)
+    List<UUID> findIdsOfSameIdentity(
+            @Param("workspaceId") long workspaceId,
+            @Param("resultId") UUID resultId,
+            @Param("alikeVersionIds") Collection<Long> alikeVersionIds,
+            @Param("identity") String identity);
+
+    /**
      * Records the identity of a problem sealed before problems recorded their identity, once a comparison computed it.
      * A problem that has an identity keeps it. The update does not clear the persistence context: the seal still changes
      * the review item and practice it holds, and a loaded problem is immutable and its identity unread there.
