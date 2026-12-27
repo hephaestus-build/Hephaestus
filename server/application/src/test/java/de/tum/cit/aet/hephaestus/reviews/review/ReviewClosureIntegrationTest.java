@@ -536,13 +536,13 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                 .containsExactly("PERSON SILENT NO_FEEDBACK", "WORK SILENT NO_FEEDBACK");
     }
 
-    /** No mentor writes to a person whose practices selection left out, so nothing would end a record of them. */
+    /** Only the practices that the review took up name the people who get a feedback record. */
     @Test
-    void shouldOpenARecordOnlyForThePersonThatTheReviewTookUp() {
+    void shouldKeepARecordOnlyForThePersonThatTheReviewTookUp() {
         var scenario = data.scenario();
         var pending = admissions.pending(scenario, Instant.now(), known(scenario.account()));
         var review = pending.review();
-        jdbc.update("UPDATE review SET feedback_producer='MENTOR' WHERE id=?", review.getId());
+        jdbc.update("UPDATE review SET feedback_producer='LEGACY' WHERE id=?", review.getId());
         data.withheldAtCreation(scenario, review);
         jdbc.update(
                 "UPDATE review_item SET detail=jsonb_build_object('developerId',?::bigint)"
@@ -558,7 +558,8 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
         reviews.complete(
                 review.getWorkspaceId(), review.getId(), new ReviewCompletion(ReviewStatus.COMPLETE, null, now, now));
 
-        assertThat(recorded(review.getId())).containsExactly("PERSON OPEN", "WORK OPEN");
+        assertThat(recorded(review.getId()))
+                .containsExactly("PERSON SILENT REVIEW_NOT_FINISHED", "WORK SILENT REVIEW_NOT_FINISHED");
         assertThat(PostgreSQLTestContainer.ownerJdbc()
                         .queryForObject(
                                 "SELECT account_id FROM review_feedback WHERE review_id=? AND audience='PERSON'",

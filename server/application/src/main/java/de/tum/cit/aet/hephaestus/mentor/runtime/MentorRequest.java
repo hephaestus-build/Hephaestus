@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
-import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions.CheckRefusal;
 import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -200,10 +199,7 @@ public class MentorRequest {
                 new ReviewScope.Team(
                         Objects.requireNonNull(workspaceId, "A team request names its workspace"),
                         Objects.requireNonNull(teamId, "A team request names its team"));
-            case WORK_PLACE ->
-                new ReviewScope.WorkPlace(
-                        Objects.requireNonNull(workspaceId, "A work place's request names its workspace"),
-                        Objects.requireNonNull(workPlaceId, "A work place's request names its work place"));
+            case WORK_PLACE -> throw new IllegalStateException("A past review request cannot start a call");
         };
     }
 
@@ -306,5 +302,26 @@ public class MentorRequest {
                 default -> false;
             };
         }
+    }
+    /** Reasons recorded by the earlier review writer. */
+    enum CheckRefusal {
+        /** The gateway does not bind the tool to the place's kind, or the prompt does not offer it. */
+        TOOL_NOT_BOUND,
+        /** The review's handoff or its sealed job is gone, or the prompt read another handoff. */
+        PLACE_GONE,
+        /** The arguments are not JSON. */
+        NOT_JSON,
+        /** The composer's own check refused the draft: its decisions, support, anchors or text. */
+        DRAFT_INVALID,
+        /** Preparing the draft refused its text. */
+        TEXT_REFUSED,
+        /** Preparing the draft found that it conflicts with the review's admission. */
+        ADMISSION_CONFLICT,
+        /** The sealed job's receipt no longer vouches for a copy that preparation read. */
+        COPY_UNAVAILABLE,
+        /** Another review communicated on the work after the prompt read its public history. */
+        PUBLIC_HISTORY_CHANGED,
+        /** A write on the work started without a known outcome, so its public history is not known. */
+        PUBLIC_DELIVERY_UNRESOLVED
     }
 }

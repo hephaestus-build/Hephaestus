@@ -60,14 +60,17 @@ class SandboxDispatchConfiguration {
     }
 
     /**
-     * A pass when a run is queued, and one every lease renewal for runs that became due without a notification, on its
-     * own scheduler thread.
+     * A pass when a run is queued on any server, one when this server frees a sandbox's slot, and one every lease renewal
+     * for what neither reported, on its own scheduler thread.
      */
     @Bean
     @ConditionalOnBackgroundWork
     DispatchPasses sandboxDispatchPasses(
-            SandboxDispatcher dispatcher, AgentRunNotifications notifications, AgentCapacityProperties capacity) {
-        return new DispatchPasses(dispatcher, notifications, capacity.leaseRenewal());
+            SandboxDispatcher dispatcher,
+            AgentRunNotifications notifications,
+            AgentSandboxes sandboxes,
+            AgentCapacityProperties capacity) {
+        return new DispatchPasses(dispatcher, notifications, sandboxes, capacity.leaseRenewal());
     }
 
     /**
@@ -79,12 +82,18 @@ class SandboxDispatchConfiguration {
         private final ScheduledTaskRegistrar tasks = new ScheduledTaskRegistrar();
         private final SandboxDispatcher dispatcher;
         private final AgentRunNotifications notifications;
+        private final AgentSandboxes sandboxes;
         private final Duration period;
         private final AtomicBoolean started = new AtomicBoolean();
 
-        DispatchPasses(SandboxDispatcher dispatcher, AgentRunNotifications notifications, Duration period) {
+        DispatchPasses(
+                SandboxDispatcher dispatcher,
+                AgentRunNotifications notifications,
+                AgentSandboxes sandboxes,
+                Duration period) {
             this.dispatcher = dispatcher;
             this.notifications = notifications;
+            this.sandboxes = sandboxes;
             this.period = period;
         }
 
@@ -92,6 +101,7 @@ class SandboxDispatchConfiguration {
         public void onApplicationEvent(ApplicationReadyEvent ready) {
             if (!started.compareAndSet(false, true)) return;
             notifications.subscribe(kind -> dispatcher.wake());
+            sandboxes.onFreed(dispatcher::wake);
             tasks.addFixedDelayTask(new FixedDelayTask(dispatcher::wake, period, Duration.ZERO));
             tasks.afterPropertiesSet();
         }

@@ -50,12 +50,11 @@ spec:
       {{- end }}
       automountServiceAccountToken: false
       enableServiceLinks: false
-      {{- if eq $kind "conversation" }}
       {{- /* A conversation's driver stops on SIGTERM, and a turn abandons its attempt: the server owns the turn, and a
-      cut attempt ends through its lease. A short grace frees a retired sandbox's slot quickly. A review sandbox keeps
-      the default, so its runner can upload its outputs after SIGTERM. */}}
-      terminationGracePeriodSeconds: 5
-      {{- end }}
+      cut attempt ends through its lease. A short grace frees a retired sandbox's slot quickly. A review sandbox gets
+      more, so that its runner can upload its outputs when Kubernetes stops the Pod, as a node drain does. Each grace is
+      shorter than the server's wait for a deletion. */}}
+      terminationGracePeriodSeconds: {{ ternary 5 20 (eq $kind "conversation") }}
       priorityClassName: {{ include "hephaestus.priorityClass" (dict "root" $ "tier" $tier) }}
       {{- with $runtime.nodeSelector }}
       nodeSelector:

@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -56,7 +55,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -282,32 +280,20 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
         verifyNoInteractions(reviewRuns);
     }
 
-    /** The mentor's call of a person, a team and a work place asks the writers of the sealed review alike. */
     @Test
     void shouldRefuseAMentorCallWhenAWriterOfItsSealedReviewRefusesAi() {
         UUID review = UUID.randomUUID();
         var route = new ModelRoute(1L, 3L, UsageFundingSource.INSTANCE, DataHandlingTier.IN_HOUSE, model);
         when(teamAi.permits(1L, review)).thenReturn(true);
-        when(routing.allowsInReview(1L, 5L, model)).thenReturn(true);
-        when(routing.allowsInReview(1L, null, model)).thenReturn(true);
         when(routing.route(1L, RunModelUse.PRACTICE_REVIEW, null)).thenReturn(Optional.of(route));
         when(routing.isTeamModel(1L, model)).thenReturn(true);
         when(models.pinIfAvailable(route)).thenReturn(Optional.of(mock(ModelPin.class)));
 
-        for (var source : List.of(
-                new MentorCallSources.Source.Personal(5L, 1L, review),
-                new MentorCallSources.Source.Team(1L, UUID.randomUUID(), review),
-                new MentorCallSources.Source.WorkPlace(1L, review))) {
-            when(mentorCalls.source(id, 0)).thenReturn(Optional.of(source));
-            when(admissions.writerRefusesAi(1L, review)).thenReturn(false, true);
-
-            assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT)))
-                    .as("%s", source)
-                    .isNull();
-            assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT)))
-                    .as("%s", source)
-                    .isEqualTo(ProxyRefusal.INPUTS_GONE);
-        }
+        when(mentorCalls.source(id, 0))
+                .thenReturn(Optional.of(new MentorCallSources.Source(1L, UUID.randomUUID(), review)));
+        when(admissions.writerRefusesAi(1L, review)).thenReturn(false, true);
+        assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT))).isNull();
+        assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT))).isEqualTo(ProxyRefusal.INPUTS_GONE);
     }
 
     /**
@@ -318,7 +304,7 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
     void shouldRefuseAMentorCallOfTeamWorkThatNoTeamAiRulePermits() {
         UUID review = UUID.randomUUID();
         when(mentorCalls.source(id, 0))
-                .thenReturn(Optional.of(new MentorCallSources.Source.Team(1L, UUID.randomUUID(), review)));
+                .thenReturn(Optional.of(new MentorCallSources.Source(1L, UUID.randomUUID(), review)));
         when(teamAi.permits(1L, review)).thenReturn(false);
 
         assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT)))
@@ -334,7 +320,7 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
     void shouldSendATeamsReviewCallOnlyOnTheModelThatItsReviewRoutesTo() {
         UUID review = UUID.randomUUID();
         UUID team = UUID.randomUUID();
-        when(mentorCalls.source(id, 0)).thenReturn(Optional.of(new MentorCallSources.Source.Team(1L, team, review)));
+        when(mentorCalls.source(id, 0)).thenReturn(Optional.of(new MentorCallSources.Source(1L, team, review)));
         when(teamAi.permits(1L, review)).thenReturn(true);
         var route = new ModelRoute(1L, 3L, UsageFundingSource.INSTANCE, DataHandlingTier.IN_HOUSE, model);
         when(routing.route(1L, RunModelUse.PRACTICE_REVIEW, null)).thenReturn(Optional.of(route));
@@ -347,67 +333,14 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
         verifyNoInteractions(permission, turns);
     }
 
-    /** A person's review call is sent only while a review job may put their work on its model, read for each call. */
-    @Test
-    void shouldSendAPersonalReviewCallOnlyWhileAReviewOfThePersonMayUseItsModel() {
-        UUID review = UUID.randomUUID();
-        when(mentorCalls.source(id, 0)).thenReturn(Optional.of(new MentorCallSources.Source.Personal(5L, 1L, review)));
-        when(teamAi.permits(1L, review)).thenReturn(true);
-        when(routing.allowsInReview(1L, 5L, model)).thenReturn(true, false);
-
-        assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT))).isNull();
-        assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT))).isEqualTo(ProxyRefusal.AI_CHOICE);
-    }
-
-    /** A person's review of team work that no team AI rule permits is refused before their choice is read. */
-    @Test
-    void shouldRefuseAPersonalReviewCallOfTeamWorkThatNoTeamAiRulePermits() {
-        UUID review = UUID.randomUUID();
-        when(mentorCalls.source(id, 0)).thenReturn(Optional.of(new MentorCallSources.Source.Personal(5L, 1L, review)));
-        when(teamAi.permits(1L, review)).thenReturn(false);
-
-        assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT)))
-                .isEqualTo(ProxyRefusal.TEAM_AI_NOT_PERMITTED);
-        verifyNoInteractions(routing);
-    }
-
-    /**
-     * A work place's call has no member to ask: it is sent on its review's workspace while the team AI rules permit the
-     * work and the workspace's own routing allows the model, and refused otherwise.
-     */
-    @Test
-    void shouldSendAWorkPlacesCallOnlyOnItsWorkspaceWhileTheWorkspacePermitsItsModel() {
-        UUID review = UUID.randomUUID();
-        when(mentorCalls.source(id, 0))
-                .thenReturn(Optional.of(new MentorCallSources.Source.WorkPlace(1L, review)))
-                .thenReturn(Optional.of(new MentorCallSources.Source.WorkPlace(1L, review)))
-                .thenReturn(Optional.of(new MentorCallSources.Source.WorkPlace(1L, review)))
-                .thenReturn(Optional.of(new MentorCallSources.Source.WorkPlace(2L, review)));
-        when(teamAi.permits(1L, review)).thenReturn(true, true, false);
-        when(routing.allowsInReview(1L, null, model)).thenReturn(true, false);
-
-        assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT))).isNull();
-        assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT))).isEqualTo(ProxyRefusal.AI_CHOICE);
-        assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT)))
-                .isEqualTo(ProxyRefusal.TEAM_AI_NOT_PERMITTED);
-        assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT))).isEqualTo(ProxyRefusal.AI_CHOICE);
-        verify(routing, times(2)).allowsInReview(1L, null, model);
-    }
-
-    /**
-     * Every other mentor call is refused: a call on another workspace than its review's, a person's or a team's, a call
-     * without a review, and a call whose lease no longer holds the attempt.
-     */
     @Test
     void shouldRefuseEveryOtherMentorCall() {
         UUID review = UUID.randomUUID();
         when(mentorCalls.source(id, 0))
-                .thenReturn(Optional.of(new MentorCallSources.Source.Team(2L, UUID.randomUUID(), review)))
-                .thenReturn(Optional.of(new MentorCallSources.Source.Personal(5L, 2L, review)))
-                .thenReturn(Optional.of(new MentorCallSources.Source.Personal(5L, 1L, null)))
+                .thenReturn(Optional.of(new MentorCallSources.Source(2L, UUID.randomUUID(), review)))
                 .thenReturn(Optional.empty());
 
-        for (int call = 0; call < 4; call++)
+        for (int call = 0; call < 2; call++)
             assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT))).isEqualTo(ProxyRefusal.AI_CHOICE);
         verifyNoInteractions(routing, models);
     }

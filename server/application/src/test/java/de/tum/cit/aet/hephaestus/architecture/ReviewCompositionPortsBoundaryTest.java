@@ -6,7 +6,6 @@ import static de.tum.cit.aet.hephaestus.architecture.HephaestusArchitectureTest.
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation;
-import de.tum.cit.aet.hephaestus.mentor.job.WorkPlaceHandoffRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRetentionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobTerminal;
@@ -24,10 +23,8 @@ class ReviewCompositionPortsBoundaryTest {
             ReviewStartService.class.getName(),
             ReviewJobTerminal.class.getName(),
             ReviewJobRetentionService.class.getName());
-    private static final Set<String> MENTOR_COMPOSITION = Set.of(
-            FeedbackRepair.class.getName(),
-            ReviewCompositionContinuation.class.getName(),
-            WorkPlaceHandoffRepository.class.getName());
+    private static final Set<String> MENTOR_COMPOSITION =
+            Set.of(FeedbackRepair.class.getName(), ReviewCompositionContinuation.class.getName());
 
     @Test
     void shouldReachTheMentorsCompositionStateOnlyThroughReviewPorts() {
@@ -38,7 +35,7 @@ class ReviewCompositionPortsBoundaryTest {
                 .dependOnClassesThat(describe(
                         "hold the mentor's composition state",
                         (JavaClass type) -> MENTOR_COMPOSITION.contains(type.getName())))
-                .because("the review module owns ReviewFeedbackRepairs, KeptCompositionInputs and HandoffExpiry,"
+                .because("the review module owns ReviewFeedbackRepairs and KeptCompositionInputs,"
                         + " and the mentor module implements them")
                 .check(classes);
     }

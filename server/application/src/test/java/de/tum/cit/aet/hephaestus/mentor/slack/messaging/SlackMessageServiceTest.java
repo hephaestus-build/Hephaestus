@@ -356,7 +356,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
 
     private static void assertLimited(ThrowingCallable call, long seconds) {
         assertThatThrownBy(call).isInstanceOfSatisfying(SlackSendException.class, failure -> {
-            assertThat(failure.isRateLimited()).isTrue();
+            assertThat(failure.isRefusedForNow()).isTrue();
             assertThat(failure.retryAfterMillis()).isEqualTo(TimeUnit.SECONDS.toMillis(seconds));
         });
     }
@@ -420,7 +420,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
                                 () -> true))
                         .isInstanceOfSatisfying(
                                 SlackSendException.class,
-                                e -> assertThat(e.isRateLimited()).isTrue());
+                                e -> assertThat(e.isRefusedForNow()).isTrue());
             }
 
             assertThat(time.waits()).isEmpty();

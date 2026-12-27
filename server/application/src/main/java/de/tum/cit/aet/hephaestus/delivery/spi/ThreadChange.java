@@ -17,7 +17,7 @@ public record ThreadChange(
         WRITTEN_BY_ANOTHER_ACCOUNT,
         /** A person replied after the owned note. Hephaestus does not resolve a conversation that a person continues. */
         REPLIED,
-        /** Another account resolved the thread: a person owns its state now. */
+        /** Another account resolved the thread, or a reopen cannot prove that the current one did: a person owns its state. */
         TAKEN,
         /** Silent Mode or a critical rate limit holds outbound writes: nothing was written. */
         DEFERRED,

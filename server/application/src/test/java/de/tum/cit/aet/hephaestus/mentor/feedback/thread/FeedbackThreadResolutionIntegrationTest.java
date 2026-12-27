@@ -103,6 +103,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -519,19 +520,56 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     }
 
     @Test
-    void shouldWithdrawAResolveThatNeverStartedWhenTheProblemComesBackWithoutTouchingTheThread() {
+    void shouldLeaveAnOpenThreadAsItIsWhenTheProblemComesBackBeforeItsResolveRan() {
         var first = sealed("u1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
         sealed("u2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
-        var pending = resolution(thread);
+        provider.threads.put(thread, false);
 
         sealed("u3", 10, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
 
-        var withdrawn = resolution(thread);
-        assertThat(withdrawn.isResolved()).isFalse();
-        assertThat(withdrawn.getState()).isEqualTo(FeedbackThreadResolutionState.DONE);
-        assertThat(run(pending)).isEmpty();
+        assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Done.class);
+        assertThat(resolution(thread).isResolved()).isFalse();
+        assertThat(resolution(thread).getState()).isEqualTo(FeedbackThreadResolutionState.DONE);
+        assertThat(run(resolution(thread))).isEmpty();
         assertThat(provider.changes).isEmpty();
+    }
+
+    /** The provider decides: its thread is resolved, whatever the row records about a write. */
+    @ParameterizedTest(name = "a check confirmed the resolve: {0}, resolved by {1}")
+    @CsvSource({"false,HEPHAESTUS", "true,HEPHAESTUS", "false,PERSON", "true,PERSON", "false,GITLAB", "true,GITLAB"})
+    void shouldReopenOnlyItsOwnResolvedThreadWhenTheProblemComesBack(boolean confirmed, String resolver) {
+        boolean gitLab = resolver.equals("GITLAB");
+        if (gitLab) {
+            target = new FeedbackTarget(
+                    target.item(),
+                    new WorkspaceConnectionRef(
+                            IntegrationKind.GITLAB, scenario.workspace().getId(), "https://gitlab.example.com", 1L),
+                    target.version());
+            provider.kind = IntegrationKind.GITLAB;
+        }
+        var first = sealed("q1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        String thread = note(first, problems(first));
+        sealed("q2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        provider.threads.put(thread, true);
+        if (resolver.equals("PERSON")) provider.taken.add(thread);
+        if (confirmed) {
+            ActionTestSupport.raiseBarrier(context, adapter);
+            var checks = ActionTestSupport.restoreChecksWith(context, adapter);
+            checks.runDue();
+            checks.runDue();
+            assertThat(barrier.isUp()).isFalse();
+            assertThat(resolution(thread).getState()).isEqualTo(FeedbackThreadResolutionState.DONE);
+        }
+
+        sealed("q3", 10, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        run(resolution(thread));
+
+        boolean own = resolver.equals("HEPHAESTUS");
+        assertThat(provider.threads).containsEntry(thread, !own);
+        assertThat(provider.changes).hasSize(own ? 1 : 0);
+        assertThat(humanControlled(thread)).isEqualTo(resolver.equals("PERSON"));
+        assertThat(run(resolution(thread))).isEmpty();
     }
 
     @ParameterizedTest(name = "replaced by a newer ask: {0}, or its note is gone")
@@ -1130,7 +1168,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         /** Threads whose next change Silent Mode holds back once. */
         final Set<String> deferred = new HashSet<>();
 
-        /** Threads that a person resolved, with no event that told Hephaestus. */
+        /** Threads that another account resolved, or nobody the provider names, with no event that told Hephaestus. */
         final Set<String> taken = new HashSet<>();
 
         /** Threads whose note another account than the current one wrote. */
@@ -1174,6 +1212,11 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 changes.add(thread);
             }
             return ThreadChange.done(copy.copyId());
+        }
+
+        @Override
+        public @Nullable Boolean readResolved(FeedbackTarget target, CopyReceipt copy) {
+            return threads.get(Objects.requireNonNull(copy.threadRef()));
         }
 
         // GitLab cannot tell Hephaestus's own reopen from a person's, as its adapter declares.
