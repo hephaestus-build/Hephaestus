@@ -170,7 +170,7 @@ public class MembershipService {
                 .orElseThrow(() -> new EntityNotFoundException("Membership", accountId));
     }
 
-    /** Read the page and its membership rows from the same snapshot, also when a person leaves. */
+    /** The ids and their rows come from one snapshot, so a row that is deleted in between does not fail the page. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Page<Membership> listMembers(
             long workspaceId, @Nullable String query, @Nullable Long teamId, boolean activeOnly, Pageable pageable) {

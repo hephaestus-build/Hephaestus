@@ -6,7 +6,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 
-/** The account ids of a page of members, in the order of the names and team profiles that the caller can see. */
+/** The account ids of one page of members, in the requested order. */
 public interface MembershipSearch {
     enum Field {
         NAME,
