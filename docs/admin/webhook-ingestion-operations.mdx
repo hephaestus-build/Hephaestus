@@ -283,9 +283,9 @@ The event also holds later events for the same resource in the queue.
 | Event | Kept for |
 | --- | --- |
 | Handled | 3 days after its handling |
-| Failed event | 30 days after its failure |
+| Failed event | 30 days after its failure. An erasure of the workspace's Slack data deletes the failed Slack events. |
 | Waiting for a new credential, or for the resume of its workspace | At most 30 days after its arrival or its last replay |
-| Otherwise queued or leased | Until it is handled or becomes a failed event. An erasure of the workspace's Slack data also deletes the queued Slack events. |
+| Otherwise queued or leased | Until it is handled or becomes a failed event. An erasure of the workspace's Slack data deletes the queued and leased Slack events. |
 
 The chart does not change these periods.
 The handled events cover the three days in which GitHub can redeliver, so a late redelivery is not handled twice.

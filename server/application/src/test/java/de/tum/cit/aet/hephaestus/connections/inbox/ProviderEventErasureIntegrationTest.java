@@ -515,8 +515,9 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                 .isZero();
     }
 
-    @Test
-    void shouldRecognizeSelfErasureWithoutANamedStep() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRecognizeSelfErasureWithoutANamedStep(boolean disconnect) {
         Workspace workspace =
                 workspaces.save(WorkspaceTestFixtures.activeWorkspace("natural-erase-" + UUID.randomUUID()));
         var event = leased(workspace, "slack.T1.C1.channel_deleted", ProviderEvents.details(), "{}");
@@ -525,8 +526,11 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                         event.id(),
                         1,
                         Instant.now(),
-                        attempt -> transactions.executeWithoutResult(
-                                status -> storedEvents.deleteResource(workspace.getId(), IntegrationKind.SLACK, "C1"))))
+                        attempt -> transactions.executeWithoutResult(status -> {
+                            if (disconnect)
+                                storedEvents.deleteForDisconnect(workspace.getId(), IntegrationKind.SLACK, "MENTOR");
+                            else storedEvents.deleteResource(workspace.getId(), IntegrationKind.SLACK, "C1");
+                        })))
                 .isTrue();
         assertThat(exists(event.id())).isFalse();
     }
