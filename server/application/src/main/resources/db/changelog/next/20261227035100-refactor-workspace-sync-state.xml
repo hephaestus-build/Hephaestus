@@ -15,6 +15,9 @@
         <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
 LOCK TABLE public.workspace IN ACCESS EXCLUSIVE MODE;
+-- A followed repository now names its workspace by its id alone, so its foreign key takes the prefix of such keys.
+ALTER TABLE public.repository_to_monitor
+    RENAME CONSTRAINT "FKdkxnkm4a2wyw0d5k63gh2st64" TO sfk_repository_to_monitor_workspace;
 ALTER TABLE public.workspace_sync_state
     ADD CONSTRAINT ck_workspace_sync_state_selection CHECK (repository_selection IN ('ALL', 'SELECTED')),
     ADD CONSTRAINT sfk_workspace_sync_state_workspace FOREIGN KEY (workspace_id)
@@ -74,6 +77,8 @@ GRANT EXECUTE ON FUNCTION public.any_workspace_awaits_team_sync(bigint[], timest
             <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
 LOCK TABLE public.workspace IN ACCESS EXCLUSIVE MODE;
+ALTER TABLE public.repository_to_monitor
+    RENAME CONSTRAINT sfk_repository_to_monitor_workspace TO "FKdkxnkm4a2wyw0d5k63gh2st64";
 DROP FUNCTION public.any_workspace_awaits_team_sync(bigint[], timestamptz);
 ALTER TABLE public.workspace
     ADD COLUMN repository_selection varchar(255)
