@@ -13,7 +13,10 @@ import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.runtime.PiResultParser;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ScriptKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScriptRunStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowInvocation;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -25,16 +28,25 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import tools.jackson.databind.json.JsonMapper;
 
 class PracticeScriptRunRecorderTest extends BaseUnitTest {
-    @Test
-    void shouldAttributeTheReportToTheFrozenPracticeAndVersion() {
+    @ParameterizedTest
+    @EnumSource(ScriptKind.class)
+    void shouldAttributeTheReportToTheFrozenPracticeAndVersion(ScriptKind kind) {
         var runs = mock(ScriptRunRepository.class);
         var assignments = mock(ReviewJobAssignments.class);
         var job = RuntimeReviewTestData.job();
         var assignment = RuntimeReviewTestData.assignment(5L, null);
         when(assignments.admissible(job)).thenReturn(List.of(assignment));
+        // A package runs its own code, also when the practice has no script.
+        var alone = RuntimeReviewTestData.review(ReviewKind.ITEM, assignment);
+        when(assignments.review(job))
+                .thenReturn(
+                        kind == ScriptKind.CUSTOM
+                                ? RuntimeReviewTestData.packaged(alone, new WorkflowInvocation(7, List.of(31L)))
+                                : alone);
         var recorded = new ArrayList<ScriptRun>();
         doAnswer(invocation -> {
                     Iterable<ScriptRun> rows = invocation.getArgument(0);
@@ -47,9 +59,13 @@ class PracticeScriptRunRecorderTest extends BaseUnitTest {
         var meters = new SimpleMeterRegistry();
         byte[] report = """
             {"schemaVersion":3,"truncated":false,"practices":[
-             {"practiceSlug":"clear-names","program":{"kind":"builtin","digest":null},"status":"ok","stopReason":null,
+             {"practiceSlug":"clear-names","program":{"kind":%s},"status":"ok","stopReason":null,
               "calls":{"review":1},"coverageReached":{"reads":0,"truncatedReads":0,"failedReads":0},"durationMs":1}]}
-            """.getBytes(StandardCharsets.UTF_8);
+            """.formatted(
+                        kind == ScriptKind.CUSTOM
+                                ? "\"custom\",\"digest\":\"" + "d".repeat(64) + "\""
+                                : "\"builtin\",\"digest\":null")
+                .getBytes(StandardCharsets.UTF_8);
         new PracticeScriptRunRecorder(new PiResultParser(mapper, meters), runs, meters, mapper, assignments)
                 .record(job, report, Instant.EPOCH, Instant.EPOCH);
         assertThat(recorded).hasSize(1);
@@ -59,6 +75,7 @@ class PracticeScriptRunRecorderTest extends BaseUnitTest {
         assertThat(run.getWorkspaceId()).isEqualTo(1);
         assertThat(run.getId().getAttempt()).isZero();
         assertThat(run.getStatus()).isEqualTo(ScriptRunStatus.OK);
+        assertThat(run.getScriptKind()).isEqualTo(kind);
     }
 
     @ParameterizedTest
@@ -78,7 +95,9 @@ class PracticeScriptRunRecorderTest extends BaseUnitTest {
         var assignments = mock(ReviewJobAssignments.class);
         var job = RuntimeReviewTestData.job();
         job.setExecutionStartedAt(attemptStart);
-        when(assignments.admissible(job)).thenReturn(List.of(RuntimeReviewTestData.assignment(5L, null)));
+        var assignment = RuntimeReviewTestData.assignment(5L, null);
+        when(assignments.admissible(job)).thenReturn(List.of(assignment));
+        when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, assignment));
         var recorded = new ArrayList<ScriptRun>();
         doAnswer(invocation -> {
                     Iterable<ScriptRun> rows = invocation.getArgument(0);
@@ -110,7 +129,9 @@ class PracticeScriptRunRecorderTest extends BaseUnitTest {
         var runs = mock(ScriptRunRepository.class);
         var assignments = mock(ReviewJobAssignments.class);
         var job = RuntimeReviewTestData.job();
-        when(assignments.admissible(job)).thenReturn(List.of(RuntimeReviewTestData.assignment(5L, null)));
+        var assignment = RuntimeReviewTestData.assignment(5L, null);
+        when(assignments.admissible(job)).thenReturn(List.of(assignment));
+        when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, assignment));
         var recorded = new ArrayList<ScriptRun>();
         doAnswer(invocation -> {
                     Iterable<ScriptRun> rows = invocation.getArgument(0);
@@ -144,7 +165,9 @@ class PracticeScriptRunRecorderTest extends BaseUnitTest {
         var runs = mock(ScriptRunRepository.class);
         var assignments = mock(ReviewJobAssignments.class);
         var job = RuntimeReviewTestData.job();
-        when(assignments.admissible(job)).thenReturn(List.of(RuntimeReviewTestData.assignment(5L, null)));
+        var assignment = RuntimeReviewTestData.assignment(5L, null);
+        when(assignments.admissible(job)).thenReturn(List.of(assignment));
+        when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, assignment));
         var recorded = new ArrayList<ScriptRun>();
         doAnswer(invocation -> {
                     Iterable<ScriptRun> rows = invocation.getArgument(0);
@@ -204,7 +227,9 @@ class PracticeScriptRunRecorderTest extends BaseUnitTest {
         var runs = mock(ScriptRunRepository.class);
         var assignments = mock(ReviewJobAssignments.class);
         var job = RuntimeReviewTestData.job();
-        when(assignments.admissible(job)).thenReturn(List.of(RuntimeReviewTestData.assignment(5L, null)));
+        var assignment = RuntimeReviewTestData.assignment(5L, null);
+        when(assignments.admissible(job)).thenReturn(List.of(assignment));
+        when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, assignment));
         var recorded = new ArrayList<ScriptRun>();
         doAnswer(invocation -> {
                     Iterable<ScriptRun> rows = invocation.getArgument(0);

@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowInvocation;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
@@ -102,6 +103,22 @@ public final class RuntimeReviewTestData {
     public static ReviewSnapshot review(ReviewKind kind, ReviewAssignmentSnapshot assignment) {
         return new ReviewSnapshot(
                 REVIEW, 1, ITEM, kind, assignment.version(), ReviewOrigin.REQUEST, 1, List.of(assignment.practice()));
+    }
+
+    /** {@code review} whose stored runs of workflow packages are {@code runs}. */
+    public static ReviewSnapshot packaged(ReviewSnapshot review, WorkflowInvocation... runs) {
+        return new ReviewSnapshot(
+                review.id(),
+                review.workspaceId(),
+                review.item(),
+                review.kind(),
+                review.version(),
+                review.origin(),
+                review.rolloutRevision(),
+                review.practices(),
+                List.of(runs),
+                review.eventId(),
+                review.evidenceExpiresAt());
     }
 
     /** AI Models' answer for a run whose attempts may work for {@code timeoutSeconds}. */

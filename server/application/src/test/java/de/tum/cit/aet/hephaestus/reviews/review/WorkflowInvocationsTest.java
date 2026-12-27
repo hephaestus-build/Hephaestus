@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -69,6 +70,20 @@ class WorkflowInvocationsTest extends BaseUnitTest {
                         new WorkflowInvocation(PACKAGE, List.of(3L)),
                         new WorkflowInvocation(PACKAGE, List.of(4L)),
                         new WorkflowInvocation(PACKAGE, List.of(5L)));
+    }
+
+    @Test
+    void shouldGiveASecondPracticeWithTheSameCheckItsOwnRun() {
+        var planned = new SelectedPractice[] {
+            practice(1, PACKAGE, true), practice(2, PACKAGE, true), practice(3, PACKAGE, true)
+        };
+        packages.put(
+                planned[1].version().id(),
+                Objects.requireNonNull(packages.get(planned[0].version().id())));
+
+        assertThat(invocations(planned))
+                .containsExactly(
+                        new WorkflowInvocation(PACKAGE, List.of(1L, 3L)), new WorkflowInvocation(PACKAGE, List.of(2L)));
     }
 
     @Test

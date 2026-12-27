@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.admission.QuestionAnswer;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.ReviewOutputService;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
+import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStagingStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStagingStore.StagedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
@@ -84,9 +85,7 @@ public class PracticeResultStaging {
         String stepPath = request.results().isEmpty()
                 ? null
                 : request.results().getFirst().stepPath();
-        if (stepPath != null
-                && !steps.checked(job, stepPath, assignment.practice().practiceVersionId()))
-            throw new AdmissionConflictException();
+        if (!request.results().isEmpty()) requireStep(job, assignment.practice(), stepPath);
         output.prepareStage(job, request, (owned, candidates) -> {
                     var original =
                             reads.originalCompositionInputs(identity).orElseThrow(AdmissionConflictException::new);
@@ -143,6 +142,15 @@ public class PracticeResultStaging {
                 })
                 .record(job);
         return new StageResponseDTO(slug, digest);
+    }
+
+    /** A result of a practice that a package checks names the step that gave it. Any other result names none. */
+    private void requireStep(ReviewJob job, PinnedPractice practice, @Nullable String stepPath) {
+        var run = assignments.review(job).runOf(practice.practiceId());
+        boolean named = run.isEmpty()
+                ? stepPath == null
+                : stepPath != null && steps.checked(job, run.get(), stepPath, practice.practiceVersionId());
+        if (!named) throw new AdmissionConflictException();
     }
 
     /** {@link ReviewOutputService#check}: what a correction of the one submitted result can answer. */

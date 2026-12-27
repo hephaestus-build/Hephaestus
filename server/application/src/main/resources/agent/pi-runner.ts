@@ -1325,11 +1325,18 @@ async function runReview(): Promise<void> {
 		// A practice cut off before its outcome was kept is reported not reached, which opened no session.
 		const entries = practiceIndex.map((practice) => {
 			const done = executions.get(practice.slug);
-			return [
-				practice.slug,
+			const workflow = workflowRuns.find(({ assignments }) =>
+				assignments.some(({ slug }) => slug === practice.slug),
+			);
+			const outcome =
 				done === undefined
 					? notReachedOutcome(programOf(practice.slug), unreachedReason)
-					: { ...done, reviewSessions: reviewSessionsOf(practice.slug) },
+					: { ...done, reviewSessions: reviewSessionsOf(practice.slug) };
+			return [
+				practice.slug,
+				workflow === undefined
+					? outcome
+					: { ...outcome, program: { kind: "custom", digest: workflow.packageDigest } },
 			] as const;
 		});
 		writeFileSync(PRACTICE_SCRIPT_REPORT_PATH, executionReport(entries));
@@ -2722,6 +2729,7 @@ async function runReview(): Promise<void> {
 		index: number,
 		earlier: readonly QuestionAnswer[],
 		correction: string | null,
+		prepared: string,
 	): string {
 		const question = questions[index];
 		if (question === undefined) {
@@ -2736,7 +2744,7 @@ async function runReview(): Promise<void> {
 		// Each question has a fresh session, so every turn carries the opening.
 		return `${questionOpening(brief)}${heading}
 
-${assignmentText(assignedInputs.get(slug))}${criteriaOf([slug])}
+${assignmentText(assignedInputs.get(slug))}${criteriaOf([slug])}${preparedSectionOf(slug, prepared)}
 
 ## Question ${index + 1} of ${questions.length}
 ${question.text}

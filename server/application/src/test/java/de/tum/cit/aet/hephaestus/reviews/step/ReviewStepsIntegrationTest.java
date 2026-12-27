@@ -392,10 +392,17 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         assertThat(checked("list")).as("a step of no practice").isFalse();
         assertThat(checked("read" + round(PRACTICE))).as("no agent step").isFalse();
         long another = version(scenario, "other-steps", "export const other = 1;\n");
-        assertThat(query.checked(job(), root() + "/" + judge, another))
+        assertThat(query.checked(
+                        job(),
+                        new WorkflowInvocation(invocation().workflowId(), List.of(-1L)),
+                        root() + "/" + judge,
+                        practiceVersion))
+                .as("another run of the package")
+                .isFalse();
+        assertThat(query.checked(job(), invocation(), root() + "/" + judge, another))
                 .as("another package")
                 .isFalse();
-        assertThat(query.checked(job(), root() + "/" + judge, 0))
+        assertThat(query.checked(job(), invocation(), root() + "/" + judge, 0))
                 .as("a version without a package")
                 .isFalse();
 
@@ -409,7 +416,7 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
     }
 
     private boolean checked(String path) {
-        return query.checked(job(), root() + "/" + path, practiceVersion);
+        return query.checked(job(), invocation(), root() + "/" + path, practiceVersion);
     }
 
     /** A success whose contents are gone is no empty output, and it is no error of the database. */

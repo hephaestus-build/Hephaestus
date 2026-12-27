@@ -145,6 +145,7 @@ export interface ScopePractices {
 		index: number,
 		earlier: readonly QuestionAnswer[],
 		correction: string | null,
+		prepared: string,
 	) => string;
 	buildAnswerTools: (onAnswer: (answer: QuestionAnswer | null) => void) => CustomTools;
 	/** Checks a derived result as submit_result would. Null: it holds; else why not. Throws when it cannot check. */
@@ -590,6 +591,7 @@ export async function runScope(
 		questions: readonly PracticeQuestion[],
 		practiceHeading: string,
 		brief: string,
+		prepared: string,
 		relevantBrief: readonly BriefSource[],
 		signal: AbortSignal,
 	): Promise<Candidate> {
@@ -668,6 +670,7 @@ export async function runScope(
 										index,
 										earlier,
 										correction,
+										prepared,
 									),
 								slug,
 							),
@@ -799,8 +802,15 @@ export async function runScope(
 			mkdirSync(`${cwd}/${reviewInputRoot}`, { recursive: true });
 			writeFileSync(`${cwd}/${fullInput}`, JSON.stringify({ ...options, leads }, null, 2));
 		}
+		const questions = questionsOf(slug);
 		const prepared = preparing
-			? renderReviewInput(options, leads, paths.contextRoot, `\`${fullInput}\``)
+			? renderReviewInput(
+					options,
+					leads,
+					paths.contextRoot,
+					// A question session has no tool that opens a file.
+					questions === undefined ? `\`${fullInput}\`` : "a file that this session cannot open",
+				)
 			: "";
 		const domainReads = noReceipts();
 		const assignment = assignedInputs.get(slug);
@@ -883,7 +893,6 @@ export async function runScope(
 			sessionState().activeReview = null;
 			sessionState().activePractice = null;
 		};
-		const questions = questionsOf(slug);
 		if (questions !== undefined) {
 			try {
 				return await reviewQuestions(
@@ -891,6 +900,7 @@ export async function runScope(
 					questions,
 					practiceHeading,
 					brief,
+					prepared,
 					relevantBrief,
 					signal,
 				);

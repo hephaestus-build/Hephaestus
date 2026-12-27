@@ -114,15 +114,21 @@ The steps of a run are:
 | Step | Stored | Later attempt |
 | --- | --- | --- |
 | The run | How many practices got an answer | Its place and input use only the package and `identity`, thus a run with fewer open practices is the same run |
-| `ctx.read` | The sources, how each read ended, and digests. No text | The host reads the captured files again. Another digest ends the run |
-| `ctx.review` | The candidate, and the captured files that its session got text of, with their digests | No model is asked. If a file has another digest, the practice has no result |
+| `ctx.read` | The sources, how each read ended, and digests, in an order that does not depend on the reads. No text | The host reads the captured files again. Another digest ends the run |
+| `ctx.review` | The candidate, and the captured files that its session got text of, with their digests, and whether that list is complete | No model is asked. If a file has another digest, or the list is not complete, the practice has no result |
+
+The input of a `ctx.review` step holds the key of its assignment, thus no practice gets the stored answer to another one.
+When two practices of a review name the same check of a package, the second one gets a run of its own.
+
+A practice with questions gets the options of `ctx.review` in the turn of each question.
 
 The program gets the candidate without its read receipts.
 Its own reads count for each practice that they were made for. A read outside `ctx.each` counts for all.
 
 The runner stages each answer when the program ends, also after a failure, a deadline or a lost gateway. Only a cancel stages nothing.
 The run's own step succeeds only when each practice in `assignments` has its end, also one whose inputs the runner could not read.
-A staged answer names the step of the `ctx.review` call that gave it. The server accepts only an `AGENT` step of this package for this practice, which succeeded for this job on its current copy of the work. It stores the step beside the practice.
+A staged answer names the step of the `ctx.review` call that gave it. A practice that a run checks can stage no result without that step.
+The server accepts only an `AGENT` step of the run that checks this practice, which succeeded for this job on its current copy of the work. It stores the step beside the practice.
 
 An answer that does not count ends its practice alone, with a stop reason:
 

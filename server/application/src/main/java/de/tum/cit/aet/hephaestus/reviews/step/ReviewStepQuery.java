@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowInvocation;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepRepository.Row;
 import java.util.HashMap;
 import java.util.List;
@@ -51,10 +52,10 @@ public class ReviewStepQuery {
     }
 
     /**
-     * Whether an agent step of the practice's package checked the practice and ended well for the job, on the copy of
-     * the work that the job has now. A practice version without a package has no such step.
+     * Whether an agent step of this run checked the practice and ended well for the job, on the copy of the work that
+     * the job has now. Another run of the review can check another practice with the same check of the package.
      */
-    public boolean checked(ReviewJob job, String path, long practiceVersionId) {
+    public boolean checked(ReviewJob job, WorkflowInvocation run, String path, long practiceVersionId) {
         var practice = workflows
                 .pinned(job.getWorkspaceId(), Set.of(practiceVersionId))
                 .get(practiceVersionId);
@@ -62,7 +63,10 @@ public class ReviewStepQuery {
         if (practice == null
                 || copy == null
                 || ReviewStepPath.parse(path)
-                        .filter(parsed -> parsed.isRoundOf(practice.practiceKey()))
+                        .filter(parsed -> parsed.isRoundOf(practice.practiceKey())
+                                && parsed.root()
+                                        .equals(ReviewStepPath.root(
+                                                practice.workflow().key(), run.identity())))
                         .isEmpty()) return false;
         owners.ofWorkspaceJob(job.getWorkspaceId());
         return steps.findSuccesses(job.getWorkspaceId(), job.getId(), copy, new String[] {path}).stream()

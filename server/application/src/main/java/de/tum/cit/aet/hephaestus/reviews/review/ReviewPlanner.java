@@ -485,7 +485,8 @@ class ReviewPlanner {
 
     /**
      * Decides which practices of a planned item review one run of a workflow package checks. A withheld practice is in
-     * none, and neither is one whose version names no package.
+     * none, and neither is one whose version names no package. No run has two practices that name the same check: the
+     * steps of a run have one place for each check, so the second practice gets a run of its own.
      *
      * @param workflows the package of each practice version that names one
      */
@@ -493,8 +494,9 @@ class ReviewPlanner {
             Collection<SelectedPractice> planned,
             Map<Long, PinnedWorkflow> workflows,
             Function<PracticeVersionFacts, PracticeDefinition> definitionOf) {
-        var together = new LinkedHashMap<Shared, List<Long>>();
+        var together = new LinkedHashMap<Map.Entry<Shared, Integer>, List<Long>>();
         var invocations = new ArrayList<WorkflowInvocation>();
+        var named = new HashMap<Map.Entry<Shared, String>, Integer>();
         planned.stream()
                 .filter(selected -> selected.reason() == null)
                 .sorted(Comparator.comparingLong(selected -> selected.practice().id()))
@@ -514,11 +516,12 @@ class ReviewPlanner {
                             definition.about(),
                             roles.isEmpty() ? null : roles.getFirst(),
                             definition.reads());
-                    together.computeIfAbsent(shared, ignored -> new ArrayList<>())
+                    int place = named.merge(Map.entry(shared, pinned.practiceKey()), 1, Integer::sum);
+                    together.computeIfAbsent(Map.entry(shared, place), ignored -> new ArrayList<>())
                             .add(practiceId);
                 });
-        together.forEach(
-                (shared, practiceIds) -> invocations.add(new WorkflowInvocation(shared.workflowId(), practiceIds)));
+        together.forEach((run, practiceIds) ->
+                invocations.add(new WorkflowInvocation(run.getKey().workflowId(), practiceIds)));
         invocations.sort(Comparator.comparingLong(run -> run.practiceIds().getFirst()));
         return List.copyOf(invocations);
     }

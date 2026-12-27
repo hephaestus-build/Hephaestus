@@ -138,6 +138,10 @@ interface AttemptOptions {
 	sessions?: Record<string, SessionBehaviour>;
 	/** The practices whose package lists no model purpose. */
 	withoutModel?: readonly string[];
+	/** Whether all practices name the same check of the package. */
+	sameCheck?: boolean;
+	/** Whether the sessions run on the real SDK, against a scripted model. */
+	realSdk?: boolean;
 	env?: Record<string, string>;
 	/** Changes the workspace before the runner starts. */
 	change?: (cwd: string) => void;
@@ -146,6 +150,7 @@ interface AttemptOptions {
 /** One attempt in a new sandbox, against the steps that the earlier ones stored. */
 async function attempt(options: AttemptOptions = {}) {
 	const cwd = realpathSync(mkdtempSync(path.join(tmpdir(), "pi-workflow-")));
+	const checkOf = (slug: string) => `package-${options.sameCheck === true ? "check" : slug}`;
 	try {
 		stagePractices(cwd, options.practices ?? [{ slug: A }, { slug: B }]);
 		for (const [place, slugs] of (options.runs ?? [[A, B]]).entries()) {
@@ -160,7 +165,7 @@ async function attempt(options: AttemptOptions = {}) {
 					steps: ["read-record", "check-practice"],
 					assignments: slugs.map((slug) => ({
 						key: `key-of-${slug}`,
-						practice: `package-${slug}`,
+						practice: checkOf(slug),
 						slug,
 					})),
 				}),
@@ -170,7 +175,7 @@ async function attempt(options: AttemptOptions = {}) {
 				JSON.stringify({
 					practices: Object.fromEntries(
 						slugs.map((slug) => [
-							`package-${slug}`,
+							checkOf(slug),
 							{
 								modelPurposes:
 									options.withoutModel?.includes(slug) === true ? [] : ["review-agent"],
@@ -188,6 +193,7 @@ export default defineWorkflow(async (ctx) => {${options.program ?? PROGRAM}\n});
 		options.change?.(cwd);
 		const exit = await runRunner(cwd, options.sessions ?? {}, {
 			SANDBOX_STEPS_URL: url,
+			...(options.realSdk === true ? { PI_HOST_REAL_SDK: cwd } : {}),
 			...options.env,
 		});
 		const staged = new Map(
@@ -207,6 +213,7 @@ export default defineWorkflow(async (ctx) => {${options.program ?? PROGRAM}\n});
 				field(field(staged.get(slug), "candidate"), "outcome") ?? field(staged.get(slug), "reason"),
 			coverageOf: (slug: string) => field(field(staged.get(slug), "candidate"), "coverage"),
 			asked: capturedLines(cwd, "model-start").map((line) => field(line, "slug")),
+			requests: capturedLines(cwd, "model-requests"),
 			admitted: capturedLines(cwd, "admission").length,
 			report: readFileSync(path.join(cwd, "out/practice-scripts.json"), "utf8"),
 		};
@@ -419,6 +426,61 @@ void describe("a later attempt", () => {
 		assert.deepEqual(staged.get(A), whole.staged.get(A));
 	});
 
+	void test("never gives a practice the answer to another one with the same check", async () => {
+		await attempt({ program: REVIEW_ONLY, practices: [{ slug: A }], runs: [[A]], sameCheck: true });
+		const { outcomeOf, asked } = await attempt({
+			program: REVIEW_ONLY,
+			practices: [{ slug: B }],
+			runs: [[B]],
+			sameCheck: true,
+			change: () => {
+				steps = steps.filter((step) => step.kind === "AGENT");
+			},
+		});
+		assert.equal(outcomeOf(B), "EXECUTION_FAILED");
+		assert.deepEqual(asked, []);
+	});
+
+	void test("goes on when the reads of a step end in another order", async () => {
+		const reading = (...names: string[]) =>
+			PROGRAM.replace(
+				"const record =",
+				`for (const name of ${JSON.stringify(names)}) { await from.evidence.record(name); }
+		const record =`,
+			);
+		await lostInB(reading("comments.json", "commits.json"));
+		const read = stepsOf("READ")[0]?.output;
+		assert.deepEqual(field(read, "notCaptured"), ["comments.json", "commits.json"]);
+		const { outcomeOf, asked } = await attempt({
+			program: reading("commits.json", "comments.json"),
+		});
+		assert.deepEqual([outcomeOf(A), outcomeOf(B)], ["NOT_MET", "NOT_MET"]);
+		assert.deepEqual(asked, [B]);
+	});
+
+	void test("does not use a stored review that could not name each file it read", async () => {
+		const first = await attempt({
+			program: REVIEW_ONLY,
+			practices: [{ slug: A, session: { bash: "rm work/change/diff.patch" } }, { slug: B }],
+			sessions: { [B]: "crash" },
+		});
+		assert.deepEqual([...first.staged.keys()], [], first.exit.stderr);
+		assert.equal(field(stepsOf("AGENT")[0]?.output, "complete"), false);
+		const { outcomeOf, asked, report } = await attempt({ program: REVIEW_ONLY });
+		assert.deepEqual([outcomeOf(A), outcomeOf(B)], ["EXECUTION_FAILED", "NOT_MET"]);
+		assert.deepEqual(asked, [B]);
+		// The report names the package, and it counts only the reviews that ran.
+		const entries = field(JSON.parse(report), "practices");
+		assert.ok(Array.isArray(entries));
+		assert.deepEqual(
+			entries.map((entry) => [field(entry, "program"), field(field(entry, "calls"), "review")]),
+			[
+				[{ kind: "custom", digest: DIGEST }, 0],
+				[{ kind: "custom", digest: DIGEST }, 1],
+			],
+		);
+	});
+
 	void test("does not use a stored review of a file that is another one now", async () => {
 		await lostInB(REVIEW_ONLY);
 		const { outcomeOf, asked } = await attempt({ program: REVIEW_ONLY, change: changed });
@@ -441,6 +503,33 @@ void describe("a later attempt", () => {
 		assert.deepEqual([outcomeOf(A), outcomeOf(B)], ["EXECUTION_FAILED", "EXECUTION_FAILED"]);
 		assert.deepEqual(asked, []);
 	});
+});
+
+void test("a review by questions gets what the program prepared", async () => {
+	const answers = [
+		{
+			answer: "no",
+			summary: "The record marks the change as no draft.",
+			citations: [{ path: "evidence/metadata.json", startLine: 1, quote: '"is_draft":false' }],
+			nextStep: "Mark the change as a draft until it is ready.",
+			prerequisite: null,
+		},
+	];
+	const { exit, outcomeOf, requests } = await attempt({
+		practices: [
+			{
+				slug: A,
+				questions: [{ key: "names-target", text: "Does the record name a draft change?" }],
+				session: { answers },
+			},
+		],
+		runs: [[A]],
+		realSdk: true,
+	});
+	assert.equal(exit.status, 0, exit.stderr);
+	assert.equal(outcomeOf(A), "NOT_MET");
+	const [asked] = requests.filter((request) => field(request, "slug") === A);
+	assert.match(String(field(asked, "turn")), /- Title: `"[^`]+"`/u);
 });
 
 void test("the receipts of a stored review stay with the host", async () => {

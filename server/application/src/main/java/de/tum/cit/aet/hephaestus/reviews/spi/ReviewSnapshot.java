@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -25,6 +26,13 @@ public record ReviewSnapshot(
         List<WorkflowInvocation> invocations,
         @Nullable UUID eventId,
         @Nullable Instant evidenceExpiresAt) {
+    /** The run of a workflow package that checks the practice; empty for a practice that an agent reviews alone. */
+    public Optional<WorkflowInvocation> runOf(long practiceId) {
+        return invocations.stream()
+                .filter(run -> run.practiceIds().contains(practiceId))
+                .findFirst();
+    }
+
     public ReviewSnapshot {
         practices = List.copyOf(practices);
         invocations = List.copyOf(invocations);

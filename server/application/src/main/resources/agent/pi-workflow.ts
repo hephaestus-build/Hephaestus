@@ -17,6 +17,7 @@ import {
 	runScope,
 	startedPractices,
 	type ScopeContext,
+	type WorkflowReview,
 } from "./pi-runner-scope.ts";
 import type { StopReason as TurnStop } from "./pi-runner.ts";
 import {
@@ -126,6 +127,8 @@ const reviewOutputSchema = z.object({
 	candidate: z.unknown(),
 	/** The captured files that the sessions got text of, with their digests: as the host saw it, not as a model says. */
 	files: z.array(z.object({ path: z.string(), sha256: z.string() })),
+	/** Whether `files` names each of them. If not, no later attempt can tell that the work is the same. */
+	complete: z.boolean(),
 	answers: z.custom<StoredAnswer[]>((value) => Array.isArray(value)).optional(),
 });
 
@@ -179,14 +182,23 @@ const jsonOf = (value: unknown): Json => z.json().parse(JSON.parse(canonicalJson
 const visibleTo = <T extends { key: string | null }>(done: readonly T[], key: string | null) =>
 	done.filter((each) => each.key === null || each.key === key);
 
+/** Two reads that run together end in any order, so the order of a record says nothing. */
+const inOrder = <T>(values: readonly T[]) =>
+	values
+		.map((value) => ({ value, text: canonicalJson(value) }))
+		.toSorted((a, b) => (a.text < b.text ? -1 : Number(a.text > b.text)))
+		.map(({ value }) => value);
+
 /** What a read step stores: which source it read, how the read ended, and digests in place of text. */
 function readRecord(reader: EvidenceReader): Json {
 	return jsonOf({
-		reads: reader.readReceipts.map(({ pattern, ...receipt }) => ({
-			...receipt,
-			...(pattern === undefined ? {} : { patternDigest: sha256(pattern) }),
-		})),
-		notCaptured: reader.notCapturedRecords,
+		reads: inOrder(
+			reader.readReceipts.map(({ pattern, ...receipt }) => ({
+				...receipt,
+				...(pattern === undefined ? {} : { patternDigest: sha256(pattern) }),
+			})),
+		),
+		notCaptured: inOrder(reader.notCapturedRecords),
 	});
 }
 
@@ -242,6 +254,8 @@ export async function runWorkflowRun(
 	const reads: ReadDone[] = [];
 	/** Each review by the text of the candidate that the program got for it. */
 	const reviews = new Map<string, Map<string, ReviewDone>>();
+	/** The reviews that ran in this attempt, by practice. A stored one asked no model. */
+	const calls = new Map<string, number>();
 	/** What ends the run of the review too: a lost gateway, or a session that did not stop. */
 	let fatal: { error: unknown } | undefined;
 	let lastStop: TurnStop | null = null;
@@ -329,29 +343,32 @@ export async function runWorkflowRun(
 	/** Only the captured work: a session's own files in the workspace are gone in the next attempt. */
 	function capturedFiles(slug: string) {
 		const git = `${paths.repositoryRoot}/.git/`;
-		return [...(records.sessionFiles.get(slug) ?? [])]
+		const read = [...(records.sessionFiles.get(slug) ?? [])]
 			.filter(
 				(file) =>
 					[paths.contextRoot, paths.repositoryRoot, CHANGE_ROOT].some((root) =>
 						file.startsWith(`${root}/`),
 					) && !file.startsWith(git),
 			)
-			.toSorted()
+			.toSorted();
+		const files = read
 			.flatMap((path) => {
 				const digest = digestOf(path);
 				return digest === null ? [] : [{ path, sha256: digest }];
 			})
 			.slice(0, CANDIDATE_LIMITS.receipts);
+		return { files, complete: files.length === read.length };
 	}
 
 	/** Runs today's review of this one practice, without its staging. */
-	async function reviewed(slug: string, options: ReviewOptions, signal: AbortSignal) {
+	async function reviewed(slug: string, { options, signal }: WorkflowReview) {
 		records.executions.delete(slug);
 		records.sessionFiles.delete(slug);
 		records.questionAnswers.delete(slug);
 		context.turns.forgetRefusals(slug);
 		const { label, heading } = turnOf(slug);
 		try {
+			calls.set(slug, (calls.get(slug) ?? 0) + 1);
 			lastStop = await runScope(context, label, heading, [slug], { options, signal });
 		} catch (error) {
 			fatal ??= { error };
@@ -361,7 +378,7 @@ export async function runWorkflowRun(
 		if (execution?.candidate !== undefined) {
 			return jsonOf({
 				candidate: execution.candidate,
-				files: capturedFiles(slug),
+				...capturedFiles(slug),
 				answers: records.questionAnswers.get(slug),
 			});
 		}
@@ -392,10 +409,12 @@ export async function runWorkflowRun(
 			const done = await stored(
 				parent,
 				step,
-				{ kind: "AGENT", input: jsonOf(options) },
+				// Two practices can name one check of the package, and then their steps have one place. The assignment keeps
+				// the answer to one from the other.
+				{ kind: "AGENT", input: jsonOf({ assignment: key, options }) },
 				async () => {
 					attempt.ran = true;
-					return reviewed(slug, options, signal);
+					return reviewed(slug, { options, signal });
 				},
 			);
 			const output = reviewOutputSchema.parse(done.output);
@@ -404,10 +423,15 @@ export async function runWorkflowRun(
 				throw new UnratedError("refused", `the stored review is not valid: ${parsed.reasonCode}`);
 			}
 			// No session ran, so what the stored one read counts only while the copy still holds the same files.
-			if (!attempt.ran && output.files.some((file) => digestOf(file.path) !== file.sha256)) {
+			if (
+				!attempt.ran &&
+				(!output.complete || output.files.some((file) => digestOf(file.path) !== file.sha256))
+			) {
 				throw new UnratedError(
 					"refused",
-					"a file that the stored review read is not the same in the captured work",
+					output.complete
+						? "a file that the stored review read is not the same in the captured work"
+						: "the stored review does not name each file that it read",
 				);
 			}
 			const { candidate } = parsed;
@@ -437,8 +461,8 @@ export async function runWorkflowRun(
 		const { coverage } = result.candidate ?? {};
 		records.executions.set(slug, {
 			...result,
-			program: { kind: "builtin", digest: null },
-			calls: { review: reviews.get(keyOf(slug))?.size ?? 0 },
+			program: { kind: "custom", digest: run.packageDigest },
+			calls: { review: calls.get(slug) ?? 0 },
 			coverageReached: {
 				reads: coverage?.reads ?? 0,
 				truncatedReads: coverage?.truncatedReads ?? 0,
@@ -448,7 +472,6 @@ export async function runWorkflowRun(
 			durationMs: Math.round(performance.now() - startedAt),
 		});
 	}
-	const keyOf = (slug: string) => open.find((each) => each.slug === slug)?.key ?? "";
 	const failed = (slug: string, stopReason: StopReason, error: string) =>
 		endOf(slug, { status: "failed", stopReason, error });
 

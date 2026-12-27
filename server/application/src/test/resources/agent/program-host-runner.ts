@@ -362,6 +362,7 @@ export function stagePractices(
 					name: "Authentication review",
 					readsSources,
 					exhaustiveSources: ["scm.pull-request.diff"],
+					practiceId: "17",
 					versionId: "7",
 					...(contextPaths === undefined ? {} : { contextPaths }),
 					...(questions === undefined ? {} : { questions }),
@@ -680,8 +681,13 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 	const clock = hangs ? startTestClock() : undefined;
 	const clockStart = Date.now();
 	let called = 0;
+	const send = globalThis.fetch;
+	const stepsUrl = process.env.SANDBOX_STEPS_URL;
 	mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
 		const url = input instanceof Request ? input.url : String(input);
+		if (stepsUrl !== undefined && url.startsWith(stepsUrl)) {
+			return send(input, init);
+		}
 		assert.ok(url.startsWith(proxy), `the runner reached only the proxy, not ${url}`);
 		const request: unknown = typeof init?.body === "string" ? parseJson(init.body) : {};
 		if (url.endsWith("/start-practice")) {
