@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
@@ -308,6 +309,28 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         assertThat(rows()).containsExactly("read/1/SUCCEEDED");
     }
 
+    /** A paused workspace holds its jobs open without an end. */
+    @Test
+    void shouldClearTheContentsOfAJobThatWaitsLongerThanTheirTime() {
+        done("read", "1");
+        var last = fence();
+        transactions.executeWithoutResult(
+                status -> reviewRuns.requeue(review.jobId(), last, AgentRuns.Charge.FREE, Duration.ZERO, null));
+        jdbc.update("UPDATE workspace SET status='SUSPENDED' WHERE id=?", workspace);
+        jdbc.update("""
+                UPDATE person_evidence_copy SET payload=jsonb_set(payload,'{copy,expiresAt}',to_jsonb(now())) WHERE job_id=?
+                """, review.jobId());
+
+        expire(Instant.now().minus(Duration.ofDays(14)));
+        assertThat(contents()).as("before their time").isEqualTo(1);
+
+        owner.update("UPDATE review_step SET started_at=started_at-interval '15 days' WHERE job_id=?", review.jobId());
+        expire(Instant.now().minus(Duration.ofDays(14)));
+        assertThat(contents()).isZero();
+        assertThat(rows()).containsExactly("read/1/SUCCEEDED");
+        assertThat(job().getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"UNKNOWN", "ERASED"})
     void shouldClearTheContentsOfAnEndedJobWhosePeopleNoReceiptNames(String receipt) {
@@ -339,15 +362,8 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
 
     @Test
     void shouldEraseTheStepsOfAPersonTwoDaysAfterTheSeal() {
-        var provider = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITLAB, "https://steps-" + UUID.randomUUID() + ".example"));
-        var person = new PersonScope(
-                null, List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "42", null)), List.of());
         done("read", "\"a quote of the person\"");
-        jdbc.update("""
-                UPDATE person_evidence_copy SET payload=payload || jsonb_build_object('identities', jsonb_build_array(
-                  jsonb_build_object('providerType','GITLAB','providerOrigin',?::text,'subject','42'))) WHERE job_id=?
-                """, provider.getServerUrl(), review.jobId());
+        var person = namedByTheCopies();
         complete(Instant.now().minus(Duration.ofDays(2)));
         jdbc.update("DELETE FROM review_attempt_input WHERE job_id=?", review.jobId());
         var erased = review;
@@ -372,6 +388,37 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
                 .isZero();
         assertThat(store.select(person).rows()).isEmpty();
         assertThat(rows()).as("the steps of other work").containsExactly("read/1/SUCCEEDED");
+    }
+
+    /** Also the steps of a copy that the new attempt replaced, whose receipt alone names the person. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldEraseTheStepsOfAPersonFromAReviewThatANewAttemptGoesOnWith(boolean newCopy) {
+        done("read", "\"a quote of the person\"");
+        var person = namedByTheCopies();
+        RuntimeJobTestData.reclaim(jdbc, job());
+        if (newCopy) copy(review, "COMPLETE");
+        done("judge", "1");
+        var last = fence();
+        var receipts = store(copies.contributors(), "person_evidence_copy");
+
+        transactions.executeWithoutResult(status -> receipts.prepareErasure(receipts.select(person), person));
+
+        assertThat(rows()).isEmpty();
+        assertThat(answer(() -> steps.begin(last, step("read")))).isEqualTo(ENDED);
+        assertThat(rows()).isEmpty();
+    }
+
+    /** A person whom the receipt of each copy of the review names so far. */
+    private PersonScope namedByTheCopies() {
+        var provider = providers.saveAndFlush(
+                new IdentityProvider(IdentityProviderType.GITLAB, "https://steps-" + UUID.randomUUID() + ".example"));
+        jdbc.update("""
+                UPDATE person_evidence_copy SET payload=payload || jsonb_build_object('identities', jsonb_build_array(
+                  jsonb_build_object('providerType','GITLAB','providerOrigin',?::text,'subject','42'))) WHERE job_id=?
+                """, provider.getServerUrl(), review.jobId());
+        return new PersonScope(
+                null, List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "42", null)), List.of());
     }
 
     @Test
@@ -477,7 +524,8 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         UUID id = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload) VALUES (?,?,?,'READY',
-                  jsonb_build_object('attempt',0,'identities','[]'::jsonb,'repositories','[]'::jsonb,'dependencies',?::text))
+                  jsonb_build_object('attempt',0,'identities','[]'::jsonb,'repositories','[]'::jsonb,'dependencies',?::text,
+                    'copy',jsonb_build_object('expiresAt',now()+interval '24 hours')))
                 """, id, of.review().getWorkspaceId(), of.jobId(), dependencies);
         jdbc.update("UPDATE review_job SET evidence_copy_id=? WHERE id=?", id, of.jobId());
     }

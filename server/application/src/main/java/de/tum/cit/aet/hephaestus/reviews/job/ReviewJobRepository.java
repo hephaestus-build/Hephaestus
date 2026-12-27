@@ -868,8 +868,8 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
     long clearSteps(@Param("workspaceId") long workspaceId, @Param("reviewIds") UUID[] reviewIds);
 
     /**
-     * Deletes the contents of the steps of jobs that ended before {@code cutoff}, and of ended jobs whose copy of the
-     * work has no complete receipt.
+     * Deletes the contents of the steps of jobs that ended before {@code cutoff}, of ended jobs whose copy of the work
+     * has no complete receipt, and of steps of open jobs that began before {@code cutoff} on a copy that expired.
      *
      * @return the steps cleared
      */
