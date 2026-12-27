@@ -264,6 +264,7 @@
   "work.reason.met-coverage-incomplete": "The review did not cover enough to confirm the practice.",
   "work.reason.met-on-incomplete-capture": "The captured material does not support a claim about all of the work.",
   "work.reason.model-changed": "The selected model changed.",
+  "work.reason.model-purpose-unknown": "This check needs a type of model that Hephaestus does not know.",
   "work.reason.model-unavailable": "The model was unavailable.",
   "work.reason.no-ai": "The AI settings prevent feedback.",
   "work.reason.no-checks-reported": "The provider has not reported any checks.",
