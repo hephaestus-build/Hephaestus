@@ -48,7 +48,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
-import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
+import de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewPrompt;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
@@ -2095,8 +2095,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                     .body("{}")
                     .build());
             fenceOfEachSend(Runnable::run);
-            var prompt = new WorkPlaceCompositions.Prompt(
-                    "System.", "Input.", "tool", "A tool.", "{}", "digest", "[]", null, null, Instant.EPOCH);
+            var prompt = new TeamReviewPrompt("System.", "Input.", "tool", "A tool.", "{}");
 
             var answer = MentorCallFixtures.reviewCalls(
                             new RunModelCallsAdapter(streamingController, routes, OBJECT_MAPPER))

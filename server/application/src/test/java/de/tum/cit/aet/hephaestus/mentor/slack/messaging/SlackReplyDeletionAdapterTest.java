@@ -129,7 +129,16 @@ class SlackReplyDeletionAdapterTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"internal_error", "fatal_error", "service_unavailable", "request_timeout", "ratelimited"})
+    @ValueSource(
+            strings = {
+                "internal_error",
+                "fatal_error",
+                "service_unavailable",
+                "request_timeout",
+                "ratelimited",
+                "rate_limited",
+                "team_added_to_org"
+            })
     void shouldLeaveASlackFailureToALaterCall(String code) {
         connected();
         slackApi.enqueue(refusal(code));
@@ -164,7 +173,7 @@ class SlackReplyDeletionAdapterTest extends BaseUnitTest {
         assertThatThrownBy(() -> messages.postAdmitted(7L, post, () -> true))
                 .isInstanceOfSatisfying(
                         SlackSendException.class,
-                        limited -> assertThat(limited.isRateLimited()).isTrue());
+                        limited -> assertThat(limited.isRefusedForNow()).isTrue());
         slackApi.enqueue(answer("{\"ok\":true}"));
 
         assertThat(delete(LOCATOR)).isEqualTo(new Outcome.Deleted());

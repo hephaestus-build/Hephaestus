@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackProviderReadback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
+import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
@@ -105,12 +106,12 @@ public class FeedbackSendService {
                 && silentMode.isSilentModeEngaged()) return new ActionResult.Defer(SILENCED);
         if (syncSources && reconciling) syncSources(workspaceId, feedbackId, true);
         boolean issueCopyUnconfirmed = false;
+        var writes = new FirstWrite(owner);
         try {
             var target = attempt.actsOnTheWork()
                     ? targets.resolveExisting(attempt.feedback())
                     : targets.resolve(attempt.feedback());
             // A readback only reads the provider back, below.
-            var writes = new FirstWrite(owner);
             switch (attempt.action()) {
                 case READBACK -> {}
                 case EDIT -> {
@@ -162,6 +163,11 @@ public class FeedbackSendService {
                 return new ActionResult.Defer(SILENCED);
             transactions.refuseTarget(workspaceId, feedbackId, owner, FeedbackStopReason.INSTANCE_SILENCED);
         } catch (RuntimeException failure) {
+            // Nothing of this send is on the work yet, so the outbox tries it again and the copies stay planned.
+            if (syncSources
+                    && !writes.started()
+                    && copies(attempt, FeedbackCopyState.WRITE_STARTED).isEmpty()
+                    && TransientFailures.isTransientDatabase(failure)) throw failure;
             transactions.error(workspaceId, feedbackId, owner);
             log.warn("Feedback send did not settle: workspaceId={}, feedbackId={}", workspaceId, feedbackId);
         }

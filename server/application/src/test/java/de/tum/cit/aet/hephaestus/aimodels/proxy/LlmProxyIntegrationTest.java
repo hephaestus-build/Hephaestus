@@ -695,14 +695,15 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
             long connection = Objects.requireNonNull(ref.connectionId());
             var sources = mock(MentorCallSources.class);
             when(sources.source(attempt, 2))
-                    .thenReturn(Optional.of(new MentorCallSources.Source.Personal(7L, workspace.getId(), review)));
+                    .thenReturn(
+                            Optional.of(new MentorCallSources.Source(workspace.getId(), UUID.randomUUID(), review)));
             when(sources.holdForCall(attempt, 2)).thenReturn(true, true, false);
             var fence = mock(MentorDispatchFence.class);
             when(fence.send(
                             eq(attempt),
                             eq(2L),
                             eq(FrozenRoute.workspace(workspace.getId(), ModelCatalog.WORKSPACE, model, connection)),
-                            eq(ReviewModelCalls.Session.WORK_PLACE),
+                            eq(ReviewModelCalls.Session.TEAM),
                             any()))
                     .thenAnswer(call -> {
                         call.<Runnable>getArgument(4).run();
@@ -732,7 +733,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     new ProxyRouting.BilledAttempt(UsageSourceType.MENTOR_ATTEMPT, attempt, 2, null, workspace.getId()),
                     Instant.now().plusSeconds(60),
                     64L,
-                    ReviewModelCalls.Session.WORK_PLACE.name());
+                    ReviewModelCalls.Session.TEAM.name());
             byte[] body = "{\"model\":\"any\",\"messages\":[{\"role\":\"user\",\"content\":\"Review.\"}]}"
                     .getBytes(StandardCharsets.UTF_8);
 

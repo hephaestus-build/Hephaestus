@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamPost;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisRef;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.platform.persistence.StorableText;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -46,32 +45,8 @@ public sealed interface Outcome {
     /** The runner refused; § 2.3 maps the refusal to the attempt's and the request's end. */
     record Failed(Refusal refusal) implements Outcome {}
 
-    /**
-     * A sealed review was decided, with one code per outcome. {@code work} is the checked feedback for the work, which
-     * the commit submits: what the composer wrote ({@code SUBMITTED}), or the drafts it withheld ({@code
-     * NOTHING_TO_SAY}). {@code page} is the checked feedback for the person's practice page, on the same terms for the
-     * advice outcome. Each is empty for every other outcome.
-     */
-    record Reviewed(ReviewDecision decision, List<FeedbackDraft> work, List<FeedbackDraft> page) implements Outcome {
-        public Reviewed {
-            work = List.copyOf(work);
-            page = List.copyOf(page);
-            if (!work.isEmpty() && !submits(decision.work()))
-                throw new IllegalArgumentException("Only a submitted or quiet work outcome carries feedback");
-            if (!page.isEmpty() && !submits(decision.advice()))
-                throw new IllegalArgumentException("Only a submitted or quiet page outcome carries feedback");
-        }
-
-        /** Whether an outcome submits the feedback it carries. */
-        static boolean submits(@Nullable ReviewOutcome outcome) {
-            return outcome == ReviewOutcome.SUBMITTED || outcome == ReviewOutcome.NOTHING_TO_SAY;
-        }
-
-        /** A decision that submits nothing. */
-        public Reviewed(ReviewDecision decision) {
-            this(decision, List.of(), List.of());
-        }
-    }
+    /** A team review that ends without a post. */
+    record Reviewed(ReviewDecision decision) implements Outcome {}
 
     /**
      * A team review's seal post, written in the commit's transaction with the decision, and the changes of the team's

@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.mentor.adapter.privacy;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.mentor.spi.SilenceReason;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -67,11 +66,9 @@ record ReviewFeedbackPersonDataStore(NamedParameterJdbcTemplate jdbc, ObjectMapp
         return erase(jdbc);
     }
 
-    /** Deletes the records of the bound account. An open record of the work of these reviews ends. */
+    /** Deletes the records of the bound account. */
     static long erase(NamedParameterJdbcTemplate jdbc) {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT public.erase_person_review_feedback(:reason)",
-                Map.of("reason", SilenceReason.NO_FEEDBACK.name()),
-                Long.class));
+        return Objects.requireNonNull(
+                jdbc.queryForObject("SELECT public.erase_person_review_feedback()", Map.of(), Long.class));
     }
 }

@@ -98,7 +98,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
-import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewHandoff;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedTeamReviewHandoff;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamFeedbackPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamResults;
@@ -1382,10 +1381,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
      */
     static FeedbackProducerSelection legacyProducer(ApplicationEventPublisher events) {
         var selection = spy(new FeedbackProducerSelection(
-                new FeedbackProducerProperties(),
                 mock(ReviewProducerPin.class),
-                mock(ReviewJobAssignments.class),
-                mock(SealedReviewHandoff.class),
                 events,
                 mock(ReviewSnapshotQuery.class),
                 mock(WorkspaceLocks.class),

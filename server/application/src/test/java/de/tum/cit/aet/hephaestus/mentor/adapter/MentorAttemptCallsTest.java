@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallFence.Sent;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.CallAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.CallSource;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
@@ -33,14 +32,13 @@ class MentorAttemptCallsTest extends BaseUnitTest {
     private static final long CONNECTION = 11L;
     private static final long MODEL = 12L;
     private static final CallAttempt ATTEMPT = new CallAttempt(
-            CallSource.MENTOR, UUID.randomUUID(), 4, null, WORKSPACE, ReviewModelCalls.Session.PRACTICE_PAGE.name());
+            CallSource.MENTOR, UUID.randomUUID(), 4, null, WORKSPACE, ReviewModelCalls.Session.TEAM.name());
 
     private final MentorDispatchFence fence = mock(MentorDispatchFence.class);
     private final MentorAttemptCalls calls = new MentorAttemptCalls(
             mock(MentorCallSources.class),
             fence,
             mock(MentorReviewRoutes.class),
-            mock(RunModelRoutes.class),
             mock(TeamAiReviewCheck.class),
             mock(ReviewSnapshotQuery.class),
             mock(RunModelUsage.class),
@@ -55,7 +53,7 @@ class MentorAttemptCallsTest extends BaseUnitTest {
                         ATTEMPT.id(),
                         4L,
                         FrozenRoute.workspace(WORKSPACE, ModelCatalog.INSTANCE, MODEL, CONNECTION),
-                        ReviewModelCalls.Session.PRACTICE_PAGE,
+                        ReviewModelCalls.Session.TEAM,
                         send))
                 .thenReturn(admission);
 
@@ -67,7 +65,7 @@ class MentorAttemptCallsTest extends BaseUnitTest {
                         ATTEMPT.id(),
                         4L,
                         FrozenRoute.workspace(WORKSPACE, ModelCatalog.INSTANCE, MODEL, CONNECTION),
-                        ReviewModelCalls.Session.PRACTICE_PAGE,
+                        ReviewModelCalls.Session.TEAM,
                         send);
     }
 

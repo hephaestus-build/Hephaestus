@@ -40,6 +40,7 @@ import org.slf4j.MDC;
 import org.slf4j.spi.LoggingEventBuilder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.SmartLifecycle;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -220,7 +221,7 @@ public class ActionExecutor implements SmartLifecycle {
                 event(log.atWarn(), "action.attempt.outlived", claim.id(), claim.workspaceId(), claim.kind())
                         .log("Outbox attempt outlived its lease and keeps running");
             else if (failure != null)
-                // The class only, as for an adapter's failure; the lease recovers the action.
+                // The classes only, as for an adapter's failure; the lease recovers the action.
                 event(log.atWarn(), "action.attempt.failed", claim.id(), claim.workspaceId(), claim.kind())
                         .addKeyValue("action.attempt", claim.attempts())
                         .addKeyValue(
@@ -228,6 +229,11 @@ public class ActionExecutor implements SmartLifecycle {
                                 (failure instanceof CompletionException wrapped && wrapped.getCause() != null
                                                 ? wrapped.getCause()
                                                 : failure)
+                                        .getClass()
+                                        .getName())
+                        .addKeyValue(
+                                "error.root_type",
+                                NestedExceptionUtils.getMostSpecificCause(failure)
                                         .getClass()
                                         .getName())
                         .log("Action attempt failed");
@@ -383,10 +389,15 @@ public class ActionExecutor implements SmartLifecycle {
             var stopped = stopped(claim, adapter, payload, claim.writeStarted());
             result = stopped != null ? stopped : adapter.execute(attempt);
         } catch (RuntimeException failure) {
-            // The class only: a provider's exception message can carry the payload it refused.
+            // The classes only: a provider's exception message can carry the payload it refused.
             event(log.atWarn(), "action.attempt.failed", claim.id(), claim.workspaceId(), claim.kind())
                     .addKeyValue("action.attempt", claim.attempts())
                     .addKeyValue("error.type", failure.getClass().getName())
+                    .addKeyValue(
+                            "error.root_type",
+                            NestedExceptionUtils.getMostSpecificCause(failure)
+                                    .getClass()
+                                    .getName())
                     .log("Action attempt failed");
             var limit = limitOf(failure);
             result = MessageRule.brokeOff(

@@ -10,6 +10,7 @@ import static org.mockito.Mockito.doAnswer;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog;
@@ -23,9 +24,9 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewSilences;
 import de.tum.cit.aet.hephaestus.mentor.spi.SilenceReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.reviews.handler.FeedbackProducerSelection;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
+import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO.Outcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
@@ -62,6 +63,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
@@ -255,10 +257,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         "LEGACY,       COMPLETE,  ,                    SILENT:NOTHING_TO_SAY,      SILENT:NO_FEEDBACK",
         "LEGACY,       PARTIAL,   EXECUTION_INCOMPLETE, SILENT:REVIEW_NOT_FINISHED, SILENT:REVIEW_NOT_FINISHED",
         "OBSERVATIONS, COMPLETE,  ,                    SILENT:OBSERVATIONS_ONLY,   SILENT:OBSERVATIONS_ONLY",
-        "MENTOR,       COMPLETE,  ,                    OPEN,                       OPEN",
-        "MENTOR,       PARTIAL,   EXECUTION_INCOMPLETE, OPEN,                       OPEN",
-        "MENTOR,       FAILED,    EXECUTION_FAILED,     SILENT:REVIEW_NOT_FINISHED, SILENT:REVIEW_NOT_FINISHED",
-        "WORK_PLACE,   COMPLETE,  ,                    SILENT:WORK_ONLY,           OPEN",
+        "LEGACY,       FAILED,    EXECUTION_FAILED,     SILENT:REVIEW_NOT_FINISHED, SILENT:REVIEW_NOT_FINISHED",
         ",             CANCELLED, REPLACED,             SILENT:NEWER_REVIEW,        SILENT:NEWER_REVIEW",
         ",             CANCELLED, SOURCES_MOVED,        SILENT:WORK_CHANGED,        SILENT:WORK_CHANGED",
         ",             CANCELLED, CANCELLED,            SILENT:NO_FEEDBACK,         SILENT:NO_FEEDBACK",
@@ -336,7 +335,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
             silences.onWork(workspace.getId(), reviewId, SilenceReason.NEWER_REVIEW);
         });
 
-        tell(end(FeedbackProducer.MENTOR, ReviewStatus.COMPLETE, null, Set.of(), developerId));
+        tell(end(FeedbackProducer.LEGACY, ReviewStatus.COMPLETE, null, Set.of(), developerId));
         inTransaction(() -> silences.onWork(workspace.getId(), reviewId, SilenceReason.NOT_WRITTEN));
 
         assertThat(ofPerson(developerId)).containsExactly("SILENT:PERSON_NOT_ELIGIBLE");
@@ -346,7 +345,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     /** Each of the two ends for itself. */
     @Test
     void shouldEndTheRecordOfTheWorkAndOfThePersonApart() {
-        tell(end(FeedbackProducer.MENTOR, ReviewStatus.COMPLETE, null, Set.of(), developerId));
+        record(reviewId, developerId, "OPEN", null);
 
         inTransaction(() -> silences.onWork(workspace.getId(), reviewId, SilenceReason.NOT_WRITTEN));
 
@@ -357,24 +356,19 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     /** Nothing is written on an issue, so whoever reads it never learns that a private text failed. */
     @Test
     void shouldEndTheRecordOfAnIssueAtOnce() {
-        pin(reviewId, FeedbackProducer.MENTOR);
+        pin(reviewId, FeedbackProducer.LEGACY);
         tell(new ReviewEnded.End(
                 workspace.getId(),
                 reviewId,
                 false,
                 new ItemKind("scm.issue"),
-                ReviewStatus.COMPLETE,
-                null,
+                ReviewStatus.PARTIAL,
+                ReviewStopReason.COMPOSITION_UNCONFIRMED,
                 new TreeSet<>(List.of(developerId)),
-                Set.of()));
-
-        inTransaction(() -> {
-            silences.toPerson(workspace.getId(), reviewId, developerId, SilenceReason.NOT_WRITTEN);
-            silences.onWork(workspace.getId(), reviewId, SilenceReason.NOT_WRITTEN);
-        });
+                Set.of(developerId)));
 
         assertThat(ofPerson(developerId)).containsExactly("SILENT:NOT_WRITTEN");
-        assertThat(ofWork()).containsExactly("SILENT:PERSON_ONLY");
+        assertThat(ofWork()).containsExactly("SILENT:NO_FEEDBACK");
     }
 
     /** Whoever reads the work cannot tell a setting or a private cause from a review that had nothing to say. */
@@ -384,7 +378,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
             names = {"NOTHING_TO_SAY", "NOT_ENABLED", "NO_LINKED_AUTHOR", "PERSON_NOT_ELIGIBLE", "NO_FEEDBACK"})
     void shouldRecordOneReasonOnTheWorkForASettingAndAPrivateCause(SilenceReason reason) {
         double before = settled("on_work", "not_written");
-        tell(end(FeedbackProducer.MENTOR, ReviewStatus.COMPLETE, null, Set.of(), developerId));
+        record(reviewId, developerId, "OPEN", null);
 
         inTransaction(() -> {
             silences.toPerson(workspace.getId(), reviewId, developerId, reason);
@@ -430,7 +424,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 workspace.getId(),
                 everythingMet,
                 false,
-                FeedbackProducerSelection.PULL_REQUEST,
+                new ItemKind("scm.pull_request"),
                 ReviewStatus.COMPLETE,
                 null,
                 new TreeSet<>(List.of(developerId)),
@@ -443,7 +437,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     void shouldCountOnceFeedbackThatCouldNotBeWritten() {
         double work = settled("on_work", "not_written");
         double page = settled("practice_page", "not_written");
-        tell(end(FeedbackProducer.MENTOR, ReviewStatus.COMPLETE, null, Set.of(), developerId));
+        record(reviewId, developerId, "OPEN", null);
 
         for (int time = 0; time < 2; time++) {
             inTransaction(() -> {
@@ -523,11 +517,9 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     @Test
     void shouldEndWithoutARecordForAnAccountThatIsGoneOrBeingErased() {
         long gone = Long.MAX_VALUE;
-        tell(end(FeedbackProducer.MENTOR, ReviewStatus.COMPLETE, null, Set.of(), gone));
+        tell(end(FeedbackProducer.LEGACY, ReviewStatus.COMPLETE, null, Set.of(), gone));
         assertThat(ofPerson(gone)).isEmpty();
-        assertThat(ofWork())
-                .as("nobody is left whose request could end the record")
-                .containsExactly("SILENT:NO_FEEDBACK");
+        assertThat(ofWork()).containsExactly("SILENT:NO_FEEDBACK");
 
         long erased = anotherMember("Leaving author");
         jdbc.update("UPDATE account SET status = 'DELETING' WHERE id = ?", erased);
@@ -537,7 +529,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 workspace.getId(),
                 second,
                 false,
-                FeedbackProducerSelection.PULL_REQUEST,
+                new ItemKind("scm.pull_request"),
                 ReviewStatus.COMPLETE,
                 null,
                 new TreeSet<>(List.of(developerId, erased)),
@@ -570,7 +562,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
      */
     @Test
     void shouldRollTheEndBackWhenTheRecordCannotBeWrittenAndEndItOnTheNextTry() {
-        aboutTheDeveloper(FeedbackProducer.MENTOR);
+        aboutTheDeveloper(FeedbackProducer.LEGACY);
         owner.execute("ALTER TABLE review_feedback ADD CONSTRAINT " + REFUSES + " CHECK (review_id <> '" + reviewId
                 + "' OR audience <> 'WORK')");
         try {
@@ -584,19 +576,19 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         complete();
 
         assertThat(status(reviewId)).isEqualTo("COMPLETE");
-        assertThat(ofPerson(developerId)).containsExactly("OPEN");
-        assertThat(ofWork()).containsExactly("OPEN");
+        assertThat(ofPerson(developerId)).containsExactly("SILENT:NO_FEEDBACK");
+        assertThat(ofWork()).containsExactly("SILENT:NO_FEEDBACK");
     }
 
     @Test
     void shouldEndAReviewWithoutAnItemVersion() {
-        aboutTheDeveloper(FeedbackProducer.MENTOR);
+        aboutTheDeveloper(FeedbackProducer.LEGACY);
         jdbc.update("UPDATE review SET item_version = NULL WHERE id = ?", reviewId);
 
         complete();
 
-        assertThat(ofPerson(developerId)).containsExactly("OPEN");
-        assertThat(ofWork()).containsExactly("OPEN");
+        assertThat(ofPerson(developerId)).containsExactly("SILENT:NO_FEEDBACK");
+        assertThat(ofWork()).containsExactly("SILENT:NO_FEEDBACK");
     }
 
     /**
@@ -638,14 +630,14 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
     @Test
     void shouldEndTwoReviewsOfTheSameWorkAtOnce() throws Exception {
-        aboutTheDeveloper(FeedbackProducer.MENTOR);
+        aboutTheDeveloper(FeedbackProducer.LEGACY);
         UUID second = anotherReview();
 
         inOrder(
                 () -> reviews.complete(workspace.getId(), reviewId, completion()),
                 () -> reviews.complete(workspace.getId(), second, completion()));
 
-        assertThat(ofWork()).containsExactly("OPEN");
+        assertThat(ofWork()).containsExactly("SILENT:NO_FEEDBACK");
         assertThat(owner.queryForList(
                         "SELECT state FROM review_feedback WHERE review_id = ? AND audience = 'WORK'",
                         String.class,
@@ -653,46 +645,64 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 .containsExactly("SILENT");
     }
 
-    @Test
-    void shouldTakeThePersonsRecordAndEndTheOpenRecordOfTheWorkWhenThePersonIsErased() {
-        tell(end(FeedbackProducer.MENTOR, ReviewStatus.COMPLETE, null, Set.of(), developerId));
-        long other = anotherMember("Another author");
-        UUID second = anotherReview();
-        pin(second, FeedbackProducer.MENTOR);
-        inTransaction(() -> ended.reviewEnded(new ReviewEnded.End(
-                workspace.getId(),
-                second,
-                false,
-                FeedbackProducerSelection.PULL_REQUEST,
-                ReviewStatus.COMPLETE,
-                null,
-                new TreeSet<>(List.of(other)),
-                Set.of())));
-        UUID third = anotherReview();
-        pin(third, FeedbackProducer.WORK_PLACE);
-        inTransaction(() -> ended.reviewEnded(new ReviewEnded.End(
-                workspace.getId(),
-                third,
-                false,
-                FeedbackProducerSelection.PULL_REQUEST,
-                ReviewStatus.COMPLETE,
-                null,
-                new TreeSet<>(List.of(developerId)),
-                Set.of())));
+    @ParameterizedTest
+    @CsvSource({"MENTOR, false", "MENTOR, true", "WORK_PLACE, false", "WORK_PLACE, true"})
+    void shouldFinishAnEarlierCommentOnce(FeedbackProducer producer, boolean started) {
+        long ws = workspace.getId();
+        prepare(false);
+        pin(reviewId, producer);
+        complete();
+        if (started) {
+            provider.summaryFailure = Failure.AFTER_CREATE;
+            sender.send(ws, feedbackId);
+            assertThat(current().getState()).isEqualTo(FeedbackState.UNCONFIRMED);
+            settledWrites();
+            due();
+        }
 
-        inTransaction(() -> personData.eraseAccount(developerId));
+        newSender().send(ws, feedbackId);
+        newSender().send(ws, feedbackId);
+
+        assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
+        assertThat(provider.summaryCreates).isOne();
+        assertThat(ofWork()).containsExactly("FEEDBACK");
+    }
+
+    @Test
+    void shouldCountOnlyThePersonsRecordsOnEachErasure() {
+        var scope = new PersonScope(developerId, List.of(), List.of());
+        var contributor = personData.contributors().stream()
+                .filter(store -> store.store().equals("review_feedback"))
+                .findFirst()
+                .orElseThrow();
+        long other = anotherMember("Another author");
+        record(reviewId, developerId, "FEEDBACK", null);
+        record(reviewId, other, "SILENT", "NO_FEEDBACK");
+        UUID teamReview = anotherReview();
+        var rows = new TeamReviewRows(JdbcClient.create(jdbc));
+        rows.readBy(teamReview, rows.team(workspace.getId(), other));
+        pin(teamReview, FeedbackProducer.TEAM);
+        owner.update("""
+                INSERT INTO review_feedback(id, workspace_id, review_id, audience, state)
+                VALUES (gen_random_uuid(), ?, ?, 'WORK', 'FEEDBACK'), (gen_random_uuid(), ?, ?, 'TEAM', 'OPEN')
+                """, workspace.getId(), reviewId, workspace.getId(), teamReview);
+        var before = owner.queryForList("""
+                SELECT id, state, changed_at FROM review_feedback WHERE workspace_id = ? AND account_id IS NULL ORDER BY id
+                """, workspace.getId());
+        assertThat(before).hasSize(2);
+
+        inTransaction(() -> {
+            owners.ofJob(developerId);
+            var selection = contributor.select(scope);
+            assertThat(contributor.erase(selection, scope)).isOne();
+            assertThat(contributor.erase(selection, scope)).isZero();
+        });
 
         assertThat(ofPerson(developerId)).isEmpty();
-        assertThat(ofWork()).containsExactly("SILENT:NO_FEEDBACK");
-        assertThat(owner.queryForList("SELECT state FROM review_feedback WHERE review_id = ?", String.class, second))
-                .as("another person's review keeps its open records")
-                .containsExactly("OPEN", "OPEN");
-        assertThat(owner.queryForList(
-                        "SELECT audience || ':' || state FROM review_feedback WHERE review_id = ?",
-                        String.class,
-                        third))
-                .as("the mentor of the work place still writes there")
-                .containsExactly("WORK:OPEN");
+        assertThat(ofPerson(other)).containsExactly("SILENT:NO_FEEDBACK");
+        assertThat(owner.queryForList("""
+                SELECT id, state, changed_at FROM review_feedback WHERE workspace_id = ? AND account_id IS NULL ORDER BY id
+                """, workspace.getId())).isEqualTo(before);
     }
 
     @Test
@@ -833,7 +843,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 workspace.getId(),
                 reviewId,
                 false,
-                FeedbackProducerSelection.PULL_REQUEST,
+                new ItemKind("scm.pull_request"),
                 status,
                 reason,
                 new TreeSet<>(List.of(people)),

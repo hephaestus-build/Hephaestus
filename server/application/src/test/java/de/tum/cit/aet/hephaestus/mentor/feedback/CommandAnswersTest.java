@@ -2,9 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -12,7 +9,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.delivery.spi.ReviewCommandReplies;
+import de.tum.cit.aet.hephaestus.delivery.contract.Message;
+import de.tum.cit.aet.hephaestus.delivery.contract.Messages;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.SilenceReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
@@ -44,9 +42,9 @@ class CommandAnswersTest extends BaseUnitTest {
     private final FeedbackReviews reviews = mock(FeedbackReviews.class);
     private final ReviewFeedbackRepository records = mock(ReviewFeedbackRepository.class);
     private final FeedbackRepository feedback = mock(FeedbackRepository.class);
-    private final ReviewCommandReplies replies = mock(ReviewCommandReplies.class);
+    private final Messages messages = mock(Messages.class);
     private final CommandAnswers answers = new CommandAnswers(
-            reviews, records, feedback, replies, mock(OwnerScope.class), mock(ApplicationEventPublisher.class));
+            reviews, records, feedback, messages, mock(OwnerScope.class), mock(ApplicationEventPublisher.class));
     private final UUID review = UUID.randomUUID();
 
     @ParameterizedTest
@@ -188,7 +186,7 @@ class CommandAnswersTest extends BaseUnitTest {
     void shouldNotAnswerWithoutAnAddress() {
         answers.notStarted(11L, 22L, command(IntegrationKind.GITLAB, null), NotStarted.OTHER);
 
-        verify(replies, never()).reply(any(), anyString(), anyLong(), anyLong(), anyString(), anyString());
+        verify(messages, never()).want(any());
     }
 
     private static ReviewRequest.CommentAnswer command(IntegrationKind kind, @Nullable String address) {
@@ -229,13 +227,21 @@ class CommandAnswersTest extends BaseUnitTest {
     }
 
     private String sent(IntegrationKind kind) {
-        var text = ArgumentCaptor.forClass(String.class);
-        verify(replies).reply(eq(kind), eq("44"), eq(11L), eq(22L), eq(ADDRESS), text.capture());
-        return text.getValue();
+        var message = ArgumentCaptor.forClass(Message.class);
+        verify(messages).want(message.capture());
+        String text = message.getValue().text();
+        // Waiting and earlier answers carry this key: another form of it would answer a comment twice.
+        assertThat(message.getValue())
+                .isEqualTo(new Message(
+                        "review-command:11:" + kind + ":44",
+                        11L,
+                        new Message.Place(kind.name(), 22L, ADDRESS, "44"),
+                        text));
+        return text;
     }
 
     private void assertNoAnswer() {
         answers.on(new CommentedReviewDecided(review, 11L));
-        verify(replies, never()).reply(any(), anyString(), anyLong(), anyLong(), anyString(), anyString());
+        verify(messages, never()).want(any());
     }
 }

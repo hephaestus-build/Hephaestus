@@ -87,13 +87,14 @@ public class GitHubThreadResolutionWriter implements ThreadResolutionWriter {
                         copy.copyId(),
                         ThreadChange.Outcome.WRITTEN_BY_ANOTHER_ACCOUNT,
                         "Another account than the current one wrote the note");
-            // A bot is no GitHub User, so a resolve by the app's bot names no resolver; a person always has one.
-            boolean resolvedByOther = current
-                    && found.get("resolvedBy") instanceof Map<?, ?> resolver
-                    && !actor.equals(String.valueOf(resolver.get("databaseId")));
-            if (resolvedByOther)
+            // GitHub names a bot as the resolver too. A resolve that names nobody can be a person's: it stays.
+            Object resolver = found.get("resolvedBy") instanceof Map<?, ?> account ? account.get("databaseId") : null;
+            boolean resolvedByOther = resolver == null ? !resolved : !actor.equals(String.valueOf(resolver));
+            if (current && resolvedByOther)
                 return ThreadChange.of(
-                        copy.copyId(), ThreadChange.Outcome.TAKEN, "Another account resolved the thread");
+                        copy.copyId(),
+                        ThreadChange.Outcome.TAKEN,
+                        "The current account is not known to have resolved the thread");
             if (current == resolved) return ThreadChange.done(copy.copyId());
             if (resolved && repliedByOther(found))
                 return ThreadChange.of(

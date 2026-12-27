@@ -68,6 +68,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.dao.CannotAcquireLockException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
@@ -547,6 +549,32 @@ class FeedbackSendServiceTest {
         verify(transactions, never()).receipt(anyLong(), any(), any(), anyList());
         verify(transactions, never()).withholdCopies(anyLong(), any(), any(), anyList(), any());
         verify(transactions, never()).finish(anyLong(), any(), any());
+    }
+
+    /** After the start only a readback may settle the copies, and a permanent failure repeats at each attempt. */
+    @ParameterizedTest
+    @CsvSource({"false,true,true", "true,true,false", "false,false,false"})
+    void shouldLeaveTheSendToTheOutboxOnlyWhenTheDatabaseFailsForAShortTimeBeforeTheFirstWrite(
+            boolean started, boolean shortOutage, boolean triesAgain) {
+        var failure = shortOutage
+                ? new CannotAcquireLockException("lock timeout")
+                : new DataIntegrityViolationException("a row is not valid");
+        var sender = pullRequest(List.of(notes), FeedbackCopyState.PLANNED, FeedbackCopyState.PLANNED);
+        when(transactions.fencePackage(anyLong(), any(), any(), anyList(), anyList()))
+                .thenReturn(true);
+        when(notes.postPackage(eq(target), any(), any())).thenAnswer(call -> {
+            if (started)
+                assertThat(call.<CopyWriteFence>getArgument(2).beforeCreate(List.of(copyId, noteId), List.of()))
+                        .isTrue();
+            throw failure;
+        });
+        when(transactions.finish(1L, id, owner)).thenReturn(new ActionResult.Done(null));
+
+        if (triesAgain) assertThatThrownBy(() -> sender.send(owner)).isSameAs(failure);
+        else assertThat(sender.send(owner)).isEqualTo(new ActionResult.Done(null));
+
+        verify(transactions, times(triesAgain ? 0 : 1)).error(1L, id, owner);
+        verify(transactions, times(triesAgain ? 0 : 1)).finish(1L, id, owner);
     }
 
     @Test
