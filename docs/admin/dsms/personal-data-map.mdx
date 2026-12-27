@@ -841,7 +841,7 @@ An erasure deletes only the Slack replies that it lists. These copies stay in Sl
 - A note in the person's own DM that an answer failed. It holds no words of the person.
 - A fixed notice of Hephaestus, for example the reply with support contacts. It holds no words of the person.
 
-`Removals.held` reads the exact frozen keys of review jobs in a fresh transaction while an erasure is active
+`Removals.held` reads the newest state of the exact frozen keys of review jobs while an erasure is active
 or resumable. It reads the frozen result keys the same way, also the keys of the results of migrated history
 whose text the erasure clears.
 A history read refuses such a result until the erasure completes. A leased-session check of the job
