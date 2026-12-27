@@ -45,7 +45,6 @@ import org.springframework.dao.RecoverableDataAccessException;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -314,22 +313,11 @@ public class PersonDataService implements AccountErasure {
         var ids = new HashSet<>(unclaimedAccounts);
         ids.add(administratorId);
         if (personAccountId != null) ids.add(personAccountId);
-        lockAccounts(ids);
+        TeamPersonAddresses.lockAccounts(jdbc, ids);
         return Boolean.TRUE.equals(jdbc.queryForObject(
                 "SELECT EXISTS(SELECT 1 FROM account WHERE id=? AND status='ACTIVE' AND app_role='APP_ADMIN')",
                 Boolean.class,
                 administratorId));
-    }
-
-    /**
-     * Locks every account that the transaction changes or relies on, all at once and in the order of their ids. The block
-     * or the demotion of an account does the same, so one can wait for the other, but they cannot deadlock.
-     */
-    private void lockAccounts(Set<Long> ids) {
-        jdbc.queryForList(
-                "SELECT id FROM account WHERE id=ANY(?) ORDER BY id FOR NO KEY UPDATE",
-                Long.class,
-                new SqlArrayValue("bigint", ids.toArray()));
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -343,7 +331,7 @@ public class PersonDataService implements AccountErasure {
         hold.acquire(TeamPersonAddresses.heldForErasure(jdbc, held));
         var accountIds = new HashSet<>(TeamPersonAddresses.unclaimedAccounts(jdbc, held));
         accountIds.add(accountId);
-        lockAccounts(accountIds);
+        TeamPersonAddresses.lockAccounts(jdbc, accountIds);
         var accountStatus = jdbc.queryForObject("SELECT status FROM account WHERE id=?", String.class, accountId);
         var active = jdbc.query(
                 """
