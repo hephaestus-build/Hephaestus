@@ -80,9 +80,6 @@ public final class MentorMetrics {
      */
     public static final String TEAM_REPLY_SHAPE = "mentor.review.team.reply.shape";
 
-    /** Each guardrail check of a copy on the work, by {@code outcome}: the guardrail that refused it, or {@code passed}. */
-    public static final String COPY_GUARDRAIL_CHECKS = "practice.copy.guardrail.checks";
-
     /** Deletes of Hephaestus's own Slack replies for an erasure, by {@code outcome} and {@code code}. */
     public static final String ERASED_REPLY_DELETES = "person.data.slack.reply.deletes";
 

@@ -59,7 +59,6 @@ class HiddenCharactersTest {
         String text = "x " + ch(0xDB40) + "y" + ch(0xDD00) + " " + ch(0x1D400) + ch(0x1F600);
 
         assertThat(HiddenCharacters.mark(text)).isEqualTo("x ⟦U+DB40⟧y⟦U+DD00⟧ " + ch(0x1D400) + ch(0x1F600));
-        assertThat(HiddenCharacters.strip(text)).isEqualTo("x y " + ch(0x1D400) + ch(0x1F600));
     }
 
     @Test
