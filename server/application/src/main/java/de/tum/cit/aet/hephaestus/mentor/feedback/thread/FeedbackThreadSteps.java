@@ -27,7 +27,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** The database steps of one thread change, each in a transaction of its own. */
+/** The owner joins the write fence for permission and the settlement transaction for the result. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor

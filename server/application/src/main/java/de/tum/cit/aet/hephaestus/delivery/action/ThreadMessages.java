@@ -49,6 +49,8 @@ public class ThreadMessages implements Messages.Threads {
             if (!resolve) return Change.UNCHANGED;
             row = new ThreadMessage(workspaceId, id);
         } else if (!resolve && row.resolveWritten && !Boolean.TRUE.equals(row.reopens)) {
+            // GitLab does not identify who reopened a discussion. After a possible resolve we cannot
+            // distinguish our own reopen from a person's, so we can only withdraw the pending resolve.
             if (stopped || !row.pending() || !row.resolved()) return Change.UNCHANGED;
             row.generation++;
             actions.withdraw(workspaceId, LANE + id);
