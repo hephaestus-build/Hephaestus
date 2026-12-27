@@ -24,10 +24,13 @@ public interface ProductFeedbackDraftCalls {
         QUOTA_EXHAUSTED
     }
 
-    /** Reserves daily quota in the ledger opening transaction, after the pool granted capacity. */
+    /**
+     * Reserves daily quota in the ledger opening transaction, after the pool granted capacity. It locks the report and
+     * then the destinations. Call it after every other lock of the transaction.
+     */
     Admission admitCall(UUID feedbackId, int generation, long modelId);
 
-    /** Locks the report before its usage row, in the same order as erasure. */
+    /** Locks the report before its run and its usage row, in the same order as erasure. */
     void lockForUsage(UUID feedbackId);
 
     /** Adds the tokens of one model call to the report. */

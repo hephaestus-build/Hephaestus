@@ -39,7 +39,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDataSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabInitializationService;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActivationService;
@@ -439,7 +438,6 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
                                 installationId,
                                 7L,
                                 "Organization",
-                                "all",
                                 List.of(),
                                 List.of(),
                                 new GitHubAccountDTO(accountId, login, "Organization", "https://example.com/acme.png")),
@@ -459,11 +457,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private void gitHubHasTheInstallation() {
         doReturn(new AppInstallation(
-                        installationId,
-                        "Organization",
-                        new AppInstallation.Account(accountId, login, null),
-                        "all",
-                        null))
+                        installationId, "Organization", new AppInstallation.Account(accountId, login, null), null))
                 .when(appTokens)
                 .installation(installationId);
     }
@@ -473,7 +467,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 new InstallationData(installationId, accountId, login, GitHubAccountType.ORGANIZATION, null, List.of());
         callbacks.completeFirstConnection(
                 new ConnectAttempt(workspace.getId(), IntegrationKind.GITHUB, Instant.now(), ownerOf(workspace)),
-                new VerifiedInstallation(installation, RepositorySelection.ALL).completed(appTokens.appId()));
+                new VerifiedInstallation(installation).completed(appTokens.appId()));
     }
 
     private Workspace workspace() {

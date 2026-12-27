@@ -1,0 +1,132 @@
+version: 2.1.0
+groups:
+  - slug: review-ready-work
+    name: Packaging work for review
+    description: Make a change cheap to review before you ask for one. Keep it to a single self-contained concern of a readable size, say what changed and why, write commit subjects a reviewer can follow, and link it to the issue it answers. This is about how the work is packaged, not whether the code has bugs.
+    icon: Package
+    color: sky
+    practices:
+      - slug: scope-one-reviewable-change
+      - slug: describe-what-and-why
+      - slug: states-how-to-verify-the-change
+      - slug: ready-and-traceable-handoff
+      - slug: commit-subjects-explain-each-change
+      - slug: honours-linked-issue-acceptance-criteria
+  - slug: acting-on-review-feedback
+    name: Acting on review feedback
+    description: Close the review loop. When a reviewer leaves a substantive comment on a line, answer it with a reply that names what changed or a follow-up commit that addresses it, and resolve the thread before merging. Feedback only improves the work once someone acts on it.
+    icon: MessageSquareReply
+    color: cyan
+    practices:
+      - slug: engaging-with-inline-review-comments
+      - slug: merged-past-unresolved-review-threads
+  - slug: actionable-issue-authoring
+    name: Writing issues a maintainer can act on
+    description: Write issues someone can pick up without coming back to ask what you meant. State the problem clearly, what you saw versus expected plus steps to reproduce for a bug, or the who and why for a request, keep each issue to one concern, say how to tell when it is done, and link the design or decision the work depends on.
+    icon: FileText
+    color: violet
+    practices:
+      - slug: issue-states-an-actionable-problem
+      - slug: issue-scoped-to-single-concern
+      - slug: issue-has-checkable-outcome
+      - slug: issue-points-to-relevant-context
+  - slug: constructive-code-review
+    name: Reviewing a teammate's work constructively
+    description: Review a teammate's change well. Leave specific, actionable comments, raise concerns as questions rather than commands, and read the change before approving it rather than waving it through.
+    icon: Eye
+    color: teal
+    practices:
+      - slug: leaves-useful-specific-review-comments
+      - slug: reviews-respectfully-asks-rather-than-demands
+      - slug: reviews-substantively-with-understanding
+  - slug: testing-discipline
+    name: Testing your changes
+    description: When a change adds or fixes behaviour, it comes with the tests that exercise it. And it never quietly deletes, skips, or weakens a test just to make the build pass.
+    icon: TestTube
+    color: amber
+    practices:
+      - slug: ships-tests-with-the-change
+      - slug: keeps-the-test-suite-honest
+  - slug: code-craftsmanship
+    name: Writing maintainable code
+    description: Keep the changed code easy for the next person to read and change. Factor out duplication, keep items small and single-purpose, and leave no clutter behind, such as dead code, debug leftovers, or comments that just restate the line.
+    icon: Wrench
+    color: emerald
+    practices:
+      - slug: removes-duplication-instead-of-copy-pasting
+      - slug: keeps-functions-small-and-single-purpose
+      - slug: leaves-the-code-clean-with-intent-revealing-comments
+      - slug: logs-through-the-platform-logger
+  - slug: robust-error-handling
+    name: Handling failure well
+    description: Fail safely when things go wrong. Handle errors instead of swallowing them, check inputs and edge cases where data enters, and do not crash on a problem the code could recover from.
+    icon: ShieldAlert
+    color: rose
+    practices:
+      - slug: handles-errors-instead-of-swallowing-them
+      - slug: validates-inputs-and-edge-cases-at-the-boundary
+      - slug: avoids-unsafe-panics-and-chosen-crashes
+  - slug: secure-by-default-changes
+    name: Making changes secure by default
+    description: Make each change secure by default. Validate and escape untrusted input before it reaches a dangerous sink, avoid insecure defaults and over-broad permissions, and change dependencies deliberately.
+    icon: ShieldCheck
+    color: red
+    practices:
+      - slug: validates-and-escapes-untrusted-input
+      - slug: avoids-insecure-defaults-and-over-broad-permissions
+      - slug: changes-dependencies-deliberately
+  - slug: decisions-and-documentation
+    name: Recording decisions and documenting changes
+    description: Capture the why. Record the rationale behind significant design decisions, and document changes to public APIs and shared behaviour, so the people who maintain or build on the code later can understand it.
+    icon: BookText
+    color: slate
+    practices:
+      - slug: records-significant-decisions-with-rationale
+      - slug: documents-public-api-and-behaviour-changes
+      - slug: change-keeps-linked-docs-consistent
+      - slug: published-decisions-name-the-alternatives
+  - slug: delivery-and-version-control-discipline
+    name: Disciplined delivery and version control
+    description: Keep your delivery clean. Make each commit one self-contained change, leave generated and build files out of the diff, and branch from the shared integration branch so your work stands on its own.
+    icon: GitBranch
+    color: fuchsia
+    practices:
+      - slug: commits-are-atomic-and-cohesive
+      - slug: excludes-generated-and-build-artifacts
+  - slug: issue-traceability-and-lifecycle
+    name: Tracking work from issue to merge
+    description: "Plan and track the work so a maintainer can route it and watch it progress, and keep the issue and the change that answers it linked: split genuinely large issues into trackable sub-tasks, triage each one, name the issue the change implements, and confirm the issue's outcome when the change lands."
+    icon: ListChecks
+    color: indigo
+    practices:
+      - slug: breaks-large-work-into-trackable-subtasks
+      - slug: triages-the-issue-with-labels-and-ownership
+      - slug: issue-closed-with-unmet-outcome
+      - slug: closed-issue-outcome-recorded
+      - slug: links-the-change-to-its-issue
+      - slug: merge-confirms-the-linked-issue-outcome
+      - slug: defers-review-asks-into-tracked-work
+      - slug: merges-only-after-approval
+      - slug: plans-the-work-in-an-issue-first
+  - slug: ios-app-craft
+    name: Building iOS apps well
+    description: "Write SwiftUI the way it is designed to be written: views that describe the screen from state they are handed, state owned where it belongs, concurrency that is structured, an interface everyone can use, a preview for every screen, and permissions declared truthfully. These practices run only on changes that touch Swift code."
+    icon: Monitor
+    color: orange
+    practices:
+      - slug: keeps-views-free-of-networking-and-persistence
+      - slug: owns-state-at-the-right-level
+      - slug: makes-ui-accessible-by-default
+      - slug: uses-structured-concurrency-safely
+      - slug: ships-a-preview-with-each-new-view
+      - slug: declares-permissions-truthfully-at-point-of-use
+      - slug: uses-adaptive-colors-for-every-appearance
+  - slug: communication
+    name: Communicating in the open
+    description: "How you talk to teammates in shared channels: ask questions someone can actually answer, give answers people can act on, and keep others informed about where the work stands and what is blocking it. This is about the clarity of the exchange, not the correctness of the code being discussed."
+    icon: MessageCircle
+    color: violet
+    practices:
+      - slug: asks-answerable-questions
+      - slug: gives-actionable-answers
+      - slug: posts-clear-status-and-blocker-updates

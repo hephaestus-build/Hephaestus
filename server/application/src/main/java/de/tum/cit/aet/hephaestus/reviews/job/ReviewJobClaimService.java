@@ -369,7 +369,8 @@ public class ReviewJobClaimService {
         String itemKind = assigned.getFirst().item().kind().value();
         JsonNode config = model.json();
         ReviewPoolAdmission.Claim pool = null;
-        if (!composing) {
+        // An attempt without an open practice only seals, so it waits for no place in the pool.
+        if (!composing && !assignments.nothingOpen(job, assigned)) {
             // The dispatch already held this review until its pool had room (ReviewPoolAdmission); the pool's lock
             // makes the check exact when two servers dispatched reviews of one pool at once.
             pool = poolAdmission.claim(model.target(), job, fence);
@@ -386,6 +387,11 @@ public class ReviewJobClaimService {
         if (pool != null) {
             admitToPool(job, pool.poolId());
             config = models.withSessionLimit(config, pool.sessionLimit());
+        } else if (!composing) {
+            // An earlier attempt can have held a place. Preparation measures nothing without a reserved session, also
+            // if a practice opens after this claim.
+            job.setCallPoolId(null);
+            config = models.withSessionLimit(config, 0);
         }
         job.start(Instant.now());
         job.setConfigSnapshot(config);
@@ -435,8 +441,11 @@ public class ReviewJobClaimService {
                 ? reviewStart.compose(job.getWorkspaceId(), job.getReviewId())
                 : reviewStart.start(job.getWorkspaceId(), job.getReviewId()))) return cancelWithParent(job);
         job.start(Instant.now());
-        // An attempt that only withholds makes no model call, so it holds no place in its pool.
+        // It holds no place in its pool. A review that still has an open practice prepares it, with a session for each.
         job.setCallPoolId(null);
+        if (!ResultAdmissionService.isContinuation(job))
+            job.setConfigSnapshot(models.withSessionLimit(
+                    job.getConfigSnapshot(), assignments.nothingOpen(job, assigned) ? 0 : assigned.size()));
         jobRepository.save(job);
         return new ClaimResult(job, fence, models.read(job.getConfigSnapshot()), itemKind, cause);
     }

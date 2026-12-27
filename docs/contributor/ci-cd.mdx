@@ -719,6 +719,7 @@ First-time fork contributors need a maintainer to approve the recording run.
 A merge conflict prevents `pull_request` runs, so policy feedback waits until the conflict is resolved.
 A record can point only at a pull request with the tested head commit. It cannot change the policy or what the policy reads.
 The judging job checks the head on every page of commits and again before it posts the verdict.
+It judges a ready pull request into `main` or an [integration branch](#integration-branches), and no stacked layer.
 
 A `workflow_run` job reports on the default branch, not on the pull request.
 Thus, the judging job posts its verdict on the pull request's head commit as the `Validate PR` check, with the Checks API.
@@ -998,7 +999,7 @@ The required checks are job names, so a display name does not change them.
 | `dependency-graph.yml`                | PR changing a dependency input, push to main                                  | Resolves and uploads the verified Gradle dependency graph with read-only permissions                                                                                                                                             |
 | `submit-dependency-graph.yml`         | Successful dependency-graph workflow                                          | Submits snapshot data without executing code from the originating run                                                                                                                                                            |
 | `verify-changesets.yml`               | Called by cicd.yml                                                            | Tests changeset and version-sync policy, enforces release-note presence, and requires a note that names each removed chart value                                                                                                 |
-| `retarget.yml`                        | PR edited so that its base becomes the default branch                         | Runs the head's CI/CD run again, so a stacked layer leaves the light tier. See [Light tier for stacked layers](#light-tier-for-stacked-layers)                                                                                    |
+| `retarget.yml`                        | PR edited so that its base becomes the default branch or an `integration/` branch | Runs the head's CI/CD run again, so a stacked layer leaves the light tier. See [Light tier for stacked layers](#light-tier-for-stacked-layers)                                                                                    |
 | `openapi-autocommit.yml`              | `autocommit-openapi` label                                                    | Regenerates the OpenAPI spec and client and commits them to the pull request                                                                                                                                                     |
 | `security-mutation.yml`               | PR touching the suite's inputs, manual                                        | Runs the security mutation suite                                                                                                                                                                                                 |
 | `practice-guidance-links.yml`         | PR touching practice guidance, weekly, manual                                 | Checks the web links in bundled practice guides                                                                                                                                                                                  |
@@ -1244,8 +1245,8 @@ Dispatch `chart-upgrade.yml` with a commit whose images exist to run it on a bra
 The release also runs eviction against its captured candidate images before final publication.
 [Release qualification and recovery](release-management.mdx#release-qualification-and-recovery) defines its gate and failure recovery.
 
-The `review` shard holds `ReviewEndToEndIntegrationTest`: one review of a real pull request, from its request to its admitted results.
-Only the sandbox container and the model provider are stubbed.
+The `review` shard holds `ReviewEndToEndIntegrationTest`: one review of a real pull request, from its request to its admitted results, and in three cases to its posted comment.
+Only the sandbox container, the model provider and, for the posted comment, GitHub or GitLab are stubbed.
 It runs when the server suites are selected under the tier and path rules above.
 A change to capture, the gateway, the proxy or admission can stop every review while each unit test still passes.
 The stub fixes the model's judgement, its read receipts and its coverage, so the test does not check how the runner derives them.
@@ -1533,7 +1534,7 @@ The `ci:full` label runs the full tier on a layer too.
 A release candidate leaves the light tier and builds its release evidence.
 An unreadable pull request also runs the full tier.
 
-When the layer below merges and the layer is retargeted to the default branch, `CI / Retarget` runs the head's CI/CD run again.
+When the layer below merges and the layer is retargeted to the default branch or to an `integration/` branch, `CI / Retarget` runs the head's CI/CD run again.
 The new attempt reads the new base and runs the ordinary pull-request tier.
 A run with `ci:full` records in its `Changes` job that it verifies the queue tier.
 If `CI / Retarget` can read this record of a running, passed or failed run, it starts nothing: a new attempt would test the same commit again.
@@ -1544,6 +1545,23 @@ A push can follow the retarget within seconds, for example when a stack tool reb
 A re-run of the old head then joins the CI/CD concurrency group and cancels the run of the new head.
 So `CI / Retarget` reads the current head of the pull request before it acts and again before the re-run.
 If the head is not the head in the event, it stops.
+
+### Integration branches
+
+A branch whose name starts with `integration/` collects the pull requests of one large change before that change goes to `main`.
+A pull request into it is no stacked layer. It runs the ordinary pull-request tier, and `Validate PR` checks it.
+A pull request whose base is another pull request's branch stays a layer, also above an integration branch.
+
+An integration branch has no merge queue.
+Thus, the suites that a pull request leaves to the merge group first run when the integration branch itself enters the queue for `main`.
+To run them earlier, add `ci:full` to a pull request.
+
+If the run of such a pull request needs images, it builds all of them.
+The published images of `main` do not contain what the integration branch merged.
+Nothing deploys, publishes documentation or releases from an integration branch.
+
+GitHub reads the CI/CD workflow of a pull request from the merge of its head and its base.
+Thus, the head or the integration branch must contain this rule. To give it to every pull request of an older integration branch, merge `main` into that branch once.
 
 ### Draft tier
 
@@ -1965,6 +1983,8 @@ An unchanged pull-request image is not rebuilt.
 A stacked pull-request layer uses another branch's head, which published nothing.
 If no such default-branch commit exists, the run builds every image itself. `detect-changes` resolves that commit once, with
 `scripts/resolve-alias-base.ts`, and hands it to the image jobs as `alias_base`.
+
+A pull request into an [integration branch](#integration-branches) aliases nothing.
 
 A pull request aliases only from a commit whose `CI/CD` push run has succeeded, because that run publishes the images under the commit's tag.
 Right after a merge, that run is still building, so the pull request builds every image itself.

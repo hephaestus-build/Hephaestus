@@ -54,12 +54,16 @@ It holds no name, email address or login, no status of an account and no kind of
 A key can have several rows, and one row that refuses is sufficient. A key without a row has no answer.
 A link that the person removed can still have a row. A statement that needs the current link must ask for it.
 An erasure at an Outline server without a team counts at every team. A statement that asks what may be recorded about an Outline identity must also ask for the key without a team.
-A statement that needs the status or a choice of an account reads `account_view`, which also belongs to Accounts.
-It has one row for each account, with the status, whether the person refuses AI, and whether they let Hephaestus post feedback on their work. Each statement has its own rule about the status.
+A statement that needs the display name, status or a choice of an account reads `account_view`, which also belongs to Accounts.
+It has one row for each account, with the status, whether the person refuses AI, and whether they let Hephaestus post feedback on their work. The display name is empty while the account is in erasure and after erasure. Each statement has its own rule about the status.
 A statement that needs the type or the address of a provider reads `identity_provider_view`. The address is the stored one, not a normalized one.
 A statement that needs the provider accounts that an account has linked now reads `standing_link_view`.
 A link that the person removed is not in `standing_link_view`, so an erasure or an export must never read it. Accounts owns both views.
-Older statements still read the tables.
+Workspaces publishes `member_view` for the member search and activity pages.
+The member search includes people who joined and left. It omits contributors who never joined.
+Activity also needs the visibility choice for those contributors.
+A current membership in any workspace counts when a person has not answered the public activity question.
+The view grants no access. Each workspace checks access before it lists people.
 
 An active link to a claimed account prevents another account from linking the same identity.
 After a disconnect, a person can link that identity to another account with fresh provider proof.

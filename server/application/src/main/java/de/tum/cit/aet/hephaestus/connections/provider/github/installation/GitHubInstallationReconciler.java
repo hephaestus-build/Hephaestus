@@ -102,10 +102,7 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
                     installations.size());
 
             for (InstallationDto installation : installations) {
-                log.info(
-                        "Processed GitHub App installation: installationId={}, selection={}",
-                        installation.id(),
-                        installation.repositorySelection());
+                log.info("Processed GitHub App installation: installationId={}", installation.id());
                 recordApp(installation.id());
                 try {
                     synchronizeInstallation(installation);
@@ -160,14 +157,11 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
         GitHubAccountType accountType = "Organization".equalsIgnoreCase(account.type())
                 ? GitHubAccountType.ORGANIZATION
                 : GitHubAccountType.USER;
-        String selection = installation.repositorySelection();
-        log.info("Ensured installation workspace: installationId={}, selection={}", installationId, selection);
+        log.info("Ensured installation workspace: installationId={}", installationId);
 
         // The sync of the connection reads the repositories of the installation, so the report names none.
-        var reported = binding.reportListed(
-                new InstallationData(
-                        installationId, account.id(), account.login(), accountType, account.avatarUrl(), List.of()),
-                selection);
+        var reported = binding.report(new InstallationData(
+                installationId, account.id(), account.login(), accountType, account.avatarUrl(), List.of()));
         if (reported.filtered()) {
             log.info("Skipped installation sync: reason=filteredByScope, installationId={}", installationId);
             return;
@@ -197,7 +191,6 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
     private record InstallationDto(
             long id,
             AccountDto account,
-            @JsonProperty("repository_selection") String repositorySelection,
             @JsonProperty("suspended_at") Instant suspendedAt) {}
 
     private record AccountDto(

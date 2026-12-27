@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.agentruns.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.practices.catalog.ShippedCatalogFixture;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -57,7 +58,7 @@ public final class InternalFeedbackTerms {
 
     private static List<String> slugs() {
         List<String> slugs = new ArrayList<>();
-        json("/practices/default-catalog.json")
+        ShippedCatalogFixture.tree()
                 .path("groups")
                 .forEach(group -> group.path("practices")
                         .forEach(practice -> slugs.add(practice.path("slug").asString())));

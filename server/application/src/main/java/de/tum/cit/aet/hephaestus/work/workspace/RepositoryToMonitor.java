@@ -96,7 +96,22 @@ public class RepositoryToMonitor {
     @Setter(AccessLevel.NONE)
     private @Nullable Instant proofChangedAt;
 
-    /** Who on the provider can see this resource, as far as Hephaestus has proven it. */
+    /**
+     * The connection and the number of its access that the stored proof was made with, or null for none. The view
+     * {@code repository_proof} compares both with the connection as it is now, and only a proof with both counts.
+     */
+    @Column(insertable = false, updatable = false)
+    @Setter(AccessLevel.NONE)
+    private @Nullable Long proofConnectionId;
+
+    @Column(insertable = false, updatable = false)
+    @Setter(AccessLevel.NONE)
+    private @Nullable Long proofAccessGeneration;
+
+    /**
+     * Who on the provider can see this resource, as far as Hephaestus has proven it. It can be the proof of an earlier
+     * access, so a reader asks the view {@code repository_proof}.
+     */
     @Embedded
     @Setter(AccessLevel.NONE)
     private ResourceReaders readers = new ResourceReaders();

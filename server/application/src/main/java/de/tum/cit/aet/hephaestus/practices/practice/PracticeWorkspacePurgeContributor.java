@@ -29,7 +29,6 @@ class PracticeWorkspacePurgeContributor implements WorkspacePurgeContributor {
         practices.deleteAllByWorkspaceId(workspaceId);
         practices.deleteWorkflowsByWorkspaceId(workspaceId);
         groups.deleteAllByWorkspaceId(workspaceId);
-        practices.deleteRepositorySettingByWorkspaceId(workspaceId);
     }
 
     /** Right after the Reviews step at -100. */

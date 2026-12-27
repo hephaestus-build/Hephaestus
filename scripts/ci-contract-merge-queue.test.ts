@@ -3673,6 +3673,32 @@ void test(
 		const shell = runScript(retarget, ["jobs", "rerun"], "Run the head's CI/CD run again");
 		// Without it, the token cannot read the head, and every retarget fails.
 		assert.equal(retarget.getIn(["jobs", "rerun", "permissions", "pull-requests"]), "read");
+		const condition = asString(retarget.getIn(["jobs", "rerun", "if"]), "retarget condition");
+		const from = { ref: { from: "feat/lower-layer" } };
+		for (const [ref, head, changed, runs] of [
+			["main", "owner/repo", { base: from }, "true"],
+			["integration/practice-workflows", "owner/repo", { base: from }, "true"],
+			["integration-notes", "owner/repo", { base: from }, "false"],
+			["feat/layer", "owner/repo", { base: from }, "false"],
+			["main", "fork/repo", { base: from }, "false"],
+			["integration/practice-workflows", "fork/repo", { base: from }, "false"],
+			["main", "owner/repo", {}, "false"],
+			["integration/practice-workflows", "owner/repo", {}, "false"],
+		] as const) {
+			const github = {
+				repository: "owner/repo",
+				event: {
+					repository: { default_branch: "main" },
+					changes: changed,
+					pull_request: { base: { ref }, head: { repo: { full_name: head } } },
+				},
+			};
+			assert.equal(
+				expandExpressions(`\${{ ${condition} }}`, { github }),
+				runs,
+				JSON.stringify([ref, head, changed]),
+			);
+		}
 		const directory = await mkdtemp(path.join(tmpdir(), "retarget-"));
 		const calls = path.join(directory, "calls");
 		// `gh pr view` answers the event's head until `gh run watch` has run, then the pushed head.

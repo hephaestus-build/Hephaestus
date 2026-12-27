@@ -192,7 +192,12 @@ It returns no problem for a connection that is not `ACTIVE`.
 It also marks a stored value that no request needs, such as the one of a GitHub App or of an ended connection.
 `ConnectionProblemService` is the only writer that reports one of the other problems.
 A problem that an earlier release stored can have no time.
-A reader proof names a refused credential `CREDENTIAL_REVOKED` in `repository_to_monitor.proof_reason`.
+A reader proof names a refused credential `CREDENTIAL_REVOKED` in the view `repository_proof`.
+
+The connection counts each change of the access that it reads repositories with, in `connection.repository_access_generation`.
+A proof stores the connection and this number, and counts only while both are current.
+Read a proof from `repository_proof`, and never from the columns of `repository_to_monitor`: they can hold the proof of an earlier access.
+`RepositoryProofCleanup` deletes the stored readers of an earlier access before the change commits. No access depends on it.
 
 `ConnectionProblems.action` is the only mapping from a problem and a credential type to the action that repairs it.
 The API answers, the web app and `WorkspaceAlertEmailListener` use its result.
@@ -424,8 +429,9 @@ An event binds only an installation that has no ended connection in the workspac
 `GitHubInstallations#awaitsPerson` applies this rule.
 The audit rows record what happened and do not decide it.
 
-GitHub sends no rename or selection event while it suspends the installation.
-The next server start reads both from GitHub, if GitHub lists the installation as active and the allowed-organizations filter admits it.
+While GitHub suspends the installation, it sends no event about a new account name or about other repositories.
+The next server start reads the account name from GitHub, if GitHub lists the installation as active and the allowed-organizations filter admits it.
+The next sync of the connection reads the repositories of the installation. Hephaestus does not store whether the installation reaches all or selected repositories.
 
 A disconnected installation no longer changes the workspace.
 A pause that an admin requested stays.

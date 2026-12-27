@@ -378,7 +378,6 @@ public class GitHubAppTokenService implements CapabilityImplementation, GitHubAp
             long id,
             @JsonProperty("target_type") @Nullable String targetType,
             @Nullable Account account,
-            @JsonProperty("repository_selection") @Nullable String repositorySelection,
             @JsonProperty("suspended_at") @Nullable Instant suspendedAt) {
 
         @JsonIgnoreProperties(ignoreUnknown = true)

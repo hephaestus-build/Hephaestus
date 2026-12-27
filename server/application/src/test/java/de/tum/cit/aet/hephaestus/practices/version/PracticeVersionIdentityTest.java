@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.practices.catalog.ShippedCatalogFixture;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -37,7 +38,7 @@ class PracticeVersionIdentityTest extends BaseUnitTest {
                 case "same" -> call.getArgument(0).equals(call.getArgument(1));
                 default -> null;
             }),
-            new PracticeIdentities(),
+            new PracticeIdentities(ShippedCatalogFixture.LOADER),
             digests,
             mock(StoredWorkflows.class));
 

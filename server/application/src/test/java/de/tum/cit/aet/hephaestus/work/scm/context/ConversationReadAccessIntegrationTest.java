@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.context;
 
+import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
@@ -329,7 +330,7 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
         Repository open = monitored("team/public", Repository.Visibility.PUBLIC);
         jdbc.update(
                 "UPDATE repository_to_monitor SET repository_visibility_confirmed_at = now(),"
-                        + " public_observation_at = now() WHERE native_id = ?",
+                        + " public_observation_at = now(), " + WITH_CURRENT_ACCESS + " WHERE native_id = ?",
                 open.getNativeId());
         boolean gitLab = provider.getType() == IdentityProviderType.GITLAB;
         Repository listed = monitored("team/listed", Repository.Visibility.PRIVATE);

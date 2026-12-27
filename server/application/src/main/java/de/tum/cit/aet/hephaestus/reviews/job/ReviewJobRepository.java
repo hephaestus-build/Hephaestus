@@ -314,9 +314,14 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
         Long getWorkspaceId();
 
         int getPractices();
+
+        /** Whether the job's last capture found a practice that does not apply. No model decides such a practice. */
+        boolean getInapplicable();
     }
 
     String QUEUED_COLUMNS = PRACTICES + " AS practices," + """
+               COALESCE(jsonb_path_query_array(j.capture, '$.readiness.applicability.*.absent') @> 'true', false)
+                   AS inapplicable,
                j.id AS "jobId",
                j.run_id AS "runId", (j.config_snapshot->>'schemaVersion')::int AS "schemaVersion",
                j.config_snapshot->'model'->>'connectionScope' AS "connectionScope",

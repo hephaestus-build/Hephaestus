@@ -265,7 +265,7 @@ public class GitHubConnectionStrategy implements RedirectConnectionStrategy {
                     : new ConnectFinalization.Failed(ConnectFailure.INSTALLATION_UNUSABLE, reason);
         }
         if (live.accountId() != account.id()) return notConfirmed();
-        return new VerifiedInstallation(live.data(), live.repositorySelection()).completed(app.id());
+        return new VerifiedInstallation(live.data()).completed(app.id());
     }
 
     private static ConnectFinalization notConfirmed() {

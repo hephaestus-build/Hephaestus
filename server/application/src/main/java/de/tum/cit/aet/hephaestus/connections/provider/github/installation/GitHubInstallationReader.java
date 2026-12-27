@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoun
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService.AppInstallation;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import java.io.UncheckedIOException;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -37,8 +36,7 @@ public class GitHubInstallationReader {
             long accountId,
             String login,
             GitHubAccountType kind,
-            @Nullable String avatarUrl,
-            RepositorySelection repositorySelection) {
+            @Nullable String avatarUrl) {
         public InstallationData data() {
             return new InstallationData(id, accountId, login, kind, avatarUrl, List.of());
         }
@@ -76,15 +74,7 @@ public class GitHubInstallationReader {
                     HttpStatus.CONFLICT,
                     "Hephaestus supports installations on a GitHub user or organization account only.");
         }
-        return new Installation(
-                installationId,
-                account.id(),
-                login,
-                kind,
-                account.avatarUrl(),
-                "all".equals(installation.repositorySelection())
-                        ? RepositorySelection.ALL
-                        : RepositorySelection.SELECTED);
+        return new Installation(installationId, account.id(), login, kind, account.avatarUrl());
     }
 
     /** GitHub's {@code target_type}: {@code User} or {@code Organization}. An enterprise installation has neither. */

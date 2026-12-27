@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.ResultMark;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.admission.CitationVerification;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
@@ -841,6 +842,29 @@ public class ReviewIntegrationData {
                 .orElseThrow();
         saved.end(ResultEndReason.REPLACED, at);
         results.saveAndFlush(saved);
+    }
+
+    /**
+     * Stores the digest of the quote that the result and its problems cite, as admission does, so that a new delivery
+     * may send them.
+     */
+    @Transactional
+    public void digestQuotes(Result result) {
+        String digest = CitationVerification.quoteDigest("changed();");
+        // Only admission writes citations. Keep the guard on for every other write.
+        jdbcTemplate.execute("SET LOCAL session_replication_role=replica");
+        jdbcTemplate.update(
+                "UPDATE result SET evidence=replace(evidence::text,repeat('b',64),?)::jsonb WHERE workspace_id=? AND id=?",
+                digest,
+                result.getWorkspaceId(),
+                result.getId());
+        jdbcTemplate.update(
+                "UPDATE problem SET citations=replace(citations::text,repeat('b',64),?)::jsonb"
+                        + " WHERE workspace_id=? AND result_id=?",
+                digest,
+                result.getWorkspaceId(),
+                result.getId());
+        jdbcTemplate.execute("SET LOCAL session_replication_role=origin");
     }
 
     public static String memberToken(Scenario scenario) {

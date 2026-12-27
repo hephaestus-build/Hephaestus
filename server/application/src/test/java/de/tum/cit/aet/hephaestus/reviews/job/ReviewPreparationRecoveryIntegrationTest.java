@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
@@ -74,6 +76,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
@@ -187,6 +190,53 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                         byte[].class,
                         job.getId()))
                 .isEqualTo(original);
+    }
+
+    /** The claim found the practice inapplicable and asked no pool. Then a new copy of the work made it apply. */
+    @Test
+    void shouldQueueAnAttemptWithoutAReservedSessionAgainForFreeWhenItsPracticeOpens() {
+        var job = running("opened-after-claim");
+        var assignments = context.getBean(ReviewJobAssignments.class);
+        var models = context.getBean(RunModelAdmission.class);
+        job.setConfigSnapshot(models.withSessionLimit(job.getConfigSnapshot(), 0));
+        jdbc.update(
+                "UPDATE review_item SET job_id=? WHERE workspace_id=? AND review_id=?",
+                job.getId(),
+                job.getWorkspaceId(),
+                job.getReviewId());
+        job.setCapture(applicability(true));
+        job = jobs.saveAndFlush(job);
+        assertThat(assignments.nothingOpen(job, assignments.load(job))).isTrue();
+        job.setCapture(applicability(false));
+        job = jobs.saveAndFlush(job);
+        var handler = mock(DefaultReviewExecutionHandler.class);
+        when(handler.endedEveryPractice(any())).thenAnswer(call -> {
+            ReviewJob current = call.getArgument(0);
+            return assignments.nothingOpen(current, assignments.load(current));
+        });
+        var replacement = replacement(handler, mock(ResultAdmissionService.class), new AgentResult(false, Map.of()));
+        var sandbox = new AgentSandboxes.LiveSandbox(
+                UUID.randomUUID(),
+                job.getWorkspaceId(),
+                ReviewRunKind.subject(job.getReviewId()),
+                AgentSandboxKind.REVIEW);
+        var run = new SandboxRun(sandbox, RuntimeJobTestData.fence(jdbc, job), AgentRunKind.REVIEW, 0);
+
+        assertThatThrownBy(() -> replacement.context(run)).isInstanceOf(StaleRunException.class);
+
+        var queued = jobs.findById(job.getId()).orElseThrow();
+        assertThat(queued.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
+        assertThat(queued.getExecutionStartedAt())
+                .as("the proxy serves no call before the execution starts")
+                .isNull();
+        assertThat(RuntimeJobTestData.runState(jdbc, queued)).isEqualTo("QUEUED");
+        assertThat(RuntimeJobTestData.spent(jdbc, queued)).isZero();
+        verify(handler, never()).prepareInputs(any());
+    }
+
+    private static JsonNode applicability(boolean absent) {
+        return new JsonMapper()
+                .readTree("{\"readiness\":{\"applicability\":{\"practice\":{\"absent\":" + absent + "}}}}");
     }
 
     @Test
@@ -401,7 +451,8 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
         RuntimeJobTestData.initialize(job, workspace.getId());
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
         job.setStartedAt(Instant.now());
-        job.setConfigSnapshot(snapshot().toJson(new JsonMapper()));
+        job.setConfigSnapshot(context.getBean(RunModelAdmission.class)
+                .withSessionLimit(snapshot().toJson(new JsonMapper()), 1));
         job.prePersist();
         return jobs.saveAndFlush(RuntimeJobTestData.persistParent(jdbc, job, List.of(practice)));
     }

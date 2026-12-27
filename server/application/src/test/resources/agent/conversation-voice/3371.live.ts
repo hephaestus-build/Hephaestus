@@ -55,7 +55,7 @@ const WHY_47 = {
 	recordedAt: "Mon 2026-10-26 18:04 +01:00",
 	resource: "inputs/context/results_history/e4a07c95-1b38-4f2d-a6e9-0c5d8b7f3a12.json",
 	work: {
-		title: "Page the audit log",
+		title: "#47",
 		number: 47,
 		url: "https://github.com/acme/api/pull/47",
 	},

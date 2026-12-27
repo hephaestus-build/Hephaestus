@@ -72,4 +72,4 @@ de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor -> de.tum.cit.aet.h
 de.tum.cit.aet.hephaestus.work.workspace.SyncTargetFactory -> de.tum.cit.aet.hephaestus.workspaces.Workspace x2
 de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter -> de.tum.cit.aet.hephaestus.workspaces.Workspace x6 | Moved from Workspaces with the followed repositories
 de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets -> de.tum.cit.aet.hephaestus.workspaces.Workspace x16
-de.tum.cit.aet.hephaestus.work.workspace.adapter.WorkspaceSyncTargetProvider -> de.tum.cit.aet.hephaestus.workspaces.Workspace x24 | Moved from Workspaces with the followed repositories
+de.tum.cit.aet.hephaestus.work.workspace.adapter.WorkspaceSyncTargetProvider -> de.tum.cit.aet.hephaestus.workspaces.Workspace x23 | Moved from Workspaces with the followed repositories

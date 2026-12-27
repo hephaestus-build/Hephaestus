@@ -120,7 +120,6 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceNamespaceReservation;
@@ -1690,8 +1689,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
     /** GitHub reports an installation on a personal account; returns the connection of the workspace that it gets. */
     private long reportedInstallation(long nativeId, String login) {
         var reported = installationBinding.report(
-                new InstallationData(900_000L + nativeId, nativeId, login, GitHubAccountType.USER, null, List.of()),
-                RepositorySelection.ALL);
+                new InstallationData(900_000L + nativeId, nativeId, login, GitHubAccountType.USER, null, List.of()));
         return Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM connection WHERE workspace_id=?", Long.class, reported.workspaceId()));
     }

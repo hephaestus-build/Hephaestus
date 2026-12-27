@@ -30,7 +30,7 @@ class ScmSyncProviderReplyArchTest extends HephaestusArchitectureTest {
     @Test
     void callersUseProviderReply() throws IOException {
         var violations = new ArrayList<String>();
-        for (String folder : Set.of("work/scm/github", "work/scm/gitlab", "work/contributors", "delivery/scm")) {
+        for (String folder : Set.of("work/scm/github", "work/scm/gitlab", "operations/contributors", "delivery/scm")) {
             Path root = MAIN.resolve(folder);
             try (var files = Files.walk(root)) {
                 for (Path file :

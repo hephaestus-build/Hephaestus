@@ -226,8 +226,8 @@ const asList = (value: unknown): string[] =>
 
 /**
  * Each name that a JSON schema accepts, as a dotted path, and what each path accepts. `[]` marks the
- * items of a list. A `$ref` resolves against every definition in the file, because the catalog schema
- * nests its own. Branches of one path merge to what any of them accepts.
+ * items of a list. A `$ref` resolves against every definition in the file, because a schema can
+ * nest its own. Branches of one path merge to what any of them accepts.
  */
 const schemaValues = (schema: unknown) => {
 	const root = asRecord(schema, "schema");
