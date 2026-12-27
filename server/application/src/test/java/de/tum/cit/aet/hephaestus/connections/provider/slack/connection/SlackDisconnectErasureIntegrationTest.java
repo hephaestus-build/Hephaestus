@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.FailedEventReplayService;
 import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationDispatchScope;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandlerResolver;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception;
@@ -391,8 +392,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         var handler = resolver.dispatch(claimed.event().subject()).orElseThrow();
         var meeting = meetings.meet(
                 Tx.stopping(
-                        () -> new IntegrationDispatchScope(workspaceId)
-                                .call(() -> StoredEventHandling.dispatch(dispatch, claimed, handler)),
+                        () -> new IntegrationDispatchScope(workspaceId).call(() -> handleRemoval(claimed, handler)),
                         "INSERT INTO provider_event_step"),
                 Tx.running(() -> {
                     disconnect(connection);
@@ -404,6 +404,23 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(meeting.second()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(stored().getEraseAfter()).isNull();
         assertErased(conversation);
+        // Both ends committed: the one of the removal step and the one of the admin.
+        assertThat(facts()).containsExactly("CONNECTION_REMOVED", "CONNECTION_REMOVED", "CONNECTION_ERASED");
+        assertThat(jdbcTemplate.queryForList("SELECT id FROM provider_event WHERE id = ?", Long.class, claimed.id()))
+                .isEmpty();
+    }
+
+    /**
+     * Tests run asynchronous listeners on the thread of the handler. After the removal commits, such a listener can write
+     * while the disconnect deletes the event or after that, and the inbox refuses the write.
+     */
+    private boolean handleRemoval(ProviderEventStore.Claimed claimed, ProviderEventHandler<?> handler) {
+        try {
+            return StoredEventHandling.dispatch(dispatch, claimed, handler);
+        } catch (RuntimeException refused) {
+            assertThat(refused.getMessage()).isIn("lease-row-busy", "erased-during-processing");
+            return false;
+        }
     }
 
     @Test
