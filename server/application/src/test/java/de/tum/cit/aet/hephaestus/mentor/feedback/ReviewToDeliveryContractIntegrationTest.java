@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
@@ -1301,18 +1302,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             long assignee =
                     Objects.requireNonNull(data.member(earlier.workspaceId()).getId());
             mayHaveMentor(earlier.workspaceId(), assignee);
-            var practice = versions.create(new PracticeVersionService.NewPractice(
-                    earlier.workspaceId(),
-                    "track-recovery",
-                    scenario.item().getKind(),
-                    DefinitionTestFixtures.withAbout(DefinitionTestFixtures.definition(), AboutRole.ASSIGNEE),
-                    null,
-                    1,
-                    earlier.developerId()));
-            jdbc.update(
-                    "UPDATE practice SET feedback_mode='AUTOMATIC' WHERE workspace_id=? AND id=?",
-                    earlier.workspaceId(),
-                    practice.getId());
+            var practice = assigneePractice(earlier);
             // The first pull request supplies the second occurrence each card needs.
             admitPair(earlier, practice, assignee);
             var repository = repositories
@@ -1327,6 +1317,42 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 var pair = admitPair(review, practice, assignee);
                 check.check(earlier, review, assignee, pair);
             }
+        }
+    }
+
+    private Practice assigneePractice(ClaimedReview earlier) {
+        var practice = versions.create(new PracticeVersionService.NewPractice(
+                earlier.workspaceId(),
+                "track-recovery",
+                earlier.item().kind(),
+                DefinitionTestFixtures.withAbout(DefinitionTestFixtures.definition(), AboutRole.ASSIGNEE),
+                null,
+                1,
+                earlier.developerId()));
+        jdbc.update(
+                "UPDATE practice SET feedback_mode='AUTOMATIC' WHERE workspace_id=? AND id=?",
+                earlier.workspaceId(),
+                practice.getId());
+        return practice;
+    }
+
+    @Test
+    void shouldComposeBothRolesOfOnePersonInOneConversation() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            acceptsQuestions(review.work().reviewed().workspace());
+            mayHaveMentor(review);
+            var pair = admitPair(review, assigneePractice(review), review.developerId());
+            var job = jobs.findById(review.identity().jobId()).orElseThrow();
+            var session = (CompositionSessions.Session) sessions()
+                    .next(
+                            job,
+                            review.identity(),
+                            Set.of(FeedbackDestination.ON_WORK, FeedbackDestination.PRACTICE_PAGE))
+                    .orElseThrow();
+            assertThat(session.scope()).isNull();
+            assertThat(session.destination()).isEqualTo(FeedbackDestination.CONVERSATION);
+            for (var row : pair)
+                assertThat(session.input()).contains(row.resultId().toString());
         }
     }
 
@@ -1407,6 +1433,18 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                     other.resultId().toString());
                 });
             }
+            for (long person : List.of(review.developerId(), assignee)) {
+                var scope = new PersonScope(person, List.of(), List.of());
+                var store = feedbackStore();
+                var exported = Objects.requireNonNull(
+                        transactions.execute(status -> PersonDataBundles.records(store, store.select(scope), scope)));
+                assertThat(exported)
+                        .filteredOn(row -> row.has("body"))
+                        .extracting(row -> row.path("id").asString())
+                        .containsExactlyInAnyOrderElementsOf(privateRows(review, person).stream()
+                                .map(piece -> piece.getId().toString())
+                                .toList());
+            }
             var store = agentStore("composer_transcript_part");
             var trace = agentStore("review_composition_basis");
             var parts = store.select(erased);
@@ -1438,11 +1476,15 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         .containsEntry("id", review.identity().jobId().toString()));
     }
 
-    private void eraseFeedback(PersonScope person) {
-        var store = context.getBean(PracticesPersonDataCatalog.class).contributors().stream()
+    private PersonDataContributor feedbackStore() {
+        return context.getBean(PracticesPersonDataCatalog.class).contributors().stream()
                 .filter(candidate -> candidate.store().equals("feedback"))
                 .findFirst()
                 .orElseThrow();
+    }
+
+    private void eraseFeedback(PersonScope person) {
+        var store = feedbackStore();
         var selection = store.select(person);
         transactions.executeWithoutResult(status -> store.erase(selection, person));
     }
@@ -1451,8 +1493,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         return feedback
                 .findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc(review.workspaceId(), review.reviewId())
                 .stream()
-                .filter(row -> row.getDestination() != FeedbackDestination.ON_WORK
-                        && Objects.equals(row.getDeveloperId(), person))
+                .filter(row -> row.getDestination() != FeedbackDestination.ON_WORK && row.getDeveloperId() == person)
                 .toList();
     }
 
@@ -1536,7 +1577,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepOnlyTheNoteWhoseSessionDidNotReadTheErasedPersonsWords() {
+    void shouldKeepOnlyThePieceWhoseSessionDidNotReadTheErasedPersonsWords() {
         var writer = new PersonCopyIdentity("GITHUB", "https://github.com", "9001", null);
         twoPeople(List.of(writer), (earlier, review, assignee, pair) -> {
             // The same person has a note from another job, before the assignee contributed to the work.
@@ -1549,7 +1590,10 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     if (next.isEmpty()) break;
                     var session = (CompositionSessions.Session) next.orElseThrow();
                     done.add(session.scope() + "/" + session.destination());
-                    if (session.destination() != FeedbackDestination.CONVERSATION
+                    var wanted = current.equals(review)
+                            ? FeedbackDestination.PRACTICE_PAGE
+                            : FeedbackDestination.CONVERSATION;
+                    if (session.destination() != wanted
                             || !session.input().contains("The export loses the failure cause")) continue;
                     var row = compositionAdmissions.admittedResponse(job).admitted().stream()
                             .filter(result -> result.practiceSlug().equals(current.practiceSlug()))
@@ -1562,7 +1606,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             toolCall(
                                     session,
                                     "check_package",
-                                    privateDraft(session.destination(), row, current == review ? QUOTE : SUMMARY),
+                                    privateDraft(session.destination(), row, current.equals(review) ? QUOTE : SUMMARY),
                                     deadline));
                     assertThat(check.text()).contains("draftId");
                     var id = mapper.readTree(check.text()).path("draftId").asString();
