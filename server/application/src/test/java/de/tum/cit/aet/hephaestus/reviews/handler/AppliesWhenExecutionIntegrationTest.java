@@ -370,7 +370,9 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                                 .put("base_sha", "a".repeat(40))
                                 .put("head_sha", "b".repeat(40))
                                 .put("diff", "+changed();\n")
-                                .set("changed_paths", mapper.valueToTree(paths))))
+                                .set("changed_paths", mapper.valueToTree(paths))),
+                        SandboxLayout.MANIFEST_PATH,
+                        mapper.writeValueAsBytes(manifest))
                 : Map.<String, byte[]>of();
         when(context.prepare(eq(snapshot), any())).thenReturn(new PreparedEvidence(captured, manifest));
         captureFiles(job);

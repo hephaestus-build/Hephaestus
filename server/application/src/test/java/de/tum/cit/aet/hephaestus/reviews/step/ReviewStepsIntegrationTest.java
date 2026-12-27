@@ -391,6 +391,8 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         assertThat(checked("other" + round("another-practice"))).isFalse();
         assertThat(checked("list")).as("a step of no practice").isFalse();
         assertThat(checked("read" + round(PRACTICE))).as("no agent step").isFalse();
+        // It pins the version that the practice has before the next one.
+        var elsewhere = running(data.onOtherWork(scenario));
         long another = version(scenario, "other-steps", "export const other = 1;\n");
         assertThat(query.checked(
                         job(),
@@ -410,7 +412,7 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         assertThat(checked(judge)).as("another copy").isFalse();
 
         done(judge, "1");
-        review = running(data.onOtherWork(scenario));
+        review = elsewhere;
         copy(review, "COMPLETE");
         assertThat(checked(judge)).as("another job").isFalse();
     }
