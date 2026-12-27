@@ -9,13 +9,14 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.IdClass;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 
 /** A recurrence replaces the last recovery. No message or recipient belongs to the notice. */
 @Entity
-@Table(name = "notice")
+@Table(name = "notice", indexes = @Index(name = "idx_notice_connection", columnList = "connection_id, workspace_id"))
 @IdClass(Notice.Key.class)
 class Notice {
     public record Key(long workspaceId, IntegrationKind tool, ConnectionProblemType cause) {}

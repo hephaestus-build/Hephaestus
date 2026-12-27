@@ -37,6 +37,7 @@ ALTER TABLE public.notice
         'WEBHOOK_CONNECTION_ERROR', 'WEBHOOK_HTTP_ERROR')),
     ADD CONSTRAINT ck_notice_action CHECK (action IN (
         'REPLACE_TOKEN', 'RECONNECT', 'RESTORE_AT_PROVIDER', 'GRANT_WEBHOOK_ACCESS', 'ASK_OPERATOR'));
+CREATE INDEX idx_notice_connection ON public.notice (connection_id, workspace_id);
 ALTER TABLE public.notice ENABLE ROW LEVEL SECURITY;
 CREATE POLICY notice_owner ON public.notice TO hephaestus_app
     USING (workspace_id = public.current_owner_workspace())

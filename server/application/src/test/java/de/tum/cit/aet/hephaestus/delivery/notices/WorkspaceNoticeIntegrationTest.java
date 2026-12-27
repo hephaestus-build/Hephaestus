@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.delivery.notices;
 import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType.CREDENTIAL_REFUSED;
 import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType.PROVIDER_SUSPENDED;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -41,7 +42,9 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceResumedEvent;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -328,7 +331,10 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         transactions.executeWithoutResult(tx -> {
             var source = problems.holdAnnounced(workspace.getId()).orElseThrow().getFirst();
             assertThat(source.connectionId()).isEqualTo(replacement.getId());
-            assertThat(current.openedAt()).isEqualTo(source.reports().getFirst().since());
+            // PostgreSQL keeps microseconds.
+            assertThat(current.openedAt())
+                    .isCloseTo(
+                            Objects.requireNonNull(source.reports().getFirst().since()), within(1, ChronoUnit.MICROS));
             owners.ofWorkspaceJob(workspace.getId());
             assertThat(rows.hold(workspace.getId()))
                     .extracting(Notice::connectionId)
