@@ -237,7 +237,9 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
     @Test
     void shouldDeleteReviewCommentOnDeletedEvent() throws Exception {
         // Given - first create the comment
-        GitHubPullRequestReviewCommentEventDTO createEvent = loadPayload("pull_request_review_comment.created");
+        var created = loadPayloadObject("pull_request_review_comment.created");
+        ((ObjectNode) created.path("comment").path("user")).put("type", "Bot").put("login", "hephaestus[bot]");
+        var createEvent = objectMapper.treeToValue(created, GitHubPullRequestReviewCommentEventDTO.class);
         createTestPullRequest(
                 required(createEvent.pullRequest().getDatabaseId()),
                 createEvent.pullRequest().number());
@@ -258,8 +260,17 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
                         deleteEvent.comment().id(), gitProviderId()))
                 .isEmpty();
         // The redelivered delete finds no comment and announces nothing.
-        assertThat(publications.inRepository(ScmDomainEvent.ReviewCommentDeleted.class, testRepository.getId()))
-                .hasSize(1);
+        var deleted = publications.inRepository(ScmDomainEvent.ReviewCommentDeleted.class, testRepository.getId());
+        assertThat(deleted)
+                .extracting(ScmDomainEvent.ReviewCommentDeleted::providerCommentId)
+                .containsExactly(deleteEvent.comment().nodeId());
+
+        ObjectNode previous = objectMapper.valueToTree(deleted.getFirst());
+        previous.remove("providerCommentId");
+        assertThat(objectMapper
+                        .treeToValue(previous, ScmDomainEvent.ReviewCommentDeleted.class)
+                        .providerCommentId())
+                .isNull();
     }
 
     @ParameterizedTest

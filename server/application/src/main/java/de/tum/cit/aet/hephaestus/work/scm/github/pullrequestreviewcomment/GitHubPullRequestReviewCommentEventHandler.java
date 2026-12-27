@@ -104,7 +104,8 @@ public class GitHubPullRequestReviewCommentEventHandler
         // instead of losing the comment.
         switch (event.actionType()) {
             case GitHubEventAction.PullRequestReviewComment.DELETED ->
-                commentProcessor.processDeleted(commentDto.id(), Objects.requireNonNull(prId), context);
+                commentProcessor.processDeleted(
+                        commentDto.id(), Objects.requireNonNull(prId), commentDto.nodeId(), context);
             case GitHubEventAction.PullRequestReviewComment.CREATED ->
                 commentProcessor.processCreatedWithParentCreation(commentDto, prDto, context);
             case GitHubEventAction.PullRequestReviewComment.EDITED ->

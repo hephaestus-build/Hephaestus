@@ -49,6 +49,7 @@ public class PostedCopyCorrector {
         UUID feedbackId = feedback.getId();
         boolean onlyMarked = MarkRemovalScope.onlyMarked(owner);
         for (var copy : attempt.copies()) {
+            if (copy.deletedOnWork()) continue;
             if (copy.getState() != FeedbackCopyState.POSTED
                     && copy.getState() != FeedbackCopyState.RETRACTED
                     && !copy.needsRemoval()) continue;

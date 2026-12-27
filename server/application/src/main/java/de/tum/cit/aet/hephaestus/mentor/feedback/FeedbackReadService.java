@@ -235,7 +235,7 @@ public class FeedbackReadService {
                 readable ? copy.getStartLine() : null,
                 readable ? copy.getEndLine() : null,
                 readable ? copy.getSide() : null,
-                copy.getState(),
+                copy.shownState(),
                 copy.getWriteStartedAt(),
                 copy.getExternalUrl(),
                 copy.getExternalRef(),

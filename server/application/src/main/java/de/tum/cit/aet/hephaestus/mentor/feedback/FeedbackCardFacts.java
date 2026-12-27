@@ -69,6 +69,7 @@ record FeedbackCardFacts(
     List<FeedbackCopy> onWork(Feedback row) {
         boolean withdrawnNow = withdrawn.contains(row.getId());
         return copies(row).stream()
+                .filter(copy -> !copy.deletedOnWork())
                 .filter(copy ->
                         copy.getState() == FeedbackCopyState.POSTED || (withdrawnNow && copy.restoreUnconfirmed()))
                 .toList();
@@ -81,7 +82,9 @@ record FeedbackCardFacts(
                 .map(FeedbackCopy::getPosition)
                 .collect(Collectors.toSet());
         return editedById.getOrDefault(edit.getId(), List.of()).stream()
-                .filter(copy -> copy.getState() == FeedbackCopyState.POSTED && !changed.contains(copy.getPosition()))
+                .filter(copy -> !copy.deletedOnWork()
+                        && copy.getState() == FeedbackCopyState.POSTED
+                        && !changed.contains(copy.getPosition()))
                 .toList();
     }
 
@@ -141,7 +144,8 @@ record FeedbackCardFacts(
      * ends and a comment is still on the work, the person can answer again.
      */
     boolean answerable(FeedbackCardCopyState state, Feedback row) {
-        return row.getDeliveredAt() != null
+        return state != FeedbackCardCopyState.REMOVED
+                && row.getDeliveredAt() != null
                 && !withdrawn.contains(row.getId())
                 && !(state == FeedbackCardCopyState.REMOVAL_ASKED
                         && openSend(row).isPresent())
@@ -158,6 +162,15 @@ record FeedbackCardFacts(
         var own = copies(row);
         var removal = CommentRemoval.state(own);
         if (removal != null) return Status.of(removal);
+        if (own.stream().anyMatch(FeedbackCopy::deletedOnWork)
+                && own.stream()
+                        .allMatch(copy -> copy.deletedOnWork()
+                                || (copy.getState() == FeedbackCopyState.RETRACTED
+                                        && !copy.restoreUnconfirmed()
+                                        && incorrectCopies.contains(copy.getId()))
+                                || (copy.getState() != FeedbackCopyState.PLANNED
+                                        && !REACHED_WORK.contains(copy.getState())
+                                        && !copy.visibilityUnknown()))) return Status.of(FeedbackCardCopyState.REMOVED);
         boolean posted = !onWork(row).isEmpty();
         // A copy still on the work reads as posted until it is retracted (G2).
         if (withdrawn.contains(row.getId()) && !posted) {
