@@ -841,6 +841,23 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 });
     }
 
+    /** The marked result breaks no chain itself, so the row that names it must not hide that two methods meet there. */
+    @Test
+    void shouldReadNoStandingFromAStoredRowThatNamesAResultMarkedIncorrect() {
+        long workspaceId = scenario.workspace().getId();
+        sealed("v1", 50, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        var cited = sealed("v2", 40, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        var other = sealedWith(
+                OtherMethod.MODEL, "v3", 30, ResultOutcome.NOT_MET, UnaryOperator.identity(), CapturedTextProbe.NONE);
+        unlink(other);
+        var gone = sealedWith(OtherMethod.MODEL, "v4", 20, ResultOutcome.MET, UnaryOperator.identity(), GONE);
+        assertStanding(List.of(problemOf(cited)), gone, "ABSENT", true);
+
+        store.mark(workspaceId, other, ResultMarkKind.INCORRECT, scenarioAccountId, "Wrong");
+
+        assertStanding(List.of(problemOf(cited)), gone, "ABSENT", true);
+    }
+
     /** Leaves {@code result} as a release that compared it with nothing wrote it. */
     private void unlink(UUID result) {
         jdbc.sql("DELETE FROM problem_lineage WHERE result_id = :result")

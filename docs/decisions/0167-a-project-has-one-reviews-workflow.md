@@ -293,7 +293,8 @@ It covered only reviews from before the audience columns. No other decision or c
 ## Update — 2026-12-27: a scan matches problems across model methods
 
 This update changes decision 6 for a practice whose method changed and whose standard did not.
-Its problems are matched with those of the baseline: New, Unchanged or Updated. Before, each one was New.
+When the listing of the baseline was complete, its problems are matched with those of the baseline: New, Unchanged or Updated.
+Before, each one was New.
 None is Absent, because a scan does not check that the quoted text is gone.
 The practice still reads Method changed, and the setup still reads changed.
 The SARIF export still gives no baseline for such a review. The report of a closed review does not change.

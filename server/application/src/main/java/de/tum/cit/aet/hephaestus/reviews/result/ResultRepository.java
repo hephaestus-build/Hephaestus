@@ -485,8 +485,8 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
             @Param("alikeVersionIds") Collection<Long> alikeVersionIds);
 
     /**
-     * The result that a stored result was compared with. Between two model methods only a lineage row says that the seal
-     * compared them. Without one, nobody knows if their problems match, so they do not read as compared.
+     * The newest earlier result that a stored result can be read as compared with. Between two model methods only a
+     * lineage row says that the seal compared them. Without one, nobody knows if their problems match, so they do not read as compared.
      */
     @Query(value = EARLIER_COMPARABLE + """
           AND ((prior_method.method->>'modelDigest' = requested_method.method->>'modelDigest'

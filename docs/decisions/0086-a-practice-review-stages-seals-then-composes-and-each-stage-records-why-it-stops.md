@@ -598,7 +598,8 @@ A new model, a new engine or a check without a model does not change what a prob
 - The previous comparable result can have another model method. The practice must still expect the same.
 - The proof of No longer present does not change. A model that only finds nothing closes no thread.
 - A newer result with another method breaks the chain from the cited problem, unless a lineage row links it.
-  That row must compare it with the result of the cited problem or with a newer one.
+  That row must compare it with the result of the cited problem or with a newer usable one.
+  A person can mark that newer result as incorrect. Then the row links nothing, until the mark is removed.
 - Earlier releases wrote no such rows. So a problem with stored results of two methods still has no standing.
   Hephaestus does not calculate old results again.
 - A newer result without problems can have no row, because there is nothing to compare.
@@ -611,5 +612,6 @@ Enforced by:
 - `ResultAdmissionIntegrationTest#shouldKeepProblemHistoryAcrossMethods`
 - `ResultAdmissionIntegrationTest#shouldNotRecordAProblemNoLongerPresentWithoutCompleteProofAcrossMethods`
 - `ResultAdmissionIntegrationTest#shouldReadNoStandingFromStoredResultsOfTwoMethodsThatNoRowLinks`
+- `ResultAdmissionIntegrationTest#shouldReadNoStandingFromAStoredRowThatNamesAResultMarkedIncorrect`
 - `FeedbackThreadResolutionIntegrationTest#shouldResolveAndReopenAThreadAcrossModels`
 - `FeedbackThreadResolutionIntegrationTest#shouldLeaveAThreadOpenWhenAnotherModelFindsNothingWithoutCompleteProof`
