@@ -9,9 +9,9 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadResolutionWriter;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolver;
@@ -39,7 +39,7 @@ class FeedbackThreadRestoreCheckTest {
         var steps = mock(FeedbackThreadSteps.class);
         var targets = mock(FeedbackTargetResolver.class);
         var writer = mock(ThreadResolutionWriter.class);
-        var target = new FeedbackTarget(
+        var target = new CommentTarget(
                 new ItemRef(1L, 2L, new ItemKind("scm.pull_request"), 3L, null, null),
                 new WorkspaceConnectionRef(kind, 1L, "https://example.test", 1L),
                 new ItemVersion("v1", null));

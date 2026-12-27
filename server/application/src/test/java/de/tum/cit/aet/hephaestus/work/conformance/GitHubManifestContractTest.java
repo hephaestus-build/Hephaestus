@@ -10,9 +10,9 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubjectParser;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentTargetResolver;
 import de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubCorrectionTestFixture;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryReceipt;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.github.manifest.GitHubManifest;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
@@ -54,13 +54,13 @@ class GitHubManifestContractTest extends ScmManifestContractTest {
     }
 
     @Override
-    Summary summary(ScmFeedbackTargetResolver targets, HttpGraphQlClient client) {
+    Summary summary(ScmCommentTargetResolver targets, HttpGraphQlClient client) {
         var gitHub = mock(GitHubCalls.class);
         var access = mock(GitHubCalls.Access.class);
         when(gitHub.ofWorkspace(WORKSPACE)).thenReturn(access);
         when(access.graphQl(any(), any())).thenReturn(client);
         return new Summary(
                 GitHubCorrectionTestFixture.summaryWriter(gitHub, mock(OutboundEgressGuard.class), targets),
-                new SummaryHandle("PRR_prior", null));
+                new SummaryReceipt("PRR_prior", null));
     }
 }

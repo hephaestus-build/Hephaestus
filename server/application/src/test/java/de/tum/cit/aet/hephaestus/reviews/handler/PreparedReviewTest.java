@@ -7,7 +7,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.context.providers.PublicHistoryContentSource;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
@@ -55,7 +55,7 @@ class PreparedReviewTest extends BaseUnitTest {
             composition);
     private final UUID problemId = UUID.randomUUID();
     private final Support support = new Support(UUID.randomUUID(), problemId);
-    private final FeedbackAnchor location = new FeedbackAnchor("Menu.java", 3, 3, CitationSide.NEW);
+    private final CommentAnchor location = new CommentAnchor("Menu.java", 3, 3, CitationSide.NEW);
 
     @BeforeEach
     void setup() {

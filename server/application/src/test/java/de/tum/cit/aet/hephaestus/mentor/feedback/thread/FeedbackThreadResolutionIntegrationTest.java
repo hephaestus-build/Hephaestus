@@ -27,10 +27,10 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrier;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadChange;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadResolutionWriter;
 import de.tum.cit.aet.hephaestus.mentor.adapter.FeedbackThreadStateRepository;
@@ -209,11 +209,11 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     PracticesPersonDataCatalog personData;
 
     /** Where the work is when the write starts. */
-    private static final FeedbackTarget.Place NOW =
-            new FeedbackTarget.Place("https://example.test", "octo/renamed#1", 42L, null, null);
+    private static final CommentTarget.Place NOW =
+            new CommentTarget.Place("https://example.test", "octo/renamed#1", 42L, null, null);
 
     private final Threads provider = new Threads();
-    private FeedbackTarget target;
+    private CommentTarget target;
     private ReviewIntegrationData.Scenario scenario;
     private long developer;
     private FeedbackThreadResolutionAdapter adapter;
@@ -232,7 +232,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                         .map(facts -> facts.id())
                         .collect(Collectors.toSet()));
         var targets = FeedbackTargetResolverMocks.unmoved();
-        target = new FeedbackTarget(
+        target = new CommentTarget(
                 new ItemRef(
                         scenario.workspace().getId(),
                         scenario.item().getId(),
@@ -245,7 +245,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 new ItemVersion("v1", null));
         when(targets.resolveExisting(any())).thenAnswer(call -> target);
         when(targets.current(any()))
-                .thenAnswer(call -> call.<FeedbackTarget>getArgument(0).at(NOW));
+                .thenAnswer(call -> call.<CommentTarget>getArgument(0).at(NOW));
         // A proxy applies the steps' own transaction boundaries, as the bean's proxy does.
         var proxy = new ProxyFactory(new FeedbackThreadSteps(
                 resolutions,
@@ -542,7 +542,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     void shouldReopenOnlyItsOwnResolvedThreadWhenTheProblemComesBack(boolean confirmed, String resolver) {
         boolean gitLab = resolver.equals("GITLAB");
         if (gitLab) {
-            target = new FeedbackTarget(
+            target = new CommentTarget(
                     target.item(),
                     new WorkspaceConnectionRef(
                             IntegrationKind.GITLAB, scenario.workspace().getId(), "https://gitlab.example.com", 1L),
@@ -815,7 +815,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
 
     @Test
     void shouldKeepAGitLabThreadResolvedWhenItsProblemComesBack() {
-        target = new FeedbackTarget(
+        target = new CommentTarget(
                 target.item(),
                 new WorkspaceConnectionRef(
                         IntegrationKind.GITLAB, scenario.workspace().getId(), "https://gitlab.example.com", 1L),
@@ -885,7 +885,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
 
     @Test
     void shouldNotLandADeferredGitLabResolveAfterTheProblemComesBack() {
-        target = new FeedbackTarget(
+        target = new CommentTarget(
                 target.item(),
                 new WorkspaceConnectionRef(
                         IntegrationKind.GITLAB, scenario.workspace().getId(), "https://gitlab.example.com", 1L),
@@ -1324,7 +1324,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         @Nullable
         Runnable during;
 
-        FeedbackTarget.@Nullable Place place;
+        CommentTarget.@Nullable Place place;
 
         IntegrationKind kind = IntegrationKind.GITHUB;
 
@@ -1334,12 +1334,12 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         }
 
         @Override
-        public String actor(FeedbackTarget target) {
+        public String actor(CommentTarget target) {
             return BOT;
         }
 
         @Override
-        public ThreadChange resolveThread(FeedbackTarget target, CopyReceipt copy, boolean resolved, String actor) {
+        public ThreadChange resolveThread(CommentTarget target, CopyReceipt copy, boolean resolved, String actor) {
             place = target.place();
             var hook = during;
             during = null;
@@ -1362,7 +1362,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         }
 
         @Override
-        public @Nullable Boolean readResolved(FeedbackTarget target, CopyReceipt copy) {
+        public @Nullable Boolean readResolved(CommentTarget target, CopyReceipt copy) {
             return threads.get(Objects.requireNonNull(copy.threadRef()));
         }
 

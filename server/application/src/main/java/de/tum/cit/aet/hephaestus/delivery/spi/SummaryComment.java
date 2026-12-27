@@ -9,23 +9,23 @@ import org.jspecify.annotations.Nullable;
  * {@code provenance} is the signed record of {@code body}, which the writer posts as a hidden line; {@code null} when
  * the text is not generated, such as the words of a withdrawal.
  */
-public record SummaryContent(
+public record SummaryComment(
         UUID copyId,
         String body,
         String writeKey,
         @Nullable String writeMarker,
         @Nullable String header,
         @Nullable String provenance) {
-    public SummaryContent {
+    public SummaryComment {
 
         if (writeKey.isBlank()) throw new IllegalArgumentException("Summary write key is blank");
     }
 
-    public SummaryContent(UUID copyId, String body, String writeKey, @Nullable String writeMarker) {
+    public SummaryComment(UUID copyId, String body, String writeKey, @Nullable String writeMarker) {
         this(copyId, body, writeKey, writeMarker, null, null);
     }
 
-    public SummaryContent(
+    public SummaryComment(
             UUID copyId, String body, String writeKey, @Nullable String writeMarker, @Nullable String header) {
         this(copyId, body, writeKey, writeMarker, header, null);
     }

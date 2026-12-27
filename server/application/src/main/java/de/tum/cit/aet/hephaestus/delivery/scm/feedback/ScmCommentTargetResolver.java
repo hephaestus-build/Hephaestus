@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.delivery.scm.feedback;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackNotSentException;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -13,25 +13,25 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class ScmFeedbackTargetResolver {
+public class ScmCommentTargetResolver {
     private final ActiveConnections connections;
 
-    public String serverUrl(FeedbackTarget target, IntegrationKind provider) {
+    public String serverUrl(CommentTarget target, IntegrationKind provider) {
         return connection(target, provider).serverUrl();
     }
 
-    public String subject(FeedbackTarget target, IntegrationKind provider) {
+    public String subject(CommentTarget target, IntegrationKind provider) {
         connection(target, provider);
         return target.reachable().subject();
     }
 
     /** The provider's own ID of the work at {@link #subject}, so that a writer can prove the number still names it. */
-    public long nativeId(FeedbackTarget target, IntegrationKind provider) {
+    public long nativeId(CommentTarget target, IntegrationKind provider) {
         connection(target, provider);
         return target.reachable().nativeId();
     }
 
-    private ActiveConnection connection(FeedbackTarget target, IntegrationKind provider) {
+    private ActiveConnection connection(CommentTarget target, IntegrationKind provider) {
         var place = target.reachable();
         var integration = target.integration();
         long workspaceId = target.item().workspaceId();

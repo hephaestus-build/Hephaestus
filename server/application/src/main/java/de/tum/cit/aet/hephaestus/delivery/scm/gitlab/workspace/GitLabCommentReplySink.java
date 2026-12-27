@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.GraphQlWrite;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ReplyRead;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ReplyScan;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabDiscussionNotes;
 import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
@@ -70,7 +70,7 @@ public class GitLabCommentReplySink implements ScmCommentReplySink {
         String subject = parts.group(1);
         String thread = parts.group(2);
         long commandId = Long.parseLong(command);
-        var read = new ReplyRead(marker);
+        var read = new ReplyScan(marker);
         WorkMarkerPages.pages(
                 after -> {
                     var response = WorkMarkerPages.request(client, NOTES, Map.of("id", subject), "after", after);

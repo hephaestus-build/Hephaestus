@@ -11,12 +11,12 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubCorrectionTestFixture;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyForm;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
-import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import java.util.List;
@@ -117,7 +117,7 @@ class ScmCopyCorrectionTest extends BaseUnitTest {
         var target = ScmFeedbackFixtures.target(
                 new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1, null, 1L), "owner/repo#42", "a".repeat(40));
         var note = ScmFeedbackFixtures.workNote(
-                new FeedbackAnchor("src/A.java", 3, 3, CitationSide.NEW), "Original words", "removed-copy");
+                new CommentAnchor("src/A.java", 3, 3, CitationSide.NEW), "Original words", "removed-copy");
         var lookedUp = mock(ClientGraphQlResponse.class);
         when(lookedUp.getErrors()).thenReturn(List.of());
         field(
@@ -165,11 +165,11 @@ class ScmCopyCorrectionTest extends BaseUnitTest {
         var target = ScmFeedbackFixtures.target(
                 new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1, null, 1L), "owner/repo#42", "a".repeat(40));
         var note = ScmFeedbackFixtures.workNote(
-                new FeedbackAnchor("src/A.java", 3, 3, CitationSide.NEW), "Original words", "restored-copy");
+                new CommentAnchor("src/A.java", 3, 3, CitationSide.NEW), "Original words", "restored-copy");
         UUID copyId = note.copyId();
         String original = ScmFeedbackFixtures.formatter()
                         .footer(target.item())
-                        .appendLineNotePrompt(PostedText.of("Original words"))
+                        .appendLineNotePrompt(CommentText.of("Original words"))
                 + "\n" + note.writeMarker();
         var lookedUp = mock(ClientGraphQlResponse.class);
         when(lookedUp.getErrors()).thenReturn(List.of());
@@ -182,7 +182,7 @@ class ScmCopyCorrectionTest extends BaseUnitTest {
                         "id",
                         "copy-1",
                         "body",
-                        ScmFeedbackFormatter.withdrawnCopyBody(original),
+                        ScmCommentFormatter.withdrawnCopyBody(original),
                         "viewerDidAuthor",
                         true));
         when(read.execute()).thenReturn(Mono.just(lookedUp));
@@ -193,7 +193,7 @@ class ScmCopyCorrectionTest extends BaseUnitTest {
         when(write.execute()).thenReturn(Mono.just(updated));
         var receipt = new CopyReceipt(copyId, CopyDisposition.POSTED, "copy-1", null, true, CopyForm.LINE_NOTE);
 
-        assertThat(writer.restore(target, List.of(new LineNoteWriter.RetractedNote(receipt, note))))
+        assertThat(writer.restore(target, List.of(new InlineCommentWriter.RetractedNote(receipt, note))))
                 .singleElement()
                 .satisfies(update -> assertThat(update.kind()).isEqualTo(CopyUpdateKind.EDITED));
         var body = ArgumentCaptor.forClass(Object.class);
@@ -221,7 +221,7 @@ class ScmCopyCorrectionTest extends BaseUnitTest {
                 .satisfies(update -> assertThat(update.kind()).isEqualTo(CopyUpdateKind.TRANSIENT));
     }
 
-    private LineNoteWriter writer(IntegrationKind kind, HttpGraphQlClient client) {
+    private InlineCommentWriter writer(IntegrationKind kind, HttpGraphQlClient client) {
         assertThat(kind).isEqualTo(IntegrationKind.GITHUB);
         return GitHubCorrectionTestFixture.writer(client);
     }
