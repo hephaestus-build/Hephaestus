@@ -57,6 +57,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
+import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
+import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.EndedVersionAssignments;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
@@ -872,6 +874,59 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
 
         assertStanding(List.of(problemOf(oldest)), now, "UNCHANGED", true);
         assertStanding(List.of(problemOf(newest)), now, "UNCHANGED", false);
+    }
+
+    /** A row does not speak for a problem of other criteria, so the text of that problem can stay. */
+    @Test
+    void shouldRecordAProblemNoLongerPresentWhileATextQuotedUnderOtherCriteriaIsStillThere() {
+        sealed("v1", 40, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        practiceVersions.append(
+                scenario.practice(),
+                DefinitionTestFixtures.withCriteria(
+                        practiceVersions.definitionOf(scenario.practice().getCurrentVersion()),
+                        "Show the expected result."),
+                scenarioAccountId);
+        sealed(
+                "v2",
+                30,
+                ResultOutcome.NOT_MET,
+                c -> withProblems(c, p -> quoting(p, "other();")),
+                CapturedTextProbe.NONE);
+
+        var gone = sealed(
+                "v3",
+                20,
+                ResultOutcome.MET,
+                cited -> cited.quote().equals("other();")
+                        ? CapturedTextProbe.Presence.GONE
+                        : CapturedTextProbe.Presence.PRESENT);
+
+        assertThat(lineageOf(gone)).containsExactlyEntriesOf(Map.of(ProblemBaselineState.ABSENT, 1L));
+    }
+
+    private static ProblemCandidate quoting(ProblemCandidate p, String quote) {
+        var digest = ProblemComparison.sha256(quote);
+        return new ProblemCandidate(
+                p.position(),
+                p.key(),
+                p.severity(),
+                p.summary(),
+                p.explanation(),
+                p.citations().stream()
+                        .map(c -> new EvidenceCitation(
+                                c.sourceKind(),
+                                c.sourcePath(),
+                                c.path(),
+                                c.side(),
+                                c.commit(),
+                                c.startLine(),
+                                c.endLine(),
+                                quote,
+                                new CitationProof(CitationVerificationStatus.VERIFIED, digest, digest),
+                                null))
+                        .toList(),
+                p.basis(),
+                p.nextStep());
     }
 
     /** Leaves {@code result} as a release that compared it with nothing wrote it. */
