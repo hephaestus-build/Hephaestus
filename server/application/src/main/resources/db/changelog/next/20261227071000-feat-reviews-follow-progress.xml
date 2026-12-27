@@ -8,6 +8,7 @@ SET LOCAL lock_timeout = '5s';
 -- tables would otherwise deadlock with the foreign key check of the insert below. A plain read goes on.
 LOCK TABLE public.review, public.review_practice, public.review_item IN EXCLUSIVE MODE;
 
+-- One row per review. Its revision rises in each transaction that changes what a page shows of the running review.
 CREATE TABLE public.review_progress (
  review_id uuid NOT NULL,
  workspace_id bigint NOT NULL,
@@ -15,7 +16,6 @@ CREATE TABLE public.review_progress (
  CONSTRAINT review_progress_pkey PRIMARY KEY (review_id,workspace_id),
  CONSTRAINT sfk_review_progress_review FOREIGN KEY (review_id,workspace_id) REFERENCES public.review(id,workspace_id) ON DELETE CASCADE
 );
-COMMENT ON TABLE public.review_progress IS 'One row per review. Its revision rises in each transaction that changes what a page shows of the running review.';
 -- An erasure bound to a person, and the end of a run without a binding, both write the reviews of a workspace.
 ALTER TABLE public.review_progress ENABLE ROW LEVEL SECURITY;
 CREATE POLICY review_progress_owner ON public.review_progress TO hephaestus_app
