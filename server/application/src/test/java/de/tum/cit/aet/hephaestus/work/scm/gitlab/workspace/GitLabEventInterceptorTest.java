@@ -182,6 +182,7 @@ class GitLabEventInterceptorTest {
         ReflectionTestUtils.setField(workspace, "id", WORKSPACE_ID);
         workspace.setAccountLogin(GROUP);
         when(scopeFilter.isWorkspaceAllowed(GROUP)).thenReturn(true);
+        when(scopeFilter.isWorkspaceAllowed(RENAMED_GROUP)).thenReturn(true);
         when(workspaces.find(WORKSPACE_ID)).thenReturn(Optional.of(workspace));
         when(projectAdmission.followed(eq(WORKSPACE_ID), eq(CONNECTION_ID), anyLong()))
                 .thenReturn(true);
