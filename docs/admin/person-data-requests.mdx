@@ -514,7 +514,6 @@ If this continues for an hour, the `HephaestusPersonErasureDeferred` alert fires
 
 A request also stops with `SELECTION_INCOMPLETE` if data matched the person after you confirmed the erasure.
 For example, an Outline document names the person after a sync, or feedback about the person was posted.
-An upgrade that adds a store with a fixed selection stops an erasure that started before it with the same code.
 The server log names the store in `person_data.store`.
 
 A request stops with `OPEN_WRITES_NOT_ENDED` if a database transaction that was writing at its start is still open 24 hours later.
@@ -526,6 +525,7 @@ A request stops with `EXTERNAL_COPIES_REQUIRE_REMOVAL` before its first store if
 Examples are feedback that was posted since, and an answer that Slack did not confirm since.
 If that answer is still on its way when the erasure finds the data again, the request stops later, when it reaches the Slack replies.
 Some stores can be erased then.
+An upgrade can also make Hephaestus find such a copy after some stores were erased.
 The request lists the copy.
 
 An erasure that an earlier release started can have erased some stores before it stops with one of these two codes.

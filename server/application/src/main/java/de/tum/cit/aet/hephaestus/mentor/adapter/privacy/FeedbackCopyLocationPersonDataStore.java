@@ -41,8 +41,8 @@ record FeedbackCopyLocationPersonDataStore(
     }
 
     /**
-     * Live, so an erasure admitted before this store existed takes an empty selection for it, and goes on when the
-     * person has no place. {@link #erase} still stops for a place that no selection listed.
+     * Live: a place that appears after the preview does not refuse the confirmation. {@link #erase} still stops for a
+     * place that no selection listed.
      */
     @Override
     public boolean selectionMustStayUnchanged() {

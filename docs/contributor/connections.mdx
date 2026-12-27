@@ -135,8 +135,27 @@ The workspace, the owner, the practices, the choice of repositories and the conn
 - **Limits.** The adapter remembers when a provider told it to wait, and makes no call under that limit before then, for at most one day. Each server learns the limits on its own, and a restart forgets them.
 - **Events.** The inbox repeats the handling of an event. [Webhook delivery and retry order](./ingest-durability.mdx) has the rules.
 - **Webhooks.** Connection records a webhook before the adapter creates it. If the answer of the provider is lost, a later check finds the webhook and removes it.
+- **Renewed tokens.** Connection stores the time of a renewal before the request, and removes it when the result is known. A check that finds a time waits until the provider can no longer work on that request. It then only looks at the token, and a later check can renew it. `TokenRenewal.Rule` of the adapter says how long that is.
+- **Webhooks without an answer.** The connection stores the number of tries and the time of the next one, so another server goes on with them. They end with the connection.
 - **Refused credentials.** The adapter reports them through Access Changes. Connection shows the problem to the admin.
 - **Removals.** The cleanup repeats a removal. 24 hours after a disconnect, Hephaestus can delete the credential that the removal needs. Then an instance admin [finishes the removal](/admin/instance-admin#provider-resource-cleanup).
+
+## The rules in the database
+
+These functions, triggers and keys of the database connect the table `connection` to other modules. The Java code does not show them.
+A function of another module that reads or writes the table has its reason as a comment: `\df+ <name>` in `psql` shows it.
+
+| Rule | Where it is |
+| --- | --- |
+| A connection cannot be deleted while a table of Work or the Mentor has a foreign key to it. The server never deletes one: a connection that ended keeps its row, also after a workspace purge. | The foreign keys of these tables, which have no delete action |
+| A change of the access to repositories raises `repository_access_generation`. | The trigger `connection_counts_repository_access` |
+| A new state, credential or team of a Slack connection raises `authorization_generation`. | The trigger `slack_connection_advances_authorization` |
+| The end of the active state of a workspace also raises `authorization_generation`. | The trigger `workspace_status_ends_slack_authorization` on `workspace`. It is the only trigger of another table that writes to a connection. |
+| Statements of other modules find the active GitHub or GitLab connection of a workspace. The functions in the next two rows read the table itself. | The view `workspace_source_provider`, and the function `scm_credential_is_active` for a stored credential |
+| Work stores an answer about a repository only for the access that asked for it. | The functions `capture_repository_observations`, `store_repository_observation` and `store_repository_readers` of Work |
+| Work finds the monitors of a repository, also in a workspace without an active connection. | The function `monitors_of_repository` of Work |
+
+The checks, the unique indexes and the keys between the tables of Connections are in the migrations. `\d <table>` shows them.
 
 ## What the view leaves out
 
