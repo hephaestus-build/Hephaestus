@@ -70,6 +70,9 @@ public class PracticeDraftService {
         var read = files.read(slug, folder);
         var document = read.document();
         if (document == null) throw new PracticeFolderInvalidException(read.problems());
+        if (read.workflow() != null)
+            throw new PracticeFolderInvalidException(List.of(PracticeFiles.workflowProblem(
+                    "Remove the workflow package. A folder with a package can be checked, but not saved.")));
         var warnings = new ArrayList<PracticeFileProblemDTO>();
         var groupSlug = document.groupSlug();
         if (groupSlug != null

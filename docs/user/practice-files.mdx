@@ -96,9 +96,14 @@ The folder name is the practice's slug: lowercase letters and digits, with singl
 | `figures/<name>.svg` | A figure of the guide. `guide.md` shows it by its path, `figures/<name>.svg`. [Practice visual rules](./practice-visual-rules.mdx) has the syntax. | No |
 | `visual.svg` | The practice visual | No |
 | `script.ts` | The practice script | No |
+| `workflow/` | The workflow package that checks the practice: `workflow.json`, `workflow.ts`, `lib/<name>.ts` and `prompts/<name>.md`. A folder with a package has no `script.ts`. | No |
 
 A folder holds no other files.
-Each file is at most 128 KiB, and the folder is at most 256 KiB.
+The whole folder is at most 768 KiB. No single file has a smaller limit of its own, except the drawings.
+This is the only limit for a practice as a whole, so a practice that you can save, you can also download and check again.
+Hephaestus counts the files as it writes them in a download, which can be a little more than in your folder.
+If the practice is too large, the answer names its size and its largest files.
+The files hold no control characters except tabs and line ends.
 [Practice visual rules](./practice-visual-rules.mdx) lists what a visual, a guide and a figure can contain.
 
 ## The front matter
@@ -138,6 +143,7 @@ REVIEW FOCUS: each changeset is a release note for an operator or a user.
 | `reviewedBy` | **Reviewed by** (`by`, `humanReason`, `limits`) | Required. Without `limits`, there are none. |
 | `lineNotes` | Line notes | `false` |
 | `scan` | Scan settings | The practice has no scan. |
+| `workflow` | None. It names the package in `workflow/`: its `key`, and the key of this `practice` in it. | The folder has no workflow package. |
 | `questions` | None. The practice editor keeps them as they are ([Ask questions](#ask-questions)). | The practice asks no questions. |
 | `guidance` | **Why it matters** (`whyItMatters`), **What good looks like** (`whatGoodLooksLike`), **Going well** (`goingWell`), and the description of the visual (`visualAlt`) | No guidance text. `visualAlt` is required with `visual.svg`. |
 

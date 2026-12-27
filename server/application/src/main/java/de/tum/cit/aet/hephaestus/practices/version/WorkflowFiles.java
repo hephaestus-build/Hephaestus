@@ -37,8 +37,6 @@ class WorkflowFiles {
     static final String FORMAT = "hephaestus.workflow/1";
     static final String MANIFEST = "workflow.json";
     static final String ENTRY = "workflow.ts";
-    static final int MAX_FILE_BYTES = 128 * 1024;
-    static final int MAX_PACKAGE_BYTES = 256 * 1024;
     static final int MAX_FILES = 64;
     static final int MAX_STEPS = 64;
     static final int MAX_PRACTICES = 16;
@@ -91,13 +89,11 @@ class WorkflowFiles {
             var text = file.getValue().replace("\r\n", "\n").replace('\r', '\n');
             if (!storable(text))
                 throw refused("Remove the control characters and the invalid Unicode characters from " + path + ".");
-            int bytes = text.getBytes(StandardCharsets.UTF_8).length;
-            if (bytes > MAX_FILE_BYTES) throw refused("Keep " + path + " under " + MAX_FILE_BYTES / 1024 + " KiB.");
-            total += bytes;
+            total += text.getBytes(StandardCharsets.UTF_8).length;
             files.put(path, text);
         }
-        if (total > MAX_PACKAGE_BYTES)
-            throw refused("Keep a package under " + MAX_PACKAGE_BYTES / 1024 + " KiB in total.");
+        if (total > PracticeFiles.MAX_BYTES)
+            throw refused("Keep a package within " + PracticeFiles.MAX_BYTES / 1024 + " KiB, with its practice.");
         var source = files.get(MANIFEST);
         if (source == null || !files.containsKey(ENTRY))
             throw refused("A package needs " + MANIFEST + " and " + ENTRY + ".");
@@ -172,7 +168,7 @@ class WorkflowFiles {
      * Whether jsonb holds the text: no NUL character and no half of a surrogate pair. Of the other control characters
      * only a tab and a line end are left. jsonb writes the rest with six bytes, which can exceed the check of the table.
      */
-    private static boolean storable(String text) {
+    static boolean storable(String text) {
         return text.chars().noneMatch(c -> Character.isISOControl(c) && c != '\n' && c != '\t')
                 && StandardCharsets.UTF_8.newEncoder().canEncode(text);
     }

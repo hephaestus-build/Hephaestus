@@ -93,10 +93,11 @@ class McpRequestSizeIntegrationTest extends RealAuthIntegrationTest {
                 .jsonPath("$.status")
                 .isEqualTo(413)
                 .jsonPath("$.detail")
-                .isEqualTo("The request body is larger than " + LIMIT + " bytes. Send a smaller one.");
+                .isEqualTo("The request body is larger than " + LIMIT + " bytes."
+                        + " The largest practice fits when the client escapes only the characters that JSON requires.");
     }
 
-    /** The folder is the largest that a practice may have, with each byte in the longest form that JSON has for it. */
+    /** The folder is the largest that a practice may have, with each byte in the longest form that JSON requires. */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldReachTheToolWithTheLargestFolderInABodyAtTheLimit(boolean declared) {
@@ -175,9 +176,9 @@ class McpRequestSizeIntegrationTest extends RealAuthIntegrationTest {
         return request.body(BodyInserters.fromDataBuffers(buffers)).exchange();
     }
 
-    /** A call with two files of 128 KiB, the limit of a file, which together are the limit of a folder. */
+    /** A call with files of 768 KiB in total, the limit of a practice. JSON requires two bytes for a quote. */
     private static String largestFolder() {
-        String file = "\\u0021".repeat(128 * 1024);
+        String file = "\\\"".repeat(384 * 1024);
         return """
                 {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "check_practice_files",
                  "arguments": {"slug": "any-practice", "files": {"practice.md": "%s", "script.ts": "%s"}}}}

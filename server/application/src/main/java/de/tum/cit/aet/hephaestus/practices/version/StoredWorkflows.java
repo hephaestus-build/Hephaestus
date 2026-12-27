@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -53,7 +54,28 @@ public class StoredWorkflows implements PracticeWorkflows {
         if (workflow == null) return;
         var manifest = files(workspaceId, workflow.workflowVersionId()).get(WorkflowFiles.MANIFEST);
         if (manifest == null) throw new InvalidInputException("Choose a workflow package of this workspace.");
-        var part = packages.manifest(manifest).practices().get(workflow.practiceKey());
+        requireFit(kind, definition, manifest, workflow.practiceKey());
+    }
+
+    /** As the other method, for the package in a folder. */
+    public void requireFit(ItemKind kind, PracticeDefinition definition, FolderWorkflow workflow) {
+        requireFit(
+                kind,
+                definition,
+                Objects.requireNonNull(workflow.files().get(WorkflowFiles.MANIFEST)),
+                workflow.practice());
+    }
+
+    /** The package of a version as its practice folder holds it; null when the version names none. */
+    public @Nullable FolderWorkflow folder(long workspaceId, long versionId) {
+        var pinned = pinned(workspaceId, Set.of(versionId)).get(versionId);
+        if (pinned == null) return null;
+        var workflow = pinned.workflow();
+        return new FolderWorkflow(workflow.key(), pinned.practiceKey(), files(workspaceId, workflow.id()));
+    }
+
+    private void requireFit(ItemKind kind, PracticeDefinition definition, String manifest, String practiceKey) {
+        var part = packages.manifest(manifest).practices().get(practiceKey);
         if (part == null) throw new InvalidInputException("Choose a practice that the workflow package names.");
         if (!part.itemKind().equals(kind))
             throw new InvalidInputException("The workflow package checks another item kind for this practice.");

@@ -34,6 +34,7 @@ public class PracticeVersionService {
     private final PracticeIdentities identities;
     private final PracticeReviewDigest digests;
     private final StoredWorkflows workflows;
+    private final PracticeFiles files;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
@@ -122,6 +123,7 @@ public class PracticeVersionService {
         pins.validateKeepingPin(locked.getKind(), definition);
         var workflow = workflowOf.apply(locked.getCurrentVersion());
         workflows.requireFit(locked.getCurrentVersion().getWorkspaceId(), locked.getKind(), definition, workflow);
+        if (!fromCatalog) requireSavable(locked, definition, workflow);
         int number = versions.findFirstByPracticeIdOrderByNumberDesc(locked.getId())
                 .map(version -> version.getNumber() + 1)
                 .orElse(1);
@@ -159,6 +161,7 @@ public class PracticeVersionService {
         pins.validateKeepingPin(locked.getKind(), definition);
         var workflow = locked.getCurrentVersion().getWorkflow();
         workflows.requireFit(locked.getCurrentVersion().getWorkspaceId(), locked.getKind(), definition, workflow);
+        requireSavable(locked, definition, workflow);
         var known = versions
                 .findByWorkspaceIdAndPracticeIdAndProposedTrueOrderByNumberAsc(
                         locked.getWorkspace().getId(), locked.getId())
@@ -186,6 +189,14 @@ public class PracticeVersionService {
                 workflow));
     }
 
+    private void requireSavable(Practice practice, PracticeDefinition definition, @Nullable WorkflowPin workflow) {
+        files.requireSavable(
+                new CatalogPracticeDocument(practice.getKind(), null, definition),
+                workflow == null
+                        ? Map.of()
+                        : workflows.files(practice.getCurrentVersion().getWorkspaceId(), workflow.workflowVersionId()));
+    }
+
     /**
      * A practice keeps the key of its current version, so a later catalog edit cannot move it to another identity. The
      * upgrade gave every stored version a key, with every role stopped, and every write path sets one.
@@ -208,8 +219,10 @@ public class PracticeVersionService {
         // match. A draft saves at the current contract.
         var definition =
                 request.state() == PracticeState.DRAFT ? pins.forNew(request.definition()) : request.definition();
-        if (request.catalogSlug() == null) pins.validate(kind, definition);
-        else pins.validateKeepingPin(kind, definition);
+        if (request.catalogSlug() == null) {
+            pins.validate(kind, definition);
+            files.requireSavable(new CatalogPracticeDocument(kind, null, definition), Map.of());
+        } else pins.validateKeepingPin(kind, definition);
         // The deferred current-version link permits reserving both identities before inserting
         // the practice and its first version.
         Long practiceId = (Long) Objects.requireNonNull(entityManager)

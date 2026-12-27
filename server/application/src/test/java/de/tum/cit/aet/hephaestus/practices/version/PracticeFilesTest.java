@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.version;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalogLoader;
@@ -16,16 +17,32 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestReviewItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.RepositoryItemDescriptor;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.junit.jupiter.api.Test;
+import tools.jackson.core.json.JsonFactory;
+import tools.jackson.core.json.JsonWriteFeature;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 class PracticeFilesTest extends BaseUnitTest {
+    /** {@code McpRequestSizeFilter} has the limit, and its own test sends a request of this size. */
+    private static final int MCP_REQUEST_BYTES = 2 * 1024 * 1024;
+
+    private static final Map<String, String> PACKAGE = Map.of(
+            "workflow.json",
+            "{\"format\":\"hephaestus.workflow/1\",\"name\":\"Hand-off\",\"runsTogether\":true,"
+                    + "\"steps\":[{\"name\":\"read-linked-issue\",\"label\":\"Reading the linked issue\"}],"
+                    + "\"practices\":{\"names-issue\":{\"itemKind\":\"scm.pull_request\",\"modelPurposes\":[],"
+                    + "\"reads\":{\"contract\":\"1\",\"sources\":[]}}}}",
+            "workflow.ts",
+            "export {};\n",
+            "prompts/check.md",
+            "Read the issue.\n");
 
     private final JsonMapper json = JsonMapper.builder().build();
     private final PracticeDefinitionValidator validator = new PracticeDefinitionValidator(
@@ -285,6 +302,155 @@ class PracticeFilesTest extends BaseUnitTest {
         assertThat(problems(folder))
                 .extracting(PracticeFileProblemDTO::file, PracticeFileProblemDTO::code)
                 .containsExactly(tuple("figures/step.svg", "FILE_INVALID"));
+    }
+
+    @Test
+    void shouldRoundTripTheWorkflowPackageOfAPractice() {
+        var document = catalog.catalog().practices().getFirst().definition();
+        var workflow = new FolderWorkflow("hand-off", "names-issue", PACKAGE);
+
+        var written = files.write(document, workflow);
+        var read = files.read("a-practice", written);
+
+        assertThat(written).containsKeys("workflow/workflow.json", "workflow/workflow.ts", "workflow/prompts/check.md");
+        assertThat(read.problems()).isEmpty();
+        assertThat(read.document()).isEqualTo(document);
+        assertThat(read.workflow()).isEqualTo(workflow);
+    }
+
+    @Test
+    void shouldRefuseAPackageThatIsIncompleteOrThatNobodyNames() {
+        var document = catalog.catalog().practices().getFirst().definition();
+        var unnamed = bundled();
+        PACKAGE.forEach((path, text) -> unnamed.put("workflow/" + path, text));
+        assertThat(problems(unnamed))
+                .extracting(PracticeFileProblemDTO::file, PracticeFileProblemDTO::code)
+                .containsExactly(tuple("workflow/workflow.json", "WORKFLOW_MISSING"));
+
+        assertThat(problems(files.write(document, new FolderWorkflow("hand-off", "names-issue", Map.of()))))
+                .extracting(PracticeFileProblemDTO::file, PracticeFileProblemDTO::code)
+                .containsExactly(tuple(PracticeFiles.PRACTICE, "WORKFLOW_MISSING"));
+        assertThat(problems(files.write(document, new FolderWorkflow("Hand off", "names-issue", PACKAGE))))
+                .extracting(PracticeFileProblemDTO::file, PracticeFileProblemDTO::code)
+                .containsExactly(tuple(PracticeFiles.PRACTICE, "FIELD_INVALID"));
+
+        var stray = new HashMap<>(files.write(document, new FolderWorkflow("hand-off", "names-issue", PACKAGE)));
+        stray.put("workflow/README.md", "Read me.");
+        assertThat(problems(stray))
+                .extracting(PracticeFileProblemDTO::file, PracticeFileProblemDTO::code)
+                .containsExactly(tuple("workflow/workflow.json", "FILE_INVALID"));
+    }
+
+    /** The text has only quotes and line ends, the longest that JSON requires for a practice that can be saved. */
+    @Test
+    void shouldFitTheLargestPracticeInOneMcpRequestThatEscapesOnlyWhatJsonRequires() {
+        var document = catalog.catalog().practices().getFirst().definition();
+        var largest = largest(document, "\"\n");
+        var folder = files.write(document, largest);
+        files.requireSavable(document, largest.files());
+        var read = files.read("a-practice", folder);
+        assertThat(read.problems()).isEmpty();
+        assertThat(read.workflow()).isEqualTo(largest);
+        assertThat(json.writeValueAsBytes(request(folder)).length).isBetween(1_500_000, MCP_REQUEST_BYTES);
+
+        var over = new HashMap<>(largest.files());
+        over.merge("workflow.ts", " ".repeat(1024), String::concat);
+        assertThatThrownBy(() -> files.requireSavable(document, over))
+                .hasMessageContaining("within 768 KiB")
+                .hasMessageContaining("769 KiB")
+                .hasMessageContaining("workflow/workflow.ts (");
+        assertThat(problems(files.write(document, new FolderWorkflow("hand-off", "names-issue", over))))
+                .extracting(PracticeFileProblemDTO::code)
+                .containsExactly("FOLDER_TOO_LARGE");
+    }
+
+    /** A real practice in German, repeated up to the limit, from a client that writes only ASCII. */
+    @Test
+    void shouldFitARealPracticeOfTheLargestSizeFromAClientThatWritesOnlyAscii() {
+        var document = catalog.catalog().practices().getFirst().definition();
+        var text = document.definition().criteria() + "\nPrüfe, ob die Änderung für andere verständlich ist.\n";
+        var folder = files.write(document, largest(document, text));
+
+        var ascii = JsonMapper.builder(JsonFactory.builder()
+                        .enable(JsonWriteFeature.ESCAPE_NON_ASCII)
+                        .build())
+                .build();
+        assertThat(ascii.writeValueAsString(request(folder)).length()).isBetween(780_000, MCP_REQUEST_BYTES);
+    }
+
+    /** The same conditions in one line of YAML are shorter than the lines that an export writes for them. */
+    @Test
+    void shouldRefuseAFolderWithinTheLimitWhoseExportIsLarger() {
+        var document = catalog.catalog().practices().getFirst().definition();
+        var folder = new HashMap<>(files.write(document, largest(document, "x")));
+        var events = json.valueToTree(document.definition().reviewOn()).toString();
+        folder.put(
+                PracticeFiles.PRACTICE,
+                file(folder, PracticeFiles.PRACTICE)
+                        .replaceFirst("(?s)\nreviewOn:.*?\n(?=\\w)", "\nreviewOn: " + events + "\n"));
+        long spare = PracticeFiles.MAX_BYTES
+                - folder.values().stream().mapToLong(PracticeFilesTest::bytes).sum();
+        folder.merge("workflow/workflow.ts", "x".repeat((int) spare), String::concat);
+
+        assertThat(problems(folder)).extracting(PracticeFileProblemDTO::code).containsExactly("FOLDER_TOO_LARGE");
+    }
+
+    @Test
+    void shouldRefuseControlCharactersAndNameTheFile() {
+        var document = catalog.catalog().practices().getFirst().definition();
+        var allowed = json.<ObjectNode>valueToTree(document.definition());
+        allowed.put("criteria", "One\ttwo\r\nthree");
+        files.requireSavable(with(document, allowed), Map.of());
+
+        var criteria = json.<ObjectNode>valueToTree(document.definition());
+        criteria.put("criteria", "One\u0001");
+        var reason = json.<ObjectNode>valueToTree(document.definition());
+        ((ObjectNode) reason.get("guidance")).put("whyItMatters", "One\u0001");
+        for (var tree : List.of(criteria, reason))
+            assertThatThrownBy(() -> files.requireSavable(with(document, tree), Map.of()))
+                    .hasMessage("Remove the control characters and the invalid Unicode characters from practice.md.");
+        assertThatThrownBy(() -> files.requireSavable(document, Map.of("workflow.ts", "\u001b")))
+                .hasMessageContaining("from workflow/workflow.ts.");
+
+        // YAML can hide such a character in an escape.
+        var folder = bundled();
+        folder.put(
+                PracticeFiles.PRACTICE,
+                file(folder, PracticeFiles.PRACTICE).replaceFirst("\nname: [^\n]*", "\nname: \"Name\\\\x01s\""));
+        assertThat(problems(folder))
+                .extracting(PracticeFileProblemDTO::file, PracticeFileProblemDTO::code)
+                .containsExactly(tuple(PracticeFiles.PRACTICE, "FILE_INVALID"));
+    }
+
+    private CatalogPracticeDocument with(CatalogPracticeDocument document, ObjectNode definition) {
+        return new CatalogPracticeDocument(
+                document.kind(), document.groupSlug(), json.treeToValue(definition, PracticeDefinition.class));
+    }
+
+    /** The package that fills the folder of the practice to the last KiB with this text. */
+    private FolderWorkflow largest(CatalogPracticeDocument document, String text) {
+        long rest = files.write(document, new FolderWorkflow("hand-off", "names-issue", PACKAGE)).values().stream()
+                .mapToLong(PracticeFilesTest::bytes)
+                .sum();
+        var filled = new HashMap<>(PACKAGE);
+        filled.put("workflow.ts", text.repeat((int) ((PracticeFiles.MAX_BYTES - 1024 - rest) / bytes(text))));
+        return new FolderWorkflow("hand-off", "names-issue", filled);
+    }
+
+    private static long bytes(String text) {
+        return text.getBytes(StandardCharsets.UTF_8).length;
+    }
+
+    private static Map<String, Object> request(Map<String, String> folder) {
+        return Map.of(
+                "jsonrpc",
+                "2.0",
+                "id",
+                1,
+                "method",
+                "tools/call",
+                "params",
+                Map.of("name", "save_practice_draft", "arguments", Map.of("slug", "a-practice", "files", folder)));
     }
 
     private Map<String, String> bundled() {
