@@ -27,8 +27,6 @@ import {
 
 export { BASELINE_DIRECTORY, DEBT_MARKER, isDebt } from "./verticals/store.ts";
 
-const OPEN = "open-modules.txt";
-
 interface Entry {
 	readonly count: number;
 	/** Whether the line writes its count. */
@@ -235,27 +233,14 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 		const file = path.join(cwd, BASELINE_DIRECTORY, name);
 		return existsSync(file) ? readFileSync(file, "utf8") : "";
 	};
-	// Only a module that leaves the open list can join the list of closed modules in a cycle.
-	const afterClosing = (name: string, list: string | undefined) => {
-		if (name !== "moved-cycle-modules.txt" || list === undefined || revision === undefined) {
-			return list;
-		}
-		const previous = projected?.get(`${BASELINE_DIRECTORY}/${OPEN}`) ?? before(OPEN) ?? "";
-		const open = entries(OPEN, now(OPEN));
-		const cycles = entries(name, list);
-		const closed = [...entries(OPEN, previous).keys()].filter(
-			(module) => !open.has(module) && !cycles.has(module),
-		);
-		return [list, ...closed].join("\n");
-	};
 	return current
 		.filter((name) => name.endsWith(".txt"))
 		.toSorted()
 		.flatMap((name) => {
 			const source = now(name);
-			const base = afterClosing(name, revision === undefined ? source : before(name));
+			const base = revision === undefined ? source : before(name);
 			const exposed = canExpose(name) ? known : undefined;
-			const projection = afterClosing(name, projected?.get(`${BASELINE_DIRECTORY}/${name}`));
+			const projection = projected?.get(`${BASELINE_DIRECTORY}/${name}`);
 			const moved = projection ?? (exposed ? base : undefined);
 			const counts = baselineCount(name, source, base, moved, exposed);
 			const count = counts[0];

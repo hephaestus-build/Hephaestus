@@ -36,8 +36,7 @@ export function isFrozen(name: string) {
 		isScm(name) ||
 		name.startsWith("moved-") ||
 		name === "hidden-types.txt" ||
-		name === "published-types.txt" ||
-		name === "open-modules.txt"
+		name === "published-types.txt"
 	);
 }
 
@@ -246,7 +245,7 @@ export function projectStores(files: Sources, paths: Sources, descriptor?: Moved
 		if (name.includes("/")) {
 			continue;
 		}
-		if (!isDebt(body) && name !== "workspace-agnostic-bypasses.txt") {
+		if (!isDebt(body)) {
 			refuseStale(file, body);
 			continue;
 		}
