@@ -132,6 +132,12 @@ Until a definition no longer holds the item kind and the reads, they must agree 
 A new package does not change the [meaning key](#meaning-key), so the results stay current.
 An earlier answer is used again only if the version names the same package and key.
 
+An item review stores which of its practices run together (`checks.invocations`).
+The practices of one run name the same version of a package that says `runsTogether`.
+They have the same role, the same person and the same reads.
+Every other practice with a package gets its own run.
+No engine starts these runs yet.
+
 Another module asks `PracticeWorkflows` for the package of a version and for its files, and never reads the table.
 Row security shows the table only to a transaction that is bound to the workspace.
 Thus these reads use a database function that takes the workspace.

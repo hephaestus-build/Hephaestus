@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
@@ -45,6 +46,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -62,6 +64,7 @@ class ReviewPlanner {
     private final ReviewRepository reviews;
     private final OwedPractices owed;
     private final ReviewPracticeQueries practices;
+    private final PracticeWorkflows workflows;
     private final ProductItemQuery items;
     private final PracticeReviewCoverageService coverage;
     private final ReviewGate gate;
@@ -235,6 +238,13 @@ class ReviewPlanner {
                     .put("kind", answer.kind().name())
                     .put("commentId", answer.commentId())
                     .put("address", answer.address());
+        if (request.kind() == ReviewKind.ITEM) {
+            var pinnedWorkflows = workflows.pinned(
+                    request.workspaceId(),
+                    planned.stream().map(plan -> plan.version().id()).collect(Collectors.toSet()));
+            var invocations = WorkflowInvocation.of(planned, pinnedWorkflows, this::definition);
+            if (!invocations.isEmpty()) checks.set(Review.INVOCATIONS, json.valueToTree(invocations));
+        }
         if (request.kind() == ReviewKind.SCAN) {
             var branch = pinned.state().get("defaultBranch");
             if (branch == null || branch.isBlank())
