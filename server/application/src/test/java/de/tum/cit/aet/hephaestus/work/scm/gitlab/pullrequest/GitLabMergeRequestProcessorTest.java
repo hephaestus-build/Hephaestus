@@ -208,7 +208,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                 "open, opened, OPEN",
                 "close, closed, CLOSED",
                 "merge, merged, MERGED",
-                "open, locked, CLOSED",
+                "open, locked, OPEN",
                 "open, some_unknown_state, OPEN",
                 "open, NULL, OPEN"
             })
