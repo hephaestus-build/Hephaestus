@@ -247,25 +247,16 @@ jobs:
           retention-days: 30
 
   runner-comparison:
-    name: "Application integration (${{ matrix.runner }}, sample ${{ matrix.sample }})"
+    name: "Test JVM (${{ matrix.suite }})"
     if: github.event_name == 'workflow_dispatch' && inputs.suite == 'runner-comparison'
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
     permissions:
       contents: read
     strategy:
       fail-fast: false
-      max-parallel: 1
       matrix:
-        include:
-          - runner: ubuntu-24.04
-            sample: 1
-          - runner: ubuntu-24.04-arm
-            sample: 1
-          - runner: ubuntu-24.04-arm
-            sample: 2
-          - runner: ubuntu-24.04
-            sample: 2
+        suite: [integration-2, integration-5, database-1, unit]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -274,31 +265,62 @@ jobs:
         with:
           install: "frozen"
       - uses: ./.github/actions/setup-caches
-      - name: Record runner hardware
-        run: |
-          mkdir -p ci-metrics
-          lscpu > ci-metrics/cpu.txt
-          free -m > ci-metrics/memory.txt
+      - uses: ./.github/actions/postgres-image
+        with:
+          phase: start
+          base-sha: ${{ github.sha }}
+          image-changed: "true"
+          tag: hephaestus-postgres:ci
+      - uses: ./.github/actions/pinned-images
+        with:
+          images: |
+            bitnamilegacy/minio:2025.7.23-debian-12-r5@sha256:6dabb4a2088c9a79908de3bc05f4586c23ad2182c8908e7e3acbf61c1467fb20
+            axllent/mailpit:v1.31.1@sha256:98b916bd3c8d61f7633a52d3ea2f58d00620cb01ca57ab59edde68c347a95365
       - name: Prepare compiled tests
         working-directory: server
-        run: ./gradlew :application:testClasses --profile
-      - name: Run application integration tests
+        run: ./gradlew :application:testClasses
+      - uses: ./.github/actions/postgres-image
+        with:
+          phase: wait
+      # Each variant runs twice on the same runner, in the order A B C C B A, so the speed of the runner and a
+      # drift over the job fall on all of them alike.
+      - name: Compare the test JVM settings
         env:
-          HEPHAESTUS_INTEGRATION_SHARD: "1"
-        run: vp run test:server:integration --profile
-      - name: Summarize test results
-        if: ${{ !cancelled() }}
-        run: >-
-          vp run report:test-results "Application integration runner comparison"
-          server/application/build/test-results/integrationTest ci-metrics/test-results.json
+          SUITE: ${{ matrix.suite }}
+          TESTCONTAINERS_RYUK_DISABLED: "true"
+          HEPHAESTUS_TEST_POSTGRES_IMAGE: hephaestus-postgres:ci
+        run: |
+          mkdir -p ci-metrics
+          lscpu | grep -E "Model name|^CPU\(s\)" | tee ci-metrics/cpu.txt
+          cpu() { awk '/^cpu /{ print $2 + $3 + $4 }' /proc/stat; }
+          n=0
+          for variant in base c1 c1-parallel c1-parallel c1 base; do
+            n=$((n + 1))
+            case "$variant" in
+              base) args="" ;;
+              c1) args="-XX:TieredStopAtLevel=1" ;;
+              c1-parallel) args="-XX:TieredStopAtLevel=1 -XX:+UseParallelGC" ;;
+            esac
+            (cd server && ./gradlew --stop > /dev/null)
+            docker ps -q | xargs -r docker rm -f > /dev/null
+            export ORG_GRADLE_PROJECT_testJvmArgs="$args"
+            status=0; from=$(date +%s); used=$(cpu)
+            case "$SUITE" in
+              integration-*) HEPHAESTUS_SPLIT_INTEGRATION=true HEPHAESTUS_INTEGRATION_SHARD="${SUITE#integration-}" node scripts/test-server-integration.ts > "ci-metrics/$n.log" 2>&1 || status=$? ;;
+              database-*) (cd server && HEPHAESTUS_DATABASE_SHARD="${SUITE#database-}" ./gradlew :application:databaseTest --max-workers=4) > "ci-metrics/$n.log" 2>&1 || status=$? ;;
+              unit) (cd server && ./gradlew :application:test --max-workers=4) > "ci-metrics/$n.log" 2>&1 || status=$? ;;
+            esac
+            echo "RESULT $SUITE $n $variant status=$status seconds=$(($(date +%s) - from)) cpu=$((($(cpu) - used) / 100))" | tee -a ci-metrics/results.txt
+            [ "$status" = 0 ] || tail -n 60 "ci-metrics/$n.log"
+            mv server/application/build/test-results "ci-metrics/results-$n"
+          done
       - name: Retain comparison evidence
         if: ${{ !cancelled() }}
         uses: ./.github/actions/upload-artifact-retry
         with:
-          name: runner-comparison-${{ matrix.runner }}-${{ matrix.sample }}-${{ github.run_attempt }}
+          name: test-jvm-${{ matrix.suite }}-${{ github.run_attempt }}
           path: |
             ci-metrics
-            server/application/build/test-results/integrationTest
-            server/build/reports/profile
+            !ci-metrics/**/binary
           if-no-files-found: error
           retention-days: 14
