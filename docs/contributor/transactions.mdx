@@ -405,7 +405,8 @@ Each of these takes a pair of locks against the table. Do not add one without it
   A purge also takes `FOR UPDATE`, which does not permit that lock.
   So a mentor call shares the workspace row before its budget (`MentorCallSourceReads.holdForCall`), and a purge waits for the whole call transaction.
   The model call of a conversation turn locks its run first and does not share the workspace row.
-  If it meets a purge there, PostgreSQL aborts one of them with `40P01`, and that one runs again.
+  If it meets a purge there, PostgreSQL aborts one of them with `40P01`.
+  The purge then runs again, and the sandbox calls again after a `503`.
   A hold locks the budget after the other rows of the call and reads the balance in a separate statement.
   The insert and the hold commit together before the provider receives the request.
   An installation model test or report draft locks the installation budget before the model.

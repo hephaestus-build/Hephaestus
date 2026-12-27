@@ -36,11 +36,12 @@ public interface WorkspaceLocks {
     Hold tryHold(long workspaceId);
 
     /**
-     * As {@link #tryHold}, but with the lock that a foreign key takes. Only a {@code FOR UPDATE} of the workspace row or
-     * its deletion waits for the caller or makes it {@link Hold#BUSY}. A purge takes one when it sweeps the rows of
-     * persons, but its first lock of the workspace is weaker. A suspension takes none, so the caller learns only of one
-     * that committed before. A caller that writes rows of the workspace must also hold a row that the purge deletes
-     * before them, as the inbox holds its event. Else its rows can outlive the purge.
+     * As {@link #tryHold}, but with the lock that a foreign key takes. Only a {@code FOR UPDATE} of the workspace row, its
+     * deletion or a change of a unique column, such as its slug, waits for the caller or makes it {@link Hold#BUSY}. A
+     * purge takes a {@code FOR UPDATE} when it sweeps the rows of persons, but its first lock of the workspace is weaker.
+     * A suspension takes none, so the caller learns only of one that committed before. A caller that writes rows of the
+     * workspace must also hold a row that the purge deletes before them, as the inbox holds its event. Else its rows can
+     * outlive the purge.
      */
     Hold tryHoldKey(long workspaceId);
 
