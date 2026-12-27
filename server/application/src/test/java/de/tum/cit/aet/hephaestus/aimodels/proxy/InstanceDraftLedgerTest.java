@@ -88,14 +88,14 @@ class InstanceDraftLedgerTest extends BaseUnitTest {
         ledger.complete(route, call, usage, failure);
         ledger.complete(route, call, usage, failure);
         verify(drafts).count(report, 15, 5);
-        doThrow(new StaleRunException(fence)).when(runs).requireCurrent(fence);
-        assertThatThrownBy(() -> ledger.open(route, new ProxyCallLedger.Bound(80, 100L), "draft-model", null))
-                .isInstanceOf(ProxyCallLedger.ClaimLost.class);
         when(drafts.admitCall(report, 2, 4L)).thenReturn(Admission.QUOTA_EXHAUSTED);
         assertThatThrownBy(() -> ledger.open(route, new ProxyCallLedger.Bound(80, 100L), "draft-model", null))
                 .isInstanceOfSatisfying(
                         ProxyCallLedger.BudgetHeld.class,
                         held -> assertThat(held.refusal).isEqualTo(ProxyRefusal.DRAFT_QUOTA));
+        doThrow(new StaleRunException(fence)).when(runs).requireCurrent(fence);
+        assertThatThrownBy(() -> ledger.open(route, new ProxyCallLedger.Bound(80, 100L), "draft-model", null))
+                .isInstanceOf(ProxyCallLedger.ClaimLost.class);
         verify(recorder, times(1)).openInstallation(any(), any());
     }
 }

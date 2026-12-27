@@ -30,7 +30,7 @@ class ReviewCommandMigrationTest {
         var seeds = new MentorReviewFixture(jdbc, 981102, 981101);
         var pending = seeds.sealed("WORK_PLACE");
         seeds.requestedByComment(pending.review());
-        var _ = seeds.placeEvent(pending);
+        seeds.placeEvent(pending);
         var writing = seeds.sealed("MENTOR");
         seeds.requestedByComment(writing.review());
         var event = seeds.event(writing, "now()");
@@ -52,7 +52,7 @@ class ReviewCommandMigrationTest {
             failed.add(earlierRecord(jdbc, seeds, producer, "TEXT_INVALID"));
         }
 
-        PostgreSQLTestContainer.migrateDatabase(database, "prod");
+        PracticeMigrationFixture.upgradeBefore(database, "prod", "-refactor-mentor-team-review-runner.xml");
 
         assertThat(workRecords(jdbc, "NO_FEEDBACK")).containsExactlyInAnyOrderElementsOf(neutral);
         assertThat(workRecords(jdbc, "NOT_WRITTEN")).containsExactlyInAnyOrderElementsOf(failed);
@@ -87,7 +87,7 @@ class ReviewCommandMigrationTest {
         if ("MENTOR".equals(producer)) {
             var _ = seeds.event(sealed, "now()");
         } else {
-            var _ = seeds.placeEvent(sealed);
+            seeds.placeEvent(sealed);
         }
         var request = UUID.randomUUID();
         jdbc.update("""

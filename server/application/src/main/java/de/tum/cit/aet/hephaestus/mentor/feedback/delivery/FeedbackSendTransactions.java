@@ -134,7 +134,8 @@ public class FeedbackSendTransactions {
      * and any unresolved write of another review from the same snapshot. A receipt that commits after that snapshot
      * can only resolve a write this decision already saw as unresolved. The same transaction holds the developer's
      * person-data write fence and commits before the provider call, so no erasure or account change waits on the
-     * provider. A refused hold withholds the feedback and returns false: the writers swallow an exception from here.
+     * provider. A refused hold withholds the feedback and returns false: the writers fail the copies for an
+     * exception from here, unless the database had a short outage.
      * A new create also holds the developer's place in the workspace, so a leave comes before the check or after the
      * commit. It never waits for that hold: {@link FirstWrite.DeveloperBusy} rolls the fence back, and the send comes
      * back later.

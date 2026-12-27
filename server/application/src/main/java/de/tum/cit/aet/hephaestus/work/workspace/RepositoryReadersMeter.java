@@ -76,10 +76,9 @@ public class RepositoryReadersMeter {
                 proofs.stream()
                         .collect(Collectors.groupingBy(
                                 proof -> Tags.of(
-                                        "visibility_class",
-                                                proof.visibilityClass().name(),
-                                        "proof_state", proof.proofState().name(),
-                                        "proof_reason", proof.proofReason().name()),
+                                        "visibility_class", proof.visibilityClass(),
+                                        "proof_state", proof.proofState(),
+                                        "proof_reason", proof.proofReason()),
                                 Collectors.counting()))
                         .entrySet()
                         .stream()

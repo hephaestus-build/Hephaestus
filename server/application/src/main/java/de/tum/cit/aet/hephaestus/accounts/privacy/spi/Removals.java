@@ -29,7 +29,7 @@ public interface Removals {
 
     /**
      * The rows among {@code ids} that a removal holds, from its admission until it completes, also while it stopped
-     * and waits to resume. The answer is the newest one: it does not come from the caller's transaction.
+     * and waits to resume. The answer is the newest one, also when the caller's transaction reads an older snapshot.
      */
     Set<UUID> held(Held kind, Collection<UUID> ids);
 

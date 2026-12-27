@@ -65,4 +65,33 @@ public final class ScmEventIdentity {
             default -> event.context().sourceKey();
         };
     }
+
+    /**
+     * Whether {@code event} is already part of the newest recorded event of its name, {@code recorded}. A sync sees only
+     * the result of what it missed: it records several pushes as one, and it dates a ready by the last update. So the
+     * webhook of one of them can arrive later with another key:
+     *
+     * <ul>
+     *   <li>A push, if the recorded push ends at the stored head. A push that no event records yet moves that head.
+     *   <li>A ready, if the recorded one is not older.
+     * </ul>
+     */
+    public static boolean covers(@Nullable String recorded, ScmDomainEvent.ContextualEvent event) {
+        String key = of(event);
+        if (recorded == null || key == null) return false;
+        return switch (event) {
+            case ScmDomainEvent.PullRequestSynchronized push -> {
+                String head = push.pullRequest().headRefOid();
+                yield head != null && recorded.endsWith(".." + head);
+            }
+            case ScmDomainEvent.PullRequestReady ready -> {
+                String prefix = ready.pullRequest().id() + ":ready:";
+                yield recorded.startsWith(prefix)
+                        && key.startsWith(prefix)
+                        && !Instant.parse(recorded.substring(prefix.length()))
+                                .isBefore(Instant.parse(key.substring(prefix.length())));
+            }
+            default -> false;
+        };
+    }
 }

@@ -53,7 +53,7 @@ public class PracticeVersionService {
     /**
      * For each version, the versions of its practice that ask the same question, proposed ones and itself included. A
      * proposed version can be stored with another accepted pin than the version that is put in use, and it asked the same.
-     * A version that the workspace lacks is absent.
+     * A version that the workspace lacks is absent. The digest decides, not the meaning key: a trial is about the check.
      */
     @Transactional(readOnly = true)
     public Map<Long, Set<Long>> sameQuestion(long workspaceId, Set<Long> versionIds) {
@@ -289,7 +289,7 @@ public class PracticeVersionService {
                 version.getCreatedAt(),
                 createdBy,
                 changed,
-                previous != null && !previous.reviewDigest().equals(version.getReviewDigest()),
+                previous != null && previous.meaningKey() != version.getMeaningKey(),
                 version.getSourceCommit());
     }
 

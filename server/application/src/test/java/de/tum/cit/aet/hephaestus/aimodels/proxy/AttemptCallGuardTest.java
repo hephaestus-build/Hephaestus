@@ -453,16 +453,10 @@ class AttemptCallGuardTest extends BaseUnitTest {
                 100L);
     }
 
-    /** The attempt answers this test's review, a person's own, in the call's workspace. */
+    /** The attempt answers this test's team review, in the call's workspace. */
     private void mentorAnswers(long workspace, long callsAtEpoch) {
         when(mentorCalls.source(MENTOR_ATTEMPT, 2))
-                .thenReturn(Optional.of(new MentorCallSources.Source.Personal(7L, workspace, job.getReviewId())));
-        lenient().when(usage.mentorAttemptCalls(1L, MENTOR_ATTEMPT, 2)).thenReturn(callsAtEpoch);
-    }
-
-    private void teamMentorAnswers(long callsAtEpoch) {
-        when(mentorCalls.source(MENTOR_ATTEMPT, 2))
-                .thenReturn(Optional.of(new MentorCallSources.Source.Team(1L, UUID.randomUUID(), job.getReviewId())));
+                .thenReturn(Optional.of(new MentorCallSources.Source(workspace, UUID.randomUUID(), job.getReviewId())));
         lenient().when(usage.mentorAttemptCalls(1L, MENTOR_ATTEMPT, 2)).thenReturn(callsAtEpoch);
     }
 
@@ -480,33 +474,11 @@ class AttemptCallGuardTest extends BaseUnitTest {
     @Test
     void shouldServeAMentorCallOnItsOwnReviewWithoutAReviewJob() {
         ordinaryReview();
-        mentorAnswers(1L, MentorCallFixtures.CALLS_PER_EPOCH - 1);
+        mentorAnswers(1L, MentorCallFixtures.TEAM_CALLS_PER_EPOCH - 1);
 
         assertThat(guard.acquire(mentorRoute(), "{}".getBytes(StandardCharsets.UTF_8)))
                 .containsSame(AttemptCallLimits.Hold.NONE);
         verify(jobs, never()).findCall(any(), anyLong());
-    }
-
-    /** A person's lean call after a cut answer is served while the epoch holds the first call and one retried call. */
-    @Test
-    void shouldServeAPersonsLeanCallAfterTwoCallsOfItsEpoch() {
-        ordinaryReview();
-        mentorAnswers(1L, 2);
-
-        assertThat(guard.acquire(mentorRoute(), "{}".getBytes(StandardCharsets.UTF_8)))
-                .containsSame(AttemptCallLimits.Hold.NONE);
-    }
-
-    @Test
-    void shouldRefuseAPersonsCallAfterTheLastOneOfItsEpoch() {
-        ordinaryReview();
-        mentorAnswers(1L, MentorCallFixtures.CALLS_PER_EPOCH);
-
-        assertThatThrownBy(() -> guard.acquire(mentorRoute(), "{}".getBytes(StandardCharsets.UTF_8)))
-                .isInstanceOfSatisfying(ResponseStatusException.class, failure -> {
-                    assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-                    assertThat(failure.getReason()).isEqualTo(AttemptCallGuard.ATTEMPT_WORK_SPENT);
-                });
     }
 
     /** A mentor call that answers no item review of its own workspace is refused before anything else. */
@@ -538,11 +510,11 @@ class AttemptCallGuardTest extends BaseUnitTest {
     void shouldHoldATeamMentorAttemptToTwiceTheCallsOfItsEpoch() {
         ordinaryReview();
         int bound = MentorCallFixtures.WORK_MARGIN * MentorCallFixtures.TEAM_CALLS_PER_EPOCH;
-        teamMentorAnswers(bound - 1);
+        mentorAnswers(1L, bound - 1);
         assertThat(guard.acquire(mentorRoute(), "{}".getBytes(StandardCharsets.UTF_8)))
                 .containsSame(AttemptCallLimits.Hold.NONE);
 
-        teamMentorAnswers(bound);
+        mentorAnswers(1L, bound);
         mentorRefused(HttpStatus.FORBIDDEN);
     }
 }

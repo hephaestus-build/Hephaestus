@@ -21,11 +21,12 @@ import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.delivery.action.ToolActionAdapter;
+import de.tum.cit.aet.hephaestus.delivery.contract.Message;
+import de.tum.cit.aet.hephaestus.delivery.contract.MessageOwner;
+import de.tum.cit.aet.hephaestus.delivery.contract.Messages;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.spi.RequestAnswerText;
-import de.tum.cit.aet.hephaestus.delivery.spi.ReviewCommandReplies;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
-import de.tum.cit.aet.hephaestus.delivery.spi.WorkDeliveryTarget;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Clock;
 import java.time.Duration;
@@ -42,14 +43,14 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class ReviewCommandReplyAdapter implements ReviewCommandReplies, ToolActionAdapter {
+class ReviewCommandReplyAdapter implements Messages, ToolActionAdapter {
     private static final Duration SHORTEST_WAIT = Duration.ofSeconds(1);
 
     private final AgentActions actions;
     private final List<ScmCommentReplySink> sinks;
     private final ActiveConnections connections;
     private final ConnectionLocks locks;
-    private final WorkDeliveryTarget targets;
+    private final MessageOwner owner;
     private final RequestAnswerText answerText;
     private final ObjectMapper mapper;
     private final Clock clock;
@@ -64,21 +65,21 @@ class ReviewCommandReplyAdapter implements ReviewCommandReplies, ToolActionAdapt
             @Nullable Long connectionId) {}
 
     @Override
-    public void reply(
-            IntegrationKind provider, String command, long workspaceId, long itemId, String address, String text) {
-        String key = "review-command:" + workspaceId + ":" + provider + ":" + command;
+    public void want(Message message) {
+        var place = message.place();
+        var provider = IntegrationKind.valueOf(place.tool());
         var payload = new Payload(
                 provider,
-                command,
-                itemId,
-                address,
-                text,
-                connections.findActiveId(workspaceId, provider).orElse(null));
+                place.repliesTo(),
+                place.itemId(),
+                place.address(),
+                message.text(),
+                connections.findActiveId(message.workspaceId(), provider).orElse(null));
         actions.enqueue(ActionRequest.keyedByIdempotency(
                 kind(),
-                workspaceId,
-                key,
-                key,
+                message.workspaceId(),
+                message.key(),
+                message.key(),
                 mapper.valueToTree(payload),
                 new ActionRequest.Options(null, 10, null, null, RestoreScope.NotNeeded.INSTANCE)));
     }
@@ -98,19 +99,19 @@ class ReviewCommandReplyAdapter implements ReviewCommandReplies, ToolActionAdapt
     }
 
     /**
-     * An answer goes out only while the workspace still monitors the work, through the connection that it was queued
-     * under. The connection stays held until the start of the write commits. A second write asks again.
+     * An answer goes out only while its owner agrees, through the connection that it was queued under. The connection
+     * stays held until the start of the write commits. A second write asks again.
      */
     @Override
     public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
         long workspace = Objects.requireNonNull(workspaceId);
         var answer = mapper.treeToValue(payload, Payload.class);
+        var place = new Message.Place(answer.provider().name(), answer.itemId(), answer.address(), answer.command());
+        if (!owner.mayGo(workspace, place)) return false;
         Long connection = answer.connectionId() != null
                 ? answer.connectionId()
                 : connections.findActiveId(workspace, answer.provider()).orElse(null);
-        return connection != null
-                && locks.shareActive(workspace, connection)
-                && targets.isReachable(workspace, answer.itemId());
+        return connection != null && locks.shareActive(workspace, connection);
     }
 
     /** An answer to a command ends no domain row. */

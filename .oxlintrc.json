@@ -555,7 +555,7 @@
 			// `/opt/practice-scripts`. Relative imports between scripts, lib/core and domain kits must
 			// resolve in both layouts. The runner's fixtures use the same staged directories.
 			"files": [
-				"server/application/src/main/resources/practices/scripts/**",
+				"server/application/src/main/resources/practices/**",
 				"docker/agents/practice-scripts/fixtures/**",
 				"docker/agents/practice-scripts/lib/core/**",
 				"docker/agents/practice-scripts/kits/**"
@@ -568,7 +568,7 @@
 			"files": [
 				"server/application/src/main/resources/agent/**",
 				"server/application/src/test/resources/agent/**",
-				"server/application/src/main/resources/practices/scripts/**",
+				"server/application/src/main/resources/practices/**",
 				"docker/agents/practice-scripts/**",
 				"scripts/**"
 			],
@@ -578,7 +578,7 @@
 			// Per-item validators branch on each contract rule; orchestration specs use a separate override.
 			"files": [
 				"server/application/src/main/resources/agent/**",
-				"server/application/src/main/resources/practices/scripts/**",
+				"server/application/src/main/resources/practices/**",
 				"docker/agents/practice-scripts/**"
 			],
 			"rules": { "complexity": ["error", { "max": 40 }] }

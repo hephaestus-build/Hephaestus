@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.workspace;
 
+import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -967,9 +968,9 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 UPDATE repository_to_monitor
                 SET visibility_class = 'WORKSPACE', proof_state = 'PROVEN', proof_reason = 'PUBLIC_ON_PROVIDER',
                     repository_visibility_confirmed_at = statement_timestamp(),
-                    public_observation_at = statement_timestamp()
+                    public_observation_at = statement_timestamp(), %s
                 WHERE id = ?
-                """, monitor.getId());
+                """.formatted(WITH_CURRENT_ACCESS), monitor.getId());
 
         workspaceSyncTargetProvider.reconcileSyncTargetIdentity(monitor.getId(), 9001L, SHARED_NAME);
 

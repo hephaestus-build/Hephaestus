@@ -35,12 +35,8 @@
 			"@docs-brand/*": ["../docs/public/img/brand/*"],
 			"@extension-icon/*": ["../extension/public/icon/*"],
 			"@/*": ["./src/*"],
-			"@bundled-practices": [
-				"../server/application/src/main/resources/practices/default-catalog.json"
-			],
-			"@bundled-practice-guidance/*": [
-				"../server/application/src/main/resources/practices/guidance/*"
-			]
+			"@practice-folders": ["../scripts/lib/practice-folders.ts"],
+			"@bundled-practices/*": ["../server/application/src/main/resources/practices/*"]
 		}
 	}
 }

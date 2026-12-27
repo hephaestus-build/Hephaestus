@@ -459,7 +459,8 @@ public class GitLabMergeRequestReadiness {
             case "opened" -> Issue.State.OPEN;
             case "closed" -> Issue.State.CLOSED;
             case "merged" -> Issue.State.MERGED;
-            case "locked" -> Issue.State.CLOSED;
+            // GitLab locks a merge request while it merges it. If the merge fails, it is open again.
+            case "locked" -> Issue.State.OPEN;
             default -> {
                 log.warn("Unknown GitLab MR state '{}', defaulting to OPEN", state);
                 yield Issue.State.OPEN;

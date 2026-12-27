@@ -24,6 +24,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 import java.util.function.Predicate;
@@ -66,6 +67,7 @@ public class AgentSandboxes {
     private final String gatewayUrl;
     private final UnaryOperator<String> resolve;
     private final MeterRegistry meters;
+    private final List<Runnable> freed = new CopyOnWriteArrayList<>();
 
     /** @param resolve the address of a host name, as the server's resolver answers it */
     AgentSandboxes(
@@ -228,6 +230,15 @@ public class AgentSandboxes {
                 subjectKey,
                 kind,
                 Instant.now().plus(tokens.longestSandboxToken()).minus(SHUTDOWN_MARGIN));
+    }
+
+    /**
+     * Runs {@code listener} after each sandbox that this server finished deleting, of any kind: its slot is free for
+     * queued work. When several servers delete the same sandbox, only one of them hears it. A listener must return at
+     * once.
+     */
+    public void onFreed(Runnable listener) {
+        freed.add(listener);
     }
 
     /** Physical slots of this kind in every workspace, including sandboxes awaiting deletion. */
@@ -542,7 +553,7 @@ public class AgentSandboxes {
     /**
      * Deletes the claim, then the row. A failure leaves both for the reaper's next tick. Several replicas can delete
      * the same row at once, and a later tick repeats a failed one, so only the call whose statement deletes the row
-     * records the end: each end is recorded once, after nothing of the deletion is left to fail.
+     * records the end and reports the free slot: once for each sandbox, after nothing of the deletion is left to fail.
      *
      * @param end how the sandbox ended, read before its claim goes
      */
@@ -551,7 +562,10 @@ public class AgentSandboxes {
         UUID run = servedRun(row);
         claims.delete(row.getClaimName());
         Integer gone = transactions.execute(status -> sandboxes.deleteGone(row.getId(), row.getWorkspaceId()));
-        if (gone != null && gone == 1) recordEnd(row, end, run);
+        if (gone != null && gone == 1) {
+            recordEnd(row, end, run);
+            freed.forEach(Runnable::run);
+        }
     }
 
     /** A read that fails never stops the deletion. */

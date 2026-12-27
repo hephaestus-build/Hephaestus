@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.practices.practice;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeMeanings;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
-import de.tum.cit.aet.hephaestus.practices.contract.ReviewDigests;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeFilters;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -28,7 +28,7 @@ public class ReviewPracticeFilterConfiguration {
     }
 
     @Bean
-    ReviewDigests reviewDigests() {
-        return mock(ReviewDigests.class);
+    PracticeMeanings practiceMeanings() {
+        return mock(PracticeMeanings.class);
     }
 }

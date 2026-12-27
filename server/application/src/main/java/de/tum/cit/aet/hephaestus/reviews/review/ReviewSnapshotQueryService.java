@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -42,12 +41,6 @@ public class ReviewSnapshotQueryService implements ReviewSnapshotQuery {
     private final ProductItemQuery items;
     private final WorkItems itemRows;
     private final JsonMapper json;
-
-    @Override
-    @Transactional(readOnly = true)
-    public Optional<Instant> requestedAt(long workspaceId, UUID reviewId) {
-        return reviews.findRequestedAt(workspaceId, reviewId);
-    }
 
     @Override
     @Transactional(readOnly = true)

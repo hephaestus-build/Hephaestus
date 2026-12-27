@@ -94,12 +94,6 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
     private MentorAttemptRepository attemptRows;
 
     @Autowired
-    private MentorReviewSignals signals;
-
-    @Autowired
-    private ReviewEndings endings;
-
-    @Autowired
     private ExhaustedClaims exhausted;
 
     @Autowired
@@ -223,9 +217,7 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                 authorization,
                 sourceEvidence,
                 List.of(rules),
-                signals,
-                exhausted,
-                endings);
+                exhausted);
     }
 
     @Test
@@ -1054,8 +1046,8 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
     }
 
     private int control() {
-        return Objects.requireNonNull(new TransactionTemplate(transactions)
-                .execute(status -> attempts.control(account, MentorRequest.Kind.MESSAGE, 10)));
+        return Objects.requireNonNull(
+                new TransactionTemplate(transactions).execute(status -> attempts.control(account, 10)));
     }
 
     private int effectCount(String key) {

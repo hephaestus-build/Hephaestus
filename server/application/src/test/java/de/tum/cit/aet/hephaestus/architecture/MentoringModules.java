@@ -12,11 +12,14 @@ import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 /**
- * The module of the Mentor, which no other module may depend on (ADR 0188, ADR 0192). {@link ModulithVerificationTest}
+ * The module of the Mentor, which only Instance may depend on (ADR 0198). {@link ModulithVerificationTest}
  * fails when a name here is not a module, so a rename cannot empty the rules that read this list.
  */
 final class MentoringModules {
     static final List<String> LAYERS = List.of("mentor");
+
+    /** Instance, the highest module: it asks the Mentor for its figures, and the Mentor asks it nothing. */
+    static final String INSTANCE = "operations";
 
     /**
      * The packages and classes that the moves brought into the Mentor. The rules for the module edges and the rows cover
@@ -73,9 +76,10 @@ final class MentoringModules {
         return contains(source) || contains(target);
     }
 
-    /** Whether {@code source} may depend on {@code target} by the layer order. Only a mentoring target is constrained. */
+    /** Whether {@code source} may depend on {@code target} by the layer order. Only the Mentor and Instance are constrained. */
     static boolean mayDependOn(String source, String target) {
-        if (!contains(target) || source.equals(target)) return true;
+        if (contains(source) && target.equals(INSTANCE)) return false;
+        if (!contains(target) || source.equals(target) || source.equals(INSTANCE)) return true;
         return contains(source) && LAYERS.indexOf(source) > LAYERS.indexOf(target);
     }
 }

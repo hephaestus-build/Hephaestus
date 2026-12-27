@@ -179,9 +179,8 @@ public class TeamSealHandler implements TeamReviewWork {
         }
         if (best == null) {
             var silent = cut ? ReviewOutcome.OUTPUT_LIMIT : ReviewOutcome.ANSWER_INVALID;
-            var committed = counted(
-                    silent,
-                    attempts.commit(lease, new Outcome.Reviewed(new ReviewDecision(null, silent, null, silent))));
+            var committed =
+                    counted(silent, attempts.commit(lease, new Outcome.Reviewed(new ReviewDecision(silent, silent))));
             if (silent == ReviewOutcome.ANSWER_INVALID && last != null && answered(committed)) {
                 refusedAll(last, refusedReplies, shapes);
             }
@@ -388,7 +387,7 @@ public class TeamSealHandler implements TeamReviewWork {
      * since no guidance change could be read, or {@code OUTPUT_LIMIT} when the output limit cut the last one.
      */
     private static ReviewDecision decision(ReviewOutcome post) {
-        return new ReviewDecision(null, ReviewOutcome.NOT_RUN, null, post);
+        return new ReviewDecision(ReviewOutcome.NOT_RUN, post);
     }
 
     private static String resource(String path) {

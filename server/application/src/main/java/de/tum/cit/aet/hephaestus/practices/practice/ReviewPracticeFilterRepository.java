@@ -20,7 +20,7 @@ interface ReviewPracticeFilterRepository extends Repository<Practice, Long> {
         SELECT v.id FROM practice_version v
         JOIN practice p ON p.workspace_id=v.workspace_id AND p.id=v.practice_id
         JOIN practice_version cv ON cv.workspace_id=p.workspace_id AND cv.practice_id=p.id AND cv.id=p.current_version_id
-        WHERE v.workspace_id=:workspaceId AND v.id=ANY(CAST(:ids AS bigint[])) AND v.review_digest=cv.review_digest
+        WHERE v.workspace_id=:workspaceId AND v.id=ANY(CAST(:ids AS bigint[])) AND v.meaning_key=cv.meaning_key
         """, nativeQuery = true)
-    List<Long> versionsWithCurrentDigest(long workspaceId, Long[] ids);
+    List<Long> versionsWithCurrentMeaning(long workspaceId, Long[] ids);
 }

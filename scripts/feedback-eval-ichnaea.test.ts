@@ -442,7 +442,7 @@ void test("each changed path declares what it varies, and every change keeps the
 		"server/application/src/main/resources/agent/review-composer-model.ts",
 		COMPOSITION_SESSIONS,
 		COMPOSER_REQUESTS,
-		"server/application/src/main/resources/practices/default-catalog.json",
+		"server/application/src/main/resources/practices/catalog.yaml",
 		"server/application/src/main/resources/agent/review-composer.ts",
 		"server/application/src/main/resources/agent/review-composer-gateway.ts",
 		"pnpm-lock.yaml",

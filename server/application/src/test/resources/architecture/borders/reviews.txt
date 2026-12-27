@@ -1,9 +1,4 @@
 # debt: shrink-only
-Instance ResearchDatasetSource x2
-Instance ResearchRows x2
-Instance ResearchWindow x2
-Instance UsageCount x2
-Instance UsageCounts x1
 Mentor CompositionAttemptEnded x2
 Mentor CompositionStop x2
 Mentor DeterministicGroupGuidanceComposer x1
@@ -14,7 +9,6 @@ Mentor FeedbackProducerSelection x2
 Mentor FeedbackResolution x1
 Mentor FeedbackSourceCountDTO x2
 Mentor FeedbackState x3
-Mentor HandoffExpiry x1
 Mentor KeptCompositionInputs x1
 Mentor OwnFeedbackRefDTO x5
 Mentor ResultCommunicationRepository x1
@@ -29,7 +23,7 @@ Mentor ReviewFeedbackRepairs x2
 Mentor ReviewFeedbackTabCount x2
 Mentor SealedFeedbackMode x2
 Mentor conversation_turn database-reads x1
-Mentor feedback reads x6
+Mentor feedback reads x5
 Mentor text_source reads x5
 Mentor feedback_copy reads x1
 Mentor feedback_decision reads x2
