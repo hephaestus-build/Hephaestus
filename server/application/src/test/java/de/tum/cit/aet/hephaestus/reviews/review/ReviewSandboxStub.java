@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import static org.awaitility.Awaitility.await;
+
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxClaims;
 import java.io.ByteArrayInputStream;
@@ -601,12 +603,27 @@ final class ReviewSandboxStub implements SandboxClaims {
     }
 
     private String post(String url, Map<String, String> token, JsonNode body) throws IOException, InterruptedException {
-        var response = send(url, token, mapper.writeValueAsBytes(body));
+        byte[] request = mapper.writeValueAsBytes(body);
+        // As the runtime does (untilGatewayDecides): another transaction held what the proxy reads, so the call asks
+        // again. A proxy that stays busy fails the test.
+        var response = await("a decision of the model proxy at " + url)
+                .atMost(Duration.ofSeconds(40))
+                .pollDelay(Duration.ZERO)
+                .pollInterval(Duration.ofSeconds(1))
+                .until(() -> send(url, token, request), answer -> !isBusy(answer));
         String text = new String(response.body(), StandardCharsets.UTF_8);
         calls.add(new Call(url.substring(url.lastIndexOf('/') + 1), response.statusCode(), text));
         if (response.statusCode() == 409) throw new RunEnded(url + " answered " + text);
         if (response.statusCode() != 200) throw new IllegalStateException(url + " answered " + response + ": " + text);
         return text;
+    }
+
+    private static boolean isBusy(HttpResponse<byte[]> response) {
+        return response.statusCode() == 503
+                && response.headers()
+                        .firstValue("Hephaestus-Proxy-Refusal")
+                        .filter("CONTEXT_BUSY"::equals)
+                        .isPresent();
     }
 
     private HttpResponse<byte[]> send(String url, Map<String, String> headers, byte @Nullable [] body)

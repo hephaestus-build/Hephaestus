@@ -74,6 +74,8 @@ subprojects {
         options.encoding = "UTF-8"
         options.isFork = true
         options.forkOptions.memoryMaximumSize = "4g"
+        // Less processor time than the default collector, for longer pauses.
+        options.forkOptions.jvmArgs = listOf("-XX:+UseParallelGC")
         options.release.set(javaVersion)
     }
     dependencyLocking {

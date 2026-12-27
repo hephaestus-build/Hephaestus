@@ -205,6 +205,9 @@ Credential erasure keeps its existing deadlines.
 They have provider IDs, a fingerprint of the URL and the Outline route. They name no person.
 A disconnect and a workspace purge delete these rows after they record the removal of each webhook.
 
+The `connection` row holds the time of the next check of its webhooks, with the provider IDs of the projects. A disconnect and a workspace purge clear them.
+It also holds the time of an open token renewal until the result is known or the token goes. These values name no person.
+
 A connection that an earlier version disconnected can still have its rows.
 An hourly job deletes them when the disconnect is 24 hours old. A reconnect or a workspace purge deletes them earlier.
 [Provider resource cleanup](/admin/instance-admin#provider-resource-cleanup) describes the admin action.
