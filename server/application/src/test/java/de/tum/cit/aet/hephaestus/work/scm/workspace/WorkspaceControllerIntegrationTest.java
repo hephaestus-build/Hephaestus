@@ -752,8 +752,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .expectBody()
                 .jsonPath("$.repositorySelection")
                 .isEqualTo("ALL");
-        assertThat(WorkspaceTestFixtures.selectionOf(workspace.getId()))
-                .isEqualTo(RepositorySelection.ALL);
+        assertThat(WorkspaceTestFixtures.selectionOf(workspace.getId())).isEqualTo(RepositorySelection.ALL);
         assertThat(repositoryToMonitorRepository.findByWorkspaceIdAndNameWithOwner(
                         workspace.getId(), "selection-audit/kept-project"))
                 .hasValueSatisfying(monitor -> assertThat(monitor.getNativeId()).isEqualTo(7301L));
@@ -856,8 +855,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                     .expectStatus()
                     .isEqualTo(expected)
                     .expectBody(Void.class);
-            assertThat(WorkspaceTestFixtures.selectionOf(refused.getId()))
-                    .isEqualTo(RepositorySelection.ALL);
+            assertThat(WorkspaceTestFixtures.selectionOf(refused.getId())).isEqualTo(RepositorySelection.ALL);
             assertThat(selectionChanges(refused)).isEmpty();
         }
 
@@ -873,8 +871,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .expectBody()
                 .jsonPath("$.repositorySelection")
                 .isEqualTo("SELECTED");
-        assertThat(WorkspaceTestFixtures.selectionOf(administered.getId()))
-                .isEqualTo(RepositorySelection.SELECTED);
+        assertThat(WorkspaceTestFixtures.selectionOf(administered.getId())).isEqualTo(RepositorySelection.SELECTED);
         assertThat(selectionChanges(administered))
                 .extracting(ConfigAuditRows.Row::actorAccountId)
                 .containsExactly(accountId(mentor));
@@ -921,8 +918,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
             assertThat(problem).isNotNull();
             assertThat(problem.getDetail()).contains("no active GitLab connection");
-            assertThat(WorkspaceTestFixtures.selectionOf(refused.getId()))
-                    .isNotEqualTo(RepositorySelection.SELECTED);
+            assertThat(WorkspaceTestFixtures.selectionOf(refused.getId())).isNotEqualTo(RepositorySelection.SELECTED);
         }
     }
 
@@ -944,8 +940,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                     .expectBody(Void.class);
         }
 
-        assertThat(WorkspaceTestFixtures.selectionOf(workspace.getId()))
-                .isEqualTo(RepositorySelection.ALL);
+        assertThat(WorkspaceTestFixtures.selectionOf(workspace.getId())).isEqualTo(RepositorySelection.ALL);
         assertThat(selectionChanges(workspace)).isEmpty();
     }
 

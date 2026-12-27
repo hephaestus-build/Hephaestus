@@ -94,8 +94,7 @@ public class WorkspaceScopeFilter {
      */
     public boolean mayMonitor(@Nullable String account, @Nullable IntegrationKind source, RepositoryToMonitor monitor) {
         String nameWithOwner = monitor.getNameWithOwner();
-        return listsAllow(account, nameWithOwner)
-                && !isExcluded(nameWithOwner, monitor.getNativeId(), source);
+        return listsAllow(account, nameWithOwner) && !isExcluded(nameWithOwner, monitor.getNativeId(), source);
     }
 
     /**

@@ -89,9 +89,7 @@ class ConnectedRepositoriesAdapterTest extends BaseUnitTest {
     @Test
     void shouldStoreTheChoiceBeforeTheFirstRepositories() {
         var stored = new ArrayList<List<Object>>();
-        doAnswer(call -> stored.add(List.of(call.getArguments())))
-                .when(states)
-                .select(anyLong(), any());
+        doAnswer(call -> stored.add(List.of(call.getArguments()))).when(states).select(anyLong(), any());
         when(workspaces.findStateForUpdate(anyLong()))
                 .thenAnswer(call -> Optional.of(new WorkspaceState(call.getArgument(0), "team", "ACTIVE", true)));
         when(commands.add(anyLong(), anyString(), anyLong())).thenAnswer(call -> {

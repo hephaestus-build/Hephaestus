@@ -77,8 +77,7 @@ class WorkspaceScopeFilterTest {
 
         assertThat(filter.mayMonitor("acme", IntegrationKind.GITHUB, monitor("acme/renamed", 5L)))
                 .isFalse();
-        assertThat(filter.mayMonitor("acme", null, monitor("Acme/Reports", 5L)))
-                .isFalse();
+        assertThat(filter.mayMonitor("acme", null, monitor("Acme/Reports", 5L))).isFalse();
         assertThat(filter.mayMonitor("acme", IntegrationKind.GITLAB, monitor("Acme/Reports", 5L)))
                 .isTrue();
         assertThat(filter.mayMonitor("acme", IntegrationKind.GITHUB, monitor("acme/product", 6L)))
@@ -141,7 +140,8 @@ class WorkspaceScopeFilterTest {
     @ParameterizedTest
     @EnumSource(Discovery.class)
     void shouldStartMonitoringNoRepositoryWhenTheWorkspaceSelectedItsRepositories(Discovery discovery) {
-        assertThat(filter(Set.of(), Set.of()).startsMonitoring("course/workshop", true, "course/workshop/project", discovery))
+        assertThat(filter(Set.of(), Set.of())
+                        .startsMonitoring("course/workshop", true, "course/workshop/project", discovery))
                 .isFalse();
     }
 
@@ -163,9 +163,11 @@ class WorkspaceScopeFilterTest {
     void shouldStillRequireTheExactRepositoryWhenRepositoriesAreFiltered() {
         WorkspaceScopeFilter filter = filter(Set.of(), Set.of("course.fixture.invalid/workshop/allowed"));
 
-        assertThat(filter.isGroupRepositoryAllowed("course.fixture.invalid/workshop", "course.fixture.invalid/workshop/allowed"))
+        assertThat(filter.isGroupRepositoryAllowed(
+                        "course.fixture.invalid/workshop", "course.fixture.invalid/workshop/allowed"))
                 .isTrue();
-        assertThat(filter.isGroupRepositoryAllowed("course.fixture.invalid/workshop", "course.fixture.invalid/workshop/other"))
+        assertThat(filter.isGroupRepositoryAllowed(
+                        "course.fixture.invalid/workshop", "course.fixture.invalid/workshop/other"))
                 .isFalse();
     }
 }

@@ -586,15 +586,12 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 assertThat(selectionService.updateGitLabRepositorySelection(
                                 WorkspaceContext.fromWorkspace(own, null, null), RepositorySelection.SELECTED))
                         .isEqualTo(RepositorySelection.SELECTED);
-                assertThat(WorkspaceTestFixtures.selectionOf(own.getId()))
-                        .isEqualTo(RepositorySelection.SELECTED);
+                assertThat(WorkspaceTestFixtures.selectionOf(own.getId())).isEqualTo(RepositorySelection.SELECTED);
                 resume.complete(true);
                 sync.get(20, TimeUnit.SECONDS);
 
-                assertThat(syncStates.times(own.getId()).subIssues())
-                        .isEqualTo(syncedAt);
-                assertThat(WorkspaceTestFixtures.selectionOf(own.getId()))
-                        .isEqualTo(RepositorySelection.SELECTED);
+                assertThat(syncStates.times(own.getId()).subIssues()).isEqualTo(syncedAt);
+                assertThat(WorkspaceTestFixtures.selectionOf(own.getId())).isEqualTo(RepositorySelection.SELECTED);
             } finally {
                 resume.complete(true);
                 sync.cancel(true);
@@ -927,8 +924,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         Repository excluded = repository(source, NATIVE_ID, NAME);
         Repository sibling = repository(source, NATIVE_ID + 1, "shared-org/allowed-sibling");
         monitor(shared, NATIVE_ID);
-        assertThat(WorkspaceTestFixtures.selectionOf(own.getId()))
-                .isEqualTo(RepositorySelection.ALL);
+        assertThat(WorkspaceTestFixtures.selectionOf(own.getId())).isEqualTo(RepositorySelection.ALL);
         assertThat(gitLabMonitors.monitorAllowed(own, List.of(excluded, sibling)))
                 .isEqualTo(2);
 
@@ -1005,8 +1001,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(repositories.findAllByWorkspaceMonitors(own.getId()))
                 .extracting(Repository::getId)
                 .containsExactlyInAnyOrder(included.getId(), sibling.getId());
-        assertThat(WorkspaceTestFixtures.selectionOf(own.getId()))
-                .isEqualTo(RepositorySelection.ALL);
+        assertThat(WorkspaceTestFixtures.selectionOf(own.getId())).isEqualTo(RepositorySelection.ALL);
     }
 
     @Test

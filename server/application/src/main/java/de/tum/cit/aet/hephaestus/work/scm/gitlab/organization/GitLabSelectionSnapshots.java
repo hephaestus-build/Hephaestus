@@ -97,10 +97,7 @@ class GitLabSelectionSnapshots {
         ActiveConnection source =
                 sources.findActive(workspaceId, IntegrationKind.GITLAB).orElse(null);
         Workspace workspace = workspaceLookup.find(workspaceId).orElse(null);
-        if (policy == null
-                || source == null
-                || workspace == null
-                || !states.followsSelectedOnly(workspaceId)) {
+        if (policy == null || source == null || workspace == null || !states.followsSelectedOnly(workspaceId)) {
             return Capture.skip(Outcome.NOT_SELECTED);
         }
         EntityManager em = Objects.requireNonNull(entityManager);

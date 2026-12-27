@@ -1474,8 +1474,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
             narrow.countDown();
 
             assertThat(holder.get(20, SECONDS)).isEqualTo(RepositorySelection.SELECTED);
-            assertThat(WorkspaceTestFixtures.selectionOf(workspaceId))
-                    .isEqualTo(RepositorySelection.SELECTED);
+            assertThat(WorkspaceTestFixtures.selectionOf(workspaceId)).isEqualTo(RepositorySelection.SELECTED);
             Throwable addOutcome = catchThrowable(() -> add.get(20, SECONDS));
             List<RepositoryToMonitor> addedAtTarget =
                     repositoryToMonitorRepository.findByWorkspaceId(workspaceId).stream()
