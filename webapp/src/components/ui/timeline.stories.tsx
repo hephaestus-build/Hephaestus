@@ -1,10 +1,20 @@
-import type { ReactNode } from "react";
+import {
+	CheckIcon,
+	GitMergeIcon,
+	GitPullRequestIcon,
+	GitCommitHorizontalIcon,
+	Clock3Icon,
+	CalendarDaysIcon,
+} from "lucide-react";
+import { useState } from "react";
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { Button } from "@/components/ui/button";
 
 import {
 	Timeline,
 	TimelineConnector,
+	TimelineDescription,
 	TimelineItem,
 	TimelineMarker,
 	TimelineTime,
@@ -14,43 +24,65 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 
 const meta = preview.meta({
 	component: Timeline,
+	subcomponents: {
+		TimelineConnector,
+		TimelineDescription,
+		TimelineItem,
+		TimelineMarker,
+		TimelineTime,
+		TimelineTitle,
+	},
 	tags: ["autodocs"],
 	parameters: { layout: "padded" },
+	decorators: [
+		(Story) => (
+			<div className="mx-auto w-full max-w-xl">
+				<Story />
+			</div>
+		),
+	],
 	args: { "aria-label": "Activity" },
 });
 
-interface Event {
-	title: ReactNode;
-	dateTime: string;
-	time: string;
-}
-
-const events: Event[] = [
-	{ title: "Pull request merged", dateTime: "2026-11-10T14:32", time: "10 Nov, 2:32 pm" },
-	{ title: "Review requested", dateTime: "2026-11-09T17:05", time: "9 Nov, 5:05 pm" },
-	{ title: "Branch pushed", dateTime: "2026-11-09T09:12", time: "9 Nov, 9:12 am" },
+const events = [
+	{
+		title: "Pull request merged",
+		dateTime: "2026-11-10T14:32",
+		time: "10 Nov, 2:32 pm",
+		icon: GitMergeIcon,
+		detail: "The fix for expired invitation links is on the main branch.",
+	},
+	{
+		title: "Review requested",
+		dateTime: "2026-11-09T17:05",
+		time: "9 Nov, 5:05 pm",
+		icon: GitPullRequestIcon,
+		detail: "Mina asked Ellis to check the new sign-in flow.",
+	},
+	{
+		title: "Branch pushed",
+		dateTime: "2026-11-09T09:12",
+		time: "9 Nov, 9:12 am",
+		icon: GitCommitHorizontalIcon,
+		detail: "Added a test for opening an expired link.",
+	},
 ];
 
-/** A vertical rail: the dot sits on the line, and each event reads as its title, then its date. */
-function Events({ items = events }: { items?: Event[] }) {
-	return items.map((event, index) => (
-		<TimelineItem key={event.dateTime} className="flex gap-3 pb-4">
-			<div className="flex flex-col items-center">
-				<TimelineMarker />
-				{index < items.length - 1 && <TimelineConnector className="min-h-6 flex-1" />}
-			</div>
-			<div className="flex flex-col gap-0.5">
-				<TimelineTitle className="text-sm font-medium">{event.title}</TimelineTitle>
-				<TimelineTime dateTime={event.dateTime}>{event.time}</TimelineTime>
-			</div>
+function Events() {
+	return events.map(({ icon: Icon, ...event }) => (
+		<TimelineItem key={event.dateTime}>
+			<TimelineMarker variant="icon">
+				<Icon aria-hidden />
+			</TimelineMarker>
+			<TimelineConnector />
+			<TimelineTitle>{event.title}</TimelineTitle>
+			<TimelineTime dateTime={event.dateTime}>{event.time}</TimelineTime>
+			<TimelineDescription>{event.detail}</TimelineDescription>
 		</TimelineItem>
 	));
 }
 
-/**
- * A list of dated events with one tab stop: Tab lands on the first event, Down and Up move between
- * events, Home and End jump to the ends, and an event is named by its title and described by its date.
- */
+/** Tab once to enter the history. Up and Down move between events. Home and End jump to the ends. */
 export const Default = meta.story({
 	render: (args) => (
 		<Timeline {...args}>
@@ -62,11 +94,21 @@ export const Default = meta.story({
 		const [first, second, third] = within(list).getAllByRole("listitem");
 		await expect(within(list).getAllByRole("listitem")).toHaveLength(3);
 		await expect(first).toHaveAccessibleName("Pull request merged");
-		await expect(first).toHaveAccessibleDescription("10 Nov, 2:32 pm");
+		await expect(first).toHaveAccessibleDescription(
+			"10 Nov, 2:32 pm The fix for expired invitation links is on the main branch.",
+		);
 		await expect(first?.querySelector("time")).toHaveAttribute("datetime", "2026-11-10T14:32");
 
 		await userEvent.tab();
 		await expect(first).toHaveFocus();
+		const firstMarker = list.querySelector("[data-slot=timeline-marker]");
+		if (!firstMarker) {
+			throw new Error("Missing first event marker");
+		}
+		await expect(getComputedStyle(firstMarker).outlineStyle).toBe("solid");
+		const title = canvas.getByText("Pull request merged").getBoundingClientRect();
+		const marker = firstMarker.getBoundingClientRect();
+		await expect(marker.top + marker.height / 2).toBeCloseTo(title.top + title.height / 2, 0);
 		await userEvent.keyboard("{ArrowDown}");
 		await expect(second).toHaveFocus();
 		await userEvent.keyboard("{End}");
@@ -93,31 +135,58 @@ export const Default = meta.story({
 	},
 });
 
-/**
- * Links and buttons inside an event stay in the tab order: Tab goes from an event to its controls,
- * and arrow keys pressed on a control stay with it. Focus returns to the event it left.
- */
+function ReviewEvent({
+	number,
+	time,
+	dateTime,
+	detail,
+}: {
+	number: number;
+	time: string;
+	dateTime: string;
+	detail: string;
+}) {
+	const [expanded, setExpanded] = useState(false);
+	return (
+		<TimelineItem id={`pr-${number}`}>
+			<TimelineMarker />
+			<TimelineConnector />
+			<TimelineTitle>
+				<a href={`#pr-${number}`} className="text-highlight hover:underline">
+					Pull request #{number}
+				</a>
+			</TimelineTitle>
+			<TimelineTime dateTime={dateTime}>{time}</TimelineTime>
+			<Button
+				variant="outline"
+				size="sm"
+				className="mt-1 w-fit"
+				aria-expanded={expanded}
+				onClick={() => setExpanded(!expanded)}
+			>
+				{expanded ? "Hide observation" : "Show observation"}
+			</Button>
+			{expanded && <TimelineDescription>{detail}</TimelineDescription>}
+		</TimelineItem>
+	);
+}
+
+/** Tab reaches the controls inside an event. Their keyboard commands stay with the control. */
 export const ControlsInsideEvents = meta.story({
 	render: (args) => (
 		<Timeline {...args}>
-			<TimelineItem className="flex flex-col gap-1 pb-4">
-				<TimelineTitle className="text-sm font-medium">
-					<a href="#pr-17">Pull request #17</a>
-				</TimelineTitle>
-				<TimelineTime dateTime="2026-11-10T14:32">10 Nov, 2:32 pm</TimelineTime>
-				<button type="button" className="w-fit text-sm underline">
-					Open the observation
-				</button>
-			</TimelineItem>
-			<TimelineItem className="flex flex-col gap-1 pb-4">
-				<TimelineTitle className="text-sm font-medium">
-					<a href="#pr-20">Pull request #20</a>
-				</TimelineTitle>
-				<TimelineTime dateTime="2026-11-09T17:05">9 Nov, 5:05 pm</TimelineTime>
-				<button type="button" className="w-fit text-sm underline">
-					Open the observation
-				</button>
-			</TimelineItem>
+			<ReviewEvent
+				number={17}
+				dateTime="2026-11-10T14:32"
+				time="10 Nov, 2:32 pm"
+				detail="The new test covers an expired link."
+			/>
+			<ReviewEvent
+				number={20}
+				dateTime="2026-11-09T17:05"
+				time="9 Nov, 5:05 pm"
+				detail="The description explains why the sign-in flow changed."
+			/>
 		</Timeline>
 	),
 	play: async ({ canvas, userEvent }) => {
@@ -137,6 +206,14 @@ export const ControlsInsideEvents = meta.story({
 		await expect(secondButton).toHaveFocus();
 		await userEvent.keyboard("{ArrowUp}");
 		await expect(secondButton).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
+		await expect(
+			canvas.getByText("The description explains why the sign-in flow changed."),
+		).toBeVisible();
+		await userEvent.keyboard("{Enter}");
+		await expect(
+			canvas.queryByText("The description explains why the sign-in flow changed."),
+		).toBeNull();
 		// The controls of the event that was not focused stay reachable by keyboard too.
 		await expect(firstLink?.tabIndex).toBe(0);
 		await expect(firstButton?.tabIndex).toBe(0);
@@ -149,6 +226,11 @@ export const ControlsInsideEvents = meta.story({
 	},
 });
 
+function center(element: Element) {
+	const box = element.getBoundingClientRect();
+	return box.left + box.width / 2;
+}
+
 /** A row: Right and Left move between events, and stop at the ends with `loop` off. */
 export const Horizontal = meta.story({
 	args: { orientation: "horizontal", loop: false, "aria-label": "Roadmap" },
@@ -159,12 +241,10 @@ export const Horizontal = meta.story({
 				{ title: "Beta", dateTime: "2026-06", time: "June" },
 				{ title: "Launch", dateTime: "2026-09", time: "September" },
 			].map((event) => (
-				<TimelineItem key={event.dateTime} className="flex flex-1 flex-col items-center gap-1">
-					<div className="flex w-full items-center">
-						<TimelineMarker />
-						<TimelineConnector className="flex-1" />
-					</div>
-					<TimelineTitle className="text-sm font-medium">{event.title}</TimelineTitle>
+				<TimelineItem key={event.dateTime}>
+					<TimelineMarker />
+					<TimelineConnector />
+					<TimelineTitle>{event.title}</TimelineTitle>
 					<TimelineTime dateTime={event.dateTime}>{event.time}</TimelineTime>
 				</TimelineItem>
 			))}
@@ -172,6 +252,17 @@ export const Horizontal = meta.story({
 	),
 	play: async ({ canvas, userEvent }) => {
 		const [kickoff, beta, launch] = canvas.getAllByRole("listitem");
+		const markers = canvas.getByRole("list").querySelectorAll("[data-slot=timeline-marker]");
+		const connectors = canvas.getByRole("list").querySelectorAll("[data-slot=timeline-connector]");
+		await expect(connectors[2]).not.toBeVisible();
+		for (const marker of markers) {
+			const label = marker.parentElement?.querySelector("[data-slot=timeline-title]");
+			if (!label) {
+				throw new Error("Missing milestone title");
+			}
+			await expect(center(marker)).toBeCloseTo(center(label), 0);
+		}
+
 		await userEvent.tab();
 		await expect(kickoff).toHaveFocus();
 		await userEvent.keyboard("{ArrowDown}");
@@ -195,9 +286,10 @@ export const RightToLeft = meta.story({
 					{ title: "البداية", dateTime: "2026-01", time: "يناير" },
 					{ title: "الإطلاق", dateTime: "2026-09", time: "سبتمبر" },
 				].map((event) => (
-					<TimelineItem key={event.dateTime} className="flex flex-1 flex-col items-center gap-1">
+					<TimelineItem key={event.dateTime}>
 						<TimelineMarker />
-						<TimelineTitle className="text-sm font-medium">{event.title}</TimelineTitle>
+						<TimelineConnector />
+						<TimelineTitle>{event.title}</TimelineTitle>
 						<TimelineTime dateTime={event.dateTime}>{event.time}</TimelineTime>
 					</TimelineItem>
 				))}
@@ -215,19 +307,61 @@ export const RightToLeft = meta.story({
 	},
 });
 
-/** A dashed connector says the line goes on past the last event. */
+/** The active milestone takes the first tab stop. The labels also identify each status without color. */
+export const Milestones = meta.story({
+	args: { "aria-label": "Release schedule", loop: false },
+	render: (args) => (
+		<Timeline {...args}>
+			<TimelineItem status="complete">
+				<TimelineMarker variant="icon">
+					<CheckIcon aria-hidden />
+				</TimelineMarker>
+				<TimelineConnector />
+				<TimelineTitle>Design approved</TimelineTitle>
+				<TimelineTime dateTime="2026-11-09">9 Nov</TimelineTime>
+			</TimelineItem>
+			<TimelineItem status="current">
+				<TimelineMarker variant="icon">
+					<Clock3Icon aria-hidden />
+				</TimelineMarker>
+				<TimelineConnector edge="dashed" />
+				<TimelineTitle>Testing in progress</TimelineTitle>
+				<TimelineTime dateTime="2026-11-10">10 Nov</TimelineTime>
+				<TimelineDescription>
+					Checking the new sign-in flow with the support team.
+				</TimelineDescription>
+			</TimelineItem>
+			<TimelineItem status="upcoming">
+				<TimelineMarker variant="icon">
+					<CalendarDaysIcon aria-hidden />
+				</TimelineMarker>
+				<TimelineConnector />
+				<TimelineTitle>Release planned</TimelineTitle>
+				<TimelineTime dateTime="2026-11-12">12 Nov</TimelineTime>
+			</TimelineItem>
+		</Timeline>
+	),
+	play: async ({ canvas, userEvent }) => {
+		const [past, current, upcoming] = canvas.getAllByRole("listitem");
+		await userEvent.tab();
+		await expect(current).toHaveFocus();
+		await expect(current).toHaveAttribute("aria-current", "step");
+		await userEvent.keyboard("{ArrowDown}");
+		await expect(upcoming).toHaveFocus();
+		await userEvent.keyboard("{Home}");
+		await expect(past).toHaveFocus();
+	},
+});
+
+/** A dashed tail tells the reader there are earlier events below. */
 export const DashedConnector = meta.story({
 	render: (args) => (
 		<Timeline {...args}>
-			<TimelineItem className="flex gap-3">
-				<div className="flex flex-col items-center">
-					<TimelineMarker />
-					<TimelineConnector edge="dashed" className="min-h-10 flex-1" />
-				</div>
-				<div className="flex flex-col gap-0.5">
-					<TimelineTitle className="text-sm font-medium">Pull request merged</TimelineTitle>
-					<TimelineTime dateTime="2026-11-10T14:32">10 Nov, 2:32 pm</TimelineTime>
-				</div>
+			<TimelineItem>
+				<TimelineMarker />
+				<TimelineConnector edge="dashed" />
+				<TimelineTitle>Pull request merged</TimelineTitle>
+				<TimelineTime dateTime="2026-11-10T14:32">10 Nov, 2:32 pm</TimelineTime>
 			</TimelineItem>
 		</Timeline>
 	),
@@ -242,11 +376,40 @@ export const DashedConnector = meta.story({
 
 export const DarkMode = meta.story({
 	...Default.input,
+	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 
 export const Reflow = meta.story({
 	...Default.input,
+	tags: ["!dev", "!autodocs"],
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
+});
+
+/** Feed mode keeps each article reachable while older entries load. */
+export const LoadingFeed = meta.story({
+	args: { feed: true, busy: true },
+	render: (args) => (
+		<>
+			<Timeline {...args}>
+				<Events />
+			</Timeline>
+			<p role="status" className="mt-4 ps-10 text-sm text-muted-foreground">
+				Loading earlier events…
+			</p>
+		</>
+	),
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByRole("status")).toHaveTextContent("Loading earlier events");
+		const feed = canvas.getByRole("feed", { name: "Activity", busy: true });
+		const articles = within(feed).getAllByRole("article");
+		await expect(articles).toHaveLength(3);
+		await userEvent.tab();
+		await userEvent.keyboard("{PageDown}");
+		await expect(articles[1]).toHaveFocus();
+		await expect(articles[1]).toHaveAttribute("aria-posinset", "2");
+		await userEvent.keyboard("{PageUp}");
+		await expect(articles[0]).toHaveFocus();
+	},
 });

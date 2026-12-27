@@ -1,12 +1,15 @@
 import { useState } from "react";
-import { expect, userEvent } from "storybook/test";
+import { expect, fn, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
+import { formatTime } from "@/lib/dates";
 import { minutesBefore } from "@/stories/story-clock";
 
 import { ConversationMessage, type ConversationMessageProps } from "./ConversationMessage";
+import { ConversationTimeline } from "./ConversationTimeline";
 import {
+	ready,
 	ANSWER,
 	ANSWER_WITH_FEEDBACK,
 	DEVELOPER,
@@ -51,15 +54,17 @@ export const Answer = meta.story({
 	},
 });
 
-/** Answers with the same opening still have distinct names for their disclosures. */
-export const AnswersWithMatchingOpenings = meta.story({
+/** Even two answers that link to the same feedback in the same second have distinct source buttons. */
+export const LinkOnlyAnswers = meta.story({
 	args: {
+		workspaceSlug: WORKSPACE_SLUG,
 		message: {
-			...ANSWER,
-			text: "I checked your recent work and found one thing to change. Add a test for the retry.",
+			...ANSWER_WITH_FEEDBACK,
+			text: "",
+			links: ANSWER_WITH_FEEDBACK.links.filter((link) => link.kind === "FEEDBACK"),
 			used: {
 				recorded: true,
-				cited: false,
+				cited: true,
 				askedFromPage: false,
 				read: [],
 				couldNotCheck: [],
@@ -70,33 +75,35 @@ export const AnswersWithMatchingOpenings = meta.story({
 	},
 	render: (args) => {
 		const second = {
-			...ANSWER,
+			...ANSWER_WITH_FEEDBACK,
 			...args.message,
 			id: "2da6c819-75a8-4c84-bb79-dc051f4cead1",
-			seq: ANSWER.seq + 2,
+			seq: ANSWER_WITH_FEEDBACK.seq + 2,
 			turnId: "7d57316d-1eb8-43d3-ab40-373bed931d80",
-			text: "I checked your recent work and found one thing to change. Explain the cache limit.",
 		};
 		return (
-			<>
-				<ConversationMessage {...args} />
-				<ConversationMessage {...args} message={second} />
-			</>
+			<div className="h-96">
+				<ConversationTimeline
+					label="Your conversation"
+					workspaceSlug={WORKSPACE_SLUG}
+					developer={DEVELOPER}
+					state={ready({ entries: [{ ...ANSWER_WITH_FEEDBACK, ...args.message }, second] })}
+					onCopy={fn()}
+				/>
+			</div>
 		);
 	},
 	play: async ({ canvas }) => {
-		const names = new Set<string>();
-		const triggers = canvas.getAllByRole("button", {
-			name: (name) => {
-				if (!name.startsWith("What Hephaestus used")) {
-					return false;
-				}
-				names.add(name);
-				return true;
-			},
-		});
-		await expect(triggers).toHaveLength(2);
-		await expect(names.size).toBe(2);
+		await expect(canvas.getAllByRole("link", { name: "Your feedback on this work" })).toHaveLength(
+			2,
+		);
+		for (const position of [1, 2]) {
+			const subject = `Hephaestus, ${formatTime(ANSWER_WITH_FEEDBACK.createdAt)}, message ${position}`;
+			await expect(
+				canvas.getByRole("button", { name: `What Hephaestus used (${subject})` }),
+			).toBeVisible();
+			await expect(canvas.getByRole("button", { name: `Copy message (${subject})` })).toBeEnabled();
+		}
 	},
 });
 

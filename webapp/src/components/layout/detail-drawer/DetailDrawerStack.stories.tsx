@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { flushSync } from "react-dom";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import { DetailDrawerHeader } from "@/components/layout/detail-drawer/DetailDrawerHeader";
 import { Button } from "@/components/ui/button";
@@ -45,7 +45,7 @@ const pageBesideThePanel = (): Element => {
 
 const meta = preview.meta({
 	component: DetailDrawerStack,
-	parameters: { layout: "fullscreen" },
+	parameters: { docs: modalDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
 	args: {
 		stack: [{ kind: "practice", id: "describe-what-and-why" }],
@@ -266,6 +266,41 @@ export const GuardedLevelLeavesTheSameWays = meta.story({
 	},
 });
 
+/** Jumping past a form lets the router ask about its draft before the stack changes. */
+export const GuardedParent = meta.story({
+	tags: ["!dev", "!autodocs"],
+	args: {
+		stack: [
+			{ kind: "editor", id: "draft" },
+			{ kind: "reference", id: "example" },
+		],
+		guardedKinds: ["editor"],
+		children: (entry, level) => (
+			<>
+				<DetailDrawerHeader nested={level.nested}>
+					<DrawerTitle>{entry.id}</DrawerTitle>
+				</DetailDrawerHeader>
+				<DrawerBody>
+					{level.nested ? (
+						<Button onClick={() => level.closeTo(0)}>Practice profile</Button>
+					) : (
+						<DraftField />
+					)}
+				</DrawerBody>
+			</>
+		),
+	},
+	render: (args) => <DetailDrawerStack {...args} />,
+	play: async ({ args }) => {
+		const jump = await screen.findByRole("button", { name: "Practice profile" });
+		await expectSettledVisible(jump);
+		await userEvent.click(jump);
+		await expect(args.onClose).toHaveBeenCalledWith(0);
+		await expect(popupAt(0)).toHaveAttribute("data-open");
+		await expect(popupAt(1)).toHaveAttribute("data-open");
+	},
+});
+
 export const ArrivesWithAnEnterTransition = meta.story({
 	args: { stack: [] },
 	parameters: { chromatic: { disableSnapshot: true } },
@@ -403,11 +438,10 @@ export const DetailSizeKeepsItsPeek = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async () => {
 		await expectSettledVisible(await screen.findByText("practice · describe-what-and-why"));
-		// The class, not the resolved width: `motion-reduce:[--peek:0px]` wins under this suite's
-		// forced `prefers-reduced-motion`, so the computed value proves nothing. The bug was upstream
-		// of the cascade anyway — `cn()` dedupes an arbitrary custom property by name and keeps the
-		// last, so a `--peek` default declared after the size variant silently replaced it.
-		await expect(popupAt(0).className).toContain("[--peek:6rem]");
+		const front = popupAt(1).getBoundingClientRect();
+		const parent = popupAt(0).getBoundingClientRect();
+		await expect(front.left - parent.left).toBeGreaterThanOrEqual(24);
+		await expect(parent.left).toBeGreaterThanOrEqual(24);
 	},
 });
 
@@ -434,12 +468,15 @@ export const EveryLevelCoversToTheSameDepth = meta.story({
 		// to is its width, so equal widths are equal depths.
 		const widths = levels.map((popup) => popup.offsetWidth);
 		await expect(new Set(widths).size).toBe(1);
-		for (const popup of levels) {
-			// The class, not the resolved value, for the reason `DetailSizeKeepsItsPeek` gives.
-			await expect(popup.className).toContain("[--peek:6rem]");
-			await expect(popup.className).toContain("will-change-auto");
-		}
-		for (const overlay of document.querySelectorAll('[data-slot="drawer-overlay"]')) {
+		const first = popupAt(0).getBoundingClientRect().left;
+		const middle = popupAt(1).getBoundingClientRect().left;
+		const front = popupAt(2).getBoundingClientRect().left;
+		await expect(middle - first).toBeGreaterThanOrEqual(24);
+		await expect(middle - first).toBeCloseTo(front - middle);
+		await expect(first).toBeGreaterThanOrEqual(24);
+		const backdrops = document.querySelectorAll('[data-slot="drawer-backdrop"]');
+		await expect(backdrops).toHaveLength(3);
+		for (const overlay of backdrops) {
 			await expect(getComputedStyle(overlay).backdropFilter).toBe("none");
 		}
 	},
@@ -570,9 +607,7 @@ async function pressAt(clientX: number, clientY: number) {
 /**
  * A press on a visible layer brings that layer to the front. With three levels open, a press on
  * the strip the middle level leaves showing closes the front level only; a press on the page
- * beside the stack closes every level. The suite's reduced motion zeroes the peek, which would
- * leave no strip to press, so this story alone restores it in a plain stylesheet — unlayered, so
- * it outranks the utility.
+ * beside the stack closes every level. Reduced motion keeps the same targets.
  */
 export const PressingALayerBringsItToTheFront = meta.story({
 	args: {
@@ -583,15 +618,6 @@ export const PressingALayerBringsItToTheFront = meta.story({
 		],
 	},
 	parameters: { chromatic: { disableSnapshot: true } },
-	decorators: [
-		(Story) => (
-			<>
-				{/* oxlint-disable-next-line shadcn/no-inline-styles -- The popup is on the top layer and its peek is a utility the suite's reduced motion zeroes; only an unlayered rule outranks it, and only this story needs it. */}
-				<style>{`[data-slot="drawer-content"] { --peek: 6rem; }`}</style>
-				<Story />
-			</>
-		),
-	],
 	play: async ({ args }) => {
 		await expectSettledVisible(await screen.findByText("practice · describe-what-and-why"));
 		await expect(popups()).toHaveLength(3);

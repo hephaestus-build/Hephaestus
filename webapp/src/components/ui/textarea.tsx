@@ -2,6 +2,7 @@ import { Textarea as TextareaPrimitive } from "@ui-sdk/react/textarea";
 import type * as React from "react";
 
 import { cn } from "cn";
+import { entryControl } from "@/components/ui/part-class";
 
 type TextareaProps = Omit<React.ComponentProps<typeof TextareaPrimitive>, "className"> & {
 	className?: string;
@@ -9,13 +10,22 @@ type TextareaProps = Omit<React.ComponentProps<typeof TextareaPrimitive>, "class
 	variant?: "default" | "bare";
 };
 
+/**
+ * **Use it** for several lines of text, such as a practice description.
+ * **Not for** a single line. Use Input.
+ *
+ * The field grows with the text. Use the bare variant only inside a frame that shows focus.
+ *
+ * [UI SDK](https://ui-sdk.dev/docs/react/components/textarea)
+ */
 function Textarea({ className, variant = "default", ...props }: TextareaProps) {
 	return (
 		<TextareaPrimitive
 			autoResize
 			data-variant={variant}
 			className={cn(
-				"flex min-h-16 w-full rounded-lg border border-control-edge bg-transparent px-2.5 py-2 text-base transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus-halo disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30 dark:disabled:bg-input/80 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40",
+				entryControl,
+				"flex min-h-16 py-2",
 				variant === "bare" &&
 					"border-0 bg-transparent p-0 shadow-none outline-none focus-visible:ring-0 md:text-base",
 				className,

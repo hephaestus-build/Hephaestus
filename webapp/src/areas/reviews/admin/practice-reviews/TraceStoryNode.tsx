@@ -106,7 +106,7 @@ export function StoryNode({
 				{!row && (
 					<span
 						aria-hidden
-						className="absolute top-1 right-1.5 hidden items-center gap-0.5 font-medium text-primary group-hover/open:inline-flex group-focus-visible/open:inline-flex"
+						className="absolute top-1 right-1.5 hidden items-center gap-0.5 font-medium text-highlight group-hover/open:inline-flex group-focus-visible/open:inline-flex"
 					>
 						Open
 						<PanelRightOpenIcon aria-hidden className="size-3.5" />

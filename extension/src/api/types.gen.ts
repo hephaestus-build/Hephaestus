@@ -3125,6 +3125,17 @@ export type FirstLoginConsent = {
 	termsAccepted: boolean;
 };
 
+/**
+ * The trace of a review of your work, with the progress that the stream beside this read follows
+ */
+export type FollowedItemTrace = {
+	events: Array<OwnItemEvent>;
+	item: ItemRef;
+	live: ReviewLive;
+	results: Array<ResultList>;
+	review: ReviewRef;
+};
+
 export type FoundBy = "WEBHOOK" | "SYNC" | "REQUEST" | "BACKFILL" | "SCHEDULE";
 
 /**
@@ -8262,6 +8273,7 @@ export type ReviewDetail = {
 	itemVersion: string | null;
 	jobCount: number;
 	kind: ReviewKind;
+	live: ReviewLive;
 	model: string | null;
 	orderedAt: string;
 	origin: ReviewOrigin;
@@ -8524,6 +8536,53 @@ export type ReviewLineageNode = {
 export type ReviewListOrder = "NEWEST" | "OLDEST";
 
 export type ReviewListSort = "NEWEST" | "OLDEST";
+
+/**
+ * What a page shows of a review while it runs, for this reader only. To follow it, open the event stream beside the read, with cursor in the after parameter: /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/events, /workspaces/{workspaceSlug}/reviews/{reviewId}/events or /workspaces/{workspaceSlug}/practices/items/{itemId}/own-trace/events?reviewId={reviewId}. Each changed event says to read again. A client without a stream repeats the read. Feedback that is written after the review ended does not change this part, so read again to find it.
+ */
+export type ReviewLive = {
+	/**
+	 * Names this state for this reader. A client compares it and reads nothing from it
+	 */
+	cursor: string;
+	/**
+	 * The practices that the reader may see. A person sees those that review their own work
+	 */
+	practices: Array<ReviewLivePractice>;
+	status: ReviewStatus;
+	/**
+	 * Why the review stopped, for a reader who sees all its practices. Absent while it is open and after a complete review. A person reads the reason of each of their own practices
+	 */
+	stopReason?: ReviewStopReason;
+	/**
+	 * Someone asked to cancel the review, and it has not ended yet
+	 */
+	stopping: boolean;
+};
+
+/**
+ * Where one practice stands in a review, as far as the reader may see it.
+ */
+export type ReviewLivePractice = {
+	/**
+	 * How many of the listed items are finished. Absent where listed is absent
+	 */
+	finished?: number;
+	/**
+	 * How many items the practice checks. Absent where the reader does not see the count
+	 */
+	listed?: number;
+	/**
+	 * The practice's name in the version that the review uses
+	 */
+	name: string;
+	/**
+	 * Why the practice was withheld or failed
+	 */
+	reason?: string;
+	slug: string;
+	status: ReviewPracticeStatus;
+};
 
 export type ReviewMethod = {
 	epoch: number;
@@ -27443,7 +27502,7 @@ export type GetOwnItemTraceResponses = {
 	/**
 	 * OK
 	 */
-	200: OwnItemTrace;
+	200: FollowedItemTrace;
 };
 
 export type GetOwnItemTraceResponse = GetOwnItemTraceResponses[keyof GetOwnItemTraceResponses];

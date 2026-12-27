@@ -5,12 +5,7 @@ import { useRef, useState } from "react";
 import { useNow } from "@/components/common/use-now";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-	Calendar,
-	calendarDefaults,
-	CalendarMonth,
-	CalendarNavigation,
-} from "@/components/ui/calendar";
+import { Calendar, CalendarMonth, CalendarNavigation } from "@/components/ui/calendar";
 import {
 	Popover,
 	PopoverClose,
@@ -99,7 +94,6 @@ export function DateRangeFacet({ title, value, onChange }: DateRangeFacetProps) 
 				<PopoverTitle className="sr-only">Choose a {title.toLowerCase()} date range</PopoverTitle>
 				<div className="min-h-0 overflow-y-auto p-2">
 					<Calendar
-						{...calendarDefaults}
 						today={today}
 						// This facet filters events that already happened.
 						max={today}

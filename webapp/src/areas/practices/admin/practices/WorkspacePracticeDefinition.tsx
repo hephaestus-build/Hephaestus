@@ -54,9 +54,7 @@ export function WorkspacePracticeDefinition({
 										className="text-xs font-normal text-muted-foreground"
 									/>
 								</ItemTitle>
-								<ItemDescription className="line-clamp-none">
-									{feedbackModeDescription(feedbackMode)}
-								</ItemDescription>
+								<ItemDescription>{feedbackModeDescription(feedbackMode)}</ItemDescription>
 							</ItemContent>
 						</Item>
 					</ItemGroup>

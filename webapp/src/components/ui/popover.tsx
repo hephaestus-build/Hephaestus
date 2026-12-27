@@ -29,7 +29,7 @@ type Styled<P> = Omit<P, "className"> & { className?: string };
  * Do: give the popup a title and an action that closes it.
  * Don't: put a long workflow in a panel that closes when focus leaves.
  *
- * [ARIA dialog role](https://www.w3.org/TR/wai-aria-1.2/#dialog) · [APG for modal popovers](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) · [UI SDK](https://ui-sdk.dev/docs/components/popover)
+ * [ARIA dialog role](https://www.w3.org/TR/wai-aria-1.2/#dialog) · [APG for modal popovers](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) · [UI SDK](https://ui-sdk.dev/docs/react/components/popover)
  */
 function Popover({
 	onOpenChange,
@@ -56,7 +56,7 @@ function PopoverTrigger(props: React.ComponentProps<typeof PopoverTriggerPrimiti
 /** `fade`: no scale, for a tip a reader moves across quickly (`TipPopover`). */
 const POPOVER_MOTION = {
 	default: POPUP_MOTION,
-	fade: "transition-opacity duration-150 ease-out data-ending-style:opacity-0 data-starting-style:opacity-0 data-instant:transition-none",
+	fade: "transition-opacity duration-150 ease-out data-ending-style:duration-100 data-ending-style:ease-exit data-ending-style:opacity-0 data-starting-style:opacity-0 data-instant:transition-none",
 } as const;
 
 /** Positions the dialog beside the trigger or presents it as a sheet. */
@@ -79,8 +79,10 @@ function PopoverContent({
 			side={side}
 			sideOffset={sideOffset}
 			className={cn(
-				"z-50 flex w-72 origin-(--transform-origin) flex-col gap-2.5 rounded-lg bg-popover p-2.5 text-sm text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-hidden",
+				"z-50 flex w-72 max-w-(--available-width) origin-(--transform-origin) flex-col gap-3 rounded-xl bg-popover p-4 text-sm wrap-anywhere text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-hidden",
 				POPOVER_MOTION[motion],
+				// UI SDK drives the sheet's swipe and spring. A second scale leaves gaps at its edges.
+				"data-[presentation=sheet]:mx-auto data-[presentation=sheet]:w-full data-[presentation=sheet]:max-w-2xl data-[presentation=sheet]:scale-100 data-[presentation=sheet]:rounded-b-none data-[presentation=sheet]:transition-none",
 				className,
 			)}
 			{...props}
@@ -93,7 +95,7 @@ function PopoverHeader({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
 			data-slot="popover-header"
-			className={cn("flex flex-col gap-0.5 text-sm", className)}
+			className={cn("flex flex-col gap-1 text-sm", className)}
 			{...props}
 		/>
 	);
@@ -104,7 +106,7 @@ function PopoverTitle({
 	className,
 	...props
 }: Styled<React.ComponentProps<typeof PopoverTitlePrimitive>>) {
-	return <PopoverTitlePrimitive className={cn("font-medium", className)} {...props} />;
+	return <PopoverTitlePrimitive className={cn("font-semibold", className)} {...props} />;
 }
 
 /** Adds context to the popup title. */
@@ -113,7 +115,10 @@ function PopoverDescription({
 	...props
 }: Styled<React.ComponentProps<typeof PopoverDescriptionPrimitive>>) {
 	return (
-		<PopoverDescriptionPrimitive className={cn("text-muted-foreground", className)} {...props} />
+		<PopoverDescriptionPrimitive
+			className={cn("leading-relaxed text-muted-foreground", className)}
+			{...props}
+		/>
 	);
 }
 

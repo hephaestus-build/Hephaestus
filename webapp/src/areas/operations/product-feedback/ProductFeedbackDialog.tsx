@@ -333,7 +333,7 @@ export function ProductFeedbackDialog({
 							>
 								{pending ? "Sending…" : "Send"}
 								{!pending && (
-									<span aria-hidden className="text-xs opacity-70 pointer-coarse:hidden">
+									<span aria-hidden className="text-xs pointer-coarse:hidden">
 										{shortcutLabel(SEND_SHORTCUT)}
 									</span>
 								)}

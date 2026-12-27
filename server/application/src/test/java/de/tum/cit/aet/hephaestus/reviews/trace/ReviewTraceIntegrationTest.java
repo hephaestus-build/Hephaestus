@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewDetailQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
@@ -248,6 +249,7 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldShowTheRestWhenTheFeedbackCannotBeLoaded(
             @Autowired ReviewSummaryQueryService reviews,
+            @Autowired ReviewDetailQueryService details,
             @Autowired ReviewResultQueryService results,
             @Autowired ResultRepository resultRows,
             @Autowired ResultEvidenceQuery evidence,
@@ -259,8 +261,8 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
         var unavailable = mock(FeedbackOfResults.class);
         when(unavailable.forStaff(anyLong(), any(), anyCollection()))
                 .thenThrow(new IllegalStateException("The feedback cannot be read"));
-        var service =
-                new ReviewTraceService(reviews, results, resultRows, evidence, unavailable, teamContent, json, meters);
+        var service = new ReviewTraceService(
+                reviews, details, results, resultRows, evidence, unavailable, teamContent, json, meters);
 
         var content = Objects.requireNonNull(service.forStaff(
                         result.getWorkspaceId(),

@@ -18,7 +18,7 @@ type LabelProps = Omit<React.ComponentProps<typeof LabelPrimitive>, "className">
  * The label names any control, such as a radio group or a slider, and a press on it moves focus into the control.
  * The control owns disabled and invalid states. A label needs text even when the field is empty.
  *
- * [WAI form labels](https://www.w3.org/WAI/tutorials/forms/labels/) · [UI SDK](https://ui-sdk.dev/docs/components/label)
+ * [WAI form labels](https://www.w3.org/WAI/tutorials/forms/labels/) · [UI SDK](https://ui-sdk.dev/docs/react/components/label)
  */
 function Label({ className, ...props }: LabelProps) {
 	return (
@@ -27,7 +27,7 @@ function Label({ className, ...props }: LabelProps) {
 			// disabled carries only `aria-disabled`, which `:disabled` cannot match, so a label beside one
 			// needs the ARIA hook to dim with it.
 			className={cn(
-				"flex items-center gap-2 text-sm leading-none font-medium select-none group-data-[disabled=true]:pointer-events-none group-data-[disabled=true]:opacity-50 peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-aria-disabled:cursor-not-allowed peer-aria-disabled:opacity-50",
+				"flex min-w-0 items-center gap-2 text-sm leading-snug font-medium wrap-anywhere select-none group-data-disabled:pointer-events-none group-data-disabled:opacity-50 peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-aria-disabled:cursor-not-allowed peer-aria-disabled:opacity-50",
 				className,
 			)}
 			{...props}

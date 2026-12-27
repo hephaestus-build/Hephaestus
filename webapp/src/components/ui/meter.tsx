@@ -8,10 +8,8 @@ import {
 import { type ComponentProps, createContext, type ReactNode, useContext } from "react";
 
 import { cn } from "cn";
+import { partClass } from "@/components/ui/part-class";
 import { rendersContent } from "@/lib/react-node";
-
-/** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
-type Styled<P> = Omit<P, "className"> & { className?: string };
 
 const MAX_SEGMENTS = 20;
 const MeterRange = createContext<{ count: number; percent: number } | null>(null);
@@ -26,7 +24,7 @@ const MeterRange = createContext<{ count: number; percent: number } | null>(null
  * Do: name the measurement with MeterLabel or aria-label and give the reading a unit.
  * Don't: rely on the length or color of the fill to tell someone how much remains.
  *
- * [APG meter](https://www.w3.org/WAI/ARIA/apg/patterns/meter/) · [UI SDK](https://ui-sdk.dev/docs/components/meter)
+ * [APG meter](https://www.w3.org/WAI/ARIA/apg/patterns/meter/) · [UI SDK](https://ui-sdk.dev/docs/react/components/meter)
  */
 function Meter({
 	className,
@@ -37,9 +35,11 @@ function Meter({
 	min: minimum = 0,
 	max: maximum = 100,
 	...props
-}: Omit<Styled<ComponentProps<typeof MeterPrimitive>>, "children"> & {
+}: Omit<ComponentProps<typeof MeterPrimitive>, "children"> & {
 	children?: ReactNode;
+	/** The small layout stacks the label and reading above a thicker track. */
 	size?: "default" | "sm";
+	/** Use success for a positive outcome that is also clear from the text. */
 	tone?: "default" | "success";
 }) {
 	// Match the SDK's gauge bounds. Its render state supplies the clamped percentage.
@@ -53,10 +53,12 @@ function Meter({
 			max={max}
 			data-size={size}
 			data-tone={tone}
-			className={cn(
-				"group/meter flex rounded-sm",
-				"focus-visible:ring-3 focus-visible:ring-focus-halo focus-visible:outline-1 focus-visible:outline-ring",
-				size === "sm" ? "flex-col gap-1.5" : "flex-wrap gap-3",
+			className={partClass(
+				cn(
+					"group/meter flex rounded-sm",
+					"focus-visible:ring-3 focus-visible:ring-focus-halo focus-visible:outline-1 focus-visible:outline-ring",
+					size === "sm" ? "flex-col gap-1.5" : "flex-wrap gap-x-3 gap-y-2",
+				),
 				className,
 			)}
 			{...props}
@@ -74,10 +76,10 @@ function Meter({
 }
 
 /** Holds the indicator or a custom set of segments. */
-function MeterTrack({ className, ...props }: Styled<ComponentProps<typeof MeterTrackPrimitive>>) {
+function MeterTrack({ className, ...props }: ComponentProps<typeof MeterTrackPrimitive>) {
 	return (
 		<MeterTrackPrimitive
-			className={cn(
+			className={partClass(
 				"relative flex h-1 w-full items-center overflow-x-hidden rounded-full bg-muted group-data-[size=sm]/meter:h-2 has-[[data-slot=meter-segment]]:gap-1 has-[[data-slot=meter-segment]]:bg-transparent",
 				className,
 			)}
@@ -87,14 +89,11 @@ function MeterTrack({ className, ...props }: Styled<ComponentProps<typeof MeterT
 }
 
 /** Fills the fraction of the track between the minimum and the current value. */
-function MeterIndicator({
-	className,
-	...props
-}: Styled<ComponentProps<typeof MeterIndicatorPrimitive>>) {
+function MeterIndicator({ className, ...props }: ComponentProps<typeof MeterIndicatorPrimitive>) {
 	return (
 		<MeterIndicatorPrimitive
-			className={cn(
-				"h-full bg-primary transition-all group-data-[tone=success]/meter:bg-success",
+			className={partClass(
+				"h-full rounded-full bg-foreground motion-safe:transition-[width] motion-safe:duration-200 motion-safe:ease-out group-data-[tone=success]/meter:bg-success",
 				className,
 			)}
 			{...props}
@@ -123,7 +122,7 @@ function MeterSegments() {
 				data-filled={filled ? "" : undefined}
 				className={cn(
 					"h-full flex-1 rounded-full",
-					filled ? "bg-primary group-data-[tone=success]/meter:bg-success" : "bg-border",
+					filled ? "bg-foreground group-data-[tone=success]/meter:bg-success" : "bg-border",
 				)}
 			/>
 		);
@@ -131,21 +130,24 @@ function MeterSegments() {
 }
 
 /** Gives the measurement its accessible name. */
-function MeterLabel({ className, ...props }: Styled<ComponentProps<typeof MeterLabelPrimitive>>) {
+function MeterLabel({ className, ...props }: ComponentProps<typeof MeterLabelPrimitive>) {
 	return (
 		<MeterLabelPrimitive
-			className={cn("text-sm font-medium group-data-[size=sm]/meter:text-xs", className)}
+			className={partClass(
+				"min-w-0 text-sm font-medium wrap-anywhere group-data-[size=sm]/meter:text-xs",
+				className,
+			)}
 			{...props}
 		/>
 	);
 }
 
 /** Shows the formatted reading or a label supplied by the caller. */
-function MeterValue({ className, ...props }: Styled<ComponentProps<typeof MeterValuePrimitive>>) {
+function MeterValue({ className, ...props }: ComponentProps<typeof MeterValuePrimitive>) {
 	return (
 		<MeterValuePrimitive
-			className={cn(
-				"ml-auto text-sm text-muted-foreground tabular-nums group-data-[size=sm]/meter:ml-0 group-data-[size=sm]/meter:text-xs",
+			className={partClass(
+				"ms-auto text-sm text-muted-foreground tabular-nums group-data-[size=sm]/meter:ms-0 group-data-[size=sm]/meter:text-xs",
 				className,
 			)}
 			{...props}

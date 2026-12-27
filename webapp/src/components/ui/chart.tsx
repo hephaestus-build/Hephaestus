@@ -1,7 +1,5 @@
 "use client";
 
-// Diverges from the shadcn registry: numeric tooltips use the shared product number format.
-
 import {
 	type ComponentProps,
 	type ComponentType,
@@ -16,18 +14,6 @@ import { formatNumber } from "@/lib/numbers";
 
 import { cn } from "cn";
 
-/**
- * ⚠️ Diverges from the shadcn registry — `shadcn add chart` drops the following; re-apply them.
- *
- * 1. No `ChartStyle`. Upstream injects a `<style>` element that writes a `--color-<key>` per config
- *    entry, which `shadcn/no-inline-styles` and `react/no-danger` refuse. A config's `color` is a
- *    theme token instead — `var(--color-provider-done-foreground)` — which a mark takes as its
- *    `fill` and which already answers to `.dark`, so the per-theme `theme` map goes too.
- * 2. The legend swatch paints through `--color-bg` like the tooltip's indicator, not an inline
- *    `backgroundColor`, and both swatches take the `rounded-xs` step rather than `rounded-[2px]`.
- * 3. The tooltip label is not memoised (the React Compiler does it), and the payload reads are
- *    narrowed rather than asserted, for the type-aware lint.
- */
 const INITIAL_DIMENSION = { width: 320, height: 200 } as const;
 type TooltipNameType = number | string;
 
@@ -36,7 +22,7 @@ export type ChartConfig = Record<
 	{
 		label?: ReactNode;
 		icon?: ComponentType;
-		/** A theme token such as `var(--color-chart-1)`, never a raw colour. */
+		/** A theme token such as `var(--color-chart-1)`. Use `var(--series-count)` to draw a series keyed by `count`. */
 		color?: string;
 	}
 >;
@@ -57,16 +43,34 @@ function useChart() {
 	return context;
 }
 
+/**
+ * **Use it** to compare a series or show a trend with Recharts.
+ * **Not for** looking up exact values. Use Table.
+ *
+ * Use a zero baseline for bars. Leave gaps where values are missing. Give each series a name
+ * and distinguish overlapping lines with dashes as well as color.
+ *
+ * Set a title on the Recharts plot. Tab enters the plot and the arrow keys move between points.
+ * Give the same values in text or a table so readers can compare points without a pointer.
+ * Supply a height or let the container use its default 16∶9 ratio.
+ *
+ * [Recharts keyboard access](https://github.com/recharts/recharts/wiki/Recharts-and-accessibility) ·
+ *
+ * [WAI complex images](https://www.w3.org/WAI/tutorials/images/complex/)
+ */
 function ChartContainer({
 	id,
 	className,
 	children,
 	config,
+	style,
 	initialDimension = INITIAL_DIMENSION,
 	...props
 }: ComponentProps<"div"> & {
+	/** Names, colors and icons for the plot, tooltip and legend, keyed by data field. */
 	config: ChartConfig;
 	children: ComponentProps<typeof RechartsPrimitive.ResponsiveContainer>["children"];
+	/** Size used before the first measurement of the chart container. */
 	initialDimension?: {
 		width: number;
 		height: number;
@@ -75,13 +79,21 @@ function ChartContainer({
 	const uniqueId = useId();
 	const chartId = `chart-${id ?? uniqueId.replaceAll(":", "")}`;
 
+	const seriesColors = Object.fromEntries(
+		Object.entries(config).flatMap(([key, series]) =>
+			series.color === undefined ? [] : [[`--series-${key}`, series.color]],
+		),
+	);
+
 	return (
-		<ChartContext.Provider value={{ config }}>
+		<ChartContext value={{ config }}>
 			<div
 				data-slot="chart"
 				data-chart={chartId}
+				// oxlint-disable-next-line shadcn/no-inline-styles -- Only the caller knows the series names for these scoped CSS variables.
+				style={{ ...seriesColors, ...style }}
 				className={cn(
-					"flex aspect-video justify-center text-xs [&_.recharts-cartesian-axis-tick_text]:fill-muted-foreground [&_.recharts-cartesian-grid_line[stroke='#ccc']]:stroke-border/50 [&_.recharts-curve.recharts-tooltip-cursor]:stroke-border [&_.recharts-dot[stroke='#fff']]:stroke-transparent [&_.recharts-layer]:outline-hidden [&_.recharts-polar-grid_[stroke='#ccc']]:stroke-border [&_.recharts-radial-bar-background-sector]:fill-muted [&_.recharts-rectangle.recharts-tooltip-cursor]:fill-muted [&_.recharts-reference-line_[stroke='#ccc']]:stroke-border [&_.recharts-sector]:outline-hidden [&_.recharts-sector[stroke='#fff']]:stroke-transparent [&_.recharts-surface]:outline-hidden",
+					"flex aspect-video min-w-0 justify-center text-xs tabular-nums [&_.recharts-cartesian-axis-tick-value]:fill-muted-foreground [&_.recharts-cartesian-grid_line[stroke='#ccc']]:stroke-border [&_.recharts-curve.recharts-tooltip-cursor]:stroke-control-edge [&_.recharts-dot[stroke='#fff']]:stroke-transparent [&_.recharts-layer]:outline-hidden [&_.recharts-polar-grid_[stroke='#ccc']]:stroke-border [&_.recharts-radial-bar-background-sector]:fill-muted [&_.recharts-rectangle.recharts-tooltip-cursor]:fill-muted [&_.recharts-reference-line_[stroke='#ccc']]:stroke-border [&_.recharts-sector]:outline-hidden [&_.recharts-sector[stroke='#fff']]:stroke-transparent [&_.recharts-surface:focus-visible]:rounded-md [&_.recharts-surface:focus-visible]:outline-2 [&_.recharts-surface:focus-visible]:outline-offset-2 [&_.recharts-surface:focus-visible]:outline-ring",
 					className,
 				)}
 				{...props}
@@ -90,14 +102,17 @@ function ChartContainer({
 					{children}
 				</RechartsPrimitive.ResponsiveContainer>
 			</div>
-		</ChartContext.Provider>
+		</ChartContext>
 	);
 }
 
+/** Recharts tooltip. Supply ChartTooltipContent to use the series configuration. */
 const ChartTooltip = RechartsPrimitive.Tooltip;
 
+/** Formats a hovered or focused value using the series label and product number format. */
 function ChartTooltipContent({
 	active,
+	accessibilityLayer,
 	payload,
 	className,
 	indicator = "dot",
@@ -117,10 +132,7 @@ function ChartTooltipContent({
 		indicator?: "line" | "dot" | "dashed";
 		nameKey?: string;
 		labelKey?: string;
-	} & Omit<
-		RechartsPrimitive.DefaultTooltipContentProps<TooltipValueType, TooltipNameType>,
-		"accessibilityLayer"
-	>) {
+	} & RechartsPrimitive.DefaultTooltipContentProps<TooltipValueType, TooltipNameType>) {
 	const { config } = useChart();
 
 	if (active !== true || payload === undefined || payload.length === 0) {
@@ -135,7 +147,7 @@ function ChartTooltipContent({
 		const key = labelKey ?? keyOf(item?.dataKey) ?? keyOf(item?.name) ?? "value";
 		const itemConfig = getPayloadConfigFromPayload(config, item, key);
 		const value =
-			labelKey === undefined && typeof label === "string"
+			labelKey === undefined && (typeof label === "string" || typeof label === "number")
 				? (config[label]?.label ?? label)
 				: itemConfig?.label;
 
@@ -152,89 +164,96 @@ function ChartTooltipContent({
 		return <div className={cn("font-medium", labelClassName)}>{value}</div>;
 	})();
 
-	const nestLabel = payload.length === 1 && indicator !== "dot";
+	const visible = payload.filter((item) => item.type !== "none");
+	if (visible.length === 0) {
+		return null;
+	}
+	const nestLabel = visible.length === 1 && indicator !== "dot";
 
 	return (
 		<div
+			data-slot="chart-tooltip"
+			role={accessibilityLayer === true ? "status" : undefined}
 			className={cn(
-				"grid min-w-32 items-start gap-1.5 rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-lg",
+				"grid max-w-56 min-w-32 items-start gap-1.5 rounded-lg border bg-popover px-2.5 py-2 text-xs wrap-anywhere text-popover-foreground shadow-lg",
 				className,
 			)}
 		>
 			{nestLabel ? null : tooltipLabel}
 			<div className="grid gap-1.5">
-				{payload
-					.filter((item) => item.type !== "none")
-					.map((item, index) => {
-						const key = nameKey ?? keyOf(item.name) ?? keyOf(item.dataKey) ?? "value";
-						const itemConfig = getPayloadConfigFromPayload(config, item, key);
-						const indicatorColor = color ?? payloadFill(item) ?? item.color;
+				{visible.map((item, index) => {
+					const key = nameKey ?? keyOf(item.dataKey) ?? keyOf(item.name) ?? "value";
+					const itemConfig = getPayloadConfigFromPayload(config, item, key);
+					const indicatorColor = color ?? payloadFill(item) ?? itemConfig?.color ?? item.color;
 
-						return (
-							<div
-								key={index}
-								className={cn(
-									"flex w-full flex-wrap items-stretch gap-2 [&>svg]:h-2.5 [&>svg]:w-2.5 [&>svg]:text-muted-foreground",
-									indicator === "dot" && "items-center",
-								)}
-							>
-								{formatter && item.value !== undefined && item.name !== undefined ? (
-									formatter(item.value, item.name, item, index, payload)
-								) : (
-									<>
-										{itemConfig?.icon ? (
-											<itemConfig.icon />
-										) : (
-											!hideIndicator && (
-												<div
-													className={cn(
-														"shrink-0 rounded-xs border-(--color-border) bg-(--color-bg)",
-														{
-															"h-2.5 w-2.5": indicator === "dot",
-															"w-1": indicator === "line",
-															"w-0 border border-dashed bg-transparent": indicator === "dashed",
-															"my-0.5": nestLabel && indicator === "dashed",
-														},
-													)}
-													style={{
-														"--color-bg": indicatorColor,
-														"--color-border": indicatorColor,
-													}}
-												/>
-											)
+					return (
+						<div
+							key={item.graphicalItemId}
+							className={cn(
+								"flex w-full flex-wrap items-stretch gap-2 [&>svg]:h-2.5 [&>svg]:w-2.5 [&>svg]:text-muted-foreground",
+								indicator === "dot" && "items-center",
+							)}
+						>
+							{formatter && item.value !== undefined && item.name !== undefined ? (
+								formatter(item.value, item.name, item, index, payload)
+							) : (
+								<>
+									{itemConfig?.icon ? (
+										<itemConfig.icon />
+									) : (
+										!hideIndicator && (
+											<div
+												className={cn(
+													"shrink-0 rounded-xs border-(--color-border) bg-(--color-bg)",
+													{
+														"h-2.5 w-2.5": indicator === "dot",
+														"w-1": indicator === "line",
+														"w-0 border border-dashed bg-transparent": indicator === "dashed",
+														"my-0.5": nestLabel && indicator === "dashed",
+													},
+												)}
+												style={{
+													"--color-bg": indicatorColor,
+													"--color-border": indicatorColor,
+												}}
+											/>
+										)
+									)}
+									<div
+										className={cn(
+											"flex min-w-0 flex-1 flex-wrap justify-between gap-x-3 gap-y-1 leading-snug",
+											nestLabel ? "items-end" : "items-center",
 										)}
-										<div
-											className={cn(
-												"flex flex-1 justify-between leading-none",
-												nestLabel ? "items-end" : "items-center",
-											)}
-										>
-											<div className="grid gap-1.5">
-												{nestLabel ? tooltipLabel : null}
-												<span className="text-muted-foreground">
-													{itemConfig?.label ?? item.name}
-												</span>
-											</div>
-											{item.value !== undefined && (
-												<span className="font-mono font-medium text-foreground tabular-nums">
-													{typeof item.value === "number"
-														? formatNumber(item.value)
-														: String(item.value)}
-												</span>
-											)}
+									>
+										<div className="grid gap-1.5">
+											{nestLabel ? tooltipLabel : null}
+											<span className="text-muted-foreground">
+												{itemConfig?.label ?? item.name}
+											</span>
 										</div>
-									</>
-								)}
-							</div>
-						);
-					})}
+										{item.value !== undefined && (
+											<span className="font-medium text-foreground tabular-nums">
+												{typeof item.value === "number"
+													? formatNumber(item.value)
+													: String(item.value)}
+												{item.unit}
+											</span>
+										)}
+									</div>
+								</>
+							)}
+						</div>
+					);
+				})}
 			</div>
 		</div>
 	);
 }
 
+/** Recharts legend. Supply ChartLegendContent for matching labels and icons. */
 const ChartLegend = RechartsPrimitive.Legend;
 
+/** Matches legend entries to the labels and icons in the chart configuration. */
 function ChartLegendContent({
 	className,
 	hideIcon = false,
@@ -254,7 +273,7 @@ function ChartLegendContent({
 	return (
 		<div
 			className={cn(
-				"flex items-center justify-center gap-4",
+				"flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground",
 				verticalAlign === "top" ? "pb-3" : "pt-3",
 				className,
 			)}
@@ -262,23 +281,29 @@ function ChartLegendContent({
 			{payload
 				.filter((item) => item.type !== "none")
 				.map((item, index) => {
-					const key = nameKey ?? keyOf(item.dataKey) ?? "value";
+					const key = nameKey ?? keyOf(item.dataKey) ?? item.value ?? "value";
 					const itemConfig = getPayloadConfigFromPayload(config, item, key);
 
 					return (
 						<div
 							key={index}
-							className="flex items-center gap-1.5 [&>svg]:h-3 [&>svg]:w-3 [&>svg]:text-muted-foreground"
+							className="flex min-w-0 items-center gap-1.5 wrap-anywhere [&>svg]:h-3 [&>svg]:w-3 [&>svg]:text-muted-foreground"
 						>
 							{itemConfig?.icon && !hideIcon ? (
 								<itemConfig.icon />
 							) : (
-								<div
-									className="h-2 w-2 shrink-0 rounded-xs bg-(--color-bg)"
-									style={{ "--color-bg": item.color }}
+								<span
+									aria-hidden
+									className={cn(
+										"shrink-0 rounded-xs",
+										stringField(item.payload, "strokeDasharray") === undefined
+											? "size-2 bg-(--series)"
+											: "w-5 border-t-2 border-dashed border-(--series)",
+									)}
+									style={{ "--series": itemConfig?.color ?? item.color }}
 								/>
 							)}
-							{itemConfig?.label}
+							{itemConfig?.label ?? item.value ?? key}
 						</div>
 					);
 				})}
