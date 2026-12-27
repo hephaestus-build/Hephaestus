@@ -193,14 +193,7 @@ class ReviewEventsIntegrationTest extends BaseIntegrationTest {
         assertThat(requester.has("stopReason")).isFalse();
         assertThat(requester.path("practices")).isEmpty();
         var person = readLive(path, first);
-        assertThat(person.has("stopReason"))
-                .as("a reason that can come from another person's practice")
-                .isFalse();
         assertThat(person.path("practices")).hasSize(1);
-        assertThat(readLive(root() + "/practices/reviews/" + requested.getId(), admin)
-                        .path("stopReason")
-                        .asString())
-                .isEqualTo("CANCELLED");
         refused(path, Objects.requireNonNull(data.member(ws).getId()), HttpStatus.NOT_FOUND);
     }
 
@@ -255,6 +248,40 @@ class ReviewEventsIntegrationTest extends BaseIntegrationTest {
             assertThat(ofStaff.changed()).hasSize(2).last().isEqualTo(cursor(staffPath(), admin));
         });
         assertThat(ofSecond.changed()).containsExactly(cursor(ownPath(), second));
+    }
+
+    /** The review can stop for a reason that comes from another person's practice. */
+    @Test
+    void shouldTellAPersonTheReasonOfTheirOwnPracticeAndNeverWhyTheReviewStopped() {
+        change(practiceOfFirst, "DONE");
+        jdbc.update(
+                "UPDATE review_practice SET status='WITHHELD', reason='SOURCES_MOVED'"
+                        + " WHERE review_id=? AND practice_id=?",
+                review.getId(),
+                practiceOfSecond);
+        jdbc.update(
+                "UPDATE review SET status='PARTIAL', stop_reason='SOURCES_MOVED', completed_at=now() WHERE id=?",
+                review.getId());
+
+        var read = readLive(ownPath(), first);
+        assertThat(read.path("status").asString()).isEqualTo("PARTIAL");
+        assertThat(read.path("practices").get(0).path("status").asString()).isEqualTo("DONE");
+        assertThat(read.toString()).doesNotContain("SOURCES_MOVED", "stopReason");
+        var affected = readLive(ownPath(), second);
+        assertThat(affected.has("stopReason")).isFalse();
+        assertThat(affected.path("practices").get(0).path("reason").asString()).isEqualTo("SOURCES_MOVED");
+        assertThat(readLive(staffPath(), admin).path("stopReason").asString()).isEqualTo("SOURCES_MOVED");
+
+        var ofFirst = open(ownPath(), first);
+        var ofStaff = open(staffPath(), admin);
+        jdbc.update("UPDATE review SET stop_reason='DEADLINE' WHERE id=?", review.getId());
+        await().atMost(WAIT)
+                .untilAsserted(() -> assertThat(ofStaff.changed()).containsExactly(cursor(staffPath(), admin)));
+        // Comes after the change of the reason, so an event about that would have arrived before it.
+        change(practiceOfFirst, "RUNNING");
+
+        await().atMost(WAIT)
+                .untilAsserted(() -> assertThat(ofFirst.changed()).containsExactly(cursor(ownPath(), first)));
     }
 
     @Test
