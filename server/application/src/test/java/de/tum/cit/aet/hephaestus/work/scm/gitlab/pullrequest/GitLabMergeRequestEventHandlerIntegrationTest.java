@@ -18,7 +18,8 @@ import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteEventHandler;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
-import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -73,7 +74,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -185,6 +185,9 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
 
     @Autowired
     private TransactionTemplate transactionTemplate;
+
+    @Autowired
+    private MeetingTransactions meetings;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -2403,7 +2406,7 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
         }
 
         @Test
-        void shouldRecordWhoResolvedADiscussionWhileAFullSyncWritesThem() throws Exception {
+        void shouldRecordWhoResolvedADiscussionWhileAFullSyncWritesThem() {
             GitLabDiscussionSyncService sync = discussionSync(() -> discussions(true));
             var read = Objects.requireNonNull(
                     sync.readThreadResolutions(savedWorkspace.getId(), FIXTURE_REPO_FULL_NAME, MR2_IID, NATIVE_MR2_ID));
@@ -2443,23 +2446,20 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
          * writes too. A writer that held the author's row while it waits for the merge request would deadlock with the
          * sync.
          */
-        private void besideAFullSync(Runnable writer) throws Exception {
-            var fullSync = HeldTransaction.holdIn(
-                    transactionTemplate,
-                    jdbcTemplate,
-                    () -> mergeRequestProcessor.storedVersion(savedRepo, MR2_IID, NATIVE_MR2_ID),
-                    () -> mergeRequestProcessor.processFromSync(
-                            syncedMergeRequest(false, null, null, null),
-                            ProcessingContext.forSync(null, savedRepo, IdentityProviderType.GITLAB)));
-            var writing = CompletableFuture.runAsync(writer);
-
-            fullSync.commitAfter(
-                    writing,
-                    () -> assertThat(writing)
-                            .as("the writer waits for the merge request")
-                            .isNotDone());
-
-            writing.get(20, TimeUnit.SECONDS);
+        private void besideAFullSync(Runnable writer) {
+            var result = meetings.meet(
+                    Tx.stopping(
+                            () -> mergeRequestProcessor.processFromSync(
+                                    syncedMergeRequest(false, null, null, null),
+                                    ProcessingContext.forSync(null, savedRepo, IdentityProviderType.GITLAB)),
+                            "for no key update"),
+                    Tx.running(() -> {
+                        writer.run();
+                        return "written";
+                    }));
+            assertThat(result.secondWaited())
+                    .as("the writer waits for the merge request")
+                    .isTrue();
         }
 
         private GitLabMergeRequestEventDTO unchangedUpdate() throws IOException {
