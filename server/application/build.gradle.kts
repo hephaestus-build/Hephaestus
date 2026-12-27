@@ -549,10 +549,12 @@ tasks.test {
     // history compares one JVM's runs.
     maxParallelForks = if (profileTests.get()) 1 else 4
     // Four JVMs share the runner's memory. The one JVM of a profile keeps the default.
-    if (!profileTests.get()) maxHeapSize = "2g"
-    // Most unit test code runs too briefly to repay the optimizing compiler. The integration tier
-    // is slower without it.
-    jvmArgs("-XX:TieredStopAtLevel=1")
+    if (!profileTests.get()) {
+        maxHeapSize = "2g"
+        // Most unit test code runs too briefly to repay the optimizing compiler. The integration
+        // tier is slower without it.
+        jvmArgs("-XX:TieredStopAtLevel=1")
+    }
     finalizedBy("jacocoTestReport")
 }
 

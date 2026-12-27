@@ -606,7 +606,8 @@ final class ReviewSandboxStub implements SandboxClaims {
         byte[] request = mapper.writeValueAsBytes(body);
         // As the runtime does (untilGatewayDecides): another transaction held what the proxy reads, so the call asks
         // again. A proxy that stays busy fails the test.
-        var response = await().atMost(Duration.ofSeconds(40))
+        var response = await("a decision of the model proxy at " + url)
+                .atMost(Duration.ofSeconds(40))
                 .pollDelay(Duration.ZERO)
                 .pollInterval(Duration.ofSeconds(1))
                 .until(() -> send(url, token, request), answer -> !isBusy(answer));

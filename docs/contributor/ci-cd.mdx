@@ -2000,7 +2000,7 @@ A commit from before an image was renamed or added published nothing under that 
 - The unit and the architecture tier run in separate jobs, `Unit` and `Architecture`.
   The unit tier runs in four test JVMs, one for each core of the runner.
   Locally, `org.gradle.workers.max` allows two.
-  Its JVMs run without the optimizing compiler (`-XX:TieredStopAtLevel=1`). The integration tier is slower without it.
+  Outside a profile, its JVMs run without the optimizing compiler (`-XX:TieredStopAtLevel=1`). The integration tier is slower without it.
   `Architecture` checks the test selection (`vp run test:server:selection`) in the same Gradle start as its tests.
 - `Integration` has the `review` shard and numbered shards. [Integration shards](#integration-shards) says how the classes are split.
   Each test JVM has its own PostgreSQL container. The static shard jobs run independently. No matrix cancels a sibling.
@@ -2257,7 +2257,7 @@ In CI, Gradle applies the same rule again inside `review` and each numbered shar
 For this split, Gradle keeps a context together if its classes and one boot fit in half the shard time.
 Two test tasks run together in one Gradle build.
 Each task has a separate JVM, PostgreSQL container, temporary directory and test report.
-Each server test JVM and the Java compiler use the parallel garbage collector (`-XX:+UseParallelGC`).
+Each JVM of a Gradle test task and the Java compiler use the parallel garbage collector (`-XX:+UseParallelGC`).
 The `affected` shard uses one JVM because a pull request can select as few as one class.
 
 For a class without seconds, Gradle first divides its hash by the number of numbered shards.
