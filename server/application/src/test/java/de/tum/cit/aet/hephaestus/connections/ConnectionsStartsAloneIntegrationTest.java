@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.tuple;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ScmIdentityLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.operator.OperatorStatementQuery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyRemovals;
 import de.tum.cit.aet.hephaestus.connections.connection.BootstrapPeople;
@@ -128,7 +127,6 @@ class ConnectionsStartsAloneIntegrationTest {
             ContentAudienceGuard.class,
             MemberAiReadiness.class,
             MembershipSearch.class,
-            OperatorStatementQuery.class,
             ReviewScopeModes.class,
             TeamDecisionReferences.class,
             TeamReviewSetupPractices.class,
