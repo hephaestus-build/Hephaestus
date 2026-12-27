@@ -172,6 +172,22 @@ class CompositionControllerTest {
         verify(transcript).issuedTo(fence, secondId, "CONVERSATION", first);
         verify(transcript, never()).useCall(any(), any(), any(), any(), any());
         verifyNoInteractions(sessions);
+
+        var accepted = new CompositionSessions.ToolResult("checked", false, null, null);
+        when(sessions.tool(eq(composing.job()), eq(composing.identity()), any()))
+                .thenReturn(accepted);
+        for (var pair : Map.of(first, firstId, second, secondId).entrySet()) {
+            var valid = new CompositionController.ToolRequest(
+                    FeedbackDestination.CONVERSATION,
+                    "call-1",
+                    arguments,
+                    null,
+                    RUN_ENDS,
+                    pair.getKey(),
+                    pair.getValue());
+            assertThat(controller.tool(run, "check_package", valid)).isSameAs(accepted);
+            verify(transcript).useCall(fence, pair.getValue(), "call-1", "check_package", arguments);
+        }
     }
 
     @Test
