@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.commit;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.RepositoryItemCountProjection;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -375,22 +376,34 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
             @Param("now") Instant now);
 
     /** A sync checks one batch of older commits. A webhook leaves that work to the sync. */
+    default List<String> findShasForMetadata(Long repositoryId, int legacyLimit) {
+        List<String> due = findPendingAndFailedShas(repositoryId);
+        if (legacyLimit == 0) return due;
+        var shas = new ArrayList<>(due);
+        shas.addAll(findOlderShasForMetadata(repositoryId, legacyLimit));
+        return shas;
+    }
+
     @Query(value = """
-        SELECT sha FROM (
-            SELECT sha, id, CASE WHEN metadata_state = 'PENDING' THEN 0 ELSE 1 END AS priority
-            FROM git_commit WHERE repository_id = :repositoryId AND metadata_state IN ('PENDING', 'FAILED')
-            UNION ALL
-            (SELECT sha, id, 2 FROM git_commit
-             WHERE repository_id = :repositoryId AND metadata_state IS NULL
-               AND git_details_captured_at IS NOT NULL AND message <> ''
-               AND NOT authored_text_erased AND NOT author_erased AND NOT committer_erased
-               AND sha ~ '^[0-9a-f]{40}$'
-             ORDER BY id DESC LIMIT :legacyLimit)
-        ) due ORDER BY priority, id DESC
+        SELECT gc.sha FROM git_commit gc
+        WHERE gc.repository_id = :repositoryId AND gc.metadata_state IN ('PENDING', 'FAILED')
+        ORDER BY CASE WHEN gc.metadata_state = 'PENDING' THEN 0 ELSE 1 END, gc.id DESC
         """, nativeQuery = true)
-    List<String> findShasForMetadata(@Param("repositoryId") Long repositoryId, @Param("legacyLimit") int legacyLimit);
+    List<String> findPendingAndFailedShas(@Param("repositoryId") Long repositoryId);
+
+    @Query(value = """
+        SELECT gc.sha FROM git_commit gc
+        WHERE gc.repository_id = :repositoryId AND gc.metadata_state IS NULL
+          AND gc.git_details_captured_at IS NOT NULL AND gc.message <> ''
+          AND NOT gc.authored_text_erased AND NOT gc.author_erased AND NOT gc.committer_erased
+          AND gc.sha ~ '^[0-9a-f]{40}$'
+        ORDER BY gc.id DESC LIMIT :legacyLimit
+        """, nativeQuery = true)
+    List<String> findOlderShasForMetadata(
+            @Param("repositoryId") Long repositoryId, @Param("legacyLimit") int legacyLimit);
 
     /** A concurrent webhook or sync that fails must not reopen a finished commit. */
+    @WorkspaceAgnostic("GitHub sync records the result for the requested SHAs within one shared repository")
     @Modifying
     @Transactional
     @Query(value = """

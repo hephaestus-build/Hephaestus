@@ -114,19 +114,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
 
     @BeforeEach
     void repositoryAndScriptedGitHub() {
-        IdentityProvider provider = providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(
-                        () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
-        String name = "enrichment-" + UUID.randomUUID();
-        var created = new Repository();
-        created.setNativeId(ThreadLocalRandom.current().nextLong(1_000_000_000L, Long.MAX_VALUE));
-        created.setName(name);
-        created.setNameWithOwner("enrichment/" + name);
-        created.setHtmlUrl("https://github.com/enrichment/" + name);
-        created.setVisibility(Repository.Visibility.PRIVATE);
-        created.setProviderId(Objects.requireNonNull(provider.getId()));
-        repository = repositories.save(created);
+        repository = newRepository();
 
         when(clients.forScope(eq(SCOPE_ID), any())).thenReturn(client);
         var spec = mock(RequestSpec.class);
@@ -157,6 +145,40 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
                 SourceWritesFixture.over(new TransactionTemplate(transactionManager),
                         () -> new ConnectionFencingToken(1L, IntegrationKind.GITHUB, 0L, credentialGeneration)),
                 context.getBean(ErasedCommitActors.class));
+    }
+
+    private Repository newRepository() {
+        IdentityProvider provider = providers
+                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
+                .orElseGet(
+                        () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        String name = "enrichment-" + UUID.randomUUID();
+        var created = new Repository();
+        created.setNativeId(ThreadLocalRandom.current().nextLong(1_000_000_000L, Long.MAX_VALUE));
+        created.setName(name);
+        created.setNameWithOwner("enrichment/" + name);
+        created.setHtmlUrl("https://github.com/enrichment/" + name);
+        created.setVisibility(Repository.Visibility.PRIVATE);
+        created.setProviderId(Objects.requireNonNull(provider.getId()));
+        return repositories.save(created);
+    }
+
+    @Test
+    void shouldReadAndFinishOnlyTheRequestedRepositoryEvenWhenAnotherHasTheSameSha() {
+        var other = newRepository();
+        String sha = sha();
+        long local = commit(sha);
+        long foreign = commit(other, sha);
+        String otherOnly = sha();
+        commit(other, otherOnly);
+        answer(sha, commitData(sha, "VALID"));
+
+        sync();
+
+        assertThat(state(local)).isEqualTo("COMPLETED");
+        assertThat(state(foreign)).isEqualTo("PENDING");
+        assertThat(commits.findShasForMetadata(repository.getId(), 50)).isEmpty();
+        assertThat(commits.findShasForMetadata(other.getId(), 50)).containsExactly(otherOnly, sha);
     }
 
     /** A pushed commit is enriched with no transaction open while GitHub answers, and its rows are stored. */
@@ -590,6 +612,10 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
     }
 
     private long commit(String sha) {
+        return commit(repository, sha);
+    }
+
+    private long commit(Repository repository, String sha) {
         Instant now = Instant.now();
         commits.upsertCommit(
                 sha,
