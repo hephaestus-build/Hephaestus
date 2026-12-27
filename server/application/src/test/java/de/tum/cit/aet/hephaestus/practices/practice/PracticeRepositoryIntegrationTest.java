@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -335,13 +336,69 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(before.whatGoodLooksLike()).isEqualTo("The description explains the purpose.");
         assertThat(contract.questionChangedAt(workspace, versionIds))
                 .containsOnlyKeys(firstId, proposedId)
-                .containsEntry(
-                        firstId, versionRows.findById(latestId).orElseThrow().getCreatedAt());
+                .containsEntry(firstId, lastUse(workspace, id));
         assertThat(contract.practices(workspace, practiceIds)).isEqualTo(present);
         assertThat(contract.versions(workspace, versionIds)).isEqualTo(checked);
         assertThat(contract.practices(workspace, Set.of())).isEmpty();
         assertThat(contract.versions(workspace, Set.of())).isEmpty();
         assertThat(contract.questionChangedAt(workspace, Set.of())).isEmpty();
+    }
+
+    @Test
+    void shouldAnswerForATimeWithTheVersionThatWasInUseThen() {
+        var practice = create("used-again");
+        long workspace = practice.getWorkspace().getId();
+        long id = practice.getId();
+        var first = practice.getCurrentVersion();
+        long firstId = Objects.requireNonNull(first.getId());
+        var created = lastUse(workspace, id);
+        var other = create("used-again-other");
+        long otherWorkspace = other.getWorkspace().getId();
+        var namesake = practice(otherWorkspace, practice.getSlug(), DefinitionTestFixtures.definition());
+        long foreignId = Objects.requireNonNull(namesake.getCurrentVersion().getId());
+        versions.append(
+                namesake,
+                DefinitionTestFixtures.withCriteria(DefinitionTestFixtures.definition(), "Other criteria."),
+                null);
+        var second = versions.append(
+                practice,
+                DefinitionTestFixtures.withCriteria(DefinitionTestFixtures.definition(), "Other criteria."),
+                null);
+        var changed = lastUse(workspace, id);
+        jdbc.update(
+                "UPDATE practice SET current_version_id = ? WHERE id = ? AND workspace_id = ?", firstId, id, workspace);
+        var back = lastUse(workspace, id);
+        var draft = versions.create(new PracticeVersionService.NewPractice(
+                workspace,
+                "never-used",
+                practice.getKind(),
+                DefinitionTestFixtures.definition(),
+                null,
+                0,
+                null,
+                PracticeState.DRAFT,
+                null));
+
+        var ids = Set.of(id, draft.getId(), namesake.getId());
+        assertThat(created).isEqualTo(first.getCreatedAt());
+        assertThat(queries.meaningKeysAt(workspace, ids, created.minusMillis(1)))
+                .isEmpty();
+        assertThat(queries.meaningKeysAt(workspace, ids, created)).containsOnly(Map.entry(id, first.getMeaningKey()));
+        assertThat(queries.meaningKeysAt(workspace, ids, changed)).containsOnly(Map.entry(id, second.getMeaningKey()));
+        assertThat(queries.meaningKeysAt(workspace, ids, back)).containsOnly(Map.entry(id, first.getMeaningKey()));
+        assertThat(contract.questionChangedAt(
+                        workspace, Set.of(firstId, Objects.requireNonNull(second.getId()), foreignId)))
+                .containsOnly(Map.entry(firstId, changed), Map.entry(second.getId(), back));
+    }
+
+    private Instant lastUse(long workspaceId, long practiceId) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                        "SELECT used_at FROM practice_version_use WHERE workspace_id = ? AND practice_id = ?"
+                                + " ORDER BY id DESC LIMIT 1",
+                        Timestamp.class,
+                        workspaceId,
+                        practiceId))
+                .toInstant();
     }
 
     @Test
@@ -488,7 +545,7 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(versionRows.findAt(workspaceId, practiceIds, first.getCreatedAt()))
                 .extracting(v -> v.id())
                 .containsExactly(firstVersionId);
-        assertThat(versionRows.findAt(workspaceId, practiceIds, latest.getCreatedAt()))
+        assertThat(versionRows.findAt(workspaceId, practiceIds, lastUse(workspaceId, own.getId())))
                 .extracting(v -> v.id())
                 .containsExactly(latestVersionId);
         assertThat(versionRows.findAt(
@@ -541,7 +598,7 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(meanings.keys(workspaceId, Set.of(practiceId, namesake.getId()))
                         .keyOfVersion())
                 .containsOnly(Map.entry(first, first), Map.entry(latest, first));
-        assertThat(queries.meaningKeysAt(workspaceId, Set.of(practiceId), corrected.getCreatedAt()))
+        assertThat(queries.meaningKeysAt(workspaceId, Set.of(practiceId), lastUse(workspaceId, practiceId)))
                 .containsOnly(Map.entry(practiceId, first));
         assertThat(contract.questionChangedAt(workspaceId, Set.of(first))).isEmpty();
         assertThat(reviewDigests.withSameDigest(workspaceId, latest)).containsExactly(latest);

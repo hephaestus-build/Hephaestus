@@ -28,13 +28,14 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
         """)
     List<PracticeVersion> findWithPracticesAndDrafts(long workspaceId, Collection<Long> ids);
 
+    /** The version of each practice that was in use at that time; a practice that was not in use yet is absent. */
     @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository$MeaningAt(v.id, v.practice.id, v.meaningKey)
-        FROM PracticeVersion v
-        WHERE v.workspaceId = :workspaceId AND v.practice.id IN :practiceIds AND v.createdAt <= :at AND v.proposed = false
-        AND NOT EXISTS (SELECT newer.id FROM PracticeVersion newer
-            WHERE newer.workspaceId = :workspaceId AND newer.practice.id = v.practice.id
-            AND newer.createdAt <= :at AND newer.number > v.number AND newer.proposed = false)
+        SELECT new de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository$MeaningAt(v.id, used.practiceId, v.meaningKey)
+        FROM PracticeVersionUse used JOIN PracticeVersion v ON v.workspaceId = used.workspaceId AND v.id = used.practiceVersionId
+        WHERE used.workspaceId = :workspaceId AND used.practiceId IN :practiceIds AND used.usedAt <= :at
+        AND NOT EXISTS (SELECT newer.id FROM PracticeVersionUse newer
+            WHERE newer.workspaceId = :workspaceId AND newer.practiceId = used.practiceId
+            AND newer.usedAt <= :at AND newer.id > used.id)
         """)
     List<MeaningAt> findAt(long workspaceId, Collection<Long> practiceIds, Instant at);
 
@@ -60,10 +61,12 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
     List<PracticeVersion> findByWorkspaceIdAndPracticeIdAndProposedTrueOrderByNumberAsc(
             Long workspaceId, Long practiceId);
 
+    /** Every version of the practices that own these versions: one row for each time it came into use, or one without. */
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository$VersionQuestion(
-            v.id, v.practice.id, v.number, v.meaningKey, v.createdAt, v.proposed)
-        FROM PracticeVersion v
+            v.id, v.practice.id, v.number, v.meaningKey, used.id, used.usedAt)
+        FROM PracticeVersion v LEFT JOIN PracticeVersionUse used
+            ON used.workspaceId = v.workspaceId AND used.practiceVersionId = v.id
         WHERE v.workspaceId = :workspaceId AND v.practice.id IN (
             SELECT named.practice.id FROM PracticeVersion named
             WHERE named.workspaceId = :workspaceId AND named.id IN :versionIds)
@@ -71,7 +74,12 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
     List<VersionQuestion> questionsOfOwners(long workspaceId, Collection<Long> versionIds);
 
     record VersionQuestion(
-            long id, long practiceId, int number, long meaningKey, Instant createdAt, boolean proposed) {}
+            long id,
+            long practiceId,
+            int number,
+            long meaningKey,
+            @Nullable Long useId,
+            @Nullable Instant usedAt) {}
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository$PreviousDefinition(

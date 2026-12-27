@@ -113,6 +113,21 @@ If there are none, the ID of the new version starts a new key.
 The key is a value. It stays when the version that it names is deleted.
 A version never changes its key.
 
+### When a version was in use
+
+`practice_version_use` has a row for each time that a version of a practice came into use.
+A trigger on `practice` writes it when a practice first comes into use, and when the current version of a practice in use changes.
+The IDs of the rows give the order. A draft has none.
+
+The migration that added the table wrote one row for each version that was in use before.
+Its time is the creation time of the version.
+For the version with which a draft came into use, it is the time of the audit entry of that start.
+The earlier versions of such a draft have no row.
+If retention had already deleted that entry, the migration took the practice for one that never was a draft.
+
+A reader that asks which version counted at an earlier time reads this table.
+The creation time of a version does not answer that question.
+
 ## Workflow packages
 
 A workflow package is a set of files that checks one or more practices.
