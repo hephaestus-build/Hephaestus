@@ -8,6 +8,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
+import de.tum.cit.aet.hephaestus.connections.inbox.FailedEventReplayService;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
@@ -28,11 +31,23 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 
 /** The end of a connection erases the source-control data of its workspace and records the erasure once. */
 class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
     private static final String GITLAB = "https://gitlab.example.com";
+
+    @Autowired
+    private ProviderEventStore inbox;
+
+    @Autowired
+    private FailedEventReplayService replays;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     @Autowired
     private ReviewIntegrationData data;
@@ -91,6 +106,64 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldEndOnlyTheOpenGitLabEventsWhenTheWorkspaceErasesItsConnection() {
+        long id = workspace.getId();
+        String subject =
+                "gitlab.?connection." + connection(IntegrationKind.GITLAB).getId() + ".issue";
+        long queued = StoredEventHandling.stored(inbox, jdbc, id, subject);
+        long held = StoredEventHandling.leased(inbox, jdbc, id, subject);
+        long failed = StoredEventHandling.leased(inbox, jdbc, id, subject);
+        assertThat(inbox.dead(failed, 1, "Failure", Duration.ZERO)).isTrue();
+        long other = StoredEventHandling.stored(inbox, jdbc, id, "outline.subscription.documents~update");
+        long unassigned = StoredEventHandling.stored(inbox, jdbc, null, subject);
+
+        var ended = endAccess();
+        assertThat(erasures.eraseDue(id, ended.getId())).isEqualTo(ConnectionErasures.Outcome.DONE);
+
+        assertThat(jdbc.queryForList("""
+                SELECT id FROM provider_event WHERE id IN (?,?,?) AND state = 'DONE'
+                AND octet_length(payload) = 0 AND leased_until IS NULL AND error_class IS NULL AND ended_at IS NOT NULL
+                """, Long.class, queued, held, failed))
+                .containsExactlyInAnyOrder(queued, held, failed);
+        assertThat(jdbc.queryForList("""
+                SELECT id FROM provider_event WHERE id IN (?,?) AND state = 'QUEUED' AND octet_length(payload) > 0
+                """, Long.class, other, unassigned)).containsExactlyInAnyOrder(other, unassigned);
+        ConnectionFixtures.connect(service, connection(IntegrationKind.GITLAB));
+        assertThatThrownBy(() -> replays.replayWorkspace(id, failed, 42L))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+    }
+
+    @Test
+    void shouldLeaveTheErasureDueWhenAHandlerHoldsTheEventAndNeedsTheWorkspace() {
+        long id = workspace.getId();
+        long held = StoredEventHandling.leased(inbox, jdbc, id, "gitlab.?connection.1.member");
+        var ended = endAccess();
+
+        var race = meetings.meet(
+                Tx.stopping(
+                        () -> Objects.requireNonNull(transactions.execute(status -> {
+                            assertThat(inbox.claimStep(held, 1, "member")).isTrue();
+                            return Objects.requireNonNull(jdbc.queryForObject(
+                                    "SELECT id FROM workspace WHERE id = ? FOR NO KEY UPDATE", Long.class, id));
+                        })),
+                        "INSERT INTO provider_event_step"),
+                Tx.running(() -> {
+                    sweeper.eraseNow(id, ended.getId());
+                    return connection(IntegrationKind.GITLAB).getEraseAfter() != null;
+                }));
+
+        assertThat(race.secondWaited()).isFalse();
+        assertThat(race.first()).isEqualTo(id);
+        assertThat(race.second()).isTrue();
+        assertOnlyReviewsErased(ended);
+        sweeper.sweepNow();
+        assertFinished(ended);
+        assertThat(inbox.complete(held, 1)).isFalse();
+    }
+
+    @Test
     void shouldResumeAfterAStopBetweenReviewsAndWork() {
         var ended = endAccess();
         var reviews = owners.stream()
@@ -114,6 +187,7 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepTheErasureOfReviewsWhenTheSourceTransactionRollsBack() {
+        long event = StoredEventHandling.stored(inbox, jdbc, workspace.getId(), "gitlab.?connection.1.issue");
         var ended = endAccess();
         var schema = PostgreSQLTestContainer.ownerJdbc();
         schema.execute("ALTER TABLE connection_audit ADD CONSTRAINT refuse_erasure CHECK (connection_id <> "
@@ -121,6 +195,10 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
         try {
             sweeper.eraseNow(workspace.getId(), ended.getId());
             assertOnlyReviewsErased(ended);
+            assertThat(count(
+                            "SELECT count(*) FROM provider_event WHERE id = ? AND state = 'QUEUED' AND octet_length(payload) > 0",
+                            event))
+                    .isOne();
         } finally {
             schema.execute("ALTER TABLE connection_audit DROP CONSTRAINT refuse_erasure");
         }

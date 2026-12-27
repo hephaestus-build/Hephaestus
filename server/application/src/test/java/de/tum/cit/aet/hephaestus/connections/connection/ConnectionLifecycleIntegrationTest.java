@@ -9,6 +9,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.CheckedConnect.Reconnect
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.EndedConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
@@ -46,6 +48,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     private static final String TEAM = "lifecycle-team";
+
+    @Autowired
+    private ProviderEventStore inbox;
+
+    @Autowired
+    private ConnectionErasures erasures;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -375,10 +383,26 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldKeepThePayloadWhenTheErasureDateHasNotCome() {
+        var original = connection();
+        long id = original.getWorkspaceId();
+        long event = StoredEventHandling.stored(inbox, jdbc, id, "github.org.app.issues");
+        ConnectionFixtures.removeAndKeepData(original, Instant.now().plusSeconds(3600));
+        connections.saveAndFlush(original);
+
+        assertThat(erasures.eraseDue(id, original.getId())).isEqualTo(ConnectionErasures.Outcome.SKIPPED);
+        assertThat(jdbc.queryForMap(
+                        "SELECT state, octet_length(payload) > 0 AS content FROM provider_event WHERE id = ?", event))
+                .containsEntry("state", "QUEUED")
+                .containsEntry("content", true);
+    }
+
+    @Test
     void shouldMoveTheActivationWithAReconnectOnly() {
         var original = connection();
         long workspaceId = original.getWorkspaceId();
         var before = Instant.now().minusSeconds(1);
+        long event = StoredEventHandling.stored(inbox, jdbc, workspaceId, "github.org.app.issues");
 
         assertThat(replaceToken(original, "replaced", current(original).fencingToken()))
                 .isPresent();
@@ -387,6 +411,8 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
                 .as("a new token and a connect of an active connection leave it")
                 .contains(Instant.EPOCH);
 
+        assertThat(jdbc.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, event))
+                .isEqualTo("QUEUED");
         ConnectionFixtures.end(connectionLifecycle, current(original));
         assertThat(activeConnections.findActive(workspaceId))
                 .as("a removed connection")
