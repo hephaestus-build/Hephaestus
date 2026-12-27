@@ -684,7 +684,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         recorder.recordCopiedJob(history.getId());
         evidence.captures().finishCapture(job, CapturedCopies.noFiles()).close();
         assertThat(evidence.receipts()
-                        .custody(job.getWorkspaceId(), List.of(job.getId()))
+                        .custody(job.getWorkspaceId(), List.of(job.getId()), null)
                         .copiedIdentities())
                 .containsExactlyInAnyOrder(
                         maker.withMadeChange(true),
@@ -701,7 +701,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         evidence.captures().finishCapture(job, CapturedCopies.noFiles()).close();
         jdbc.update("DELETE FROM person_evidence_copy WHERE id=?", first);
         assertThat(evidence.receipts()
-                        .custody(job.getWorkspaceId(), List.of(job.getId()))
+                        .custody(job.getWorkspaceId(), List.of(job.getId()), null)
                         .copiedIdentities())
                 .as("the second attempt's own receipt")
                 .containsExactlyInAnyOrder(
@@ -890,7 +890,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
                     .as("the developer the support is about, and whoever its source review copied")
                     .contains("https://late.example#77", "https://source.example#5");
             assertThat(evidence.receipts()
-                            .custody(workspace.getId(), List.of(running.getId()))
+                            .custody(workspace.getId(), List.of(running.getId()), null)
                             .copiedIdentities())
                     .as("a read after the capture adds nobody who made the change")
                     .extracting(PersonCopyIdentity::madeChange)
@@ -1198,7 +1198,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
 
     private HistoryCopy historyCopy(
             Evidence evidence, long workspaceId, List<UUID> producingJobs, PersonCopyIdentity developer) {
-        var custody = evidence.receipts().custody(workspaceId, producingJobs);
+        var custody = evidence.receipts().custody(workspaceId, producingJobs, null);
         var identities = new ArrayList<>(custody.copiedIdentities());
         identities.add(developer);
         return new HistoryCopy(custody.complete(), identities, custody.repositoryIds(), custody.sourceJobIds());

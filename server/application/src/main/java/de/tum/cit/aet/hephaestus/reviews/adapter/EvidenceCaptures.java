@@ -397,11 +397,12 @@ public class EvidenceCaptures {
 
     private Set<UUID> recordVouchedHistoricalJobs(long workspaceId, Set<UUID> sourceJobs, JdbcOperations controls) {
         var receipts = controls.query(
-                "SELECT job_id,state,payload::text FROM person_evidence_copy WHERE workspace_id=? AND job_id=ANY(?)",
+                "SELECT job_id,state,payload::text,id FROM person_evidence_copy WHERE workspace_id=? AND job_id=ANY(?)",
                 (rs, row) -> new EvidenceReceipts.SourceReceipt(
                         Objects.requireNonNull(rs.getObject(1, UUID.class)),
                         Objects.requireNonNull(rs.getString(2)),
-                        mapper.readTree(Objects.requireNonNull(rs.getString(3)))),
+                        mapper.readTree(Objects.requireNonNull(rs.getString(3))),
+                        Objects.requireNonNull(rs.getObject(4, UUID.class))),
                 workspaceId,
                 new SqlArrayValue("uuid", sourceJobs.toArray()));
         var byJob = receipts.stream().collect(Collectors.groupingBy(EvidenceReceipts.SourceReceipt::jobId));
@@ -409,7 +410,7 @@ public class EvidenceCaptures {
         var people = new HashMap<UUID, List<PersonCopyIdentity>>();
         for (UUID sourceJob : sourceJobs) {
             var rows = byJob.getOrDefault(sourceJob, List.of());
-            var dependency = this.receipts.dependencies(Set.of(sourceJob), rows);
+            var dependency = this.receipts.dependencies(Set.of(sourceJob), rows, null);
             if (!dependency.complete()) continue;
             try {
                 if (rows.stream()

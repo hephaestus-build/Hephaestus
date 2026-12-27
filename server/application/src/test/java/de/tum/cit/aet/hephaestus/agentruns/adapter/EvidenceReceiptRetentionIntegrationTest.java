@@ -150,7 +150,7 @@ class EvidenceReceiptRetentionIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(batch).containsOnlyKeys(all);
         all.forEach(job -> assertThat(batch.get(job))
                 .as("custody of job %s", job)
-                .isEqualTo(custody.custody(workspace.getId(), List.of(job))));
+                .isEqualTo(custody.custody(workspace.getId(), List.of(job), null)));
         assertThat(batch)
                 .hasEntrySatisfying(
                         complete, held -> assertThat(held.complete()).isTrue());

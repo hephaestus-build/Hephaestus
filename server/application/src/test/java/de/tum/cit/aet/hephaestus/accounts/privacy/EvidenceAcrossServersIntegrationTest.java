@@ -376,7 +376,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
         assertThat(a.evidenceReceipts.currentCopy(jobs.findById(job.getId()).orElseThrow()))
                 .isPresent();
         assertThat(a.evidenceReceipts
-                        .custody(job.getWorkspaceId(), List.of(job.getId()))
+                        .custody(job.getWorkspaceId(), List.of(job.getId()), null)
                         .complete())
                 .as("the results of the next attempt can be admitted")
                 .isTrue();

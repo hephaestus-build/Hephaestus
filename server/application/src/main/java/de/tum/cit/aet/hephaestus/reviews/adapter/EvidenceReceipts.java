@@ -92,34 +92,39 @@ public class EvidenceReceipts {
     Dependencies dependencies(JdbcOperations controls, long workspaceId, Collection<UUID> sources) {
         if (sources.isEmpty())
             return new Dependencies(true, List.of(), List.of(), List.of(), new DependencyCounts(0, 0, 0, 0, 0));
-        return dependencies(sources, receipts(controls, workspaceId, sources));
+        return dependencies(sources, receipts(controls, workspaceId, sources), null);
     }
 
     private List<SourceReceipt> receipts(JdbcOperations controls, long workspaceId, Collection<UUID> sources) {
         return controls.query(
                 """
-                SELECT job_id,state,payload::text FROM person_evidence_copy
+                SELECT job_id,state,payload::text,id FROM person_evidence_copy
                 WHERE workspace_id=? AND job_id=ANY(?)
                 """,
                 (rs, row) -> new SourceReceipt(
                         Objects.requireNonNull(rs.getObject(1, UUID.class)),
                         Objects.requireNonNull(rs.getString(2)),
-                        mapper.readTree(Objects.requireNonNull(rs.getString(3)))),
+                        mapper.readTree(Objects.requireNonNull(rs.getString(3))),
+                        Objects.requireNonNull(rs.getObject(4, UUID.class))),
                 workspaceId,
                 new SqlArrayValue("uuid", sources.toArray()));
     }
 
     /**
      * A receipt that is still {@code CAPTURING} published no copy, so no result rests on it: its server died, or it
-     * captures now. It counts only for a job without another receipt, which stays incomplete.
+     * captures now. It counts only for a job without another receipt, which stays incomplete, and for {@code capturing}.
+     *
+     * @param capturing the copy whose capture asks, or null when none does
      */
-    Dependencies dependencies(Collection<UUID> sources, List<SourceReceipt> found) {
+    Dependencies dependencies(Collection<UUID> sources, List<SourceReceipt> found, @Nullable UUID capturing) {
         var ended = found.stream()
                 .filter(receipt -> !receipt.state().equals("CAPTURING"))
                 .map(SourceReceipt::jobId)
                 .collect(Collectors.toSet());
         var receipts = found.stream()
-                .filter(receipt -> !receipt.state().equals("CAPTURING") || !ended.contains(receipt.jobId()))
+                .filter(receipt -> !receipt.state().equals("CAPTURING")
+                        || !ended.contains(receipt.jobId())
+                        || receipt.id().equals(capturing))
                 .toList();
         var covered = receipts.stream().map(SourceReceipt::jobId).collect(Collectors.toSet());
         boolean complete = covered.containsAll(sources)
@@ -149,11 +154,16 @@ public class EvidenceReceipts {
         return new Dependencies(complete, identities, repositories, sourceJobIds, counts);
     }
 
-    /** Keeps known privacy controls even when retained copy authority is incomplete. */
-    public HistoryCustody custody(long workspaceId, List<UUID> producingJobs) {
+    /**
+     * Keeps known privacy controls even when retained copy authority is incomplete.
+     *
+     * @param capturing the copy whose capture asks, or null when none does
+     */
+    public HistoryCustody custody(long workspaceId, List<UUID> producingJobs, @Nullable UUID capturing) {
         if (producingJobs.isEmpty()) return new HistoryCustody(false, false, List.of(), List.of(), List.of());
         try (var admission = fence.capture()) {
-            var retained = dependencies(admission.jdbc(), workspaceId, producingJobs);
+            var retained =
+                    dependencies(producingJobs, receipts(admission.jdbc(), workspaceId, producingJobs), capturing);
             var identities = identities(retained);
             return custody(producingJobs, retained, identities, isSuppressed(identities, admission.jdbc()));
         }
@@ -172,7 +182,7 @@ public class EvidenceReceipts {
             Map<UUID, Dependencies> retained = new LinkedHashMap<>();
             Map<UUID, List<PersonCopyIdentity>> identities = new HashMap<>();
             for (var job : jobs) {
-                var dependencies = dependencies(List.of(job), receipts.getOrDefault(job, List.of()));
+                var dependencies = dependencies(List.of(job), receipts.getOrDefault(job, List.of()), null);
                 retained.put(job, dependencies);
                 identities.put(job, identities(dependencies));
             }
@@ -215,7 +225,7 @@ public class EvidenceReceipts {
                 List.copyOf(sourceJobIds));
     }
 
-    record SourceReceipt(UUID jobId, String state, JsonNode payload) {}
+    record SourceReceipt(UUID jobId, String state, JsonNode payload, UUID id) {}
 
     /** Closed custody refusal, distinct from a temporarily unavailable source or database transport failure. */
     @NamedInterface(name = "evidence", propagate = false)

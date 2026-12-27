@@ -270,6 +270,9 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         scenarioAccountId = Objects.requireNonNull(scenario.account().getId());
         when(custody.find(anyLong(), anyList()))
                 .thenAnswer(call -> new HistoryCustody(true, false, List.of(), List.of(), call.getArgument(1)));
+        when(custody.findDuringCapture(anyLong(), any(), any()))
+                .thenAnswer(
+                        call -> new HistoryCustody(false, true, List.of(), List.of(), List.of(call.getArgument(1))));
     }
 
     void running(ReviewAdmissionData.Pending p, int attempt) {

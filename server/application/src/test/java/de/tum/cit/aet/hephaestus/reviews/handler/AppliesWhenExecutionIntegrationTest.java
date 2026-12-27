@@ -17,6 +17,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAiChoices;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -141,6 +143,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -256,6 +259,9 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
     @Autowired
     PersonAiChoices aiChoices;
 
+    @Autowired
+    PersonDataCopyRecorder recorder;
+
     private final JobEvidenceFiles files = mock(JobEvidenceFiles.class);
     private final KeptCopies keptCopies = mock(KeptCopies.class);
     private final EvidenceFileReads reads = mock(EvidenceFileReads.class);
@@ -267,6 +273,9 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         databaseTestUtils.cleanDatabase();
         when(custody.find(anyLong(), anyList()))
                 .thenAnswer(call -> new HistoryCustody(true, false, List.of(), List.of(), call.getArgument(1)));
+        when(custody.findDuringCapture(anyLong(), any(), any()))
+                .thenAnswer(call ->
+                        receipts.custody(call.getArgument(0), List.of(call.getArgument(1)), call.getArgument(2)));
     }
 
     private ReviewAdmissionData.Pending pending() {
@@ -1119,6 +1128,10 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
 
     /** A pull request practice that reads its core record and, optionally, one more source. */
     private static PracticeDefinition readingAlso(SourceKind source) {
+        return reading(source, ReadNeed.OPTIONAL);
+    }
+
+    private static PracticeDefinition reading(SourceKind source, ReadNeed need) {
         var d = DefinitionTestFixtures.definition();
         return new PracticeDefinition(
                 d.name(),
@@ -1129,7 +1142,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                         "3.2.0",
                         List.of(
                                 new PracticeReadSource(PullRequestContentSource.CORE, ReadNeed.REQUIRED),
-                                new PracticeReadSource(source, ReadNeed.OPTIONAL))),
+                                new PracticeReadSource(source, need))),
                 d.reviewedBy(),
                 d.criteria(),
                 d.script(),
@@ -1143,7 +1156,8 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
      * One person's refusal covers one source. The item's source here refuses the diff for a commit author who chose
      * No AI, which {@code ScmCaptureContributors} does for the commits of a reviewed pull request, and captures every
      * other source. The practice that reads the diff is withheld for consent, and the practice that reads the comments
-     * is captured.
+     * is captured. The capture that follows the refused one also reads a new writer, and it withholds a practice whose
+     * required source is unavailable. That item names the writer: its capture read them, and nothing writes it later.
      */
     @Test
     void shouldWithholdOnlyThePracticeThatReadsTheRefusedSourceAndCaptureTheOther() {
@@ -1158,6 +1172,18 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 0,
                 scenario.account().getId()));
         admissions.assigned(pending, comments);
+        var threads = practiceVersions.create(new PracticeVersionService.NewPractice(
+                scenario.workspace().getId(),
+                "read-threads-" + UUID.randomUUID().toString().substring(0, 8),
+                scenario.item().getKind(),
+                reading(ReviewThreadContentSource.KIND, ReadNeed.REQUIRED),
+                null,
+                0,
+                scenario.account().getId()));
+        admissions.assigned(pending, threads);
+        when(custody.find(anyLong(), anyList()))
+                .thenAnswer(call -> receipts.custody(call.getArgument(0), call.getArgument(1), null));
+        var refused = new AtomicBoolean();
         var job = jobs.findById(pending.jobId()).orElseThrow();
         var assignment = assignments.load(job).getFirst();
         var snapshot = ItemFixtures.snapshot(assignment.item(), Map.of())
@@ -1168,23 +1194,37 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         when(source.capture(eq(snapshot), any())).thenAnswer(call -> {
             CaptureRequest request = call.getArgument(1);
             if (request.sources().contains(PullRequestContentSource.DIFF)) {
+                refused.set(true);
                 throw new ItemCaptureException(
                         ItemCaptureCode.CONSENT_WITHHELD, "A contributor has withheld permission to process this work");
             }
-            return CaptureContribution.empty();
+            if (refused.get())
+                recorder.recordWriter(new PersonCopyIdentity("GITHUB", "https://github.com", "later-writer", null));
+            return request.sources().contains(ReviewThreadContentSource.KIND)
+                    ? CaptureContribution.unavailable(request.sources(), SourceAbsenceReason.NO_PROVIDER)
+                    : CaptureContribution.empty();
         });
         when(source.record(eq(snapshot), any()))
                 .thenReturn(mapper.createObjectNode().put("title", "Captured change"));
-        captureFiles(job);
         var contexts = new ItemEvidenceCapture(
                 List.of(source), catalogs, new JobFolderIndexBuilder(catalogs, mapper, Clock.systemUTC()));
 
-        try (var prepared = handler(contexts).prepareInputs(job)) {
+        try (var prepared = handler(contexts, evidenceFiles, keptCopies).prepareInputs(job)) {
             assertThat(Objects.requireNonNull(prepared.automatedReviewReadinessReport())
                             .decisions())
-                    .singleElement()
-                    .satisfies(decision -> assertThat(decision.practiceSlug()).isEqualTo(comments.getSlug()));
+                    .extracting(decision -> decision.practiceSlug() + " " + decision.ready())
+                    .containsExactlyInAnyOrder(comments.getSlug() + " true", threads.getSlug() + " false");
         }
+        assertThat(jdbc.queryForList(
+                        "SELECT i.state || ' ' || i.reason || ' ' || p.subject FROM review_item i"
+                                + " JOIN review_item_copied_identity p ON p.workspace_id=i.workspace_id"
+                                + " AND p.review_id=i.review_id AND p.practice_id=i.practice_id AND p.item_id=i.item_id"
+                                + " WHERE i.workspace_id=? AND i.job_id=? AND i.practice_id=?",
+                        String.class,
+                        job.getWorkspaceId(),
+                        job.getId(),
+                        threads.getId()))
+                .containsExactly("WITHHELD READINESS_REFUSED later-writer");
 
         long workspaceId = job.getWorkspaceId();
         var diffMembership = reviewItems.findByWorkspaceIdAndReviewIdAndPracticeIdAndJobIdOrderByItemIdAsc(

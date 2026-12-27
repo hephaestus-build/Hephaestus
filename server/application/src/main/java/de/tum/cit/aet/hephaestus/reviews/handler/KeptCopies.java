@@ -81,8 +81,9 @@ class KeptCopies {
     }
 
     /**
-     * When an attempt that starts its work now returns its result at the latest. The recorded files go when the copy
-     * expires, also while an attempt runs, and another server then cannot build the attempt's folder.
+     * The end of the last upload of an attempt whose work starts now. The recorded files go when the copy expires, also
+     * while an attempt runs, and another server then cannot build the attempt's folder. The work starts only after the
+     * preparation, which has no limit of its own, so after a long one the upload can end later than this.
      */
     private Instant lastUse(ReviewJob job) {
         return clock.instant()
