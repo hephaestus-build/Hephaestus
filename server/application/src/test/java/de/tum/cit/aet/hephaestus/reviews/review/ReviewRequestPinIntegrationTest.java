@@ -32,16 +32,22 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.version.WorkflowPin;
+import de.tum.cit.aet.hephaestus.practices.version.WorkflowVersionService;
+import de.tum.cit.aet.hephaestus.reviews.handler.WorkflowInputs;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowInvocation;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -63,6 +69,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -88,6 +95,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
 
 class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegrationTest {
     private static final String COMMIT = "a".repeat(40);
@@ -143,6 +151,12 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
 
     @Autowired
     private ReviewRecorder recorder;
+
+    @Autowired
+    private WorkflowVersionService packages;
+
+    @Autowired
+    private JsonMapper json;
 
     @Autowired
     private WorkspaceQueries workspaceQueries;
@@ -423,6 +437,113 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
     }
 
     @Test
+    void shouldStoreWhichPracticesOnePackageChecksAndStageItForTheirRun(
+            @Autowired ReviewSnapshotQuery snapshots,
+            @Autowired ReviewAssignmentQuery members,
+            @Autowired WorkflowInputs inputs) {
+        var review = itemReview();
+        recordFingerprintReads(review.ref());
+        var second = practiceVersions.create(new PracticeVersionService.NewPractice(
+                review.workspace(),
+                "says-how-to-verify",
+                review.practice().getKind(),
+                review.definition(),
+                null,
+                0,
+                review.request().requestedById(),
+                PracticeState.ACTIVE,
+                null));
+        var reviewAgent = List.of("review-agent");
+        long workflow = workflowPackage(
+                review.workspace(),
+                review.practice(),
+                review.definition(),
+                Map.of("names-issue", reviewAgent, "verify", reviewAgent));
+        practiceVersions.appendWithWorkflow(
+                review.practice(), review.definition(), new WorkflowPin(workflow, "names-issue"), null);
+        practiceVersions.appendWithWorkflow(second, review.definition(), new WorkflowPin(workflow, "verify"), null);
+
+        var id = service.request(ReviewRequest.builder()
+                .workspaceId(review.workspace())
+                .itemId(review.ref().itemId())
+                .kind(ReviewKind.ITEM)
+                .origin(ReviewOrigin.REQUEST)
+                .requestedById(review.request().requestedById())
+                .practiceIds(List.of(review.practice().getId(), second.getId()))
+                .build());
+
+        var stored = snapshots.find(review.workspace(), id).orElseThrow();
+        var both = List.of(review.practice().getId(), second.getId());
+        assertThat(stored.invocations()).containsExactly(new WorkflowInvocation(workflow, both));
+        var staged = new HashMap<String, byte[]>();
+        inputs.stage(
+                staged,
+                UUID.randomUUID(),
+                stored,
+                List.copyOf(
+                        members.findForItem(review.workspace(), id, review.ref().itemId(), both)
+                                .values()));
+        assertThat(staged)
+                .containsOnlyKeys(
+                        "inputs/workflows/0/workflow.json",
+                        "inputs/workflows/0/workflow.ts",
+                        "inputs/workflows/0/run.json");
+        assertThat(json.readTree(staged.get("inputs/workflows/0/run.json")).path("assignments"))
+                .extracting(open -> open.path("practice").asString())
+                .containsExactlyInAnyOrder("names-issue", "verify");
+    }
+
+    /** Its practice is still checked from the definition. */
+    @Test
+    void shouldStoreNoRunOfAPackageForATrial(@Autowired ReviewSnapshotQuery snapshots) {
+        var review = itemReview();
+        recordFingerprintReads(review.ref());
+        long practice = another(review, List.of("review-agent"));
+
+        var id = service.request(ReviewRequest.builder()
+                .workspaceId(review.workspace())
+                .itemId(review.ref().itemId())
+                .kind(ReviewKind.TRIAL)
+                .origin(ReviewOrigin.TRIAL)
+                .requestedById(review.request().requestedById())
+                .practiceIds(List.of(practice))
+                .requestKey(UUID.randomUUID())
+                .requestDigest("d".repeat(64))
+                .build());
+
+        assertThat(snapshots.find(review.workspace(), id).orElseThrow().invocations())
+                .isEmpty();
+    }
+
+    /** Saves a package that checks practices like {@code like} in one run, each with the model purposes it lists. */
+    private long workflowPackage(
+            long workspace, Practice like, PracticeDefinition definition, Map<String, List<String>> purposes) {
+        var practices = purposes.entrySet().stream()
+                .collect(Collectors.toMap(
+                        Map.Entry::getKey,
+                        named -> Map.of(
+                                "itemKind",
+                                like.getKind().value(),
+                                "modelPurposes",
+                                named.getValue(),
+                                "reads",
+                                definition.reads())));
+        var manifest = json.writeValueAsString(Map.of(
+                "format",
+                "hephaestus.workflow/1",
+                "name",
+                "Hand-off",
+                "runsTogether",
+                true,
+                "steps",
+                List.of(Map.of("name", "read-linked-issue", "label", "Reading the linked issue")),
+                "practices",
+                practices));
+        return packages.save(
+                workspace, "hand-off", Map.of("workflow.json", manifest, "workflow.ts", "export {};\n"), null);
+    }
+
+    @Test
     void shouldTreatATrialPinOfAnotherPracticeInTheWorkspaceAsMissing() {
         var review = itemReview();
         var other = practiceVersions.create(new PracticeVersionService.NewPractice(
@@ -633,21 +754,15 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
     void shouldWithholdOnlyThePracticeWhoseModelPurposeIsUnknown() {
         var review = itemReview();
         long agent = review.practice().getId();
-        long unknown = another(review.workspace(), review.practice(), review.definition());
-        long none = another(review.workspace(), review.practice(), review.definition());
+        long named = another(review, List.of("review-agent"));
+        long unknown = another(review, List.of("review-agent", "image-reader"));
+        long none = another(review, List.of());
 
-        assertThat(recorded(
-                        review,
-                        Map.of(
-                                agent,
-                                List.of("review-agent"),
-                                unknown,
-                                List.of("review-agent", "image-reader"),
-                                none,
-                                List.of())))
+        assertThat(recorded(review, agent, named, unknown, none))
                 .extracting(Recorded::practice, Recorded::status, Recorded::reason, Recorded::item, Recorded::models)
                 .containsExactlyInAnyOrder(
                         tuple(agent, "QUEUED", null, "LISTED", 1),
+                        tuple(named, "QUEUED", null, "LISTED", 1),
                         tuple(unknown, "WITHHELD", "MODEL_PURPOSE_UNKNOWN", "WITHHELD", 1),
                         tuple(none, "QUEUED", null, "LISTED", 0));
     }
@@ -656,16 +771,15 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
     void shouldKeepTheModelDigestOfAPracticeWithoutAModelWhenTheReviewModelChanges() {
         var review = itemReview();
         long agent = review.practice().getId();
-        long none = another(review.workspace(), review.practice(), review.definition());
-        var names = Map.of(agent, List.of("review-agent"), none, List.<String>of());
-        var before = digests(recorded(review, names));
+        long none = another(review, List.of());
+        var before = digests(recorded(review, agent, none));
 
         when(models.models(eq(review.workspace()), anyList()))
                 .thenReturn(List.of(new BoundModelSlot(
                         "review",
                         ModelKind.CHAT,
                         new FrozenModel("instance:2", "OPENAI_COMPLETIONS", "other-model", null, Map.of()))));
-        var after = digests(recorded(review, names));
+        var after = digests(recorded(review, agent, none));
 
         assertThat(after.get(none)).isEqualTo(before.get(none));
         assertThat(after.get(agent)).isNotEqualTo(before.get(agent));
@@ -674,11 +788,10 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
     @Test
     void shouldRefuseAReviewWhoseEveryPracticeNamesAnUnknownModelPurpose() {
         var review = itemReview();
-        long first = review.practice().getId();
-        long second = another(review.workspace(), review.practice(), review.definition());
+        long first = another(review, List.of("image-reader"));
+        long second = another(review, List.of("review-agent", "speech"));
 
-        assertThatThrownBy(() -> recorded(
-                        review, Map.of(first, List.of("image-reader"), second, List.of("review-agent", "speech"))))
+        assertThatThrownBy(() -> recorded(review, first, second))
                 .isInstanceOfSatisfying(ReviewRequestRejected.class, refusal -> {
                     assertThat(refusal.reason()).isEqualTo(ReviewRequestRejected.Reason.ITEM_INELIGIBLE);
                     assertThat(refusal.eventReason()).isEqualTo(ReviewRequestReason.NO_ACTIVE_PRACTICE);
@@ -694,34 +807,33 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
     /** It lists no file yet: the listing gives each file the reason of its practice. */
     @Test
     void shouldWithholdAFilePracticeOfAScanBeforeItsFilesAreListed() {
-        long blocked =
-                another(workspaceId, filePractice, practiceVersions.definitionOf(filePractice.getCurrentVersion()));
+        long blocked = another(
+                workspaceId,
+                filePractice,
+                practiceVersions.definitionOf(filePractice.getCurrentVersion()),
+                List.of("image-reader"));
 
-        assertThat(recorded(
-                        scan(UUID.randomUUID()),
-                        repository,
-                        pinned,
-                        Map.of(filePractice.getId(), List.of("review-agent"), blocked, List.of("image-reader"))))
+        assertThat(recorded(scan(UUID.randomUUID()), repository, pinned))
                 .extracting(Recorded::practice, Recorded::status, Recorded::reason, Recorded::item)
                 .containsExactlyInAnyOrder(
                         tuple(filePractice.getId(), "QUEUED", null, null),
                         tuple(blocked, "WITHHELD", "MODEL_PURPOSE_UNKNOWN", null));
     }
 
-    private long another(long workspace, Practice like, PracticeDefinition definition) {
-        return Objects.requireNonNull(new TransactionTemplate(transactions)
-                .execute(status -> practiceVersions
-                        .create(new PracticeVersionService.NewPractice(
-                                workspace,
-                                "another-" + UUID.randomUUID().toString().substring(0, 8),
-                                like.getKind(),
-                                definition,
-                                null,
-                                0,
-                                null,
-                                PracticeState.ACTIVE,
-                                null))
-                        .getId()));
+    private long another(ItemReview review, List<String> purposes) {
+        return another(review.workspace(), review.practice(), review.definition(), purposes);
+    }
+
+    /** Another practice like {@code like}, checked by a package that lists the model purposes for it. */
+    private long another(long workspace, Practice like, PracticeDefinition definition, List<String> purposes) {
+        return Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
+            var slug = "another-" + UUID.randomUUID().toString().substring(0, 8);
+            var practice = practiceVersions.create(new PracticeVersionService.NewPractice(
+                    workspace, slug, like.getKind(), definition, null, 0, null, PracticeState.ACTIVE, null));
+            long workflow = workflowPackage(workspace, like, definition, Map.of(slug, purposes));
+            practiceVersions.appendWithWorkflow(practice, definition, new WorkflowPin(workflow, slug), null);
+            return practice.getId();
+        }));
     }
 
     private record Recorded(
@@ -736,36 +848,26 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
         return recorded.stream().collect(Collectors.toMap(Recorded::practice, Recorded::digest));
     }
 
-    private List<Recorded> recorded(ItemReview review, Map<Long, List<String>> purposes) {
+    private List<Recorded> recorded(ItemReview review, Long... practices) {
         var request = ReviewRequest.builder()
                 .workspaceId(review.workspace())
                 .itemId(review.ref().itemId())
                 .kind(ReviewKind.ITEM)
                 .origin(ReviewOrigin.REQUEST)
                 .requestedById(review.request().requestedById())
-                .practiceIds(purposes.keySet().stream().sorted().toList())
+                .practiceIds(List.of(practices))
                 .build();
-        return recorded(request, review.ref(), review.pinned(), purposes);
+        return recorded(request, review.ref(), review.pinned());
     }
 
-    /**
-     * Plans and records the request with the purposes that each practice names, and reads its practices. The transaction
-     * rolls back, so nothing starts the review.
-     */
-    private List<Recorded> recorded(
-            ReviewRequest request, ItemRef ref, ItemSnapshot item, Map<Long, List<String>> purposes) {
+    /** Plans and records the request, and reads its practices. The transaction rolls back, so nothing starts the review. */
+    private List<Recorded> recorded(ReviewRequest request, ItemRef ref, ItemSnapshot item) {
         var transaction = new TransactionTemplate(transactions);
         return Objects.requireNonNull(transaction.execute(status -> {
             status.setRollbackOnly();
             var workspace =
                     workspaceQueries.findByIdForUpdate(request.workspaceId()).orElseThrow();
-            var plan = planner.plan(
-                    request,
-                    workspace,
-                    ref,
-                    item,
-                    Map.of(),
-                    version -> Objects.requireNonNull(purposes.get(version.practiceId())));
+            var plan = planner.plan(request, workspace, ref, item, Map.of());
             var reads = DefinitionTestFixtures.definition().reads().sources().stream()
                     .map(PracticeReadSource::source)
                     .collect(Collectors.toSet());

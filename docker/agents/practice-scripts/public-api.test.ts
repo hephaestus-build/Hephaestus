@@ -24,6 +24,7 @@ void test("the author entry points export functions, not model helpers or record
 	assert.deepEqual(Object.keys(api).toSorted(), [
 		"UnratedError",
 		"definePracticeScript",
+		"defineWorkflow",
 		"listWithin",
 	]);
 	assert.deepEqual(Object.keys(chat), ["chat"]);

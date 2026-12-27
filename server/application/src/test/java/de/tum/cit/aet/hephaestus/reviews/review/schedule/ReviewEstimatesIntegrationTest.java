@@ -4,8 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewOverviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewTimingRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeReviewVolumeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -53,6 +56,28 @@ class ReviewEstimatesIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldLeaveTrialsOutOfTheOverviewAndTimingWindow(
+            @Autowired ReviewOverviewRepository overview, @Autowired ReviewTimingRepository timing) {
+        long workspace = scenario.workspace().getId();
+        var from = Instant.now().minus(Duration.ofDays(1));
+        var to = Instant.now().plus(Duration.ofDays(1));
+        completed(ReviewOrigin.TRIAL, "8.00");
+        assertThat(overview.first(workspace, "{}")).isEmpty();
+        var live = completed(ReviewOrigin.EVENT, "0.40");
+        review(ReviewOrigin.TRIAL);
+
+        assertThat(overview.statuses(workspace, from, to, "{}"))
+                .extracting(ReviewOverviewRepository.StatusCount::getCount)
+                .containsExactly(1);
+        assertThat(overview.buckets(workspace, from, to, new Long[] {from.getEpochSecond()}, "{}", "{}"))
+                .extracting(ReviewOverviewRepository.BucketCount::getReviews)
+                .containsExactly(1);
+        assertThat(timing.window(workspace, from, to, "{}", null, null))
+                .extracting(ReviewTimingRepository.CursorRow::getId)
+                .containsExactly(live);
+    }
+
+    @Test
     void shouldEstimateFromReviewsOfTheSameKindWithoutTrials() {
         completed(ReviewOrigin.EVENT, "0.40");
         completed(ReviewOrigin.REQUEST, "0.60");
@@ -66,8 +91,11 @@ class ReviewEstimatesIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldEstimateNoCostWhenOnlyATrialRan() {
-        completed(ReviewOrigin.TRIAL, "8.00");
+    void shouldShowTheCostOfATrialButLeaveItOutOfTheEstimate(@Autowired ReviewRuntimeQuery runtime) {
+        var trial = completed(ReviewOrigin.TRIAL, "8.00");
+        var usage = runtime.usage(scenario.workspace().getId(), trial);
+        assertThat(usage.calls()).isOne();
+        assertThat(usage.costUsd()).isEqualByComparingTo("8.00");
 
         assertThat(costs.estimateTotalUsd(
                         scenario.workspace().getId(), scenario.item().getKind().value(), 10))
@@ -89,7 +117,7 @@ class ReviewEstimatesIntegrationTest extends BaseIntegrationTest {
     }
 
     /** A completed review whose only model call cost this much, or null for a call without a price and an upper bound. */
-    private void completed(ReviewOrigin origin, @Nullable String costUsd) {
+    private UUID completed(ReviewOrigin origin, @Nullable String costUsd) {
         var pending = review(origin);
         jdbc.sql("UPDATE review SET status = 'COMPLETE', completed_at = now() WHERE id = :id")
                 .param("id", pending.review().getId())
@@ -107,5 +135,6 @@ class ReviewEstimatesIntegrationTest extends BaseIntegrationTest {
                 .param("cost", costUsd == null ? null : new BigDecimal(costUsd))
                 .param("job", pending.jobId())
                 .update();
+        return pending.review().getId();
     }
 }

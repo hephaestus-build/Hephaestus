@@ -102,6 +102,12 @@ public class PracticeStagingService implements PracticeStagingStore {
         } else if (row.getState() != ReviewItemState.WITHHELD) throw conflict();
         row.setStagedAttempt(attempt);
         row.setAttemptedAt(clock.instant());
+        if (submission.stepPath() != null) {
+            var detail = row.getDetail() == null
+                    ? json.createObjectNode()
+                    : (ObjectNode) row.getDetail().deepCopy();
+            row.setDetail(detail.put("stepPath", submission.stepPath()));
+        }
         // A trial keeps the answers only beside a result that staging kept. A result that the team's rule or a refusal
         // withheld, and a run that stopped, keep none: the answers say what the run found about the person's work.
         if (candidate == null && evidence.has("questions")) {
@@ -166,7 +172,8 @@ public class PracticeStagingService implements PracticeStagingStore {
                         ? null
                         : json.treeToValue(payload.path("candidate"), ResultCandidate.class),
                 payload.path("evidence"),
-                row.getReason());
+                row.getReason(),
+                null);
     }
 
     private static ResponseStatusException conflict() {

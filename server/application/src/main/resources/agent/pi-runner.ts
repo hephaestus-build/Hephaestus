@@ -182,6 +182,8 @@ import { SUPPORTED_SCHEMA_VERSION, taskPaths, resolveTaskPaths } from "./pi-task
 import { hasText, isBlank } from "./pi-text.ts";
 import { toolArgumentValidator, unwrapToolArguments } from "./pi-tool-validation.ts";
 import { proveSearches } from "./pi-verified-search.ts";
+import { readWorkflowRuns, runWorkflowRun } from "./pi-workflow.ts";
+import { reviewSteps } from "./review-steps.ts";
 import { parseDiff } from "./work/practice-scripts/kits/scm/diff-parser.ts";
 import { spawnedLines } from "./work/practice-scripts/kits/scm/grep.ts";
 import {
@@ -652,6 +654,23 @@ export interface ActiveReview {
 	/** The tool that every call of this review's session must use; a question session answers only with its tool. */
 	forcedTool?: string;
 	scopeRefused?: boolean;
+	/** The open try of the step that asked for this review; a practice without a package has none. */
+	stepId?: string;
+	/** Why this review has no result when the proxy refused a call for good: the provider did not fail. */
+	refusedCall?: UnratedReason;
+}
+
+/**
+ * The rules of the model proxy that end one review and leave the others alone. A practice that used its own limit is at
+ * its end. A step that the proxy does not accept ends alone, and its practice stays open for a later attempt.
+ */
+const REVIEW_REFUSALS: ReadonlyMap<string, UnratedReason> = new Map([
+	["PRACTICE_BUDGET", "budget"],
+	["STEP_REFUSED", "error"],
+]);
+
+function providerFailed(stopReason: string, review: ActiveReview | null): boolean {
+	return stopReason === "error" && review?.refusedCall === undefined;
 }
 
 interface SubmitResultDetails {
@@ -1027,6 +1046,7 @@ async function runReview(): Promise<void> {
 	const capturedTexts = citableTextIndex(folderIndex);
 	const availableSourceKindValues = [...availableSourceKinds].toSorted();
 	const practiceIndex = readPracticeIndex();
+	const workflowRuns = readWorkflowRuns(`${CWD}/inputs/workflows`);
 	/** A practice's position in the practice index: what a diagnostic names it by. */
 	function practiceAt(slug: string): number | undefined {
 		const position = practiceIndex.findIndex((practice) => practice.slug === slug);
@@ -1110,6 +1130,7 @@ async function runReview(): Promise<void> {
 
 	const assignedInputs = new Map<string, PracticeInputs>();
 	const assignmentReceipts = new Map<string, readonly ReadReceipt[]>();
+	const sessionFiles = new Map<string, Set<string>>();
 	/** The transcript of each closed session of a team review, by its path, until the run ends. */
 	const heldTranscripts = new Map<string, Buffer>();
 	/** Why a closed session's transcript is still on the disk, by its practice. */
@@ -1117,6 +1138,7 @@ async function runReview(): Promise<void> {
 	const runtimeNonResults: { practiceSlug: string; reason: string }[] = [];
 	/** The answers to each practice's questions; a trial keeps them beside its result. */
 	const questionAnswers = new Map<string, StoredAnswer[]>();
+	const workflowAnswers: ScopeContext["records"]["workflowAnswers"] = new Map();
 	function admissionRequest() {
 		return {
 			contractVersion: 3,
@@ -1133,12 +1155,14 @@ async function runReview(): Promise<void> {
 					if (assigned === undefined) {
 						throw new Error(`no frozen assignment for ${practiceSlug}`);
 					}
+					const answer = workflowAnswers.get(practiceSlug);
 					return {
 						practiceSlug,
 						itemId: assigned.scope.item.id,
 						itemVersion: assigned.scope.version,
 						candidate,
 						readReceipts: assignmentReceipts.get(practiceSlug) ?? [],
+						...(answer !== undefined && "stepPath" in answer ? answer : {}),
 					};
 				}),
 		};
@@ -1146,20 +1170,31 @@ async function runReview(): Promise<void> {
 
 	const stagedPractices = new Set<string>();
 	const skippedPractices = new Set<string>();
+	/** The practices whose own limit the gateway found used. */
+	const refusedForBudget = new Set<string>();
+	/** Whether the gateway refused a step, so that another attempt has to try its practice again. */
+	let stepRefused = false;
 	let stagingFailure: { error: unknown } | undefined;
 	let gatewayFailure: GatewayUnavailableError | undefined;
 	/** The failure that ended the first parallel session; a lost gateway exits retryable on both paths. */
 	let sessionFailure: { error: unknown } | undefined;
-	const runtimeReasons: Partial<Record<NonNullable<ProgramOutcome["stopReason"]>, string>> = {
+	type ProgramStop = NonNullable<ProgramOutcome["stopReason"]>;
+	const runtimeReasons: Partial<Record<ProgramStop, string>> = {
 		budget: "BUDGET",
 		"too-large": "EVIDENCE_TOO_LARGE",
 		deadline: "DEADLINE",
 		cancelled: "CANCELLED",
 		unavailable: "EXECUTION_INCOMPLETE",
 	};
-	async function stageEnded(practiceSlug: string) {
+	function nonResultReason(practiceSlug: string, stop: ProgramStop): string {
+		const answer = workflowAnswers.get(practiceSlug);
+		return answer !== undefined && "refused" in answer
+			? answer.refused
+			: (runtimeReasons[stop] ?? "EXECUTION_FAILED");
+	}
+	async function stageEnded(practiceSlug: string): Promise<boolean> {
 		if (stagedPractices.has(practiceSlug) || skippedPractices.has(practiceSlug)) {
-			return;
+			return true;
 		}
 		const request = admissionRequest();
 		const results = request.results.filter((result) => result.practiceSlug === practiceSlug);
@@ -1170,7 +1205,7 @@ async function runReview(): Promise<void> {
 			results.length === 0 &&
 			(stop === "unavailable" || stop === "error" || stop === "deadline")
 		) {
-			return;
+			return false;
 		}
 		try {
 			await stagePractice(
@@ -1181,7 +1216,7 @@ async function runReview(): Promise<void> {
 					nonResults:
 						results.length > 0
 							? []
-							: [{ practiceSlug, reason: runtimeReasons[stop] ?? "EXECUTION_FAILED" }],
+							: [{ practiceSlug, reason: nonResultReason(practiceSlug, stop) }],
 					...(questionAnswers.has(practiceSlug)
 						? { questions: [{ practiceSlug, answers: questionAnswers.get(practiceSlug) }] }
 						: {}),
@@ -1201,6 +1236,7 @@ async function runReview(): Promise<void> {
 				gatewayPatience(),
 			);
 			stagedPractices.add(practiceSlug);
+			return true;
 		} catch (error) {
 			// A server error for one practice leaves the others to stage; an unreachable server reaches none.
 			// Any other error replaces an earlier server error, so an unreachable server still exits retryable.
@@ -1210,6 +1246,7 @@ async function runReview(): Promise<void> {
 			}
 			stagingFailure ??= { error };
 			diagnose("practice.staging_failed", { practice: practiceAt(practiceSlug) });
+			return false;
 		}
 	}
 
@@ -1279,14 +1316,24 @@ async function runReview(): Promise<void> {
 		writeFileSync(REVIEW_STATE_PATH, JSON.stringify(admissionRequest(), null, 2));
 	}
 
-	// The server can seal a run with only deliberate withholdings, even when no practice returned a result.
+	// The server can seal a run with only deliberate withholdings, even when no practice returned a result. A
+	// practice that used its own limit is at its end too, when a package checks it or the gateway ended it.
 	function everyPracticeWithheld(): boolean {
 		return (
 			practiceIndex.length > 0 &&
-			practiceIndex.every(
-				({ slug }) =>
-					skippedPractices.has(slug) || executions.get(slug)?.stopReason === "too-large",
-			)
+			practiceIndex.every(({ slug }) => {
+				const stop = executions.get(slug)?.stopReason;
+				return (
+					skippedPractices.has(slug) ||
+					stop === "too-large" ||
+					(stop === "budget" &&
+						stagedPractices.has(slug) &&
+						(refusedForBudget.has(slug) ||
+							workflowRuns.some((workflow) =>
+								workflow.assignments.some((assignment) => assignment.slug === slug),
+							)))
+				);
+			})
 		);
 	}
 
@@ -1309,11 +1356,18 @@ async function runReview(): Promise<void> {
 		// A practice cut off before its outcome was kept is reported not reached, which opened no session.
 		const entries = practiceIndex.map((practice) => {
 			const done = executions.get(practice.slug);
-			return [
-				practice.slug,
+			const workflow = workflowRuns.find(({ assignments }) =>
+				assignments.some(({ slug }) => slug === practice.slug),
+			);
+			const outcome =
 				done === undefined
 					? notReachedOutcome(programOf(practice.slug), unreachedReason)
-					: { ...done, reviewSessions: reviewSessionsOf(practice.slug) },
+					: { ...done, reviewSessions: reviewSessionsOf(practice.slug) };
+			return [
+				practice.slug,
+				workflow === undefined
+					? outcome
+					: { ...outcome, program: { kind: "custom" as const, digest: workflow.packageDigest } },
 			] as const;
 		});
 		writeFileSync(PRACTICE_SCRIPT_REPORT_PATH, executionReport(entries));
@@ -2706,6 +2760,7 @@ async function runReview(): Promise<void> {
 		index: number,
 		earlier: readonly QuestionAnswer[],
 		correction: string | null,
+		prepared: string,
 	): string {
 		const question = questions[index];
 		if (question === undefined) {
@@ -2720,7 +2775,7 @@ async function runReview(): Promise<void> {
 		// Each question has a fresh session, so every turn carries the opening.
 		return `${questionOpening(brief)}${heading}
 
-${assignmentText(assignedInputs.get(slug))}${criteriaOf([slug])}
+${assignmentText(assignedInputs.get(slug))}${criteriaOf([slug])}${preparedSectionOf(slug, prepared)}
 
 ## Question ${index + 1} of ${questions.length}
 ${question.text}
@@ -3474,9 +3529,7 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 						const types = listOrEmpty(event.message.content).map((c) => c.type);
 						const toolCalls = types.filter((t) => t === "toolCall").length;
 						// An error can leave a review unanswered even when the SDK does not retry it.
-						if (stopReason === "error") {
-							providerFailures += 1;
-						}
+						providerFailures += providerFailed(stopReason, scope.activeReview) ? 1 : 0;
 						diagnose("assistant.message", {
 							...placeOf(label),
 							stop_reason: stopReason,
@@ -3608,7 +3661,9 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 					}
 					return review?.requireSubmission === true ? "submit_result" : null;
 				}),
-				...(practiceId === undefined ? [] : [practiceHeaderExtension(practiceId)]),
+				...(practiceId === undefined
+					? []
+					: [practiceHeaderExtension(practiceId, scope.activeReview?.stepId)]),
 			];
 		}
 
@@ -3667,6 +3722,20 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 					scope.servedTurn ??= scope.modelWait.call();
 				},
 				unavailable: gatewayUnavailable,
+				refused: (rule) => {
+					diagnose("gateway.call_refused", { refusal: rule });
+					const reason = REVIEW_REFUSALS.get(rule);
+					if (reason === undefined || scope.activeReview === null) {
+						return false;
+					}
+					scope.activeReview.refusedCall = reason;
+					if (reason === "budget") {
+						refusedForBudget.add(scope.activeReview.slug);
+					} else {
+						stepRefused = true;
+					}
+					return true;
+				},
 			});
 			if (scope.currentTurn?.practiceSlug !== undefined) {
 				const stream = fresh.agent.streamFunction;
@@ -3826,11 +3895,13 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 				executions,
 				assignedInputs,
 				assignmentReceipts,
+				sessionFiles,
 				blockedPractices,
 				hostCheckFailures,
 				skippedPractices,
 				practiceSources: runnerDebug.practiceSources,
 				questionAnswers,
+				workflowAnswers,
 				reviewPasses: runnerDebug.reviewPasses,
 			},
 			persistence: {
@@ -3896,21 +3967,56 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 			return outcomes;
 		}
 
+		function turnOf(slug: string) {
+			const turn = allSlugs.indexOf(slug) + 1;
+			return {
+				label: `turn ${turn}/${allSlugs.length} (${slug})`,
+				heading: `## Turn ${turn} of ${allSlugs.length}: ${slug}`,
+			};
+		}
+
+		/** What the runner measures, in the order of the practices: a practice alone, or one run of a workflow package. */
+		function plannedWork() {
+			const steps =
+				workflowRuns.length === 0
+					? null
+					: reviewSteps({
+							url: requiredEnv("SANDBOX_STEPS_URL"),
+							headers: { authorization: `Bearer ${LLM_PROXY_TOKEN}`, ...LLM_PROXY_CLAIM },
+							signal: gatewayPatience(),
+							redact: redactCredentials,
+						});
+			const checked = new Set<string>();
+			return allSlugs.flatMap((slug) => {
+				if (checked.has(slug)) {
+					return [];
+				}
+				const workflow = workflowRuns.find(({ assignments }) =>
+					assignments.some((assignment) => assignment.slug === slug),
+				);
+				if (workflow === undefined || steps === null) {
+					const { label, heading } = turnOf(slug);
+					return [{ slug, measure: async () => runScope(scopeContext, label, heading, [slug]) }];
+				}
+				for (const assignment of workflow.assignments) {
+					checked.add(assignment.slug);
+				}
+				return [
+					{ slug, measure: async () => runWorkflowRun(scopeContext, workflow, steps, turnOf) },
+				];
+			});
+		}
+
 		async function measurePractices(): Promise<void> {
+			const planned = plannedWork();
 			const stalled = newStallRule();
 			const serial = practiceIndex.some((practice) => practice.contextPaths !== undefined);
 			if (serial) {
 				for (const [index, slug] of allSlugs.entries()) {
-					const label = `turn ${index + 1}/${allSlugs.length} (${slug})`;
-					PLACES.set(label, { phase: "review", turn: index + 1 });
-					const [outcome] = await settledBy(
-						[
-							runScope(scopeContext, label, `## Turn ${index + 1} of ${allSlugs.length}: ${slug}`, [
-								slug,
-							]),
-						],
-						CLOSE_BY,
-					);
+					PLACES.set(turnOf(slug).label, { phase: "review", turn: index + 1 });
+				}
+				for (const { measure } of planned) {
+					const [outcome] = await settledBy([measure()], CLOSE_BY);
 					if (outcome === undefined) {
 						break;
 					}
@@ -3932,11 +4038,13 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 				}
 			} else {
 				// The server's index owns the start order.
-				const planned = allSlugs.map((slug, index) => {
-					const label = `turn ${index + 1}/${allSlugs.length} (${slug})`;
-					PLACES.set(label, { phase: "review", turn: index + 1, practice: practiceAt(slug) });
-					return { slug, label, heading: `## Turn ${index + 1} of ${allSlugs.length}: ${slug}` };
-				});
+				for (const [index, slug] of allSlugs.entries()) {
+					PLACES.set(turnOf(slug).label, {
+						phase: "review",
+						turn: index + 1,
+						practice: practiceAt(slug),
+					});
+				}
 				const baseHeapBytes = getHeapStatistics().used_heap_size;
 				const pace = new SessionPace(
 					(running) =>
@@ -3954,9 +4062,7 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 				]);
 				const runSession = async (work: (typeof planned)[number], scope: ReviewSessionState) => {
 					try {
-						const stop = await sessionScopes.run(scope, async () =>
-							runScope(scopeContext, work.label, work.heading, [work.slug]),
-						);
+						const stop = await sessionScopes.run(scope, work.measure);
 						if (stalled(stop) && !stalledStarts.signal.aborted) {
 							unreachedReason = "unavailable";
 							diagnose("measurement.ended", { reason: "stalled" });
@@ -4037,8 +4143,7 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 		const notReached = missingSlugs(allSlugs, [...reviewState.keys(), ...skippedPractices]);
 		for (const practiceSlug of notReached) {
 			const stop = executions.get(practiceSlug)?.stopReason ?? unreachedReason;
-			const reason = runtimeReasons[stop] ?? "EXECUTION_FAILED";
-			runtimeNonResults.push({ practiceSlug, reason });
+			runtimeNonResults.push({ practiceSlug, reason: nonResultReason(practiceSlug, stop) });
 		}
 		logPracticeCoverage();
 		if (notReached.length > 0) {
@@ -4061,8 +4166,9 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 		}
 		if (!maybeWriteResultFile()) {
 			if (
-				(programStalls > 0 || providerFailures > 0 || measurementReply.asked) &&
-				!measurementReply.received
+				stepRefused ||
+				((programStalls > 0 || providerFailures > 0 || measurementReply.asked) &&
+					!measurementReply.received)
 			) {
 				ended("review.unreachable", {
 					unanswered_calls: providerFailures,

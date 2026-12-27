@@ -72,7 +72,7 @@ export interface ReviewSteps {
 	/**
 	 * Returns the stored output of the step, or runs `work` and stores what it returns. Both give the same value: the
 	 * keys of each object are sorted, and no credential of the sandbox is in it. `path` is the parent of the steps inside
-	 * this one.
+	 * this one, and `stepId` names this try of it.
 	 *
 	 * @throws StepError that `stops` when the server refuses the step: the program cannot go on
 	 * @throws GatewayUnavailableError when the gateway stays away: another attempt goes on
@@ -80,7 +80,7 @@ export interface ReviewSteps {
 	 */
 	step: <T extends Json>(
 		at: StepAt,
-		work: (signal: AbortSignal, path: StepPath) => Promise<T>,
+		work: (signal: AbortSignal, path: StepPath, stepId: string) => Promise<T>,
 	) => Promise<StepDone<T>>;
 }
 
@@ -294,7 +294,7 @@ export function reviewSteps(gateway: StepGateway): ReviewSteps {
 	return {
 		async step<T extends Json>(
 			at: StepAt,
-			work: (signal: AbortSignal, path: StepPath) => Promise<T>,
+			work: (signal: AbortSignal, path: StepPath, stepId: string) => Promise<T>,
 		) {
 			const path = pathOf(at);
 			if (used.has(path)) {
@@ -323,7 +323,7 @@ export function reviewSteps(gateway: StepGateway): ReviewSteps {
 			}
 			let output: T;
 			try {
-				output = settled(await work(signal, path));
+				output = settled(await work(signal, path, begun.stepId));
 			} catch (error) {
 				// The end of the work, or a gateway that stays away, is no failure of the step: the next attempt runs it again.
 				if (!signal.aborted && !(error instanceof GatewayUnavailableError)) {

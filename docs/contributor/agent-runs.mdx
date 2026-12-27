@@ -682,6 +682,17 @@ Each model call of a run has one row in `llm_usage_event`. The row names the run
 A review session names its practice on each call with the `X-Agent-Practice` header.
 The sandbox is not trusted, so the gateway keeps that id in `practice_id` only when the call's job measures that practice.
 Any other value leaves `practice_id` empty.
+When a workflow package asked for the session, each call also names the open try of its step with the `X-Agent-Step` header. The gateway does not read that header yet.
+
+When the gateway refuses a call with `403`, the runner reads its rule from the `Hephaestus-Proxy-Refusal` header:
+
+| Rule | What ends |
+| --- | --- |
+| `PRACTICE_BUDGET` | The review of this practice, for good, with the reason `BUDGET`. A run in which each practice ends so is complete |
+| `STEP_REFUSED` | The step. Its practice stays open for a later attempt |
+| Another rule, or none | The call, as a failure of the model |
+
+The gateway does not send the first two rules yet. The runner logs each rule in `gateway.call_refused`.
 
 The row keeps the first call failure in `call_failure`, with only its kind and optional HTTP status.
 `failed_at` uses the database clock when that failure is recorded.
@@ -780,7 +791,7 @@ Examples are a cut download, a signal, and a report that does not arrive.
 | 43 | The upload was not acknowledged before its deadline | The run hands on |
 | 44 | The workspace initializer could not prepare the workspace for a cause that every attempt meets | Ends the attempt with what it staged and records the rest as `PREPARATION_FAILED`, with no retry |
 | 75 | The gateway stayed unreachable until the work ended, or repeatedly cut a model response | Requeues the attempt, which spends a retry |
-| 76 | No model call answered, or a practice program stalled and the attempt had no results or model replies | Requeues the attempt |
+| 76 | No model call answered, or a practice program stalled and the attempt had no results or model replies. Also: the gateway refused a step (`STEP_REFUSED`) and the attempt had no results | Requeues the attempt |
 | 77 | The server answered staging or admission with its own error | Ends the attempt with what it staged |
 | 78 | Staged what it could and left a practice without a result | Decides from what is staged |
 | 124, 137 | Stopped at the work deadline, or killed | Ends the attempt by its deadline or as interrupted |

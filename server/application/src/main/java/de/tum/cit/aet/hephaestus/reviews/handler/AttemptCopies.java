@@ -93,7 +93,7 @@ class AttemptCopies {
             if (paths != null) grantedContext.put(assignment.id(), paths);
         }
         var staged = new LinkedHashMap<String, byte[]>();
-        readyInputs.stage(staged, review, ready, grantedContext, inputs.item(), inputs.startedAt());
+        readyInputs.stage(staged, job.getId(), review, ready, grantedContext, inputs.item(), inputs.startedAt());
         staged.put(
                 SandboxLayout.TASK_ENVELOPE_FILENAME,
                 mapper.writeValueAsBytes(

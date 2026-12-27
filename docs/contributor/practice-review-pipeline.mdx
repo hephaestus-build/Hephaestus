@@ -388,8 +388,11 @@ The [review glossary](./practice-review-glossary.mdx#origins) owns origin names.
 
 A practice names the purposes for which it needs a model, zero or more.
 `PracticeModelPurpose` lists the names that the server knows. Today that is `review-agent`, the model of the agent that reviews the work.
-A workflow package can list the purposes of its practices, but reviews do not read that list yet.
-Thus, the server uses `review-agent` for each practice.
+The manifest of a workflow package lists the purposes of each of its practices.
+For a practice without a package, the server uses `review-agent`.
+
+Only an item review runs a package. Thus a scan or a trial of a practice with a package also uses `review-agent`.
+In an item review, the runner opens no session for a practice whose package does not list `review-agent`.
 
 The frozen method of a practice holds only the models that its purposes need.
 A practice that names no purpose has a method without models.
@@ -2697,7 +2700,11 @@ A scan that cannot be loaded waits for a later tick, logs `practice_review.scan_
 A scan that fails later in the tick does not stop the other scans either.
 
 For the same practice, reuse requires the same review digest, workflow package and model method.
-Comparison requires the same [meaning key](./practice-catalog.mdx#meaning-key) and model method.
+Comparison requires the same [meaning key](./practice-catalog.mdx#meaning-key). It does not require the same model method.
+After a change of the method, a scan still matches its problems, but it reports no problem as **Absent**.
+It matches them only when the listing of the earlier review was complete and has not expired.
+A scan does not check that the quoted text is gone, so a model that finds less proves no repair.
+
 If you change only the delivery settings, the digest and the key stay the same.
 Hephaestus can reuse the result and keep the problem history.
 The result keeps its original practice version.

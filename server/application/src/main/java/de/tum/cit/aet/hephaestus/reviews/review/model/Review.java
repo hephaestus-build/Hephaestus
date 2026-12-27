@@ -55,6 +55,9 @@ import tools.jackson.databind.node.ObjectNode;
 public class Review {
     public static final String COMMENT_ANSWER = "commentAnswer";
 
+    /** The runs of workflow packages in an item review, or absent if none of its practices names a package. */
+    public static final String INVOCATIONS = "invocations";
+
     @RawObservationAccess.Metadata
     @Id
     @Column(name = "id", nullable = false)

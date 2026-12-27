@@ -70,6 +70,8 @@ jobs:
       # server change, the server package and Unit. The merge group, which runs everything, is the
       # verdict on the stack: ci-cd.mdx § Light tier for stacked layers.
       light-tier: ${{ steps.opt_in.outputs.light == 'true' }}
+      # `later` when this run leaves the migration order against main to the ready run and the merge group.
+      migration-order: ${{ steps.opt_in.outputs.migration-order }}
       # The pull request's base when the run read it. A re-run replays the event, whose base may be old.
       pull-request-base: ${{ steps.opt_in.outputs.base }}
       tooling: ${{ steps.filter.outputs.tooling }}
@@ -276,6 +278,8 @@ jobs:
       # it carries `ci:full` or is a release candidate: ci-cd.mdx § Light tier for stacked layers.
       # An `integration/` branch collects pull requests and is no layer, so they run the ordinary tier.
       # An unreadable pull request runs the full tier.
+      # `migration-order` is `later` only for the draft of an `integration/` branch into the default branch: its
+      # migrations get their final timestamps when it is ready (ci-cd.mdx § Integration branches).
       - name: Read the opt-in labels
         id: opt_in
         if: github.event_name == 'pull_request'
@@ -296,7 +300,12 @@ jobs:
           case "$base" in "$DEFAULT_BRANCH" | integration/*) light=false ;; esac
           if [ "$full" = true ] || [ "$RELEASE_CANDIDATE" = true ]; then light=false; fi
           echo "light=$light" >> "$GITHUB_OUTPUT"
-          echo "draft=$(jq -r '.draft == true' <<< "$pull_request")" >> "$GITHUB_OUTPUT"
+          draft=$(jq -r '.draft == true' <<< "$pull_request")
+          own=$(jq -r 'if .head.repo.full_name == .base.repo.full_name then .head.ref else "" end' <<< "$pull_request")
+          if [ "$draft" = true ] && [ "$base" = "$DEFAULT_BRANCH" ] && [[ "$own" == integration/* ]]; then
+            echo "migration-order=later" >> "$GITHUB_OUTPUT"
+          fi
+          echo "draft=$draft" >> "$GITHUB_OUTPUT"
 
       # A pull request's run records that it verifies the queue tier, with the condition of the
       # `queue-tier` output: `ci:full`, or a label read that failed. A report then reads the tier this
@@ -338,7 +347,7 @@ jobs:
       # A passing group can merge entries ahead of it, so check the whole group before comparing
       # its own additions with the preceding entry.
       - name: Check migration order against current main
-        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        if: (github.event_name == 'pull_request' && steps.opt_in.outputs.migration-order != 'later') || github.event_name == 'merge_group'
         env:
           EVENT_BASE: ${{ github.event.pull_request.base.sha || steps.group_base.outputs.sha }}
           QUEUE_PARENT: ${{ github.event.merge_group.base_sha }}
@@ -350,6 +359,16 @@ jobs:
           if [ -n "$QUEUE_PARENT" ] && [ "$QUEUE_PARENT" != "$EVENT_BASE" ]; then
             node scripts/reorder-migrations.ts --check --from "$QUEUE_PARENT"
           fi
+
+      # The step name and the warning say that nobody compared the order with main. Inside the branch, the whole
+      # history is read each time, so a wrong order stays red until a rename repairs it.
+      - name: Migration order against main was not checked in this draft
+        if: github.event_name == 'pull_request' && steps.opt_in.outputs.migration-order == 'later'
+        env:
+          BRANCH_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          echo "::warning title=Migration order not checked::This draft was not compared with the migrations on main. The run that starts when it is ready for review and the merge group compare them."
+          node scripts/reorder-migrations.ts --check --branch "$BRANCH_HEAD"
 
       # The numbered shards leave a pull request's own defects to the merge group. A ready pull request
       # without them runs the integration classes beside its changed Java files, and the database tests
@@ -1543,6 +1562,7 @@ jobs:
       packages: read
     with:
       merge_group_base: ${{ needs.detect-changes.outputs.merge-group-base }}
+      skip-migration-order: ${{ github.event_name == 'pull_request' && needs.detect-changes.outputs.migration-order == 'later' }}
       # Security runs on a push only for a version bump, and the release is cut from that run. A new
       # advisory snapshot judges the whole tree too, so no finding enters main with the snapshot.
       whole-tree: ${{ needs.detect-changes.outputs.release-candidate == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'push' || needs.detect-changes.outputs.advisory-snapshot == 'true' }}

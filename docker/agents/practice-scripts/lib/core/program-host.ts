@@ -323,6 +323,30 @@ export async function runPracticeProgram(
 	return finished("ok", null, { candidate, readReceipts: proof });
 }
 
+/**
+ * What a review returned, with the reads that a workflow program made for the same practice. The rule is the one for a
+ * script that hands its review on. Null: together they are more than a result can hold.
+ */
+export function withProgramReads(
+	candidate: Candidate,
+	reads: Receipts,
+	readReceipts: readonly ReadReceipt[],
+): Candidate | null {
+	const { coverage: reviewed, ...rest } = candidate;
+	// A search proves an absence only for the review that ran it.
+	const ofProgram = readReceipts.filter((receipt) => receipt.status !== "SEARCHED");
+	const proof = [
+		...new Map(
+			[...reviewed.receipts, ...ofProgram].map((receipt) => [JSON.stringify(receipt), receipt]),
+		).values(),
+	];
+	const parsed = parseCandidate({
+		...rest,
+		coverage: hostCoverage(reviewed, reviewed.scopeRequired === true, [], reads, proof),
+	});
+	return parsed.ok ? parsed.candidate : null;
+}
+
 interface Cited {
 	citations: readonly Citation[];
 	problems?: readonly { citations: readonly Citation[] }[];

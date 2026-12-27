@@ -23,24 +23,25 @@ export function declaredInputs(inputs: DeclaredInputs): DeclaredInputs {
 	return { contractVersion, kind, item, about, practice, scope, review };
 }
 
+export const evidenceOf = (read: ProgramPort["read"]): Evidence => ({
+	record: async (name) => read({ op: "record", name }),
+	citeRecord: async (name, startLine, endLine) =>
+		read({
+			op: "cite",
+			source: "record",
+			name,
+			startLine,
+			...(endLine === undefined ? {} : { endLine }),
+		}),
+});
+
 export function programContext(
 	job: ProgramJob | ChildJob,
 	port: ProgramPort,
 ): PracticeScriptContext {
-	const evidence: Evidence = {
-		record: async (name) => port.read({ op: "record", name }),
-		citeRecord: async (name, startLine, endLine) =>
-			port.read({
-				op: "cite",
-				source: "record",
-				name,
-				startLine,
-				...(endLine === undefined ? {} : { endLine }),
-			}),
-	};
 	const context: PracticeScriptContext = {
 		...declaredInputs(job.inputs),
-		evidence,
+		evidence: evidenceOf(port.read),
 		now: job.now,
 		abortSignal: port.abortSignal,
 		log: (text) => port.log(text.slice(0, MAX_LOG_CHARS)),

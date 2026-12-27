@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.runtime.PiResultParser;
 import de.tum.cit.aet.hephaestus.reviews.runtime.PiResultParser.PracticeScriptRunReport;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScriptKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScriptRunStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScriptStopReason;
@@ -79,9 +80,11 @@ class PracticeScriptRunRecorder {
      */
     void record(ReviewJob job, byte @Nullable [] report, Instant receivedAt, Instant finishedAt) {
         List<ReviewAssignmentSnapshot> admissible;
+        ReviewSnapshot review;
         try {
             // The runner is given only the admissible practices, so only they can be missing from its report.
             admissible = assignments.admissible(job);
+            review = assignments.review(job);
         } catch (JobPreparationException e) {
             // Without its frozen assignments a run has no practice version to name. The attempt must still end.
             log.warn("Review script runs not recorded, assignments unavailable: jobId={}", job.getId(), e);
@@ -91,8 +94,12 @@ class PracticeScriptRunRecorder {
                 .collect(Collectors.toMap(ReviewAssignmentSnapshot::practiceSlug, Function.identity()));
         long workspaceId = job.getWorkspaceId();
         Map<String, ScriptKind> kinds = new HashMap<>();
-        admitted.forEach((slug, assignment) -> kinds.put(
-                slug, assignment.practice().definition().script() == null ? ScriptKind.BUILTIN : ScriptKind.CUSTOM));
+        admitted.forEach((slug, assignment) -> {
+            var practice = assignment.practice();
+            boolean ownCode = practice.definition().script() != null
+                    || review.runOf(practice.practiceId()).isPresent();
+            kinds.put(slug, ownCode ? ScriptKind.CUSTOM : ScriptKind.BUILTIN);
+        });
 
         List<PracticeScriptRunReport> reported = parser.parsePracticeScriptReport(report, kinds);
         runs.saveAll(reported.stream()

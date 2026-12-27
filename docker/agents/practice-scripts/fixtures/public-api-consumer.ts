@@ -1,8 +1,11 @@
 /** A frozen author consumer. Compile this file to check public members and accepted arguments. */
 import {
 	definePracticeScript,
+	defineWorkflow,
 	listWithin,
 	UnratedError,
+	type Assignment,
+	type Candidate,
 	type Citation,
 	type EvidenceLocation,
 	type Facts,
@@ -16,6 +19,8 @@ import {
 	type ReviewOptions,
 	type Severity,
 	type UnratedReason,
+	type WorkflowContext,
+	type WorkflowDefinition,
 } from "@hephaestus/practice-scripts";
 import { chat } from "@hephaestus/practice-scripts/chat";
 import { docs } from "@hephaestus/practice-scripts/docs";
@@ -157,6 +162,23 @@ export const decided: PracticeScriptDefinition = definePracticeScript({
 			problems: [problem],
 		};
 	},
+});
+
+export const workflowMembers: Same<
+	keyof WorkflowContext,
+	"assignments" | "read" | "review" | "answer" | "each" | "log"
+> = true;
+export const workflow: WorkflowDefinition = defineWorkflow(async (ctx) => {
+	const linked = await ctx.read("read-linked-issue", async (from) =>
+		scm(from, "scm.pull_request").linkedIssues(),
+	);
+	await ctx.each(ctx.assignments, async (assignment: Assignment) => {
+		const candidate: Candidate = await ctx.review("check-practice", assignment, {
+			context: [{ label: "Linked issues", value: linked?.items.map((item) => item.title) ?? null }],
+		});
+		ctx.answer(assignment, candidate);
+	});
+	ctx.log("Checked");
 });
 
 export async function consumeKits(ctx: PracticeScriptContext) {

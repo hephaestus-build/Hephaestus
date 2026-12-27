@@ -731,6 +731,7 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
                         "a".repeat(64),
                         candidate,
                         json.createObjectNode().put("quote", "a quote"),
+                        null,
                         null));
     }
 

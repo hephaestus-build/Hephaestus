@@ -56,6 +56,7 @@ class StagedEvidenceTest extends BaseUnitTest {
                                 "a".repeat(64),
                                 candidate("First captured statement"),
                                 first,
+                                null,
                                 null),
                         new StagedPractice(
                                 new ReviewAssignmentId(reviewId, 41, 2),
@@ -63,6 +64,7 @@ class StagedEvidenceTest extends BaseUnitTest {
                                 "b".repeat(64),
                                 candidate("Second captured statement"),
                                 second,
+                                null,
                                 null)));
         var files = basis.getPayload().path("files");
         var merged = mapper.readValue(
@@ -115,6 +117,7 @@ class StagedEvidenceTest extends BaseUnitTest {
                                 "a".repeat(64),
                                 candidate("Verified text"),
                                 retained,
+                                null,
                                 null))))
                 .isInstanceOf(AdmissionConflictException.class);
     }
