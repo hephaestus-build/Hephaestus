@@ -697,6 +697,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         if (stop != Interruption.RECORDED) {
             var pending = myReports.mine(account, false).getFirst();
             assertThat(pending.state()).isEqualTo(FilingDTOs.ReportState.FILING);
+            assertThat(pending.visibility()).isEqualTo(FilingDTOs.ReportVisibility.UNKNOWN);
             assertThat(pending.route()).isEqualTo(FilingDTOs.ReportRoute.PUBLIC);
             assertThat(pending.issueUrl()).isNull();
             assertThat(pending.canMakePrivate()).isFalse();
@@ -708,6 +709,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         var shown = myReports.mine(account, false).getFirst();
         assertThat(shown.state()).isEqualTo(FilingDTOs.ReportState.FILED);
         assertThat(shown.route()).isEqualTo(FilingDTOs.ReportRoute.PRIVATE);
+        assertThat(shown.visibility()).isEqualTo(FilingDTOs.ReportVisibility.PRIVATE);
         assertThat(shown.issueUrl()).isNull();
         verify(updates, times(1)).transfer(any(), eq(PRIVATE_REPOSITORY));
     }
@@ -743,6 +745,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         var shown =
                 myReports.mine(Objects.requireNonNull(reporter.getId()), false).getFirst();
         assertThat(shown.state()).isEqualTo(FilingDTOs.ReportState.STOPPED);
+        assertThat(shown.visibility()).isEqualTo(FilingDTOs.ReportVisibility.UNKNOWN);
         assertThat(shown.canMakePrivate()).isTrue();
         assertThat(shown.issueUrl()).isNull();
 

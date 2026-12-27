@@ -323,6 +323,8 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .isEqualTo("HELD")
                 .jsonPath(row + ".route")
                 .isEqualTo("PUBLIC")
+                .jsonPath(row + ".visibility")
+                .isEqualTo("CAN_BECOME_PUBLIC")
                 .jsonPath(row + ".allowPublic")
                 .isEqualTo(true)
                 .jsonPath(row + ".filedAfter")

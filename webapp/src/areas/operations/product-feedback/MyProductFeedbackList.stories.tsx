@@ -123,7 +123,7 @@ export const Filing = meta.story({
 	args: { state: { status: "ready", reports: [filingReport] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Updating GitHub")).toBeVisible();
-		await expect(canvas.getByText("Visibility unknown")).toBeVisible();
+		await expect(canvas.getByText("Private for now")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /private|Edit/u })).toBeNull();
 		await expect(canvas.queryByRole("switch")).toBeNull();
 	},
@@ -134,7 +134,7 @@ export const UnconfirmedMove = meta.story({
 	args: {
 		state: {
 			status: "ready",
-			reports: [{ ...filingReport, state: "STOPPED", canMakePrivate: true }],
+			reports: [{ ...filingReport, state: "STOPPED", visibility: "UNKNOWN", canMakePrivate: true }],
 		},
 	},
 	play: async ({ canvas }) => {
@@ -149,6 +149,8 @@ export const WaitingForSilentMode = meta.story({
 	args: { state: { status: "ready", reports: [silentModeReport] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Updating GitHub")).toBeVisible();
+		await expect(canvas.getByText("Private for now")).toBeVisible();
+		await expect(canvas.queryByText("Visibility unknown")).toBeNull();
 		await expect(canvas.getByText(/Silent mode is on, so nothing goes to GitHub/u)).toBeVisible();
 	},
 });

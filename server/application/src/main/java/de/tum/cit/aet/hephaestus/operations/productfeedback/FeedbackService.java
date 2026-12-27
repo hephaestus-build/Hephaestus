@@ -194,6 +194,7 @@ class FeedbackService {
                 undrafted.contains(f.getId()),
                 shown.state(),
                 shown.route(),
+                shown.visibility(),
                 shown.reason(),
                 shown.allowPublic(),
                 shown.filedAfter(),

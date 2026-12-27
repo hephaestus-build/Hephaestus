@@ -126,7 +126,10 @@ export const Held = meta.story({
 
 export const UnconfirmedPublication = meta.story({
 	args: {
-		state: ready([{ ...bugReport, state: "FILING", route: "PUBLIC", canTriage: false }], "ALL"),
+		state: ready(
+			[{ ...bugReport, state: "FILING", route: "PUBLIC", visibility: "UNKNOWN", canTriage: false }],
+			"ALL",
+		),
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Visibility unknown")).toBeVisible();

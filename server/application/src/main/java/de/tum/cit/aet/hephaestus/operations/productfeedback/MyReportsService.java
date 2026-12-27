@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.MyProduct
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.ProductFeedbackSharingDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.ReportRoute;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.ReportState;
+import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.ReportVisibility;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.UpdateProductFeedbackSharingDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
@@ -355,6 +356,7 @@ class MyReportsService {
                     Objects.requireNonNull(report.getCreatedAt()),
                     ReportState.SAVED_FOR_ADMINS,
                     ReportRoute.ADMINS,
+                    ReportVisibility.PRIVATE,
                     null,
                     null,
                     null,
@@ -380,20 +382,22 @@ class MyReportsService {
                 ? (filing.isAllowPublic() ? ReportRoute.PUBLIC : ReportRoute.PRIVATE)
                 : ReportRoute.valueOf(route.name());
         IssuePlace issue = latest == null ? null : latest.place();
-        boolean unconfirmed = (latest != null && latest.unconfirmed(filing))
-                || (filing.getPublishRequestedBy() != null && !filing.publicRoute());
-        if (unconfirmed) {
+        ReportVisibility visibility;
+        if (latest != null && latest.unconfirmed(filing)) {
+            visibility = ReportVisibility.UNKNOWN;
             shown = ReportRoute.PUBLIC;
-            state = latest != null && latest.state() == ActionState.UNCERTAIN
-                    ? ReportState.STOPPED
-                    : ReportState.FILING;
+            state = latest.state() == ActionState.UNCERTAIN ? ReportState.STOPPED : ReportState.FILING;
         } else if (issue != null && issue.number() != null) {
             state = ReportState.FILED;
             shown = issue.publicIssue() ? ReportRoute.PUBLIC : ReportRoute.PRIVATE;
+            visibility = issue.publicIssue() ? ReportVisibility.PUBLIC : ReportVisibility.PRIVATE;
+        } else {
+            visibility = shown == ReportRoute.PUBLIC ? ReportVisibility.CAN_BECOME_PUBLIC : ReportVisibility.PRIVATE;
         }
+        boolean unconfirmed = visibility == ReportVisibility.UNKNOWN;
         Draft draft = routing.read(filing.getDraft());
         boolean filed = state == ReportState.FILED;
-        boolean isPublicIssue = filed && shown == ReportRoute.PUBLIC;
+        boolean isPublicIssue = visibility == ReportVisibility.PUBLIC;
         IssuePlace shownIssue = filed && (isPublicIssue || instanceAdmin) ? issue : null;
         FilingReason reason = filing.getReason();
         boolean held = filing.getState() == FilingState.HELD;
@@ -407,12 +411,13 @@ class MyReportsService {
                 Objects.requireNonNull(report.getCreatedAt()),
                 state,
                 shown,
+                visibility,
                 unconfirmed || reason == null || reason == FilingReason.NONE ? null : reason.words(),
                 held || drafting ? filedAfter : null,
                 drafting ? filing.getDraftingStartedAt() : null,
                 drafting ? DraftingService.deadline(filing) : null,
                 filing.getState() == FilingState.DRAFT_WAITING,
-                silent && (state == ReportState.FILING || holdEnded),
+                silent && !unconfirmed && (state == ReportState.FILING || holdEnded),
                 shownIssue == null ? null : shownIssue.url(),
                 shownIssue == null ? null : shownIssue.number(),
                 filed && Boolean.FALSE.equals(filing.getIssueOpen()) ? filing.getIssueStateReason() : null,

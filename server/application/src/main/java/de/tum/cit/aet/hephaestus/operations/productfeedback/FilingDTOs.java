@@ -25,6 +25,14 @@ final class FilingDTOs {
         ADMINS
     }
 
+    /** Who can read the report now, independently of its planned route. */
+    enum ReportVisibility {
+        PUBLIC,
+        CAN_BECOME_PUBLIC,
+        PRIVATE,
+        UNKNOWN
+    }
+
     /** A report's state, as the person sees it. */
     enum ReportState {
         /** It is saved for the instance admins, in the admin console; it is not on GitHub. */
@@ -94,6 +102,7 @@ final class FilingDTOs {
             @NonNull Instant createdAt,
             @NonNull ReportState state,
             @NonNull ReportRoute route,
+            @NonNull ReportVisibility visibility,
             @Nullable String reason,
             @Nullable Instant filedAfter,
             @Nullable Instant draftingSince,

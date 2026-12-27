@@ -38,7 +38,7 @@ export const REPORT_STATE_DEFS: StatusDefs<MyProductFeedback["state"]> = {
 		label: "Updating GitHub",
 		icon: Send,
 		badgeVariant: "outline",
-		description: "Hephaestus is waiting for GitHub to confirm the change.",
+		description: "Hephaestus has a change to send or confirm on GitHub.",
 	},
 	FILED: {
 		label: "On GitHub",
@@ -55,9 +55,7 @@ export const REPORT_STATE_DEFS: StatusDefs<MyProductFeedback["state"]> = {
 };
 
 /** Who can read the report now. */
-export type ReportVisibility = "PUBLIC" | "CAN_BECOME_PUBLIC" | "PRIVATE" | "UNKNOWN";
-
-export const REPORT_VISIBILITY_DEFS: StatusDefs<ReportVisibility> = {
+export const REPORT_VISIBILITY_DEFS: StatusDefs<MyProductFeedback["visibility"]> = {
 	PUBLIC: {
 		label: "Public",
 		icon: Globe,
@@ -83,16 +81,3 @@ export const REPORT_VISIBILITY_DEFS: StatusDefs<ReportVisibility> = {
 		description: "It is not public.",
 	},
 };
-
-/** A public route can still be a plan or a write that GitHub has not confirmed. */
-export function reportVisibility(
-	report: Pick<MyProductFeedback, "state" | "route">,
-): ReportVisibility {
-	if (report.route !== "PUBLIC") {
-		return "PRIVATE";
-	}
-	if (report.state === "FILING" || report.state === "STOPPED") {
-		return "UNKNOWN";
-	}
-	return report.state === "FILED" ? "PUBLIC" : "CAN_BECOME_PUBLIC";
-}

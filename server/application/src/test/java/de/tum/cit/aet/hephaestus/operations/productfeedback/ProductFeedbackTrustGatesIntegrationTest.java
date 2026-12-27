@@ -1370,7 +1370,9 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 .thenReturn(new ProductFeedbackIssues.Issue(
                         88, "I_88", "https://github.com/acme/feedback-private/issues/88"));
         publishWithAnUnclearComment(id);
+        assertThat(adminItem(id).visibility()).isEqualTo(FilingDTOs.ReportVisibility.PUBLIC);
         assertThatThrownBy(() -> reports.makePrivate(reporter, id)).isInstanceOf(ResponseStatusException.class);
+        assertThat(adminItem(id).visibility()).isEqualTo(FilingDTOs.ReportVisibility.UNKNOWN);
 
         followComment(id, "I_301", 1_001L);
         assertThat(filings.findById(id).orElseThrow().getPublishRequestedBy())
@@ -1412,6 +1414,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         var published = filings.findById(id).orElseThrow();
         assertThat(published.getRoute()).isEqualTo(FilingRoute.PUBLIC);
         assertThat(issueNumber(id)).isEqualTo(301L);
+        assertThat(adminItem(id).visibility()).isEqualTo(FilingDTOs.ReportVisibility.PUBLIC);
         assertThat(published.getIssueTitle()).isEqualTo("The list jumps");
         assertThat(published.getIssueText()).contains("The list jumps when it loads", "The list stays in place");
         assertThat(published.getPublishRequestedBy()).isNull();
@@ -1519,7 +1522,15 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         when(issues.create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any()))
                 .thenThrow(new ProductFeedbackIssues.Unknown("read timed out", null));
         publishCommented(id, 1_000L);
+        var requested = adminItem(id);
+        assertThat(requested.visibility()).isEqualTo(FilingDTOs.ReportVisibility.PRIVATE);
+        assertThat(requested.issueNumber()).isEqualTo(92L);
+        assertThat(reports.mine(reporterOf(id), false).getFirst().visibility()).isEqualTo(requested.visibility());
+
+        ActionTestSupport.drain(executor, jdbc);
         var pending = reports.mine(reporterOf(id), false).getFirst();
+        assertThat(pending.visibility()).isEqualTo(FilingDTOs.ReportVisibility.UNKNOWN);
+        assertThat(adminItem(id).issueNumber()).isNull();
         assertThat(pending.state()).isEqualTo(FilingDTOs.ReportState.FILING);
         assertThat(pending.route()).isEqualTo(FilingDTOs.ReportRoute.PUBLIC);
         assertThat(pending.issueUrl()).isNull();
@@ -1527,14 +1538,16 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         Instant first =
                 Objects.requireNonNull(filings.findById(id).orElseThrow().getFirstAttemptAt());
         jdbc.update(
-                "UPDATE agent_action SET attempts = max_attempts - 1 WHERE lane_key = ? AND state = 'ADMITTED'",
+                "UPDATE agent_action SET attempts = max_attempts - 1 WHERE lane_key = ? AND state = 'EXECUTING'",
                 "file_issue:" + id);
+        ActionTestSupport.due(jdbc, "file_issue:" + id);
         ActionTestSupport.drain(executor, jdbc);
         assertThat(filings.findById(id).orElseThrow().getPublishRequestedBy())
                 .as("the uncertain command is released")
                 .isNull();
         var unknown = reports.mine(reporterOf(id), false).getFirst();
         assertThat(unknown.state()).isEqualTo(FilingDTOs.ReportState.STOPPED);
+        assertThat(unknown.visibility()).isEqualTo(FilingDTOs.ReportVisibility.UNKNOWN);
         assertThat(unknown.route()).isEqualTo(FilingDTOs.ReportRoute.PUBLIC);
         assertThat(unknown.issueUrl()).isNull();
 
@@ -1602,6 +1615,11 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         ActionTestSupport.drain(executor, jdbc);
 
         assertThat(publishAction(id)).containsEntry("state", "UNCERTAIN");
+        var shown = reports.mine(reporterOf(id), false).getFirst();
+        assertThat(shown.visibility()).isEqualTo(FilingDTOs.ReportVisibility.UNKNOWN);
+        assertThat(shown.canMakePrivate()).isTrue();
+        assertThat(shown.issueUrl()).isNull();
+        assertThat(adminItem(id).visibility()).isEqualTo(shown.visibility());
         var published = filings.findById(id).orElseThrow();
         assertThat(published.getRoute()).isEqualTo(FilingRoute.PUBLIC);
         assertThat(issueNumber(id)).isEqualTo(301L);
@@ -1714,6 +1732,38 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     }
 
     @Test
+    void shouldShowAPublicRouteAsPrivateUntilTheWriteCanReachGitHub() {
+        UUID id = report();
+        long reporter = reporterOf(id);
+        heldForPublic(id);
+        jdbc.update("UPDATE product_feedback_filing SET state = 'QUEUED' WHERE feedback_id = ?", id);
+        dueForLookup(id, true);
+        assertThat(reports.mine(reporter, false).getFirst().visibility())
+                .isEqualTo(FilingDTOs.ReportVisibility.CAN_BECOME_PUBLIC);
+
+        setSilentMode(true);
+        filing.fileDue();
+        var held = adminItem(id);
+        assertThat(held.heldBySilentMode()).isTrue();
+        assertThat(held.visibility()).isEqualTo(FilingDTOs.ReportVisibility.CAN_BECOME_PUBLIC);
+
+        setSilentMode(false);
+        dueForLookup(id, true);
+        filing.fileDue();
+        assertThat(fileActions(id)).isOne();
+        assertThat(reports.mine(reporter, false).getFirst().visibility())
+                .isEqualTo(FilingDTOs.ReportVisibility.CAN_BECOME_PUBLIC);
+
+        when(issues.issueTypes(PUBLIC_REPOSITORY)).thenThrow(new ProductFeedbackIssues.Refused("No access"));
+        ActionTestSupport.drain(executor, jdbc);
+
+        var stopped = adminItem(id);
+        assertThat(stopped.state()).isEqualTo(FilingDTOs.ReportState.STOPPED);
+        assertThat(stopped.visibility()).isEqualTo(FilingDTOs.ReportVisibility.CAN_BECOME_PUBLIC);
+        verify(issues, never()).create(any(), anyString(), anyString(), any());
+    }
+
+    @Test
     void shouldShowTheWholeReportAndItsFiledCopyOnlyToItsReporterAndAdmins() {
         UUID id = filedPrivately();
         long reporter = reporterOf(id);
@@ -1727,6 +1777,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         assertThat(own.message()).isEqualTo(original);
         assertThat(own.state()).isEqualTo(FilingDTOs.ReportState.FILED);
         assertThat(own.route()).isEqualTo(FilingDTOs.ReportRoute.PRIVATE);
+        assertThat(own.visibility()).isEqualTo(FilingDTOs.ReportVisibility.PRIVATE);
         assertThat(own.issueUrl()).isNull();
         assertThat(own.issueTitle()).isEqualTo("The list jumps");
         assertThat(own.issueText())
@@ -1741,6 +1792,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 .orElseThrow();
         assertThat(adminItem.state()).isEqualTo(FilingDTOs.ReportState.FILED);
         assertThat(adminItem.route()).isEqualTo(FilingDTOs.ReportRoute.PRIVATE);
+        assertThat(adminItem.visibility()).isEqualTo(own.visibility());
         assertThat(adminItem.issueUrl()).isEqualTo("https://github.com/acme/feedback-private/issues/92");
         assertThat(adminItem.issueText()).isEqualTo(own.issueText());
 

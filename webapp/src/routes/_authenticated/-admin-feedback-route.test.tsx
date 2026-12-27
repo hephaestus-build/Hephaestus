@@ -38,6 +38,7 @@ const bugReport = {
 	canTriage: true,
 	state: "SAVED_FOR_ADMINS",
 	route: "ADMINS",
+	visibility: "PRIVATE",
 	canFile: false,
 	savedBeforeDisclosure: false,
 	waitingForModel: false,
@@ -58,6 +59,7 @@ const resolvedNote = {
 	canTriage: true,
 	state: "SAVED_FOR_ADMINS",
 	route: "ADMINS",
+	visibility: "PRIVATE",
 	canFile: false,
 	savedBeforeDisclosure: false,
 	waitingForModel: false,
@@ -455,6 +457,7 @@ describe("instance product feedback route", () => {
 			...bugReport,
 			state: "HELD",
 			route: "PUBLIC",
+			visibility: "CAN_BECOME_PUBLIC",
 			canTriage: false,
 			allowPublic: true,
 			// oxlint-disable-next-line no-restricted-properties -- the page counts the hold down against the wall clock.
