@@ -198,6 +198,16 @@ public class CommitMetadataEnrichmentService {
         boolean needsFollowUp() {
             return authors.next() != null || pullRequests.next() != null || !actors.erasedEmails.isEmpty();
         }
+
+        Commit.MetadataState result(Commit.MetadataState authorResult, Commit.MetadataState prResult) {
+            if (!valid || authorResult == Commit.MetadataState.FAILED || prResult == Commit.MetadataState.FAILED) {
+                return Commit.MetadataState.FAILED;
+            }
+            if (authorResult == Commit.MetadataState.PAGE_LIMIT || prResult == Commit.MetadataState.PAGE_LIMIT) {
+                return Commit.MetadataState.PAGE_LIMIT;
+            }
+            return Commit.MetadataState.COMPLETED;
+        }
     }
 
     /** A webhook does not start a backfill for each commit of a push. */
@@ -320,7 +330,7 @@ public class CommitMetadataEnrichmentService {
                     var authors = fetchRemainingAuthors(batchGrant, owner, repoName, scopeId, stored, nameWithOwner);
                     var prs = fetchRemainingPullRequests(
                             batchGrant, owner, repoName, scopeId, stored, repositoryId, nameWithOwner);
-                    state = result(stored.valid(), authors, prs);
+                    state = stored.result(authors, prs);
                 } catch (ConnectionEndedException e) {
                     throw e;
                 } catch (RuntimeException e) {
@@ -354,16 +364,6 @@ public class CommitMetadataEnrichmentService {
             }
         }
         return true;
-    }
-
-    private static Commit.MetadataState result(boolean valid, Commit.MetadataState authors, Commit.MetadataState prs) {
-        if (!valid || authors == Commit.MetadataState.FAILED || prs == Commit.MetadataState.FAILED) {
-            return Commit.MetadataState.FAILED;
-        }
-        if (authors == Commit.MetadataState.PAGE_LIMIT || prs == Commit.MetadataState.PAGE_LIMIT) {
-            return Commit.MetadataState.PAGE_LIMIT;
-        }
-        return Commit.MetadataState.COMPLETED;
     }
 
     private void recordResult(SourceGrant grant, Long repositoryId, List<String> shas, Commit.MetadataState state) {
