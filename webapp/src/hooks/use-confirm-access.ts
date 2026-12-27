@@ -1,6 +1,5 @@
 import { useQueries } from "@tanstack/react-query";
 import { useLocation } from "@tanstack/react-router";
-import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import type { CredentialDraft } from "@/lib/sign-in-draft";
 import { useAuth } from "@/runtime/auth/AuthContext";
@@ -60,46 +59,42 @@ export function useConfirmAccess(enabled: boolean, returnTo?: string) {
 	};
 }
 
+export interface CredentialConfirmationProps {
+	maxAgeSeconds?: number;
+	dismiss: () => void;
+	returnFocusId: string;
+	draft?: CredentialDraft;
+}
+
 export async function loadCredentialConfirmation() {
 	const { saveDraft } = await import("@/lib/sign-in-draft");
-	function ConfirmAccess({
+	return function useCredentialConfirmation({
 		maxAgeSeconds,
 		dismiss,
 		returnFocusId,
 		draft,
-	}: {
-		maxAgeSeconds?: number;
-		dismiss: () => void;
-		returnFocusId: string;
-		draft?: CredentialDraft;
-	}) {
-		const confirm = useConfirmAccess(true);
+	}: CredentialConfirmationProps) {
+		const { signIn, retry, ...options } = useConfirmAccess(true);
 		const contentRef = useFocusOnLeave(returnFocusId);
 		const path = useLocation({ select: (location) => location.pathname });
 		const account = useAuth().getUserId();
-		return (
-			<ConfirmAccessDialog
-				open
-				contentRef={contentRef}
-				maxAgeSeconds={maxAgeSeconds}
-				onOpenChange={(open) => {
-					if (!open) {
-						dismiss();
-					}
-				}}
-				providers={confirm.providers}
-				loading={confirm.loading}
-				error={confirm.error}
-				retrying={confirm.retrying}
-				onRetry={confirm.retry}
-				onSignIn={(registrationId) => {
-					if (account !== undefined && draft) {
-						saveDraft(`confirm-access:${account}:${path}`, draft);
-					}
-					confirm.signIn(registrationId);
-				}}
-			/>
-		);
-	}
-	return { default: ConfirmAccess };
+		return {
+			...options,
+			open: true,
+			contentRef,
+			maxAgeSeconds,
+			onOpenChange: (open: boolean) => {
+				if (!open) {
+					dismiss();
+				}
+			},
+			onRetry: retry,
+			onSignIn: (registrationId: string) => {
+				if (account !== undefined && draft) {
+					saveDraft(`confirm-access:${account}:${path}`, draft);
+				}
+				signIn(registrationId);
+			},
+		};
+	};
 }
