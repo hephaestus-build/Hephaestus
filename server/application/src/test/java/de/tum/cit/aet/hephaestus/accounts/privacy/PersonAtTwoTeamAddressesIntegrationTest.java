@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountHardDeleteSweeper;
+import de.tum.cit.aet.hephaestus.accounts.auth.AccountService;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
@@ -24,6 +25,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.DocumentServer;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.DocumentHistory;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
@@ -47,6 +50,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * An Outline team at two server addresses, as after a move. The same user of the same team is one person for an erasure
@@ -74,6 +78,12 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private AccountHardDeleteSweeper sweeper;
+
+    @Autowired
+    private AccountService accountService;
+
+    @Autowired
+    private MeetingTransactions meetings;
 
     @Autowired
     private AccountRepository accounts;
@@ -199,6 +209,41 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
         assertThat(service.get(preview.getId()).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertPersonLeft(document);
         assertThat(removals.isRemoved(provider(PRESENT), subject, TEAM)).isTrue();
+        assertThat(accounts.findById(listed).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETING);
+    }
+
+    /** The unclaimed account has the lowest ID, so a block takes it before the account of the admin. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldNotDeadlockWithABlockOfTheAccountAtTheOtherAddress(boolean byAdministrator) {
+        var moved = connect(PRESENT, TEAM);
+        list(moved, new PersonIdentity(provider(PRESENT), subject, TEAM));
+        long listed = owner(provider(PRESENT));
+        long administrator = administrator();
+        Runnable erasure;
+        if (byAdministrator) {
+            UUID request = service.preview(administrator, null, List.of(new PersonIdentity(former, subject, TEAM)))
+                    .request()
+                    .getId();
+            erasure = () -> service.requestErasure(request, administrator, true, false);
+        } else {
+            long person = signedIn("Person", former, TEAM);
+            jdbc.update("UPDATE account SET app_role = 'APP_ADMIN' WHERE id = ?", person);
+            erasure = () -> service.eraseForAccount(person);
+        }
+
+        var met = meetings.meet(
+                Tx.stopping(
+                        () -> {
+                            erasure.run();
+                            return true;
+                        },
+                        "FOR NO KEY UPDATE"),
+                Tx.running(() -> assertThatThrownBy(
+                                () -> accountService.adminSetStatus(listed, Account.Status.BLOCKED, administrator))
+                        .isInstanceOf(ResponseStatusException.class)));
+
+        assertThat(met.secondWaited()).isTrue();
         assertThat(accounts.findById(listed).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETING);
     }
 

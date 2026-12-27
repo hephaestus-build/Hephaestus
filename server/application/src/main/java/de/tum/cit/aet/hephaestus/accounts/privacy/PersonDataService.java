@@ -27,6 +27,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -44,6 +45,7 @@ import org.springframework.dao.RecoverableDataAccessException;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -209,7 +211,8 @@ public class PersonDataService implements AccountErasure {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT, "Another instance admin must authorize this erasure.");
         hold.acquire(TeamPersonAddresses.heldForErasure(jdbc, person));
-        if (!lockAccountsAndReadEligibility(administratorId, person.accountId()))
+        if (!lockAccountsAndReadEligibility(
+                administratorId, person.accountId(), TeamPersonAddresses.unclaimedAccounts(jdbc, person)))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "An active instance admin must authorize erasure.");
         PersonDataRequest r = requests.lock(id).orElseThrow(() -> notFound());
         if (r.getState() == PersonDataRequest.State.COMPLETE || r.getState() == PersonDataRequest.State.ERASING) {
@@ -305,15 +308,28 @@ public class PersonDataService implements AccountErasure {
 
     private record ErasureAdmission(String state, @Nullable String scopeJson) {}
 
-    private boolean lockAccountsAndReadEligibility(long administratorId, @Nullable Long personAccountId) {
-        // Lock in id order. Two administrators with valid tokens must not authorize each other's erasure concurrently.
-        List<Boolean> eligible = jdbc.query(
-                "SELECT id,(status='ACTIVE' AND app_role='APP_ADMIN') FROM account WHERE id"
-                        + " IN (?,?) ORDER BY id FOR NO KEY UPDATE",
-                (rs, row) -> rs.getLong(1) == administratorId && rs.getBoolean(2),
-                administratorId,
-                Objects.requireNonNullElse(personAccountId, -1L));
-        return eligible.contains(true);
+    /** Two administrators with valid tokens must not authorize each other's erasure concurrently. */
+    private boolean lockAccountsAndReadEligibility(
+            long administratorId, @Nullable Long personAccountId, List<Long> unclaimedAccounts) {
+        var ids = new HashSet<>(unclaimedAccounts);
+        ids.add(administratorId);
+        if (personAccountId != null) ids.add(personAccountId);
+        lockAccounts(ids);
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM account WHERE id=? AND status='ACTIVE' AND app_role='APP_ADMIN')",
+                Boolean.class,
+                administratorId));
+    }
+
+    /**
+     * Locks every account that the transaction changes or relies on, all at once and in the order of their ids. The block
+     * or the demotion of an account does the same, so one can wait for the other, but they cannot deadlock.
+     */
+    private void lockAccounts(Set<Long> ids) {
+        jdbc.queryForList(
+                "SELECT id FROM account WHERE id=ANY(?) ORDER BY id FOR NO KEY UPDATE",
+                Long.class,
+                new SqlArrayValue("bigint", ids.toArray()));
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -325,8 +341,10 @@ public class PersonDataService implements AccountErasure {
     private @Nullable PersonDataRequest admitAccount(long accountId) {
         PersonScope held = scopes.resolve(accountId, List.of());
         hold.acquire(TeamPersonAddresses.heldForErasure(jdbc, held));
-        var accountStatus =
-                jdbc.queryForObject("SELECT status FROM account WHERE id=? FOR NO KEY UPDATE", String.class, accountId);
+        var accountIds = new HashSet<>(TeamPersonAddresses.unclaimedAccounts(jdbc, held));
+        accountIds.add(accountId);
+        lockAccounts(accountIds);
+        var accountStatus = jdbc.queryForObject("SELECT status FROM account WHERE id=?", String.class, accountId);
         var active = jdbc.query(
                 """
                 SELECT id FROM person_data_request WHERE state IN ('ERASING','FAILED')
@@ -925,7 +943,7 @@ public class PersonDataService implements AccountErasure {
         var person = mapper.readValue(Objects.requireNonNull(actor.scopeJson()), PersonScope.class);
         if (actor.administratorAccountId() != null) {
             // A step needs the same locks as approval, but keeps the approval it already has.
-            lockAccountsAndReadEligibility(actor.administratorAccountId(), person.accountId());
+            lockAccountsAndReadEligibility(actor.administratorAccountId(), person.accountId(), List.of());
         } else if (person.accountId() != null) {
             // Erasing the administrator clears the reference too. Only a person with an account can self-delete.
             var accountStatus = jdbc.queryForObject(
