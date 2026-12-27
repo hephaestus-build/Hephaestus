@@ -63,7 +63,6 @@ RUN ln -sf /opt/pi-sdk/node_modules /tmp/abi-check/node_modules && \
 
 COPY --from=dependencies /opt/practice-scripts/node_modules /opt/practice-scripts/node_modules
 COPY --from=gateway /opt/practice-scripts/dist/ /opt/practice-scripts/
-COPY --from=practice-folders --exclude=scripts . /opt/practice-scripts/practices/
 
 # The runner imports the practice script host through a link the runtime creates before Node starts
 # (`PracticeRunnerProfile.setupCommands`): `/workspace/work/practice-scripts/lib` → `/opt/practice-scripts/lib`.

@@ -276,8 +276,6 @@ export async function prepareHost(): Promise<NodeJS.ProcessEnv> {
 			local,
 			"--build-context",
 			"agent-runtime=server/application/src/main/resources/agent",
-			"--build-context",
-			"practice-folders=server/application/src/main/resources/practices",
 			"-f",
 			"docker/agents/pi/Dockerfile",
 			"docker/agents",

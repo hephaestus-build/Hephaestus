@@ -57,7 +57,7 @@ target "agent" {
   }
   context    = "docker/agents"
   # Tool protocol v1 has one source, beside the loop programs that the server stages.
-  contexts   = { agent-runtime = "server/application/src/main/resources/agent", practice-folders = "server/application/src/main/resources/practices" }
+  contexts   = { agent-runtime = "server/application/src/main/resources/agent" }
   dockerfile = "pi/Dockerfile"
   cache-from = ["type=registry,ref=${repository("agent")}:cache-main-${PLATFORM_PAIR}"]
   cache-to   = WRITE_CACHE == "true" ? ["type=registry,ref=${repository("agent")}:cache-main-${PLATFORM_PAIR},mode=max"] : []

@@ -91,7 +91,6 @@ jobs:
             reference="hephaestus/agent:pi-live-$commit"
             docker build --quiet -t "$reference" \
               --build-context agent-runtime=server/application/src/main/resources/agent \
-              --build-context practice-folders=server/application/src/main/resources/practices \
               -f docker/agents/pi/Dockerfile docker/agents
             echo "Agent image: built here; no CI-published image resolved for this commit" >> "$GITHUB_STEP_SUMMARY"
           fi

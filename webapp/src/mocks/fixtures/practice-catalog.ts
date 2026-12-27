@@ -9,6 +9,10 @@ const practice = practiceText(
 	source,
 );
 const { definition } = practice;
+const { whyItMatters } = definition.guidance;
+if (whyItMatters === null) {
+	throw new Error("The document practice needs a reason why it matters");
+}
 
 export const realPracticeDefinition = {
 	name: definition.name,
@@ -26,7 +30,7 @@ export const realPracticeDefinition = {
 	lineNotes: definition.lineNotes,
 	questions: null,
 	guidance: {
-		whyItMatters: definition.guidance.whyItMatters,
+		whyItMatters,
 		whatGoodLooksLike: definition.guidance.whatGoodLooksLike,
 		goingWell: definition.guidance.goingWell,
 		visual: null,

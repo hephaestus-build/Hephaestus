@@ -471,6 +471,8 @@ jobs:
               - 'scripts/visual-review.test.ts'
               - 'scripts/ci-browser.ts'
               - '.github/playwright-image.json'
+              # The practice fixtures and stories read the shipped folders through it.
+              - 'scripts/lib/practice-folders.ts'
               # The fixture tests compare the webapp's catalog fixtures with these server resources,
               # the practice guidance stories render the bundled guidance, the SVG sanitizer test
               # compares its allowlist with the server's, the card copy test reads the internal
@@ -959,7 +961,6 @@ jobs:
               - 'scripts/lib/api-operation-classification.ts'
               - 'server/public-api-operations.json'
             agent-images:
-              - 'server/application/src/main/resources/practices/**'
               - 'docker/agents/**'
               # What docker/agents/pi/Dockerfile copies from the agent runtime: the sandbox driver, its run kinds and
               # the review kind's programs.
