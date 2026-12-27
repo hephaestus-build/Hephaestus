@@ -418,7 +418,8 @@ From 1.0.0 on, it fails if a store was added or removed and no such fragment exi
 A request that a server froze before the upgrade lacks the keys of the new store.
 The next pass selects the person's data again before its first step, also when the request did so before the upgrade.
 Thus, a new store needs no migration for open requests, and no administrator must resume them.
-The pass keeps the receipts of the stores that it erased.
+The pass keeps the receipts of earlier stores.
+If the new selection adds rows to a store that was erased, the pass erases those rows too, as it does after a Resume.
 If it finds a copy outside Hephaestus that nobody confirmed, it stops with `EXTERNAL_COPIES_REQUIRE_REMOVAL`, as it does after the admission.
 An open preview that lacks a store cannot be confirmed: the administrator creates a new preview.
 
