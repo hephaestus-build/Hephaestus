@@ -100,16 +100,17 @@ final class PersonDataOpenWrites {
     }
 
     /**
-     * Ends the wait of a request whose data was just selected again. As on a Resume, a new copy outside Hephaestus
-     * stops the erasure: the administrator confirmed it without this copy.
+     * Records that a request's data was just selected again. The first time, this ends the wait. A later time, after an
+     * upgrade that registered a store, a wait for another reason keeps its start. As on a Resume, a new copy outside
+     * Hephaestus stops the erasure: the administrator confirmed it without this copy.
      *
      * @param confirmed whether a confirmation covers every copy that the new selection lists
      * @return whether the steps may start
      */
     static boolean selectedAgain(PersonDataRequest r, boolean confirmed, JdbcTemplate jdbc, Counter failures) {
+        if (r.getSelectedAgainAt() == null) r.stopWaiting();
         r.setSelectedAgainAt(databaseTime(jdbc));
         r.setListedCopiesJson(null);
-        r.stopWaiting();
         if (confirmed) return true;
         r.fail(PersonDataService.WAITING_FOR_ADMINISTRATOR);
         failure(r.getId(), PersonDataService.WAITING_FOR_ADMINISTRATOR, failures)
