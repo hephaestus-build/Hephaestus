@@ -2,6 +2,10 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -18,17 +22,18 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.LiveJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.LoggedEvents;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -38,7 +43,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -47,12 +55,15 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * An erasure and the store inventory of the server that runs it (#5459). Two services share one database and differ only
- * in their inventory: the older one lacks the live store {@code avatar_step} that the newer one adds. A request frozen
- * before the upgrade finishes on the newer server. A server fails a request that names a store or a receipt that it does
- * not know: a release that adds a store is a stopped upgrade, so this happens only after a downgrade.
+ * An erasure and the store inventory of the server that runs it (#5459). The services share one database and differ only
+ * in their inventory: each later one adds a store. A request frozen before the upgrade finishes on the newer server. A
+ * server fails a request that names a store or a receipt that it does not know: a release that adds a store is a stopped
+ * upgrade, so this happens only after a downgrade.
  */
 class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
+    private static final PersonDataContributor.ExternalDelivery COPY =
+            new PersonDataContributor.ExternalDelivery(0, "note-42");
+
     @Autowired
     private PersonDataReplyDeletions replyDeletions;
 
@@ -173,61 +184,103 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A request frozen before an upgrade that registers a store whose selection must stay unchanged has no keys for it.
-     * The pass stops with SELECTION_INCOMPLETE and names the store, and Resume selects its rows (#5258).
+     * A request frozen before an upgrade has no keys of a store that the upgrade registers, whether the store is live or
+     * its selection must stay unchanged. The pass selects their rows, also when it selected again before the upgrade.
      */
-    @Test
-    void shouldStopForAStoreRegisteredAfterTheAdmissionAndFinishOnResume() throws Exception {
-        jdbc.update("UPDATE \"user\" SET html_url='https://profile.example.test/42' WHERE id=?", target.getId());
-        UUID id = admit(newer);
-        var latest = service(
-                new LatestCatalog(List.of(contributors.get(0), contributors.get(1), link)), new SimpleMeterRegistry());
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldEraseTheStoresThatWereRegisteredAfterTheAdmission(boolean selectedAgain) {
+        storeLink();
+        UUID id = admit(older);
+        if (selectedAgain) selectedAgain(id);
 
-        var failures = LoggedEvents.during(PersonDataService.class, "person_data.erasure.failed", () -> latest.run(id));
+        latest(link).run(id);
+
+        assertThat(receipts(id))
+                .allSatisfy((store, receipt) ->
+                        assertThat(receipt.count()).as(store).isOne())
+                .containsOnlyKeys("profile_step", "avatar_step", "link_step");
+        assertThat(profileName()).isNull();
+        assertThat(avatar()).isNull();
+        assertThat(profileLink()).isNull();
+    }
+
+    @Test
+    void shouldKeepTheReceiptsOfEarlierStoresWhenAStoreWasRegisteredSince() {
+        storeLink();
+        UUID id = admit(older);
+        selectedAgain(id);
+        var receipt = new PersonDataStoreReceipt(1, Instant.parse("2026-11-30T00:00:00Z"), adminId);
+        jdbc.update("UPDATE \"user\" SET name=NULL WHERE id=?", target.getId());
+        jdbc.update(
+                "UPDATE person_data_request SET completed_json=? WHERE id=?",
+                mapper.writeValueAsString(Map.of("profile_step", receipt)),
+                id);
+
+        latest(link).run(id);
+
+        assertThat(receipts(id))
+                .containsEntry("profile_step", receipt)
+                .containsOnlyKeys("profile_step", "avatar_step", "link_step");
+        assertThat(profileLink()).isNull();
+    }
+
+    /** No confirmation covers a copy that only the new store lists, so an administrator must remove it first. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldStopForACopyThatOnlyAStoreRegisteredAfterTheAdmissionLists(boolean selectedAgain) {
+        storeLink();
+        UUID id = admit(older);
+        if (selectedAgain) selectedAgain(id);
+        var latest = latest(listing(link));
+
+        latest.run(id);
 
         var stopped = requests.findById(id).orElseThrow();
         assertThat(stopped.getState()).isEqualTo(PersonDataRequest.State.FAILED);
-        assertThat(stopped.getFailureCode()).isEqualTo("SELECTION_INCOMPLETE");
-        assertThat(failures)
-                .singleElement()
-                .satisfies(event -> assertThat(event).containsEntry("person_data.store", "link_step"));
+        assertThat(stopped.getFailureCode()).isEqualTo("EXTERNAL_COPIES_REQUIRE_REMOVAL");
+        assertThat(latest.get(id).externalDeliveries()).containsExactly(COPY);
         assertThat(profileName()).as("no store is erased").isEqualTo("Target profile");
 
         tx.executeWithoutResult(status -> latest.requestErasure(id, adminId, true, false));
         latest.run(id);
 
         assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertThat(profileName()).isNull();
-        assertThat(jdbc.queryForObject("SELECT html_url FROM \"user\" WHERE id=?", String.class, target.getId()))
-                .isNull();
+        assertThat(profileLink()).isNull();
     }
 
     @Test
-    void shouldEraseALiveStoreThatAnOlderRequestLacks() {
-        UUID id = admit(older);
+    void shouldNotStopAgainForAConfirmedCopyWhenAStoreWasRegisteredSince() {
+        var profile = listing(contributors.getFirst());
+        UUID id = admit(service(new OlderCatalog(List.of(profile)), new SimpleMeterRegistry()));
+        selectedAgain(id);
 
-        newer.run(id);
-
-        var request = requests.findById(id).orElseThrow();
-        assertThat(request.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertThat(request.getFailureCode()).isNull();
-        assertThat(profileName()).isNull();
-        assertThat(avatar()).isNull();
-    }
-
-    /**
-     * A live store takes an empty selection for a request frozen before it existed. Its erasure still deletes every row
-     * that matches the person when its step runs, so a row written after the freeze goes too.
-     */
-    @Test
-    void shouldEraseARowOfANewLiveStoreThatAppearedAfterTheFreeze() {
-        UUID id = admit(older);
-        jdbc.update("UPDATE \"user\" SET avatar_url='https://avatar.example.test/late' WHERE id=?", target.getId());
-
-        newer.run(id);
+        service(new NewerCatalog(List.of(profile, contributors.getLast())), new SimpleMeterRegistry())
+                .run(id);
 
         assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertThat(avatar()).isNull();
+    }
+
+    /** The alert for a stuck erasure counts from the start of the wait. */
+    @Test
+    void shouldKeepTheStartOfAWaitWhenAStoreWasRegisteredSince() {
+        UUID id = admit(older);
+        selectedAgain(id);
+        var start = Instant.parse("2026-11-30T00:00:00Z");
+        jdbc.update(
+                "UPDATE person_data_request SET waiting_for='SLACK_REPLY_DELETION', waiting_since=? WHERE id=?",
+                Timestamp.from(start),
+                id);
+        var unavailable = mock(PersonDataContributor.class, delegatesTo(link));
+        doThrow(new TransientDataAccessResourceException("The database is away for a moment"))
+                .when(unavailable)
+                .erase(any(), any());
+
+        latest(unavailable).run(id);
+
+        var retried = requests.findById(id).orElseThrow();
+        assertThat(retried.getFailureCode()).isEqualTo("STORE_ERASURE_RETRY_PENDING");
+        assertThat(retried.getWaitingSince()).isEqualTo(start);
     }
 
     /** Once the erasure is requested, the write fence refuses every new write for the person, also into a new store. */
@@ -256,31 +309,59 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
         assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
     }
 
-    @Test
-    void shouldRefuseOnAnOlderServerAPreviewThatANewerServerMade() {
+    /** A preview counts and lists the rows of its own release's stores, so no other inventory can confirm it. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRefuseAPreviewOfAnotherInventory(boolean upgraded) {
+        var previewer = upgraded ? older : newer;
+        var confirmer = upgraded ? newer : older;
         var identities = List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "42", null));
-        UUID id = Objects.requireNonNull(tx.execute(status -> newer.preview(adminId, null, identities)))
+        UUID id = Objects.requireNonNull(tx.execute(status -> previewer.preview(adminId, null, identities)))
                 .request()
                 .getId();
 
-        assertThatThrownBy(() -> tx.executeWithoutResult(status -> older.requestErasure(id, adminId, true, false)))
+        assertThatThrownBy(() -> tx.executeWithoutResult(status -> confirmer.requestErasure(id, adminId, true, false)))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("Create a new preview");
         assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.PREVIEW);
     }
 
     private UUID admit(PersonDataService by) {
-        return admit(by, by);
-    }
-
-    /** One replica makes the preview, and another confirms it: a load balancer may send them to either release. */
-    private UUID admit(PersonDataService previewer, PersonDataService confirmer) {
         var identities = List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "42", null));
-        UUID id = Objects.requireNonNull(tx.execute(status -> previewer.preview(adminId, null, identities)))
+        UUID id = Objects.requireNonNull(tx.execute(status -> by.preview(adminId, null, identities)))
                 .request()
                 .getId();
-        tx.executeWithoutResult(status -> confirmer.requestErasure(id, adminId, true, false));
+        tx.executeWithoutResult(status -> by.requestErasure(id, adminId, true, false));
         return id;
+    }
+
+    /** The request as a pass leaves it once it selected the person's data again. */
+    private void selectedAgain(UUID id) {
+        jdbc.update("UPDATE person_data_request SET selected_again_at=now(), listed_copies_json=NULL WHERE id=?", id);
+    }
+
+    private PersonDataService latest(PersonDataContributor link) {
+        return service(
+                new LatestCatalog(List.of(contributors.getFirst(), contributors.getLast(), link)),
+                new SimpleMeterRegistry());
+    }
+
+    /** The store, whose rows also name a copy outside Hephaestus. */
+    private static PersonDataContributor listing(PersonDataContributor store) {
+        var listing = mock(PersonDataContributor.class, delegatesTo(store));
+        doAnswer(call -> call.<PersonDataSelection>getArgument(0).rows().isEmpty() ? List.of() : List.of(COPY))
+                .when(listing)
+                .externalDeliveries(any());
+        return listing;
+    }
+
+    /** The receipts of a request that must be complete. */
+    private Map<String, PersonDataStoreReceipt> receipts(UUID id) {
+        var request = requests.findById(id).orElseThrow();
+        assertThat(request.getState())
+                .as("erasure failure: %s", request.getFailureCode())
+                .isEqualTo(PersonDataRequest.State.COMPLETE);
+        return PersonDataStoreReceipt.read(mapper, request.getCompletedJson());
     }
 
     private void assertFailed(UUID id) {
@@ -338,6 +419,14 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
 
     private @Nullable String profileName() {
         return jdbc.queryForObject("SELECT name FROM \"user\" WHERE id=?", String.class, target.getId());
+    }
+
+    private void storeLink() {
+        jdbc.update("UPDATE \"user\" SET html_url='https://profile.example.test/42' WHERE id=?", target.getId());
+    }
+
+    private @Nullable String profileLink() {
+        return jdbc.queryForObject("SELECT html_url FROM \"user\" WHERE id=?", String.class, target.getId());
     }
 
     private @Nullable String avatar() {

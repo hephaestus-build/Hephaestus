@@ -96,14 +96,6 @@ public class PracticesPersonDataCatalog
             "id,workspace_id,item_id,thread_ref,copy_id,resolved,state,generation,actor,provider,reopens,"
                     + "resolve_written,stop_reason,changed_at";
 
-    /**
-     * Whether stored rows, as JSON text, hold a login, the display name or a Git name of the person as a word. JSON
-     * writes a line break as an escape whose letter would join the next word.
-     */
-    private static String namesThePerson(String row) {
-        return "regexp_replace(" + row + ",'\\\\[\\\\nrtbf]',' ','g') ~* ANY(:names)";
-    }
-
     /** Whether a problem {@code p} of the result {@code result} meets the condition. */
     private static String aProblemOf(String result, String condition) {
         return "EXISTS(SELECT 1 FROM problem p WHERE p.workspace_id=" + result + ".workspace_id AND p.result_id="
@@ -148,26 +140,27 @@ public class PracticesPersonDataCatalog
                     + EvidenceVersion.MIGRATED
                     + " AND review_id=ANY(:derivedJobs)) OR " + resultsOfItems(COPIED_THE_PERSON) + " OR ("
                     + resultsOfItems(NAMED_THE_PERSON) + " AND ("
-                    + namesThePerson("(to_jsonb(result)-'item_kind'-'item_path')::text") + " OR "
-                    + aProblemOf("result", namesThePerson("to_jsonb(p)::text") + " OFFSET 0") + "))";
+                    + SearchedText.RESULT.namesThePerson("result") + " OR "
+                    + aProblemOf("result", SearchedText.PROBLEM.namesThePerson("p") + " OFFSET 0") + "))";
 
     /**
      * The feedback whose composition read the person's words: its own record decides. A record that is not complete
      * names everyone whose words the piece may contain. Feedback whose record only names the person goes when it repeats
      * their name. Its words are also in its copies: a note keeps them there alone, and a copy in a conversation keeps
-     * them in the answer, which it names only by its turn while the receipt is not confirmed. The recorded item kind
-     * and tool classify the source and are not words of the feedback.
+     * them in the answer, which it names only by its turn while the receipt is not confirmed. OFFSET 0 keeps PostgreSQL
+     * from reading the text of every feedback once instead.
      */
     private static final String FEEDBACK_IDS_OF_COPIES = "SELECT copy.feedback_id FROM"
             + " jsonb_array_elements(CAST(:copies AS jsonb)) person JOIN feedback_copied_identity copy ON "
-            + CopiedIdentityMatch.PERSON + " WHERE NOT copy.only_named OR "
-            + namesThePerson(
-                    "(SELECT (to_jsonb(held)-'item_kind'-'item_tool')::text||COALESCE((SELECT string_agg(jsonb_build_array(c.body,"
-                            + "e.text,e.payload)::text,' ') FROM feedback_copy c LEFT JOIN conversation_entry e"
-                            + " ON e.workspace_id=c.workspace_id AND (e.id=c.conversation_entry_id"
-                            + " OR (e.turn_id=c.conversation_turn_id AND e.kind='ANSWER'))"
-                            + " WHERE c.workspace_id=held.workspace_id AND c.feedback_id=held.id),'') FROM feedback held"
-                            + " WHERE held.workspace_id=copy.workspace_id AND held.id=copy.feedback_id)");
+            + CopiedIdentityMatch.PERSON + " WHERE NOT copy.only_named OR EXISTS(SELECT 1 FROM feedback held"
+            + " WHERE held.workspace_id=copy.workspace_id AND held.id=copy.feedback_id AND "
+            + SearchedText.FEEDBACK.namesThePerson("held")
+            + " OFFSET 0) OR EXISTS(SELECT 1 FROM feedback_copy c LEFT JOIN conversation_entry e"
+            + " ON e.workspace_id=c.workspace_id AND (e.id=c.conversation_entry_id"
+            + " OR (e.turn_id=c.conversation_turn_id AND e.kind='ANSWER'))"
+            + " WHERE c.workspace_id=copy.workspace_id AND c.feedback_id=copy.feedback_id AND ("
+            + SearchedText.FEEDBACK_COPY.namesThePerson("c") + " OR "
+            + SearchedText.CONVERSATION_ENTRY.namesThePerson("e") + ") OFFSET 0)";
 
     /** Replaces an erased administrator's words where a constraint needs text; guard_feedback_history admits it. */
     private static final String REDACTED = "'Erased administrator text'";

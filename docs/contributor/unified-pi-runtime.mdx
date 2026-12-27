@@ -1176,6 +1176,9 @@ After the erasure is requested, the fence refuses each later write:
 - The end of a turn stores no entries.
 - A `show_feedback` claim gets `422`.
 
+The fence admits only an active or an unclaimed account, and only with a linked identity.
+For an account that does not meet this and was not erased, a question, a vote, or the edit of a Slack message gets `ACCOUNT_CANNOT_WRITE`.
+
 The erasure of a person (`ConversationPersonDataCatalog`) exports and deletes the person's own conversations.
 In the conversations of other people, it redacts the Hephaestus messages that showed feedback about the person, and the answers that read them (`ConversationFeedbackCopyPersonDataStore`).
 As its last step, it redacts what the attempts stored that could read the person's work (`ConversationToolResultCopyPersonDataCatalog`).

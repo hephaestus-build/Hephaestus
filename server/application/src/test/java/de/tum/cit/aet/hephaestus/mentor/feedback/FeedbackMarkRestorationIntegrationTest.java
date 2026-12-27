@@ -1524,7 +1524,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         disagree(card(supportingResult), true);
         jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", developerId);
         jdbc.update(
-                "UPDATE agent_action SET attempts = max_attempts - 1 WHERE workspace_id = ? AND kind = 'RETRACT_FEEDBACK'",
+                "UPDATE agent_action SET attempts = max_attempts - 1 WHERE workspace_id = ? AND operation = 'RETRACT'",
                 workspace.getId());
 
         newSender().send(workspace.getId(), feedbackId);
@@ -1549,7 +1549,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         disagree(card, true);
         if (unavailable) {
             jdbc.update(
-                    "UPDATE agent_action SET attempts=max_attempts-1 WHERE workspace_id=? AND kind='RETRACT_FEEDBACK' AND state='ADMITTED'",
+                    "UPDATE agent_action SET attempts=max_attempts-1 WHERE workspace_id=? AND operation='RETRACT' AND state='ADMITTED'",
                     ws);
             newSenderWithoutTarget().send(ws, feedbackId);
         } else newSender().send(ws, feedbackId);
@@ -1609,7 +1609,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         assertThat(jdbc.queryForObject("SELECT state FROM agent_action WHERE id=?", String.class, attempt.id()))
                 .isEqualTo(failed ? "FAILED" : "DONE");
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM agent_action WHERE workspace_id=? AND kind='RETRACT_FEEDBACK' AND state='ADMITTED'",
+                        "SELECT count(*) FROM agent_action WHERE workspace_id=? AND operation='RETRACT' AND state='ADMITTED'",
                         Long.class,
                         ws))
                 .isOne();
@@ -1656,8 +1656,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
 
         newSender().send(ws, feedbackId);
         assertThat(sends.findById(feedbackId).orElseThrow().getAction()).isEqualTo(FeedbackSendAction.RETRACT);
-        jdbc.update(
-                "UPDATE agent_action SET attempts=max_attempts-1 WHERE workspace_id=? AND kind='RETRACT_FEEDBACK'", ws);
+        jdbc.update("UPDATE agent_action SET attempts=max_attempts-1 WHERE workspace_id=? AND operation='RETRACT'", ws);
         newSenderWithoutTarget().send(ws, feedbackId);
         context.getBean(CommentWishes.class).selectCorrections(current(), false);
         assertThat(children().getFirst().getLastError()).isNotBlank();
@@ -1671,7 +1670,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         sender.send(workspace.getId(), feedbackId);
         disagree(card(supportingResult), true);
         jdbc.update(
-                "UPDATE agent_action SET attempts = max_attempts - 1 WHERE workspace_id = ? AND kind = 'RETRACT_FEEDBACK'",
+                "UPDATE agent_action SET attempts = max_attempts - 1 WHERE workspace_id = ? AND operation = 'RETRACT'",
                 workspace.getId());
 
         newSenderWithoutTarget().send(workspace.getId(), feedbackId);
@@ -1727,7 +1726,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         provider.deletion = CopyUpdateKind.TRANSIENT;
         disagree(card, true);
         jdbc.update(
-                "UPDATE agent_action SET attempts = max_attempts - 1 WHERE workspace_id = ? AND kind = 'RETRACT_FEEDBACK'",
+                "UPDATE agent_action SET attempts = max_attempts - 1 WHERE workspace_id = ? AND operation = 'RETRACT'",
                 workspace.getId());
         newSender().send(workspace.getId(), feedbackId);
         assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);

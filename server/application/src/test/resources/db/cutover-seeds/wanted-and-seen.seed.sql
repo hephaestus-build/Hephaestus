@@ -1,8 +1,9 @@
 -- Actions of the previous release: each kind of the starting schema in each state that a stopped server can leave, with
 -- and without a started write. MENTOR_EFFECT also has the removal of a post, which only its key names. No row is due or
 -- loses its lease, so no server sends one before the check. A release that has the change set stores the three new
--- columns itself. jsonb_populate_record leaves them out where the table does not have them. A release that no longer
--- has SLACK_REPLY_DELETE gets no row of it. The issues of reports have their own seed (report-issues.seed.sql).
+-- columns itself. jsonb_populate_record leaves them out where the table does not have them. A release that has the
+-- column operation stores the three kinds of a comment on the work as WORK_COMMENT. A release that no longer has
+-- SLACK_REPLY_DELETE gets no row of it. The issues of reports have their own seed (report-issues.seed.sql).
 INSERT INTO workspace (id, slug, display_name, account_login, account_type, status)
 VALUES (983100, 'wanted-and-seen-983100', 'Wanted and seen', 'wanted-and-seen-983100', 'ORG', 'ACTIVE');
 INSERT INTO agent_action
@@ -20,10 +21,17 @@ CROSS JOIN (VALUES ('ADMITTED', false, NULL), ('EXECUTING', false, NULL), ('EXEC
                    ('FAILED', false, 'REJECTED'), ('FAILED', true, 'REJECTED'),
                    ('CANCELLED', false, 'SILENCED'), ('CANCELLED', true, 'SILENCED'))
            AS stored (state, started, reason)
+LEFT JOIN (VALUES ('DELIVER_FEEDBACK', 'POST'), ('EDIT_FEEDBACK', 'EDIT'), ('RETRACT_FEEDBACK', 'RETRACT'))
+          AS comment (earlier, operation)
+       ON comment.earlier = message.kind
+      AND EXISTS (SELECT FROM pg_attribute
+                   WHERE attrelid = 'agent_action'::regclass AND attname = 'operation' AND NOT attisdropped)
 CROSS JOIN LATERAL (SELECT message.prefix || 'wanted-and-seen:' || message.kind || ':' || stored.state
                         || CASE WHEN stored.started THEN ':started' ELSE '' END AS name) AS key
 CROSS JOIN LATERAL jsonb_populate_record(NULL::agent_action, jsonb_build_object(
-    'id', gen_random_uuid(), 'workspace_id', message.workspace, 'kind', message.kind, 'state', stored.state,
+    'id', gen_random_uuid(), 'workspace_id', message.workspace, 'state', stored.state,
+    'kind', CASE WHEN comment.operation IS NULL THEN message.kind ELSE 'WORK_COMMENT' END,
+    'operation', comment.operation,
     'lane_key', key.name, 'idempotency_key', key.name, 'delivery_key', 'v0:' || key.name,
     'payload', CASE WHEN stored.reason IS NULL THEN '{}'::jsonb END, 'stop_reason', stored.reason,
     'ended_at', CASE WHEN stored.reason IS NOT NULL THEN now() END,
