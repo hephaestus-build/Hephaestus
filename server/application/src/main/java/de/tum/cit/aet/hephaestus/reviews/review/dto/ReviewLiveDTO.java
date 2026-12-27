@@ -26,8 +26,8 @@ public record ReviewLiveDTO(
 
         @Schema(
                 description =
-                        "Why the review stopped. Absent while it is open, after a complete review, and for a reader"
-                                + " who sees only the status")
+                        "Why the review stopped, for a reader who sees all its practices. Absent while it is open and after"
+                                + " a complete review. A person reads the reason of each of their own practices")
         @Nullable
         ReviewStopReason stopReason,
 
@@ -36,5 +36,10 @@ public record ReviewLiveDTO(
         List<ReviewLivePracticeDTO> practices) {
     public ReviewLiveDTO {
         practices = List.copyOf(practices);
+    }
+
+    /** The same state without its content, for a review whose content became unavailable after this was read. */
+    public ReviewLiveDTO statusOnly() {
+        return new ReviewLiveDTO(cursor, status, stopping, null, List.of());
     }
 }

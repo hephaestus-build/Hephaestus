@@ -459,8 +459,8 @@ Each of these takes a pair of locks against the table. Do not add one without it
   The trigger function `end_setup_lineage` has such an update, for the results of a deleted setup.
   Only the removal of a workspace deletes setups. It locks and deletes all results of the workspace before that (`PracticesWorkspacePurgeAdapter`).
 - A transaction takes the row of `review_progress` only while it holds the row of that review.
-  The triggers of `review`, `review_practice` and `review_item` take it, so a writer of these tables locks the review first.
-  One statement takes the rows of many reviews in review ID order.
+  The triggers of `review`, `review_practice` and `review_item` take it when a page would show the change, so a writer of such a change locks the review first.
+  An update of many reviews takes their rows in review ID order.
   The cleanup of staged payloads skips a review that another transaction holds (`ReviewStagedPayloadRepository.discardUnusable`).
 - The step that clears the text of migrated results locks the results in ID order before their problems and marks (`PracticesPersonDataCatalog`).
   The writer of a mark also locks the result before the mark.

@@ -28,8 +28,9 @@ END $$;
 
 -- Raises each review once per transaction: a scan lists thousands of files in one, and each further update of the same
 -- row would have to pass every earlier one. It never inserts, so a review that is deleted gets no new row.
--- PostgreSQL sends equal notifications of one transaction once. One statement that changes many reviews, such as a
--- migration or a purge, sends one '*' in place of a wake for each review.
+-- PostgreSQL sends equal notifications of one transaction once. One statement that updates many reviews, such as
+-- one of a migration, sends one '*' in place of a wake for each review. A deletion of many reviews still sends each ID,
+-- as PostgreSQL deletes their practices review by review. A server ignores an ID that no page follows.
 CREATE FUNCTION public.review_progress_raise(changed uuid[]) RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
  IF cardinality(changed) = 0 THEN RETURN; END IF;

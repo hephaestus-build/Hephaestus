@@ -6060,7 +6060,7 @@ tests:
           - exp_labels:
               severity: warning
             exp_annotations:
-              summary: Open review pages do not hear about changes at once; they fall back to polling
+              summary: Open review pages show changes up to 20 seconds late
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   - name: a failed check of a review stream fires beside a healthy listener
@@ -6082,7 +6082,7 @@ tests:
           - exp_labels:
               severity: warning
             exp_annotations:
-              summary: Open review pages do not hear about changes at once; they fall back to polling
+              summary: Open review pages show changes up to 20 seconds late
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   - name: connections above 90 % of the usable slots fire for 15 minutes per PostgreSQL instance, a busy one below it and a short peak do not

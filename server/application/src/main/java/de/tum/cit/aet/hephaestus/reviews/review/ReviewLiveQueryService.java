@@ -74,7 +74,7 @@ public class ReviewLiveQueryService {
 
     private enum Scope {
         STATUS,
-        /** The stop reason too, and the practices that name the reader. */
+        /** The practices that name the reader. The stop reason can come from another person's practice. */
         OWN,
         PRACTICES,
         PRACTICES_AND_COUNTS
@@ -206,7 +206,7 @@ public class ReviewLiveQueryService {
                 "",
                 review.getStatus(),
                 review.isCancelRequested() && !review.getStatus().isTerminal(),
-                grant.scope() == Scope.STATUS ? null : review.getStopReason(),
+                grant.scope() == Scope.STATUS || grant.scope() == Scope.OWN ? null : review.getStopReason(),
                 practices(review, grant));
         return new ReviewLiveDTO(
                 cursor(reader, state), state.status(), state.stopping(), state.stopReason(), state.practices());

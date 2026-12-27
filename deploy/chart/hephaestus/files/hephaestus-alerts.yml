@@ -22,7 +22,7 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: Open review pages do not hear about changes at once; they fall back to polling
+          summary: Open review pages show changes up to 20 seconds late
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusMetricsUnavailable
         expr: up{job="hephaestus"} == 0

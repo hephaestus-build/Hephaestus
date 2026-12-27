@@ -135,13 +135,19 @@ class ReviewEventsIntegrationTest extends BaseIntegrationTest {
             return stream;
         });
         sibling = new ReviewProgressNotifications(siblingHub, database, new SimpleMeterRegistry());
+        var others = listeners();
         sibling.startListening();
         await().atMost(WAIT)
-                .untilAsserted(() -> assertThat(jdbc.queryForObject(
-                                "SELECT count(*) FROM pg_stat_activity WHERE application_name=? AND query='SELECT 1'",
-                                Integer.class,
-                                ReviewProgressNotifications.APPLICATION_NAME))
-                        .isGreaterThanOrEqualTo(2));
+                .untilAsserted(() -> assertThat(listeners()).anyMatch(listener -> !others.contains(listener)));
+    }
+
+    /** The sessions that listen for the changes of a review, also those of other tests' contexts. */
+    private List<@Nullable Integer> listeners() {
+        return jdbc.queryForList(
+                "SELECT pid FROM pg_stat_activity WHERE application_name=? AND state='idle'"
+                        + " AND query IN ('LISTEN review_progress','SELECT 1')",
+                Integer.class,
+                ReviewProgressNotifications.APPLICATION_NAME);
     }
 
     @AfterEach
@@ -157,13 +163,12 @@ class ReviewEventsIntegrationTest extends BaseIntegrationTest {
 
         assertThat(slugs(own)).containsExactly(scenario.practice().getSlug());
         assertThat(own.path("status").asString()).isEqualTo("QUEUED");
-        assertThat(own.path("practices").get(0).path("listed").isNull()).isTrue();
+        assertThat(own.path("practices").get(0).has("listed")).isFalse();
         assertThat(slugs(readLive(ownPath(), second))).hasSize(1).doesNotContainAnyElementsOf(slugs(own));
         assertThat(slugs(readLive(staffPath(), admin))).hasSize(2);
         assertThat(readLive(staffPath(), admin).toString())
                 .as("a count or a person of a personal review")
-                .doesNotContain(Long.toString(first), Long.toString(second))
-                .contains("\"listed\":null");
+                .doesNotContain(Long.toString(first), Long.toString(second), "listed");
 
         // Feedback mode Off gives the person nothing, so also no sign of a review that has no other practice for them.
         jdbc.update("UPDATE practice SET feedback_mode='OFF' WHERE id=?", practiceOfFirst);
@@ -185,11 +190,17 @@ class ReviewEventsIntegrationTest extends BaseIntegrationTest {
         var requester = readLive(path, second);
 
         assertThat(requester.path("status").asString()).isEqualTo("CANCELLED");
-        assertThat(requester.path("stopReason").isNull()).isTrue();
+        assertThat(requester.has("stopReason")).isFalse();
         assertThat(requester.path("practices")).isEmpty();
         var person = readLive(path, first);
-        assertThat(person.path("stopReason").asString()).isEqualTo("CANCELLED");
+        assertThat(person.has("stopReason"))
+                .as("a reason that can come from another person's practice")
+                .isFalse();
         assertThat(person.path("practices")).hasSize(1);
+        assertThat(readLive(root() + "/practices/reviews/" + requested.getId(), admin)
+                        .path("stopReason")
+                        .asString())
+                .isEqualTo("CANCELLED");
         refused(path, Objects.requireNonNull(data.member(ws).getId()), HttpStatus.NOT_FOUND);
     }
 
@@ -214,7 +225,7 @@ class ReviewEventsIntegrationTest extends BaseIntegrationTest {
         change(practiceOfSecond, "RUNNING");
         await().atMost(WAIT)
                 .untilAsserted(() -> assertThat(teamStream.changed()).hasSize(1));
-        jdbc.update("UPDATE project_team_member SET left_at=now() WHERE team_id=? AND account_id=?", team, first);
+        jdbc.update("DELETE FROM project_team_member WHERE team_id=? AND account_id=?", team, first);
         jdbc.update("UPDATE review SET cancel_requested=true WHERE id=?", review.getId());
 
         await().atMost(WAIT).untilAsserted(() -> {

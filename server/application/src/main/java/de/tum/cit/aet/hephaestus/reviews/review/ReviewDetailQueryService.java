@@ -46,7 +46,10 @@ public class ReviewDetailQueryService {
         return detail(ws, summaries.require(ws, id), true, state);
     }
 
-    /** {@code state} is read before everything else ({@link ReviewLiveQueryService#require}). */
+    /**
+     * {@code state} is read before everything else ({@link ReviewLiveQueryService#require}), so it can still hold
+     * content that ended since. Its cursor stays, and the stream reports that end.
+     */
     private ReviewDetailDTO detail(long ws, Review review, boolean member, ReviewLiveDTO state) {
         var id = review.getId();
         // A job's error text can quote the reviewed work. Load it before the summary checks attribution.
@@ -108,7 +111,7 @@ public class ReviewDetailQueryService {
                 s.reviewedVersion(),
                 s.coverage(),
                 s.change(),
-                state);
+                shown ? state : state.statusOnly());
     }
 
     private ReviewUsageDTO usage(long ws, UUID id) {
