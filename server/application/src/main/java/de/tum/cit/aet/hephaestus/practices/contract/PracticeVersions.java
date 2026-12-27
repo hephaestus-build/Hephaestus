@@ -40,8 +40,8 @@ public interface PracticeVersions {
     Map<Long, Optional<String>> scannedKinds(long workspaceId, Set<Long> versionIds);
 
     /**
-     * When the practice of each version first got a later version with another meaning key. A proposed version does not
-     * count as a later one. A version whose practice still expects the same is missing from the answer.
+     * When a version with another meaning key first came into use after each version. A version that was never in use
+     * counts from its number. A version after which no other meaning key came into use is missing from the answer.
      */
     Map<Long, Instant> questionChangedAt(long workspaceId, Set<Long> versionIds);
 

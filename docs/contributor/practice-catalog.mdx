@@ -119,6 +119,12 @@ A version never changes its key.
 A trigger on `practice` writes it when a practice first comes into use, and when the current version of a practice in use changes.
 The IDs of the rows give the order. A draft has none.
 
+The migration that added the table wrote one row for each version that was in use before.
+Its time is the creation time of the version.
+For the version with which a draft came into use, it is the time of the audit entry of that start.
+The earlier versions of such a draft have no row.
+If retention had already deleted that entry, the migration took the practice for one that never was a draft.
+
 A reader that asks which version counted at an earlier time reads this table.
 The creation time of a version does not answer that question.
 

@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import java.sql.DriverManager;
+import java.util.List;
 import java.util.UUID;
 import liquibase.Liquibase;
 import liquibase.database.DatabaseFactory;
@@ -23,6 +24,8 @@ class PracticeVersionUseMigrationTest {
      * Two workspaces with a practice of the same slug. In the first, version 988102 differs only in its line notes,
      * 988103 is a proposal, 988104 has other criteria and 988105 the first ones again, but with an earlier time than
      * 988104. The practice 988012 is stopped, and 988013 is a draft with two versions.
+     * The practice 988014 began as a draft, came into use on day 3 with its second version, and changed on day 4. An
+     * erasure emptied the audit entry of its start. The state of 988012 and the feedback mode of 988011 changed alone.
      */
     private static final String SEED = """
             SET session_replication_role = replica;
@@ -33,6 +36,7 @@ class PracticeVersionUseMigrationTest {
             VALUES (988011, 988001, 'explain-why', 'scm.pull_request', 988105, 'ACTIVE', NULL),
                    (988012, 988001, 'stopped', 'scm.pull_request', 988111, 'STOPPED', now()),
                    (988013, 988001, 'draft', 'scm.pull_request', 988122, 'DRAFT', NULL),
+                   (988014, 988001, 'was-draft', 'scm.pull_request', 988143, 'ACTIVE', NULL),
                    (988021, 988002, 'explain-why', 'scm.pull_request', 988202, 'ACTIVE', NULL);
             SET session_replication_role = DEFAULT;
             INSERT INTO practice_version(id, workspace_id, practice_id, number, definition, tried, created_at)
@@ -52,10 +56,21 @@ class PracticeVersionUseMigrationTest {
                          (988111, 988001, 988012, 1, 'The purpose.', false, false, 2),
                          (988121, 988001, 988013, 1, 'The purpose.', false, false, 1),
                          (988122, 988001, 988013, 2, 'The risk.', false, false, 2),
+                         (988141, 988001, 988014, 1, 'The purpose.', false, false, 1),
+                         (988142, 988001, 988014, 2, 'The risk.', false, false, 2),
+                         (988143, 988001, 988014, 3, 'The purpose.', false, false, 4),
                          (988201, 988002, 988021, 1, 'The risk.', false, false, 1),
                          (988202, 988002, 988021, 2, 'The purpose.', false, false, 4))
                 AS v(id, workspace_id, practice_id, number, criteria, line_notes, tried, day)
             ORDER BY v.id;
+            INSERT INTO config_audit_event(workspace_id, actor_kind, entity_type, entity_id, action, changed_keys,
+                occurred_at)
+            VALUES (988001, 'USER', 'PRACTICE_DEFINITION', '988014', 'UPDATED', '{versionId}', '2026-10-03 00:00:00Z'),
+                   (988001, 'USER', 'PRACTICE_DEFINITION', '988014', 'UPDATED', '{feedbackMode,position,state}',
+                       '2026-10-04 00:00:00Z'),
+                   (988001, 'USER', 'PRACTICE_DEFINITION', '988012', 'UPDATED', '{state}', '2026-10-06 00:00:00Z'),
+                   (988001, 'USER', 'PRACTICE_DEFINITION', '988011', 'UPDATED', '{feedbackMode}',
+                       '2026-10-06 00:00:00Z');
             """;
 
     /** For each day, the version of each practice in use that counted: before by number, now by the order of the uses. */
@@ -106,7 +121,11 @@ class PracticeVersionUseMigrationTest {
         assertThat(at)
                 .contains("1 988011 988101", "3 988011 988102", "5 988011 988105", "6 988011 988105", "4 988021 988202")
                 .noneMatch(row -> row != null && row.startsWith("0 "));
-        assertThat(changed).hasSize(4);
+        assertThat(changed).hasSize(6);
+        // Until its start, the draft counted for nobody.
+        at.removeAll(List.of("1 988014 988141", "2 988014 988142"));
+        changed.removeIf(row -> row != null && row.startsWith("988141 "));
+        assertThat(changed).hasSize(5);
 
         // A stopped process can commit a change set before Liquibase records it, so a second run must also pass.
         try (var liquibase = liquibase(database)) {
@@ -114,6 +133,11 @@ class PracticeVersionUseMigrationTest {
         }
         PracticeMigrationFixture.execute(
                 database, "DELETE FROM databasechangelog WHERE filename LIKE '%" + CHANGELOG + "'");
+        // A draft that came into use in between keeps its one row, although no audit entry tells its start.
+        PracticeMigrationFixture.execute(database, """
+                UPDATE practice SET current_version_id = 988121 WHERE id = 988013;
+                UPDATE practice SET state = 'ACTIVE' WHERE id = 988013;
+                """);
 
         try (var liquibase = liquibase(database)) {
             PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG);
@@ -127,16 +151,17 @@ class PracticeVersionUseMigrationTest {
                             "988011 988104",
                             "988011 988105",
                             "988012 988111",
+                            "988013 988121",
+                            "988014 988142",
+                            "988014 988143",
                             "988021 988201",
                             "988021 988202");
 
-            // Only a new current version and the first use of a draft are uses.
+            // Of the changes of a practice in use, only a new current version is a use.
             PracticeMigrationFixture.execute(database, """
                     UPDATE practice SET current_version_id = 988101 WHERE id = 988011;
                     UPDATE practice SET position = position + 1, current_version_id = 988101 WHERE id = 988011;
                     UPDATE practice SET state = 'ACTIVE', stopped_at = NULL WHERE id = 988012;
-                    UPDATE practice SET current_version_id = 988121 WHERE id = 988013;
-                    UPDATE practice SET state = 'ACTIVE' WHERE id = 988013;
                     """);
             assertThat(PracticeMigrationFixture.column(database, USES))
                     .containsExactly(
@@ -147,6 +172,8 @@ class PracticeVersionUseMigrationTest {
                             "988011 988101",
                             "988012 988111",
                             "988013 988121",
+                            "988014 988142",
+                            "988014 988143",
                             "988021 988201",
                             "988021 988202");
             assertThatThrownBy(() -> PracticeMigrationFixture.execute(
