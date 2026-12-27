@@ -127,7 +127,7 @@ class ResultAdmissionControllerTest extends BaseUnitTest {
         var serverErrors = mock(AttemptServerErrors.class);
         var jwt = reviewToken(UUID.randomUUID());
         var failure = new IllegalStateException("The check failed");
-        when(corrections.check(any(), any())).thenThrow(failure);
+        when(corrections.check(any(), any(), eq(false))).thenThrow(failure);
         var controller = new ResultAdmissionController(
                 mock(CompositionAdmissions.class),
                 mock(AttemptCaptureFailures.class),
@@ -137,6 +137,7 @@ class ResultAdmissionControllerTest extends BaseUnitTest {
 
         // The runner keeps its result when a check fails, so the failure is no terminal error of the attempt.
         assertThatThrownBy(() -> controller.checkResult(
+                        false,
                         new AdmissionRequestDTO(3, UUID.randomUUID(), jwt.id(), 0, List.of(), List.of(), null),
                         JobTokens.signedIn(jwt)))
                 .isSameAs(failure);
