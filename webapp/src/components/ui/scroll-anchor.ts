@@ -249,7 +249,7 @@ export function createScrollAnchor(
 			if (!placed) {
 				open(list);
 			} else if (before === 0) {
-				// A message to bring into view still waits for its row.
+				// The view has its place: rows that arrive in an empty list do not move it.
 			} else if (oldFirst !== null && list.findIndex(({ el }) => el === oldFirst) > 0) {
 				restore();
 			} else {

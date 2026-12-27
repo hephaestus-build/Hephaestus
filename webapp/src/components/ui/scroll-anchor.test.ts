@@ -51,7 +51,10 @@ function mountLog(options: Partial<Parameters<typeof mount<typeof messageLog>>[1
 	if (viewport === null) {
 		throw new Error("The markup has no viewport.");
 	}
-	return { view, viewport };
+	// jsdom's views have no height, and a view without one places nothing. Lower than a stubbed row.
+	const size = { height: 40 };
+	Object.defineProperty(viewport, "clientHeight", { get: () => size.height });
+	return { view, viewport, size };
 }
 
 describe("messageLog", () => {
@@ -106,6 +109,35 @@ describe("messageLog", () => {
 			expect(onStart).toHaveBeenCalledTimes(2);
 		} finally {
 			view.unmount();
+		}
+	});
+
+	it("waits for the view to have a height before it brings a message into view", async () => {
+		const observed: ResizeObserverCallback[] = [];
+		class Observer {
+			observe = vi.fn();
+			unobserve = vi.fn();
+			disconnect = vi.fn();
+			constructor(onResize: ResizeObserverCallback) {
+				observed.push(onResize);
+			}
+		}
+		vi.stubGlobal("ResizeObserver", Observer);
+		const { view, viewport, size } = mountLog();
+		try {
+			const scrolls = scrollsOf(viewport);
+			rowOf(view, "a");
+			size.height = 0;
+			view.api.scrollToMessage("a");
+			expect(scrolls).toStrictEqual([]);
+			size.height = 40;
+			for (const onResize of [...observed]) {
+				onResize([], new Observer(onResize));
+			}
+			await vi.waitFor(() => expect(scrolls).toStrictEqual([{ top: 300, behavior: "instant" }]));
+		} finally {
+			view.unmount();
+			vi.unstubAllGlobals();
 		}
 	});
 
