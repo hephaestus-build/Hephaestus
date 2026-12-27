@@ -243,8 +243,16 @@ public class FeedbackCopy {
         return effect == null ? stopReason : FeedbackStopReason.valueOf(effect);
     }
 
+    /** Keep the receipt for deduplication even when the provider no longer has the comment. */
+    public boolean deletedOnWork() {
+        return getState() == FeedbackCopyState.POSTED && "GONE".equals(getSeen());
+    }
+
     public boolean hasPostingReceipt() {
-        return getState() == FeedbackCopyState.POSTED && getPostedAt() != null && getExternalRef() != null;
+        return !deletedOnWork()
+                && getState() == FeedbackCopyState.POSTED
+                && getPostedAt() != null
+                && getExternalRef() != null;
     }
 
     public boolean needsRemoval() {
@@ -291,7 +299,7 @@ public class FeedbackCopy {
     }
 
     public @Nullable String getExternalUrl() {
-        return placement == null ? null : placement.externalUrl();
+        return placement == null || deletedOnWork() ? null : placement.externalUrl();
     }
 
     public @Nullable String getThreadRef() {
@@ -324,7 +332,7 @@ public class FeedbackCopy {
      * retracted copy needs another try only after a restore that the provider did not confirm.
      */
     boolean removalRetryable() {
-        if (getExternalRef() == null) return false;
+        if (deletedOnWork() || getExternalRef() == null) return false;
         return getState() == FeedbackCopyState.POSTED ? correctionRetryable() : restoreUnconfirmed();
     }
 

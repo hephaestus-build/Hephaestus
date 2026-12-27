@@ -270,7 +270,8 @@ public class FeedbackRepairService implements FeedbackRepair, ReviewFeedbackRepa
                             .findFirst()
                             .orElseThrow(() -> refused("A quiet edit must retain each existing comment's form."));
                     if (!replay
-                            && (prior.getState() != FeedbackCopyState.POSTED
+                            && (prior.deletedOnWork()
+                                    || prior.getState() != FeedbackCopyState.POSTED
                                     || prior.getExternalRef() == null
                                     || copies.hasNewerSummaryReceipt(
                                             proposal.workspaceId(), targetId, prior.getExternalRef())

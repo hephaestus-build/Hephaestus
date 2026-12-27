@@ -210,4 +210,14 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
 
         FeedbackLocation getLocation();
     }
+
+    @Query(value = """
+        SELECT DISTINCT f.id
+        FROM feedback f JOIN feedback_copy c ON c.workspace_id=f.workspace_id AND c.feedback_id=f.id
+        JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=f.id
+        WHERE f.workspace_id=:workspaceId AND f.item_id=:itemId AND cp.wanted='PRESENT'
+          AND cp.state IN ('POSTED','WRITE_STARTED') AND cp.seen <> 'GONE'
+          AND coalesce(cp.external_ref,cp.edited_ref) IN (:refs)
+        """, nativeQuery = true)
+    List<UUID> commentsOn(long workspaceId, long itemId, List<String> refs);
 }

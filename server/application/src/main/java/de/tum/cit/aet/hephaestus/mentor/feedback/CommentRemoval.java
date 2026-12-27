@@ -110,8 +110,9 @@ public class CommentRemoval {
                 .anyMatch(copy -> copy.getState() != FeedbackCopyState.RETRACTED || copy.restoreUnconfirmed()))
             return FeedbackCardCopyState.REMOVAL_ASKED;
         return own.stream()
-                        .anyMatch(
-                                copy -> copy.getRemovalAskedAt() == null && copy.getState() == FeedbackCopyState.POSTED)
+                        .anyMatch(copy -> copy.getRemovalAskedAt() == null
+                                && !copy.deletedOnWork()
+                                && copy.getState() == FeedbackCopyState.POSTED)
                 ? null
                 : FeedbackCardCopyState.REMOVED;
     }

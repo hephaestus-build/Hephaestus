@@ -136,6 +136,9 @@ public class CopyCorrectionTransactions {
                             "The correction could not start.");
             return CorrectionAdmission.STOPPED;
         }
+        if (copies.findByIdAndWorkspaceId(copyId, workspaceId)
+                .filter(FeedbackCopy::deletedOnWork)
+                .isPresent()) return CorrectionAdmission.SKIPPED;
         if (!restore) return CorrectionAdmission.ADMITTED;
         // A withdrawal, a mark or a removal that committed during the waits means the copy no longer asks for a
         // restore.

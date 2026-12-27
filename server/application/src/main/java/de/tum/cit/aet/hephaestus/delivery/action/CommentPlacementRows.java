@@ -112,7 +112,8 @@ UPDATE comment_placement SET edited_ref = :editedRef, edited_url = CAST(:editedU
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
-UPDATE comment_placement SET seen='PRESENT', state = 'POSTED', posted_at = :postedAt,
+UPDATE comment_placement SET seen=CASE WHEN seen='GONE' AND edited_ref=:#{#location.ref()} THEN 'GONE' ELSE 'PRESENT' END,
+            state = 'POSTED', posted_at = :postedAt,
             external_ref = :#{#location.ref()}, external_url = :#{#location.url()}, thread_ref = coalesce(thread_ref,:#{#location.thread()}),
             stop_reason = NULL, last_error = NULL, readback=NULL
          WHERE workspace_id = :workspaceId AND owner_id = :ownerId AND copy_id = :copyId
@@ -124,7 +125,7 @@ UPDATE comment_placement SET seen='PRESENT', state = 'POSTED', posted_at = :post
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
-UPDATE comment_placement SET state='POSTED',seen='PRESENT',posted_at=:observedAt,external_ref=:#{#marker.nativeRef()},
+UPDATE comment_placement SET state='POSTED',seen=CASE WHEN seen='GONE' AND edited_ref=:#{#marker.nativeRef()} THEN 'GONE' ELSE 'PRESENT' END,posted_at=:observedAt,external_ref=:#{#marker.nativeRef()},
           thread_ref=COALESCE(thread_ref,:#{#marker.threadRef()}),stop_reason=NULL,last_error=NULL,readback=NULL
         WHERE workspace_id=:workspaceId AND owner_id=:ownerId AND copy_id=:copyId
           AND state IN ('PLANNED','WRITE_STARTED') AND external_ref IS NULL AND posted_at IS NULL
@@ -226,7 +227,7 @@ UPDATE comment_placement SET stop_reason=NULL,
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
-UPDATE comment_placement SET seen='UNKNOWN', last_error=:error,stop_reason=:reason,readback=:readback
+UPDATE comment_placement SET seen=CASE WHEN state='POSTED' AND seen='GONE' THEN seen ELSE 'UNKNOWN' END, last_error=:error,stop_reason=:reason,readback=:readback
         WHERE workspace_id=:workspaceId AND owner_id=:ownerId AND copy_id=:copyId
 """, nativeQuery = true)
     int recordError(
@@ -243,7 +244,7 @@ UPDATE comment_placement SET state=CASE WHEN posted_at IS NULL THEN state ELSE :
        edited_ref=CASE WHEN posted_at IS NOT NULL THEN edited_ref END,
        edited_url=CASE WHEN posted_at IS NOT NULL THEN edited_url END,
        thread_ref=CASE WHEN posted_at IS NOT NULL THEN thread_ref END,
-       seen=CASE WHEN :state='RETRACTED' THEN 'GONE' ELSE 'PRESENT' END,last_error=NULL,
+       seen=CASE WHEN :state='RETRACTED' OR (state='POSTED' AND seen='GONE') THEN 'GONE' ELSE 'PRESENT' END,last_error=NULL,
        stop_reason=CASE WHEN state='WRITE_STARTED' THEN stop_reason END,
        readback=CASE WHEN state='WRITE_STARTED' THEN readback END
        WHERE workspace_id=:workspaceId AND owner_id=:ownerId AND copy_id=:copyId
@@ -291,4 +292,13 @@ UPDATE comment_placement SET state='FAILED',readback='ABSENT',
     AND write_started_at IS NULL AND posted_at IS NULL AND external_ref IS NULL
  """, nativeQuery = true)
     int restoreUnsent(long workspaceId, UUID ownerId, Collection<UUID> ids);
+
+    @Modifying
+    @Query(value = """
+        UPDATE comment_placement SET seen='GONE'
+        WHERE workspace_id=:workspaceId AND copy_id=ANY(CAST(:ids AS uuid[]))
+          AND wanted='PRESENT' AND state IN ('POSTED','WRITE_STARTED') AND seen <> 'GONE'
+          AND coalesce(external_ref,edited_ref) IN (:references)
+        """, nativeQuery = true)
+    int removed(long workspaceId, UUID[] ids, Collection<String> references);
 }

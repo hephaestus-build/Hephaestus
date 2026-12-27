@@ -677,6 +677,7 @@ public class FeedbackSendTransactions {
         var removed = copies.copyIdsToRemove(workspaceId, row.getId());
         boolean remove = children.stream()
                 .anyMatch(c -> c.getLastError() == null
+                        && !c.deletedOnWork()
                         && (c.needsRemoval()
                                 || (c.getState() == FeedbackCopyState.POSTED
                                         ? withdrawn || removed.contains(c.getId())
@@ -703,7 +704,9 @@ public class FeedbackSendTransactions {
             boolean removalAsked = children.stream().anyMatch(c -> c.getRemovalAskedAt() != null);
             var untouched = MarkRemovalScope.untouched(owner, row, children, copies);
             for (var copy : children) {
-                if (untouched.contains(copy.getId()) || CopyCorrectionTransactions.restoreBlocked(copy)) continue;
+                if (copy.deletedOnWork()
+                        || untouched.contains(copy.getId())
+                        || CopyCorrectionTransactions.restoreBlocked(copy)) continue;
                 // A removal that a developer asked says nothing about the comments that stay. Without one, the edit of
                 // a withdrawal or mark that was undone meanwhile can have reached any comment, so each keeps the error.
                 if (copy.getState() == FeedbackCopyState.POSTED

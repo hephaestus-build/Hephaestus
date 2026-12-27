@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -228,7 +229,9 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
     @Test
     void shouldDeleteCommentOnDeletedEvent() throws Exception {
         // Given - first create the comment
-        GitHubIssueCommentEventDTO createEvent = loadPayload("issue_comment.created");
+        var created = json("issue_comment.created");
+        ((ObjectNode) created.path("comment").path("user")).put("type", "Bot").put("login", "hephaestus[bot]");
+        var createEvent = objectMapper.treeToValue(created, GitHubIssueCommentEventDTO.class);
         createTestIssue(
                 required(createEvent.issue().getDatabaseId()),
                 createEvent.issue().number());
@@ -243,6 +246,9 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
         GitHubIssueCommentEventDTO deleteEvent = loadPayload("issue_comment.deleted");
 
         handle(handler, deleteEvent);
+        assertThat(events.inRepository(ScmDomainEvent.CommentDeleted.class, testRepository.getId()))
+                .extracting(ScmDomainEvent.CommentDeleted::providerCommentId)
+                .containsExactly(deleteEvent.comment().nodeId());
 
         assertThat(commentRepository.findByNativeIdAndProviderId(
                         required(deleteEvent.comment().id()), gitProviderId()))

@@ -9,6 +9,8 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabWebClients;
+import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
@@ -24,6 +26,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullReq
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabItemIdentity;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.GitLabIssueCommentProcessor;
@@ -81,6 +85,9 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Autowired
     private ApplicationEventPublisher events;
+
+    @Autowired
+    private SharedEventRecorder publications;
 
     @Autowired
     private IssueRepository issues;
@@ -231,6 +238,13 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
         var general = comment(mr, 5100);
         var thread = thread(5101);
         var root = diffNote(thread, 5102);
+        var bot = TestUserFactory.ensureUser(userRepository, "delivery-bot", 4567L, ensureGitLabProvider());
+        bot.setType(User.Type.BOT);
+        bot = userRepository.save(bot);
+        general.setAuthor(bot);
+        comments.save(general);
+        root.setAuthor(bot);
+        diffComments.save(root);
         var reply = diffNote(thread, 5103);
         reply.setInReplyTo(root);
         diffComments.save(reply);
@@ -243,6 +257,12 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
                 "")));
         assertThat(service.reconcileParent(workspaceId, repository, mr, null).removed())
                 .isEqualTo(2);
+        assertThat(publications.inRepository(ScmDomainEvent.CommentDeleted.class, repository.getId()))
+                .extracting(ScmDomainEvent.CommentDeleted::providerCommentId)
+                .containsExactly("5100");
+        assertThat(publications.inRepository(ScmDomainEvent.ReviewCommentDeleted.class, repository.getId()))
+                .extracting(ScmDomainEvent.ReviewCommentDeleted::providerCommentId)
+                .containsExactly("5102");
         assertThat(comments.findById(general.getId())).isEmpty();
         assertThat(diffComments.findById(root.getId())).isEmpty();
         assertThat(diffComments.findById(reply.getId()).orElseThrow().getInReplyTo())

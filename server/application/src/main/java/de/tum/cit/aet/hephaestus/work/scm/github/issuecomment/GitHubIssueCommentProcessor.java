@@ -333,7 +333,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
      * @param context processing context
      */
     @Transactional
-    public void delete(@Nullable Long commentId, ProcessingContext context) {
+    public void delete(@Nullable Long commentId, @Nullable String nodeId, ProcessingContext context) {
         if (commentId == null) {
             return;
         }
@@ -355,7 +355,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
 
                     commentRepository.delete(comment);
                     eventPublisher.publishEvent(
-                            new ScmDomainEvent.CommentDeleted(commentId, issueId, EventContext.from(context)));
+                            new ScmDomainEvent.CommentDeleted(commentId, issueId, nodeId, EventContext.from(context)));
                     log.info("Deleted comment: commentId={}", commentId);
                 });
     }

@@ -120,7 +120,7 @@ public class GitHubIssueCommentEventHandler implements ProviderEventHandler<GitH
 
         // A deletion stores nothing, not even the issue of its payload.
         if (action == GitHubEventAction.IssueComment.DELETED) {
-            commentProcessor.delete(commentDto.id(), context);
+            commentProcessor.delete(commentDto.id(), commentDto.nodeId(), context);
             return;
         }
 

@@ -190,23 +190,16 @@ public class GitLabNoteReconciliationService {
             if (!admission.current(read)) return new Outcome(0, false, 0);
             if (cancellation.stopsHere()) return new Outcome(0, true, 0);
             if (upstream == null) return new Outcome(0, true, 1);
-            List<Long> staleComments = localComments.stream()
+            var staleComments = localComments.stream()
                     .filter(c -> !upstream.contains(c.getNativeId()))
-                    .map(c -> c.getId())
                     .toList();
-            List<Long> staleDiff = localDiff.stream()
+            var staleDiff = localDiff.stream()
                     .filter(c -> !upstream.contains(c.getNativeId()))
-                    .map(c -> c.getId())
                     .toList();
             // Offset pages can shift after a deletion plus an insertion without changing X-Total.
             // A direct 404 proves each candidate is absent, rather than just missed by pagination.
-            List<Long> missingNativeIds = Stream.concat(
-                            localComments.stream()
-                                    .filter(c -> !upstream.contains(c.getNativeId()))
-                                    .map(c -> c.getNativeId()),
-                            localDiff.stream()
-                                    .filter(c -> !upstream.contains(c.getNativeId()))
-                                    .map(c -> c.getNativeId()))
+            var missingNativeIds = Stream.concat(staleComments.stream(), staleDiff.stream())
+                    .map(NoteIdProjection::getNativeId)
                     .distinct()
                     .toList();
             // A parent with nothing to delete does not pay for the parent reads.
@@ -233,27 +226,33 @@ public class GitLabNoteReconciliationService {
                         || !organizationLinks.mayWriteRepository(workspaceId, repository)) return 0;
                 deletedItems.add(repository.getId(), DeletedItemKind.NOTE, missingNativeIds);
                 int count = 0;
-                if (!staleComments.isEmpty()) count += comments.deleteReconciled(parent.getId(), staleComments);
+                if (!staleComments.isEmpty())
+                    count += comments.deleteReconciled(
+                            parent.getId(),
+                            staleComments.stream().map(NoteIdProjection::getId).toList());
                 if (!staleDiff.isEmpty()) {
-                    threads.clearDeletedRoots(parent.getId(), staleDiff);
-                    diffComments.clearDeletedReplies(parent.getId(), staleDiff);
-                    count += diffComments.deleteReconciled(parent.getId(), staleDiff);
+                    var ids = staleDiff.stream().map(NoteIdProjection::getId).toList();
+                    threads.clearDeletedRoots(parent.getId(), ids);
+                    diffComments.clearDeletedReplies(parent.getId(), ids);
+                    count += diffComments.deleteReconciled(parent.getId(), ids);
                 }
                 if (!localThreads.isEmpty()) threads.deleteEmptyReconciled(parent.getId(), localThreads);
                 if (count > 0) {
-                    for (long id : staleComments)
+                    for (var note : staleComments)
                         events.publishEvent(new ScmDomainEvent.CommentDeleted(
-                                id,
+                                note.getId(),
                                 parent.getId(),
+                                note.getNativeId().toString(),
                                 EventContext.forSync(
                                         workspaceId,
                                         Objects.requireNonNull(RepositoryRef.from(repository)),
                                         IdentityProviderType.GITLAB,
                                         clock.instant())));
-                    for (long id : staleDiff)
+                    for (var note : staleDiff)
                         events.publishEvent(new ScmDomainEvent.ReviewCommentDeleted(
-                                id,
+                                note.getId(),
                                 parent.getId(),
+                                note.getNativeId().toString(),
                                 EventContext.forSync(
                                         workspaceId,
                                         Objects.requireNonNull(RepositoryRef.from(repository)),

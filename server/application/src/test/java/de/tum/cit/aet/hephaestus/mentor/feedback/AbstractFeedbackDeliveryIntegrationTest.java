@@ -757,6 +757,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         @Nullable
         String lastSummaryLookupMarker;
 
+        final Map<UUID, String> references = new HashMap<>();
         final Map<UUID, String> physical = new HashMap<>();
         final Map<UUID, String> markers = new HashMap<>();
 
@@ -796,7 +797,9 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
             physical.put(content.copyId(), content.body());
             if (content.writeMarker() != null) markers.put(content.copyId(), content.writeMarker());
             if (summaryFailure == Failure.AFTER_CREATE) throw new IllegalStateException("Provider response was lost.");
-            return new SummaryHandle(content.copyId().toString(), "https://example.test/comments/" + content.copyId());
+            return new SummaryHandle(
+                    references.getOrDefault(content.copyId(), content.copyId().toString()),
+                    "https://example.test/comments/" + content.copyId());
         }
 
         @Override
@@ -869,7 +872,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
             return new CopyReceipt(
                     id,
                     CopyDisposition.POSTED,
-                    id.toString(),
+                    references.getOrDefault(id, id.toString()),
                     "https://example.test/notes/" + id,
                     true,
                     fallback ? CopyForm.FILE_NOTE : CopyForm.LINE_NOTE);
@@ -887,7 +890,8 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                     found.add(new CopyReceipt(
                             summary.copyId(),
                             CopyDisposition.PRESERVED_EXISTING,
-                            summary.copyId().toString(),
+                            references.getOrDefault(
+                                    summary.copyId(), summary.copyId().toString()),
                             "https://example.test/comments/" + summary.copyId(),
                             true,
                             null));

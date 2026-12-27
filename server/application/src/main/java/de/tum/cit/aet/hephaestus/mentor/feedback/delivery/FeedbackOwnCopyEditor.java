@@ -297,6 +297,7 @@ public class FeedbackOwnCopyEditor {
                 .filter(part -> part.getPosition() == copy.getPosition() && part.getKind() == copy.getKind())
                 .findFirst()
                 .orElseThrow();
+        if (old.deletedOnWork()) return null;
         String nativeRef = old.getExternalRef();
         String marker = old.getWriteMarker();
         if (nativeRef == null || marker == null || old.getWriteKey() == null) return null;

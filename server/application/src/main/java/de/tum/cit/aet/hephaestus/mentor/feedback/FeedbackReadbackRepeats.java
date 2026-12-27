@@ -176,7 +176,7 @@ class FeedbackReadbackRepeats {
         var newestFirst = new HashMap<UUID, Integer>();
         for (int index = 0; index < ids.size(); index++) newestFirst.put(ids.get(index), index);
         var all = copies.findByWorkspaceIdAndFeedbackIdInOrderByPositionAsc(workspaceId, ids).stream()
-                .filter(copy -> copy.getExternalRef() != null)
+                .filter(copy -> !copy.deletedOnWork() && copy.getExternalRef() != null)
                 .sorted(Comparator.comparingInt(
                                 (FeedbackCopy copy) -> newestFirst.getOrDefault(copy.getFeedbackId(), ids.size()))
                         .thenComparingInt(FeedbackCopy::getPosition))

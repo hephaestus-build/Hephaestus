@@ -448,8 +448,9 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
-    @Test
-    void shouldRefreshUnavailableReadbackOnceWithoutAnotherProviderWrite() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRefreshUnavailableReadbackOnceWithoutAnotherProviderWrite(boolean deleted) {
         prepare(false);
         readbackUnavailable = true;
         var transport = transport(false);
@@ -457,6 +458,8 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         assertThat(repairs.status(workspace.getId(), reviewId).copies())
                 .singleElement()
                 .satisfies(copy -> assertThat(copy.status()).isEqualTo(CopyReadback.Status.UNAVAILABLE));
+        assertThat(children().getFirst().getSeen()).isEqualTo("PRESENT");
+        if (deleted) provider.physical.clear();
         readbackUnavailable = false;
         assertThat(repairs.readback(workspace.getId(), reviewId, feedbackId).state())
                 .isEqualTo(FeedbackRepairStatus.State.WAITING);
@@ -468,7 +471,9 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         assertThat(repairs.readbackStatus(workspace.getId(), reviewId, feedbackId)
                         .copies())
                 .singleElement()
-                .satisfies(copy -> assertThat(copy.status()).isEqualTo(CopyReadback.Status.FOUND));
+                .satisfies(copy -> assertThat(copy.status())
+                        .isEqualTo(deleted ? CopyReadback.Status.GONE : CopyReadback.Status.FOUND));
+        assertThat(children().getFirst().getSeen()).isEqualTo(deleted ? "GONE" : "PRESENT");
         assertThat(provider.summaryCreates).isEqualTo(1);
         assertThat(provider.updates).isZero();
     }

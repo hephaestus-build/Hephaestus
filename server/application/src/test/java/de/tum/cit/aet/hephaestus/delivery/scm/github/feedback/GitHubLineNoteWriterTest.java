@@ -249,6 +249,49 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
     }
 
     @Test
+    void shouldRemoveBothSubmittedNotesEvenWhenOneWasAlreadyDeleted() {
+        var sent = writer.postPackage(TARGET, publication(), (ids, done) -> true);
+        var notes = sent.receipts().stream()
+                .filter(copy -> copy.threadRef() != null)
+                .toList();
+        assertThat(notes).hasSize(2);
+        assertThat(threads).hasSize(2);
+        threads.removeFirst();
+        var client = ScriptedGraphQlClient.of(request -> {
+            if (request.document().equals("GetPullRequestNodeId"))
+                return Mono.just(GraphQlResponses.of(
+                        Map.of("repository", Map.of("pullRequest", Map.of("id", "PR_42"))), List.of()));
+            String id = request.text("id");
+            if (request.document().contains("ReadPracticeCopy")) {
+                for (var thread : threads) {
+                    var note = comment(thread);
+                    if (id.equals(note.get("id"))) {
+                        note.put("__typename", "PullRequestReviewComment");
+                        return ScriptedGraphQlClient.respond(Map.of("node", note));
+                    }
+                }
+                return ScriptedGraphQlClient.respond(Map.of());
+            }
+            assertThat(request.document()).contains("deletePullRequestReviewComment");
+            assertThat(threads.removeIf(thread -> id.equals(comment(thread).get("id"))))
+                    .isTrue();
+            return ScriptedGraphQlClient.respond(Map.of());
+        });
+        when(access.graphQl(any())).thenReturn(client);
+        when(access.graphQl(any(), any())).thenReturn(client);
+        var removing = new GitHubLineNoteWriter(
+                gitHub,
+                new GitHubPrNodeIdResolver(gitHub),
+                guard,
+                ScmFeedbackFixtures.resolver(),
+                ScmFeedbackFixtures.formatter());
+
+        assertThat(removing.delete(TARGET, notes)).hasSize(2).allMatch(update -> update.kind() == CopyUpdateKind.GONE);
+        assertThat(threads).isEmpty();
+        assertThat(reviews).hasSize(1);
+    }
+
+    @Test
     void shouldSubmitSummaryLineAndFileCopiesInOneNotifyingReview() {
         var publication = publication();
         var result = writer.postPackage(TARGET, publication, (ids, done) -> true);

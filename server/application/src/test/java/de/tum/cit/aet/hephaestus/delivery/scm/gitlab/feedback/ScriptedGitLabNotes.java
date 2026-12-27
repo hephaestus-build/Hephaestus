@@ -374,6 +374,24 @@ public final class ScriptedGitLabNotes {
         if (pending.matches()) return drafts(call, Integer.parseInt(pending.group(1)), pending.group(2));
         if (call.path().endsWith("/api/v4/user"))
             return ScriptedGitLabRest.respond(200, Map.of("id", number(BOT), "username", "hephaestus-bot"));
+        var item = Pattern.compile(".*/merge_requests/([0-9]+)(?:/notes/([0-9]+))?")
+                .matcher(call.path());
+        if (item.matches()) {
+            int iid = Integer.parseInt(item.group(1));
+            if (item.group(2) == null && HttpMethod.GET.equals(call.method()))
+                return ScriptedGitLabRest.respond(200, Map.of("iid", iid));
+            String parent = mergeRequest(iid);
+            for (var comment : threads.on(parent)) {
+                if (!String.valueOf(number(comment.id())).equals(item.group(2))) continue;
+                if (HttpMethod.GET.equals(call.method()))
+                    return ScriptedGitLabRest.respond(200, note(comment.id(), comment.body()));
+                if (HttpMethod.DELETE.equals(call.method())) {
+                    threads.delete(parent, comment.id());
+                    return ScriptedGitLabRest.respond(204, Map.of());
+                }
+            }
+            return ScriptedGitLabRest.respond(404, Map.of("message", "404 Not found"));
+        }
         var version = VERSIONS.matcher(call.path());
         if (version.matches()) {
             var listed = versions.getOrDefault(Integer.parseInt(version.group(1)), List.of());
@@ -503,7 +521,7 @@ public final class ScriptedGitLabNotes {
         return Collections.unmodifiableMap(position);
     }
 
-    private Map<String, Object> discussion(String id, String body) {
+    private Map<String, Object> note(String id, String body) {
         Map<String, Object> note = new LinkedHashMap<>();
         note.put("id", number(id));
         note.put("type", id.contains("/DiffNote/") ? "DiffNote" : "DiscussionNote");
@@ -514,7 +532,11 @@ public final class ScriptedGitLabNotes {
         note.put("resolvable", true);
         note.put("resolved", resolved.contains(id));
         note.put("resolved_by", resolved.contains(id) ? Map.of("id", number(BOT)) : null);
-        return Map.of("id", "d" + number(id), "individual_note", false, "notes", List.of(note));
+        return note;
+    }
+
+    private Map<String, Object> discussion(String id, String body) {
+        return Map.of("id", "d" + number(id), "individual_note", false, "notes", List.of(note(id, body)));
     }
 
     private Mono<ClientGraphQlResponse> answer(Request request) {
