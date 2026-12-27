@@ -983,7 +983,7 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/BegunStep"
-          description: OK
+          description: The try that the program now runs, or the stored output of the step
         "400":
           content:
             application/problem+json:
@@ -1008,6 +1008,12 @@ paths:
           description: The body has no Content-Length
         "413":
           description: The body is larger than x-body-limit-bytes
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The review stored too many steps, or the path had too many tries (STEP_LIMIT), or the step has a wrong form (STEP_REFUSED). The program ends
         "429":
           content:
             application/problem+json:
@@ -1076,7 +1082,7 @@ paths:
         required: true
       responses:
         "204":
-          description: No Content
+          description: The end is stored
         "400":
           content:
             application/problem+json:
@@ -1101,6 +1107,12 @@ paths:
           description: The body has no Content-Length
         "413":
           description: The body is larger than x-body-limit-bytes
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: The server cannot store the output (LIMIT or INVALID_OUTPUT). The program then ends the step as failed and can go on. With STEP_REFUSED, the end has a wrong form, and the program ends
         "429":
           content:
             application/problem+json:
