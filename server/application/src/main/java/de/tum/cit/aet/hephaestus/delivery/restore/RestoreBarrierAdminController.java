@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.delivery.action;
+package de.tum.cit.aet.hephaestus.delivery.restore;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
@@ -8,7 +8,10 @@ import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
+import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrier;
+import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierReport;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierReport.RestoreBarrierDTO;
+import de.tum.cit.aet.hephaestus.delivery.action.RestoreChecks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;

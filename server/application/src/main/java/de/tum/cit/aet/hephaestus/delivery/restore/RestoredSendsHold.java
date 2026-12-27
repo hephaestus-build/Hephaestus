@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.delivery.adapter;
+package de.tum.cit.aet.hephaestus.delivery.restore;
 
 import de.tum.cit.aet.hephaestus.accounts.restore.RestoreHold;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;

@@ -1,15 +1,16 @@
-package de.tum.cit.aet.hephaestus.delivery.action;
+package de.tum.cit.aet.hephaestus.delivery.restore;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.groups.Tuple.tuple;
 
-import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierAdminController.RestoreChecksStoppedDTO;
-import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierAdminController.StopRestoreChecksRequestDTO;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierReport.Outcome;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierReport.RestoreBarrierDTO;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierReport.RestoreOutcomeCountDTO;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierReport.RestoreSendDTO;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierReport.State;
+import de.tum.cit.aet.hephaestus.delivery.restore.RestoreBarrierAdminController.RestoreChecksStoppedDTO;
+import de.tum.cit.aet.hephaestus.delivery.restore.RestoreBarrierAdminController.StopRestoreChecksRequestDTO;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentAnnouncement;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
