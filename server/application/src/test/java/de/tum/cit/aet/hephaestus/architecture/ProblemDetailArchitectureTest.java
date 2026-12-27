@@ -8,6 +8,7 @@ import com.sun.source.util.JavacTask;
 import com.sun.source.util.TreePath;
 import com.sun.source.util.TreePathScanner;
 import com.sun.source.util.Trees;
+import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRoute;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -24,6 +25,8 @@ import javax.tools.ToolProvider;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ProblemDetail;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.server.ResponseStatusException;
 import org.yaml.snakeyaml.Yaml;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -42,11 +45,11 @@ class ProblemDetailArchitectureTest extends HephaestusArchitectureTest {
 
         // AgentGatewayDescriptionConfiguration gives the sandbox gateway its own API description.
         var writes = classes.stream()
-                .filter(type -> !type.getPackageName().equals(SandboxRoute.class.getPackageName()))
                 .flatMap(type -> type.getCodeUnitAccessesFromSelf().stream())
-                .filter(call -> call.getTargetOwner().isAssignableTo(ProblemDetail.class))
                 .filter(call -> Set.of("setProperty", "setProperties")
                         .contains(call.getTarget().getName()))
+                .filter(call -> call.getTargetOwner().isAssignableTo(ProblemDetail.class))
+                .filter(call -> !sandboxOnly(call.getOriginOwner()))
                 .toList();
         var sources = writes.stream()
                 .map(call -> Path.of(
@@ -75,6 +78,17 @@ class ProblemDetailArchitectureTest extends HephaestusArchitectureTest {
                     .isEqualTo(writes.size());
             assertThat(published).containsExactlyInAnyOrderEntriesOf(scanner.members);
         }
+    }
+
+    private static boolean sandboxOnly(JavaClass type) {
+        if (type.isAnnotatedWith(SandboxRoute.class)) return true;
+        if (type.isAnnotatedWith(RestControllerAdvice.class)) {
+            var advice = type.getAnnotationOfType(RestControllerAdvice.class);
+            return List.of(advice.annotations()).equals(List.of(SandboxRoute.class));
+        }
+        // The gateway's budget exception supplies data for a refused attempt, outside the public HTTP responses.
+        return type.getPackageName().equals(SandboxRoute.class.getPackageName())
+                && type.isAssignableTo(ResponseStatusException.class);
     }
 
     private static final class Writes extends TreePathScanner<@Nullable Void, @Nullable Void> {
