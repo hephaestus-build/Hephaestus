@@ -1,11 +1,9 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import storybookPreview, { modalDocs } from "#.storybook/preview";
+import storybookPreview, { isolatedDocs } from "#.storybook/preview";
 
-import {
-	definitionOf,
-	mockDefinitionOptions,
-} from "@/areas/practices/admin/practice-editor/fixtures";
+import { mockDefinitionOptions } from "@/areas/practices/admin/practice-editor/fixtures";
 import type { PracticeAdoptionPreview } from "@/areas/practices/admin/practices/catalog-adoption";
+import { definitionOf } from "@/mocks/fixtures/practice";
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
 import { expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
@@ -59,7 +57,7 @@ const ready = (over: Partial<ReadyState> = {}): ReadyState => ({
  */
 const meta = storybookPreview.meta({
 	component: WorkspacePracticeAdoptionPanel,
-	parameters: { docs: modalDocs, layout: "fullscreen" },
+	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
 	args: {
 		state: ready(),
@@ -78,7 +76,6 @@ const meta = storybookPreview.meta({
 			{(level) => <WorkspacePracticeAdoptionPanel {...args} {...level} />}
 		</InLevelStack>
 	),
-	tags: ["autodocs"],
 });
 
 export const Available = meta.story({
@@ -164,7 +161,7 @@ export const UnassignedAndOff = meta.story({
 		await expect(screen.getByText("Off")).toBeVisible();
 		await expect(
 			screen.getByText(
-				"Off stops feedback on the work, on practice pages, and in conversation. Reviews still run and record observations.",
+				"Reviews still record observations. Hephaestus sends no feedback on the work, on practice pages, or in conversations.",
 			),
 		).toBeVisible();
 	},

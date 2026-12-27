@@ -1,18 +1,19 @@
 import { Globe } from "lucide-react";
 import { useState } from "react";
+import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 
 import type { PublicAddress } from "@/api/types.gen";
-import { ConfirmDialog } from "@/components/common/ConfirmDialog";
-import { DocLink } from "@/components/common/DocLink";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { RelativeTime } from "@/components/common/RelativeTime";
-import { definitionFor } from "@/components/common/status-def";
-import { StatusBadge } from "@/components/common/StatusBadge";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
+import { DocLink } from "@/components/patterns/details/DocLink";
+import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { definitionFor } from "@/components/patterns/status/status-def";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { PanelState } from "@/lib/panel-state";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
 import { PROVIDER_CHANGES_STATE_DEFS } from "./provider-changes-state-defs";
@@ -81,10 +82,10 @@ function availableChange({
 
 function changeDescription(change: PublicAddressChange): string {
 	if (change.action === "hold") {
-		return "Hephaestus will change no webhook and no stored access token at GitHub, GitLab, Slack or Outline until an instance admin allows it again. A change that already started can still finish. Feedback still goes out.";
+		return "Hephaestus will pause changes to webhooks and access tokens on GitHub, GitLab, Slack, and Outline until an instance admin allows them again. Changes in progress can finish. This does not pause feedback.";
 	}
 	return change.oldAddress === undefined
-		? "Confirm only when no other server runs with this data. Hephaestus then replaces webhooks and tokens that such a server still uses."
+		? "Confirm only when no other server runs with this data. Hephaestus can replace webhooks and tokens that the other server used."
 		: `Confirm only when the server at ${change.oldAddress} no longer runs. Hephaestus then replaces webhooks and tokens that it still uses.`;
 }
 
@@ -96,13 +97,18 @@ export function PublicAddressCard({ state, outcome, pending, onConfirm }: Public
 	return (
 		<Card>
 			<CardHeader>
-				<CardTitle className="flex items-center gap-2">
-					<Globe className="size-4 text-muted-foreground" aria-hidden />
-					Public address of this server
-				</CardTitle>
+				<CardTitle
+					className="flex items-center gap-2"
+					render={
+						<h2>
+							<Globe className="size-4 text-muted-foreground" aria-hidden />
+							Public address of this server
+						</h2>
+					}
+				/>
 				<CardDescription>
-					Hephaestus changes webhooks and tokens at GitHub, GitLab, Slack and Outline only while its
-					data belongs to this address. Read{" "}
+					Hephaestus can update webhooks and tokens on GitHub, GitLab, Slack, and Outline only at
+					the address stored for this instance. Read{" "}
 					<DocLink doc="newPublicAddress">how to move to a new address</DocLink>.
 				</CardDescription>
 			</CardHeader>
@@ -156,32 +162,28 @@ function ReadyAddress({
 				<StatusBadge def={def} />
 				<p className="text-sm text-muted-foreground">{def.description}</p>
 			</div>
-			<dl className="grid gap-3 text-sm sm:grid-cols-2">
-				<div>
-					<dt className="text-muted-foreground">This server</dt>
-					<dd className="font-mono break-all">{configuredAddress}</dd>
-				</div>
-				<div>
-					<dt className="text-muted-foreground">The data belongs to</dt>
-					<dd>
-						{storedAddress === undefined ? (
-							"Unknown"
-						) : (
-							<span className="font-mono break-all">{storedAddress}</span>
-						)}
-						{confirmedAt !== undefined && (
-							<div className="text-xs text-muted-foreground">
-								Confirmed <RelativeTime value={confirmedAt} />
-							</div>
-						)}
-					</dd>
-				</div>
-			</dl>
+			<DescriptionList variant="grid">
+				<DescriptionListRow label="This server">
+					<span className="font-mono">{configuredAddress}</span>
+				</DescriptionListRow>
+				<DescriptionListRow label="The data belongs to">
+					{storedAddress === undefined ? (
+						"Unknown"
+					) : (
+						<span className="font-mono">{storedAddress}</span>
+					)}
+					{confirmedAt !== undefined && (
+						<div className="text-xs text-muted-foreground">
+							Confirmed <RelativeTime value={confirmedAt} />
+						</div>
+					)}
+				</DescriptionListRow>
+			</DescriptionList>
 			{!allowed && <WaitingChanges />}
 			<div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
 				<p className="text-sm text-muted-foreground">
 					{allowed
-						? "You can stop changes to webhooks and tokens, for example before you start a copy of this server."
+						? "Pause changes to webhooks and tokens before you start a copy of this server."
 						: "Allow changes only when no other server runs with this data."}
 				</p>
 				<Button
@@ -209,15 +211,15 @@ function ReadyAddress({
 function WaitingChanges() {
 	return (
 		<div className="text-sm">
-			<p>Until you allow changes:</p>
-			<ul className="mt-1 list-disc space-y-1 pl-5 text-muted-foreground">
-				<li>No webhook is created, replaced or removed.</li>
-				<li>No GitLab token is replaced, and no Slack workspace can be connected.</li>
-				<li>GitHub is not asked to send missed events again.</li>
+			<p>While changes are on hold</p>
+			<ul className="mt-1 list-disc space-y-1 ps-5 text-muted-foreground">
+				<li>Hephaestus cannot create, replace, or remove webhooks.</li>
+				<li>Hephaestus cannot replace GitLab tokens or connect Slack workspaces.</li>
+				<li>Hephaestus cannot ask GitHub to resend missed events.</li>
 				<li>
-					Disconnecting still ends access here at once. The webhook or token at the provider stays
-					until then. After 24 hours, Hephaestus can delete the credential that the removal needs.
-					Then finish the removal under Provider resource cleanup.
+					Disconnecting ends access here immediately. Webhooks and tokens stay at the provider while
+					changes are on hold. After 24 hours, Hephaestus may delete the credential needed for
+					removal. If that happens, finish the removal under Provider resource cleanup.
 				</li>
 			</ul>
 		</div>
@@ -235,7 +237,9 @@ function ChangeOutcome({ outcome }: { outcome: PublicAddressChangeOutcome }) {
 			return (
 				<Alert variant="success">
 					<AlertTitle>Changes are allowed</AlertTitle>
-					<AlertDescription>What waited now runs in the background.</AlertDescription>
+					<AlertDescription>
+						Hephaestus is processing pending changes in the background.
+					</AlertDescription>
 				</Alert>
 			);
 		}

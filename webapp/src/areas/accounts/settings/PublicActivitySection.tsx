@@ -1,4 +1,5 @@
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { Section } from "@/components/patterns/page/Section";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
@@ -22,14 +23,7 @@ export interface PublicActivitySectionProps {
 /** The account-wide choice that every public activity page honours. */
 export function PublicActivitySection({ state }: PublicActivitySectionProps) {
 	return (
-		<section
-			id="public-activity"
-			className="scroll-mt-20 space-y-4"
-			aria-labelledby="public-activity-heading"
-		>
-			<h2 id="public-activity-heading" className="type-display text-xl">
-				Public activity pages
-			</h2>
+		<Section title="Public activity pages" size="lg" aria-busy={state.status === "loading"}>
 			{state.status === "loading" && <Skeleton className="h-10 rounded-lg" />}
 			{state.status === "error" && (
 				<QueryErrorAlert
@@ -55,12 +49,12 @@ export function PublicActivitySection({ state }: PublicActivitySectionProps) {
 							details.cancel();
 							state.onVisibleChange(next);
 						}}
-						readOnly={state.pending}
+						pending={state.pending}
 						data-agent-hidden
 						data-agent-confirm="Shows or hides your work on every public activity page."
 					/>
 				</Field>
 			)}
-		</section>
+		</Section>
 	);
 }

@@ -1,7 +1,9 @@
-import { AlertCircle, SearchIcon, UserRoundX } from "lucide-react";
+import { AlertCircle, UserRoundX } from "lucide-react";
 import { useId, useState } from "react";
+import type { LoadState } from "@/lib/panel-state";
 
-import { QueryErrorAlert, type ReadRetry } from "@/components/common/QueryErrorAlert";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,20 +16,13 @@ import {
 	DialogTitle,
 } from "@/components/ui/dialog";
 import {
-	Empty,
-	EmptyDescription,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from "@/components/ui/empty";
-import {
 	Field,
 	FieldContent,
 	FieldDescription,
 	FieldLabel,
 	FieldTitle,
 } from "@/components/ui/field";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { SearchInput } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -48,9 +43,7 @@ export interface AppointOwnerDialogProps {
 	candidates: readonly OwnerCandidate[];
 	/** Further candidates that the list does not show; a search finds them. */
 	unlisted?: number;
-	loading: boolean;
-	/** The members could not be read. None is listed. */
-	loadFailure?: ReadRetry & { error: unknown };
+	state: LoadState;
 	search: string;
 	onSearchChange: (search: string) => void;
 	pending: boolean;
@@ -80,8 +73,7 @@ function AppointOwnerForm({
 	workspace,
 	candidates,
 	unlisted = 0,
-	loading,
-	loadFailure,
+	state,
 	search,
 	onSearchChange,
 	pending,
@@ -93,7 +85,10 @@ function AppointOwnerForm({
 	const searchId = useId();
 	const [chosen, setChosen] = useState<string>();
 	// A search can hide the chosen member: only a member on screen can be appointed.
-	const selected = candidates.find((candidate) => candidate.accountId === chosen);
+	const selected =
+		state.status === "ready"
+			? candidates.find((candidate) => candidate.accountId === chosen)
+			: undefined;
 
 	return (
 		<form
@@ -113,27 +108,20 @@ function AppointOwnerForm({
 				</DialogDescription>
 			</DialogHeader>
 
-			<InputGroup>
-				<Label htmlFor={searchId} className="sr-only">
-					Search members
-				</Label>
-				<InputGroupAddon>
-					<SearchIcon aria-hidden />
-				</InputGroupAddon>
-				<InputGroupInput
-					id={searchId}
-					type="search"
-					placeholder="Search by name or username…"
-					value={search}
-					onChange={(event) => onSearchChange(event.target.value)}
-				/>
-			</InputGroup>
+			<Label htmlFor={searchId} className="sr-only">
+				Search members
+			</Label>
+			<SearchInput
+				id={searchId}
+				placeholder="Search by name or username…"
+				value={search}
+				onChange={(event) => onSearchChange(event.target.value)}
+			/>
 
 			<CandidateList
 				candidates={candidates}
 				unlisted={unlisted}
-				loading={loading}
-				loadFailure={loadFailure}
+				state={state}
 				hasSearch={hasText(search.trim())}
 				value={selected?.accountId}
 				onValueChange={setChosen}
@@ -160,8 +148,7 @@ function AppointOwnerForm({
 function CandidateList({
 	candidates,
 	unlisted,
-	loading,
-	loadFailure,
+	state,
 	hasSearch,
 	value,
 	onValueChange,
@@ -169,18 +156,17 @@ function CandidateList({
 }: {
 	candidates: readonly OwnerCandidate[];
 	unlisted: number;
-	loading: boolean;
-	loadFailure?: ReadRetry & { error: unknown };
+	state: LoadState;
 	hasSearch: boolean;
 	value: string | undefined;
 	onValueChange: (accountId: string) => void;
 	disabled: boolean;
 }) {
 	const idPrefix = useId();
-	if (loadFailure !== undefined) {
-		return <QueryErrorAlert title="We could not load the members" {...loadFailure} />;
+	if (state.status === "error") {
+		return <QueryErrorAlert title="We could not load the members" {...state} />;
 	}
-	if (loading) {
+	if (state.status === "loading") {
 		return (
 			<div className="grid gap-2" aria-busy="true">
 				<p role="status" className="sr-only">
@@ -194,19 +180,11 @@ function CandidateList({
 	}
 	if (candidates.length === 0) {
 		return (
-			<Empty variant="outlined">
-				<EmptyHeader>
-					<EmptyMedia variant="icon">
-						<UserRoundX />
-					</EmptyMedia>
-					<EmptyTitle>
-						{hasSearch ? "No member matches your search" : "No member can become the owner"}
-					</EmptyTitle>
-					<EmptyDescription>
-						Only a current member whose account is active can become the owner.
-					</EmptyDescription>
-				</EmptyHeader>
-			</Empty>
+			<EmptyState
+				icon={<UserRoundX />}
+				title={hasSearch ? "No member matches your search" : "No member can become the owner"}
+				description="Only a current member whose account is active can become the owner."
+			/>
 		);
 	}
 	return (

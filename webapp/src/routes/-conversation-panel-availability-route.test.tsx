@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeAll, assert, expect, it, vi } from "vitest";
+import { openConversationPanel } from "@/test/open-conversation-panel";
 
 import { getMemberOnboardingQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { WorkspaceOnboarding } from "@/api/types.gen";
@@ -22,6 +23,14 @@ beforeAll(async () => {
 		"/w/acme/feedback/433",
 	);
 }, ROUTE_RENDER_WAIT.timeout);
+
+async function expectNoPageQuestion() {
+	const user = userEvent.setup();
+	await user.click(screen.getByRole("button", { name: "Search pages and actions" }));
+	await screen.findByRole("combobox", { name: "Search pages and actions" }, ROUTE_RENDER_WAIT);
+	expect(screen.queryByRole("option", { name: "Ask about this page" })).toBeNull();
+	await user.keyboard("{Escape}");
+}
 
 function mockConversationPanel(preference: WorkspaceOnboarding) {
 	const conversations = {
@@ -52,9 +61,7 @@ it("opens the search from the Ask Hephaestus panel, a side panel that the search
 		],
 	});
 	renderRouteAtWithRouter("/w/acme/teams");
-	await user.click(
-		await screen.findByRole("button", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT),
-	);
+	await openConversationPanel(user);
 	const composer = await screen.findByRole(
 		"textbox",
 		{ name: "Message Hephaestus" },
@@ -68,7 +75,7 @@ it("opens the search from the Ask Hephaestus panel, a side panel that the search
 	await screen.findByRole("combobox", { name: "Search pages and actions" }, ROUTE_RENDER_WAIT);
 });
 
-it("withholds the Ask Hephaestus button for No AI and after a failed preference refetch", async () => {
+it("withholds page questions for No AI and after a failed preference refetch", async () => {
 	const user = userEvent.setup();
 	const preference: WorkspaceOnboarding = {
 		...workspaceOnboarding(),
@@ -78,7 +85,7 @@ it("withholds the Ask Hephaestus button for No AI and after a failed preference 
 	mockConversationPanel(preference);
 	const { queryClient } = renderRouteAtWithRouter("/w/acme/teams");
 	await screen.findByRole("heading", { name: "Teams" }, ROUTE_RENDER_WAIT);
-	expect(screen.queryByRole("button", { name: "Ask Hephaestus" })).toBeNull();
+	await expectNoPageQuestion();
 	const key = getMemberOnboardingQueryKey({ path: { workspaceSlug: "acme" } });
 	const optedIn: WorkspaceOnboarding = {
 		...workspaceOnboarding(),
@@ -91,9 +98,7 @@ it("withholds the Ask Hephaestus button for No AI and after a failed preference 
 	await act(async () => {
 		queryClient.setQueryData(key, optedIn);
 	});
-	await user.click(
-		await screen.findByRole("button", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT),
-	);
+	await openConversationPanel(user);
 	await screen.findByRole("textbox");
 	server.use(
 		http.get("*/workspaces/acme/onboarding/me", () => new HttpResponse(null, { status: 503 })),
@@ -101,7 +106,7 @@ it("withholds the Ask Hephaestus button for No AI and after a failed preference 
 	await act(async () => {
 		await queryClient.invalidateQueries({ queryKey: key });
 	});
-	await waitFor(() => expect(screen.queryByRole("button", { name: "Ask Hephaestus" })).toBeNull());
+	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 	expect(screen.queryByRole("textbox")).toBeNull();
 });
 
@@ -115,7 +120,7 @@ function conversationReady(): WorkspaceOnboarding {
 	};
 }
 
-it("withholds the Ask Hephaestus button where no conversation model is ready for any choice", async () => {
+it("withholds page questions where no conversation model is ready for any choice", async () => {
 	mockConversationPanel({
 		...workspaceOnboarding(),
 		aiChoice: "CLOUD",
@@ -126,16 +131,14 @@ it("withholds the Ask Hephaestus button where no conversation model is ready for
 	});
 	renderRouteAtWithRouter("/w/acme/teams");
 	await screen.findByRole("heading", { name: "Teams" }, ROUTE_RENDER_WAIT);
-	expect(screen.queryByRole("button", { name: "Ask Hephaestus" })).toBeNull();
+	await expectNoPageQuestion();
 });
 
 it("keeps each workspace's conversation in its own panel", async () => {
 	const user = userEvent.setup();
 	const { acme, other } = mockConversationPanel(conversationReady());
 	const { router } = renderRouteAtWithRouter("/w/acme/teams");
-	await user.click(
-		await screen.findByRole("button", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT),
-	);
+	await openConversationPanel(user);
 	await user.type(
 		await screen.findByRole("textbox", { name: "Message Hephaestus" }),
 		"Acme-only conversation{Enter}",
@@ -147,9 +150,7 @@ it("keeps each workspace's conversation in its own panel", async () => {
 			params: { workspaceSlug: "other" },
 		});
 	});
-	await user.click(
-		await screen.findByRole("button", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT),
-	);
+	await openConversationPanel(user);
 	await user.type(
 		await screen.findByRole("textbox", { name: "Message Hephaestus" }),
 		"Other workspace conversation{Enter}",
@@ -163,9 +164,7 @@ it("keeps an unsent draft in its workspace and restores it on return", async () 
 	const user = userEvent.setup();
 	const { acme, other } = mockConversationPanel(conversationReady());
 	const { router } = renderRouteAtWithRouter("/w/acme/teams");
-	await user.click(
-		await screen.findByRole("button", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT),
-	);
+	await openConversationPanel(user);
 	await user.type(
 		await screen.findByRole("textbox", { name: "Message Hephaestus" }),
 		"Private draft from acme",
@@ -173,9 +172,7 @@ it("keeps an unsent draft in its workspace and restores it on return", async () 
 	await act(async () => {
 		await router.navigate({ to: "/w/$workspaceSlug/teams", params: { workspaceSlug: "other" } });
 	});
-	await user.click(
-		await screen.findByRole("button", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT),
-	);
+	await openConversationPanel(user);
 	const composer = await screen.findByRole(
 		"textbox",
 		{ name: "Message Hephaestus" },
@@ -186,9 +183,7 @@ it("keeps an unsent draft in its workspace and restores it on return", async () 
 	await act(async () => {
 		await router.navigate({ to: "/w/$workspaceSlug/teams", params: { workspaceSlug: "acme" } });
 	});
-	await user.click(
-		await screen.findByRole("button", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT),
-	);
+	await openConversationPanel(user);
 	await expect(
 		screen.findByRole("textbox", { name: "Message Hephaestus" }, ROUTE_RENDER_WAIT),
 	).resolves.toHaveProperty("value", "Private draft from acme");
@@ -196,7 +191,7 @@ it("keeps an unsent draft in its workspace and restores it on return", async () 
 	expect(acme.submissions).toStrictEqual([]);
 });
 
-it("keeps setup free of the Ask Hephaestus button even when AI is available", async () => {
+it("keeps workspace search and conversation links out of required setup", async () => {
 	mockConversationPanel({
 		...workspaceOnboarding(),
 		needsSetup: true,
@@ -207,7 +202,8 @@ it("keeps setup free of the Ask Hephaestus button even when AI is available", as
 	});
 	renderRouteAtWithRouter("/w/acme/onboarding");
 	await screen.findByRole("radio", { name: /^In-house /u }, ROUTE_RENDER_WAIT);
-	expect(screen.queryByRole("button", { name: "Ask Hephaestus" })).toBeNull();
+	expect(screen.queryByRole("button", { name: "Search pages and actions" })).toBeNull();
+	expect(screen.queryByRole("link", { name: /^Ask Hephaestus/u })).toBeNull();
 });
 
 it("shares the conversation with the conversation page and sends the page it was asked from", async () => {
@@ -215,9 +211,7 @@ it("shares the conversation with the conversation page and sends the page it was
 	const { acme } = mockConversationPanel(conversationReady());
 	acme.add({ kind: "ANSWER", text: "Earlier in this conversation." });
 	const { router } = renderRouteAtWithRouter("/w/acme/teams");
-	await user.click(
-		await screen.findByRole("button", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT),
-	);
+	await openConversationPanel(user);
 	await screen.findByText("Earlier in this conversation.");
 	screen.getByText("From Teams");
 	await user.type(
@@ -240,14 +234,13 @@ it("shares the conversation with the conversation page and sends the page it was
 
 	// Closing the panel undoes the removal: the page is offered again on the next open.
 	await user.click(screen.getByRole("button", { name: "Close Ask Hephaestus" }));
-	await user.click(screen.getByRole("button", { name: "Ask Hephaestus" }));
+	await openConversationPanel(user);
 	await screen.findByText("From Teams");
 
 	await user.click(screen.getByRole("button", { name: "Open full page" }));
 	await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/conversation"));
 	await screen.findByText("Who is on my team?");
-	// The page is the conversation, so the header button stays away from it.
-	expect(screen.queryByRole("button", { name: "Ask Hephaestus" })).toBeNull();
+	await expectNoPageQuestion();
 });
 
 it("opens a thread as a view over the conversation, and carries it to the conversation page", async () => {
@@ -256,9 +249,7 @@ it("opens a thread as a view over the conversation, and carries it to the conver
 	const parent = acme.add({ kind: "ANSWER", text: "Three pull requests left the reason out." });
 	acme.add({ kind: "USER", text: "Which ones?", parentEntryId: parent.id });
 	const { router } = renderRouteAtWithRouter("/w/acme/teams");
-	await user.click(
-		await screen.findByRole("button", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT),
-	);
+	await openConversationPanel(user);
 	const summary = await screen.findByRole("button", { name: /^1 reply/u });
 	await user.click(summary);
 	await screen.findByText("Which ones?");
@@ -283,9 +274,7 @@ it("goes back from a thread to the conversation on Escape, and closes the panel 
 	const parent = acme.add({ kind: "ANSWER", text: "Three pull requests left the reason out." });
 	acme.add({ kind: "USER", text: "Which ones?", parentEntryId: parent.id });
 	renderRouteAtWithRouter("/w/acme/teams");
-	await user.click(
-		await screen.findByRole("button", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT),
-	);
+	await openConversationPanel(user);
 	const summary = await screen.findByRole("button", { name: /^1 reply/u });
 	await user.click(summary);
 	await screen.findByText("Which ones?");
@@ -299,12 +288,12 @@ it("goes back from a thread to the conversation on Escape, and closes the panel 
 
 	await user.keyboard("{Escape}");
 	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-	screen.getByRole("button", { name: "Ask Hephaestus" });
+	screen.getByRole("link", { name: "Ask Hephaestus" });
 });
 
-/** The live stream the closed panel's header button keeps open, after its first snapshot. */
+/** The workspace conversation stream, after its first snapshot. */
 async function openStream(fake: ConversationFake): Promise<FakeEventSource> {
-	await screen.findByRole("button", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("link", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT);
 	const stream = await waitFor(() => {
 		const latest = FakeEventSource.latest();
 		assert.isDefined(latest);
@@ -328,7 +317,7 @@ it("keeps Hephaestus's answer streaming when the Hephaestus page opens mid-turn,
 	const { acme } = mockConversationPanel(conversationReady());
 	const { router } = renderRouteAtWithRouter("/w/acme/teams");
 	const panelStream = await openStream(acme);
-	await user.click(screen.getByRole("button", { name: "Ask Hephaestus" }));
+	await openConversationPanel(user);
 	// The composer comes with the conversation's first page, which the panel reads as it opens.
 	await user.type(
 		await screen.findByRole("textbox", { name: "Message Hephaestus" }),
@@ -368,22 +357,23 @@ it("keeps Hephaestus's answer streaming when the Hephaestus page opens mid-turn,
 	expect(acme.submissions.map(({ text }) => text)).toStrictEqual(["How did my week go?"]);
 });
 
-it("opens the panel from the Ask Hephaestus button in the header", async () => {
+it("keeps the conversation in the sidebar and opens the contextual panel from Search", async () => {
 	const user = userEvent.setup();
 	mockConversationPanel(conversationReady());
 	renderRouteAtWithRouter("/w/acme/teams");
-	const button = await screen.findByRole("button", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT);
-	expect(button.closest("header")).not.toBeNull();
-	await user.click(button);
+	const link = await screen.findByRole("link", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT);
+	expect(link.getAttribute("href")).toBe("/w/acme/conversation");
+	expect(screen.queryByRole("button", { name: /Ask Hephaestus/u })).toBeNull();
+	await openConversationPanel(user);
 	await screen.findByRole("dialog", { name: /^Ask Hephaestus/u });
 });
 
-it("marks the header button when an answer lands while the panel is closed, and clears it when the panel opens", async () => {
+it("marks the sidebar link when an answer lands while the panel is closed, and clears it when the panel opens", async () => {
 	const user = userEvent.setup();
 	const { acme } = mockConversationPanel(conversationReady());
 	const question = acme.add({ kind: "USER", text: "How did my week go?" });
 	renderRouteAtWithRouter("/w/acme/teams");
-	await screen.findByRole("button", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("link", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT);
 	const stream = await waitFor(() => {
 		const latest = FakeEventSource.latest();
 		assert.isDefined(latest);
@@ -402,14 +392,15 @@ it("marks the header button when an answer lands while the panel is closed, and 
 	act(() => {
 		stream.emit("entry", answer);
 	});
-	await user.click(await screen.findByRole("button", { name: "Ask Hephaestus, new answer" }));
+	await screen.findByRole("link", { name: "Ask Hephaestus, new answer" });
+	await openConversationPanel(user);
 	await screen.findByText("You opened two pull requests.");
 	await user.keyboard("{Escape}");
-	await screen.findByRole("button", { name: "Ask Hephaestus" });
-	expect(screen.queryByRole("button", { name: /new answer/u })).toBeNull();
+	await screen.findByRole("link", { name: "Ask Hephaestus" });
+	expect(screen.queryByRole("link", { name: /new answer/u })).toBeNull();
 });
 
-it("leaves the header button unmarked for a question the developer asked in Slack", async () => {
+it("leaves the sidebar link unmarked for a question the developer asked in Slack", async () => {
 	const { acme } = mockConversationPanel(conversationReady());
 	renderRouteAtWithRouter("/w/acme/teams");
 	const stream = await openStream(acme);
@@ -417,11 +408,11 @@ it("leaves the header button unmarked for a question the developer asked in Slac
 	await act(async () => {
 		stream.emit("entry", question);
 	});
-	expect(screen.queryByRole("button", { name: /new answer/u })).toBeNull();
-	screen.getByRole("button", { name: "Ask Hephaestus" });
+	expect(screen.queryByRole("link", { name: /new answer/u })).toBeNull();
+	screen.getByRole("link", { name: "Ask Hephaestus" });
 });
 
-it("marks the header button when Hephaestus answers in a thread", async () => {
+it("marks the sidebar link when Hephaestus answers in a thread", async () => {
 	const { acme } = mockConversationPanel(conversationReady());
 	const parent = acme.add({ kind: "USER", text: "How did my week go?" });
 	renderRouteAtWithRouter("/w/acme/teams");
@@ -434,16 +425,16 @@ it("marks the header button when Hephaestus answers in a thread", async () => {
 	act(() => {
 		stream.emit("entry", reply);
 	});
-	await screen.findByRole("button", { name: "Ask Hephaestus, new answer" });
+	await screen.findByRole("link", { name: "Ask Hephaestus, new answer" });
 });
 
-it("marks the header button on reconnect for a whole Slack turn that ran while the stream was down, and opening clears it", async () => {
+it("marks the sidebar link on reconnect for a whole Slack turn that ran while the stream was down, and opening clears it", async () => {
 	const user = userEvent.setup();
 	const { acme } = mockConversationPanel(conversationReady());
 	acme.lastReadAt = acme.add({ kind: "ANSWER", text: "An answer read long ago." }).createdAt;
 	renderRouteAtWithRouter("/w/acme/teams");
 	const stream = await openStream(acme);
-	expect(screen.queryByRole("button", { name: /new answer/u })).toBeNull();
+	expect(screen.queryByRole("link", { name: /new answer/u })).toBeNull();
 
 	// Asked and answered in Slack while no event reached this tab.
 	const turn = acme.addTurn({ status: "DONE", surface: "SLACK" });
@@ -452,13 +443,14 @@ it("marks the header button on reconnect for a whole Slack turn that ran while t
 	act(() => {
 		stream.emit("snapshot", acme.conversation());
 	});
-	await user.click(await screen.findByRole("button", { name: "Ask Hephaestus, new answer" }));
+	await screen.findByRole("link", { name: "Ask Hephaestus, new answer" });
+	await openConversationPanel(user);
 	await screen.findByText("Answered in Slack.");
 	await user.keyboard("{Escape}");
-	await screen.findByRole("button", { name: "Ask Hephaestus" });
+	await screen.findByRole("link", { name: "Ask Hephaestus" });
 });
 
-it("marks the header button on reconnect for the first answer ever, written while the stream was down", async () => {
+it("marks the sidebar link on reconnect for the first answer ever, written while the stream was down", async () => {
 	const { acme } = mockConversationPanel(conversationReady());
 	renderRouteAtWithRouter("/w/acme/teams");
 	// The first snapshot names no answer: nothing has been answered yet.
@@ -470,10 +462,10 @@ it("marks the header button on reconnect for the first answer ever, written whil
 	act(() => {
 		stream.emit("snapshot", acme.conversation());
 	});
-	await screen.findByRole("button", { name: "Ask Hephaestus, new answer" });
+	await screen.findByRole("link", { name: "Ask Hephaestus, new answer" });
 });
 
-it("leaves the header button unmarked on reconnect when the only new answer was deleted", async () => {
+it("leaves the sidebar link unmarked on reconnect when the only new answer was deleted", async () => {
 	const { acme } = mockConversationPanel(conversationReady());
 	acme.lastReadAt = acme.add({ kind: "ANSWER", text: "An answer read long ago." }).createdAt;
 	renderRouteAtWithRouter("/w/acme/teams");
@@ -484,7 +476,7 @@ it("leaves the header button unmarked on reconnect when the only new answer was 
 	await act(async () => {
 		stream.emit("snapshot", acme.conversation());
 	});
-	expect(screen.queryByRole("button", { name: /new answer/u })).toBeNull();
+	expect(screen.queryByRole("link", { name: /new answer/u })).toBeNull();
 });
 
 it("shares what was read between devices: opening the panel on one clears the dot on the other", async () => {
@@ -494,24 +486,23 @@ it("shares what was read between devices: opening the panel on one clears the do
 
 	// This device opens the panel, which tells the server how far the developer read.
 	renderRouteAtWithRouter("/w/acme/teams");
-	await user.click(
-		await screen.findByRole("button", { name: "Ask Hephaestus, new answer" }, ROUTE_RENDER_WAIT),
-	);
+	await screen.findByRole("link", { name: "Ask Hephaestus, new answer" }, ROUTE_RENDER_WAIT);
+	await openConversationPanel(user);
 	await screen.findByText("An answer nobody read yet.");
 	await waitFor(() => expect(acme.lastReadAt).toBe(answer.createdAt));
 	cleanup();
 
 	// Another device, with its own cache, reads the same marker from the server.
 	renderRouteAtWithRouter("/w/acme/teams");
-	await screen.findByRole("button", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT);
-	expect(screen.queryByRole("button", { name: /new answer/u })).toBeNull();
+	await screen.findByRole("link", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT);
+	expect(screen.queryByRole("link", { name: /new answer/u })).toBeNull();
 });
 
 it("clears the dot when another device reads the answer and this one reconnects", async () => {
 	const { acme } = mockConversationPanel(conversationReady());
 	const answer = acme.add({ kind: "ANSWER", text: "An answer nobody read yet." });
 	renderRouteAtWithRouter("/w/acme/teams");
-	await screen.findByRole("button", { name: "Ask Hephaestus, new answer" }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("link", { name: "Ask Hephaestus, new answer" }, ROUTE_RENDER_WAIT);
 	const stream = await waitFor(() => {
 		const latest = FakeEventSource.latest();
 		assert.isDefined(latest);
@@ -522,14 +513,14 @@ it("clears the dot when another device reads the answer and this one reconnects"
 		stream.open();
 		stream.emit("snapshot", acme.conversation());
 	});
-	await screen.findByRole("button", { name: "Ask Hephaestus" });
+	await screen.findByRole("link", { name: "Ask Hephaestus" });
 });
 
 it("clears the dot live when the developer reads the answer on another device", async () => {
 	const { acme } = mockConversationPanel(conversationReady());
 	const answer = acme.add({ kind: "ANSWER", text: "An answer nobody read yet." });
 	renderRouteAtWithRouter("/w/acme/teams");
-	await screen.findByRole("button", { name: "Ask Hephaestus, new answer" }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("link", { name: "Ask Hephaestus, new answer" }, ROUTE_RENDER_WAIT);
 	const stream = await waitFor(() => {
 		const latest = FakeEventSource.latest();
 		assert.isDefined(latest);
@@ -544,7 +535,7 @@ it("clears the dot live when the developer reads the answer on another device", 
 	act(() => {
 		stream.emit("read", { lastReadAt: answer.createdAt });
 	});
-	await screen.findByRole("button", { name: "Ask Hephaestus" });
+	await screen.findByRole("link", { name: "Ask Hephaestus" });
 });
 
 it.each([
@@ -567,9 +558,7 @@ it.each([
 		});
 		acme.lastReadAt = answer.createdAt;
 		renderRouteAtWithRouter("/w/acme/teams");
-		await user.click(
-			await screen.findByRole("button", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT),
-		);
+		await openConversationPanel(user);
 		const composer = await screen.findByRole("textbox", { name: "Message Hephaestus" });
 		const panel = screen.getByRole("dialog");
 		await waitFor(() => expect(panel.contains(document.activeElement)).toBe(true));
@@ -614,7 +603,7 @@ it("closes the panel when a link in an answer opens another page, which is then 
 	acme.lastReadAt = answer.createdAt;
 	const { router } = renderRouteAtWithRouter("/w/acme/teams");
 	const stream = await openStream(acme);
-	await user.click(screen.getByRole("button", { name: "Ask Hephaestus" }));
+	await openConversationPanel(user);
 	await user.click(
 		await screen.findByRole("button", { name: "Do not send this page with your message" }),
 	);
@@ -627,7 +616,7 @@ it("closes the panel when a link in an answer opens another page, which is then 
 	screen.getByRole("heading", { name: "Your feedback on pull request #902" });
 
 	// The panel closed but stayed this workspace's: the conversation is there again on the same stream.
-	await user.click(screen.getByRole("button", { name: "Ask Hephaestus" }));
+	await openConversationPanel(user);
 	await screen.findByText("One thing stands out.");
 	screen.getByRole("button", { name: "Do not send this page with your message" });
 	expect(FakeEventSource.latest()).toBe(stream);
@@ -659,9 +648,11 @@ it.each([
 		close: async (user: ReturnType<typeof userEvent.setup>) => {
 			// Close, not Escape: Escape in a thread goes back to the conversation first.
 			await user.click(screen.getByRole("button", { name: "Close Ask Hephaestus" }));
-			// Closing hands focus back to the header button, and nothing in the closing panel takes it.
+			// Closing hands focus back to Search, and nothing in the closing panel takes it.
 			await waitFor(() =>
-				expect(document.activeElement).toBe(screen.getByRole("button", { name: "Ask Hephaestus" })),
+				expect(document.activeElement).toBe(
+					screen.getByRole("button", { name: "Search pages and actions" }),
+				),
 			);
 		},
 	},
@@ -701,9 +692,7 @@ it.each([
 		});
 		acme.lastReadAt = answer.createdAt;
 		renderRouteAtWithRouter("/w/acme/teams");
-		await user.click(
-			await screen.findByRole("button", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT),
-		);
+		await openConversationPanel(user);
 		// Reply in thread is the developer asking to write, so it raises the keyboard once.
 		await user.click(await screen.findByRole("button", { name: /^Reply in thread \(/u }));
 		const replying = await screen.findByRole("textbox", { name: "Reply in thread" });
@@ -712,7 +701,7 @@ it.each([
 		await close(user);
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
-		await user.click(screen.getByRole("button", { name: "Ask Hephaestus" }));
+		await openConversationPanel(user);
 		const panel = await screen.findByRole("dialog");
 		// The thread stays open across closes, but opening the panel again is an ordinary open.
 		const reply = await within(panel).findByRole("textbox", { name: "Reply in thread" });
@@ -731,7 +720,7 @@ it("says in an open thread that live updates are paused, where the conversation 
 	acme.add({ kind: "USER", text: "Which ones?", parentEntryId: parent.id });
 	renderRouteAtWithRouter("/w/acme/teams");
 	const stream = await openStream(acme);
-	await user.click(screen.getByRole("button", { name: "Ask Hephaestus" }));
+	await openConversationPanel(user);
 	await user.click(await screen.findByRole("button", { name: /^1 reply/u }));
 	const panel = screen.getByRole("dialog");
 	await within(panel).findByText("Which ones?");

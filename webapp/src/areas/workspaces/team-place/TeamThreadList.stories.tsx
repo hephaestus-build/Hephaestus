@@ -9,7 +9,6 @@ import { TeamThreadList } from "./TeamThreadList";
 const meta = preview.meta({
 	component: TeamThreadList,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		state: { status: "ready", threads: [REVIEW_THREAD, LATER_REVIEW_THREAD] },
 		selectedReviewId: REVIEW_THREAD.reviewId,
@@ -76,14 +75,28 @@ export const Empty = meta.story({
 });
 
 export const Reflow = meta.story({
-	...Default.input,
+	args: {
+		state: {
+			status: "ready",
+			threads: [
+				{
+					...LATER_REVIEW_THREAD,
+					contentState: "SHOWN",
+					itemTitle: "HospitalWayfindingUserJourneyMapForVisitorsAndStaff",
+				},
+				REVIEW_THREAD,
+			],
+		},
+	},
 	globals: { viewport: { value: "reflow" } },
 	parameters: { chromatic: { viewports: [320] } },
 	play: async ({ canvas }) => {
 		await expectNoPageOverflow();
 		await expectReachableControls([
 			canvas.getByRole("link", { name: "\u2068Journey map\u2069, version 1" }),
-			canvas.getByRole("link", { name: "\u2068Journey map\u2069, version 2" }),
+			canvas.getByRole("link", {
+				name: "\u2068HospitalWayfindingUserJourneyMapForVisitorsAndStaff\u2069, version 2",
+			}),
 		]);
 	},
 });

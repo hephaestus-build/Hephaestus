@@ -22,7 +22,6 @@ const ready = {
 
 const meta = preview.meta({
 	component: EmailPreferencesSection,
-	tags: ["autodocs"],
 	args: { state: ready, isAppAdmin: false },
 	render: (args) => {
 		const { state } = args;

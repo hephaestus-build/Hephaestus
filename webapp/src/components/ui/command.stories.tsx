@@ -1,5 +1,5 @@
 import { expect, fn, screen, waitFor } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
 import {
 	Command,
 	CommandDialog,
@@ -57,8 +57,9 @@ const meta = preview.meta({
 		CommandShortcut,
 		CommandStatus,
 	},
-	tags: ["autodocs"],
-	args: { onAction: fn() },
+
+	argTypes: { filter: { control: "inline-radio", options: ["fuzzy", "contains", "startsWith"] } },
+	args: { onAction: fn(), filter: "fuzzy", autoHighlight: true, loop: true },
 	render: (args) => <Pages {...args} />,
 });
 /** ArrowDown skips Settings while disabled and wraps to the first command. */
@@ -81,7 +82,6 @@ export const Default = meta.story({
 });
 /** The arrow keys outline a command. A pointer only fills it, because the cursor shows the place. */
 export const KeyboardAndPointer = meta.story({
-	tags: ["!dev", "!autodocs"],
 	play: async ({ canvas, userEvent }) => {
 		const activity = canvas.getByRole("option", { name: "Activity" });
 		const profile = canvas.getByRole("option", { name: "Practice profile" });
@@ -103,12 +103,10 @@ export const KeyboardAndPointer = meta.story({
 });
 export const KeyboardAndPointerDark = meta.story({
 	...KeyboardAndPointer.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 /** Enter runs the command that matches the search. */
 export const Keyboard = meta.story({
-	tags: ["!dev", "!autodocs"],
 	play: async ({ canvas, userEvent, args }) => {
 		await userEvent.type(canvas.getByRole("combobox", { name: "Search pages" }), "profile");
 		await expect(await canvas.findByRole("option", { name: "Practice profile" })).toBeVisible();
@@ -140,6 +138,7 @@ export const Empty = meta.story({
 });
 /** Escape closes a palette in a dialog. */
 export const Dialog = meta.story({
+	parameters: { docs: isolatedDocs },
 	render: (args) => (
 		<CommandDialog defaultOpen title="Find a page" description="Type a page name and press Enter.">
 			<Pages {...args} />
@@ -159,7 +158,6 @@ export const Reflow = meta.story({
 /** Highlighted commands remain distinct in dark mode. */
 export const DarkMode = meta.story({
 	...Default.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 
@@ -185,6 +183,8 @@ function SearchResults(args: React.ComponentProps<typeof Command>) {
 
 /** A search in progress has no final result count or empty message. */
 export const Loading = meta.story({
+	parameters: { controls: { include: ["status"] } },
+	argTypes: { status: { control: "inline-radio", options: ["idle", "loading", "error"] } },
 	args: { status: "loading" },
 	render: (args) => <SearchResults {...args} />,
 	play: async ({ canvas }) => {
@@ -195,6 +195,8 @@ export const Loading = meta.story({
 
 /** A failed request explains the failure and leaves the search field usable. */
 export const ErrorState = meta.story({
+	parameters: { controls: { include: ["status"] } },
+	argTypes: { status: { control: "inline-radio", options: ["idle", "loading", "error"] } },
 	name: "Error",
 	args: { status: "error" },
 	render: (args) => <SearchResults {...args} />,

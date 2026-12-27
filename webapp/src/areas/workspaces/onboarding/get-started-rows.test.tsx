@@ -7,8 +7,8 @@ import type {
 	PracticeProfileOverview,
 	WorkspaceOnboarding,
 } from "@/api/types.gen";
-import { firstRunContent } from "@/areas/reviews/practice-profile/ProfileFirstRun";
-import type { LoadState } from "@/components/common/panel-state";
+import { firstReviewContent } from "@/components/practice-vocabulary/first-review";
+import type { LoadState } from "@/lib/panel-state";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import {
 	LATEST_REVIEW,
@@ -88,7 +88,7 @@ function listFor(
 						state: { status: "ready" },
 						facts: reviewFromOverview(overview),
 						// What the Practice profile passes: the first-run state's own words.
-						content: firstRunContent(
+						content: firstReviewContent(
 							{
 								workspaceName: "Acme",
 								readiness: overview.reviewReadiness ?? READY_REVIEW_READINESS,

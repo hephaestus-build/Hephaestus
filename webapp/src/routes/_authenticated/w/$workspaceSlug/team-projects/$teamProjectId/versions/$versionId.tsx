@@ -5,9 +5,9 @@ import { z } from "zod";
 import { getTeamVersionOptions } from "@/api/@tanstack/react-query.gen";
 import { SubmittedVersionPage } from "@/areas/workspaces/team-place/SubmittedVersionPage";
 import { capturedElementKey } from "@/areas/workspaces/team-place/team-place-entries";
-import { PageError } from "@/components/common/PageError";
-import { panelState } from "@/components/common/panel-state";
+import { PageError } from "@/components/patterns/status/PageError";
 import { pageHead } from "@/lib/page-title";
+import { panelState } from "@/lib/panel-state";
 
 import {
 	isNotFound,

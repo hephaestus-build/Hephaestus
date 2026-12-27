@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from "react";
 
+import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { hasText } from "@/lib/text";
@@ -29,11 +30,6 @@ export interface ConfigureWorkspaceStepProps {
 	formId?: string;
 	/** The choice of the group's projects to monitor, which reads the group's projects itself. */
 	projects: ReactNode;
-	/**
-	 * Every field shows its problem, as after a refused "Create workspace". Otherwise a field shows
-	 * its problem only after the reader leaves it, never while they type.
-	 */
-	showErrors?: boolean;
 }
 
 /** The first problem with each field, in the order the schema checks them. */
@@ -51,23 +47,14 @@ function detailErrors(
 	return errors;
 }
 
-export function ConfigureWorkspaceStep({
-	formId,
-	projects,
-	showErrors = false,
-}: ConfigureWorkspaceStepProps) {
+export function ConfigureWorkspaceStep({ formId, projects }: ConfigureWorkspaceStepProps) {
 	const { state, dispatch } = useWizard();
 	const [touched, setTouched] = useState<Partial<Record<keyof WorkspaceDetailsData, boolean>>>({});
 
-	// Focus is managed by the parent page via headingRef on step change.
-
-	const errors = detailErrors({
+	const { displayName: displayNameError, workspaceSlug: slugError } = detailErrors({
 		displayName: state.displayName,
 		workspaceSlug: state.workspaceSlug,
 	});
-	const displayNameError =
-		showErrors || touched.displayName === true ? errors.displayName : undefined;
-	const slugError = showErrors || touched.workspaceSlug === true ? errors.workspaceSlug : undefined;
 
 	const handleDisplayNameChange = (value: string) => {
 		dispatch({ type: "SET_DISPLAY_NAME", value });
@@ -82,7 +69,7 @@ export function ConfigureWorkspaceStep({
 
 	return (
 		<div className="flex flex-col gap-4">
-			<Field invalid={hasText(displayNameError)}>
+			<Field invalid={touched.displayName === true ? hasText(displayNameError) : undefined}>
 				<FieldLabel>Display name</FieldLabel>
 				<Input
 					form={formId}
@@ -90,18 +77,20 @@ export function ConfigureWorkspaceStep({
 					value={state.displayName}
 					onChange={(e) => handleDisplayNameChange(e.target.value)}
 					onBlur={() => handleBlur("displayName")}
-					aria-required="true"
+					required
+					ref={(control) => control?.setCustomValidity(displayNameError ?? "")}
 				/>
 				<FieldDescription>The name shown in navigation and headers.</FieldDescription>
-				{hasText(displayNameError) && <FieldError match>{displayNameError}</FieldError>}
+				<FieldError>{displayNameError}</FieldError>
 			</Field>
 
-			<Field invalid={hasText(slugError)}>
+			<Field invalid={touched.workspaceSlug === true ? hasText(slugError) : undefined}>
 				<FieldLabel>Short name</FieldLabel>
 				<Input
 					form={formId}
 					placeholder="my-workspace"
-					aria-required="true"
+					required
+					ref={(control) => control?.setCustomValidity(slugError ?? "")}
 					value={state.workspaceSlug}
 					onChange={(e) => dispatch({ type: "SET_SLUG", value: e.target.value, manual: true })}
 					onBlur={() => {
@@ -122,39 +111,29 @@ export function ConfigureWorkspaceStep({
 						"Used in URLs, such as /w/my-workspace."
 					)}
 				</FieldDescription>
-				{hasText(slugError) && <FieldError match>{slugError}</FieldError>}
+				<FieldError>{slugError}</FieldError>
 			</Field>
 
 			{projects}
 
-			{/* Summary */}
-			<div className="rounded-lg border bg-muted/30 p-3 text-sm">
-				<h2
-					id="workspace-summary-heading"
-					className="mb-1.5 text-xs font-medium tracking-wider text-muted-foreground uppercase"
-				>
+			<div className="space-y-2 rounded-lg border bg-muted/30 p-3">
+				<h2 id="workspace-summary-heading" className="text-sm font-medium">
 					Summary
 				</h2>
-				<dl className="space-y-1.5" aria-labelledby="workspace-summary-heading">
-					<SummaryRow label="Provider" value="GitLab" />
-					<SummaryRow label="Instance" value={state.serverUrl} />
-					<SummaryRow label="Group" value={state.selectedGroup?.fullPath ?? "—"} />
-					<SummaryRow
-						label="Projects"
-						value={projectSummary(state.projectScope, state.selectedProjectIds.length)}
-					/>
-					<SummaryRow label="Token owner" value={state.tokenValidationResult?.username ?? "—"} />
-				</dl>
+				<DescriptionList variant="compact" aria-labelledby="workspace-summary-heading">
+					<DescriptionListRow label="Provider">GitLab</DescriptionListRow>
+					<DescriptionListRow label="Instance">{state.serverUrl}</DescriptionListRow>
+					<DescriptionListRow label="Group">
+						{state.selectedGroup?.fullPath ?? "—"}
+					</DescriptionListRow>
+					<DescriptionListRow label="Projects">
+						{projectSummary(state.projectScope, state.selectedProjectIds.length)}
+					</DescriptionListRow>
+					<DescriptionListRow label="Token owner">
+						{state.tokenValidationResult?.username ?? "—"}
+					</DescriptionListRow>
+				</DescriptionList>
 			</div>
-		</div>
-	);
-}
-
-function SummaryRow({ label, value }: { label: string; value: string }) {
-	return (
-		<div className="flex justify-between">
-			<dt className="text-muted-foreground">{label}</dt>
-			<dd className="ml-4 truncate font-medium">{value}</dd>
 		</div>
 	);
 }

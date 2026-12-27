@@ -7,8 +7,8 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import { CatalogFormLevel } from "@/areas/practices/admin/catalog/CatalogFormLevel";
 import { CatalogGroupForm } from "@/areas/practices/admin/catalog/CatalogGroupForm";
-import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
-import { LevelCancel } from "@/components/layout/detail-drawer/LevelCancel";
+import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
+import { LevelCancel } from "@/components/patterns/details/drawer/LevelCancel";
 import { problemDetailOf } from "@/lib/problem-detail";
 
 export interface CatalogGroupCreateLevelProps {
@@ -35,7 +35,7 @@ export function CatalogGroupCreateLevel({ nested, path, onDone }: CatalogGroupCr
 			<CatalogGroupForm
 				mode="create"
 				cancel={<LevelCancel />}
-				pending={createGroup.isPending}
+				pending={createGroup.isPending ? "save" : undefined}
 				onSubmit={(group) => createGroup.mutate({ body: { ...group, position: null } })}
 			/>
 		</CatalogFormLevel>

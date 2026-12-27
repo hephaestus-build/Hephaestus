@@ -31,11 +31,11 @@ export const preferAutoStoryTitle = defineRule({
 		type: "suggestion",
 		docs: {
 			description:
-				"Omit the Storybook meta title. Storybook derives one from the story file's path, so the sidebar mirrors the source tree and a title cannot drift from it.",
+				"Omit the Storybook meta title. The file and its Storybook group supply the title.",
 		},
 		messages: {
 			explicit:
-				"Delete `title`: Storybook derives it from this file's path, so the sidebar mirrors the source tree. To move the story, move the component.",
+				"Remove `title`. Storybook uses the file and its group. See Find a story in webapp/DESIGN.md.",
 		},
 	},
 	create(context) {

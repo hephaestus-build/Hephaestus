@@ -7,20 +7,21 @@ import {
 	EARLIER_REVIEWS_COUNTED,
 	STANDING_BASIS_DEFS,
 } from "@/areas/reviews/vocabulary/standing-basis-defs";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { RangeControls } from "@/components/common/RangeControls";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
-import { Section } from "@/components/layout/Section";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { Section } from "@/components/patterns/page/Section";
+import { RangeControls } from "@/components/patterns/results/RangeControls";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { GROUP_COLORS_NOTE, getGroupVisual } from "@/components/practice-vocabulary/group-visuals";
 import { GroupName } from "@/components/practice-vocabulary/GroupName";
 import {
 	ALL_PRACTICE_GROUPS,
 	NO_PRACTICE_GROUPS,
 } from "@/components/practice-vocabulary/practice-group-text";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
+import type { PanelState } from "@/lib/panel-state";
 
-import { InfoLines, InfoTip } from "@/components/common/InfoTip";
+import { InfoLines, InfoTip } from "@/components/patterns/content/InfoTip";
 import {
 	type AcrossWorkspaceWindow,
 	FIGURES_LOAD_ERROR,
@@ -73,21 +74,18 @@ export function PracticesAcrossTheWorkspacePage({
 	const earlierReviews =
 		overview?.includesEarlierReviews === true || windowTiles?.includesEarlierReviews === true;
 	return (
-		<PageLayout className="space-y-8">
-			{/* The loading line hangs in the gap under the header, so nothing moves when it goes. */}
-			<div className="relative">
-				<PageHeader
-					title="Practices across the workspace"
-					description={
-						<>
-							{PAGE_INTRO_SHORT}{" "}
-							<InfoTip label="About this page" lead={PAGE_INTRO_LEAD}>
-								<InfoLines lines={PAGE_INTRO} />
-							</InfoTip>
-						</>
-					}
-				/>
-			</div>
+		<PageLayout>
+			<PageHeader
+				title={PAGE_LABELS["practices-across-the-workspace"]}
+				description={
+					<>
+						{PAGE_INTRO_SHORT}{" "}
+						<InfoTip label="About this page" lead={PAGE_INTRO_LEAD}>
+							<InfoLines lines={PAGE_INTRO} />
+						</InfoTip>
+					</>
+				}
+			/>
 
 			{state.status === "error" ? (
 				// Every region reads the overview, so no control on the page can fix this but Retry.

@@ -53,6 +53,7 @@ it.each([
 		await user.type(field, "Second line");
 		await user.click(screen.getByRole("button", { name: "Send message" }));
 		expect(onSend).toHaveBeenLastCalledWith(sentOnSend);
+		expect(document.activeElement === field).toBe(pointer === "fine");
 	},
 );
 

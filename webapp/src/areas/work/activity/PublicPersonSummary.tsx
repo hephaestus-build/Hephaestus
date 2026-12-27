@@ -1,10 +1,10 @@
 import { cn } from "cn";
-import { ChevronRightIcon } from "lucide-react";
-import { FOCUS_RING } from "@/components/common/focus";
-import { STAT_TILE_GRID, StatTile } from "@/components/common/StatTile";
-import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
-import { Button } from "@/components/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { BucketBars } from "@/components/patterns/metrics/BucketBars";
+import { STAT_TILE_GRID, StatTile } from "@/components/patterns/metrics/StatTile";
+import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
+import { FOCUS_RING } from "@/components/ui/focus";
 import {
 	Table,
 	TableBody,
@@ -28,7 +28,6 @@ import { contributionsNote, type PeopleRow } from "./activity-people-rows";
 import { categoryLevel } from "./activity-search";
 import { contributionWeekRows } from "./activity-tally";
 import { ACTIVITY_TONES } from "./activity-tones";
-import { BucketBars } from "./BucketBars";
 import { publicActivitySpanLabel } from "./public-person-activity";
 
 /** A published total as a tile: the registry's glyph where one means the same thing, else none. */
@@ -112,7 +111,6 @@ export function PublicPersonSummary({
 								<BucketBars
 									rows={contributionWeekRows(row.weeks, span)}
 									bucket="WEEK"
-									utc
 									span={span}
 									name="Contributions"
 									fill={ACTIVITY_TONES.accent.fill}
@@ -129,13 +127,7 @@ export function PublicPersonSummary({
 				<p className="text-xs text-muted-foreground">{contributionsNote(providerType)}</p>
 			</div>
 			<Collapsible>
-				<CollapsibleTrigger render={<Button variant="ghost" size="sm" />}>
-					<ChevronRightIcon
-						data-slot="icon"
-						className="transition-transform in-data-open:rotate-90"
-					/>
-					Show weekly contributions
-				</CollapsibleTrigger>
+				<CollapsibleSummary>Show weekly contributions</CollapsibleSummary>
 				<CollapsibleContent className="pt-3">
 					{row.weeks.length === 0 ? (
 						<p className="text-sm text-muted-foreground">No weekly activity in this range.</p>
@@ -144,26 +136,23 @@ export function PublicPersonSummary({
 							<TableHeader>
 								<TableRow variant="static">
 									<TableHead>Week of (UTC)</TableHead>
-									<TableHead numeric className="text-right">
-										Contributions
-									</TableHead>
+									<TableHead numeric>Contributions</TableHead>
 								</TableRow>
 							</TableHeader>
 							<TableBody>
 								{row.weeks.map((week) => (
 									<TableRow key={week.start.getTime()} variant="static">
 										<TableCell>{formatCalendarDate(week.start)}</TableCell>
-										<TableCell numeric className="text-right">
-											{formatNumber(week.contributions)}
-										</TableCell>
+										<TableCell numeric>{formatNumber(week.contributions)}</TableCell>
 									</TableRow>
 								))}
 							</TableBody>
 						</Table>
 					)}
 					<p className="text-xs text-muted-foreground">
-						Weeks with activity are listed. Each week counts its distinct reviews on its own, so the
-						weeks can add up to more than the range’s total.
+						Only active weeks appear. If you review the same{" "}
+						{itemKindNoun(ITEM_KIND.pullRequest, 1, providerType)} in several weeks, it counts once
+						per week and once in the total.
 					</p>
 				</CollapsibleContent>
 			</Collapsible>

@@ -3,12 +3,6 @@ import { accountName } from "@/lib/account-name";
 import { hasText } from "@/lib/text";
 import { hasMinimumWorkspaceRole, type WorkspaceRole } from "@/lib/workspace-roles";
 
-export const WORKSPACE_ROLE_LABELS: Record<WorkspaceRole, string> = {
-	OWNER: "Owner",
-	ADMIN: "Admin",
-	MEMBER: "Member",
-};
-
 export interface WorkspaceMemberRow {
 	membership: WorkspaceMembership;
 	name: string;

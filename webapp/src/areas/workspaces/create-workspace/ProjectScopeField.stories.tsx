@@ -25,7 +25,6 @@ const PROJECTS = [
 const meta = preview.meta({
 	component: ProjectScopeField,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		scope: "SELECTED",
 		onScopeChange: fn(),

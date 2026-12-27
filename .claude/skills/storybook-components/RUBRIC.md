@@ -198,8 +198,7 @@ propose work here.
 
 ## Dimension 8 — Is the published prose worth publishing?
 
-Nearly every file carries `tags: ["autodocs"]`, so a JSDoc block above `meta` or above an exported story
-**is** the component's documentation page.
+Autodocs publishes the JSDoc above the meta and each exported story.
 
 - **D** — Prose restates the story's name (`/** Moving a group's worth in one action */` above `BulkSet`).
   Or it explains how the assertion reaches the DOM.
@@ -208,9 +207,7 @@ Nearly every file carries `tags: ["autodocs"]`, so a JSDoc block above `meta` or
 - **B** — Records something the reader cannot derive from the code below it: a rejected alternative, a trap,
   a why.
 - **A** — B, and the block is addressed to somebody reading the *component*, not the test.
-- **A+** — A file with no `autodocs` says in its meta why it opted out
-  (`webapp/src/areas/practices/admin/practice-editor/SortableCatalogTree.stories.tsx` — the stories render
-  a harness).
+- **A+** — Each story has a clear name. Its description tells a reader what to try and what to expect.
 
 `node scripts/check-story-prose.ts` gates `<p>` only. For the D band there is no gate — it is a review
 question: *delete this block. Is anything lost?* Rather less than half the files carry a meta JSDoc.
@@ -260,7 +257,7 @@ than demote it.
 5. The story renders **dark**, which only a `globals: { theme: "dark" }` story does.
 6. The assertion targets what a look-alike would fail, not what the attribute says.
 7. The invariant asserted is one axe cannot see.
-8. Opting out of `autodocs` says why, in the meta.
+8. Every story appears in the sidebar and Autodocs and runs in tests.
 9. The gate is shrink-only.
 
 ## Scoring a PR

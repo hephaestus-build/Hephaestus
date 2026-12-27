@@ -2,10 +2,10 @@ import { CircleCheckIcon, OctagonXIcon } from "lucide-react";
 import type { SubmitEvent } from "react";
 
 import type { GitLabTokenValidationRequest } from "@/api/types.gen";
-import { InlineLink } from "@/components/common/InlineLink";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
+import { InlineLink } from "@/components/ui/inline-link";
 import { Input } from "@/components/ui/input";
 import {
 	PasswordInput,
@@ -61,7 +61,6 @@ export function ConnectGitLabStep({
 						onValueChange={(value) => dispatch({ type: "SET_PAT", value })}
 						autoComplete="off"
 						required
-						data-agent-secret
 					>
 						{/* `required` alone takes a token of only spaces. */}
 						<PasswordInputControl placeholder="glpat-... or glgat-..." pattern=".*\S.*" />

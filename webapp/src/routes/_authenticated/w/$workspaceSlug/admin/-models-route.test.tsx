@@ -852,7 +852,7 @@ describe("the workspace's own providers", () => {
 		] as const) {
 			await sendForm(open, title, fields, submit);
 			const ask = await screen.findByRole("dialog", { name: "Confirm access" });
-			expect(ask.textContent).toContain("sign-in from the last 5 minutes");
+			await within(ask).findByText(/within 5 minutes/u);
 			await within(ask).findByRole("button", { name: "Continue with GitLab" });
 			// The ask replaces the form it came from rather than stacking on top of it.
 			expect(screen.queryByRole("dialog", { name: title })).toBeNull();
@@ -1125,9 +1125,11 @@ describe("the workspace's own models", () => {
 		await waitFor(() => expect(fastDeletes.requests).toHaveLength(1));
 		// The fast delete's success reads the models again; by then it has done all it does.
 		await waitFor(() => expect(models.requests.length).toBeGreaterThan(before));
-		expect(deleteSlow().disabled).toBe(true);
+		expect(waitsOn(deleteSlow())).toBe("true");
+		fireEvent.click(deleteSlow());
+		expect(screen.queryByRole("alertdialog")).toBeNull();
 		slowDelete.resolve();
-		await waitFor(() => expect(deleteSlow().disabled).toBe(false));
+		await waitFor(() => expect(waitsOn(deleteSlow())).toBeNull());
 		expect(deletes.requests).toHaveLength(1);
 	});
 });

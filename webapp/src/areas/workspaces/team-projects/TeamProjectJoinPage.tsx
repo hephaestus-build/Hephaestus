@@ -1,12 +1,13 @@
 import { Link } from "@tanstack/react-router";
-import { useEffect, useId, useRef } from "react";
+import { type RefCallback, useRef } from "react";
 
 import type { TeamProjectDisclosure, TeamProjectJoinWorkspace } from "@/api/types.gen";
-import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
-import { PageLayout } from "@/components/layout/PageLayout";
+import { ApprovalPage } from "@/components/patterns/page/ApprovalPage";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 
 /** The team project that a join link leads to, as the server answers its preview or the join. */
 export interface TeamProjectJoinView {
@@ -53,14 +54,13 @@ export interface TeamProjectJoinPageProps {
 	state: TeamProjectJoinState;
 }
 
-// Keyed by the wire enum, so a value that the server adds or renames fails the type check here.
 const DISCLOSURES: Record<TeamProjectDisclosure, string> = {
-	JOINING_MAKES_YOU_A_WORKSPACE_MEMBER: "Joining makes you a member of the workspace as well.",
-	TEAM_HISTORY_IS_SHARED: "You can read the team’s whole history, also from before you joined.",
+	JOINING_MAKES_YOU_A_WORKSPACE_MEMBER: "You’ll also join this workspace.",
+	TEAM_HISTORY_IS_SHARED:
+		"You can read the team’s full history, including work from before you joined.",
 	TEAM_AI_RULE:
-		"The team AI rule sets the AI that reviews the team’s work. Joining asks you no question about AI.",
-	PERSONAL_CONVERSATIONS_STAY_PRIVATE:
-		"Your own conversations with Hephaestus stay private. Joining shares none of them.",
+		"The workspace chooses the AI that reviews the team’s work. Your personal AI settings do not apply.",
+	PERSONAL_CONVERSATIONS_STAY_PRIVATE: "Your personal conversations with Hephaestus stay private.",
 };
 
 /**
@@ -68,38 +68,24 @@ const DISCLOSURES: Record<TeamProjectDisclosure, string> = {
  * and joins only when the person asks.
  */
 export function TeamProjectJoinPage({ state }: TeamProjectJoinPageProps) {
-	const id = useId();
 	const heading = useRef<HTMLHeadingElement>(null);
-	const previousStatus = useRef(state.status);
-	// The Join button has focus when the outcome replaces the preview. Without this, focus falls back to the
-	// document and a screen reader never reads the result.
-	useEffect(() => {
-		if (
-			previousStatus.current === "preview" &&
-			(state.status === "joined" || state.status === "refused" || state.status === "reopen")
-		) {
-			heading.current?.focus();
-		}
-		previousStatus.current = state.status;
-	}, [state.status]);
+	const focusResult = useFocusOnLeave(heading);
 	return (
-		<PageLayout className="max-w-xl py-10">
-			<HephaestusLogo className="h-8 w-auto" />
-			<section
-				aria-labelledby={`${id}-heading`}
-				aria-busy={state.status === "loading"}
-				className="space-y-4"
-			>
-				<h1 id={`${id}-heading`} ref={heading} tabIndex={-1} className="type-display text-3xl">
-					{state.status === "joined" ? "You joined the team" : "Join a team project"}
-				</h1>
+		<ApprovalPage
+			title={state.status === "joined" ? "You joined the team" : "Join a team project"}
+			loading={state.status === "loading"}
+			headingRef={heading}
+		>
+			{state.status === "preview" ? (
+				<Preview {...state} ref={focusResult} />
+			) : (
 				<Body state={state} />
-			</section>
-		</PageLayout>
+			)}
+		</ApprovalPage>
 	);
 }
 
-function Body({ state }: TeamProjectJoinPageProps) {
+function Body({ state }: { state: Exclude<TeamProjectJoinState, { status: "preview" }> }) {
 	switch (state.status) {
 		case "loading": {
 			return <Skeleton className="h-64 w-full" />;
@@ -130,20 +116,15 @@ function Body({ state }: TeamProjectJoinPageProps) {
 				<Alert>
 					<AlertTitle>Open the link again</AlertTitle>
 					<AlertDescription>
-						This page does not hold the join link. Open the link that you got once more.
+						Return to the original message and open the full link.
 					</AlertDescription>
 				</Alert>
 			);
 		}
-		case "preview": {
-			return <Preview {...state} />;
-		}
 		case "joined": {
 			return (
 				<div className="space-y-4">
-					<TeamName team={state.team} />
-					<p>You are a member of this team now.</p>
-					<Facts team={state.team} />
+					<ProjectDetails team={state.team} joined />
 					<div className="flex flex-wrap gap-2">
 						<Button
 							render={
@@ -156,7 +137,7 @@ function Body({ state }: TeamProjectJoinPageProps) {
 								/>
 							}
 						>
-							Open your team
+							Open team project
 						</Button>
 						<Button
 							variant="outline"
@@ -167,7 +148,7 @@ function Body({ state }: TeamProjectJoinPageProps) {
 								/>
 							}
 						>
-							Open the workspace
+							Open workspace
 						</Button>
 					</div>
 				</div>
@@ -177,28 +158,19 @@ function Body({ state }: TeamProjectJoinPageProps) {
 }
 
 function Preview({
+	ref,
 	team,
 	pending = false,
 	joinProblem,
 	onJoin,
-}: Extract<TeamProjectJoinState, { status: "preview" }>) {
+}: Extract<TeamProjectJoinState, { status: "preview" }> & { ref: RefCallback<HTMLElement> }) {
 	return (
 		<div className="space-y-4">
-			<TeamName team={team} />
-			{/* After a join without an answer the person may be a member already, so this promise no longer holds. */}
-			{joinProblem === undefined && <p>Nothing changes until you select Join.</p>}
-			<Facts team={team} />
-			<div className="space-y-1">
-				<h2 className="font-medium">If you change your mind</h2>
-				<ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
-					<li>Turning off AI in your settings applies to your own conversations only.</li>
-					<li>To stop taking part, leave the team.</li>
-					<li>
-						What you contributed before you leave stays with the team, except the notes that you
-						added to versions.
-					</li>
-				</ul>
-			</div>
+			<ProjectDetails team={team} />
+			<p className="text-sm text-muted-foreground">
+				You can leave the team later. Your contributions stay with the team, except for your notes
+				on submitted versions.
+			</p>
 			{/* The one announcer of a failed join: it exists before a message lands in it. */}
 			<div aria-live="polite" aria-atomic="true">
 				{joinProblem !== undefined && !pending && (
@@ -211,50 +183,53 @@ function Preview({
 						<AlertDescription>
 							<p>{joinProblem.message}</p>
 							{joinProblem.kind === "unconfirmed" && (
-								<p>
-									Select Join to try again. If you joined already, joining again changes nothing.
-								</p>
+								<p>You can safely try again. You’ll only join once.</p>
 							)}
 						</AlertDescription>
 					</Alert>
 				)}
 			</div>
 			<Button
+				ref={ref}
 				onClick={onJoin}
 				pending={pending}
-				data-agent-confirm={`Joins you to ${team.name} in ${team.workspace.name}.`}
+				data-agent-confirm={
+					team.disclosures.includes("JOINING_MAKES_YOU_A_WORKSPACE_MEMBER")
+						? "Join this team project and its workspace."
+						: "Join this team project."
+				}
 			>
-				{pending ? "Joining…" : "Join"}
+				{pending ? "Joining…" : "Join team project"}
 			</Button>
 		</div>
 	);
 }
 
-function TeamName({ team }: { team: TeamProjectJoinView }) {
+function ProjectDetails({ team, joined = false }: { team: TeamProjectJoinView; joined?: boolean }) {
+	// Keep known facts if a newer server adds a disclosure this client cannot display yet.
+	const disclosures = team.disclosures.filter((key) => Object.hasOwn(DISCLOSURES, key));
 	return (
-		<div>
-			<p className="text-lg font-medium break-words">{team.name}</p>
-			<p className="text-sm break-words text-muted-foreground">{team.workspace.name}</p>
-		</div>
-	);
-}
-
-function Facts({ team }: { team: TeamProjectJoinView }) {
-	// A newer server can send a value that this client has no sentence for. It shows no line, not an empty one.
-	const disclosures = team.disclosures.filter((disclosure) =>
-		Object.hasOwn(DISCLOSURES, disclosure),
-	);
-	if (disclosures.length === 0) {
-		return null;
-	}
-	return (
-		<div className="space-y-1">
-			<h2 className="font-medium">As a member of the team</h2>
-			<ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
-				{disclosures.map((disclosure) => (
-					<li key={disclosure}>{DISCLOSURES[disclosure]}</li>
-				))}
-			</ul>
-		</div>
+		<>
+			<DescriptionList variant="compact">
+				<DescriptionListRow label="Team project">
+					<bdi data-agent-hidden>{team.name}</bdi>
+				</DescriptionListRow>
+				<DescriptionListRow label="Workspace">{team.workspace.name}</DescriptionListRow>
+			</DescriptionList>
+			{disclosures.length > 0 && (
+				<div className="space-y-2">
+					<h2 className="font-medium">Team access</h2>
+					<ul className="list-disc space-y-1.5 ps-5 text-sm">
+						{disclosures.map((key) => (
+							<li key={key}>
+								{joined && key === "JOINING_MAKES_YOU_A_WORKSPACE_MEMBER"
+									? "You also joined this workspace."
+									: DISCLOSURES[key]}
+							</li>
+						))}
+					</ul>
+				</div>
+			)}
+		</>
 	);
 }

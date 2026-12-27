@@ -1,10 +1,10 @@
 import { RouteIcon, XIcon } from "lucide-react";
 
-import type { PanelState } from "@/components/common/panel-state";
-import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ButtonGroup, ButtonGroupText } from "@/components/ui/button-group";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { PanelState } from "@/lib/panel-state";
 
 import { type RecordRef, traceLevel } from "./review-layers";
 import type { ReviewSelectionKind } from "./review-selection";
@@ -22,7 +22,7 @@ export interface ReviewSelectionBarProps {
 	note?: string;
 }
 
-const TRACE_BUTTON = buttonVariants({ variant: "outline", size: "sm", className: "h-8" });
+const TRACE_BUTTON = buttonVariants({ variant: "outline", size: "sm" });
 
 const UNNAMED: Record<ReviewSelectionKind, string> = {
 	item: "a piece of work",
@@ -45,8 +45,8 @@ export function ReviewSelectionBar({ kind, name, trace, onClear, note }: ReviewS
 			aria-label="Selection"
 			className="flex min-w-0 flex-wrap items-center gap-2 text-sm"
 		>
-			<ButtonGroup className="min-w-0">
-				<ButtonGroupText className="h-8 max-w-[70vw] min-w-0 gap-1.5 sm:max-w-md">
+			<ButtonGroup aria-label="Tracked record" className="min-w-0">
+				<ButtonGroupText className="min-w-0 sm:max-w-md">
 					<span className="shrink-0 text-muted-foreground">Tracking:</span>
 					{name.status === "loading" ? (
 						<>
@@ -61,8 +61,8 @@ export function ReviewSelectionBar({ kind, name, trace, onClear, note }: ReviewS
 				</ButtonGroupText>
 				<Button
 					variant="outline"
-					size="sm"
-					className="h-8"
+					size="icon-sm"
+					className="shrink-0!"
 					aria-label={`Stop tracking (${shown})`}
 					onClick={onClear}
 				>

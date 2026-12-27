@@ -1,23 +1,36 @@
-import { expect } from "storybook/test";
+import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { PrimitiveCatalog } from "@/stories/PrimitiveCatalog";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
+declare const __PRIMITIVE_PARTS__: Record<string, string[]>;
+
 /** Live previews use the same controls, theme and overlay behavior as their individual stories. */
 const meta = preview.meta({
 	component: PrimitiveCatalog,
+	render: () => <PrimitiveCatalog exportsByFile={__PRIMITIVE_PARTS__} />,
 	parameters: {
 		layout: "fullscreen",
-		controls: { disable: true },
 		chromatic: { disableSnapshot: true },
 	},
 });
 
-export const Library = meta.story({ tags: ["!dev"] });
+export const Library = meta.story({
+	play: async ({ canvas, userEvent }) => {
+		const messages = canvas.getByRole("navigation", { name: "Mailbox" });
+		const archive = within(messages).getByRole("button", { name: "Archive" });
+		const inbox = within(messages).getByRole("button", { name: "Inbox" });
+		await expect(inbox).toHaveAttribute("aria-current", "page");
+		archive.focus();
+		await userEvent.keyboard("{Enter}");
+		await expect(archive).toHaveAttribute("aria-current", "page");
+		await expect(inbox).not.toHaveAttribute("aria-current");
+		await userEvent.click(inbox);
+	},
+});
 
 export const Narrow = meta.story({
-	tags: ["!dev"],
 	globals: { viewport: { value: "reflow" }, theme: "dark" },
 	play: async ({ canvas, userEvent }) => {
 		await expectNoPageOverflow();
@@ -32,5 +45,20 @@ export const Narrow = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Clear search" }));
 		await expect(search).toHaveFocus();
 		await expect(search).toHaveValue("");
+		await expect(canvas.getByRole("link", { name: "Tree" })).toBeVisible();
+	},
+});
+
+export const FindByExport = meta.story({
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas, userEvent }) => {
+		const search = canvas.getByRole("searchbox", { name: "Find a primitive" });
+		await userEvent.type(search, "SearchInput");
+		await expect(canvas.getByRole("link", { name: "Input Group SearchInput" })).toHaveAttribute(
+			"href",
+			"./?path=/docs/ui-fields-input-group--docs",
+		);
+		await expect(canvas.getByText("SearchInput")).toBeVisible();
+		await expectNoPageOverflow();
 	},
 });

@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 
-import { InlineLink } from "@/components/common/InlineLink";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { InlineLink } from "@/components/ui/inline-link";
 
 export interface ReviewRequestedNoticeProps {
 	/**

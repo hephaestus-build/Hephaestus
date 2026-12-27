@@ -1,25 +1,28 @@
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { StandardPageSurface } from "@/components/layout/StandardPageSurface";
+import { StandardPageSurface } from "@/components/patterns/page/StandardPageSurface";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 import { daysBefore } from "@/stories/story-clock";
 
 import { SlackPreferencesSection } from "./SlackPreferencesSection";
 
+/**
+ * Each workspace has its own Slack preferences. Disconnecting a Slack account
+ * leaves those preferences in place. Turning off message use deletes collected
+ * messages and the observations and feedback about you that came from them.
+ */
 const meta = preview.meta({
 	component: SlackPreferencesSection,
 	parameters: {
 		layout: "centered",
 	},
-	tags: ["autodocs"],
 	args: {
-		pending: false,
+		state: { status: "ready", pending: false, onReload: fn() },
 		onConnectSlack: fn(),
 		onToggleChannelMessages: fn(),
 		onRevokePersonalContext: fn(),
-		onRetry: fn(),
 	},
 });
 
@@ -49,7 +52,7 @@ export const UnverifiedConnection = meta.story({
 			"true",
 		);
 		await userEvent.click(canvas.getByRole("button", { name: "Reload preferences" }));
-		await expect(args.onRetry).toHaveBeenCalledOnce();
+		await expect(args.state.status === "ready" && args.state.onReload).toHaveBeenCalledOnce();
 	},
 });
 
@@ -58,8 +61,7 @@ export const ReloadFailed = meta.story({
 		workspaces: [workspace],
 		isSlackLinked: true,
 		canConnectSlack: true,
-		isError: true,
-		error: { status: 503 },
+		state: { status: "error", error: { status: 503 }, pending: false, onRetry: fn() },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("switch", { name: "Use your channel messages" })).toBeChecked();
@@ -84,7 +86,7 @@ export const ConnectionChanged = meta.story({
 	},
 });
 
-/** The read after a rejected choice no longer lists that workspace, so no row can report it. */
+/** If the workspace disappears after a rejected change, the section reports the error above the list. */
 export const ConnectionChangedAndGone = meta.story({
 	args: {
 		workspaces: [workspace],
@@ -99,10 +101,7 @@ export const ConnectionChangedAndGone = meta.story({
 	},
 });
 
-/**
- * A choice was rejected because Slack changed, and the preferences are being read again. Message use
- * cannot be turned on until that read returns, and a grant the person holds can still be withdrawn.
- */
+/** After a connection change, wait for the latest preferences before enabling message use. You can still withdraw access. */
 export const ConnectionChangedReloading = meta.story({
 	args: {
 		workspaces: [
@@ -121,7 +120,7 @@ export const ConnectionChangedReloading = meta.story({
 		updatingWorkspaceSlugs: new Set([workspace.workspaceSlug]),
 		isSlackLinked: true,
 		canConnectSlack: true,
-		pending: true,
+		state: { status: "ready", pending: true, onReload: fn() },
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ args, canvas }) => {
@@ -134,17 +133,14 @@ export const ConnectionChangedReloading = meta.story({
 	},
 });
 
-/**
- * A withdrawn grant leaves the row at once. While its read is out nothing is wrong yet, so the row does
- * not ask the person to check their connection.
- */
+/** Withdrawing access updates the row immediately. The row stays clear of errors while the preferences reload. */
 export const PersonalContextWithdrawn = meta.story({
 	args: {
 		workspaces: [{ ...workspace, bindingRevision: undefined }],
 		personalContextPendingSlugs: new Set([workspace.workspaceSlug]),
 		isSlackLinked: true,
 		canConnectSlack: true,
-		pending: true,
+		state: { status: "ready", pending: true, onReload: fn() },
 	},
 	play: async ({ canvas }) => {
 		await expect(
@@ -162,10 +158,7 @@ export const Linked = meta.story({
 	},
 });
 
-/**
- * The person gave a personal-context grant earlier: the row shows it on, with the
- * channel-message switch beside it, and turning it off is one action.
- */
+/** Access to personal context and permission to use channel messages are separate choices. */
 export const PersonalContextOn = meta.story({
 	args: {
 		workspaces: [
@@ -192,10 +185,7 @@ export const PersonalContextOn = meta.story({
 	},
 });
 
-/**
- * Turning message use OFF deletes already-collected channel messages, so the switch cannot do it
- * alone — the OFF transition is gated by a destructive confirmation. Turning it ON stays instant.
- */
+/** Turning off message use deletes collected messages. The dialog asks for confirmation before deletion. */
 export const ConfirmTurningOff = meta.story({
 	args: {
 		workspaces: [workspace],
@@ -213,10 +203,7 @@ export const ConfirmTurningOff = meta.story({
 	},
 });
 
-/**
- * Turning message use off from the keyboard. The confirmation closes at once, and focus goes back to
- * the switch, which stays focusable while the change is saved: it is pending, not disabled.
- */
+/** After keyboard confirmation, focus returns to the switch and stays there while the change saves. */
 export const TurnOffByKeyboard = meta.story({
 	args: {
 		workspaces: [workspace],
@@ -265,7 +252,7 @@ export const TurnOffByKeyboard = meta.story({
 	},
 });
 
-/** Message use already off — switching it back ON is not destructive, so it fires immediately. */
+/** Turning message use back on takes one action. */
 export const MessageUseOff = meta.story({
 	args: {
 		workspaces: [{ ...workspace, channelMessagesAllowed: false }],
@@ -282,10 +269,7 @@ export const MessageUseOff = meta.story({
 	},
 });
 
-/**
- * Two workspaces save at once. Each switch stays held until its own save finishes, and a workspace
- * with no save in progress stays available.
- */
+/** Each switch waits for its own save. Other workspaces remain available. */
 export const SavingTwoWorkspaces = meta.story({
 	args: {
 		workspaces: [
@@ -316,11 +300,7 @@ export const SavingTwoWorkspaces = meta.story({
 
 const disconnected = { ...workspace, slackAccountConnected: false };
 
-/**
- * The person disconnected Slack, and their messages are still in use: the row stays, and turning
- * message use off asks first, as it does while Slack is connected.
- * A consent that is left can still be withdrawn.
- */
+/** Disconnecting Slack leaves the existing choice in place. You can still stop message use and delete the collected data. */
 export const DisconnectedMessageUseOn = meta.story({
 	args: {
 		workspaces: [{ ...disconnected, personalContext: { granted: true, termsVersion: 1 } }],
@@ -340,10 +320,7 @@ export const DisconnectedMessageUseOn = meta.story({
 	},
 });
 
-/**
- * The person disconnected Slack and turned message use off: turning it on is not offered until they
- * connect Slack again.
- */
+/** Reconnect your Slack account before you turn message use back on. */
 export const DisconnectedMessageUseOff = meta.story({
 	args: {
 		workspaces: [{ ...disconnected, channelMessagesAllowed: false }],
@@ -355,7 +332,7 @@ export const DisconnectedMessageUseOff = meta.story({
 		await expect(messageUse).toHaveAttribute("aria-readonly", "true");
 		// The field also lends the switch its general description, so the reason is one part of it.
 		await expect(messageUse).toHaveAccessibleDescription(
-			/Connect Slack again to allow your channel messages\./u,
+			/Reconnect Slack to turn this setting on\./u,
 		);
 
 		await userEvent.click(messageUse);
@@ -364,10 +341,7 @@ export const DisconnectedMessageUseOff = meta.story({
 	},
 });
 
-/**
- * Someone removed the Hephaestus app in Slack, and the workspace still stores the data. The person can
- * turn message use off, which erases their messages now.
- */
+/** After someone removes the Slack app, you can still delete collected messages by turning off message use. */
 export const AppRemovedMessageUseOn = meta.story({
 	args: {
 		workspaces: [
@@ -392,7 +366,7 @@ export const AppRemovedMessageUseOn = meta.story({
 	},
 });
 
-/** Message use stays off until an admin of the workspace connects Slack again. */
+/** A workspace admin must reconnect Slack before you can turn message use back on. */
 export const AppRemovedMessageUseOff = meta.story({
 	args: {
 		workspaces: [
@@ -410,7 +384,7 @@ export const AppRemovedMessageUseOff = meta.story({
 	play: async ({ args, canvas }) => {
 		const messageUse = canvas.getByRole("switch", { name: "Use your channel messages" });
 		await expect(messageUse).toHaveAccessibleDescription(
-			/An admin of this workspace must connect Slack again/u,
+			/Ask a workspace admin to reconnect Slack/u,
 		);
 		await userEvent.click(messageUse);
 		await expect(args.onToggleChannelMessages).not.toHaveBeenCalled();
@@ -433,21 +407,18 @@ export const ConnectedWithoutWorkspace = meta.story({
 	},
 });
 
-/**
- * The preferences in the shape they load into, under the section's own heading. Nothing is claimed
- * about the connection or any workspace until they arrive.
- */
+/** Placeholders reserve space for preferences while the connection status loads. */
 export const Loading = meta.story({
 	args: {
 		workspaces: [],
 		isSlackLinked: true,
 		canConnectSlack: true,
-		loading: true,
+		state: { status: "loading" },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { level: 2, name: "Slack" })).toBeVisible();
 		await expect(
-			canvas.getByText(/choose whether Hephaestus can use your messages/iu),
+			canvas.getByText(/choose whether Hephaestus can review your messages/iu),
 		).toBeVisible();
 		await expect(canvas.getByRole("group", { name: "Loading Slack preferences" })).toHaveAttribute(
 			"aria-busy",
@@ -460,17 +431,13 @@ export const Loading = meta.story({
 	},
 });
 
-/**
- * On a 320px phone, inside the settings page's own padding, the placeholder stays inside its box.
- * The width is set on the page here rather than by the viewport, so the story measures the same
- * layout whatever the canvas size.
- */
+/** The story fixes the page width at 320 pixels to check that placeholders fit inside the settings page gutters. */
 export const PhoneLoading = meta.story({
 	args: {
 		workspaces: [],
 		isSlackLinked: true,
 		canConnectSlack: true,
-		loading: true,
+		state: { status: "loading" },
 	},
 	decorators: [
 		(Story) => (
@@ -512,18 +479,22 @@ export const PhoneLoading = meta.story({
 	},
 });
 
-/** Failed load → the shared error alert, with a retry. */
+/** If Slack preferences fail to load, retry from the alert. */
 export const ErrorState = meta.story({
 	args: {
 		workspaces: [],
 		isSlackLinked: true,
 		canConnectSlack: true,
-		isError: true,
-		error: { detail: "Slack is not responding." },
+		state: {
+			status: "error",
+			error: { detail: "Slack is not responding." },
+			pending: false,
+			onRetry: fn(),
+		},
 	},
 	play: async ({ args, canvas }) => {
 		canvas.getByText(/could not load your slack preferences/iu);
 		await userEvent.click(canvas.getByRole("button", { name: /retry/iu }));
-		await expect(args.onRetry).toHaveBeenCalled();
+		await expect(args.state.status === "error" && args.state.onRetry).toHaveBeenCalled();
 	},
 });

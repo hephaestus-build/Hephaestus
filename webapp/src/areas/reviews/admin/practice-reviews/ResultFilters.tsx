@@ -2,15 +2,16 @@ import type { ReactNode } from "react";
 
 import type { Practice } from "@/api/types.gen";
 
+import type { FacetSource } from "@/areas/reviews/admin/practice-reviews/facet-source";
 import { RESULT_MARK_DEFS, type ResultMarkKind } from "@/areas/reviews/vocabulary/result-mark-defs";
-import type { FacetOption, FacetSource } from "@/components/common/FacetMultiSelect";
-import { ReferenceFilterPill } from "@/components/common/ReferenceFilterPill";
-import { statusFacetOptions } from "@/components/common/status-def";
+import type { FacetOption } from "@/components/patterns/results/FacetMultiSelect";
+import { ReferenceFilterPill } from "@/components/patterns/results/ReferenceFilterPill";
+import { statusFacetOptions } from "@/components/patterns/status/status-def";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
 import { nonEmpty } from "@/lib/search-params";
 
-import { listFacet } from "./AppliedFacetPills";
+import { listFacet } from "@/areas/reviews/vocabulary/AppliedFacetPills";
 import { clearedScopeFilters, hasAppliedScope, readScope } from "./review-scope";
 import type { ResultsSearch } from "./review-search";
 import { ReviewFilterBar } from "./ReviewFilterBar";

@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { createFileRoute, useLinkProps, useRouter } from "@tanstack/react-router";
+import { type ComponentProps, useRef, useState } from "react";
 import { z } from "zod";
-import { failedReadInFlight, readInFlight } from "@/components/common/panel-state";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { queryLoadState } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
@@ -16,11 +17,9 @@ import {
 	removeMemberMutation,
 	setMemberHiddenMutation,
 } from "@/api/@tanstack/react-query.gen";
-import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import {
 	assignableWorkspaceRoles,
 	roleChangeAsksFirst,
-	WORKSPACE_ROLE_LABELS,
 	type WorkspaceMemberRow,
 	type WorkspaceRoleChange,
 	workspaceMemberRows,
@@ -29,16 +28,17 @@ import { WorkspaceChangeRoleDialog } from "@/areas/workspaces/admin/members/Work
 import { WorkspaceMembersPage } from "@/areas/workspaces/admin/members/WorkspaceMembersPage";
 import type { WorkspaceMembersTableView } from "@/areas/workspaces/admin/members/WorkspaceMembersTable";
 import { WorkspaceRemoveMemberDialog } from "@/areas/workspaces/admin/members/WorkspaceRemoveMemberDialog";
+import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
-import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
+import { useWorkspaceAccess, workspaceAdminState } from "@/hooks/use-workspace-access";
 import { accountName } from "@/lib/account-name";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { problemDetailOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
 import { getProviderLabel } from "@/lib/provider/provider-labels";
 import { pageParam, useSearchState } from "@/lib/search-params";
 import { hasText } from "@/lib/text";
-import type { WorkspaceRole } from "@/lib/workspace-roles";
+import { WORKSPACE_ROLE_LABELS, type WorkspaceRole } from "@/lib/workspace-roles";
 import { NoWorkspaceContainer } from "@/routes/-NoWorkspaceContainer";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { resetWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
@@ -50,7 +50,7 @@ import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-ref
 import { membersRead, viewOf } from "./-members-read";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/members")({
-	head: workspaceAdminHead("Members"),
+	head: workspaceAdminHead(PAGE_LABELS.members),
 	codeSplitGroupings: [["loader"], ["component"], ["errorComponent"], ["notFoundComponent"]],
 	validateSearch: z.object({
 		q: z.coerce.string().max(200).optional().catch(undefined),
@@ -100,20 +100,33 @@ function membersSearch(view: WorkspaceMembersTableView) {
 
 const REMOVE_MEMBER_KEY = ["workspace-members", "remove"] as const;
 
+// Keep the anchor mounted when a step becomes disabled. Only UI SDK knows whether it can navigate.
+function MemberPageLink({
+	search,
+	...props
+}: ComponentProps<"a"> & { search: ReturnType<typeof membersSearch> }) {
+	const link = useLinkProps({
+		...props,
+		to: ".",
+		search,
+		resetScroll: false,
+		activeOptions: { exact: true },
+	});
+	return <a {...(props.href === undefined ? props : link)} />;
+}
+
 function AdminMembersContainer() {
+	const router = useRouter();
 	const search = Route.useSearch();
 	const params = Route.useParams();
 	const setSearch = useSearchState();
+	const access = useWorkspaceAccess();
 	const {
 		adminWorkspaceSlug: workspaceSlug,
-		isLoading: isWorkspaceLoading,
-		error: workspaceError,
-		retryPending: workspaceRetryPending,
-		refetch: refetchWorkspace,
 		role: readerRole,
 		chromeWorkspace,
 		administrationWorkspace,
-	} = useWorkspaceAccess();
+	} = access;
 	// Only a GitHub organization or a GitLab group roster sets workspace roles; Slack and Outline set none.
 	const providerType = (administrationWorkspace ?? chromeWorkspace)?.providerType;
 	const providerLabel =
@@ -130,6 +143,11 @@ function AdminMembersContainer() {
 	const removalTrigger = useRef<HTMLElement>(null);
 
 	const view = viewOf(search);
+	const destination = (page: number) => ({
+		to: "." as const,
+		search: membersSearch({ ...view, page: page - 1 }),
+	});
+
 	const team = view.team === "all" ? undefined : view.team;
 	const membersQueryOptions = membersRead(workspaceSlug ?? "", view);
 	const membersQuery = useQuery({
@@ -321,11 +339,8 @@ function AdminMembersContainer() {
 		handleRoleChange(member, member.membership.role, trigger);
 
 	const teams = teamsQuery.isError ? [] : (teamsQuery.data ?? []);
-	const isLoading = isWorkspaceLoading || membersQuery.isPending;
-	// The Retry belongs to the error it shows: workspace access first, then the members list.
-	const membersRetryPending = workspaceRetryPending || failedReadInFlight(membersQuery);
 
-	if (!hasText(workspaceSlug) && !isWorkspaceLoading && workspaceError === undefined) {
+	if (!hasText(workspaceSlug) && !access.isLoading && access.error === undefined) {
 		return <NoWorkspaceContainer />;
 	}
 
@@ -336,29 +351,9 @@ function AdminMembersContainer() {
 				members={members}
 				rowCount={membersQuery.data?.totalElements ?? 0}
 				teams={teams}
-				loading={isLoading || !hasText(workspaceSlug)}
+				state={workspaceAdminState(access, queryLoadState(membersQuery))}
+				teamsState={queryLoadState(teamsQuery)}
 				updating={membersQuery.isPlaceholderData}
-				error={workspaceError ?? membersQuery.error}
-				retryPending={membersRetryPending}
-				onRetry={() => {
-					if (membersRetryPending) {
-						return;
-					}
-					// Only what failed reads again: a healthy read that failed now would take the error
-					// over from the read still running, and re-enable Retry before it settles.
-					if (workspaceError !== undefined) {
-						refetchWorkspace();
-					}
-					// The teams have their own alert and Retry, so this one leaves them alone.
-					if (hasText(workspaceSlug) && membersQuery.isError) {
-						void membersQuery.refetch({ cancelRefetch: false });
-					}
-				}}
-				teamsError={teamsQuery.error}
-				teamsRetrying={readInFlight(teamsQuery)}
-				onRetryTeams={() => {
-					void teamsQuery.refetch({ cancelRefetch: false });
-				}}
 				onToggleHidden={handleToggleHidden}
 				onRoleChange={handleRoleChange}
 				assignableRoles={assignableWorkspaceRoles(readerRole)}
@@ -391,9 +386,12 @@ function AdminMembersContainer() {
 						{ replace: true },
 					);
 				}}
-				renderPageLink={(page, props) => (
-					<Link to="." search={membersSearch({ ...view, page })} resetScroll={false} {...props} />
-				)}
+				pageLinks={{
+					getHref: (page) => router.buildLocation(destination(page)).href,
+					renderLink: (props, { page }) => (
+						<MemberPageLink {...props} search={destination(page).search} />
+					),
+				}}
 			/>
 			<WorkspaceChangeRoleDialog
 				change={roleChange}
@@ -416,12 +414,7 @@ function AdminMembersContainer() {
 					}
 				}}
 				maxAgeSeconds={challenge?.maxAgeSeconds}
-				providers={confirmAccess.providers}
-				loading={confirmAccess.loading}
-				error={confirmAccess.error}
-				onRetry={confirmAccess.retry}
-				retrying={confirmAccess.retrying}
-				onSignIn={confirmAccess.signIn}
+				{...confirmAccess}
 			/>
 		</>
 	);

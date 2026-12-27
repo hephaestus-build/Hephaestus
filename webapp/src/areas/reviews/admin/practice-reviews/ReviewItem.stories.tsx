@@ -9,13 +9,12 @@ import {
 	reviewItem,
 	slackConversation,
 	trackerIssue,
-} from "./fixtures";
+} from "@/areas/reviews/practice-trace/fixtures";
 import { ReviewItemLabel, ReviewItemLink } from "./ReviewItem";
 
 const meta = preview.meta({
 	component: ReviewItemLabel,
 	parameters: { layout: "padded", chromatic: { viewports: [1440] } },
-	tags: ["autodocs"],
 	args: { item: reviewItem },
 });
 

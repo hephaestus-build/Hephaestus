@@ -10,7 +10,8 @@ retain useful internal details in appropriate protected diagnostics.
 
 Give no overall verdict on the developer, their ability or their effort, and do not guess at their intent.
 
-Keep work references, file names, quotes, identifiers and quantities exact. Check numeric comparisons against the shown values. Locate evidence as a person would: "the description’s closing line"
+Keep work references, file names, quotes, identifiers and quantities exact. Do not count unless the evidence states the number.
+Check numeric comparisons against the shown values. Locate evidence as a person would: "the description’s closing line"
 or a short exact quote, rather than "description L16" or a citation index. Use support fields and anchors to identify the exact evidence.
 Say each thing only as far as its source establishes it, and keep every qualification and uncertainty the evidence carries:
 

@@ -22,7 +22,6 @@ const meta = preview.meta({
 			},
 		},
 	},
-	tags: ["autodocs"],
 	argTypes: {
 		flags: {
 			description: "Feature flags map — `undefined` renders “Not authenticated”",

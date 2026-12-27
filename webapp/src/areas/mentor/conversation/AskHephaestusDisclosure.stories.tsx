@@ -11,7 +11,6 @@ import { WORKSPACE_NAME } from "./fixtures";
 const meta = preview.meta({
 	component: AskHephaestusDisclosure,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: { workspaceName: WORKSPACE_NAME },
 });
 

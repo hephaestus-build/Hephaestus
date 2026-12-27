@@ -51,7 +51,7 @@ describe("LoginProviderFormDialog", () => {
 		fireEvent.change(registrationId, { target: { value: "GitLab Acme" } });
 		fireEvent.change(baseUrl, { target: { value: "http://gitlab.example.com" } });
 		fireEvent.change(screen.getByLabelText("Client ID"), { target: { value: "client" } });
-		fireEvent.change(screen.getByLabelText("Client secret"), { target: { value: "secret" } });
+		fireEvent.input(screen.getByLabelText("Client secret"), { target: { value: "secret" } });
 		fireEvent.click(screen.getByRole("button", { name: "Add provider" }));
 
 		await waitFor(() => {
@@ -60,7 +60,7 @@ describe("LoginProviderFormDialog", () => {
 				screen.getByRole("textbox", {
 					name: "Registration ID",
 					description:
-						/The stable ID in the OAuth callback path.*Use lowercase letters, digits, and hyphens\. Start with a letter\./u,
+						/The registration ID forms part of the redirect URI.*Enter 2 to 63 lowercase letters, digits, or hyphens\. Start with a letter\./u,
 				}),
 			).toBe(registrationId);
 			expect(baseUrl.getAttribute("aria-invalid")).toBe("true");
@@ -117,7 +117,7 @@ describe("LoginProviderFormDialog", () => {
 		expect(screen.queryByLabelText("Instance base URL")).toBeNull();
 		screen.getByText(/Use the same Slack app client ID and secret/u);
 		fireEvent.change(screen.getByLabelText("Client ID"), { target: { value: "slack-client" } });
-		fireEvent.change(screen.getByLabelText("Client secret"), {
+		fireEvent.input(screen.getByLabelText("Client secret"), {
 			target: { value: "slack-secret" },
 		});
 		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
@@ -143,7 +143,6 @@ describe("LoginProviderFormDialog", () => {
 			/>,
 		);
 
-		// The type select must expose OUTLINE; without it the Outline login provider is uncreatable.
 		fireEvent.click(screen.getByRole("combobox", { name: "Provider type" }));
 		screen.getByRole("option", { name: /Outline/iu });
 	});
@@ -166,7 +165,7 @@ describe("LoginProviderFormDialog", () => {
 		expect(baseUrl.disabled).toBe(true);
 
 		fireEvent.change(screen.getByLabelText("Client ID"), { target: { value: "outline-client" } });
-		fireEvent.change(screen.getByLabelText("Client secret"), {
+		fireEvent.input(screen.getByLabelText("Client secret"), {
 			target: { value: "outline-secret" },
 		});
 		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
@@ -259,7 +258,7 @@ describe("LoginProviderFormDialog", () => {
 			/>,
 		);
 
-		screen.getByText(/nobody signs in to Hephaestus with it/iu);
+		screen.getByText(/Slack and Outline cannot sign people in/u);
 		screen.getByText(/Settings → Applications/u);
 		screen.getByText(outlineProvider.redirectUri);
 	});

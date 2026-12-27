@@ -53,6 +53,7 @@ async function termsOf(canvas: Canvas) {
  * review's trace uses. The developer's own time before they read the feedback is never part of it.
  */
 const meta = preview.meta({
+	parameters: { layout: "fullscreen" },
 	component: ReviewTimeCard,
 	decorators: [
 		(Story) => (
@@ -64,7 +65,6 @@ const meta = preview.meta({
 		),
 		withStandardPage,
 	],
-	tags: ["autodocs"],
 	args: {
 		workspaceSlug: "demo",
 		state: { status: "ready", timing: practiceReviewTiming, stale: false },

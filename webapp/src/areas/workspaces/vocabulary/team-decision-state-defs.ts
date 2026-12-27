@@ -1,6 +1,6 @@
 import { CircleCheckIcon, CircleDotIcon, CircleSlashIcon } from "lucide-react";
 
-import type { StatusDefs } from "@/components/common/status-def";
+import type { StatusDefs } from "@/components/patterns/status/status-def";
 
 /** Where a team decision on one problem stands. A member records each state by an explicit act. */
 export type TeamDecisionState = "OPEN" | "ACTED_ON" | "DISMISSED";

@@ -9,13 +9,13 @@ import type {
 	ReviewRef,
 } from "@/api/types.gen";
 
+import { reviewItem } from "@/areas/reviews/practice-trace/fixtures";
 import {
 	boundResultOf,
 	feedbackDetail,
 	problemDetail,
 	problemIdOf,
 	reviewFeedback,
-	reviewItem,
 	reviewRefOf,
 	reviewResults,
 	reviews,

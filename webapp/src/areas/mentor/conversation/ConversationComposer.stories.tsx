@@ -1,10 +1,11 @@
 import type { Decorator, StoryContext } from "@storybook/react-vite";
+import { createInputController } from "@ui-sdk/core/input";
 import { useState } from "react";
 import { expect, fn, screen, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { writeDraft } from "@/areas/mentor/lib/composer-drafts";
-import { RemovableToken } from "@/components/common/RemovableToken";
+import { RemovableToken } from "@/components/patterns/results/RemovableToken";
 import { Button } from "@/components/ui/button";
 import { pageBridge } from "@/lib/page-tools/bridge";
 import { toolsOnPage } from "@/lib/page-tools/tools-on-page";
@@ -16,7 +17,6 @@ import { ConversationComposer, type ConversationComposerProps } from "./Conversa
 const meta = preview.meta({
 	component: ConversationComposer,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: { label: "Message Hephaestus", placeholder: "Message Hephaestus", onSend: fn() },
 	decorators: [
 		(Story) => (
@@ -63,6 +63,31 @@ export const Default = meta.story({
 	},
 });
 
+function ComposerWithReply(args: ConversationComposerProps) {
+	const [reply] = useState(createInputController);
+	return (
+		<div className="flex flex-col items-start gap-4">
+			<Button variant="link" onClick={reply.focus}>
+				Reply
+			</Button>
+			<ConversationComposer {...args} controller={reply} />
+		</div>
+	);
+}
+
+/** Reply on the thread starter brings the reader back to the same draft. */
+export const ReturnToReply = meta.story({
+	args: { label: "Reply in thread", placeholder: "Reply in thread" },
+	render: (args) => <ComposerWithReply {...args} />,
+	play: async ({ canvas, userEvent }) => {
+		const field = canvas.getByRole("textbox", { name: "Reply in thread" });
+		await userEvent.type(field, "Which change?");
+		await userEvent.click(canvas.getByRole("button", { name: "Reply" }));
+		await expect(field).toHaveFocus();
+		await expect(field).toHaveValue("Which change?");
+	},
+});
+
 /**
  * Hephaestus is answering. Send stays: a message written now waits as a follow-up. Stop sits beside it
  * rather than replacing it, so stopping and asking are never the same press. It is the one Stop
@@ -83,6 +108,39 @@ export const Busy = meta.story({
 		);
 		await userEvent.click(stop);
 		await expect(args.stop?.onStop).toHaveBeenCalledOnce();
+	},
+});
+
+/** A send that moves focus to Stop keeps it there: the field does not take it back. */
+export const FocusStaysOnStop = meta.story({
+	args: {
+		stop: { label: "Stop answer", onStop: fn() },
+		onSend: fn(() => screen.getByRole("button", { name: "Stop answer" }).focus()),
+	},
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.type(canvas.getByRole("textbox"), "What can I try?");
+		await userEvent.click(canvas.getByRole("button", { name: "Send message" }));
+		await expect(canvas.getByRole("button", { name: "Stop answer" })).toHaveFocus();
+	},
+});
+
+function StoppableComposer(props: ConversationComposerProps) {
+	const [answering, setAnswering] = useState(true);
+	return (
+		<ConversationComposer
+			{...props}
+			stop={answering ? { label: "Stop answer", onStop: () => setAnswering(false) } : undefined}
+		/>
+	);
+}
+
+/** Stop leaves when the answer ends, and the field takes its focus. */
+export const FocusLeavesStop = meta.story({
+	render: (args) => <StoppableComposer {...args} />,
+	play: async ({ canvas, userEvent }) => {
+		canvas.getByRole("button", { name: "Stop answer" }).focus();
+		await userEvent.keyboard("{Enter}");
+		await waitFor(async () => expect(canvas.getByRole("textbox")).toHaveFocus());
 	},
 });
 

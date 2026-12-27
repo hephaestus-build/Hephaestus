@@ -3,7 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
 import { expect, it } from "vitest";
-import { currentDefinition } from "@/areas/practices/admin/practices/practice-definition-fields";
+import { currentDefinition } from "@/lib/practice-definition";
 
 import { getPracticeGuidanceOptions } from "@/api/@tanstack/react-query.gen";
 import type { PracticeGuidanceDto } from "@/api/types.gen";

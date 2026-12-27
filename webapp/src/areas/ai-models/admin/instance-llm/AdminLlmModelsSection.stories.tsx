@@ -87,16 +87,9 @@ const mockModels: LlmModel[] = [
 	},
 ];
 
-/**
- * The table is where an admin sees the declaration land: the badge in the *Data handling* column is
- * the one developers see, and its *Not declared* warning is the whole of the nudge. *Status* stays
- * readiness — price, connection, active, access — so an upgraded instance, where every model is
- * undeclared, still shows which models are off or unpriced.
- */
 const meta = preview.meta({
 	component: AdminLlmModelsSection,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		connection: {
 			displayName: "OpenAI production",
@@ -125,13 +118,13 @@ export const Default = meta.story({
 				.getAllByRole("cell")
 				.map((cell) => cell.textContent),
 		);
-		await expect(cells.map((row) => row[1])).toStrictEqual([
+		await expect(cells.map((row) => row[0])).toStrictEqual([
 			"In-house",
 			"Cloud",
 			"Not declared",
 			"In-house",
 		]);
-		await expect(cells.map((row) => row[4])).toStrictEqual([
+		await expect(cells.map((row) => row[3])).toStrictEqual([
 			"Ready",
 			"Ready",
 			"Price missing",
@@ -140,7 +133,9 @@ export const Default = meta.story({
 		const missing = canvas.getByText("Price missing").closest("[data-slot=badge]");
 		await expect(missing?.querySelector("svg")).not.toBeNull();
 		await expect(canvas.getAllByText("Ready")[0]?.closest("[data-slot=badge]")).toBeNull();
-		await expect(canvas.getByRole("cell", { name: "GPT-5" }).querySelector("img")).not.toBeNull();
+		await expect(
+			canvas.getByRole("rowheader", { name: "GPT-5" }).querySelector("img"),
+		).not.toBeNull();
 	},
 });
 
@@ -191,7 +186,7 @@ export const DeleteConfirm = meta.story({
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /^delete gpt-5$/iu }));
 		const dialog = await screen.findByRole("alertdialog");
-		within(dialog).getByText(/the delete fails/iu);
+		within(dialog).getByText(/You cannot delete a model while a workspace uses it/u);
 	},
 });
 
@@ -208,7 +203,7 @@ export const ToolChoice = meta.story({
 	},
 	play: async ({ canvas }) => {
 		const rows = canvas.getAllByRole("row").slice(1);
-		const status = rows.map((row) => within(row).getAllByRole("cell")[4]?.textContent);
+		const status = rows.map((row) => within(row).getAllByRole("cell")[3]?.textContent);
 		await expect(status).toStrictEqual([
 			"ReadyNot tested",
 			"ReadyThe model decides",

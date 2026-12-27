@@ -10,7 +10,6 @@ import { ModelPicker } from "./ModelPicker";
 const meta = preview.meta({
 	component: ModelPicker,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: {
 		id: "review-model",
 		"aria-labelledby": "review-model-label",

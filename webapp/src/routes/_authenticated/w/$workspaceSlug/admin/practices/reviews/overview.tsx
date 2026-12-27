@@ -2,9 +2,6 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { listPracticesOptions } from "@/api/@tanstack/react-query.gen";
-import { reviewReadinessTone } from "@/areas/practices/admin/practices/review/review-readiness";
-import { ReviewReadinessAction } from "@/areas/practices/admin/practices/review/ReviewReadinessAction";
-import { ReviewReadinessBanner } from "@/areas/practices/admin/practices/review/ReviewReadinessBanner";
 import { useReviewReadiness } from "@/areas/practices/hooks/use-review-readiness";
 import { PracticeReviewOverviewPage } from "@/areas/reviews/admin/practice-reviews/PracticeReviewOverviewPage";
 import {
@@ -26,10 +23,10 @@ import {
 	useSettleWhenReviewsFinish,
 } from "@/areas/reviews/hooks/use-practice-review-overview";
 import { useReviewScopeSources } from "@/areas/reviews/hooks/use-review-scope-sources";
-import { useNow } from "@/components/common/use-now";
-import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
+import { reviewReadinessTone } from "@/components/practice-vocabulary/review-readiness";
+import { ReviewReadinessBanner } from "@/components/practice-vocabulary/ReviewReadinessBanner";
+import { useNow } from "@/hooks/use-now";
 import { useSearchState } from "@/lib/search-params";
-import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 
 export const Route = createFileRoute(
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/overview",
@@ -72,7 +69,6 @@ function PracticeReviewOverviewRoute() {
 	const queue = usePracticeReviewQueue(workspaceSlug, overview);
 	useSettleWhenReviewsFinish(workspaceSlug, overview);
 	const readiness = useReviewReadiness(workspaceSlug);
-	const { role } = useWorkspaceAccess();
 	const practices = useQuery(listPracticesOptions({ path: { workspaceSlug } })).data;
 	// Stated only while reviews are not known to run: a working workspace is not told so on every visit.
 	const stopped =
@@ -138,15 +134,7 @@ function PracticeReviewOverviewRoute() {
 					},
 				}}
 				banner={
-					stopped && (
-						<ReviewReadinessBanner readiness={readiness}>
-							<ReviewReadinessAction
-								readiness={readiness}
-								workspaceSlug={workspaceSlug}
-								isOwner={hasMinimumWorkspaceRole(role, "OWNER")}
-							/>
-						</ReviewReadinessBanner>
-					)
+					stopped && <ReviewReadinessBanner workspaceSlug={workspaceSlug} readiness={readiness} />
 				}
 			/>
 		</div>

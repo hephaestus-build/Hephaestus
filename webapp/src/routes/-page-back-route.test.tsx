@@ -3,6 +3,7 @@ import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type RequestHandler } from "msw";
 import { afterEach, beforeAll, beforeEach, expect, it } from "vitest";
+import { openConversationPanel } from "@/test/open-conversation-panel";
 
 import type { WorkspaceMembership } from "@/api/types.gen";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
@@ -20,19 +21,22 @@ const OPERATOR_SETTINGS = "/w/tutors/admin/settings";
 const WORKSPACES = "/admin/workspaces";
 const ORIGIN = "/about?source=standalone#about-team-heading";
 
+const destinations = [PROFILE, "/settings#preferences", "/our-work", "/product-feedback"];
 const pages = [
-	{ page: "/product-feedback", origin: ORIGIN, parent: "Home", target: PROFILE },
-	{ page: "/settings#preferences", origin: ORIGIN, parent: "Home", target: PROFILE },
 	{ page: "/privacy", origin: ORIGIN, parent: "Home", target: PROFILE },
 	{ page: "/imprint", origin: ORIGIN, parent: "Home", target: PROFILE },
 	{ page: "/about", origin: "/privacy#notice", parent: "Home", target: PROFILE },
-	{ page: "/our-work", origin: ORIGIN, parent: "Home", target: PROFILE },
 	{ page: LINKED_MESSAGE, origin: ORIGIN, parent: "Practice profile", target: PROFILE },
-	{ page: PROFILE, origin: ORIGIN, parent: "Activity", target: ACTIVITY },
 	{ page: "/usage", origin: ORIGIN, parent: "Home", target: PROFILE },
 	{ page: "/unsubscribe?token=t0", origin: ORIGIN, parent: "Home", target: PROFILE },
 ];
 const adminPages = [
+	...["scm", "slack", "outline"].map((tool) => ({
+		page: `/w/acme/admin/integrations/${tool}`,
+		origin: ORIGIN,
+		parent: "Integrations",
+		target: "/w/acme/admin/integrations",
+	})),
 	{ page: SETTINGS, origin: ORIGIN, parent: "workspace home", target: PROFILE },
 	{
 		page: "/w/acme/admin/audit",
@@ -62,6 +66,7 @@ beforeAll(
 	async () =>
 		loadRouteCode(
 			...backCases.map(({ page }) => page),
+			...destinations,
 			CONVERSATION,
 			"/",
 			"/w/acme/",
@@ -152,6 +157,17 @@ async function expectBackAndForward(
 	expect(window.history).toHaveLength(initialLength + 1);
 }
 
+it.each(destinations)(
+	"opens %s as a top-level destination without a parent action",
+	async (page) => {
+		signInAs("MEMBER");
+		openPage(page);
+		await screen.findByRole("heading", { level: 1 }, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("button", { name: /^Back$/u })).toBeNull();
+		expect(screen.queryByRole("link", { name: /^Back to /u })).toBeNull();
+	},
+);
+
 it.each(backCases)(
 	"returns from $page to the in-app origin and leaves browser Back and Forward working",
 	async ({ page, origin, role }) => {
@@ -163,12 +179,10 @@ it.each(backCases)(
 	},
 );
 
-it("returns from the full conversation to the page that opened the header drawer", async () => {
+it("returns from the full conversation to the page that opened the conversation from search", async () => {
 	const user = userEvent.setup();
 	const view = openPage(ACTIVITY);
-	await user.click(
-		await screen.findByRole("button", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT),
-	);
+	await openConversationPanel(user);
 	await user.click(
 		await screen.findByRole("button", { name: "Open full page" }, ROUTE_RENDER_WAIT),
 	);
@@ -181,11 +195,7 @@ it.each([...backCases, conversationPage])(
 		signInAs(role);
 		const user = userEvent.setup();
 		const { router, initialLength } = openPage(page);
-		const back = await screen.findByRole(
-			"button",
-			{ name: `Back to ${parent}` },
-			ROUTE_RENDER_WAIT,
-		);
+		const back = await screen.findByRole("link", { name: `Back to ${parent}` }, ROUTE_RENDER_WAIT);
 		expect(window.history).toHaveLength(initialLength);
 
 		await user.click(back);
@@ -220,7 +230,7 @@ function openOperatorSettings() {
 it("replaces a cold settings link with Workspaces for an operator without membership", async () => {
 	const user = userEvent.setup();
 	const { router, initialLength } = openOperatorSettings();
-	const back = await screen.findByRole("button", { name: "Back to Workspaces" }, ROUTE_RENDER_WAIT);
+	const back = await screen.findByRole("link", { name: "Back to Workspaces" }, ROUTE_RENDER_WAIT);
 	await user.click(back);
 	await waitFor(
 		() => expect(router.state.resolvedLocation?.href).toBe(WORKSPACES),
@@ -232,7 +242,7 @@ it("replaces a cold settings link with Workspaces for an operator without member
 it("returns the operator through history after reopening settings from Workspaces", async () => {
 	const user = userEvent.setup();
 	const view = openOperatorSettings();
-	await user.click(await screen.findByRole("button", { name: /^Back to /u }, ROUTE_RENDER_WAIT));
+	await user.click(await screen.findByRole("link", { name: /^Back to /u }, ROUTE_RENDER_WAIT));
 	await user.click(
 		await screen.findByRole("link", { name: "Open administration of Tutors" }, ROUTE_RENDER_WAIT),
 	);
@@ -249,6 +259,7 @@ it("gives the settings of a suspended workspace no Back, because every workspace
 	openPage(SETTINGS);
 	await screen.findByRole("button", { name: "Resume workspace" }, ROUTE_RENDER_WAIT);
 	expect(screen.queryByRole("button", { name: /^Back/u })).toBeNull();
+	expect(screen.queryByRole("link", { name: /^Back to /u })).toBeNull();
 });
 
 it.each([
@@ -266,7 +277,7 @@ it.each([
 	const user = userEvent.setup();
 	const { router } = openPage(`${CONVERSATION}?returnTo=${encodeURIComponent(returnTo)}`);
 	await user.click(
-		await screen.findByRole("button", { name: `Back to ${parent}` }, ROUTE_RENDER_WAIT),
+		await screen.findByRole("link", { name: `Back to ${parent}` }, ROUTE_RENDER_WAIT),
 	);
 	await waitFor(
 		() => expect(router.state.resolvedLocation?.href).toBe(resolvedTarget),

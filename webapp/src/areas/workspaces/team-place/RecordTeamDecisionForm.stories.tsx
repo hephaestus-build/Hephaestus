@@ -13,7 +13,6 @@ const SEEN = { id: "d1000000-0000-4000-8000-000000000001", decidedAt: daysBefore
 const meta = preview.meta({
 	component: RecordTeamDecisionForm,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		problemSummary:
 			"The map assumes a step-free route to the return point, with no evidence for it.",

@@ -11,7 +11,7 @@ import type {
 } from "@/areas/reviews/practice-trace/PlannedPracticeList";
 import { outcomeCounts } from "@/areas/reviews/practice-trace/review-saw";
 import { practiceScriptRunSentence } from "@/areas/reviews/vocabulary/practice-script-run-status-defs";
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
 import {
 	isActiveReview,
 	REVIEW_PRACTICE_STATUS_DEFS,

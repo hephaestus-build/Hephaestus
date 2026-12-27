@@ -1,5 +1,5 @@
 import { ReviewFeedSkeleton } from "@/areas/reviews/profile/ReviewFeed";
-import { FilterToggle } from "@/components/common/FilterToggle";
+import { FilterToggle } from "@/components/patterns/results/FilterToggle";
 
 import { shownObservations } from "./observation-filter";
 import {

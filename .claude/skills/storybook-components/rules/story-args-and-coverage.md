@@ -43,9 +43,8 @@ Cover a state that the parent owns in the parent's story.
   documentation value. Prefer `args` alone. When a story needs a wrapper, spread:
   `render: (args) => <Harness {...args} />`. Keep at least one story per file driven by meta args
   (`export const Default = meta.story();`).
-- **`autodocs` publishes the `component`'s props.** If the stories render a test harness, point `component` at the real component or drop `autodocs`.
-  Do not publish the harness's props as if they were the API. A file that opts out says why in its meta
-  (`webapp/src/areas/practices/admin/practice-editor/SortableCatalogTree.stories.tsx`).
+- **`autodocs` publishes the `component`'s props.** Name the component that the reader uses.
+  If a harness adds controls, describe what each control changes in the example.
 - **`layout: "centered"` for an isolated component, `"fullscreen"` for a page-level one.** The default padded layout gives a page-level story a margin that production does not have.
   Thus, a full-bleed header or sticky footer can look right in Storybook but wrong in the app.
 - **A controlled component closes its own loop** through `Stateful` / `StatefulPatch`

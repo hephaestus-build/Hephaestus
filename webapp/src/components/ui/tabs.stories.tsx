@@ -4,7 +4,9 @@ import { expect, fn, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { expectFocusRing } from "@/stories/focus";
 import { expectNoPageOverflow } from "@/stories/reflow";
+import { Stateful } from "@/stories/stateful";
 
 function ReviewTabs({
 	variant,
@@ -26,11 +28,22 @@ function ReviewTabs({
 	);
 }
 
-const meta = preview.meta({
+const meta = preview.type<{ args: Pick<ComponentProps<typeof TabsList>, "variant"> }>().meta({
 	component: Tabs,
 	subcomponents: { TabsList, TabsTrigger, TabsContent },
-	tags: ["autodocs"],
-	args: { onValueChange: fn() },
+	argTypes: {
+		variant: { control: "inline-radio", options: ["default", "line"] },
+		orientation: { control: "inline-radio", options: ["horizontal", "vertical"] },
+		activation: { control: "inline-radio", options: ["automatic", "manual"] },
+	},
+
+	args: {
+		variant: "default",
+		orientation: "horizontal",
+		activation: "automatic",
+		loop: true,
+		onValueChange: fn(),
+	},
 	render: (args) => <ReviewTabs {...args} />,
 });
 
@@ -44,7 +57,7 @@ export const Default = meta.story({
 /** Right Arrow selects the next tab and exposes its panel at 320 px. */
 export const Line = meta.story({
 	globals: { viewport: { value: "reflow" } },
-	render: (args) => <ReviewTabs {...args} variant="line" />,
+	args: { variant: "line" },
 	play: async ({ canvas, userEvent, args }) => {
 		await expect(canvas.getByRole("tablist")).toHaveAttribute("data-variant", "line");
 		await userEvent.tab();
@@ -89,6 +102,29 @@ export const Vertical = meta.story({
 	},
 });
 
+/** In a vertical list, the line follows the end edge of the focused tab. */
+export const VerticalLine = meta.story({
+	args: { orientation: "vertical", variant: "line" },
+	globals: { theme: "dark" },
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.tab();
+		await userEvent.keyboard("{ArrowDown}");
+		const selected = canvas.getByRole("tab", { name: "Files", selected: true });
+		await expectFocusRing(selected);
+		const marker = canvas.getByRole("tablist").querySelector("[data-slot=tabs-indicator]");
+		if (!marker) {
+			throw new Error("Missing selection marker");
+		}
+		await expect(getComputedStyle(marker, "::after").width).toBe("2px");
+		await waitFor(async () => {
+			const bounds = selected.getBoundingClientRect();
+			const box = marker.getBoundingClientRect();
+			await expect(Math.abs(box.top - bounds.top)).toBeLessThan(1);
+			await expect(Math.abs(box.height - bounds.height)).toBeLessThan(1);
+		});
+	},
+});
+
 /** A disabled tab can receive focus without replacing the selected panel. */
 export const Disabled = meta.story({
 	render: (args) => <ReviewTabs {...args} disabled />,
@@ -103,27 +139,44 @@ export const Disabled = meta.story({
 	},
 });
 
-/** A null selection leaves both panels hidden. */
+/** No panel appears until the reader selects a tab. */
 export const NoSelection = meta.story({
-	args: { value: null },
-	play: async ({ canvas }) => {
+	render: (args) => (
+		<Stateful<string | null> initial={null}>
+			{(value, setValue) => (
+				<ReviewTabs
+					{...args}
+					value={value}
+					onValueChange={(next, details) => {
+						args.onValueChange(next, details);
+						setValue(next);
+					}}
+				/>
+			)}
+		</Stateful>
+	),
+	play: async ({ canvas, userEvent, args }) => {
 		await expect(canvas.queryByRole("tab", { selected: true })).toBeNull();
 		await expect(canvas.queryByRole("tabpanel")).toBeNull();
+		await userEvent.click(canvas.getByRole("tab", { name: "Files" }));
+		await expect(canvas.getByRole("tabpanel", { name: "Files" })).toHaveTextContent(
+			"Three files changed.",
+		);
+		await expect(args.onValueChange).toHaveBeenCalledWith("files", expect.anything());
 	},
 });
 
 /** The selected tab remains distinct in dark mode. */
 export const DarkMode = meta.story({
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 
 /** Long labels grow the row instead of clipping the focused tab. */
 export const LongLabels = meta.story({
 	globals: { viewport: { value: "reflow" } },
-	render: (args) => (
+	render: ({ variant, ...args }) => (
 		<Tabs {...args}>
-			<TabsList aria-label="Workspace settings">
+			<TabsList aria-label="Workspace settings" variant={variant}>
 				<TabsTrigger value="sync">Repository synchronization</TabsTrigger>
 				<TabsTrigger value="updates">Notification preferences</TabsTrigger>
 			</TabsList>
@@ -143,9 +196,10 @@ export const LongLabels = meta.story({
 
 /** The marker tracks the selected tab in a right-to-left list with unequal labels. */
 export const RightToLeft = meta.story({
+	args: { variant: "line" },
 	render: (args) => (
 		<div dir="rtl">
-			<ReviewTabs {...args} variant="line" />
+			<ReviewTabs {...args} />
 		</div>
 	),
 	play: async ({ canvas, userEvent }) => {

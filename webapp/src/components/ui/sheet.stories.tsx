@@ -17,7 +17,9 @@ import {
 import { expectSettledVisible, expectDismissed } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
-const meta = preview.meta({
+type SheetOptions = Pick<React.ComponentProps<typeof SheetContent>, "side" | "showCloseButton">;
+
+const meta = preview.type<{ args: SheetOptions }>().meta({
 	component: Sheet,
 	subcomponents: {
 		SheetBody,
@@ -29,16 +31,31 @@ const meta = preview.meta({
 		SheetTitle,
 		SheetDescription,
 	},
-	tags: ["autodocs"],
-	args: { onOpenChange: fn() },
+	argTypes: {
+		side: { control: "inline-radio", options: ["left", "right", "top", "bottom"] },
+		showCloseButton: {
+			control: "boolean",
+			description: "Show Close in the corner or Done in the footer.",
+		},
+	},
+
+	args: { side: "right", showCloseButton: true, closeOnOutsidePress: true, onOpenChange: fn() },
 	render: (args) => <Access {...args} />,
 });
+
+function Done() {
+	return (
+		<SheetFooter>
+			<SheetClose render={<Button />}>Done</SheetClose>
+		</SheetFooter>
+	);
+}
+
 function Access({
 	side,
 	showCloseButton,
 	...props
-}: React.ComponentProps<typeof Sheet> &
-	Pick<React.ComponentProps<typeof SheetContent>, "side" | "showCloseButton">) {
+}: React.ComponentProps<typeof Sheet> & SheetOptions) {
 	return (
 		<Sheet {...props}>
 			<SheetTrigger render={<Button />}>Check access</SheetTrigger>
@@ -53,11 +70,7 @@ function Access({
 						<DescriptionListRow label="Your role">Member</DescriptionListRow>
 					</DescriptionList>
 				</SheetBody>
-				{showCloseButton === false && (
-					<SheetFooter>
-						<SheetClose render={<Button />}>Done</SheetClose>
-					</SheetFooter>
-				)}
+				{showCloseButton === false && <Done />}
 			</SheetContent>
 		</Sheet>
 	);
@@ -86,7 +99,6 @@ export const Default = meta.story({
 });
 /** Escape closes the panel and returns focus to the button. */
 export const Keyboard = meta.story({
-	tags: ["!dev", "!autodocs"],
 	play: async ({ canvas, userEvent, args }) => {
 		const trigger = canvas.getByRole("button", { name: "Check access" });
 		await userEvent.tab();
@@ -104,7 +116,7 @@ export const Keyboard = meta.story({
 });
 /** The panel opens from the left edge. */
 export const Left = meta.story({
-	render: (args) => <Access {...args} side="left" />,
+	args: { side: "left" },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Check access" }));
 		await expect(await panel()).toHaveAttribute("data-side", "left");
@@ -112,7 +124,7 @@ export const Left = meta.story({
 });
 /** The panel opens from the top edge. */
 export const Top = meta.story({
-	render: (args) => <Access {...args} side="top" />,
+	args: { side: "top" },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Check access" }));
 		await expect(await panel()).toHaveAttribute("data-side", "top");
@@ -120,7 +132,7 @@ export const Top = meta.story({
 });
 /** The panel opens from the bottom edge. */
 export const Bottom = meta.story({
-	render: (args) => <Access {...args} side="bottom" />,
+	args: { side: "bottom" },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Check access" }));
 		await expect(await panel()).toHaveAttribute("data-side", "bottom");
@@ -128,7 +140,7 @@ export const Bottom = meta.story({
 });
 /** Done dismisses the panel when the corner button is hidden. */
 export const FooterClose = meta.story({
-	render: (args) => <Access {...args} showCloseButton={false} />,
+	args: { showCloseButton: false },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Check access" }));
 		await panel();
@@ -149,21 +161,21 @@ export const Reflow = meta.story({
 /** The backdrop leaves the dark panel distinct. */
 export const DarkMode = meta.story({
 	...Default.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 
 /** A long title leaves the close button clear, even on a narrow panel. */
 export const LongTitle = meta.story({
 	globals: { viewport: { value: "reflow" } },
-	render: (args) => (
+	render: ({ side, showCloseButton, ...args }) => (
 		<Sheet {...args}>
 			<SheetTrigger render={<Button />}>View access</SheetTrigger>
-			<SheetContent>
+			<SheetContent side={side} showCloseButton={showCloseButton}>
 				<SheetHeader>
 					<SheetTitle>workspace-invitation-and-membership-notification-delivery-service</SheetTitle>
 					<SheetDescription>Only workspace members can read this project.</SheetDescription>
 				</SheetHeader>
+				{!showCloseButton && <Done />}
 			</SheetContent>
 		</Sheet>
 	),
@@ -182,10 +194,10 @@ export const LongTitle = meta.story({
 
 /** Scroll a long history by keyboard while the title and actions stay in place. */
 export const LongContent = meta.story({
-	render: (args) => (
+	render: ({ side, showCloseButton, ...args }) => (
 		<Sheet {...args}>
 			<SheetTrigger render={<Button />}>View history</SheetTrigger>
-			<SheetContent>
+			<SheetContent side={side} showCloseButton={showCloseButton}>
 				<SheetHeader>
 					<SheetTitle>Access history</SheetTitle>
 					<SheetDescription>Changes to workspace access, newest first.</SheetDescription>
@@ -202,9 +214,7 @@ export const LongContent = meta.story({
 						))}
 					</ol>
 				</SheetBody>
-				<SheetFooter>
-					<SheetClose render={<Button />}>Done</SheetClose>
-				</SheetFooter>
+				<Done />
 			</SheetContent>
 		</Sheet>
 	),

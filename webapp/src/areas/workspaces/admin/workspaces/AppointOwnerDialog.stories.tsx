@@ -1,5 +1,6 @@
 import { expect, fn, screen, userEvent } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { DialogExample } from "@/stories/DialogExample";
 
 import { AppointOwnerDialog, type OwnerCandidate } from "./AppointOwnerDialog";
 
@@ -10,12 +11,22 @@ const candidates: OwnerCandidate[] = [
 
 const meta = preview.meta({
 	component: AppointOwnerDialog,
-	parameters: { docs: modalDocs, layout: "centered" },
-	tags: ["autodocs"],
+	render: (args) => (
+		<DialogExample onOpenChange={args.onOpenChange}>
+			{({ open, onOpenChange }) => (
+				<AppointOwnerDialog
+					{...args}
+					workspace={open ? args.workspace : null}
+					onOpenChange={onOpenChange}
+				/>
+			)}
+		</DialogExample>
+	),
+	parameters: { docs: isolatedDocs, layout: "centered" },
 	args: {
 		workspace: { workspaceSlug: "lab", displayName: "Lab" },
 		candidates,
-		loading: false,
+		state: { status: "ready" },
 		search: "",
 		onSearchChange: fn(),
 		pending: false,
@@ -48,7 +59,7 @@ export const MoreThanListed = meta.story({
 });
 
 export const Loading = meta.story({
-	args: { candidates: [], loading: true },
+	args: { candidates: [], state: { status: "loading" } },
 	play: async () => {
 		await screen.findByRole("dialog");
 		await expect(screen.getByText("Loading members")).toHaveAttribute("role", "status");
@@ -77,14 +88,14 @@ export const EmptySearch = meta.story({
 export const LoadError = meta.story({
 	args: {
 		candidates: [],
-		loadFailure: { error: { status: 503 }, onRetry: fn(), pending: false },
+		state: { status: "error", error: { status: 503 }, onRetry: fn(), pending: false },
 	},
 	play: async ({ args }) => {
 		await screen.findByRole("dialog");
 		await expect(screen.getByText("We could not load the members")).toBeVisible();
 		await expect(screen.queryByRole("radio")).not.toBeInTheDocument();
 		await userEvent.click(screen.getByRole("button", { name: "Retry" }));
-		await expect(args.loadFailure?.onRetry).toHaveBeenCalled();
+		await expect(args.state.status === "error" && args.state.onRetry).toHaveBeenCalled();
 	},
 });
 

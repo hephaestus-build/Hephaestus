@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 
 import type { RestoreSend } from "@/api/types.gen";
-import { definitionFor, type StatusDefs } from "@/components/common/status-def";
+import { definitionFor, type StatusDefs } from "@/components/patterns/status/status-def";
 
 /** What the check after a restore found for one held send. */
 export const RESTORE_OUTCOME_DEFS = {

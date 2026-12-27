@@ -6,7 +6,6 @@ import { ConversationTimelineSkeleton } from "./ConversationTimelineSkeleton";
 const meta = preview.meta({
 	component: ConversationTimelineSkeleton,
 	parameters: { layout: "fullscreen" },
-	tags: ["autodocs"],
 });
 
 /** Past the one second it waits for. */

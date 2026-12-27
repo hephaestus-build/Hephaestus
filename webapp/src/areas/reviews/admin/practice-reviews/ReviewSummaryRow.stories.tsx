@@ -42,7 +42,6 @@ const requestReview = fn();
 const meta = preview.meta({
 	component: ReviewSummaryRow,
 	parameters: { layout: "padded", chromatic: { viewports: [320, 1440] } },
-	tags: ["autodocs"],
 	args: { review: completed },
 	decorators: [
 		(Story, { args }: StoryContext<ReviewSummaryRowProps>) => (

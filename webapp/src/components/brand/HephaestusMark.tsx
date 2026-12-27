@@ -3,9 +3,6 @@ import { cn } from "cn";
 import markUrl from "@/brand/hephaestus-mark.webp";
 import styles from "./HephaestusMark.module.css";
 
-/** Hephaestus's name as the mark carries it, where the mark stands for Hephaestus rather than beside the word. */
-export const ASK_HEPHAESTUS_LABEL = "Ask Hephaestus";
-
 interface HephaestusMarkProps {
 	/** `working` moves twice and rests again. `quiet` waits for its turn. */
 	state?: "rest" | "working" | "quiet";

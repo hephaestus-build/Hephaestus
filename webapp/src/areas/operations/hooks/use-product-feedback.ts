@@ -9,6 +9,7 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type { FeedbackReceipt, FeedbackRequest } from "@/api/types.gen";
 import type { ProductFeedbackSharingChoice } from "@/areas/operations/product-feedback/ProductFeedbackDialog";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 
@@ -19,7 +20,7 @@ const DRAFT_KEPT = "Your draft is still here.";
 function submissionError(error: unknown): string {
 	const status = problemStatusOf(error);
 	if (status === undefined || status >= 500) {
-		return `We could not confirm receipt. ${DRAFT_KEPT} Check Your reports before trying again.`;
+		return `We could not confirm receipt. ${DRAFT_KEPT} Check “${PAGE_LABELS["feedback-history"]}” before trying again.`;
 	}
 	if (status === 429) {
 		return `${problemDetailOf(error, "Wait a minute before sending more feedback.")} ${DRAFT_KEPT}`;

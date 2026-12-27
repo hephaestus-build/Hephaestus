@@ -8,7 +8,6 @@ import { WorkTypeLabel } from "./WorkTypeLabel";
 const meta = preview.meta({
 	component: WorkTypeLabel,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: { itemKind: "scm.pull_request" },
 });
 

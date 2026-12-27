@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -82,14 +82,21 @@ describe("product feedback sent from a workspace page", () => {
 		);
 		await user.click(screen.getByRole("button", { name: "Close" }));
 		await user.click(screen.getByRole("button", { name: /^Account/u }));
-		const reports = await screen.findByRole("menuitem", { name: "Your reports" });
+		const reports = await screen.findByRole("menuitem", { name: "Feedback you sent" });
 		expect(reports.getAttribute("href")).toBe("/product-feedback?chromeWorkspace=acme");
 		await user.click(reports);
-		await screen.findByRole("heading", { name: "Your reports" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("heading", { name: "Feedback you sent" }, ROUTE_RENDER_WAIT);
 		await user.click(screen.getByRole("button", { name: "Send feedback about Hephaestus" }));
 		const message = await screen.findByRole("textbox", { name: "Your feedback" });
 		expect(message).toHaveProperty("value", "The list jumps.");
+		const account = screen.getByRole("button", { name: /^Account/u });
+		act(() => account.focus());
+		expect(fireEvent.keyDown(account, { key: "Enter", ctrlKey: true })).toBe(true);
 		await user.click(message);
+		expect(fireEvent.keyDown(message, { key: "Enter", ctrlKey: true, isComposing: true })).toBe(
+			true,
+		);
+		expect(fireEvent.keyDown(message, { key: "Enter", ctrlKey: true, keyCode: 229 })).toBe(true);
 		await user.keyboard("{Control>}{Enter}{/Control}");
 		await waitFor(() => expect(sent).toHaveLength(1));
 		expect(sent[0]).toMatchObject({
@@ -115,7 +122,7 @@ describe("product feedback sent from a workspace page", () => {
 			"The chart overlaps.",
 		);
 		await user.click(screen.getByRole("button", { name: /^Account/u }));
-		await screen.findByRole("menuitem", { name: "Your reports" });
+		await screen.findByRole("menuitem", { name: "Feedback you sent" });
 		await user.keyboard("{Escape}");
 		await user.click(screen.getByRole("textbox", { name: "Your feedback" }));
 		await user.keyboard("{Escape}");
@@ -303,7 +310,7 @@ describe("product feedback that can become a public GitHub issue", () => {
 		expect(sent[0]).toMatchObject({ kind: "FEEDBACK", message: "Pin a practice.", share: false });
 		await screen.findByText("Report sent");
 		await screen.findByText(
-			"Your report is saved. It becomes a private GitHub issue for the Hephaestus maintainers. To ask for a public issue, open Your reports.",
+			"Your report will become a private GitHub issue for the Hephaestus maintainers. To request a public issue, open “Feedback you sent”.",
 		);
 		expect(screen.queryByRole("dialog")).toBeNull();
 	});
@@ -324,7 +331,7 @@ describe("product feedback that can become a public GitHub issue", () => {
 			"Your report is saved. It can become a public GitHub issue after the checks pass.",
 		);
 		await user.click(screen.getByRole("button", { name: "View" }));
-		await screen.findByRole("heading", { name: "Your reports" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("heading", { name: "Feedback you sent" }, ROUTE_RENDER_WAIT);
 		await user.click(await screen.findByRole("button", { name: "Keep private" }));
 		await screen.findByText("Report kept private");
 		await screen.findByText("It is not marked public, so it stays private.");
@@ -351,7 +358,7 @@ describe("product feedback that can become a public GitHub issue", () => {
 		// The remembered choice is not changed by one report.
 		expect(sharingWrites).toStrictEqual([]);
 		await screen.findByText(
-			"Your report is saved. It becomes a private GitHub issue for the Hephaestus maintainers. To ask for a public issue, open Your reports.",
+			"Your report will become a private GitHub issue for the Hephaestus maintainers. To request a public issue, open “Feedback you sent”.",
 		);
 	});
 

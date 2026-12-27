@@ -566,29 +566,33 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
             """, nativeQuery = true)
     List<byte[]> laterOpenPayloads(@Param("eventId") long eventId);
 
+    // Retention visits different sets in separate statements. Leave locked rows for the next pass.
     @WorkspaceAgnostic("Retention removes the ended events of every workspace")
     @Modifying
     @Query(value = """
-            DELETE FROM provider_event
-            WHERE (state = 'DONE' AND ended_at < :doneBefore) OR (state = 'DEAD' AND ended_at < :deadBefore)
+            DELETE FROM provider_event WHERE id IN (
+              SELECT id FROM provider_event
+              WHERE (state = 'DONE' AND ended_at < :doneBefore) OR (state = 'DEAD' AND ended_at < :deadBefore)
+              FOR UPDATE SKIP LOCKED)
             """, nativeQuery = true)
     int deleteEnded(@Param("doneBefore") Instant doneBefore, @Param("deadBefore") Instant deadBefore);
 
     @WorkspaceAgnostic("Retention removes the waiting events of every workspace")
     @Modifying
     @Query(value = """
-            DELETE FROM provider_event e
-            WHERE state = 'QUEUED' AND GREATEST(received_at, COALESCE(replayed_at, received_at)) < :before
-              AND\s""" + WAITS_FOR_CREDENTIAL, nativeQuery = true)
+            DELETE FROM provider_event WHERE id IN (
+              SELECT e.id FROM provider_event e
+              WHERE state = 'QUEUED' AND GREATEST(received_at, COALESCE(replayed_at, received_at)) < :before
+                AND\s""" + WAITS_FOR_CREDENTIAL + " FOR UPDATE SKIP LOCKED)", nativeQuery = true)
     int deleteWaitingForCredential(@Param("before") Instant before);
 
     @WorkspaceAgnostic("Retention removes the waiting events of every workspace")
     @Modifying
     @Query(value = """
-            DELETE FROM provider_event e USING workspace_standing w
-            WHERE w.workspace_id = e.workspace_id AND e.state = 'QUEUED'
-              AND GREATEST(e.received_at, COALESCE(e.replayed_at, e.received_at)) < :before
-              AND\s""" + WAITS_FOR_RESUME, nativeQuery = true)
+            DELETE FROM provider_event WHERE id IN (
+              SELECT e.id FROM provider_event e JOIN workspace_standing w ON w.workspace_id = e.workspace_id
+              WHERE e.state = 'QUEUED' AND GREATEST(e.received_at, COALESCE(e.replayed_at, e.received_at)) < :before
+                AND\s""" + WAITS_FOR_RESUME + " FOR UPDATE OF e SKIP LOCKED)", nativeQuery = true)
     int deleteWaitingForResume(@Param("before") Instant before);
 
     /**
@@ -615,29 +619,36 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
             @Param("resource") String resource,
             @Param("handledEvent") long handledEvent);
 
+    // A person erasure can reach rows of any workspace. Each bulk erasure locks events in id order.
     @Query(value = """
-            DELETE FROM provider_event WHERE workspace_id = :workspaceId
+            DELETE FROM provider_event WHERE workspace_id = :workspaceId AND id IN (
+              SELECT id FROM provider_event WHERE workspace_id = :workspaceId ORDER BY id FOR UPDATE)
             RETURNING id, state, lease_epoch AS "leaseEpoch"
             """, nativeQuery = true)
     List<ErasedRow> deleteWorkspace(@Param("workspaceId") long workspaceId);
 
     @Query(value = """
-            DELETE FROM provider_event
-            WHERE workspace_id = :workspaceId AND provider = :provider
-              AND split_part(subject, '.', 3) = :resource RETURNING id, state, lease_epoch AS "leaseEpoch"
+            DELETE FROM provider_event WHERE id IN (
+              SELECT id FROM provider_event
+              WHERE workspace_id = :workspaceId AND provider = :provider
+                AND split_part(subject, '.', 3) = :resource
+              ORDER BY id FOR UPDATE)
+            RETURNING id, state, lease_epoch AS "leaseEpoch"
             """, nativeQuery = true)
     List<ErasedRow> deleteResource(
             @Param("workspaceId") long workspaceId,
             @Param("provider") String provider,
             @Param("resource") String resource);
 
-    @Modifying
     @Query(value = """
-            DELETE FROM provider_event
-            WHERE workspace_id = :workspaceId AND provider = :provider
-              AND (state = 'QUEUED' OR (state = 'DONE' AND producer = :producer))
+            DELETE FROM provider_event WHERE id IN (
+              SELECT id FROM provider_event
+              WHERE workspace_id = :workspaceId AND provider = :provider
+                AND (state <> 'DONE' OR producer = :producer)
+              ORDER BY id FOR UPDATE)
+            RETURNING id, state, lease_epoch AS "leaseEpoch"
             """, nativeQuery = true)
-    int deleteQueuedAndHandledByProducer(
+    List<ErasedRow> deleteForDisconnect(
             @Param("workspaceId") long workspaceId,
             @Param("provider") String provider,
             @Param("producer") String producer);

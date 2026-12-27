@@ -3,12 +3,11 @@ import type { ReactNode } from "react";
 
 import { cn } from "cn";
 import type { ReviewBucket, ReviewOverview, ReviewStatusCounts } from "@/api/types.gen";
-import { deltaPhrase } from "@/areas/work/activity/activity-buckets";
-import { STALE } from "@/areas/work/activity/activity-tones";
-import { BucketBars } from "@/areas/work/activity/BucketBars";
-import { InlineLink } from "@/components/common/InlineLink";
+import { BucketBars } from "@/components/patterns/metrics/BucketBars";
+import { deltaPhrase } from "@/components/patterns/metrics/time-buckets";
 import { REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
 	exactCount,
@@ -158,11 +157,11 @@ export function ReviewPipeline({
 		<div className="@container">
 			<ul
 				aria-busy={busy || undefined}
+				data-stale={state.status === "ready" && state.stale}
 				aria-label={label}
 				className={cn(
 					"grid grid-cols-1 gap-3",
 					GRID_COLUMNS[tiles] ?? "@xl:grid-cols-2 @5xl:grid-cols-4",
-					state.status === "ready" && state.stale && STALE,
 				)}
 			>
 				{shown.map((stage) => (
@@ -258,7 +257,6 @@ function StageTile({
 							count: stage.perBucket(bucket),
 						}))}
 						bucket={overview.bucket}
-						utc
 						withheldLabel={REVIEW_FIGURE_WITHHELD}
 						span={{ from: overview.from, to: overview.to }}
 						name={stage.title}

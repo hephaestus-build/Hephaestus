@@ -53,7 +53,7 @@ can exist, so nothing in it supports `ALREADY_SAID` or `NO_MATERIAL_CHANGE`.
   new `CONVERSATION` piece may replace, with a `threadKey` and a `practiceSlug` for each. A `CONVERSATION_NOTES` body is the
   notes queued for the conversation.
 - `PRACTICE_PAGE` support — for `PRACTICE_PAGE` only: per NOT_MET practice, the occurrences a new
-  card may cite at this read, with the work each is about. Count a card's pieces of work from it. The broad history
+  card may cite at this read, with the work each is about. The broad history
   above stays context for both destinations, but it does not show which of its records a card may cite.
 - The criteria of each `NOT_MET` practice, by slug. The criteria explain the recorded
   standard and scope of the admitted results; they do not ask you to repeat the assessment or add results or

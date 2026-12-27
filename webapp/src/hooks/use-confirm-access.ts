@@ -1,7 +1,7 @@
 import { useQueries } from "@tanstack/react-query";
 
 import { listIdentityProvidersOptions } from "@/api/@tanstack/react-query.gen";
-import { readInFlight } from "@/components/common/panel-state";
+import { combinePanelStates, queryLoadState } from "@/lib/panel-state";
 import { isSignInProvider } from "@/lib/sign-in-providers";
 import { hasText } from "@/lib/text";
 import { authClient } from "@/runtime/auth/auth-client";
@@ -19,34 +19,20 @@ export function useConfirmAccess(enabled: boolean, returnTo?: string) {
 	// Both origins, or both OIDC issuers, are canonical on the server, so a registration on another
 	// instance of the same provider type — which would sign into a different account — never matches.
 	const linked = currentUser.data?.linkedProviders ?? [];
-	// Retry reads again only what failed: a healthy read that also ran could finish last and hold
-	// the dialog between states after the failed one recovered.
-	const failed = [instanceProviders, currentUser].filter((query) => query.isError);
-	const retrying = failed.some(readInFlight);
-
+	const load = combinePanelStates([queryLoadState(instanceProviders), queryLoadState(currentUser)]);
+	const providers = (instanceProviders.data ?? []).filter(
+		(provider) =>
+			isSignInProvider(provider) &&
+			hasText(provider.baseUrl) &&
+			linked.some(
+				(link) =>
+					link.type?.toUpperCase() === provider.providerType?.toUpperCase() &&
+					link.serverUrl === provider.baseUrl,
+			),
+	);
 	return {
-		providers: (instanceProviders.data ?? []).filter(
-			(provider) =>
-				isSignInProvider(provider) &&
-				hasText(provider.baseUrl) &&
-				linked.some(
-					(link) =>
-						link.type?.toUpperCase() === provider.providerType?.toUpperCase() &&
-						link.serverUrl === provider.baseUrl,
-				),
-		),
-		loading: instanceProviders.isPending || currentUser.isPending,
-		error: instanceProviders.isError || currentUser.isError,
-		retrying,
-		retry: () => {
-			if (retrying) {
-				return;
-			}
-			for (const query of failed) {
-				void query.refetch({ cancelRefetch: false });
-			}
-		},
-		signIn: (registrationId: string) => {
+		state: load.status === "ready" ? { status: "ready" as const, providers } : load,
+		onSignIn: (registrationId: string) => {
 			authClient.login(
 				registrationId,
 				returnTo ?? `${window.location.pathname}${window.location.search}`,

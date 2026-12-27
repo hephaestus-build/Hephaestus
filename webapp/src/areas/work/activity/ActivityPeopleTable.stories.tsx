@@ -15,7 +15,6 @@ import { personLevelLink } from "./people-links";
 const meta = preview.meta({
 	component: ActivityPeopleTable,
 	decorators: [withStandardPage],
-	tags: ["autodocs"],
 	args: {
 		state: readyPeople(peopleOf(PEOPLE)),
 		providerType: "GITHUB",
@@ -81,9 +80,7 @@ export const Default = meta.story({
 		// Figures read right-aligned, a cell with nothing in it is one dash read as "None", and a
 		// first contribution in the range is marked new.
 		const chen = within(table).getByRole("row", { name: /Chen Wei/u });
-		await expect(getComputedStyle(cellUnder(table, /^Contributions/u, chen)).textAlign).toBe(
-			"right",
-		);
+		await expect(getComputedStyle(cellUnder(table, /^Contributions/u, chen)).textAlign).toBe("end");
 		await expect(cellUnder(table, /^Pull requests/u, chen).textContent).toBe("—None");
 		await expect(within(chen).queryByText("New")).not.toBeInTheDocument();
 		const elodie = within(table).getByRole("row", { name: /Élodie Brière/u });

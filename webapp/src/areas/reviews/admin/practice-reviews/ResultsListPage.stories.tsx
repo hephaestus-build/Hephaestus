@@ -1,9 +1,9 @@
 import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { STORY_GROUPS, STORY_PRACTICES } from "./story-scope-sources";
 
 import type { ReviewResult } from "@/api/types.gen";
-import type { FacetSource } from "@/components/common/FacetMultiSelect";
 import type { PagedListState } from "@/runtime/tanstack-query/infinite-list";
 import { withStandardPage, withWidePage } from "@/stories/decorators";
 import { expectPlaceholderRows } from "@/stories/loading-more";
@@ -11,27 +11,9 @@ import { loadedList, narrowedList } from "@/stories/paged-list";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
 
-import {
-	manyResults,
-	practiceGroups,
-	reviewResults,
-	selects,
-	workspacePractices,
-} from "./fixtures";
-import { groupFacetOptions, practiceFacetOptions } from "./ResultFilters";
+import { manyResults, reviewResults, selects } from "./fixtures";
 import { ResultsListPage } from "./ResultsListPage";
 import { type ResultsSearch, resultsQuery, REVIEW_PAGE_SIZE } from "./review-search";
-
-const GROUPS: FacetSource = {
-	options: groupFacetOptions(practiceGroups),
-	loading: false,
-	isError: false,
-};
-const PRACTICES: FacetSource = {
-	options: practiceFacetOptions(workspacePractices, practiceGroups),
-	loading: false,
-	isError: false,
-};
 
 const loadMoreResults = fn();
 
@@ -86,7 +68,7 @@ const meta = preview.meta({
 		chromatic: { viewports: [320, 768, 1440] },
 	},
 	decorators: [withWidePage, withStandardPage],
-	tags: ["autodocs"],
+	tags: ["page"],
 	args: {
 		search: {
 			outcome: undefined,
@@ -94,8 +76,8 @@ const meta = preview.meta({
 		},
 		onSearchChange: fn(),
 		results: pool(reviewResults),
-		groups: GROUPS,
-		practices: PRACTICES,
+		groups: STORY_GROUPS,
+		practices: STORY_PRACTICES,
 	},
 	render: (args) => (
 		<StatefulPatch initial={args.search}>

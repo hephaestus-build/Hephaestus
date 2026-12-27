@@ -9,7 +9,6 @@ import { ProviderResourceCleanups } from "./ProviderResourceCleanups";
 const meta = preview.meta({
 	component: ProviderResourceCleanups,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		state: { status: "ready", cleanups: [] },
 		onRelease: fn(async () => undefined),

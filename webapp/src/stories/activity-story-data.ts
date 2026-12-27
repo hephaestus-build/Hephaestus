@@ -17,7 +17,7 @@ import type {
 	WorkItem,
 	WorkItemList,
 } from "@/api/types.gen";
-import type { ActivityOverviewState, DateSpan } from "@/areas/work/activity/activity-buckets";
+import type { ActivityOverviewState } from "@/areas/work/activity/activity-buckets";
 import { ACTIVITY_KINDS, type ActivityKind } from "@/areas/work/activity/activity-kind-defs";
 import { publicPeopleRows } from "@/areas/work/activity/activity-people-rows";
 import {
@@ -34,6 +34,7 @@ import type {
 	ActivityPeopleState,
 	PeopleTableState,
 } from "@/areas/work/activity/ActivityPeopleTable";
+import type { DateSpan } from "@/components/patterns/metrics/time-buckets";
 
 import { daysBefore, hoursBefore, minutesBefore, STORY_NOW } from "./story-clock";
 

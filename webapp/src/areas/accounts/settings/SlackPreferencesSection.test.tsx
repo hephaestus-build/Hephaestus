@@ -32,7 +32,7 @@ describe("SlackPreferencesSection", () => {
 			vi.fn<SlackPreferencesSectionProps["onToggleChannelMessages"]>();
 		render(
 			<SlackPreferencesSection
-				pending={false}
+				state={{ status: "ready", pending: false, onReload: vi.fn() }}
 				workspaces={[workspace]}
 				isSlackLinked
 				canConnectSlack
@@ -60,7 +60,7 @@ describe("SlackPreferencesSection", () => {
 			vi.fn<SlackPreferencesSectionProps["onToggleChannelMessages"]>();
 		render(
 			<SlackPreferencesSection
-				pending={false}
+				state={{ status: "ready", pending: false, onReload: vi.fn() }}
 				workspaces={[workspace]}
 				isSlackLinked
 				canConnectSlack
@@ -82,7 +82,7 @@ describe("SlackPreferencesSection", () => {
 			vi.fn<SlackPreferencesSectionProps["onToggleChannelMessages"]>();
 		const section = (channelMessagesAllowed: boolean) => (
 			<SlackPreferencesSection
-				pending={false}
+				state={{ status: "ready", pending: false, onReload: vi.fn() }}
 				workspaces={[
 					{
 						...workspace,
@@ -108,7 +108,7 @@ describe("SlackPreferencesSection", () => {
 
 		rerender(section(false));
 		fireEvent.click(screen.getByRole("switch", { name: /use your channel messages/iu }));
-		screen.getByText(/An admin of this workspace must connect Slack again/u);
+		screen.getByText(/Ask a workspace admin to reconnect Slack/u);
 		expect(onToggleChannelMessages).toHaveBeenCalledOnce();
 	});
 
@@ -116,7 +116,7 @@ describe("SlackPreferencesSection", () => {
 		const onRevokePersonalContext = vi.fn();
 		const section = (granted: boolean, connection?: Partial<WorkspaceSlackPreferences>) => (
 			<SlackPreferencesSection
-				pending={false}
+				state={{ status: "ready", pending: false, onReload: vi.fn() }}
 				workspaces={[
 					{ ...workspace, ...connection, personalContext: { granted, termsVersion: 1 } },
 				]}
@@ -143,7 +143,7 @@ describe("SlackPreferencesSection", () => {
 	it("does not fake controls when Slack is linked but no workspace is available", () => {
 		render(
 			<SlackPreferencesSection
-				pending={false}
+				state={{ status: "ready", pending: false, onReload: vi.fn() }}
 				workspaces={[]}
 				isSlackLinked
 				canConnectSlack

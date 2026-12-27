@@ -1,5 +1,5 @@
 import { expect, fn, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
 
 import { ada } from "@/stories/activity-story-data";
 import { withPageBehind } from "@/stories/decorators";
@@ -14,9 +14,8 @@ import { PersonActivityHeader } from "./PersonActivityHeader";
  */
 const meta = preview.meta({
 	component: PersonActivityHeader,
-	parameters: { docs: modalDocs, layout: "fullscreen" },
+	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
-	tags: ["autodocs"],
 	args: {
 		path: { behind: [{ label: "Activity", depth: 0 }], onClose: fn() },
 		login: "ada",

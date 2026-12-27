@@ -1,0 +1,92 @@
+import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
+
+import { withStandardPage } from "@/stories/decorators";
+import { expectNoPageOverflow } from "@/stories/reflow";
+import { CreateWorkspacePage } from "./CreateWorkspacePage";
+
+/**
+ * The first step of creating a workspace. Each provider card is a link named by the provider it
+ * shows, so a speech-input user can say what they see. CI runs with GitLab off, so the GitLab card
+ * reaches the accessibility check only through these stories.
+ */
+const meta = preview.meta({
+	component: CreateWorkspacePage,
+	args: { state: { status: "ready", providers: ["github", "gitlab"] } },
+	parameters: { layout: "fullscreen" },
+	decorators: [withStandardPage],
+	tags: ["page"],
+});
+
+/** Both providers. Each link is named by the text on its card, the provider first. */
+export const GitHubAndGitLab = meta.story({
+	play: async ({ canvas }) => {
+		const gitlab = canvas.getByRole("link", { name: /^GitLab Connect with an access token/u });
+		await expect(gitlab).toHaveAttribute("href", "/workspaces/new/gitlab");
+		await expect(gitlab).toHaveAccessibleName(
+			"GitLab Connect with an access token and select a group to monitor.",
+		);
+		await expect(
+			canvas.getByRole("link", { name: /^GitHub Install the Hephaestus GitHub App/u }),
+		).toHaveAttribute("href", "/workspaces/new/github");
+	},
+});
+
+/** GitLab alone, as on an instance without a GitHub App. */
+export const GitLabOnly = meta.story({
+	args: { state: { status: "ready", providers: ["gitlab"] } },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("link", { name: /^GitLab Connect with an access token/u }),
+		).toBeVisible();
+		await expect(
+			canvas.queryByRole("link", { name: /^GitHub Install the Hephaestus GitHub App/u }),
+		).toBeNull();
+	},
+});
+
+export const Loading = meta.story({ args: { state: { status: "loading" } } });
+
+export const NoProviders = meta.story({
+	args: { state: { status: "ready", providers: [] } },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("No providers are available. Contact an instance admin."),
+		).toBeVisible();
+	},
+});
+
+export const AdminOnly = meta.story({
+	args: { state: { status: "ready", adminOnly: true } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Workspace creation is admin-only")).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Back to app" })).toHaveAttribute("href", "/");
+		await expect(canvas.getAllByRole("link")).toHaveLength(1);
+	},
+});
+
+const onRetry = fn();
+
+export const LoadFailed = meta.story({
+	args: { state: { status: "error", error: { status: 503 }, onRetry, pending: false } },
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByRole("alert")).toHaveTextContent(
+			"We could not load the provider options",
+		);
+		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
+		await expect(onRetry).toHaveBeenCalledOnce();
+	},
+});
+
+export const Retrying = meta.story({
+	args: { state: { status: "error", error: { status: 503 }, onRetry, pending: true } },
+});
+
+export const OnAPhone = meta.story({
+	globals: { viewport: { value: "reflow" } },
+	play: async () => {
+		await expectNoPageOverflow();
+	},
+});
+
+export const Dark = meta.story({ globals: { theme: "dark" } });

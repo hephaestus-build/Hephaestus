@@ -74,18 +74,21 @@ function RadioGroupItem({
 
 /**
  * A radio item rendered as a whole card: the children are the card's content, and a press anywhere
- * on it selects. The card draws its own radio mark in the top end corner, takes the focus ring, and
- * shows the group's invalid state on its border. Give the card its layout and the content a
- * reading name, since the content is the card's accessible name.
+ * on it selects. The card draws its own radio mark in the top end corner, keeps the text clear of it,
+ * takes the focus ring, and shows the group's invalid state on its border. The children stack beside
+ * the optional `icon`. They are the card's accessible name, so start with the name of the choice.
  *
  * **Use it** for a few choices that need a description or facts to compare.
  * **Not for** a plain label. Use RadioGroupItem for that.
  */
 function RadioGroupCard({
 	className,
+	icon,
 	children,
 	...props
 }: Omit<ComponentProps<typeof RadioPrimitive>, "children" | "className" | "render"> & {
+	/** Decorative. It aligns with the first line of the text. */
+	icon?: ReactNode;
 	children?: ReactNode;
 	className?: string;
 }) {
@@ -95,7 +98,7 @@ function RadioGroupCard({
 				<button
 					type="button"
 					className={cn(
-						"group/radio-card relative grid min-h-11 min-w-0 cursor-pointer content-start gap-0.5 rounded-lg border border-input bg-transparent px-3 py-2.5 text-start text-sm leading-snug select-none md:gap-2.5 dark:bg-input/20",
+						"group/radio-card relative flex min-h-11 min-w-0 cursor-pointer items-start gap-3 rounded-lg border border-input bg-transparent py-3 ps-4 pe-11 text-start text-sm select-none dark:bg-input/20",
 						"not-data-disabled:hover:bg-muted/50 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus-halo focus-visible:outline-hidden motion-safe:transition-colors data-disabled:cursor-not-allowed data-disabled:opacity-50",
 						"group-aria-invalid/radio-group:border-destructive data-checked:border-primary/40 data-checked:bg-muted dark:data-checked:bg-muted",
 						className,
@@ -106,13 +109,21 @@ function RadioGroupCard({
 		>
 			<RadioIndicator
 				keepMounted
-				className="absolute end-4 top-4 flex size-4 items-center justify-center rounded-full border border-control-edge dark:bg-input/30 data-checked:border-primary data-checked:bg-primary data-checked:after:size-2 data-checked:after:rounded-full data-checked:after:bg-primary-foreground dark:data-checked:bg-primary"
+				className="absolute end-4 top-3.5 flex size-4 items-center justify-center rounded-full border border-control-edge dark:bg-input/30 data-checked:border-primary data-checked:bg-primary data-checked:after:size-2 data-checked:after:rounded-full data-checked:after:bg-primary-foreground dark:data-checked:bg-primary"
 			/>
 			<span
 				aria-hidden="true"
 				className="pointer-events-none absolute -inset-px rounded-lg opacity-0 ring-2 ring-primary group-data-checked/radio-card:opacity-100 motion-safe:transition-opacity"
 			/>
-			{children}
+			{icon !== undefined && (
+				<span
+					aria-hidden="true"
+					className="flex h-5 shrink-0 items-center text-muted-foreground [&_svg]:size-4"
+				>
+					{icon}
+				</span>
+			)}
+			<span className="grid min-w-0 flex-1 gap-0.5 wrap-anywhere">{children}</span>
 		</RadioPrimitive>
 	);
 }

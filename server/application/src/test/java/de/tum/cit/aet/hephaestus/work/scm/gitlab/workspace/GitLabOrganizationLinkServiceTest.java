@@ -146,11 +146,17 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
         when(actorSelector.connectedProviderId(SECOND)).thenReturn(Optional.of(PROVIDER_ID + 1));
         when(organizationRepository.findByLoginIgnoreCaseAndProviderId(GROUP, PROVIDER_ID + 1))
                 .thenReturn(Optional.of(onOtherInstance));
+        when(workspaces.linkOrganization(SECOND, 6L)).thenReturn(true, false);
         Workspace second = workspace(SECOND);
+        Workspace refused = workspace(SECOND);
 
         service.link(second);
+        service.link(refused);
 
         assertThat(second.getOrganizationId()).isEqualTo(onOtherInstance.getId());
+        assertThat(refused.getOrganizationId())
+                .as("a workspace that took no link")
+                .isNull();
     }
 
     @Test

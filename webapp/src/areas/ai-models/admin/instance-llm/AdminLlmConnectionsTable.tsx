@@ -1,5 +1,7 @@
-import { Pencil, Plug, Plus, Trash2 } from "lucide-react";
+import { Plug, Plus } from "lucide-react";
 import { useId, useState } from "react";
+import { CurrentList, CurrentListItem } from "@/components/ui/current-list";
+import type { PanelState } from "@/lib/panel-state";
 
 import type { LlmConnection } from "@/api/types.gen";
 import { LlmKeyRefusedAlert } from "@/areas/ai-models/admin/llm/LlmKeyRefusedAlert";
@@ -7,21 +9,15 @@ import {
 	PROVIDER_PRESET_LABELS,
 	presetForConnection,
 } from "@/areas/ai-models/lib/llm-provider-type";
-import { ConfirmDialog } from "@/components/common/ConfirmDialog";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { TableRowsSkeleton } from "@/components/common/TableRowsSkeleton";
+import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
+import { EditDeleteActions } from "@/components/patterns/forms/EditDeleteActions";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-	Empty,
-	EmptyContent,
-	EmptyDescription,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from "@/components/ui/empty";
 import { Switch } from "@/components/ui/switch";
 import {
+	TableSkeleton,
 	Table,
 	TableBody,
 	TableCaption,
@@ -32,17 +28,10 @@ import {
 } from "@/components/ui/table";
 
 export interface AdminLlmConnectionsTableProps {
-	connections: LlmConnection[];
-	modelCounts: Record<number, number>;
-	/** False while the model catalog is unavailable: counts read `—` and a connection cannot be turned
-	 * off, because that confirm has to count the models it stops. */
-	modelCountsAvailable?: boolean;
-	loading: boolean;
-	isError: boolean;
-	error?: unknown;
-	onRetry?: () => void;
-	pending: boolean;
-	mutatingIds: ReadonlySet<number>;
+	state: PanelState<{ connections: LlmConnection[] }>;
+	/** Without a model count the admin cannot confirm how many models a change would stop. */
+	modelCounts: Record<number, number> | undefined;
+	pending: { changes: ReadonlySet<number>; toggles: ReadonlySet<number> };
 	selectedId: number | null;
 	onSelect: (connection: LlmConnection) => void;
 	onEdit: (connection: LlmConnection) => void;
@@ -61,7 +50,7 @@ function hostOf(baseUrl: string): string {
 	}
 }
 
-const SKELETON_COLUMNS = ["w-40", "w-24", "w-6", "w-9", null];
+const SKELETON_COLUMNS = ["w-40", "w-24", { width: "w-6", numeric: true }, "w-9", null];
 
 function ConnectionsTableHeader() {
 	return (
@@ -69,9 +58,11 @@ function ConnectionsTableHeader() {
 			<TableRow>
 				<TableHead scope="col">Connection</TableHead>
 				<TableHead scope="col">API</TableHead>
-				<TableHead scope="col">Models</TableHead>
+				<TableHead scope="col" numeric>
+					Models
+				</TableHead>
 				<TableHead scope="col">Active</TableHead>
-				<TableHead scope="col" className="text-right">
+				<TableHead scope="col" className="text-end">
 					Actions
 				</TableHead>
 			</TableRow>
@@ -79,16 +70,11 @@ function ConnectionsTableHeader() {
 	);
 }
 
+/** Choose a connection to manage its models. You must remove its models before you can delete the connection. */
 export function AdminLlmConnectionsTable({
-	connections,
+	state,
 	modelCounts,
-	modelCountsAvailable = true,
-	loading,
-	isError,
-	error,
-	onRetry,
 	pending,
-	mutatingIds,
 	selectedId,
 	onSelect,
 	onEdit,
@@ -99,52 +85,49 @@ export function AdminLlmConnectionsTable({
 }: AdminLlmConnectionsTableProps) {
 	const [deleting, setDeleting] = useState<LlmConnection | null>(null);
 	const [turningOff, setTurningOff] = useState<LlmConnection | null>(null);
-	const modelsOn = (connection: LlmConnection) => modelCounts[connection.id] ?? 0;
+	const modelsOn = (connection: LlmConnection) => modelCounts?.[connection.id] ?? 0;
 	// The server refuses to delete a connection that still has models.
 	const keepsModels = (connection: LlmConnection) =>
-		modelCountsAvailable && modelsOn(connection) > 0;
+		modelCounts !== undefined && modelsOn(connection) > 0;
 	const keepsModelsId = useId();
 
-	if (isError) {
+	if (state.status === "error") {
 		return (
 			<QueryErrorAlert
-				error={error}
+				error={state.error}
 				title="We could not load connections"
-				pending={pending}
-				onRetry={onRetry}
+				pending={state.pending}
+				onRetry={state.onRetry}
 			/>
 		);
 	}
 
-	if (loading) {
+	if (state.status === "loading") {
 		return (
-			<Table bordered>
+			<Table aria-busy bordered>
 				<TableCaption className="sr-only">Provider connections on this instance</TableCaption>
 				<ConnectionsTableHeader />
-				<TableRowsSkeleton columns={SKELETON_COLUMNS} rows={3} />
+				<TableSkeleton columns={SKELETON_COLUMNS} rows={3} />
 			</Table>
 		);
 	}
 
+	const { connections } = state;
 	if (connections.length === 0) {
 		return (
-			<Empty variant="outlined">
-				<EmptyHeader>
-					<EmptyMedia variant="icon">
-						<Plug aria-hidden />
-					</EmptyMedia>
-					<EmptyTitle>No connections yet</EmptyTitle>
-					<EmptyDescription>Add a provider connection to start sharing models.</EmptyDescription>
-				</EmptyHeader>
-				{onAdd && (
-					<EmptyContent>
+			<EmptyState
+				icon={<Plug aria-hidden />}
+				title="No connections yet"
+				description="Connect an AI provider to share models with workspaces."
+				action={
+					onAdd && (
 						<Button disabled={addDisabled} onClick={onAdd}>
 							<Plus className="size-4" aria-hidden />
 							Add connection
 						</Button>
-					</EmptyContent>
-				)}
-			</Empty>
+					)
+				}
+			/>
 		);
 	}
 
@@ -156,33 +139,46 @@ export function AdminLlmConnectionsTable({
 			<Table bordered>
 				<TableCaption className="sr-only">Provider connections on this instance</TableCaption>
 				<ConnectionsTableHeader />
-				<TableBody>
+				<CurrentList currentId={selectedId?.toString()} render={<TableBody />}>
 					{connections.map((connection) => {
-						const busy = mutatingIds.has(connection.id);
+						const toggling = pending.toggles.has(connection.id);
+						const busy = toggling || pending.changes.has(connection.id);
 						return (
-							<TableRow
+							<CurrentListItem
 								key={connection.id}
-								data-state={selectedId === connection.id ? "selected" : undefined}
+								itemId={String(connection.id)}
+								render={
+									<TableRow variant={selectedId === connection.id ? "highlighted" : "default"} />
+								}
 							>
-								<TableCell>
-									<div className="font-medium">{connection.displayName}</div>
-									<div className="text-xs text-muted-foreground">{hostOf(connection.baseUrl)}</div>
-								</TableCell>
+								<TableHead
+									scope="row"
+									variant="body"
+									className="max-w-64 min-w-36 align-middle wrap-anywhere"
+								>
+									<div>{connection.displayName}</div>
+									<div className="text-xs font-normal text-muted-foreground">
+										{hostOf(connection.baseUrl)}
+									</div>
+								</TableHead>
 								<TableCell>
 									<Badge variant="secondary">
 										{PROVIDER_PRESET_LABELS[presetForConnection(connection)]}
 									</Badge>
 								</TableCell>
 								<TableCell numeric>
-									{modelCountsAvailable ? (modelCounts[connection.id] ?? 0) : "—"}
+									{modelCounts === undefined ? "—" : modelsOn(connection)}
 								</TableCell>
 								<TableCell>
 									<div className="flex items-center gap-2">
 										<Switch
 											checked={connection.enabled}
-											pending={busy}
-											disabled={connection.enabled && !modelCountsAvailable}
-											aria-busy={busy}
+											pending={toggling}
+											disabled={
+												pending.changes.has(connection.id) ||
+												(connection.enabled && modelCounts === undefined)
+											}
+
 											// Names the object, not the action: the switch already carries its state in
 											// `aria-checked`, and a label that flips reads as part of that state.
 											aria-label={connection.displayName}
@@ -200,52 +196,35 @@ export function AdminLlmConnectionsTable({
 										/>
 									</div>
 								</TableCell>
-								<TableCell className="text-right">
-									<div className="flex justify-end gap-1">
+								<TableCell className="text-end">
+									<EditDeleteActions
+										name={connection.displayName}
+										disabled={busy}
+										deleteBlockedBy={keepsModels(connection) ? keepsModelsId : undefined}
+										onEdit={() => onEdit(connection)}
+										onDelete={() => setDeleting(connection)}
+									>
 										<Button
 											type="button"
 											variant="outline"
 											size="sm"
 											disabled={busy}
-											// No `aria-controls`: the route swaps that region between a spinner, an error
-											// alert and the models section, so the IDREF dangles unless the models are up.
-											aria-expanded={selectedId === connection.id}
+
 											aria-label={`Manage models for ${connection.displayName}`}
 											onClick={() => onSelect(connection)}
 										>
 											Manage models
 										</Button>
-										<Button
-											type="button"
-											variant="ghost"
-											size="icon"
-											aria-label={`Edit ${connection.displayName}`}
-											disabled={busy}
-											onClick={() => onEdit(connection)}
-										>
-											<Pencil className="size-4" aria-hidden />
-										</Button>
-										<Button
-											type="button"
-											variant="ghost"
-											size="icon"
-											aria-label={`Delete ${connection.displayName}`}
-											aria-describedby={keepsModels(connection) ? keepsModelsId : undefined}
-											disabled={busy || keepsModels(connection)}
-											onClick={() => setDeleting(connection)}
-										>
-											<Trash2 className="size-4 text-destructive" aria-hidden />
-										</Button>
-									</div>
+									</EditDeleteActions>
 								</TableCell>
-							</TableRow>
+							</CurrentListItem>
 						);
 					})}
-				</TableBody>
+				</CurrentList>
 			</Table>
 			{connections.some(keepsModels) && (
 				<p id={keepsModelsId} className="text-xs text-muted-foreground">
-					To delete a connection, delete its models first.
+					Delete the models on this connection first.
 				</p>
 			)}
 
@@ -253,7 +232,7 @@ export function AdminLlmConnectionsTable({
 				subject={deleting}
 				onClose={() => setDeleting(null)}
 				title={(connection) => `Delete “${connection.displayName}”?`}
-				description="The stored credential will be permanently removed. You cannot undo this."
+				description="Hephaestus will delete the saved credential. You cannot undo this."
 				confirmLabel="Delete connection"
 				onConfirm={onDelete}
 			/>

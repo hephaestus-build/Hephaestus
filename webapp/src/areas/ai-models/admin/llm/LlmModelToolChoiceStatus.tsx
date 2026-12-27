@@ -1,6 +1,6 @@
 import type { LlmApiProtocol } from "@/api/types.gen";
-import { definitionFor } from "@/components/common/status-def";
-import { StatusBadge } from "@/components/common/StatusBadge";
+import { definitionFor } from "@/components/patterns/status/status-def";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 
 import { TOOL_CHOICE_DEFS, toolChoiceApplies, toolChoiceStateOf } from "./tool-choice-defs";
 

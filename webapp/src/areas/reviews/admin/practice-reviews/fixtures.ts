@@ -50,26 +50,35 @@ import type {
 	ReviewUsage,
 	WorkspaceMembership,
 } from "@/api/types.gen";
-import { definitionOf } from "@/areas/practices/admin/practice-editor/fixtures";
 import {
+	definitionOf,
 	chosenFeedbackMode,
 	mockPracticeOf,
 	OWN_ORIGIN,
 	practiceVersion,
-} from "@/areas/practices/admin/practices/fixtures";
+} from "@/mocks/fixtures/practice";
 
 import {
 	REVIEW_RANGE_DEFS,
 	reviewRangeStart,
 } from "@/areas/reviews/admin/practice-reviews/review-range";
-import { deniedFeedbackCheck, itemTrace } from "@/areas/reviews/practice-trace/fixtures";
+import {
+	deniedFeedbackCheck,
+	itemTrace,
+	itemRef,
+	reviewItem,
+	gitlabMergeRequest,
+	slackConversation,
+	outlineDocument,
+	trackerIssue,
+} from "@/areas/reviews/practice-trace/fixtures";
 import {
 	DELIVERY_STATE_DEFS,
 	type KnownDeliveryState,
 } from "@/areas/reviews/vocabulary/delivery-state-defs";
 import { FEEDBACK_LOCATION_DEFS } from "@/areas/reviews/vocabulary/feedback-location-defs";
 import { withholdingReasonSentence } from "@/areas/reviews/vocabulary/withholding-defs";
-import { definitionFor, isKnownValue } from "@/components/common/status-def";
+import { definitionFor, isKnownValue } from "@/components/patterns/status/status-def";
 import {
 	adminWithheldText,
 	type FEEDBACK_DESTINATION_DEFS,
@@ -155,64 +164,6 @@ export const workspaceMembers: WorkspaceMembership[] = Object.entries(reviewAcco
 		publicActivityAnswered: null,
 	}),
 );
-
-export function itemRef(
-	fields: Pick<ItemRef, "id" | "kind" | "label"> & Partial<ItemRef>,
-): ItemRef {
-	return {
-		...fields,
-	};
-}
-
-// Every list row and every detail header draws its glyph from the provider and its words from the
-// kind, so a fixture on a single provider would let a wrong mark or a missing label ship.
-
-export const reviewItem = itemRef({
-	id: "42",
-	kind: ITEM_KIND.pullRequest,
-	provider: "GITHUB",
-	label: "#1423",
-	title: "Cache the workspace member lookup on the review path",
-	container: "ls1intum/Hephaestus",
-	url: "https://github.com/ls1intum/Hephaestus/pull/1423",
-});
-
-export const gitlabMergeRequest = itemRef({
-	id: "43",
-	kind: ITEM_KIND.pullRequest,
-	provider: "GITLAB",
-	label: "!88",
-	title: "Move invoice numbering behind the billing boundary",
-	container: "platform/billing-service",
-	url: "https://gitlab.example.com/platform/billing-service/-/merge_requests/88",
-});
-
-export const slackConversation = itemRef({
-	id: "81",
-	kind: ITEM_KIND.thread,
-	provider: "SLACK",
-	label: "#engineering",
-	title: "How should we roll back the pricing migration?",
-	url: "https://example.slack.com/archives/C01/p1721400000",
-});
-
-export const outlineDocument = itemRef({
-	id: "96",
-	kind: ITEM_KIND.document,
-	provider: "OUTLINE",
-	label: "Runbook: restoring a workspace from backup",
-	url: "https://docs.example.com/doc/runbook-restore",
-});
-
-export const trackerIssue = itemRef({
-	id: "204",
-	kind: ITEM_KIND.issue,
-	provider: "GITHUB",
-	label: "#204",
-	title: "Reviews of documents do not record which version they read",
-	container: "ls1intum/Hephaestus",
-	url: "https://github.com/ls1intum/Hephaestus/issues/204",
-});
 
 export const pullRequestReviewItem = itemRef({
 	id: "47",

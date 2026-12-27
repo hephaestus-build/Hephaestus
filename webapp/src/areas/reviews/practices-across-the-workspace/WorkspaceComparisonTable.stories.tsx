@@ -37,7 +37,6 @@ const ROWS: ComparisonRow[] = [
 /** Practice groups or practices, each beside its split, the reader marked where counted. */
 const meta = preview.meta({
 	component: WorkspaceComparisonTable,
-	tags: ["autodocs"],
 	parameters: { layout: "padded" },
 	args: {
 		"aria-label": "Practices",

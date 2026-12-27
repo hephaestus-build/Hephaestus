@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 
 import type { CoverageMark } from "@/areas/reviews/review-coverage/coverage-tree";
-import { type StatusDefs, UNKNOWN_STATUS_DEF } from "@/components/common/status-def";
+import { type StatusDefs, UNKNOWN_STATUS_DEF } from "@/components/patterns/status/status-def";
 
 /**
  * What became of the pairs under one row of a review's coverage tree. The words match the pair

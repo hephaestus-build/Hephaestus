@@ -76,17 +76,17 @@ it("keeps instance settings changes when the next page fails, and asks for that 
 	renderRouteAtWithRouter("/admin/audit?tab=settings");
 
 	await screen.findByText("First page operator", undefined, ROUTE_RENDER_WAIT);
-	await user.click(screen.getByRole("button", { name: "Load more" }));
-	await screen.findByText("We could not load more changes.");
+	await user.click(screen.getByRole("button", { name: "Show more changes" }));
+	await screen.findByText("We could not load more changes");
 	const table = screen.getByRole("table");
 	within(table).getByText("First page operator");
 	screen.getByText("2 changes.");
 
-	await user.click(screen.getByRole("button", { name: "Load more" }));
+	await user.click(screen.getByRole("button", { name: "Retry" }));
 	await screen.findByText("Second page operator");
 	expect(within(table).getAllByRole("button", { name: /^View details for/u })).toHaveLength(2);
-	expect(screen.queryByText("We could not load more changes.")).toBeNull();
-	expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
+	expect(screen.queryByText("We could not load more changes")).toBeNull();
+	expect(screen.queryByRole("button", { name: "Show more changes" })).toBeNull();
 	expect(asked).toStrictEqual([null, "after-first", "after-first"]);
 	// The Access tab is not open, so its log is never read.
 	expect(accessReads).toBe(0);

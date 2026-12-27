@@ -1,26 +1,35 @@
 import { cn } from "cn";
-import { ChevronRightIcon } from "lucide-react";
-import { useState } from "react";
+import { MessageSquareIcon, MessageSquareOffIcon, TriangleAlertIcon } from "lucide-react";
 
 import type { MentoringPlanPreview } from "@/api/types.gen";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { Button } from "@/components/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+	Timeline,
+	TimelineConnector,
+	TimelineDescription,
+	TimelineItem,
+	TimelineMarker,
+	TimelineTime,
+	TimelineTitle,
+} from "@/components/ui/timeline";
 import { formatZonedDayTime } from "@/lib/dates";
+import type { PanelState } from "@/lib/panel-state";
 import { andList } from "@/lib/text";
 
 import type { MilestoneRow, PlanForm } from "./plan-form";
 import { INVENTED_PEOPLE, momentText, SILENCE_REASONS } from "./plan-words";
 
-type Timeline = MentoringPlanPreview["timelines"][number];
-type Step = Timeline["steps"][number];
+type PersonSchedule = MentoringPlanPreview["timelines"][number];
+type Step = PersonSchedule["steps"][number];
 
 /** `problems`: the server previews no draft that still has problems. */
 export type PlanPreviewState =
 	| { status: "problems" }
-	| PanelState<{ timelines: readonly Timeline[] }>;
+	| PanelState<{ timelines: readonly PersonSchedule[] }>;
 
 export interface PlanPreviewProps {
 	/** The draft as the server holds it, which is the one that the preview shows. */
@@ -61,15 +70,18 @@ export function PlanPreview({ saved, state, outdated }: PlanPreviewProps) {
 			{state.status === "ready" && (
 				<>
 					{outdated && (
-						<p className="text-sm text-warning">
-							This preview shows the saved draft, without your unsaved changes. Save the draft to
-							update it.
-						</p>
+						<Alert variant="warning">
+							<TriangleAlertIcon aria-hidden />
+							<AlertTitle>
+								This preview shows the saved draft, without your unsaved changes.
+							</AlertTitle>
+							<AlertDescription>Save the draft to update the preview.</AlertDescription>
+						</Alert>
 					)}
 					<Legend />
 					<ul className="space-y-3">
 						{state.timelines.map((timeline) => (
-							<li key={timeline.person} className="space-y-3 rounded-lg border p-4">
+							<li key={timeline.person}>
 								<PersonTimeline saved={saved} timeline={timeline} />
 							</li>
 						))}
@@ -127,55 +139,57 @@ function outcomeText(steps: readonly Step[]): string {
 	return `${writes} It would stay silent ${times(silent)}: ${why}.`;
 }
 
-function PersonTimeline({ saved, timeline }: { saved: PlanForm; timeline: Timeline }) {
-	const [open, setOpen] = useState(false);
+function PersonTimeline({ saved, timeline }: { saved: PlanForm; timeline: PersonSchedule }) {
 	const { name, situation } = INVENTED_PEOPLE[timeline.person];
 	return (
-		<>
-			<div className="space-y-1">
-				<h3 className="text-sm font-medium">{name}</h3>
-				<p className="text-sm text-muted-foreground">{situation}</p>
-			</div>
-			<Track saved={saved} steps={timeline.steps} />
-			<p className="text-sm">{outcomeText(timeline.steps)}</p>
-			{timeline.steps.length > 0 && (
-				<Collapsible open={open} onOpenChange={setOpen}>
-					<CollapsibleTrigger render={<Button type="button" variant="ghost" size="sm" />}>
-						<ChevronRightIcon
-							aria-hidden
-							className={cn("transition-transform", open && "rotate-90")}
-						/>
-						Each moment for {name}
-					</CollapsibleTrigger>
-					<CollapsibleContent>
-						<ol className="mt-2 space-y-2 border-l pl-4 text-sm">
-							{timeline.steps.map((step) => (
-								<StepRow key={`${step.moment} ${step.at.getTime()}`} saved={saved} step={step} />
-							))}
-						</ol>
-					</CollapsibleContent>
-				</Collapsible>
-			)}
-		</>
+		<Card size="sm">
+			<CardHeader>
+				<CardTitle render={<h3>{name}</h3>} />
+				<CardDescription>{situation}</CardDescription>
+			</CardHeader>
+			<CardContent className="space-y-2">
+				<Track saved={saved} steps={timeline.steps} />
+				<p>{outcomeText(timeline.steps)}</p>
+				{timeline.steps.length > 0 && (
+					<Collapsible>
+						<CollapsibleSummary>Each moment for {name}</CollapsibleSummary>
+						<CollapsibleContent>
+							<Timeline aria-label={`Moments for ${name}`}>
+								{timeline.steps.map((step) => (
+									<StepRow key={`${step.moment} ${step.at.getTime()}`} saved={saved} step={step} />
+								))}
+							</Timeline>
+						</CollapsibleContent>
+					</Collapsible>
+				)}
+			</CardContent>
+		</Card>
 	);
 }
 
 function StepRow({ saved, step }: { saved: PlanForm; step: Step }) {
 	const moment = saved.moments.find(({ key }) => key === step.moment);
+	const Icon = step.silence == null ? MessageSquareIcon : MessageSquareOffIcon;
 	return (
-		<li>
-			<p className="font-medium">{formatZonedDayTime(step.at, saved.timeZone)}</p>
-			{moment !== undefined && (
-				<p className="text-muted-foreground">
-					{momentText(moment, saved.milestones)}: {moment.help}
-				</p>
-			)}
-			<p>
+		<TimelineItem>
+			<TimelineMarker variant="icon">
+				<Icon aria-hidden />
+			</TimelineMarker>
+			<TimelineConnector />
+			<TimelineTitle>
 				{step.silence == null
 					? "Hephaestus would write."
 					: `Hephaestus would stay silent: ${SILENCE_REASONS[step.silence]}.`}
-			</p>
-		</li>
+			</TimelineTitle>
+			<TimelineTime dateTime={step.at.toISOString()}>
+				{formatZonedDayTime(step.at, saved.timeZone)}
+			</TimelineTime>
+			{moment !== undefined && (
+				<TimelineDescription>
+					{momentText(moment, saved.milestones)}: {moment.help}
+				</TimelineDescription>
+			)}
+		</TimelineItem>
 	);
 }
 

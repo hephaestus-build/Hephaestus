@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
+/** Its texts lose the white space at both ends here, so the text policy checks the text that is stored. */
 public record ComposedFeedback(
         FeedbackDestination destination,
         List<UUID> resultIds,
@@ -21,6 +22,7 @@ public record ComposedFeedback(
     public ComposedFeedback {
         resultIds = List.copyOf(resultIds);
         notes = List.copyOf(notes);
+        if (summary != null) summary = summary.strip();
         if (resultIds.isEmpty() || resultIds.stream().distinct().count() != resultIds.size())
             throw new IllegalArgumentException("Composition needs distinct result ids.");
         if ((summary != null && (summary.isBlank() || summary.length() > 8000)) || notes.size() > 30)
@@ -37,6 +39,10 @@ public record ComposedFeedback(
 
     public record Page(String title, String body, String nextStep) {
         public Page {
+            // The stored card has its title and its next step on one line each.
+            title = title.strip().replace('\r', ' ').replace('\n', ' ');
+            body = body.strip();
+            nextStep = nextStep.strip().replace('\r', ' ').replace('\n', ' ');
             if (title.isBlank()
                     || title.length() > 255
                     || body.isBlank()
@@ -52,6 +58,7 @@ public record ComposedFeedback(
     public record Note(
             UUID problemId, @JsonProperty(required = true) int citationIndex, String body) {
         public Note {
+            body = body.strip();
             if (citationIndex < 0 || body.isBlank() || body.length() > 2000)
                 throw new IllegalArgumentException("A line note needs a citation and at most 2,000 characters.");
         }

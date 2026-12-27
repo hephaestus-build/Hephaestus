@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, retainSearchParams } from "@tanstack/react-router";
 import { useRef, useState } from "react";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { toast } from "@/lib/toast";
 
 import {
@@ -19,13 +20,13 @@ import {
 	WorkspaceLlmUsagePage,
 } from "@/areas/ai-models/admin/usage/WorkspaceLlmUsagePage";
 import { WorkspaceSetOwnProviderBudgetDialog } from "@/areas/ai-models/admin/usage/WorkspaceSetOwnProviderBudgetDialog";
-import { panelState } from "@/components/common/panel-state";
-import { useNow } from "@/components/common/use-now";
+import { useNow } from "@/hooks/use-now";
 import { workspaceAdminHead } from "@/lib/page-title";
+import { panelState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/usage")({
-	head: workspaceAdminHead("AI usage"),
+	head: workspaceAdminHead(PAGE_LABELS["workspace-ai-usage"]),
 	component: AdminUsageContainer,
 	validateSearch: usageSearchSchema,
 	search: { middlewares: [retainSearchParams(USAGE_SEARCH_PARAMS)] },

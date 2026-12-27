@@ -6,10 +6,9 @@ import type {
 	PersonalAiSettings,
 	UpdatePersonalAiSettingsRequest,
 } from "@/api/types.gen";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { definitionFor } from "@/components/common/status-def";
-import { StatusBadge } from "@/components/common/StatusBadge";
-import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { definitionFor } from "@/components/patterns/status/status-def";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import {
 	DATA_HANDLING_DEFS,
 	type DataHandlingTier,
@@ -26,6 +25,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/components/ui/card";
+import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import {
 	Field,
 	FieldContent,
@@ -36,13 +36,14 @@ import {
 } from "@/components/ui/field";
 import { NumberInput, NumberInputControl } from "@/components/ui/number-input";
 import {
+	requireSelection,
 	Select,
 	SelectContent,
-	SelectItem,
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
 export type PersonalAiSettingsState =
@@ -83,8 +84,8 @@ export function PersonalAiSettingsCard({ state }: PersonalAiSettingsCardProps) {
 					</h2>
 				</CardTitle>
 				<CardDescription>
-					The instance pays for these questions, and no workspace budget is used. They need a model
-					and both budgets.
+					Choose at least one model and set both monthly budgets. Your provider account pays for
+					these questions. Workspace budgets stay separate.
 				</CardDescription>
 			</CardHeader>
 			{state.status === "loading" && (
@@ -232,7 +233,9 @@ function PersonalAiSettingsForm({
 							<AlertCircleIcon />
 							<AlertTitle id={conflictId}>These settings changed elsewhere</AlertTitle>
 							<AlertDescription className="flex flex-col gap-2">
-								<p>Your changes are not saved. These settings are saved now:</p>
+								<p>
+									Your changes are still in the form. Compare them with the saved settings below.
+								</p>
 								<SavedValues settings={settings} />
 								<div className="flex flex-wrap gap-2">
 									<Button
@@ -267,7 +270,7 @@ function PersonalAiSettingsForm({
 				<FieldGroup>
 					<ModelField
 						tier="IN_HOUSE"
-						description="Answers people who allow only in-house models."
+						description="For people who only allow in-house models."
 						models={settings.models}
 						savedId={saved.inHouseModelId}
 						value={draft.inHouseModelId}
@@ -275,7 +278,7 @@ function PersonalAiSettingsForm({
 					/>
 					<ModelField
 						tier="CLOUD"
-						description="Answers people who also allow cloud models. Without it, they get the in-house model."
+						description="For people who allow cloud models. Leave this empty to use the in-house model instead."
 						models={settings.models}
 						savedId={saved.cloudModelId}
 						value={draft.cloudModelId}
@@ -283,13 +286,13 @@ function PersonalAiSettingsForm({
 					/>
 					<BudgetField
 						label={EVERYONE_BUDGET}
-						description="What all these questions together may cost in one calendar month (UTC). 0 pauses them."
+						description="Total spending limit per calendar month (UTC). Enter 0 to pause questions."
 						value={draft.monthlyBudgetUsd}
 						onChange={(monthlyBudgetUsd) => change({ monthlyBudgetUsd })}
 					/>
 					<BudgetField
 						label={PERSON_BUDGET}
-						description="What one person may use of that budget in one calendar month (UTC). 0 pauses them."
+						description="Each person’s share of the total monthly budget. Enter 0 to pause questions."
 						value={draft.personMonthlyBudgetUsd}
 						onChange={(personMonthlyBudgetUsd) => change({ personMonthlyBudgetUsd })}
 					/>
@@ -323,14 +326,13 @@ function SavedValues({ settings }: { settings: PersonalAiSettings }) {
 		[PERSON_BUDGET, settings.personMonthlyBudgetUsd ?? "Not set"],
 	] as const;
 	return (
-		<dl>
+		<DescriptionList variant="compact">
 			{rows.map(([label, value]) => (
-				<div key={label} className="flex flex-wrap gap-x-2">
-					<dt>{label}:</dt>
-					<dd className="font-medium">{value}</dd>
-				</div>
+				<DescriptionListRow key={label} label={label}>
+					{value}
+				</DescriptionListRow>
 			))}
-		</dl>
+		</DescriptionList>
 	);
 }
 
@@ -393,24 +395,14 @@ function ModelField({ tier, description, models, savedId, value, onChange }: Mod
 			<Select
 				items={items}
 				value={value === undefined ? NO_MODEL : String(value)}
-				onValueChange={(next) =>
-					onChange(next === null || next === NO_MODEL ? undefined : Number(next))
-				}
+				onValueChange={requireSelection((next) =>
+					onChange(next === NO_MODEL ? undefined : Number(next)),
+				)}
 			>
 				<SelectTrigger className="w-full @md/field-group:w-56">
 					<SelectValue />
 				</SelectTrigger>
-				<SelectContent aria-label={label}>
-					{items.map((item) => (
-						<SelectItem
-							key={item.value}
-							value={item.value}
-							disabled={"disabled" in item && item.disabled}
-						>
-							{item.label}
-						</SelectItem>
-					))}
-				</SelectContent>
+				<SelectContent aria-label={label} />
 			</Select>
 		</Field>
 	);
@@ -494,19 +486,19 @@ function savedOutcome(saved: PersonalAiSettings): string {
 	const inHouse = answers(saved.inHouseModelId, "IN_HOUSE");
 	const cloud = answers(saved.cloudModelId, "CLOUD");
 	if (saved.inHouseModelId === undefined && saved.cloudModelId === undefined) {
-		return "Not set up: no model is chosen.";
+		return "Choose an in-house model, a cloud model, or both.";
 	}
 	if (!inHouse && !cloud) {
-		return "Not set up: no chosen model can answer now.";
+		return "None of the selected models can answer right now.";
 	}
 	if (saved.monthlyBudgetUsd === undefined || saved.personMonthlyBudgetUsd === undefined) {
-		return "Not set up: a budget is missing.";
+		return "Set both monthly budgets to finish setup.";
 	}
 	if (saved.monthlyBudgetUsd === 0 || saved.personMonthlyBudgetUsd === 0) {
-		return "Paused: a budget is 0.";
+		return "Questions are paused because a budget is $0.";
 	}
 	const reach = inHouse
 		? "Setup is complete."
-		: "Setup is complete only for people who allow cloud models, because no in-house model can answer.";
-	return `${reach} People cannot ask these questions yet. Each person must also allow AI, and confirm in their settings that it may be used outside a workspace.`;
+		: "Only people who allow cloud models have a working model. The in-house model is missing or unavailable.";
+	return `${reach} Questions outside a workspace are not available yet. Each person must also allow AI for these questions in User settings.`;
 }

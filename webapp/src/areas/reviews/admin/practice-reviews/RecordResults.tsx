@@ -4,17 +4,10 @@ import {
 	type RecordTableColumn,
 	RecordTableSkeleton,
 } from "@/areas/reviews/practice-trace/RecordTable";
-import type { LoadState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
-import {
-	Empty,
-	EmptyContent,
-	EmptyDescription,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from "@/components/ui/empty";
+import type { LoadState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
 import { REVIEW_PAGE_SIZE } from "./review-search";
@@ -72,28 +65,25 @@ export function RecordResults({
 	const Icon = words.icon;
 	return children(
 		state.status === "empty" && (
-			<Empty>
-				<EmptyHeader>
-					<EmptyMedia variant="icon">
-						<Icon />
-					</EmptyMedia>
-					<EmptyTitle>{state.filtered ? words.filteredTitle : words.emptyTitle}</EmptyTitle>
-					<EmptyDescription>
-						{state.filtered
-							? ["Change or clear the filters to see more.", words.filteredNote]
-									.filter(hasText)
-									.join(" ")
-							: words.emptyDescription}
-					</EmptyDescription>
-				</EmptyHeader>
-				{state.filtered && (
-					<EmptyContent>
+			<EmptyState
+				variant="plain"
+				icon={<Icon />}
+				title={state.filtered ? words.filteredTitle : words.emptyTitle}
+				description={
+					state.filtered
+						? ["Change or clear the filters to see more.", words.filteredNote]
+								.filter(hasText)
+								.join(" ")
+						: words.emptyDescription
+				}
+				action={
+					state.filtered && (
 						<Button variant="outline" size="sm" onClick={state.onClearFilters}>
 							Clear all filters
 						</Button>
-					</EmptyContent>
-				)}
-			</Empty>
+					)
+				}
+			/>
 		),
 	);
 }

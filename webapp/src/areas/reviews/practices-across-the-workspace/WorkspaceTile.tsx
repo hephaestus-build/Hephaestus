@@ -4,7 +4,7 @@ import { cn } from "cn";
 import type { WorkspaceRange, WorkspaceTile as WorkspaceTileFigure } from "@/api/types.gen";
 import { NO_TYPICAL_RANGE } from "@/areas/reviews/practices-across-the-workspace/across-workspace-copy";
 import { NEUTRAL_GREY } from "@/areas/reviews/vocabulary/standing-counts";
-import { StatTile } from "@/components/common/StatTile";
+import { StatTile } from "@/components/patterns/metrics/StatTile";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export interface WorkspaceTileProps {

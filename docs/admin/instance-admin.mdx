@@ -4,11 +4,11 @@ description: Manage accounts, workspaces, audits, AI usage, person data, silent 
 page_type: reference
 ---
 
-This console requires the instance-admin role.
-Workspace administration configures one workspace.
-Instance administration operates the deployment.
+To manage accounts, providers, and settings for the whole instance, open **Instance administration** at the bottom of the sidebar.
+You need the instance admin role.
+For a single workspace, open **Administration** in that workspace instead.
 
-1. Open **Instance administration** at the bottom of the sidebar.
+Use **Back to app** to return to the app.
 
 ## Overview
 
@@ -133,11 +133,13 @@ A provider login that is not linked to the account creates a new account at sign
 The person can sign in again.
 If the account has a verified email address, Hephaestus sends a security notice that the account is unblocked.
 
-## Login providers
+## Sign-in providers
 
-Under **Instance administration → Login providers**, you add, change, disable and delete login providers.
+Open **Access → Sign-in providers** to add, change, disable, or delete a provider.
+**Connect only** means that members can connect an account on that service but cannot sign in with it.
+Slack and Outline are in this group.
 
-Before you disable or delete a provider, the confirmation shows how many active accounts sign in only with it.
+Before you disable or delete a sign-in provider, the confirmation shows how many active accounts sign in only with it.
 Those accounts cannot sign in without the provider.
 A count of 1 to 4 shows as **1 to 4 accounts**.
 
@@ -476,22 +478,22 @@ To answer a person whom Hephaestus refused:
    A corrected clock does not change the dates that are stored.
 
 Hephaestus has no control that accepts a refused identity.
-The person can use another login provider of the instance.
+The person can use another sign-in provider of the instance.
 
 ### After you rebuild a provider
 
 A provider that you install again can give a user ID to another person.
 A restore from an old backup can do the same for the accounts that the backup does not have.
-Hephaestus knows a provider by its address, so another login provider for the same address uses the same identities.
+Hephaestus knows a provider by its address, so another sign-in provider for the same address uses the same identities.
 At the same address, a person can also get their earlier user ID again.
 Their new provider account is newer, so the [check of the provider account](#check-of-the-provider-account) refuses them too.
 The check cannot find a provider account that is older than the stored identity, or a rebuilt OpenID Connect provider that uses a subject again.
 
 1. Before people can sign in to the rebuilt provider, give it a host name that Hephaestus did not use before.
    Do not use the old host name again.
-2. Open **Instance administration → Login providers**.
-3. Add a login provider with the new address and a new registration ID.
-4. Disable the old login provider.
+2. Open **Instance administration → Sign-in providers**.
+3. Add a sign-in provider with the new address and a new registration ID.
+4. Disable the old sign-in provider.
 5. Tell people that their first sign-in at the rebuilt provider creates a new account.
    A person who can still sign in to the existing account can connect the new provider in [User settings](/user/user-settings#connected-accounts) instead.
 

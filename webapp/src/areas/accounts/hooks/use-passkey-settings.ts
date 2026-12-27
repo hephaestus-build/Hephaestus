@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { readRetry } from "@/components/common/panel-state";
+import { panelState } from "@/lib/panel-state";
+import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 import { getPasskeyStatusOptions } from "@/api/@tanstack/react-query.gen";
 import {
@@ -13,7 +14,6 @@ import {
 	updatePasskeyProtection,
 	verifyPasskey,
 } from "@/api/sdk.gen";
-import type { ConfirmAccessDialogProps } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import {
 	assertPasskey,
 	createPasskey,
@@ -21,9 +21,11 @@ import {
 	passkeyPromptCanceled,
 	passkeysSupported,
 } from "@/areas/accounts/lib/passkeys";
+import type { ConfirmAccessDialogProps } from "@/components/patterns/access/ConfirmAccessDialog";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import {
 	isProblemType,
+	problemIsRetryable,
 	type StepUpChallenge,
 	stepUpChallengeOf,
 	problemDetailOf,
@@ -56,7 +58,9 @@ export function usePasskeySettings({
 	const queryClient = useQueryClient();
 	const [challenge, setChallenge] = useState<StepUpChallenge>();
 	const confirmation = useConfirmAccess(challenge !== undefined, signInReturnTo);
-	const status = useQuery(getPasskeyStatusOptions());
+	const options = getPasskeyStatusOptions();
+	const status = useQuery(options);
+	useQueryReadRefusal(options.queryKey, status.isError, status.error);
 	const [recoveryCodes, setRecoveryCodes] = useState<string[]>();
 	const [ceremony, setCeremony] = useState<PasskeyAction>();
 	const [ceremonyError, setCeremonyError] = useState<unknown>();
@@ -148,25 +152,21 @@ export function usePasskeySettings({
 			mutation.error,
 			"We could not complete the passkey operation. Try again.",
 		);
-	} else if (status.isError) {
-		error = problemDetailOf(status.error);
 	}
 	return {
 		/** The action the server last accepted in this visit, such as a registration just finished. */
 		completed: mutation.isSuccess ? mutation.variables.kind : undefined,
-		/** The failed read of the passkey status as the server answered it, for a caller that classifies it. */
-		statusError: status.error,
 		section: {
-			status: status.data,
-			loading: status.isPending,
-			pending: ceremony !== undefined || mutation.isPending,
-			pendingAction: ceremony ?? mutation.variables?.kind,
-			pendingCredentialId: mutation.variables?.credentialId,
+			state: panelState(status, (passkeys) => ({ status: "ready" as const, passkeys })),
+			pendingAction: ceremony ?? (mutation.isPending ? mutation.variables.kind : undefined),
+			pendingCredentialId: mutation.isPending ? mutation.variables.credentialId : undefined,
 			supported: passkeysSupported(),
-			recoveryCodes,
-			error,
-			onRetry: readRetry(status).onRetry,
-			retryPending: readRetry(status).pending,
+			// Codes are shown once. A temporary outage after creation must not hide them.
+			recoveryCodes:
+				status.isSuccess || (status.isRefetchError && problemIsRetryable(status.error))
+					? recoveryCodes
+					: undefined,
+			operationError: error,
 			onRegister: (label) => {
 				void register(label);
 			},
@@ -221,12 +221,7 @@ export function usePasskeySettings({
 				}
 			},
 			maxAgeSeconds: challenge?.maxAgeSeconds,
-			providers: confirmation.providers,
-			loading: confirmation.loading,
-			error: confirmation.error,
-			onRetry: confirmation.retry,
-			retrying: confirmation.retrying,
-			onSignIn: confirmation.signIn,
+			...confirmation,
 		} satisfies ConfirmAccessDialogProps,
 	};
 }

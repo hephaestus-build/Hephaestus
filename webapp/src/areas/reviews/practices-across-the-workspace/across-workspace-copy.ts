@@ -13,12 +13,12 @@ import {
 	type StandingScope,
 } from "@/areas/reviews/vocabulary/practice-group-standing-defs";
 import { NEUTRAL_GREY } from "@/areas/reviews/vocabulary/standing-counts";
-import type { FilterOption } from "@/components/common/FilterToggle";
-import { definitionFor, statusValues } from "@/components/common/status-def";
+import type { FilterOption } from "@/components/patterns/results/FilterToggle";
+import { definitionFor, statusValues } from "@/components/patterns/status/status-def";
 import { count } from "@/components/practice-vocabulary/feedback-text";
 import { FEWER_THAN_SMALLEST, SHOWN_FROM_SMALLEST } from "@/lib/small-counts";
 
-import type { InfoLine } from "@/components/common/InfoTip";
+import type { InfoLine } from "@/components/patterns/content/InfoTip";
 
 export type AcrossWorkspaceWindow = PracticesAcrossWorkspaceTiles["window"];
 
@@ -57,9 +57,6 @@ export const DEFAULT_WINDOW: AcrossWorkspaceWindow = "DAYS_30";
 export const windowPhrase = (window: AcrossWorkspaceWindow): string => WINDOW_DEFS[window].phrase;
 
 export const windowHeading = (window: AcrossWorkspaceWindow): string => WINDOW_DEFS[window].label;
-
-/** The page's short name: its sidebar entry and the first crumb of its levels. */
-export const ACROSS_THE_WORKSPACE = "Across the workspace";
 
 /** One action from the group's header and from each practice row, so one label. */
 export const OPEN_IN_YOUR_PROFILE = "Open in your Practice profile";

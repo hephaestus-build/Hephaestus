@@ -1,11 +1,8 @@
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import {
-	definitionOf,
-	mockDefinitionOptions,
-	mockScan,
-} from "@/areas/practices/admin/practice-editor/fixtures";
+import { mockDefinitionOptions, mockScan } from "@/areas/practices/admin/practice-editor/fixtures";
+import { definitionOf } from "@/mocks/fixtures/practice";
 import {
 	realPracticeDefinition,
 	realPracticeKind,
@@ -43,7 +40,6 @@ const meta = preview.meta({
 		definition: realPracticeDefinition,
 		options: mockDefinitionOptions,
 	},
-	tags: ["autodocs"],
 });
 
 export const Complete = meta.story({

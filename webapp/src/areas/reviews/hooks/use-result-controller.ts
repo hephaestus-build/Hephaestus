@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
 import { toast } from "@/lib/toast";
 
 import {
@@ -7,10 +7,10 @@ import {
 	getReviewResultOptions,
 	removeResultMarkMutation,
 } from "@/api/@tanstack/react-query.gen";
-import type { GetReviewResultResponse, ResultMark } from "@/api/types.gen";
+import type { ResultLevelProps } from "@/areas/reviews/admin/practice-reviews/ResultLevel";
 import { PRACTICE_REVIEW_READS } from "@/areas/reviews/admin/practice-reviews/review-search";
 import { RESULT_MARK_DEFS } from "@/areas/reviews/vocabulary/result-mark-defs";
-import { type PanelState, panelState } from "@/components/common/panel-state";
+import { panelState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 
@@ -29,14 +29,10 @@ const READS_OF_RESULT_MARKS: ReadonlySet<string> = new Set([
 	"getOwnPracticePageFeedback",
 ]);
 
-export interface ResultController {
-	result: PanelState<{ result: GetReviewResultResponse }>;
-	onMark: (kind: ResultMark["kind"], reason: string) => Promise<unknown>;
-	onRemoveMark: (markId: string, reason: string) => Promise<unknown>;
-	isMarking: boolean;
-}
-
-export function useResultController(workspaceSlug: string, resultId: string): ResultController {
+export function useResultController(
+	workspaceSlug: string,
+	resultId: string,
+): Pick<ResultLevelProps, "result" | "marks"> {
 	const queryClient = useQueryClient();
 	const path = { workspaceSlug, resultId };
 	const resultQuery = useQuery(getReviewResultOptions({ path }));
@@ -65,9 +61,11 @@ export function useResultController(workspaceSlug: string, resultId: string): Re
 
 	return {
 		result: panelState(resultQuery, (result) => ({ status: "ready" as const, result })),
-		isMarking: mark.isPending || removal.isPending,
-		onMark: async (kind, reason) => mark.mutateAsync({ path, body: { kind, reason } }),
-		onRemoveMark: async (markId, reason) =>
-			removal.mutateAsync({ path: { ...path, markId }, body: { reason } }),
+		marks: {
+			pending: mark.isPending || removal.isPending,
+			onMark: async (kind, reason) => mark.mutateAsync({ path, body: { kind, reason } }),
+			onRemoveMark: async (markId, reason) =>
+				removal.mutateAsync({ path: { ...path, markId }, body: { reason } }),
+		},
 	};
 }

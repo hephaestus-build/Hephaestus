@@ -1,7 +1,7 @@
 import type { ResultDetail, ResultList } from "@/api/types.gen";
 import type { ReviewEntry } from "@/areas/reviews/profile/reviews";
-import type { PanelState } from "@/components/common/panel-state";
 import type { Outcome } from "@/components/practice-vocabulary/outcome-defs";
+import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
 import type { ReviewTimeframe } from "./practice-profile-search";

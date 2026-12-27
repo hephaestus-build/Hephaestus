@@ -1,6 +1,7 @@
 import { Separator as SeparatorPrimitive } from "@ui-sdk/react/separator";
 import type { ComponentProps } from "react";
 
+import { cn } from "cn";
 import { partClass } from "@/components/ui/part-class";
 
 /**
@@ -29,4 +30,32 @@ function Separator({
 	);
 }
 
-export { Separator };
+/** A decorative dot between short facts. Use inline spacing only in running text. */
+function DotSeparator({
+	inline = false,
+	muted = false,
+	className,
+}: {
+	inline?: boolean;
+	/** Use a quieter mark when the surrounding text has strong contrast. */
+	muted?: boolean;
+	className?: string;
+}) {
+	return (
+		<span
+			aria-hidden="true"
+			data-dot-separator
+			className={cn(
+				"inline-block size-0.5 shrink-0 rounded-full bg-current align-middle",
+				inline && "mx-[0.35em]",
+				muted && "text-muted-foreground",
+				className,
+			)}
+		>
+			{/* Keep the separator in copied text. */}
+			<span className="sr-only">{" · "}</span>
+		</span>
+	);
+}
+
+export { Separator, DotSeparator };

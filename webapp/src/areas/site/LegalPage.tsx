@@ -6,9 +6,11 @@ import {
 	isSafeLegalImageSrc,
 	type ResolvedLegalContent,
 } from "@/areas/site/lib/legal";
-import { MarkdownCode } from "@/components/common/MarkdownCode";
-import { OutboundMark } from "@/components/common/outbound-link";
+import { MarkdownCode } from "@/components/patterns/content/MarkdownCode";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { OutboundMark } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 
 const DISCLAIMER_BANNER =
@@ -42,7 +44,12 @@ function SafeImage({ src, alt, className }: ImgHTMLAttributes<HTMLImageElement>)
 	return <img src={src} alt={alt ?? ""} className={className} />;
 }
 
-const SAFE_COMPONENTS = { a: SafeAnchor, code: MarkdownCode, img: SafeImage };
+const SAFE_COMPONENTS = {
+	a: SafeAnchor,
+	code: MarkdownCode,
+	img: SafeImage,
+	h1: ({ children }: { children?: ReactNode }) => <h2>{children}</h2>,
+};
 
 export type LegalContentState =
 	| { status: "loading" }
@@ -57,15 +64,13 @@ export interface LegalPageProps {
 
 export function LegalPage({ back, title, state }: LegalPageProps) {
 	return (
-		<div className="mx-auto flex max-w-4xl flex-col gap-4">
-			{back}
-			<h1 className="type-display text-4xl">{title}</h1>
+		<PageLayout width="reading">
+			<PageHeader back={back} title={title} />
 			{state.status === "loading" && (
-				<div role="status" aria-busy="true" className="space-y-3">
-					<span className="sr-only">Loading {title}</span>
+				<section aria-label={`Loading ${title}`} aria-busy="true" className="space-y-3">
 					<Skeleton className="h-6 w-2/3" />
 					<Skeleton className="h-24" />
-				</div>
+				</section>
 			)}
 			{state.status === "error" && (
 				<Alert variant="destructive">
@@ -79,7 +84,7 @@ export function LegalPage({ back, title, state }: LegalPageProps) {
 							<AlertDescription>{DISCLAIMER_BANNER}</AlertDescription>
 						</Alert>
 					)}
-					<article lang="en" className="prose max-w-none">
+					<article lang="en" className="prose max-w-none wrap-anywhere">
 						{/* Empty `rehypePlugins` drops Streamdown's default rehype-raw, and its bundled
 						    rehype-harden ships `allowedProtocols: ["*"]`, so SAFE_COMPONENTS is the only
 						    thing keeping `javascript:` and unknown schemes out of the DOM. */}
@@ -95,6 +100,6 @@ export function LegalPage({ back, title, state }: LegalPageProps) {
 					</article>
 				</>
 			)}
-		</div>
+		</PageLayout>
 	);
 }

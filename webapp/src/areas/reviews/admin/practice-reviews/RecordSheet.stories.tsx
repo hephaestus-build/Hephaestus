@@ -13,7 +13,6 @@ import { SheetHistory, SheetStatusLine, SheetTechnical } from "./RecordSheet";
 const meta = preview.meta({
 	component: SheetHistory,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		events: [
 			{ key: "delivered", at: minutesBefore(5), title: "Delivered as a summary comment" },
