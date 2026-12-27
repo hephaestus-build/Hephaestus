@@ -280,7 +280,7 @@ function Discussion({
 					) : (
 						// A div list, as the settings lists are: Safari drops the role of a marker-less native list.
 						<div role="list" className="flex flex-col gap-4">
-							{state.entries.map((entry) => (
+							{state.entries.map((entry, index) => (
 								<div key={entry.message.id} role="listitem">
 									{entry.kind === "MEMBER" ? (
 										<TeamMemberMessage message={entry.message}>
@@ -292,7 +292,11 @@ function Discussion({
 											)}
 										</TeamMemberMessage>
 									) : (
-										<TeamMentorMessage message={entry.message} anchorLink={anchorLink}>
+										<TeamMentorMessage
+											subject={`Team discussion message ${index + 1}`}
+											message={entry.message}
+											anchorLink={anchorLink}
+										>
 											{entry.message.choicePoint !== undefined && (
 												<ChoicePoint
 													choicePoint={entry.message.choicePoint}
