@@ -1,0 +1,40 @@
+package de.tum.cit.aet.hephaestus.reviews.review.dto;
+
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
+import io.swagger.v3.oas.annotations.media.Schema;
+import java.util.List;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
+
+@Schema(
+        description = "What a page shows of a review while it runs, for this reader only. To follow it, open the event"
+                + " stream at the address of this read followed by /events, with cursor in the after parameter. Each"
+                + " changed event says to read again. A client without a stream repeats this read. Feedback that is"
+                + " written after the review ended does not change this part, so read again to find it.")
+public record ReviewLiveDTO(
+        @Schema(description = "Names this state for this reader. A client compares it and reads nothing from it")
+        @NonNull
+        String cursor,
+
+        @NonNull ReviewStatus status,
+
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "Someone asked to cancel the review, and it has not ended yet")
+        boolean stopping,
+
+        @Schema(
+                description =
+                        "Why the review stopped. Absent while it is open, after a complete review, and for a reader"
+                                + " who sees only the status")
+        @Nullable
+        ReviewStopReason stopReason,
+
+        @Schema(description = "The practices that the reader may see. A person sees those that review their own work")
+        @NonNull
+        List<ReviewLivePracticeDTO> practices) {
+    public ReviewLiveDTO {
+        practices = List.copyOf(practices);
+    }
+}

@@ -82,7 +82,7 @@ public class TeamReviewQueryService {
 
     @Transactional(readOnly = true)
     public ReviewDetailDTO detail(long workspaceId, UUID reviewId, long accountId) {
-        return summaries.memberDetail(workspaceId, readable(workspaceId, reviewId, accountId));
+        return summaries.memberDetail(workspaceId, reviewId, accountId);
     }
 
     /** The team review, if the reader may read its own content; otherwise, as an unknown review. */

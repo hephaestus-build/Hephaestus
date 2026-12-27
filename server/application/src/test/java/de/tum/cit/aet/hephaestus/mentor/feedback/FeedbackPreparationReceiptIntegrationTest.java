@@ -1503,8 +1503,10 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 mapper.valueToTree(admin.getPracticeReviewTiming(workspaceContext, range, false)
                         .getBody()));
         output.set("resultList", mapper.valueToTree(result));
-        output.set("review", mapper.valueToTree(reviewReads.detail(ws, card.reviewId())));
-        output.set("occurrenceReview", mapper.valueToTree(reviewReads.detail(ws, occurrence.getReviewId())));
+        output.set("review", mapper.valueToTree(reviewReads.detailForRequester(ws, card.reviewId(), developerId)));
+        output.set(
+                "occurrenceReview",
+                mapper.valueToTree(reviewReads.detailForRequester(ws, occurrence.getReviewId(), developerId)));
         output.set(
                 "reviewList",
                 mapper.valueToTree(reviewReads

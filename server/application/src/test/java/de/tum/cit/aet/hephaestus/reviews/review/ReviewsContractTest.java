@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCoverageDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDetailDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDifference;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewItemCountsDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLiveDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewProgressDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewResultCountsDTO;
@@ -556,7 +557,8 @@ class ReviewsContractTest {
                 summary.audience(),
                 summary.reviewedVersion(),
                 summary.coverage(),
-                summary.change());
+                summary.change(),
+                new ReviewLiveDTO("cursor", summary.status(), false, summary.stopReason(), List.of()));
     }
 
     /** A practice whose every reviewed pair is Met. */

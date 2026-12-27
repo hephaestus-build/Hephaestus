@@ -9,6 +9,8 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVer
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.PageReadSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService.Reader;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService.Route;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewAudienceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewChangeDTO;
@@ -18,6 +20,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDetailDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewItemCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewJobDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLiveDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewProgressDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRefDTO;
@@ -79,6 +82,7 @@ public class ReviewSummaryQueryService {
     private final ReviewReferences pageReferences;
     private final ReviewFeedbackCounts feedbackCounts;
     private final FeedbackOfResults decisions;
+    private final ReviewLiveQueryService liveReviews;
 
     public Review require(long ws, UUID id) {
         return reviews.findByIdAndWorkspaceId(id, ws)
@@ -443,22 +447,23 @@ public class ReviewSummaryQueryService {
         }
     }
 
-    public ReviewDetailDTO detail(long ws, UUID id) {
-        return detail(ws, require(ws, id), false);
-    }
-
     public ReviewDetailDTO detailForRequester(long ws, UUID id, long accountId) {
-        var review = require(ws, id);
-        if (review.isTrialOfAnother(accountId)) throw new EntityNotFoundException("Review", id.toString());
-        return detail(ws, review, false);
+        var live = liveReviews.require(new Reader(Route.STAFF, ws, id, null, accountId));
+        return detail(ws, require(ws, id), false, live);
     }
 
-    /** The detail of a team review on its team's member routes, as {@link #memberSummaries} reads it. */
-    public ReviewDetailDTO memberDetail(long ws, Review review) {
-        return detail(ws, review, true);
+    /**
+     * The detail of a team review on its team's member routes, as {@link #memberSummaries} reads it.
+     *
+     * @throws EntityNotFoundException if the reader may not read the team's review, as for an unknown review
+     */
+    public ReviewDetailDTO memberDetail(long ws, UUID id, long accountId) {
+        var live = liveReviews.require(new Reader(Route.TEAM, ws, id, null, accountId));
+        return detail(ws, require(ws, id), true, live);
     }
 
-    private ReviewDetailDTO detail(long ws, Review review, boolean member) {
+    /** {@code live} is read before everything else ({@link ReviewLiveQueryService#require}). */
+    private ReviewDetailDTO detail(long ws, Review review, boolean member, ReviewLiveDTO live) {
         var id = review.getId();
         // A job's error text can quote the reviewed work. Load it before the summary checks attribution.
         var snapshot = runtime.runtime(ws, id).orElse(null);
@@ -516,7 +521,8 @@ public class ReviewSummaryQueryService {
                 s.audience(),
                 s.reviewedVersion(),
                 s.coverage(),
-                s.change());
+                s.change(),
+                live);
     }
 
     public ReviewUsageDTO usage(long ws, UUID id) {

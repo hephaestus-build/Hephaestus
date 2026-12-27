@@ -411,7 +411,8 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         ScheduledLocks.free(jdbc, ReviewJobCompletionService.class, "tick");
         completion.tick();
         when(runtime.usage(ws, id)).thenReturn(new ReviewUsageSnapshot(null, false, 0, 0, 0, List.of()));
-        var detail = summaries.detail(ws, id);
+        var detail = summaries.detailForRequester(
+                ws, id, Objects.requireNonNull(requester.account().getId()));
         assertThat(detail.status()).isEqualTo(ReviewStatus.CANCELLED);
         assertThat(detail.stopReason()).isEqualTo(ReviewStopReason.CANCELLED);
         assertThat(json.writeValueAsString(detail)).doesNotContain("PERSON_DATA_ERASED");

@@ -6,12 +6,12 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultPresentation;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService.Reader;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService.Route;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.OwnItemEventDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.OwnItemTraceDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -38,6 +38,7 @@ public class OwnItemTraceQueryService {
     private final CurrentDeveloperLookup developer;
     private final EvidenceAuthorization authorization;
     private final ItemDescriptorRegistry itemOptions;
+    private final ReviewLiveQueryService liveReviews;
 
     /** A request receipt is visible before a first observation. It does not enter the list of observations. */
     public @Nullable OwnItemTraceDTO latest(long ws, long itemId) {
@@ -53,21 +54,17 @@ public class OwnItemTraceQueryService {
 
     public OwnItemTraceDTO own(long ws, long itemId, UUID reviewId) {
         var item = query.requireItem(ws, itemId);
-        var review = reviewQuery.require(ws, reviewId);
-        if (!TeamAudience.shown(review)) throw new EntityNotFoundException("Review", reviewId.toString());
         long account = developer.currentDeveloperIdElseThrow();
+        // Also a review with only hidden results opens, without their words: the list of the developer's reviews shows
+        // it.
+        var live = liveReviews.require(new Reader(Route.OWN, ws, reviewId, itemId, account));
+        var review = reviewQuery.require(ws, reviewId);
         var found = results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(ws, reviewId).stream()
                 .filter(r -> Objects.equals(r.getDeveloperId(), account) && r.getItemId() == itemId)
                 .toList();
         var permitted = authorization.permitsAll(
                 ws, found.stream().map(Result::facts).toList(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
         var visible = found.stream().filter(r -> permitted.contains(r.getId())).toList();
-        boolean requested = review.getKind() == ReviewKind.ITEM
-                && review.getOrigin() == ReviewOrigin.REQUEST
-                && Objects.equals(review.getRequestedById(), account)
-                && review.getItemId() == itemId;
-        // The list of the developer's reviews shows a review with a hidden result, so it opens here too, without words.
-        if (found.isEmpty() && !requested) throw new EntityNotFoundException("Review", reviewId.toString());
         return new OwnItemTraceDTO(
                 item,
                 reviewQuery.ownRef(review),
@@ -78,7 +75,8 @@ public class OwnItemTraceQueryService {
                                         e.name(), displayName(item.kind(), e.name()), e.occurredAt()))
                                 .toList(),
                 presentation.lists(
-                        ws, views.views(ws, visible.stream().map(Result::facts).toList()), permitted));
+                        ws, views.views(ws, visible.stream().map(Result::facts).toList()), permitted),
+                live);
     }
 
     private String displayName(String kind, String eventName) {

@@ -1151,6 +1151,19 @@ Each server replica counts its own failed reads.
 
 `HephaestusWorkLookupFailing` reads this counter.
 
+## Review stream metrics
+
+A page of a running review keeps a stream open to one server.
+
+| Prometheus name | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `practice_review_streams` | Gauge | none | Open streams on this server |
+| `practice_review_stream_requests_total` | Counter | `outcome` | Requests to open a stream. `opened`; `refused`: this reader may not read the review; `limited`: the account already has 10 streams on this server, or the server has 2,000. |
+| `practice_review_stream_events_total` | Counter | `outcome` | What the open streams did. `changed`: the server sent an event; `send_failed`: the browser was gone; `access_ended`: the reader lost the access and the stream ended; `check_failed`: the server could not read the state and ended the stream. |
+| `practice_review_stream_wakes_total` | Counter | `outcome` | Notifications from PostgreSQL. `received`; `failed`: the listener lost its connection, or a notification named no review. |
+
+`HephaestusReviewStreamsFailing` reads `failed` and `check_failed`.
+
 ## Sync-status notifications
 
 `integration_sync_push_messages_total` counts `postgres_publish` and `postgres_receive` by `outcome` (`success` or `failure`).

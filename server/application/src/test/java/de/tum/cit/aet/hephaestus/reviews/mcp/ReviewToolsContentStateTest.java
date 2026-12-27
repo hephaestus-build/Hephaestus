@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewAudienceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDetailDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLiveDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewUsageDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -138,6 +139,7 @@ class ReviewToolsContentStateTest {
                 s.audience(),
                 s.reviewedVersion(),
                 s.coverage(),
-                s.change());
+                s.change(),
+                new ReviewLiveDTO("cursor", s.status(), false, s.stopReason(), List.of()));
     }
 }
