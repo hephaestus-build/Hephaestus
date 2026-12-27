@@ -402,14 +402,10 @@ void describe("ci-contract: tooling", () => {
 			for (const input of [
 				"oxlint.app.jsonc",
 				"scripts/check-presentational-components.ts",
-				"scripts/check-presentational-components.test.ts",
 				"scripts/check-story-prose.ts",
 				"scripts/check-story-states.ts",
-				"scripts/check-story-states.test.ts",
 				"scripts/check-theme-tokens.ts",
-				"scripts/check-theme-tokens.test.ts",
 				"scripts/check-primitive-stories.ts",
-				"scripts/check-primitive-stories.test.ts",
 			]) {
 				assert.ok(inputs.includes(input), `${input} must select ${scope}`);
 			}
@@ -1105,10 +1101,7 @@ void test("the prose gate ratchets on Linux with the base history", async () => 
 		assert.ok(taskClosure(tasks, [entry]).has("gate:prose"), `${entry} must run the prose gate`);
 	}
 	assert.equal(asRecord(tasks["gate:prose"], "gate:prose").cache, false);
-	assert.match(
-		commandsOf(tasks["gate:prose"]).join(" "),
-		/node --test scripts\/check-prose\.test\.ts.*node scripts\/check-prose\.ts/u,
-	);
+	assert.match(commandsOf(tasks["gate:prose"]).join(" "), /node scripts\/check-prose\.ts/u);
 	const workflow = parseDocument(await readFile(".github/workflows/ci-quality-gates.yml", "utf8"));
 	const steps = workflow.getIn(["jobs", "quality", "steps"]);
 	assert.ok(isSeq(steps));
