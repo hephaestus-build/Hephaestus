@@ -1551,8 +1551,43 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     /**
-     * As above, but one practice was still open after the crash, and the next capture finds it not ready: the staged
-     * result is still composed, and the other practice keeps its readiness reason.
+     * As above, but one practice was still open after the crash. A new capture would find it not ready, but the next
+     * attempt measures it on the copy that the lost attempt captured: both results name that copy.
+     */
+    @Test
+    void shouldMeasureTheOpenPracticeOnTheKeptCopyWhenTheAttemptThatCapturedItWasLost() {
+        var work = work(IdentityProviderType.GITHUB);
+        discussionReadWhole(work, true);
+        var first = wholeDiscussion(work, "reads-the-whole-discussion");
+        var second = wholeDiscussion(work, "reads-the-whole-discussion-too");
+        sandbox.prepare(() -> {});
+        sandbox.crashAfterNextStage(runId -> {
+            discussionReadWhole(work, false);
+            expireLease(runId);
+        });
+        int providerRequests = runtime.modelRequests();
+
+        UUID reviewId = requested(work, first, second);
+        runtime.settle(reviewId);
+
+        assertThat(List.of(membership(reviewId, first), membership(reviewId, second)))
+                .as(sandbox.calls.toString())
+                .extracting(member -> member.get("state"))
+                .containsExactly("JUDGED", "JUDGED");
+        assertThat(reviewRow(reviewId)).containsEntry("status", "COMPLETE").containsEntry("stop_reason", null);
+        assertThat(jdbc.queryForList("SELECT evidence_copy_id FROM result WHERE review_id = ?", UUID.class, reviewId))
+                .hasSize(2)
+                .doesNotContainNull()
+                .satisfies(copies -> assertThat(copies.getFirst()).isEqualTo(copies.getLast()));
+        assertThat(runtime.modelRequests() - providerRequests)
+                .as("no practice is measured twice")
+                .isEqualTo(2);
+    }
+
+    /**
+     * As above, but a remark moved the discussion on, so the next attempt captures the work again, and that capture
+     * finds the open practice not ready: the staged result is still composed, and the other practice keeps its readiness
+     * reason.
      */
     @Test
     void shouldComposeWhatALostAttemptStagedWhenCaptureReadinessWithholdsTheRest() {
@@ -1562,6 +1597,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var second = wholeDiscussion(work, "reads-the-whole-discussion-too");
         sandbox.prepare(() -> {});
         sandbox.crashAfterNextStage(runId -> {
+            remark(work.pull(), work.developer(), "A later remark", "2026-10-01T12:00:00Z");
             discussionReadWhole(work, false);
             expireLease(runId);
         });

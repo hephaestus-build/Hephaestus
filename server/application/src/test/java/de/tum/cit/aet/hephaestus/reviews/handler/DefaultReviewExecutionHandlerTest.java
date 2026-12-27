@@ -714,6 +714,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         when(assignments.load(job)).thenReturn(List.of(assignment));
         when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.SCAN, assignment));
         when(source.supports(assignment.item())).thenReturn(true);
+        when(source.pin(assignment.item(), assignment.version())).thenReturn(mock(ItemSnapshot.class));
         assertThatThrownBy(() -> handler.prepareInputs(job))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("The scan item needs exactly one version composer");

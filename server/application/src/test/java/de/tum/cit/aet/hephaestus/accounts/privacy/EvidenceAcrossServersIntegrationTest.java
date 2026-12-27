@@ -43,7 +43,6 @@ import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptCaptureFailuresFixture;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCancellationReason;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
@@ -342,7 +341,8 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @EnumSource(LostLease.class)
     void shouldPublishNothingWhenTheAttemptLostItsLeaseDuringItsCapture(LostLease lost) {
-        var job = runningJob("lost-writer-" + lost.name().toLowerCase(Locale.ROOT));
+        var job =
+                runningJob("lost-writer-" + lost.name().toLowerCase(Locale.ROOT).replace('_', '-'));
         var a = new Server(temporary.resolve("a"), job);
 
         assertThatThrownBy(() -> a.captureKept(
@@ -395,7 +395,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                 "UPDATE review_attempt_input SET content='changed' WHERE path='context/item.json' AND job_id=?"
             })
     void shouldNotBuildAnAttemptFromACopyWhoseFilesAreNotTheRecordedOnes(String damage) throws Exception {
-        var job = runningJob("damaged-copy");
+        var job = runningJob("damaged-copy-" + Integer.toHexString(damage.hashCode()));
         var a = new Server(temporary.resolve("a"), job);
         var b = new Server(temporary.resolve("b"), job);
         a.captureKept(job).close();
@@ -438,7 +438,8 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @EnumSource(LostLease.class)
     void shouldTakeNothingOverWhenTheAttemptLostItsLeaseBeforeTheTakeover(LostLease lost) throws Exception {
-        var job = runningJob("lost-takeover-" + lost.name().toLowerCase(Locale.ROOT));
+        var job = runningJob(
+                "lost-takeover-" + lost.name().toLowerCase(Locale.ROOT).replace('_', '-'));
         new Server(temporary.resolve("a"), job).captureKept(job).close();
         RuntimeJobTestData.reclaim(jdbc, job);
         var next = jobs.findById(job.getId()).orElseThrow();
@@ -480,8 +481,9 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * The erased person wrote in the captured work and is not the person whose work is reviewed. The review ends as any
-     * cancelled one, whether it runs or waits, and nothing it keeps says for whom.
+     * The erased person wrote in the captured work and is not the person whose work is reviewed. The erasure removes the
+     * job with its copy, and the review ends as any cancelled one, whether it runs or waits: nothing it keeps says for
+     * whom.
      */
     @ParameterizedTest
     @EnumSource(
@@ -513,13 +515,14 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
         personData.run(preview.request().getId());
 
         assertThat(rows(job)).isZero();
-        var ended = jobs.findById(job.getId()).orElseThrow();
-        assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
-        assertThat(ended.getCancellationReason())
-                .as("the same reason for a review that waits as for one that runs")
-                .isEqualTo(ReviewJobCancellationReason.CANCELLED_BY_REQUESTER);
-        assertThat(ended.getErrorMessage()).isNull();
-        assertThat(a.evidenceReceipts.currentCopy(ended)).isEmpty();
+        assertThat(jobs.findById(job.getId())).isEmpty();
+        assertThat(jdbc.queryForList(
+                        "SELECT state FROM person_evidence_copy WHERE job_id=?", String.class, job.getId()))
+                .doesNotContain("CAPTURING", "READY");
+        assertThat(jdbc.queryForList(
+                        "SELECT status || '/' || stop_reason FROM review WHERE id=?", String.class, job.getReviewId()))
+                .as("the same end for a review that waits as for one that runs")
+                .containsExactly("CANCELLED/CANCELLED");
     }
 
     private static final String TASK = "task.json";

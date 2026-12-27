@@ -112,6 +112,7 @@ public class JobEvidenceFiles implements SandboxResultListener {
     public static final long TRACE_BYTE_BUDGET = 8L * 1024 * 1024;
 
     private final FabricLayout layout;
+    private final Path jobsRoot;
     private final ReviewJobRepository jobs;
     private final Clock clock;
     private final EvidenceReceipts receipts;
@@ -129,6 +130,7 @@ public class JobEvidenceFiles implements SandboxResultListener {
             EvidenceCaptures captures,
             AttemptInputs attemptInputs) {
         this.layout = layout;
+        this.jobsRoot = layout.jobsRoot();
         this.jobs = jobs;
         this.clock = clock;
         this.receipts = receipts;
@@ -183,7 +185,7 @@ public class JobEvidenceFiles implements SandboxResultListener {
         return receipts.withLiveAttempt(job, () -> {
             JsonNode capture = Objects.requireNonNull(job.getCapture());
             var lease = acquireForRebuild(job);
-            Path root = directory(layout.jobsRoot(), job);
+            Path root = directory(jobsRoot, job);
             try {
                 afterLease.run();
                 var recorded = attemptInputs.list(job);
@@ -260,7 +262,7 @@ public class JobEvidenceFiles implements SandboxResultListener {
 
     /** Rendering scratch belongs to the fenced attempt and has the same cleanup boundary as its frozen folder. */
     public Path renderingDirectory(ReviewJob job) {
-        Path root = directory(layout.jobsRoot(), job);
+        Path root = directory(jobsRoot, job);
         try {
             Files.createDirectories(root.getParent());
             return Files.createTempDirectory(root.getParent(), "." + root.getFileName() + ".preparing-");
@@ -294,7 +296,7 @@ public class JobEvidenceFiles implements SandboxResultListener {
             inputs.close();
             throw exception;
         }
-        Path root = directory(layout.jobsRoot(), job);
+        Path root = directory(jobsRoot, job);
         Path staging = null;
         try {
             Files.createDirectories(root.getParent());
@@ -416,7 +418,7 @@ public class JobEvidenceFiles implements SandboxResultListener {
             @Nullable Instant expiresAt) {
         requireNoTransaction();
         var contents = kept.contents();
-        Path root = directory(layout.jobsRoot(), job);
+        Path root = directory(jobsRoot, job);
         var lease = EvidenceFolderLease.tryAcquire(layout.root(), job.getWorkspaceId(), job.getId())
                 .orElseThrow(
                         () -> new ReviewSourceNotReadyException("Another attempt still holds this evidence folder"));
@@ -488,7 +490,7 @@ public class JobEvidenceFiles implements SandboxResultListener {
      */
     public void ensureAttemptFolder(ReviewJob job, Runnable beforeRebuild, Consumer<Runnable> publication) {
         requireNoTransaction();
-        Path root = directory(layout.jobsRoot(), job);
+        Path root = directory(jobsRoot, job);
         if (Files.exists(root, LinkOption.NOFOLLOW_LINKS)) return;
         JsonNode capture = job.getCapture();
         if (capture == null) return;
@@ -530,9 +532,8 @@ public class JobEvidenceFiles implements SandboxResultListener {
      *     after its transaction ends
      */
     void requireAttemptFolder(ReviewJob job) {
-        if (Files.exists(directory(layout.jobsRoot(), job), LinkOption.NOFOLLOW_LINKS)
-                || job.getCapture() == null
-                || !live(job)) return;
+        if (Files.exists(directory(jobsRoot, job), LinkOption.NOFOLLOW_LINKS) || job.getCapture() == null || !live(job))
+            return;
         throw new AttemptFolderBusyException("The evidence folder is not on this server");
     }
 
@@ -713,7 +714,7 @@ public class JobEvidenceFiles implements SandboxResultListener {
             boolean owned = job.isHeldBy(identity.runId(), identity.attempt())
                     || job.endedUnder(identity.runId(), identity.attempt());
             if (!owned || !ResultAdmissionService.isAdmitted(job)) return;
-            Path root = directory(layout.jobsRoot(), job);
+            Path root = directory(jobsRoot, job);
             sweep.discardAttempt(identity.workspaceId(), identity.jobId(), root);
         } catch (IOException | RuntimeException exception) {
             // Admission is durable. The scheduled cleaner retries a failed local removal.
@@ -738,7 +739,7 @@ public class JobEvidenceFiles implements SandboxResultListener {
 
     /** Gateway archives belong to the same durable receipt and folder lease as the frozen attempt. */
     public Path archiveDirectory(ReviewJob job) {
-        Path root = directory(layout.jobsRoot(), job);
+        Path root = directory(jobsRoot, job);
         if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS))
             throw new UncheckedIOException(new NoSuchFileException(root.toString()));
         return root.resolve(".archives");
