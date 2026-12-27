@@ -30,6 +30,19 @@ Workspace admins see their connections under **Administration → Integrations**
   alt="The Integrations page: GitHub shows Healthy and a recent sync. Slack and Outline show Not connected, each with a Connect button."
 />
 
+## Connection notices
+
+Open **Workspace settings** to see which connections need attention, even if email is off.
+Under **Connection notices**, select an open problem to go to the tool in **Integrations**.
+Hephaestus shows one notice per tool and problem, with open problems first.
+When the problem ends, the notice shows when Hephaestus saw the recovery.
+If the problem returns, it replaces the previous notice.
+
+If Slack removes the app, the notice stays while you can still reconnect to keep your data.
+When you disconnect a tool or the time to reconnect ends, Hephaestus removes its notices.
+Hephaestus checks the list when you resume a workspace and once an hour.
+A problem that the server finds when it tries to read a stored credential can take until the next check to appear.
+
 ## What each integration can do
 
 A workspace can connect GitHub, GitLab, Slack, and Outline.
