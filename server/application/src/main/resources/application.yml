@@ -522,11 +522,12 @@ hephaestus:
         server:
             enabled: ${HEPHAESTUS_RUNTIME_SERVER_ENABLED:true}
 
-    # Provider-agnostic sync scheduler (SyncSchedulerProperties). The GitHub-specific sync
+    # Sync scheduler (SyncSchedulerProperties). The GitHub-specific sync
     # tuning (GraphQL timeouts, incremental buffer, backfill page size) lives under
     # hephaestus.integration.github.sync (GitHubSyncProperties); per-field rationale is on each
     # record's Javadoc, surfaced in the IDE via spring-configuration-processor.
     sync:
+        # This setting applies only to GitLab.
         run-on-startup: true
         timeframe-days: 7
         cron: "0 0 3 * * *"
@@ -825,9 +826,8 @@ hephaestus:
             # Stays accepted beside the current one until the end time, which it needs.
             webhook-secret-previous: ${GITHUB_WEBHOOK_SECRET_PREVIOUS:}
             webhook-secret-previous-until: ${GITHUB_WEBHOOK_SECRET_PREVIOUS_UNTIL:}
-            # GitHub-specific sync tuning (GitHubSyncProperties). Provider-agnostic scheduler
-            # knobs (run-on-startup, cron, cooldown, backfill, filters, …) stay under
-            # hephaestus.sync (SyncSchedulerProperties).
+            # GitHub-specific sync tuning (GitHubSyncProperties). The schedule, cooldown,
+            # backfill and filters stay under hephaestus.sync (SyncSchedulerProperties).
             sync:
                 graphql-timeout: ${GITHUB_SYNC_GRAPHQL_TIMEOUT:60s}
                 extended-graphql-timeout: ${GITHUB_SYNC_EXTENDED_GRAPHQL_TIMEOUT:120s}

@@ -2,7 +2,7 @@
   "groups": [
     {
       "name": "hephaestus.sync",
-      "description": "Provider-agnostic sync scheduler settings (run-on-startup, cron, cooldown, backfill, filters)"
+      "description": "Sync schedule, cooldown, backfill, filters and GitLab sync at server start"
     },
     {
       "name": "hephaestus.integration.github.sync",

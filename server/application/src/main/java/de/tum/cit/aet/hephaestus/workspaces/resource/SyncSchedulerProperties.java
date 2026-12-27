@@ -23,8 +23,8 @@ import org.springframework.validation.annotation.Validated;
  * <p>The system has two distinct sync modes:
  * <ul>
  *   <li><b>Incremental Sync:</b> Syncs recent data including repositories, issues, PRs,
- *       labels, milestones, and teams. Controlled by
- *       {@code run-on-startup} and {@code cron}.</li>
+ *       labels, milestones, and teams. The {@code cron} setting sets the schedule.
+ *       The {@code run-on-startup} setting applies only to GitLab.</li>
  *   <li><b>Historical Backfill:</b> Fills historical issues/PRs older than the initial
  *       sync window. Controlled by {@code backfill.enabled}. Runs on separate schedule
  *       after incremental sync completes.</li>
@@ -50,7 +50,7 @@ import org.springframework.validation.annotation.Validated;
  *         - "my-org/specific-repo"
  * }</pre>
  *
- * @param runOnStartup whether to trigger a sync run immediately when the application starts
+ * @param runOnStartup whether to request a GitLab sync when the server starts. This setting applies only to GitLab
  * @param timeframeDays number of days to look back when synchronizing pull requests
  * @param cron cron expression for scheduled sync execution
  * @param cooldownMinutes minimum minutes between consecutive sync operations
