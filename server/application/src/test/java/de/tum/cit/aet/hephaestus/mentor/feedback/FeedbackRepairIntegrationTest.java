@@ -47,8 +47,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
-import de.tum.cit.aet.hephaestus.mentor.spi.OnWorkFeedback;
-import de.tum.cit.aet.hephaestus.mentor.spi.PreparedPackage;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesWorkspacePurgeAdapter;
@@ -90,9 +88,6 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
     @Autowired
     FeedbackCardService cards;
-
-    @Autowired
-    OnWorkFeedback onWork;
 
     @Autowired
     FeedbackPublicationContext publication;
@@ -139,9 +134,8 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     /** Where the provider shows an anchored note; {@code null} while it is where Hephaestus placed it. */
     private @Nullable FeedbackAnchor movedTo;
 
-    @ParameterizedTest
-    @ValueSource(strings = {"MENTOR", "WORK_PLACE"})
-    void shouldCommitOneEditOfTheSamePostedCopiesAndReadBackTheRevision(String producer) {
+    @Test
+    void shouldCommitOneEditOfTheSamePostedCopiesAndReadBackTheRevision() {
         prepare(true);
         var transport = transport(false);
         transport.sender().send(workspace.getId(), feedbackId);
@@ -150,15 +144,12 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         createReviewOn(itemId);
         supportingResult = negativeResult();
         feedbackId = FeedbackIds.onWork(workspace.getId(), reviewId, developerId);
-        var edit = correctionOf(prior);
+        var edit = correctionOf(supportingResult);
         repairs.check(edit, prior, "checked");
-        assertThatThrownBy(() -> submit(edit)).isInstanceOf(OnWorkFeedback.Refused.class);
-        seal(producer);
-
-        var receipt = submit(edit);
+        var receipt = repairs.prepare(edit, prior, "checked");
         UUID revision = receipt.pieces().getFirst().feedbackId();
         assertThat(revision).isEqualTo(feedbackId);
-        assertThat(submit(edit)).isEqualTo(receipt);
+        assertThat(repairs.prepare(edit, prior, "checked")).isEqualTo(receipt);
         assertThat(sends.findById(revision).orElseThrow().getAction()).isEqualTo(FeedbackSendAction.EDIT);
         assertThat(jdbc.queryForList(
                         "SELECT kind FROM agent_action WHERE workspace_id = ? AND starts_with(idempotency_key, ?)",
@@ -188,9 +179,9 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         prepare(false);
         var transport = transport(false);
         transport.sender().send(workspace.getId(), feedbackId);
-        seal("MENTOR");
-        var edit = changed("Cover the exception path.").withEdit(new FeedbackDraft.Edit(feedbackId, "checked"));
-        UUID revision = submit(edit).pieces().getFirst().feedbackId();
+        var edit = changed("Cover the exception path.");
+        UUID revision =
+                repairs.prepare(edit, feedbackId, "checked").pieces().getFirst().feedbackId();
         provider.duringWrite = () -> readbackUnavailable = true;
 
         transport.sender().send(workspace.getId(), revision);
@@ -214,18 +205,17 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     void shouldRefuseAnEditWhoseTargetIsMissingOrUnderHumanControlAtCommit() {
         prepare(false);
         transport(false).sender().send(workspace.getId(), feedbackId);
-        seal("WORK_PLACE");
         var draft = changed("Cover the exception path.");
-        assertThatThrownBy(() -> submit(draft.withEdit(new FeedbackDraft.Edit(UUID.randomUUID(), "foreign"))))
-                .isInstanceOf(OnWorkFeedback.Refused.class);
+        assertThatThrownBy(() -> repairs.prepare(draft, UUID.randomUUID(), "foreign"))
+                .isInstanceOf(IllegalArgumentException.class);
         repairs.check(draft, feedbackId, "checked");
         jdbc.update(
                 "UPDATE feedback SET composition = jsonb_set(composition, '{humanControlled}', 'true')"
                         + " WHERE workspace_id = ? AND id = ?",
                 workspace.getId(),
                 feedbackId);
-        assertThatThrownBy(() -> submit(draft.withEdit(new FeedbackDraft.Edit(feedbackId, "checked"))))
-                .isInstanceOf(OnWorkFeedback.Refused.class);
+        assertThatThrownBy(() -> repairs.prepare(draft, feedbackId, "checked"))
+                .isInstanceOf(IllegalArgumentException.class);
         assertThat(provider.updates).isZero();
         assertThat(repairs.status(workspace.getId(), reviewId).edits()).isZero();
     }
@@ -270,11 +260,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     }
 
     /** The next review cites its own result and the exact history that includes the earlier comment. */
-    private FeedbackDraft correctionOf(UUID prior) {
-        return correctionOf(prior, supportingResult);
-    }
-
-    private FeedbackDraft correctionOf(UUID prior, Result summary) {
+    private FeedbackDraft correctionOf(Result summary) {
         var proposal = changed("Cover the exception path.", true);
         var basis = new ArrayList<>(proposal.basis());
         if (!summary.getId().equals(supportingResult.getId()))
@@ -322,8 +308,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 trace,
                 null,
                 null,
-                List.of(),
-                new FeedbackDraft.Edit(prior, "checked"));
+                List.of());
     }
 
     @ParameterizedTest
@@ -343,26 +328,11 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         createReviewOn(item);
         supportingResult = negativeResult();
         feedbackId = FeedbackIds.onWork(workspace.getId(), reviewId, developerId);
-        seal("MENTOR");
-        var edit = correctionOf(prior);
+        var edit = correctionOf(supportingResult);
 
-        assertThatThrownBy(() -> submit(edit)).isInstanceOf(OnWorkFeedback.Refused.class);
+        assertThatThrownBy(() -> repairs.prepare(edit, prior, "checked")).isInstanceOf(IllegalArgumentException.class);
         assertThat(feedback.findById(feedbackId)).isEmpty();
         assertThat(provider.updates).isZero();
-    }
-
-    private void seal(String producer) {
-        jdbc.update(
-                "UPDATE review SET feedback_producer = ?, sealed_at = now(), status = 'COMPLETE', completed_at = now()"
-                        + " WHERE workspace_id = ? AND id = ?",
-                producer,
-                workspace.getId(),
-                reviewId);
-    }
-
-    private PreparedPackage submit(FeedbackDraft draft) {
-        return Objects.requireNonNull(new TransactionTemplate(transactionManager)
-                .execute(status -> onWork.submit(workspace.getId(), reviewId, List.of(draft))));
     }
 
     @Test
@@ -1336,10 +1306,9 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
     private UUID submitCorrection(UUID prior, Result summary) {
         feedbackId = FeedbackIds.onWork(workspace.getId(), reviewId, developerId);
-        var edit = correctionOf(prior, summary);
+        var edit = correctionOf(summary);
         repairs.check(edit, prior, "checked");
-        seal("MENTOR");
-        return submit(edit).pieces().getFirst().feedbackId();
+        return repairs.prepare(edit, prior, "checked").pieces().getFirst().feedbackId();
     }
 
     private void askToRemove(UUID id) {

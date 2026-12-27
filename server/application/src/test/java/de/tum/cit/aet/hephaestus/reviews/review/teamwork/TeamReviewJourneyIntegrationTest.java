@@ -2,8 +2,15 @@ package de.tum.cit.aet.hephaestus.reviews.review.teamwork;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
+import de.tum.cit.aet.hephaestus.aimodels.config.ModelAssignmentRequestDTO;
+import de.tum.cit.aet.hephaestus.aimodels.config.ModelAssignmentService;
+import de.tum.cit.aet.hephaestus.aimodels.config.ModelPurpose;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewTick;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.project.dto.HostPrivateReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.project.dto.HostPrivateReviewDTO.HostPrivateCitationDTO;
@@ -18,6 +25,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspaces.project.HostSessionClient;
 import de.tum.cit.aet.hephaestus.workspaces.project.TeamProjectRows;
@@ -25,11 +33,13 @@ import io.fabric8.kubernetes.client.KubernetesClient;
 import java.io.Serial;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
@@ -66,13 +76,19 @@ import tools.jackson.databind.json.JsonMapper;
  * that the product gives there, so the pull request that adds the capability moves that capture forward. The last one
  * removes the expectation and runs the journey as an ordinary test.
  */
-@TestPropertySource(properties = "hephaestus.auth.dev-login-enabled=true")
+@TestPropertySource(properties = {"hephaestus.auth.dev-login-enabled=true", "hephaestus.mentor.review.enabled=true"})
 // The agent runtime without a cluster, as ReviewEndToEndIntegrationTest builds it; the sandbox is the runner stub.
 @MockitoBean(name = "sandboxKubernetesClient", types = KubernetesClient.class, enforceOverride = true)
 // Its worker claims every queued review job of the shared database, so its context must not outlive the class.
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
-@Import({AgentRuntimeTestSupport.class, AgentRuntimeTestSupport.Sandbox.class})
+@Import({AgentRuntimeTestSupport.class, AgentRuntimeTestSupport.Sandbox.class, ReviewTick.class})
 class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
+
+    @Autowired
+    private ReviewTick tick;
+
+    @Autowired
+    private ModelAssignmentService assignments;
 
     private static final int GATEWAY_PORT = FixedGatewayPort.pick();
 
@@ -173,6 +189,64 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
     @AfterEach
     void clearContext() {
         WorkspaceContextHolder.clearContext();
+    }
+
+    @Test
+    void shouldPostTheReviewInTheTeamDiscussionOnTheNextTick(@Autowired PracticeRepository practices) {
+        course.practice().setFeedbackMode(FeedbackMode.AUTOMATIC);
+        practices.saveAndFlush(course.practice());
+        var workspace = WorkspaceContext.fromWorkspace(course.workspace(), Set.of(WorkspaceRole.ADMIN), null);
+        var binding = assignments.getBindings(workspace).stream()
+                .filter(row -> row.getPurpose() == ModelPurpose.PRACTICE_REVIEW)
+                .findFirst()
+                .orElseThrow();
+        assignments.upsertBinding(
+                workspace,
+                ModelPurpose.CONVERSATION,
+                binding.getDataHandlingTier(),
+                new ModelAssignmentRequestDTO(
+                        null,
+                        Objects.requireNonNull(binding.getWorkspaceModel()).getId(),
+                        null,
+                        true));
+        var capture = Captures.figma();
+        var team = product.createTeamProject("Cup return");
+        var members = product.twoMembers(team);
+        // Dev sign-in creates no provider identity. The team writer requires one for each member.
+        jdbc.update("""
+                WITH provider AS (INSERT INTO identity_provider(type, server_url) VALUES ('GITLAB', ?) RETURNING id)
+                INSERT INTO identity(account_id, provider_id, provider_user_key, linked_via)
+                SELECT a.id, p.id, a.id::text, 'MANUAL' FROM account a CROSS JOIN provider p WHERE a.id IN (?, ?)
+                """, "https://" + UUID.randomUUID() + ".example.test", members.getFirst(), members.getLast());
+        var member = members.getFirst();
+        var _ = product.offer(team, Objects.requireNonNull(course.practice().getId()));
+        var version = product.submit(
+                member,
+                capture,
+                capture.version1(),
+                URI.create("https://www.figma.com/board/synthetic-cups"),
+                UUID.randomUUID());
+        var review = product.requestReview(member, version);
+        product.runReview(review, capture.cited());
+        var observation = product.readInApp(member, review).observation();
+        String text = "The board shows where to return the cups.";
+        runtime.answerTool("post_team_feedback", """
+                {"body":"%s","citations":["%s"],"choice":null,"revisits":[],"guidance":[]}
+                """.formatted(text, observation));
+        assertThat(statusOf(review)).isEqualTo("COMPLETE");
+
+        tick.run();
+
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        await().atMost(Duration.ofSeconds(30))
+                .untilAsserted(() -> assertThat(owner.queryForList("""
+                        SELECT m.body FROM team_message m
+                        JOIN team_thread t ON t.id = m.thread_id AND t.workspace_id = m.workspace_id
+                        JOIN review_feedback f ON f.workspace_id = t.workspace_id AND f.review_id = t.review_id
+                        WHERE t.workspace_id = ? AND t.team_id = ? AND t.review_id = ?
+                          AND f.audience = 'TEAM' AND f.state = 'FEEDBACK'
+                        """, String.class, workspace.id(), team, review))
+                        .containsExactly(text));
     }
 
     @Test
