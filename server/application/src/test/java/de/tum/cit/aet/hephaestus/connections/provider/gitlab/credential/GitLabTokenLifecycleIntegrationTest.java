@@ -187,6 +187,8 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
         SilentModeRows.turnOff(jdbc);
     }
 
+    // The other tests of this application use the same client: neither their calls nor the answers here may cross over.
+    @BeforeEach
     @AfterEach
     void forgetRotationAnswers() {
         reset(rotation);
