@@ -176,6 +176,17 @@ The purge of a personal space runs while its account is bound.
 Thus `PracticePurgeRepository` deletes the packages through the owner function `delete_practice_workflows`.
 While another workspace is bound, both functions refuse the call.
 
+For `review_step`, the routes of the runner and the reads of a review bind the workspace of the job.
+Four owner functions serve the transactions that span workspaces or keep another binding.
+
+- `review_steps_of_jobs` returns only the job and the workspace. The personal data catalog finds these jobs by the receipts of their copies.
+- `erase_review_steps` deletes the steps of the jobs of one workspace.
+- `clear_review_steps` deletes the contents of the steps of the jobs of one workspace. The caller selects the jobs, and can name one copy of the work whose contents stay.
+- `expire_review_steps` is the retention pass. It reaches the contents of each job that ended or has final results. In an open job, it waits for the retention time of the step and the expiry of its copy.
+
+The two functions that take a workspace change nothing while another workspace is bound.
+A purge needs no function, because the foreign key deletes the steps with their job.
+
 ## Person-owned tables
 
 Mark a person-owned entity with `@PersonOwned`.

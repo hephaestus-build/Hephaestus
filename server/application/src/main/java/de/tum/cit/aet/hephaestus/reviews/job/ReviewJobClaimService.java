@@ -211,6 +211,7 @@ public class ReviewJobClaimService {
                             runs.requeue(fence, AgentRuns.Charge.SPEND, TEAM_CHECK_RETRY_INTERVAL, null);
                         case SOURCE_HELD -> {
                             jobRepository.deleteCapturedWork(job.getWorkspaceId(), job.getId());
+                            jobRepository.clearStepsWithoutResult(job.getWorkspaceId(), job.getId());
                             runs.requeue(fence, AgentRuns.Charge.FREE, ReviewSourceHold.INTERVAL, AgentRunHold.SOURCE);
                         }
                         case SOURCE_PAUSED ->

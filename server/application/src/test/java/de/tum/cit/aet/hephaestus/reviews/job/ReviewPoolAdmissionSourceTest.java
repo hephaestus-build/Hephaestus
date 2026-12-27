@@ -86,6 +86,7 @@ class ReviewPoolAdmissionSourceTest extends BaseUnitTest {
 
         verify(runs).hold(run, AgentRunHold.SOURCE, Duration.ofHours(1));
         verify(jobs).deleteCapturedWork(refused.getWorkspaceId(), refused.getId());
+        verify(jobs).clearStepsWithoutResult(refused.getWorkspaceId(), refused.getId());
     }
 
     @Test

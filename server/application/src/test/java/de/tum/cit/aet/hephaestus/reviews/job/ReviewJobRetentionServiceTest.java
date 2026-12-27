@@ -19,9 +19,12 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,6 +38,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class ReviewJobRetentionServiceTest extends BaseUnitTest {
 
     private static final int BATCH_SIZE = 500;
+    private static final Instant NOW = Instant.parse("2026-12-27T10:00:00Z");
 
     @Mock
     private ReviewJobRepository jobRepository;
@@ -69,7 +73,7 @@ class ReviewJobRetentionServiceTest extends BaseUnitTest {
                 mock(PracticeStagingStore.class),
                 evidenceCopies,
                 AGENT_PROPS,
-                Clock.systemUTC(),
+                Clock.fixed(NOW, ZoneOffset.UTC),
                 transactionTemplate,
                 meterRegistry,
                 runs);
@@ -85,6 +89,22 @@ class ReviewJobRetentionServiceTest extends BaseUnitTest {
         var order = inOrder(basisRepository, jobRepository);
         order.verify(basisRepository, times(2)).deleteUnusable(any(), eq(BATCH_SIZE));
         order.verify(jobRepository).stripTerminalPayloads(any(), eq(BATCH_SIZE));
+    }
+
+    @Test
+    @DisplayName("the contents of review steps go batch by batch after the time of the payloads")
+    void clearsTheContentsOfReviewSteps() {
+        var left = new AtomicLong(BATCH_SIZE + 3);
+        when(jobRepository.expireSteps(NOW.minus(Duration.ofDays(14)), BATCH_SIZE))
+                .thenAnswer(call -> {
+                    long cleared = Math.min(left.get(), BATCH_SIZE);
+                    left.addAndGet(-cleared);
+                    return cleared;
+                });
+
+        service.runRetention();
+
+        assertThat(left).hasValue(0);
     }
 
     @Test

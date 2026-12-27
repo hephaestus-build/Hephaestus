@@ -157,6 +157,7 @@ A server that stops between the commit and the count loses that count.
 | --- | --- | --- | --- |
 | `practice_review_ended_total` | Counter | `kind`, `status`, `reason` | Reviews that ended |
 | `practice_review_items_ended_total` | Counter | `kind`, `state`, `reason` | The items of the reviews that ended, by their last state |
+| `practice_review_steps_ended_total` | Counter | `kind`, `status`, `reason` | Tries of the steps of review programs that ended |
 | `practice_result_source_gaps_total` | Counter | `item`, `source`, `gap`, `declared` | Results that admission withheld because the capture left out part of a source that the result speaks for |
 
 `kind` is `item` or `scan`.
@@ -178,6 +179,17 @@ The `review.stop_reason` and `review_item.reason` columns keep the same reasons 
 The server registers each status and stop reason of `practice_review_ended_total` at zero when it starts.
 Thus, `increase()` also counts the first end after a start.
 An item series starts with its first count, so `increase()` does not count the first items of a new state and reason after a start.
+
+### Steps of a review
+
+`practice_review_steps_ended_total` counts each try of a [review step](../contributor/practice-review-glossary.mdx) when its end commits.
+
+- `kind` is `workflow`, `read`, `agent` or `code`.
+- `status` is `succeeded`, `failed` or `interrupted`. An interrupted try lost its attempt, and a later attempt began the step again.
+- `reason` is the reason of a failed try, for example `timed_out` or `model_failed`. Other tries have `none`.
+
+The server registers all series at zero when it starts.
+A try that is still open when its review ends is not counted.
 
 ### Results withheld for a capture gap
 
