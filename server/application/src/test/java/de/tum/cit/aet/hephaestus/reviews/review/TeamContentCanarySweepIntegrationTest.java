@@ -242,7 +242,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map.entry(
                     W + "/practices/feedback/on-work",
                     "The team's board has no provider address. The route returns no bodies, and it drops"
-                            + " team feedback (TeamAudience.FEEDBACK in DeliveredWorkFeedbackRepository)."),
+                            + " team feedback (FeedbackAudience.SHOWN in DeliveredWorkFeedbackRepository)."),
             Map.entry(W + "/practices/releases/{slug}", "A practice release's definition; no review content."),
             Map.entry(
                     W + "/practices/review-context",
