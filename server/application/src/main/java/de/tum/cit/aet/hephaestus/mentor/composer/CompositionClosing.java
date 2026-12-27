@@ -127,14 +127,50 @@ public class CompositionClosing {
             ReviewJob job,
             ResultAdmissionService.AdmissionIdentity identity,
             Map<FeedbackDestination, CompositionStop> stops) {
-        var plan = plans.plan(job, identity);
+        return close(job, identity, stops, Map.of());
+    }
+
+    /** A keyless loop never decides another person's open session, even during a rolling upgrade. */
+    public @Nullable CompositionStop close(
+            ReviewJob job,
+            ResultAdmissionService.AdmissionIdentity identity,
+            Map<FeedbackDestination, CompositionStop> stops,
+            Map<String, CompositionStop> sessions) {
+        var scopes = compositionAdmissions.privateScopes(job);
+        CompositionSessions.checkSessionKeys(scopes, sessions.keySet());
+        var retry = closePlan(job, identity, null, stops);
+        for (String scope : scopes) {
+            var own = new LinkedHashMap<FeedbackDestination, CompositionStop>();
+            for (var destination : List.of(FeedbackDestination.PRACTICE_PAGE, FeedbackDestination.CONVERSATION)) {
+                var cause = sessions.get(scope + "/" + destination);
+                if (cause == null) {
+                    var shared = stops.getOrDefault(destination, CompositionStop.UNEXPECTED);
+                    cause = switch (shared) {
+                        case NO_AI, BUDGET, INPUTS_GONE, INPUTS_ERASED, DEADLINE -> shared;
+                        default -> CompositionStop.UNEXPECTED;
+                    };
+                }
+                own.put(destination, cause);
+            }
+            var open = closePlan(job, identity, scope, own);
+            if (retry == null) retry = open;
+        }
+        return retry;
+    }
+
+    private @Nullable CompositionStop closePlan(
+            ReviewJob job,
+            ResultAdmissionService.AdmissionIdentity identity,
+            @Nullable String scope,
+            Map<FeedbackDestination, CompositionStop> stops) {
+        var plan = plans.current(job, identity, scope, false);
         if (plan == null) return null;
         var confirmed = confirmed(job, plan, stops);
         var projected = routes(plan);
         var original = (confirmed.values().stream().anyMatch(CompositionClosing::failed)
                         || plan.state().nothingNew().keySet().stream()
                                 .anyMatch(destination -> followsPrivateSession(projected, destination, confirmed)))
-                ? plans.beforeAnswers(job, identity)
+                ? plans.current(job, identity, scope, true)
                 : null;
         return close(job, projected, original == null ? projected : routes(original), confirmed);
     }
@@ -286,7 +322,16 @@ public class CompositionClosing {
         repairs.stop(job.getWorkspaceId(), job.getReviewId(), stop.name());
         var all = new LinkedHashMap<FeedbackDestination, CompositionStop>();
         for (var destination : FeedbackDestination.values()) all.put(destination, stop);
-        var plan = plans.beforeAnswers(job, identity);
+        var retry = withholdPlan(job, plans.beforeAnswers(job, identity), all);
+        for (String scope : compositionAdmissions.privateScopes(job)) {
+            var open = withholdPlan(job, plans.current(job, identity, scope, true), all);
+            if (retry == null) retry = open;
+        }
+        return retry;
+    }
+
+    private @Nullable CompositionStop withholdPlan(
+            ReviewJob job, CompositionPlans.@Nullable Plan plan, Map<FeedbackDestination, CompositionStop> all) {
         if (plan == null) return null;
         var routes = routes(plan);
         return close(job, routes, routes, confirmed(job, plan, all));
@@ -298,7 +343,8 @@ public class CompositionClosing {
      */
     private Stop stop(
             ResultAdmissionService.AdmissionIdentity identity, FeedbackDestination destination, CompositionStop cause) {
-        if (cause != CompositionStop.PUBLICATION_REFUSED) return Stop.of(cause);
+        if (destination != FeedbackDestination.ON_WORK || cause != CompositionStop.PUBLICATION_REFUSED)
+            return Stop.of(cause);
         try {
             return toolTrace.decisions(identity).stream()
                     .filter(decision -> decision.destination() == destination && decision.refusal() != null)
