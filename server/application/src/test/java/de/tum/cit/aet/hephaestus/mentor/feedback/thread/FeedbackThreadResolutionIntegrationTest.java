@@ -468,15 +468,19 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldChangeAnUpgradedDoneThreadOnlyWhenTheNextDecisionDiffers(boolean resolved) {
+    @CsvSource({"true,true", "false,false", "false,true"})
+    void shouldChangeAnUpgradedDoneThreadOnlyWhenTheNextDecisionDiffers(boolean resolved, boolean confirmed) {
         var first = sealed("u1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
         sealed("u2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
         assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Done.class);
         long workspace = scenario.workspace().getId();
         var old = resolution(thread);
-        if (!resolved) jdbc.update("""
+        if (!resolved && confirmed) jdbc.update("""
+                UPDATE thread_message SET wanted=false,seen=false,resolve_written=false
+                WHERE workspace_id=? AND id=?
+                """, workspace, old.getId());
+        if (!confirmed) jdbc.update("""
                 UPDATE thread_message SET wanted=NULL,seen=NULL,actor=NULL,resolve_written=false
                 WHERE workspace_id=? AND id=?
                 """, workspace, old.getId());

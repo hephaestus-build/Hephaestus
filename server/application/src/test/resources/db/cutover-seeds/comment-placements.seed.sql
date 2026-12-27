@@ -66,7 +66,8 @@ SELECT ('00000000-0000-0000-0000-00000098411'||n)::uuid,984100,('00000000-0000-0
       'created_at',now(),'updated_at',now(),'wanted','PRESENT','wanted_revision',1,'seen','NOTHING')) action;
 END $$;
 
--- Idle, resolved, actor erased, reopening, human takeover and a withdrawn GitLab resolve.
+-- Idle, resolved, actor erased, reopening, human takeover, a withdrawn GitLab resolve,
+-- an unstarted resolve and a confirmed reopen. The last three share the sixth comment fixture.
 DO $$
 DECLARE
     t record;
@@ -77,22 +78,24 @@ BEGIN
     (3,true,'DONE',NULL,NULL,'GITHUB',true,true),
     (4,false,'PENDING',NULL,NULL,'GITHUB',true,true),
     (5,true,'STOPPED','HUMAN_CONTROLLED','53','GITHUB',true,true),
-    (6,true,'STOPPED','WITHDRAWN','64','GITLAB',false,true)
+    (6,true,'STOPPED','WITHDRAWN','64','GITLAB',false,true),
+    (7,true,'PENDING',NULL,NULL,NULL,NULL,false),
+    (8,false,'DONE',NULL,'75','GITHUB',true,false)
  ) AS old(n,resolved,state,reason,actor,provider,reopens,written)
  LOOP
     IF to_regclass('public.thread_message') IS NULL THEN
         INSERT INTO feedback_thread_resolution(id,workspace_id,item_id,thread_ref,copy_id,changed_at,
             generation,resolved,state,stop_reason,actor,provider,reopens,resolve_written)
-        VALUES (('00000000-0000-0000-0000-00000098412'||t.n)::uuid,984100,984100+t.n,'thread-'||t.n,
-            ('00000000-0000-0000-0000-00000098411'||t.n)::uuid,now(),t.n,t.resolved,t.state,t.reason,
+        VALUES (('00000000-0000-0000-0000-00000098412'||t.n)::uuid,984100,984100+least(t.n,6),'thread-'||t.n,
+            ('00000000-0000-0000-0000-00000098411'||least(t.n,6))::uuid,now(),t.n,t.resolved,t.state,t.reason,
             t.actor,t.provider,t.reopens,t.written);
     ELSE
         INSERT INTO feedback_thread_resolution(id,workspace_id,item_id,thread_ref,copy_id,changed_at,stop_reason)
-        VALUES (('00000000-0000-0000-0000-00000098412'||t.n)::uuid,984100,984100+t.n,'thread-'||t.n,
-            ('00000000-0000-0000-0000-00000098411'||t.n)::uuid,now(),t.reason);
+        VALUES (('00000000-0000-0000-0000-00000098412'||t.n)::uuid,984100,984100+least(t.n,6),'thread-'||t.n,
+            ('00000000-0000-0000-0000-00000098411'||least(t.n,6))::uuid,now(),t.reason);
         INSERT INTO thread_message(id,workspace_id,generation,wanted,seen,actor,provider,reopens,resolve_written)
         VALUES (('00000000-0000-0000-0000-00000098412'||t.n)::uuid,984100,t.n,
-            CASE WHEN t.n<>1 THEN t.resolved END,CASE WHEN t.n IN (2,3) THEN true END,
+            CASE WHEN t.n<>1 THEN t.resolved END,CASE WHEN t.n IN (2,3,8) THEN t.resolved END,
             t.actor,t.provider,t.reopens,t.written);
     END IF;
  END LOOP;
