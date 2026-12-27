@@ -73,6 +73,13 @@ public record ReviewResultDetailDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         ResultEvidenceDTO evidence,
 
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "What Hephaestus did not read of the sources that the observation rests on, as text to"
+                        + " show. Null when it knows of nothing that it left out, or when the words are hidden.")
+        @Nullable
+        String notRead,
+
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ProblemDTO> problems,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable

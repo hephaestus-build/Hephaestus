@@ -350,6 +350,7 @@ class FeedbackCompositionSupportTest extends BaseUnitTest {
                 List.of(),
                 List.of(),
                 List.of(),
+                null,
                 new ItemRef(1, itemId, new ItemKind("scm.pull_request"), itemId, null, null),
                 ReviewOrigin.EVENT,
                 "The view decodes data.",

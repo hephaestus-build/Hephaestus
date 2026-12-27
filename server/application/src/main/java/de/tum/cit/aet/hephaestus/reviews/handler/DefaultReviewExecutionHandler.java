@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessReason;
 import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessReport;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceReadinessCheck;
@@ -236,8 +237,8 @@ public class DefaultReviewExecutionHandler {
                                     decision,
                                     checks.get(decision.practiceSlug()),
                                     freshnessFingerprints(
-                                            sourceFingerprints,
-                                            practiceSources(assignment, level, item, recordSource)))));
+                                            sourceFingerprints, practiceSources(assignment, level, item, recordSource)),
+                                    manifest)));
                 }
                 var reused = record(job, review.id(), copy, captureDecisions);
                 var report = captured.withReused(pinned.stream()
@@ -405,10 +406,18 @@ public class DefaultReviewExecutionHandler {
     private JsonNode captureFacts(
             AutomatedReviewReadinessDecision decision,
             @Nullable AppliesWhenCheck check,
-            Map<String, String> sourceFingerprints) {
+            Map<String, String> sourceFingerprints,
+            JobFolderIndex manifest) {
         ObjectNode facts = mapper.valueToTree(decision);
         if (check != null) facts.set("applicability", mapper.valueToTree(check));
         facts.set(ReviewCaptureDecision.SOURCE_FINGERPRINTS, mapper.valueToTree(sourceFingerprints));
+        var leftOut = facts.putObject(ReviewCaptureDecision.LEFT_OUT);
+        for (var source : manifest.sources())
+            // A source of unknown completeness does not say that it lacks something.
+            if (source.state() instanceof SourceCaptureState.Available available
+                    && (available.completeness() == SourceCompleteness.PARTIAL
+                            || !available.limitations().isEmpty()))
+                leftOut.set(source.kind().value(), mapper.valueToTree(available.limitations()));
         return facts;
     }
 

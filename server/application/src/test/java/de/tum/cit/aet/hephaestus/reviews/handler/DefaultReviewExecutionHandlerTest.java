@@ -878,7 +878,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 .contains(AutomatedReviewReadinessReason.DECLARED_EVIDENCE_INSUFFICIENT);
     }
 
-    private void assertDecision(ReviewJob job, ReviewPracticeStatus expected) {
+    private ReviewCaptureDecision assertDecision(ReviewJob job, ReviewPracticeStatus expected) {
         ArgumentCaptor<List<ReviewCaptureDecision>> decisions = ArgumentCaptor.captor();
         verify(members)
                 .capture(
@@ -888,7 +888,9 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                         eq(job.getAttempt()),
                         any(),
                         decisions.capture());
-        assertThat(decisions.getValue().getFirst().status()).isEqualTo(expected);
+        var decision = decisions.getValue().getFirst();
+        assertThat(decision.status()).isEqualTo(expected);
+        return decision;
     }
 
     @ParameterizedTest
@@ -1182,7 +1184,12 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         try (var prepared = handler.prepareInputs(job)) {
             assertThat(prepared.folderIndex()).isNotNull();
         }
-        assertDecision(job, ReviewPracticeStatus.READY);
+        var facts = assertDecision(job, ReviewPracticeStatus.READY).facts();
+        assertThat(ReviewCaptureDecision.notRead(facts, List.of("docs.document.core")))
+                .isEqualTo("Some messages were not read.");
+        assertThat(ReviewCaptureDecision.notRead(facts, List.of("scm.pull-request.core")))
+                .as("a source that the capture did not read only in part")
+                .isNull();
     }
 
     @Test

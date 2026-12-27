@@ -126,7 +126,13 @@ public record HostReviewDTO(
             @Nullable String summary,
             @NonNull Instant recordedAt,
             @NonNull List<HostReviewProblemDTO> problems,
-            @NonNull List<HostObservationCitationDTO> citations) {
+            @NonNull List<HostObservationCitationDTO> citations,
+
+            @Schema(
+                    description = "What the review did not read, as a host shows it. Absent when Hephaestus knows of"
+                            + " nothing that it left out, or when the summary is absent.")
+            @Nullable
+            String notReadText) {
 
         static HostReviewObservationDTO from(
                 TeamReviewObservations.Observation observation, Map<ElementRef, String> labels) {
@@ -155,7 +161,8 @@ public record HostReviewDTO(
                                                 ? null
                                                 : labels.get(new ElementRef(snapshot, anchor.elementId())));
                             })
-                            .toList());
+                            .toList(),
+                    observation.notRead());
         }
     }
 

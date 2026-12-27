@@ -281,6 +281,7 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
                 .getResponseBody();
         assertThat(Objects.requireNonNull(read).observations()).singleElement().satisfies(observation -> {
             assertThat(observation.outcome()).isEqualTo(HostReviewDTO.Outcome.MET);
+            assertThat(observation.notReadText()).isEqualTo("Hidden layers and some items were not read.");
             assertThat(observation.citations())
                     .containsExactlyElementsOf(board.capture.cited().stream()
                             .map(cited -> new HostPrivateCitationDTO(cited.elementId(), board.capture.label(cited)))

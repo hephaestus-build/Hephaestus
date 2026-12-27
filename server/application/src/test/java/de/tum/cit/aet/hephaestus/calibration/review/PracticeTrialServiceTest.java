@@ -248,7 +248,7 @@ class PracticeTrialServiceTest {
         var tried = PracticeContractFixtures.version(11L, 2, "Cup return", null);
         var current = PracticeContractFixtures.version(10L, 1, "Cups", null);
         when(trials.practices(WORKSPACE, TRIAL))
-                .thenReturn(List.of(new TrialPractice(7L, 11L), new TrialPractice(8L, 12L)));
+                .thenReturn(List.of(new TrialPractice(7L, 11L, null), new TrialPractice(8L, 12L, null)));
         when(practices.versions(WORKSPACE, Set.of(11L))).thenReturn(Map.of(11L, tried));
         when(practices.practices(WORKSPACE, Set.of(tried.practiceId())))
                 .thenReturn(Map.of(tried.practiceId(), PracticeContractFixtures.practice(current, false, null)));

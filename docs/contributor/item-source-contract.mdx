@@ -402,7 +402,7 @@ A result of a later-ordered review for the same practice, item and developer end
 The conversation's result history shows `endedAt` and `endReason` of an ended result, beside its recorded outcome.
 It does not name a replacing result, and its bounded sample can omit one.
 
-The history states two more facts of a result whose words it may copy:
+The history states three more facts of a result whose words it may copy:
 
 - `capturedAt` is the capture time in the retained manifest of the job that produced the result.
   Only the assignment of the result's own review, practice and item that records this result names that job.
@@ -419,6 +419,9 @@ The history states two more facts of a result whose words it may copy:
   `DIFFERENT` includes an edit of only the title or the description.
   `UNKNOWN` applies to other kinds and to a source that is unavailable or withheld.
   It also applies to a result whose words the history may not copy.
+- `notRead` is the line that says what the capture left out of the sources that the result rests on.
+  The server makes it from the capture fact `leftOut`, never from words of the model.
+  It is absent when Hephaestus knows of nothing that it left out, or when an earlier release captured the result.
 
 A history read ends no result.
 The results of a removed item stay out of the history.

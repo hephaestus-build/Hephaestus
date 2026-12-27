@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -43,6 +44,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -161,7 +163,7 @@ public class PracticeTrialService {
                 review.createdAt(),
                 review.completedAt(),
                 reason,
-                candidate == null ? null : outcome(candidate),
+                candidate == null ? null : outcome(candidate, assignment.captureDecision()),
                 outcomeRemoved,
                 report == null
                         ? List.of()
@@ -281,7 +283,7 @@ public class PracticeTrialService {
         return removals.removedAccounts(developers).isEmpty();
     }
 
-    private static TrialOutcomeDTO outcome(ResultCandidate candidate) {
+    private static TrialOutcomeDTO outcome(ResultCandidate candidate, @Nullable JsonNode captured) {
         return new TrialOutcomeDTO(
                 candidate.outcome(),
                 candidate.summary(),
@@ -294,7 +296,8 @@ public class PracticeTrialService {
                                 citations(problem.citations()),
                                 problem.nextStep()))
                         .toList(),
-                citations(candidate.evidence().citations()));
+                citations(candidate.evidence().citations()),
+                ReviewCaptureDecision.notRead(captured, candidate.sourceKinds()));
     }
 
     private static List<TrialQuestionAnswerDTO> answers(List<QuestionAnswer> answers, Map<String, String> questions) {
