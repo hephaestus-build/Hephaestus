@@ -2387,7 +2387,9 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
                         writer.run();
                         return "written";
                     }));
-            assertThat(result.secondWaited()).as("the writer waits for the merge request").isTrue();
+            assertThat(result.secondWaited())
+                    .as("the writer waits for the merge request")
+                    .isTrue();
         }
 
         private GitLabMergeRequestEventDTO unchangedUpdate() throws IOException {
