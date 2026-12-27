@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.composer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -149,6 +150,62 @@ class CompositionClosedDestinationTest {
         assertThat(server.closing().close(server.job, identity(server), Map.of()))
                 .isEqualTo(recovered ? CompositionStop.UNEXPECTED : CompositionStop.ROUTING_UNAVAILABLE);
         assertThat(server.accepted).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldCloseTheOtherPersonsDestinationsBeforeRethrowingAReadFailure(boolean withholdOpen) throws Exception {
+        var server = allPending("COMPLETE", DestinationKind.PRIVATE_BOTH.capabilities, true);
+        server.spent(server.capacity.reviewRetries());
+        var reads = server.compositionAdmissions;
+        var readable = reads.beforeAnswers(server.job);
+        var failure = new IllegalStateException("The private read failed");
+        when(reads.privateScopes(server.job)).thenReturn(List.of("first", "second"));
+        when(reads.privateProgress(eq(server.job), anyString())).thenReturn(PrivateFeedbackProgress.NONE);
+        when(reads.privateAdmission(server.job, "first", withholdOpen)).thenThrow(failure);
+        when(reads.privateAdmission(eq(server.job), eq("second"), anyBoolean())).thenReturn(readable);
+
+        var closing = server.closing();
+        var identity = identity(server);
+        var stops = Map.of(
+                FeedbackDestination.PRACTICE_PAGE,
+                CompositionStop.NO_AI,
+                FeedbackDestination.CONVERSATION,
+                CompositionStop.NO_AI);
+        assertThatThrownBy(() -> {
+                    if (withholdOpen) closing.withholdOpen(server.job, identity, CompositionStop.NO_AI);
+                    else closing.close(server.job, identity, stops);
+                })
+                .isSameAs(failure);
+        assertWithheld(server, stops.keySet(), FeedbackStopReason.NO_AI);
+    }
+
+    @Test
+    void shouldRethrowTheFirstClosingFailureWithTheSecondSuppressed() throws Exception {
+        var server = allPending();
+        var reads = server.compositionAdmissions;
+        var first = new IllegalStateException("First read failed");
+        var second = new IllegalStateException("Second read failed");
+        when(reads.privateScopes(server.job)).thenReturn(List.of("first", "second"));
+        when(reads.privateProgress(server.job, "first")).thenThrow(first);
+        when(reads.privateProgress(server.job, "second")).thenThrow(second);
+
+        assertThatThrownBy(() -> server.closing().close(server.job, identity(server), Map.of()))
+                .isSameAs(first)
+                .hasSuppressedException(second);
+    }
+
+    @Test
+    void shouldStopClosingAsSoonAsTheAttemptLosesItsLease() throws Exception {
+        var server = allPending();
+        var reads = server.compositionAdmissions;
+        var lost = new ResultAdmissionService.StaleAttemptException();
+        when(reads.privateScopes(server.job)).thenReturn(List.of("first", "second"));
+        when(reads.privateProgress(server.job, "first")).thenThrow(lost);
+
+        assertThatThrownBy(() -> server.closing().close(server.job, identity(server), Map.of()))
+                .isSameAs(lost);
+        verify(reads, never()).privateProgress(server.job, "second");
     }
 
     @Test

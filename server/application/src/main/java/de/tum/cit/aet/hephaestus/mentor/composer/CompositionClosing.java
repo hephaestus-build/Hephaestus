@@ -139,7 +139,7 @@ public class CompositionClosing {
         var scopes = compositionAdmissions.privateScopes(job);
         CompositionSessions.checkSessionKeys(scopes, sessions.keySet());
         var attempt = new Attempt();
-        closePlan(job, identity, null, stops, attempt);
+        attempt.tryClose(() -> closePlan(job, identity, null, stops, attempt));
         for (String scope : scopes) {
             var own = new LinkedHashMap<FeedbackDestination, CompositionStop>();
             for (var destination : List.of(FeedbackDestination.PRACTICE_PAGE, FeedbackDestination.CONVERSATION)) {
@@ -157,7 +157,7 @@ public class CompositionClosing {
                                 || shared == CompositionStop.INPUTS_GONE
                                 || shared == CompositionStop.INPUTS_ERASED)) own.put(destination, shared);
             }
-            closePlan(job, identity, scope, own, attempt);
+            attempt.tryClose(() -> closePlan(job, identity, scope, own, attempt));
         }
         return finish(job, identity, attempt);
     }
@@ -170,6 +170,23 @@ public class CompositionClosing {
         CompositionStop handedOn;
 
         boolean unrecorded;
+
+        @Nullable
+        RuntimeException failure;
+
+        void tryClose(Runnable close) {
+            try {
+                close.run();
+            } catch (StaleRunException
+                    | ResultAdmissionService.StaleAttemptException
+                    | AdmissionConflictException lost) {
+                // A stale claim cannot write for anyone else.
+                throw lost;
+            } catch (RuntimeException failed) {
+                if (failure == null) failure = failed;
+                else if (failure != failed) failure.addSuppressed(failed);
+            }
+        }
     }
 
     private void closePlan(
@@ -251,7 +268,10 @@ public class CompositionClosing {
             ReviewJob job, ResultAdmissionService.AdmissionIdentity identity, Attempt attempt) {
         if (attempt.unrecorded) {
             // A retry cannot free space in the review history. Finish any smaller writes that still fit.
-            for (var withholding : attempt.deferred) settle(withholding);
+            for (var withholding : attempt.deferred) attempt.tryClose(() -> settle(withholding));
+        }
+        if (attempt.failure != null) throw attempt.failure;
+        if (attempt.unrecorded) {
             stopRepair(job, CompositionStop.UNEXPECTED);
             compositionAdmissions.markCompositionUnrecorded(identity);
             return null;
@@ -346,9 +366,10 @@ public class CompositionClosing {
         var all = new LinkedHashMap<FeedbackDestination, CompositionStop>();
         for (var destination : FeedbackDestination.values()) all.put(destination, stop);
         var attempt = new Attempt();
-        withholdPlan(job, plans.beforeAnswers(job, identity), all, attempt);
-        for (String scope : compositionAdmissions.privateScopes(job))
-            withholdPlan(job, plans.current(job, identity, scope, true), all, attempt);
+        var scopes = compositionAdmissions.privateScopes(job);
+        attempt.tryClose(() -> withholdPlan(job, plans.beforeAnswers(job, identity), all, attempt));
+        for (String scope : scopes)
+            attempt.tryClose(() -> withholdPlan(job, plans.current(job, identity, scope, true), all, attempt));
         return finish(job, identity, attempt);
     }
 
