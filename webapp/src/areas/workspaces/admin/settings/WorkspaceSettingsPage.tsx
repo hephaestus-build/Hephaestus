@@ -47,8 +47,9 @@ export function WorkspaceSettingsHeader({
 }
 
 export interface WorkspaceSettingsPageProps {
-	/** Whether members get value from the workspace yet, first because it is what an admin acts on. */
+	/** Whether members get value from the workspace yet. */
 	setupSummary?: ReactNode;
+	notices?: ReactNode;
 	/** The support resources that the workspace saved itself. Absent when it has none. */
 	supportResources?: ReactNode;
 	security?: ReactNode;
@@ -63,6 +64,7 @@ export interface WorkspaceSettingsPageProps {
 
 export function WorkspaceSettingsPage({
 	setupSummary,
+	notices,
 	supportResources,
 	security,
 	mcpClients,
@@ -127,5 +129,10 @@ export function WorkspaceSettingsPage({
 			content: <WorkspaceDangerZoneSettings workspaceSlug={workspaceSlug} {...dangerZone} />,
 		},
 	];
-	return <SettingsSections sections={sections.filter(({ content }) => rendersContent(content))} />;
+	return (
+		<>
+			{notices}
+			<SettingsSections sections={sections.filter(({ content }) => rendersContent(content))} />
+		</>
+	);
 }

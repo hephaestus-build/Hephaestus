@@ -3,18 +3,21 @@ package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 import static de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabMrResolver.GRAPHQL_TIMEOUT;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.PostedText;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter.Footer;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.CommentText;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentFormatter;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentFormatter.Footer;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentTargetResolver;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabDiscussionNotes.CommandDiscussion;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabMrResolver.MrCoordinates;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentAnchor;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentBatch;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyForm;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
@@ -22,17 +25,12 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyWriteFence;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyWriteResult;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDeliveryException;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
-import de.tum.cit.aet.hephaestus.delivery.spi.LineNote;
-import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
-import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkPackage;
+import de.tum.cit.aet.hephaestus.delivery.spi.InlineComment;
+import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
-import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -61,7 +59,7 @@ import tools.jackson.databind.JsonNode;
 @ConditionalOnServerRole
 @OutboundEgressGateway
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
-public class GitLabLineNoteWriter implements LineNoteWriter {
+public class GitLabLineNoteWriter implements InlineCommentWriter {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabLineNoteWriter.class);
 
@@ -78,17 +76,17 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
     private final GitLabNotesApi http;
     private final GitLabDiffVersionReader diffVersions;
     private final OutboundEgressGuard egressGuard;
-    private final ScmFeedbackTargetResolver targets;
-    private final ScmFeedbackFormatter formatter;
+    private final ScmCommentTargetResolver targets;
+    private final ScmCommentFormatter formatter;
     private final GitLabOwnNotes own;
 
     public GitLabLineNoteWriter(
             GitLabCalls gitlab,
             GitLabNotesApi http,
             OutboundEgressGuard egressGuard,
-            ScmFeedbackTargetResolver targets,
+            ScmCommentTargetResolver targets,
             GitLabDiffVersionReader diffVersions,
-            ScmFeedbackFormatter formatter) {
+            ScmCommentFormatter formatter) {
         this.gitlab = gitlab;
         this.http = http;
         this.egressGuard = egressGuard;
@@ -96,7 +94,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
         this.diffVersions = diffVersions;
         this.formatter = formatter;
         this.own = new GitLabOwnNotes(
-                gitlab, http, egressGuard, body -> ScmFeedbackFormatter.lastDeliveryKey(body) != null);
+                gitlab, http, egressGuard, body -> ScmCommentFormatter.lastDeliveryKey(body) != null);
     }
 
     @Override
@@ -110,7 +108,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
      * must still name the reviewed request: GitLab can give a deleted request's number to a new one.
      */
     @Override
-    public LiveHead liveHead(FeedbackTarget target) {
+    public LiveHead liveHead(CommentTarget target) {
         long workspace = target.item().workspaceId();
         try {
             String reviewed = target.reachable().reviewedHead();
@@ -193,7 +191,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
     }
 
     @Override
-    public CopyWriteResult postPackage(FeedbackTarget target, OnWorkPackage publication, CopyWriteFence fence) {
+    public CopyWriteResult postPackage(CommentTarget target, CommentBatch publication, CopyWriteFence fence) {
         if (publication.copyIds().isEmpty()) return CopyWriteResult.of(List.of());
         long workspace = target.item().workspaceId();
         boolean fenced = false;
@@ -203,18 +201,18 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
             var place = target.reachable();
             if (place.base() == null
                     && publication.notes().stream()
-                            .anyMatch(note -> note.anchor().side() == CitationSide.OLD))
-                return LineNoteWriter.notSent(
+                            .anyMatch(note -> note.anchor().side() == CommentAnchor.Side.OLD))
+                return InlineCommentWriter.notSent(
                         this, target, publication, CopyNotSentReason.ANCHOR_VERSION_MISSING, Level.WARN);
             String revision = place.head();
             if (revision == null)
-                return LineNoteWriter.notSent(
+                return InlineCommentWriter.notSent(
                         this, target, publication, CopyNotSentReason.REVIEWED_VERSION_UNREADABLE, Level.WARN);
             GitLabCalls.Access access;
             try {
                 access = gitlab.ofWorkspace(workspace);
             } catch (IllegalStateException unavailable) {
-                return LineNoteWriter.notSent(
+                return InlineCommentWriter.notSent(
                         this, target, publication, CopyNotSentReason.TARGET_UNAVAILABLE, Level.WARN);
             }
             String project = GitLabNotesApi.projectUrl(access, mr);
@@ -224,7 +222,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                 // Even a partial submitted package is never followed by a second notification.
                 // A receipt is recorded only on a fenced copy.
                 if (!fence.beforeCreate(publication.copyIds(), List.of()))
-                    return LineNoteWriter.notSent(
+                    return InlineCommentWriter.notSent(
                             this, target, publication, CopyNotSentReason.FENCE_REFUSED, Level.INFO);
                 return CopyWriteResult.of(found);
             }
@@ -235,7 +233,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                 } catch (FeedbackDeliveryException unavailable) {
                     if (FeedbackDeliveryException.beforeWrite(unavailable) == CopyNotSentReason.RATE_LIMITED)
                         throw unavailable;
-                    return LineNoteWriter.notSent(
+                    return InlineCommentWriter.notSent(
                             this, target, publication, CopyNotSentReason.DIFF_VERSION_UNAVAILABLE, Level.WARN);
                 }
             }
@@ -244,15 +242,16 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
             for (var note : publication.notes()) {
                 if (note.anchor().endLine() != null) {
                     if (version == null)
-                        return LineNoteWriter.notSent(
+                        return InlineCommentWriter.notSent(
                                 this, target, publication, CopyNotSentReason.DIFF_VERSION_UNAVAILABLE, Level.WARN);
                     if (note.anchor().side() == null)
-                        return LineNoteWriter.notSent(
+                        return InlineCommentWriter.notSent(
                                 this, target, publication, CopyNotSentReason.ANCHOR_SIDE_MISSING, Level.WARN);
                 }
                 var position = version == null ? null : GitLabDiffPositions.build(version, note.anchor());
-                String anchorVersion =
-                        note.anchor().side() == CitationSide.OLD ? Objects.requireNonNull(place.base()) : revision;
+                String anchorVersion = note.anchor().side() == CommentAnchor.Side.OLD
+                        ? Objects.requireNonNull(place.base())
+                        : revision;
                 var linked = Map.<String, Object>of(
                         "note", locationBody(footer, project, anchorVersion, note.anchor(), note));
                 if (position == null) {
@@ -286,10 +285,12 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                     .map(RateLimitSnapshot::remaining)
                     .filter(left -> left < calls)
                     .isPresent())
-                return LineNoteWriter.notSent(this, target, publication, CopyNotSentReason.RATE_LIMITED, Level.INFO);
+                return InlineCommentWriter.notSent(
+                        this, target, publication, CopyNotSentReason.RATE_LIMITED, Level.INFO);
             // A refused fence started nothing: the copies stay as they were.
             if (!fence.beforeCreate(publication.copyIds(), List.of()))
-                return LineNoteWriter.notSent(this, target, publication, CopyNotSentReason.FENCE_REFUSED, Level.INFO);
+                return InlineCommentWriter.notSent(
+                        this, target, publication, CopyNotSentReason.FENCE_REFUSED, Level.INFO);
             fenced = true;
             for (var entry : expected.entrySet()) {
                 if (pending.contains(entry.getKey())) continue;
@@ -327,7 +328,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                 // A top-level summary alone has no draft for the provider to discard. Staging keeps the summary's
                 // marker for a command even without its thread, so readback can delete a stranded reply draft.
                 if (expected.isEmpty())
-                    return LineNoteWriter.notSent(
+                    return InlineCommentWriter.notSent(
                             this, target, publication, CopyNotSentReason.FENCE_REFUSED, Level.INFO);
                 return discarded(target, staging, publication, Level.INFO);
             }
@@ -355,7 +356,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
             // A request without an answer, a draft creation too, may still land: only a later readback settles it.
             if (fenced) return publication.attempted();
             var reason = FeedbackDeliveryException.beforeWrite(unknown);
-            return LineNoteWriter.notSent(
+            return InlineCommentWriter.notSent(
                     this,
                     target,
                     publication,
@@ -366,10 +367,9 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
 
     /** Where a package stages its drafts: the merge request, and each note's write marker by its delivery key. */
     private record Staging(GitLabCalls.Access gitlab, MrCoordinates mr, Map<String, String> markers) {
-        static Staging of(
-                GitLabCalls.Access gitlab, MrCoordinates mr, OnWorkPackage publication, FeedbackTarget target) {
-            var markers =
-                    publication.notes().stream().collect(Collectors.toMap(LineNote::writeKey, LineNote::writeMarker));
+        static Staging of(GitLabCalls.Access gitlab, MrCoordinates mr, CommentBatch publication, CommentTarget target) {
+            var markers = publication.notes().stream()
+                    .collect(Collectors.toMap(InlineComment::writeKey, InlineComment::writeMarker));
             var summary = publication.summary();
             if (summary != null && target.commandCommentId() != null)
                 markers.put(GitLabDiscussionNotes.summaryKey(summary), Objects.requireNonNull(summary.writeMarker()));
@@ -391,19 +391,19 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
         var found = new HashSet<String>();
         for (var draft : drafts(staging)) {
             String body = draft.path("note").asString("");
-            String key = ScmFeedbackFormatter.lastDeliveryKey(body);
+            String key = ScmCommentFormatter.lastDeliveryKey(body);
             var fields = key == null ? null : expected.get(key);
             // A lost response can leave the linked draft in place. The final check accepts only the chosen form.
             var linked = key == null ? null : alternatives.get(key);
             if (linked != null
                     && linked.get("note") instanceof String text
-                    && ScmFeedbackFormatter.sameCopy(body, text)) {
+                    && ScmCommentFormatter.sameCopy(body, text)) {
                 fields = linked;
                 expected.put(Objects.requireNonNull(key), linked);
             }
             if (fields == null
                     || !(fields.get("note") instanceof String note)
-                    || !ScmFeedbackFormatter.sameCopy(body, note)
+                    || !ScmCommentFormatter.sameCopy(body, note)
                     || !found.add(key)
                     || !draft.path("author_id").isIntegralNumber()
                     || draft.path("author_id").longValue() != author
@@ -434,9 +434,9 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
      * Ends a send that stopped before its publication. Nothing was published, so once GitLab confirms that the
      * package's drafts are gone, no copy of the package exists.
      */
-    private CopyWriteResult discarded(FeedbackTarget target, Staging staging, OnWorkPackage publication, Level level) {
+    private CopyWriteResult discarded(CommentTarget target, Staging staging, CommentBatch publication, Level level) {
         return discard(staging)
-                ? LineNoteWriter.notSent(this, target, publication, CopyNotSentReason.DRAFTS_DISCARDED, level)
+                ? InlineCommentWriter.notSent(this, target, publication, CopyNotSentReason.DRAFTS_DISCARDED, level)
                 : publication.attempted();
     }
 
@@ -449,11 +449,11 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
         try {
             for (var draft : drafts(staging)) {
                 String body = draft.path("note").asString("");
-                String key = ScmFeedbackFormatter.lastDeliveryKey(body);
+                String key = ScmCommentFormatter.lastDeliveryKey(body);
                 if (key == null) continue;
                 String marker = staging.markers().get(key);
                 if (marker != null
-                        && ScmFeedbackFormatter.carries(body, marker)
+                        && ScmCommentFormatter.carries(body, marker)
                         && draft.path("id").isIntegralNumber()
                         && !delete(staging, draft.path("id").longValue())) return false;
             }
@@ -487,7 +487,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
     }
 
     private List<CopyReceipt> packageReceipts(
-            GitLabCalls.Access access, MrCoordinates mr, OnWorkPackage publication, Scan scan) {
+            GitLabCalls.Access access, MrCoordinates mr, CommentBatch publication, Scan scan) {
         var result = new ArrayList<CopyReceipt>();
         for (var note : publication.notes()) {
             var copy = scan.copies().get(note.writeKey());
@@ -502,7 +502,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                 String body = note.path("body").asString("");
                 String marker = summary.writeMarker();
                 if (marker == null || !body.contains(marker)) continue;
-                if (!ScmFeedbackFormatter.carries(body, marker)
+                if (!ScmCommentFormatter.carries(body, marker)
                         || note.path("author").path("id").longValue() != scan.author()
                         || !note.path("id").isIntegralNumber()
                         || note.path("id").longValue() <= 0
@@ -545,7 +545,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
     }
 
     @Override
-    public @Nullable List<CopyReceipt> findPosted(FeedbackTarget target, OnWorkPackage publication) {
+    public @Nullable List<CopyReceipt> findPosted(CommentTarget target, CommentBatch publication) {
         try {
             return findPosted(
                     target,
@@ -557,7 +557,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
     }
 
     private @Nullable List<CopyReceipt> findPosted(
-            FeedbackTarget target, OnWorkPackage publication, GitLabCalls.Access access) {
+            CommentTarget target, CommentBatch publication, GitLabCalls.Access access) {
         try {
             var mr = GitLabMrResolver.parseSubjectExternalId(targets.subject(target, kind()));
             // The package's drafts are private: readback deletes them, so a draft that a stop or a crash left never
@@ -572,9 +572,10 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
     }
 
     // Partial discussions, missing identity, or incomplete pagination cannot prove a copy absent.
-    private Scan indexCopies(GitLabCalls.Access access, MrCoordinates mr, List<LineNote> items, FeedbackTarget target) {
-        Map<String, LineNote> expected = new HashMap<>();
-        for (LineNote item : items) {
+    private Scan indexCopies(
+            GitLabCalls.Access access, MrCoordinates mr, List<InlineComment> items, CommentTarget target) {
+        Map<String, InlineComment> expected = new HashMap<>();
+        for (InlineComment item : items) {
             expected.putIfAbsent(item.writeKey(), item);
         }
         Map<String, Copy> copies = new LinkedHashMap<>();
@@ -614,7 +615,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                                     mr,
                                     Objects.requireNonNull(expected.get(entry.getKey())),
                                     entry.getValue()));
-                    return new Scan(copies, GitLabSyncConstants.extractNumericId(currentUserId), command);
+                    return new Scan(copies, GitLabCalls.extractNumericId(currentUserId), command);
                 }
                 if (!Boolean.TRUE.equals(hasNextPage)
                         || page == MAX_DISCUSSION_PAGES
@@ -635,8 +636,8 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
     private @Nullable CommandDiscussion indexDiscussion(
             @Nullable Object node,
             String currentUserId,
-            FeedbackTarget target,
-            Map<String, LineNote> expected,
+            CommentTarget target,
+            Map<String, InlineComment> expected,
             Map<String, Copy> copies,
             @Nullable CommandDiscussion earlier) {
         if (!(node instanceof Map<?, ?> discussion)
@@ -663,11 +664,11 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                 found = GitLabDiscussionNotes.commandDiscussion(note, discussionId);
             }
             if (Boolean.TRUE.equals(note.get("system"))) continue;
-            String key = ScmFeedbackFormatter.lastDeliveryKey(body);
+            String key = ScmCommentFormatter.lastDeliveryKey(body);
             if (key == null) {
                 continue;
             }
-            LineNote item = expected.get(key);
+            InlineComment item = expected.get(key);
             CopyForm copyForm = null;
             boolean rangePending = false;
             if (item != null
@@ -688,25 +689,25 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
     }
 
     // A range copy names its placement; a body without it is an end-line copy, as written before ranges.
-    private String lineBody(Footer footer, LineNote item) {
+    private String lineBody(Footer footer, InlineComment item) {
         if (!item.anchor().ranged()) return postedBody(footer, item);
-        return footer.appendLineNotePrompt(PostedText.of(item.body()))
+        return footer.appendLineNotePrompt(CommentText.of(item.body()))
                 + "\n"
-                + ScmFeedbackFormatter.provenanceLine(item.provenance())
+                + ScmCommentFormatter.provenanceLine(item.provenance())
                 + RANGE_PLACEMENT
                 + "\n"
                 + item.writeMarker();
     }
 
     // Only GitLab's record of both ends verifies a placed range; a range it does not hold proves nothing delivered.
-    private Copy confirmRange(GitLabCalls.Access gitlab, MrCoordinates mr, LineNote item, Copy copy) {
+    private Copy confirmRange(GitLabCalls.Access gitlab, MrCoordinates mr, InlineComment item, Copy copy) {
         String discussion = copy.discussionId();
         String segment = discussion != null && discussion.startsWith(GitLabDiscussionNotes.DISCUSSION_GID)
                 ? discussion.substring(GitLabDiscussionNotes.DISCUSSION_GID.length())
                 : "";
         if (!GitLabDiscussionNotes.SEGMENT.matcher(segment).matches())
             throw new FeedbackDeliveryException("A GitLab range thread has no readable identity");
-        long noteId = GitLabSyncConstants.extractNumericId(copy.noteId());
+        long noteId = GitLabCalls.extractNumericId(copy.noteId());
         GitLabNotesApi.Answer answer =
                 http.exchange(HttpMethod.GET, GitLabNotesApi.discussion(gitlab, mr, segment), null);
         JsonNode thread = answer.json();
@@ -716,22 +717,23 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
         for (JsonNode candidate : thread.path("notes"))
             if (candidate.path("id").isIntegralNumber() && candidate.path("id").longValue() == noteId) note = candidate;
         if (note == null) throw new FeedbackDeliveryException("A GitLab range thread was not read completely");
-        FeedbackAnchor anchor = item.anchor();
-        String side = anchor.side() == CitationSide.OLD ? "old_line" : "new_line";
+        CommentAnchor anchor = item.anchor();
+        String side = anchor.side() == CommentAnchor.Side.OLD ? "old_line" : "new_line";
         JsonNode range = note.path("position").path("line_range");
         return copy.confirmed(Objects.equals(anchor.startLine(), GitLabDiscussionNotes.line(range.path("start"), side))
                 && Objects.equals(anchor.endLine(), GitLabDiscussionNotes.line(range.path("end"), side)));
     }
 
-    private String postedBody(Footer footer, LineNote item) {
-        return footer.appendLineNotePrompt(PostedText.of(item.body()))
+    private String postedBody(Footer footer, InlineComment item) {
+        return footer.appendLineNotePrompt(CommentText.of(item.body()))
                 + "\n"
-                + ScmFeedbackFormatter.provenanceLine(item.provenance())
+                + ScmCommentFormatter.provenanceLine(item.provenance())
                 + item.writeMarker();
     }
 
     // File names stay inside the encoded URL; link text contains only line coordinates.
-    private String locationBody(Footer footer, String projectUrl, String revision, FeedbackAnchor diff, LineNote item) {
+    private String locationBody(
+            Footer footer, String projectUrl, String revision, CommentAnchor diff, InlineComment item) {
         if (diff.endLine() == null)
             return "**[View file]("
                     + projectUrl
@@ -758,7 +760,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
             @Nullable String url,
             @Nullable CopyForm copyForm,
             boolean rangePending) {
-        CopyReceipt preserved(LineNote item) {
+        CopyReceipt preserved(InlineComment item) {
             var disposition = copyForm == CopyForm.FILE_NOTE && item.anchor().endLine() != null
                     ? CopyDisposition.FELL_BACK
                     : CopyDisposition.PRESERVED_EXISTING;
@@ -784,16 +786,16 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
 
     // GitLab has no node(id:) root field; its merge request notes API reads and edits every note type by REST id.
     @Override
-    public List<CopyUpdateReceipt> retract(FeedbackTarget target, List<CopyReceipt> copies) {
+    public List<CopyUpdateReceipt> retract(CommentTarget target, List<CopyReceipt> copies) {
         return own.rewrite(
                 target.item().workspaceId(),
                 targets.subject(target, kind()),
                 copies,
-                (copy, access, type, original) -> ScmFeedbackFormatter.withdrawnCopyBody(original));
+                (copy, access, type, original) -> ScmCommentFormatter.withdrawnCopyBody(original));
     }
 
     @Override
-    public List<CopyUpdateReceipt> restore(FeedbackTarget target, List<RetractedNote> notes) {
+    public List<CopyUpdateReceipt> restore(CommentTarget target, List<RetractedNote> notes) {
         var footer = formatter.footer(target.item());
         var byCopy = notes.stream().collect(Collectors.toMap(note -> note.copy().copyId(), RetractedNote::note));
         return own.rewrite(
@@ -802,10 +804,10 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                 notes.stream().map(RetractedNote::copy).toList(),
                 (copy, access, type, original) -> {
                     var item = Objects.requireNonNull(byCopy.get(copy.copyId()));
-                    if (!item.writeKey().equals(ScmFeedbackFormatter.lastDeliveryKey(original))) return null;
+                    if (!item.writeKey().equals(ScmCommentFormatter.lastDeliveryKey(original))) return null;
                     if ("DiffNote".equals(type)) return lineBody(footer, item);
                     var mr = GitLabMrResolver.parseSubjectExternalId(targets.subject(target, kind()));
-                    String revision = item.anchor().side() == CitationSide.OLD
+                    String revision = item.anchor().side() == CommentAnchor.Side.OLD
                             ? target.reachable().base()
                             : target.reachable().reviewedHead();
                     return revision == null
@@ -816,7 +818,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
     }
 
     @Override
-    public List<CopyUpdateReceipt> editOwn(FeedbackTarget target, List<OwnedEdit> notes) {
+    public List<CopyUpdateReceipt> editOwn(CommentTarget target, List<OwnedEdit> notes) {
         var footer = formatter.footer(target.item());
         var byCopy = notes.stream().collect(Collectors.toMap(note -> note.copy().copyId(), note -> note));
         return own.rewrite(
@@ -825,10 +827,10 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                 notes.stream().map(OwnedEdit::copy).toList(),
                 (copy, access, type, original) -> {
                     var edit = Objects.requireNonNull(byCopy.get(copy.copyId()));
-                    if (!edit.previousWriteKey().equals(ScmFeedbackFormatter.lastDeliveryKey(original))) return null;
+                    if (!edit.previousWriteKey().equals(ScmCommentFormatter.lastDeliveryKey(original))) return null;
                     if ("DiffNote".equals(type)) return lineBody(footer, edit.note());
                     var mr = GitLabMrResolver.parseSubjectExternalId(targets.subject(target, kind()));
-                    String revision = edit.note().anchor().side() == CitationSide.OLD
+                    String revision = edit.note().anchor().side() == CommentAnchor.Side.OLD
                             ? target.reachable().base()
                             : target.reachable().reviewedHead();
                     return revision == null
@@ -843,7 +845,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
     }
 
     @Override
-    public List<CopyUpdateReceipt> delete(FeedbackTarget target, List<CopyReceipt> copies) {
+    public List<CopyUpdateReceipt> delete(CommentTarget target, List<CopyReceipt> copies) {
         return own.delete(target.item().workspaceId(), targets.subject(target, kind()), copies);
     }
 }

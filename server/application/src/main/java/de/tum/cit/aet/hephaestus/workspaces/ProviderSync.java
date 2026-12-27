@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import java.util.Set;
 import java.util.function.LongPredicate;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A provider sync's hold on the people that it may write, on their accounts and on their workspace. Only
@@ -29,8 +30,20 @@ public final class ProviderSync {
         this.tryHoldUnerased = tryHoldUnerased;
     }
 
+    public long workspaceId() {
+        return workspace.getId();
+    }
+
+    public @Nullable Long organizationId() {
+        return workspace.getOrganizationId();
+    }
+
+    public boolean hasSyncedMembers() {
+        return workspace.getMembersSyncedAt() != null;
+    }
+
     /** The workspace, locked. */
-    public Workspace workspace() {
+    Workspace workspace() {
         return workspace;
     }
 

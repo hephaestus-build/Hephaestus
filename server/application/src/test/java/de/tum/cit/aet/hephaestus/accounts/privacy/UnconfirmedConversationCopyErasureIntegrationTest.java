@@ -1364,6 +1364,81 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                         postedReply(CHANNEL, plain), postedReply(CHANNEL, threaded), postedReply(CHANNEL, redacted));
     }
 
+    @Test
+    void shouldListTheDmOfASelectedFeedbackCopyAlongsideItsReceipt() {
+        long mate = teammate("D0OTHER");
+        Asked asked = deliveredTo(conversations.findOrCreateMain(workspace.getId(), mate), "D0OTHER", developer);
+        action(asked, mate, Duration.ZERO, "PRESENT", "REPEATED");
+        endPost(asked, "DONE", "COMPLETED");
+
+        assertThat(personData.preview(administrator, developer, List.of()).copies())
+                .containsExactlyInAnyOrder(
+                        new ListedCopy(workspace.getId(), postedReply("D0OTHER", asked), CopyHandler.HEPHAESTUS),
+                        new ListedCopy(
+                                workspace.getId(),
+                                "slack:" + TEAM + "/D0OTHER?after=" + asked.slackTs() + "&answers=1",
+                                CopyHandler.ADMINISTRATOR));
+    }
+
+    @Test
+    void shouldSelectTheDmOnResumeAfterTheOutboxDeletesTheNamedMessage() {
+        long mate = teammate("D0OTHER");
+        Asked asked = deliveredTo(conversations.findOrCreateMain(workspace.getId(), mate), "D0OTHER", developer);
+        String line = "slack:" + TEAM + "/D0OTHER?after=" + asked.slackTs() + "&answers=1";
+        action(asked, mate, Duration.ZERO, "PRESENT", "REPEATED");
+        endPost(asked, "DONE", "COMPLETED");
+        UUID request = previewId();
+        personData.requestErasure(request, administrator, false, true);
+        personData.run(request);
+        answerDeletes(request);
+        assertThat(deleted).containsExactly(postedReply("D0OTHER", asked));
+
+        // An earlier release froze only the receipt. The teammate's conversation is outside this account's selection.
+        dropFromSelection(request, SlackReplyDeletion.STORE, "locator", line);
+        jdbc.update(
+                "UPDATE person_data_request SET state='FAILED',failure_code='SELECTION_INCOMPLETE' WHERE id=?",
+                request);
+        var stopped = personData.get(request);
+        assertThat(stopped.request().getSelectedAgainAt()).isNotNull();
+        assertThat(stopped.request().getListedCopiesJson()).isNull();
+        assertThat(stopped.copies()).extracting(ListedCopy::locator).doesNotContain(line);
+
+        assertThatThrownBy(() -> personData.requestErasure(request, administrator, false, true))
+                .isInstanceOf(ExternalCopiesFoundOnResume.class)
+                .hasMessageContaining(line);
+        assertThat(personData.get(request).copies())
+                .contains(new ListedCopy(workspace.getId(), line, CopyHandler.ADMINISTRATOR));
+
+        personData.requestErasure(request, administrator, false, true);
+        finishErasure(request);
+        assertComplete(request);
+    }
+
+    @Test
+    void shouldListOnlyTheReceiptWhileTheRemovalWaitsForAnotherAttempt() {
+        Asked asked = answered(main, CHANNEL);
+        action(asked, developer, Duration.ZERO, "GONE");
+        jdbc.update(
+                "UPDATE agent_action SET state='ADMITTED',leased_until=NULL,write_started_at=NULL,"
+                        + "next_attempt_at=now()+interval '1 hour' WHERE idempotency_key=?",
+                postKey(asked));
+
+        assertThat(personData.preview(administrator, developer, List.of()).copies())
+                .containsExactly(
+                        new ListedCopy(workspace.getId(), postedReply(CHANNEL, asked), CopyHandler.HEPHAESTUS));
+    }
+
+    @Test
+    void shouldKeepTheDmInTheListAfterARemovalByKey() {
+        Asked asked = ended(main, CHANNEL);
+        action(asked, developer, Duration.ZERO, "GONE", "REPEATED");
+        endPost(asked, "DONE", "COMPLETED");
+
+        assertThat(personData.preview(administrator, developer, List.of()).copies())
+                .containsExactly(
+                        new ListedCopy(workspace.getId(), unconfirmedAnswers(asked, 1), CopyHandler.ADMINISTRATOR));
+    }
+
     /** #5842: Slack refuses to delete an answer, so the erasure lists it until the administrator resolves it. */
     @Test
     void shouldListAnOwnAnswerThatSlackDoesNotDelete() {
@@ -2056,14 +2131,18 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
     }
 
     private void action(Asked asked, long account, Duration age, String wanted) {
+        action(asked, account, age, wanted, null);
+    }
+
+    private void action(Asked asked, long account, Duration age, String wanted, @Nullable String retryBlock) {
         jdbc.update(
                 """
                 INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,payload,
                     subject_account_id,attempts,max_attempts,lease_epoch,leased_until,write_started_at,next_attempt_at,
-                    created_at,updated_at, wanted, seen)
+                    created_at,updated_at, wanted, seen, slack_retry_block)
                 VALUES (uuidv7(),?,'SLACK_POST',?,?,'v0:'||gen_random_uuid(),'EXECUTING',
                     jsonb_build_object('entryId',?::text),?,1,8,1,now()+interval '1 hour',now(),now(),
-                    now()-make_interval(secs=>?),now(), ?, 'UNKNOWN')
+                    now()-make_interval(secs=>?),now(), ?, 'UNKNOWN', ?)
                 """,
                 workspace.getId(),
                 postKey(asked),
@@ -2071,7 +2150,8 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                 asked.question().toString(),
                 account,
                 age.toSeconds(),
-                wanted);
+                wanted,
+                retryBlock);
     }
 
     /** Ends the send of {@link #post} with Slack's answer. */

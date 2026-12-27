@@ -44,7 +44,10 @@ const shots: Shot[] = [
 		name: "ai-choice",
 		// Show all three choices, including the limits on each model.
 		viewport: { ...VIEWPORT, height: 848 },
-		inView: (page) => page.getByRole("radiogroup", { name: "Which AI can answer your questions and review your work?" }),
+		inView: (page) =>
+			page.getByRole("radiogroup", {
+				name: "Which AI can answer your questions and review your work?",
+			}),
 		route: `/w/${WORKSPACE}/onboarding`,
 		role: "MEMBER",
 		ready: (page) => page.getByRole("heading", { name: "Your AI choice" }),

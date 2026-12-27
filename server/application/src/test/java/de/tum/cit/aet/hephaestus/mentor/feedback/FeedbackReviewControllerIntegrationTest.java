@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
-import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
@@ -47,7 +46,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegrationTest {
@@ -66,9 +64,6 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
 
     @Autowired
     JdbcClient jdbcClient;
-
-    @MockitoBean
-    RegisteredItemLabels labels;
 
     String route() {
         return "/workspaces/" + workspace.getWorkspaceSlug() + "/practices/reviews/feedback";

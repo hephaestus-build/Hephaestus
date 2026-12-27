@@ -19,10 +19,10 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDeliveryException;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryReceipt;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
@@ -82,7 +82,7 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
                                 new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1L, null, 1L),
                                 "owner/repo#42",
                                 null),
-                        new SummaryHandle("IC_comment456", null),
+                        new SummaryReceipt("IC_comment456", null),
                         ScmFeedbackFixtures.summary("body", "marker")))
                 .isInstanceOf(OutboundEgressSuppressedException.class);
         verifyNoInteractions(gitHub);
@@ -90,7 +90,7 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
 
     @Test
     void updateSummary_editsInPlace_returnsEdited() {
-        FeedbackTarget target = ScmFeedbackFixtures.target(
+        CommentTarget target = ScmFeedbackFixtures.target(
                 new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1L, null, 1L), "owner/repo#42", null);
 
         HttpGraphQlClient client = mock(HttpGraphQlClient.class);
@@ -103,7 +103,7 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
 
         var outcome = channel.updateSummary(
                 target,
-                new SummaryHandle("IC_prior", null),
+                new SummaryReceipt("IC_prior", null),
                 ScmFeedbackFixtures.summary("new body for @alice", "marker"));
 
         assertThat(outcome.kind()).isEqualTo(CopyUpdateKind.EDITED);
@@ -121,7 +121,7 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void updateSummary_reviewSummary_editsTheReviewBodyInPlace(boolean command) {
-        FeedbackTarget target = ScmFeedbackFixtures.target(
+        CommentTarget target = ScmFeedbackFixtures.target(
                 new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1L, null, 1L), "owner/repo#42", null);
 
         HttpGraphQlClient client = mock(HttpGraphQlClient.class);
@@ -134,10 +134,10 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
         when(spec.execute()).thenReturn(Mono.just(response));
 
         var reply = command
-                ? new FeedbackTarget(target.item(), target.integration(), target.version(), 87L, target.place())
+                ? new CommentTarget(target.item(), target.integration(), target.version(), 87L, target.place())
                 : target;
         var summary = ScmFeedbackFixtures.summary("corrected", "marker");
-        var outcome = channel.updateSummary(reply, new SummaryHandle("PRR_prior", null), summary);
+        var outcome = channel.updateSummary(reply, new SummaryReceipt("PRR_prior", null), summary);
 
         String link = command
                 ? "In reply to [the review request](https://github.com/owner/repo/pull/42#issuecomment-87)\n\n"
@@ -153,24 +153,24 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
 
     @Test
     void updateSummary_blankExternalId_throws() {
-        FeedbackTarget target = ScmFeedbackFixtures.target(
+        CommentTarget target = ScmFeedbackFixtures.target(
                 new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1L, null, 1L), "owner/repo#42", null);
         assertThatThrownBy(() -> channel.updateSummary(
-                        target, new SummaryHandle("  ", null), ScmFeedbackFixtures.summary("body", "marker")))
+                        target, new SummaryReceipt("  ", null), ScmFeedbackFixtures.summary("body", "marker")))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Summary reference is blank");
     }
 
     @Test
     void updateSummary_limited_changesNothing() {
-        FeedbackTarget target = ScmFeedbackFixtures.target(
+        CommentTarget target = ScmFeedbackFixtures.target(
                 new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1L, null, 1L), "owner/repo#42", null);
         when(access.graphQl(any(), any()))
                 .thenReturn(ScriptedGraphQlClient.of(request -> Mono.error(
                         new ProviderReply.ThrottleException(Instant.now().plusSeconds(60)))));
 
         var outcome = channel.updateSummary(
-                target, new SummaryHandle("IC_prior", null), ScmFeedbackFixtures.summary("body", "marker"));
+                target, new SummaryReceipt("IC_prior", null), ScmFeedbackFixtures.summary("body", "marker"));
 
         assertThat(outcome.kind()).isEqualTo(CopyUpdateKind.LIMITED);
     }
@@ -205,7 +205,7 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
         var outcome = channel.updateSummary(
                 ScmFeedbackFixtures.target(
                         new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1L, null, 1L), subject, null),
-                new SummaryHandle("IC_prior", null),
+                new SummaryReceipt("IC_prior", null),
                 ScmFeedbackFixtures.summary("body", "marker"));
 
         assertThat(outcome.kind()).isEqualTo(expected);
@@ -254,7 +254,7 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
                                 new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1L, null, 1L),
                                 "owner/repo#42",
                                 null),
-                        new SummaryHandle(summary, null),
+                        new SummaryReceipt(summary, null),
                         ScmFeedbackFixtures.summary("body", "marker"))
                 .kind();
     }
@@ -281,6 +281,6 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
 
     @Test
     void blankNativeSummaryIdCannotAcknowledgeDelivery() {
-        assertThatThrownBy(() -> new SummaryHandle(" ", null)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new SummaryReceipt(" ", null)).isInstanceOf(IllegalArgumentException.class);
     }
 }

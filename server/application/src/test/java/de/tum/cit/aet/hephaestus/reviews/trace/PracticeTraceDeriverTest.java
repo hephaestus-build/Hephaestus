@@ -17,6 +17,8 @@ import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 @Tag("unit")
 class PracticeTraceDeriverTest {
@@ -71,8 +73,11 @@ class PracticeTraceDeriverTest {
                 .satisfies(r -> assertThat(r.reason()).isEqualTo(ReviewWithholdings.ROLE_UNAVAILABLE));
     }
 
-    @Test
-    void shouldGiveADonePracticeTheReasonOfItsRefusedCandidateAndNoneOnceItsMembershipIsGone() {
+    @ParameterizedTest
+    @EnumSource(
+            value = ReviewAudience.class,
+            names = {"OPERATIONAL", "TEAM"})
+    void shouldGiveADonePracticeTheReasonOfItsRefusedCandidateAndNoneOnceItsMembershipIsGone(ReviewAudience audience) {
         var assignment = ReviewPractice.builder()
                 .workspaceId(1)
                 .reviewId(UUID.randomUUID())
@@ -86,7 +91,7 @@ class PracticeTraceDeriverTest {
                 true,
                 FeedbackMode.AUTOMATIC,
                 null,
-                ReviewAudience.OPERATIONAL,
+                audience,
                 assignment,
                 "quote_unverified",
                 List.of()));
@@ -100,7 +105,7 @@ class PracticeTraceDeriverTest {
                 true,
                 FeedbackMode.AUTOMATIC,
                 null,
-                ReviewAudience.OPERATIONAL,
+                audience,
                 assignment,
                 null,
                 List.of()));

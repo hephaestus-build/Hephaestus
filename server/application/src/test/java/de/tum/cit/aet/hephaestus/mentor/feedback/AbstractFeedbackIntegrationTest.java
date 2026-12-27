@@ -158,10 +158,12 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
 
     /** A second claimed developer, a member of the workspace. */
     protected long anotherMember(String name) {
-        var identity = new PersonIdentity(
-                Objects.requireNonNull(ensureGitHubProvider().getId()),
-                UUID.randomUUID().toString(),
-                null);
+        return anotherMember(name, UUID.randomUUID().toString());
+    }
+
+    protected long anotherMember(String name, String subject) {
+        var identity =
+                new PersonIdentity(Objects.requireNonNull(ensureGitHubProvider().getId()), subject, null);
         people.ensureHuman(identity, name);
         long account = people.claim(identity);
         jdbc.update(

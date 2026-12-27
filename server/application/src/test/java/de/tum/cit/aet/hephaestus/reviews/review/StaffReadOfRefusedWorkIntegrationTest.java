@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
@@ -53,6 +54,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -69,6 +71,11 @@ import tools.jackson.databind.ObjectMapper;
  * no Outline.
  */
 class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
+    @BeforeEach
+    void startReviews(@Autowired ReviewStarts reviewStarts) {
+        when(reviewStarts.enabled()).thenReturn(true);
+    }
+
     @Autowired
     ReviewIntegrationData data;
 
@@ -238,9 +245,8 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
         var event = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO item_event (id, workspace_id, item_id, name, item_version, occurred_at,
-                  found_by, state, reason, decided_at, retry_at)
-                VALUES (?,?,?,'chat.thread.settled',?,now()-interval '2 hours','WEBHOOK','WAITING','MODEL_UNAVAILABLE',
-                  now()-interval '1 hour',now()-interval '1 minute')
+                  found_by)
+                VALUES (?,?,?,'chat.thread.settled',?,now()-interval '2 hours','WEBHOOK')
                 """, event, workspace, written.itemId(), version);
         listener.on(new ItemEventRecorded(workspace, event, written.itemId()));
         return get(written, "trace");

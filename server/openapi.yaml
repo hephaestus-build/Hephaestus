@@ -138,6 +138,8 @@ tags:
   name: Workspace LLM
 - description: What an admin still has to set up in a workspace
   name: Workspace Setup
+- description: Problems that need a workspace admin
+  name: Workspace notices
 - name: account-public-activity
 - name: catalog-admin
 - name: failed-event
@@ -15644,6 +15646,55 @@ paths:
       summary: Assign a model to one purpose
       tags:
       - Model assignments
+  /workspaces/{workspaceSlug}/notices:
+    get:
+      operationId: listWorkspaceNotices
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WorkspaceNotice"
+          description: The latest notice for each tool and cause
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace does not exist, or the account cannot open it"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "List workspace notices, with open problems first"
+      tags:
+      - Workspace notices
   /workspaces/{workspaceSlug}/onboarding/me:
     get:
       operationId: getMemberOnboarding
@@ -31200,6 +31251,11 @@ components:
           anyOf:
           - $ref: "#/components/schemas/ReviewRequestReason"
           - type: "null"
+        retryAt:
+          type:
+          - string
+          - "null"
+          format: date-time
         reviewId:
           type:
           - string
@@ -35288,8 +35344,12 @@ components:
           - string
           - "null"
         finishedAt:
-          type: string
+          type:
+          - string
+          - "null"
           format: date-time
+          description: When the practice finished. Absent in the review of a person's
+            own work.
         jobId:
           type: string
           format: uuid
@@ -35794,8 +35854,6 @@ components:
         activeReviewId:
           type: string
           format: uuid
-        by:
-          type: string
         callbackError:
           type: string
           description: "Extensible enum: a client accepts a value that the examples\
@@ -35829,9 +35887,6 @@ components:
           - not_confirmed
           - other_account
           - installation_unusable
-        connectionId:
-          type: integer
-          format: int64
         currentVersion:
           type: string
         currentVersionId:
@@ -35847,14 +35902,12 @@ components:
             items:
               type: string
           description: Validation messages for each field that needs a change
-        field:
-          type: string
         instance:
           type: string
           format: uri-reference
-        jobId:
-          type: integer
-          format: int64
+        keepUntil:
+          type: string
+          format: date-time
         label:
           $ref: "#/components/schemas/Label"
         maxAgeSeconds:
@@ -35862,7 +35915,7 @@ components:
           format: int64
         minPeople:
           type: integer
-          format: int64
+          format: int32
         problems:
           type: array
           description: "Why a practice folder cannot become a practice: each problem\
@@ -35871,7 +35924,7 @@ components:
             $ref: "#/components/schemas/PracticeFileProblem"
         reason:
           type: string
-          description: "Which refusal of a team submission this is, such as ITEM_UNAVAILABLE"
+          description: "Why the request failed, such as ITEM_UNAVAILABLE"
         refusal:
           type: string
           description: "Why the indexer refused the submitted document, such as TOO_LARGE"
@@ -35887,8 +35940,6 @@ components:
           format: uuid
         slackError:
           type: string
-        state:
-          type: string
         status:
           type: integer
           format: int32
@@ -35900,16 +35951,16 @@ components:
           type: string
         type:
           $ref: "#/components/schemas/ProblemType"
+        versionsEndedNow:
+          type: integer
+          format: int64
+        versionsShortened:
+          type: integer
+          format: int64
         what:
           type: string
-        withholdingReason:
+        withheldReason:
           type: string
-        workspaceByteBudget:
-          type: integer
-          format: int64
-        workspaceBytes:
-          type: integer
-          format: int64
       required:
       - status
       - title
@@ -40285,6 +40336,7 @@ components:
       - CONSENT_WITHHELD
       - COMMIT_AUTHOR_UNKNOWN
       - COMMITS_UNREADABLE
+      - SOURCE_UNAVAILABLE
       - QUIET_WINDOW
       - REVIEW_IN_PROGRESS
       - ALREADY_CURRENT
@@ -45791,6 +45843,28 @@ components:
       - publicActivityAnswered
       - role
       - roleSource
+    WorkspaceNotice:
+      type: object
+      description: "A problem for the admins of the workspace, open until Hephaestus\
+        \ sees the recovery"
+      properties:
+        action:
+          $ref: "#/components/schemas/ConnectionProblemAction"
+        cause:
+          $ref: "#/components/schemas/ConnectionProblemType"
+        closedAt:
+          type: string
+          format: date-time
+        openedAt:
+          type: string
+          format: date-time
+        tool:
+          $ref: "#/components/schemas/IntegrationKind"
+      required:
+      - action
+      - cause
+      - openedAt
+      - tool
     WorkspaceOnboarding:
       type: object
       description: |-

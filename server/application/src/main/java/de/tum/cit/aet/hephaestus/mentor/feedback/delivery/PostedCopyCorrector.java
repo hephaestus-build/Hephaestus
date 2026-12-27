@@ -1,17 +1,17 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.delivery;
 
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
-import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryContent;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryComment;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryCommentWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryReceipt;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyReadback;
@@ -34,8 +34,8 @@ import org.springframework.stereotype.Service;
 public class PostedCopyCorrector {
     private final FeedbackCopyRepository copies;
     private final FeedbackVisibilityService visibility;
-    private final List<SummaryWriter> summaries;
-    private final List<LineNoteWriter> notes;
+    private final List<SummaryCommentWriter> summaries;
+    private final List<InlineCommentWriter> notes;
     private final CopyCorrectionTransactions transactions;
     private final FeedbackTargetResolver targets;
 
@@ -43,12 +43,13 @@ public class PostedCopyCorrector {
      * Brings each posted copy to what its marks, the piece's withdrawal and the developer's removal now ask. Other
      * copies stay untouched.
      */
-    public void correct(FeedbackSendTransactions.Attempt attempt, FeedbackTarget target, ActionAttempt owner) {
+    public void correct(FeedbackSendTransactions.Attempt attempt, CommentTarget target, ActionAttempt owner) {
         var feedback = attempt.feedback();
         long workspaceId = feedback.getWorkspaceId();
         UUID feedbackId = feedback.getId();
         boolean onlyMarked = MarkRemovalScope.onlyMarked(owner);
         for (var copy : attempt.copies()) {
+            if (copy.deletedOnWork()) continue;
             if (copy.getState() != FeedbackCopyState.POSTED
                     && copy.getState() != FeedbackCopyState.RETRACTED
                     && !copy.needsRemoval()) continue;
@@ -95,7 +96,7 @@ public class PostedCopyCorrector {
      * Deletes the comment. False when the provider can only edit it: the caller then replaces its words. The removal
      * is about the comment, so it does not matter which feedback edited it last.
      */
-    private boolean delete(FeedbackCopy copy, FeedbackTarget target, ActionAttempt owner) {
+    private boolean delete(FeedbackCopy copy, CommentTarget target, ActionAttempt owner) {
         var matching = notes.stream()
                 .filter(writer -> writer.kind() == target.integration().kind())
                 .toList();
@@ -124,7 +125,7 @@ public class PostedCopyCorrector {
     }
 
     private void correctSummary(
-            Feedback feedback, FeedbackCopy copy, FeedbackTarget target, boolean remove, ActionAttempt owner) {
+            Feedback feedback, FeedbackCopy copy, CommentTarget target, boolean remove, ActionAttempt owner) {
         if (copies.hasNewerSummaryReceipt(
                 copy.getWorkspaceId(), copy.getFeedbackId(), Objects.requireNonNull(copy.getExternalRef()))) {
             transactions.correctionError(
@@ -147,8 +148,8 @@ public class PostedCopyCorrector {
         var result = matching.getFirst()
                 .updateSummary(
                         target,
-                        new SummaryHandle(Objects.requireNonNull(copy.getExternalRef()), copy.getExternalUrl()),
-                        new SummaryContent(
+                        new SummaryReceipt(Objects.requireNonNull(copy.getExternalRef()), copy.getExternalUrl()),
+                        new SummaryComment(
                                 copy.getId(),
                                 body,
                                 Objects.requireNonNull(copy.getWriteKey()),
@@ -159,7 +160,7 @@ public class PostedCopyCorrector {
         apply(copy, result, remove, owner);
     }
 
-    private void correctNote(FeedbackCopy copy, FeedbackTarget target, boolean remove, ActionAttempt owner) {
+    private void correctNote(FeedbackCopy copy, CommentTarget target, boolean remove, ActionAttempt owner) {
         if (copies.hasNewerSummaryReceipt(
                 copy.getWorkspaceId(), copy.getFeedbackId(), Objects.requireNonNull(copy.getExternalRef()))) {
             transactions.correctionError(
@@ -193,7 +194,8 @@ public class PostedCopyCorrector {
         var updates = remove
                 ? writer.retract(target, List.of(receipt))
                 : writer.restore(
-                        target, List.of(new LineNoteWriter.RetractedNote(receipt, FeedbackSendService.line(copy))));
+                        target,
+                        List.of(new InlineCommentWriter.RetractedNote(receipt, FeedbackSendService.line(copy))));
         var update =
                 updates.stream().filter(r -> r.copyId().equals(copy.getId())).findFirst();
         if (update.isPresent()) apply(copy, update.get(), remove, owner);

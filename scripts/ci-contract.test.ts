@@ -304,18 +304,6 @@ void describe("ci-contract: tooling", () => {
 			openapi,
 			/assert-generated-clean\.ts server\/openapi\.yaml server\/agent-gateway\.yaml webapp\/src\/api extension\/src\/api figma-plugin\/src\/api/u,
 		);
-		const api = await readFile(".github/workflows/openapi-autocommit.yml", "utf8");
-		for (const client of ["extension", "figma-plugin"]) {
-			assert.match(job(api, "generate"), new RegExp(`^ {12}${client}/src/api$`, "mu"), client);
-		}
-		assert.match(
-			job(api, "commit"),
-			/rm -rf webapp\/src\/api extension\/src\/api figma-plugin\/src\/api/u,
-		);
-		assert.match(
-			job(api, "commit"),
-			/-- server\/openapi\.yaml server\/agent-gateway\.yaml webapp\/src\/api extension\/src\/api figma-plugin\/src\/api/u,
-		);
 		// A client edited without a server change still meets the drift check, which needs the JAR.
 		const orchestrator = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
 		const filter = step(orchestrator, ["jobs", "detect-changes"], "dorny/paths-filter");
@@ -414,14 +402,10 @@ void describe("ci-contract: tooling", () => {
 			for (const input of [
 				"oxlint.app.jsonc",
 				"scripts/check-presentational-components.ts",
-				"scripts/check-presentational-components.test.ts",
 				"scripts/check-story-prose.ts",
 				"scripts/check-story-states.ts",
-				"scripts/check-story-states.test.ts",
 				"scripts/check-theme-tokens.ts",
-				"scripts/check-theme-tokens.test.ts",
 				"scripts/check-primitive-stories.ts",
-				"scripts/check-primitive-stories.test.ts",
 			]) {
 				assert.ok(inputs.includes(input), `${input} must select ${scope}`);
 			}
@@ -787,31 +771,24 @@ void test("a job without an install runs only scripts that load no package", asy
 	assert.deepEqual([...new Set(offenders)], []);
 });
 
-void test("proves the toolchain on Windows and from a clean clone", async () => {
+void test("proves the toolchain on Linux and from a clean clone", async () => {
 	const source = await readFile(".github/workflows/ci-quality-gates.yml", "utf8");
 	const legSource = await readFile(".github/workflows/ci-quality-gates.yml", "utf8");
 	const workflow = parseDocument(legSource);
 	const qualityPath = ["jobs", "quality"];
 	const quality = job(legSource, "quality");
-	assert.equal(parseDocument(source).getIn(["jobs", "windows", "runs-on"]), "windows-latest");
 	assert.equal(workflow.getIn(["jobs", "quality", "runs-on"]), "ubuntu-latest");
 	assert.match(quality, /shell: bash/u);
-	assert.match(quality, /windows\) deadline vp run --no-cache ci:windows/u);
 	assert.match(quality, /deadline\(\) \{ node scripts\/ci-deadline\.ts 900 "\$@"; \}/u);
-	for (const name of ["Restore Vite task cache", "Save Vite task cache"]) {
-		assert.match(
-			String(namedStep(workflow, qualityPath, name).get("if")),
-			/env\.QUALITY_LEG != 'windows'/u,
-		);
-	}
 	const install = job(source, "clean-install");
 	assert.doesNotMatch(install, /setup-toolchain|pnpm\/setup/u);
 	assert.match(install, /vp install --frozen-lockfile/u);
 	assert.match(install, /vp run gate:toolchain/u);
-	const hookCondition =
-		"(env.QUALITY_LEG == 'tooling' || env.QUALITY_LEG == 'windows') && !cancelled()";
 	for (const name of ["Commit-msg hook", "Pre-push hook"]) {
-		assert.equal(namedStep(workflow, qualityPath, name).get("if"), hookCondition);
+		assert.equal(
+			namedStep(workflow, qualityPath, name).get("if"),
+			"env.QUALITY_LEG == 'tooling' && !cancelled()",
+		);
 	}
 	const commitHook = runScript(workflow, qualityPath, "Commit-msg hook");
 	assert.match(commitHook, /node scripts\/enable-hooks\.ts/u);
@@ -841,7 +818,7 @@ void test(
 		// The task runs under the step's deadline: `node scripts/ci-deadline.ts <seconds> <vp arguments>`.
 		const probe = `node() { printf 'deadline=%s %s\\nlimit=%s\\n' "$1" "$2" "\${VP_RUN_CONCURRENCY_LIMIT-}" >> "$GITHUB_OUTPUT"; shift 2; printf 'command=%s\\n' "$*" >> "$GITHUB_OUTPUT"; }\n${script}`;
 		// This suite itself runs in a tooling test job, so each probe sets the shard explicitly.
-		for (const leg of ["server", "tooling", "webapp", "extension", "windows"]) {
+		for (const leg of ["server", "tooling", "webapp", "extension"]) {
 			const result = await runStep(probe, {
 				LEG: leg,
 				HEPHAESTUS_NODE_TEST_SHARD: "",
@@ -850,7 +827,7 @@ void test(
 			assert.equal(result.failed, false, result.diagnosis);
 			assert.equal(
 				result.outputs.command,
-				`${leg === "extension" ? "scripts/ci-deadline.ts 900 " : ""}vp run ${leg === "windows" ? "--no-cache " : ""}ci:${leg}`,
+				`${leg === "extension" ? "scripts/ci-deadline.ts 900 " : ""}vp run ci:${leg}`,
 			);
 			assert.equal(
 				result.outputs.deadline,
@@ -883,7 +860,6 @@ void test("unchanged quality legs are skipped before runner allocation", async (
 		["tooling", "tooling"],
 		["webapp", "webapp"],
 		["extension", "extension"],
-		["windows", "tooling"],
 	] as const) {
 		const condition = asString(workflow.getIn(["jobs", leg, "if"]), `${leg} selection`);
 		for (const [changed, skip, expected] of [
@@ -898,7 +874,6 @@ void test("unchanged quality legs are skipped before runner allocation", async (
 						[`${scope}_changed`]: changed,
 						should_skip: skip,
 						pmd_canary: "false",
-						windows_changed: "true",
 						clean_install_changed: "true",
 					},
 				}),
@@ -1029,7 +1004,7 @@ void test("the quality configuration filter covers the task graph, hooks and bui
 	}
 });
 
-void test("toolchain cache producers cover Linux x64, Linux arm64 and Windows without repeating quality gates", async () => {
+void test("toolchain cache producers cover Linux x64 and Linux arm64 without repeating quality gates", async () => {
 	const workflow = parseDocument(await readFile(".github/workflows/cache-toolchain.yml", "utf8"));
 	const triggers = workflow.get("on");
 	assert.ok(isMap(triggers));
@@ -1055,7 +1030,7 @@ void test("toolchain cache producers cover Linux x64, Linux arm64 and Windows wi
 	assert.equal(install.has("if"), false);
 	const platforms = install.getIn(["strategy", "matrix", "os"]);
 	assert.ok(isSeq(platforms));
-	assert.deepEqual(platforms.toJSON(), ["ubuntu-latest", "ubuntu-24.04-arm", "windows-latest"]);
+	assert.deepEqual(platforms.toJSON(), ["ubuntu-latest", "ubuntu-24.04-arm"]);
 	assert.equal(install.getIn(["strategy", "fail-fast"]), false);
 	const steps = install.get("steps");
 	assert.ok(isSeq(steps));
@@ -1120,16 +1095,13 @@ void test("workflows do not comment on hard-coded issue numbers", async () => {
 	}
 });
 
-void test("the prose gate ratchets on Linux and Windows with the base history", async () => {
+void test("the prose gate ratchets on Linux with the base history", async () => {
 	const tasks = await loadTasks();
-	for (const entry of ["quality", "ci:tooling", "ci:windows", "affected:docs", "affected:webapp"]) {
+	for (const entry of ["quality", "ci:tooling", "affected:docs", "affected:webapp"]) {
 		assert.ok(taskClosure(tasks, [entry]).has("gate:prose"), `${entry} must run the prose gate`);
 	}
 	assert.equal(asRecord(tasks["gate:prose"], "gate:prose").cache, false);
-	assert.match(
-		commandsOf(tasks["gate:prose"]).join(" "),
-		/node --test scripts\/check-prose\.test\.ts.*node scripts\/check-prose\.ts/u,
-	);
+	assert.match(commandsOf(tasks["gate:prose"]).join(" "), /node scripts\/check-prose\.ts/u);
 	const workflow = parseDocument(await readFile(".github/workflows/ci-quality-gates.yml", "utf8"));
 	const steps = workflow.getIn(["jobs", "quality", "steps"]);
 	assert.ok(isSeq(steps));
@@ -1145,7 +1117,7 @@ void test("the prose gate ratchets on Linux and Windows with the base history", 
 	// Without Vale, a leg that checks prose fails on the missing tool, or reports nothing.
 	const vale = steps.items.find((item) => isMap(item) && item.getIn(["with", "tool"]) === "vale");
 	assert.ok(isMap(vale));
-	for (const leg of ["tooling", "windows", "webapp"]) {
+	for (const leg of ["tooling", "webapp"]) {
 		assert.ok(String(vale.get("if")).split(" || ").includes(`env.QUALITY_LEG == '${leg}'`), leg);
 	}
 	const source = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));

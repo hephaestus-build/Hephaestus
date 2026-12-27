@@ -25,6 +25,7 @@ import {
 import { DotSeparator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { LoadState } from "@/lib/panel-state";
+import { DETAIL_ROUTE } from "@/lib/provider/integration-routes";
 
 import { repairLinkLabel } from "./connection-problem-copy";
 import { freshnessTone, neverSyncedLabel } from "./sync-format";
@@ -32,14 +33,6 @@ import { WorkspaceActiveJobProgress } from "./WorkspaceActiveJobProgress";
 import { WorkspaceConnectionHealthBadge } from "./WorkspaceConnectionHealthBadge";
 import { WorkspaceConnectionStateNotice } from "./WorkspaceConnectionStateNotice";
 import { WorkspaceSyncNowButton } from "./WorkspaceSyncNowButton";
-
-export const DETAIL_ROUTE = {
-	GITHUB: "/w/$workspaceSlug/admin/integrations/scm",
-	GITLAB: "/w/$workspaceSlug/admin/integrations/scm",
-	SLACK: "/w/$workspaceSlug/admin/integrations/slack",
-	OUTLINE: "/w/$workspaceSlug/admin/integrations/outline",
-	FIGMA: undefined,
-} as const satisfies Record<string, string | undefined>;
 
 type DetailRoute = NonNullable<(typeof DETAIL_ROUTE)[keyof typeof DETAIL_ROUTE]>;
 

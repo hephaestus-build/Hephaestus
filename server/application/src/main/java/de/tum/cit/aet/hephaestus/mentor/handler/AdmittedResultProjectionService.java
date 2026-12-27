@@ -1,7 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.handler;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentAnchor;
+import de.tum.cit.aet.hephaestus.mentor.feedback.CommentSides;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.PinnedInlineAnchorQuery;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.PinnedInlineAnchors;
@@ -140,7 +141,7 @@ public class AdmittedResultProjectionService {
     public record Admitted(
             List<AdmittedResultSnapshot> rows,
             Set<UUID> publicResults,
-            Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors) {}
+            Map<ComposedFeedback.Anchor, CommentAnchor> anchors) {}
 
     /** The rows with the anchors that the job's placement permits and, {@code onWork}, those that may speak there. */
     public Admitted admitted(ReviewJob job, List<AdmittedResultSnapshot> rows, boolean onWork) {
@@ -151,9 +152,9 @@ public class AdmittedResultProjectionService {
     }
 
     /** The anchors of the rows' problems that {@code placement} permits; none when nothing pins the placement. */
-    private Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors(
+    private Map<ComposedFeedback.Anchor, CommentAnchor> anchors(
             List<AdmittedResultSnapshot> rows, @Nullable PinnedInlineAnchors placement) {
-        var anchors = new LinkedHashMap<ComposedFeedback.Anchor, FeedbackAnchor>();
+        var anchors = new LinkedHashMap<ComposedFeedback.Anchor, CommentAnchor>();
         for (var row : rows)
             for (var problem : row.problems()) {
                 var citations = projected(problem.candidate().citations(), placement);
@@ -161,14 +162,14 @@ public class AdmittedResultProjectionService {
                         .filter(ProjectedCitationDTO::anchorable)
                         .forEach(citation -> anchors.put(
                                 new ComposedFeedback.Anchor(problem.id(), citation.index()),
-                                new FeedbackAnchor(
+                                new CommentAnchor(
                                         Objects.requireNonNull(citation.path()),
                                         citation.startLine(),
                                         citation.endLine(),
-                                        Objects.requireNonNull(placement)
+                                        CommentSides.forComment(Objects.requireNonNull(placement)
                                                 .placementSide(problem.candidate()
                                                         .citations()
-                                                        .get(citation.index())))));
+                                                        .get(citation.index()))))));
             }
         return Map.copyOf(anchors);
     }

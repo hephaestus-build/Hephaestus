@@ -96,11 +96,18 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                             "reviews.review.ReviewProducerPinService.pinned",
                             false)),
             Map.entry(
+                    "reviews.review.ReviewWakes.run",
+                    new Repair(
+                            RepairKind.POLL,
+                            "The next sweep offers each wake that the worker did not acknowledge.",
+                            "reviews.job.ReviewJobCompletionService.tick",
+                            true)),
+            Map.entry(
                     "reviews.review.ItemEventReviewListener.onOffered",
                     new Repair(
                             RepairKind.POLL,
-                            "The item event ledger keeps the next retry time. The pending event sweep offers due occasions again.",
-                            "work.itemevent.PendingItemEventReaper.sweep",
+                            "The review occasion keeps the next retry time. The pending event sweep offers due occasions again.",
+                            "reviews.job.ReviewJobCompletionService.tick",
                             true)),
             Map.entry(
                     "work.sync.push.SyncPushService.onSyncStateChanged",
@@ -159,18 +166,11 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                             "connections.connection.ConnectionUpkeep.checkMissing",
                             true)),
             Map.entry(
-                    "work.outline.collection.OutlineCollectionAdminService.onCollectionResumed",
-                    new Repair(
-                            RepairKind.POLL,
-                            "OutlineDocumentSyncScheduler.catchUp polls enabled PENDING collections and syncAll also revisits them.",
-                            "work.outline.sync.OutlineDocumentSyncScheduler.catchUp",
-                            true)),
-            Map.entry(
                     "work.scm.github.commit.CommitEnrichmentEventListener.onCommitCreated",
                     new Repair(
                             RepairKind.POLL,
                             "GitHubDataSyncScheduler runs each scope's GitHubScopeSync, whose GitHubDataSyncService enrichment selects commits"
-                                    + " still missing contributor rows.",
+                                    + " with pending or failed metadata reads.",
                             "work.scm.github.sync.GitHubDataSyncScheduler.syncDataCron",
                             true)));
 

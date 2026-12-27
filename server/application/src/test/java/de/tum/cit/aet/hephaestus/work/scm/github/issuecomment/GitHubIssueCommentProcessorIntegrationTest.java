@@ -61,6 +61,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import org.hibernate.Hibernate;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -207,7 +208,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         return ProcessingContext.forSync(testWorkspace.getId(), testRepository, IdentityProviderType.GITHUB);
     }
 
-    private GitHubCommentDTO createCommentDTO(Long id, String body) {
+    private GitHubCommentDTO createCommentDTO(@Nullable Long id, String body) {
         return new GitHubCommentDTO(
                 id,
                 "node_id_" + id,
@@ -826,7 +827,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
             existing.setIssue(testIssue);
             commentRepository.save(existing);
 
-            processor.delete(TEST_COMMENT_ID, createContext());
+            processor.delete(createCommentDTO(TEST_COMMENT_ID, "Deleted"), createContext());
 
             // Verify comment is deleted
             assertThat(commentRepository.findByNativeIdAndProviderId(TEST_COMMENT_ID, githubProviderId()))
@@ -862,7 +863,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
 
             // Delete should work without TransientObjectException
             // because the processor syncs bidirectional relationship
-            assertThatCode(() -> processor.delete(TEST_COMMENT_ID, createContext()))
+            assertThatCode(() -> processor.delete(createCommentDTO(TEST_COMMENT_ID, "Deleted"), createContext()))
                     .doesNotThrowAnyException();
 
             // Verify comment is deleted
@@ -876,7 +877,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
             GitHubCommentDTO dto = createCommentDTO(TEST_COMMENT_ID, "Deleted on GitHub");
             if (storedBefore)
                 assertThat(processor.process(dto, 42, createContext())).isNotNull();
-            processor.delete(TEST_COMMENT_ID, createContext());
+            processor.delete(dto, createContext());
             eventListener.clear();
 
             assertThat(processor.process(dto, 42, createContext())).isNull();
@@ -893,7 +894,8 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         void shouldDeleteTheCommentThatASyncStoresAtTheSameTime() {
             CompletableFuture<Void> deletion = transactionTemplate.execute(status -> {
                 processor.process(createCommentDTO(TEST_COMMENT_ID, "Read before the deletion"), 42, createContext());
-                var waiting = CompletableFuture.runAsync(() -> processor.delete(TEST_COMMENT_ID, createContext()));
+                var waiting = CompletableFuture.runAsync(
+                        () -> processor.delete(createCommentDTO(TEST_COMMENT_ID, "Deleted"), createContext()));
                 awaitSessionThatWaitsForThisOne();
                 return waiting;
             });
@@ -906,7 +908,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         @Test
         void shouldNotStoreTheCommentThatAnEventDeletesAtTheSameTime() {
             CompletableFuture<Boolean> skipped = transactionTemplate.execute(status -> {
-                processor.delete(TEST_COMMENT_ID, createContext());
+                processor.delete(createCommentDTO(TEST_COMMENT_ID, "Deleted"), createContext());
                 var waiting = CompletableFuture.supplyAsync(() -> processor.process(
                                 createCommentDTO(TEST_COMMENT_ID, "Read before the deletion"), 42, createContext())
                         == null);
@@ -930,7 +932,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldHandleNullCommentId() {
-            processor.delete(null, createContext());
+            processor.delete(createCommentDTO(null, "Deleted"), createContext());
 
             assertThat(eventListener.inRepository(ScmDomainEvent.CommentDeleted.class, testRepository.getId()))
                     .isEmpty();
@@ -938,7 +940,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldHandleNonExistentComment() {
-            processor.delete(999999L, createContext());
+            processor.delete(createCommentDTO(999999L, "Deleted"), createContext());
 
             // No event should be published for non-existent comment
             assertThat(eventListener.inRepository(ScmDomainEvent.CommentDeleted.class, testRepository.getId()))

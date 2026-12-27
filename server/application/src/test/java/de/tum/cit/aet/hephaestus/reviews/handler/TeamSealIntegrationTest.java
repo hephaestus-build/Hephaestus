@@ -487,11 +487,11 @@ class TeamSealIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * Two checks that meet at the last correction of a practice: the second waits at the locks that a check and a seal
+     * Two checks that meet at the one correction of a practice: the second waits at the locks that a check and a seal
      * share, reads the grant of the first, and gets none.
      */
     @Test
-    void shouldGrantTheLastCorrectionOnceWhenTwoChecksMeet() throws Exception {
+    void shouldGrantTheOneCorrectionOnceWhenTwoChecksMeet() throws Exception {
         var pending = admissions.pending(
                 course,
                 version.toString(),
@@ -509,25 +509,22 @@ class TeamSealIntegrationTest extends BaseIntegrationTest {
                 staging,
                 jobs,
                 mock(AttemptCopyReceipts.class),
-                snapshots,
                 json,
                 Objects.requireNonNull(transactions.getTransactionManager()));
-        assertThat(correctable(corrections, pending, "first")).isTrue();
-        assertThat(correctable(corrections, pending, "second")).isTrue();
 
-        var last = new AtomicReference<Boolean>();
-        var holding =
-                HeldTransaction.holdIn(transactions, jdbc, () -> last.set(correctable(corrections, pending, "third")));
-        var meeting = CompletableFuture.supplyAsync(() -> correctable(corrections, pending, "fourth"));
+        var granted = new AtomicReference<Boolean>();
+        var holding = HeldTransaction.holdIn(
+                transactions, jdbc, () -> granted.set(correctable(corrections, pending, "first")));
+        var meeting = CompletableFuture.supplyAsync(() -> correctable(corrections, pending, "second"));
         holding.commitAfter(meeting, () -> assertThat(meeting).isNotDone());
 
-        assertThat(last.get()).isTrue();
+        assertThat(granted.get()).isTrue();
         assertThat(meeting.get(20, TimeUnit.SECONDS)).isFalse();
         assertThat(jdbc.queryForObject(
                         "SELECT jsonb_array_length(capture -> 'corrections') FROM review_job WHERE id = ?",
                         Integer.class,
                         pending.jobId()))
-                .isEqualTo(3);
+                .isOne();
     }
 
     private boolean correctable(ResultCorrections corrections, ReviewAdmissionData.Pending pending, String summary) {

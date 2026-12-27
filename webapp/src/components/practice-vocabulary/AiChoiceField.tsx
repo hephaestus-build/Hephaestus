@@ -1,7 +1,7 @@
 import { type ReactNode, useId } from "react";
 
 import type { WorkspaceOnboarding } from "@/api/types.gen";
-import { statusValues } from "@/components/patterns/status/status-def";
+import { definitionFor, statusValues } from "@/components/patterns/status/status-def";
 import { Badge } from "@/components/ui/badge";
 import { Field, FieldDescription, FieldError } from "@/components/ui/field";
 import { RadioGroup, RadioGroupCard } from "@/components/ui/radio-group";
@@ -14,20 +14,26 @@ const choices = statusValues(MEMBER_AI_CHOICE_DEFS);
 type WorkspaceOptions = Pick<WorkspaceOnboarding, "workspaceName" | "aiOptions">;
 
 // The model list alone cannot tell us whether each purpose is configured.
-function availability({ workspaceName, aiOptions }: WorkspaceOptions, choice: MemberAiChoice) {
+function availability(
+	{ workspaceName, aiOptions }: WorkspaceOptions,
+	choice: MemberAiChoice,
+): string | undefined {
 	if (choice === "NO_AI") {
-		return;
+		return undefined;
 	}
 	const option = aiOptions.find((entry) => entry.choice === choice);
-	if (!option?.practiceReviewsReady && !option?.conversationReady) {
-		return `Not set up in ${workspaceName} yet. You can still choose this option.`;
+	const reviews = option?.practiceReviewsReady === true;
+	const questions = option?.conversationReady === true;
+	if (reviews && questions) {
+		return undefined;
 	}
-	if (!option.practiceReviewsReady) {
-		return `Only questions are set up in ${workspaceName}.`;
-	}
-	if (!option.conversationReady) {
+	if (reviews) {
 		return `Only practice reviews are set up in ${workspaceName}.`;
 	}
+	if (questions) {
+		return `Only questions are set up in ${workspaceName}.`;
+	}
+	return `Not set up in ${workspaceName} yet. You can still choose it.`;
 }
 
 interface AiChoiceFieldProps {
@@ -41,37 +47,55 @@ interface AiChoiceFieldProps {
 }
 
 /** One account-wide decision. Workspace availability explains local limits without disabling a choice. */
-export function AiChoiceField({ saved, onChoice, loading, disabled, marker, workspace }: AiChoiceFieldProps) {
+export function AiChoiceField({
+	saved,
+	onChoice,
+	loading = false,
+	disabled = false,
+	marker,
+	workspace,
+}: AiChoiceFieldProps) {
 	const labelId = useId();
 	return (
-		<Field invalidTint="error" disabled={disabled || loading} className="flex min-w-0 flex-col gap-3">
-			<p id={labelId} className="flex items-center gap-3 text-base leading-snug font-medium text-pretty">
+		<Field
+			invalidTint="error"
+			disabled={disabled || loading}
+			className="flex min-w-0 flex-col gap-3"
+		>
+			<p
+				id={labelId}
+				className="flex items-center gap-3 text-base leading-snug font-medium text-pretty"
+			>
 				{marker}
 				Which AI can answer your questions and review your work?
 			</p>
 			{loading ? (
 				<div className="grid gap-2" aria-busy="true">
 					<span className="sr-only">Loading your AI choice…</span>
-					{choices.map((value) => <Skeleton key={value} className="h-18" />)}
+					{choices.map((value) => (
+						<Skeleton key={value} className="h-18" />
+					))}
 				</div>
 			) : (
 				// Only the member can make this choice (ADR 0170, decision 4).
-				<RadioGroup name="ai-choice" aria-labelledby={labelId} required defaultValue={saved}
-					onValueChange={onChoice} data-agent-hidden>
+				<RadioGroup
+					name="ai-choice"
+					aria-labelledby={labelId}
+					required
+					defaultValue={saved}
+					onValueChange={onChoice}
+					data-agent-hidden
+				>
 					{choices.map((value) => {
-						const { label, description, icon: Icon } = MEMBER_AI_CHOICE_DEFS[value];
+						const { label, description, icon: Icon } = definitionFor(MEMBER_AI_CHOICE_DEFS, value);
 						const note = workspace && availability(workspace, value);
 						return (
-							<RadioGroupCard key={value} value={value}
-								className="grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 px-4 py-3 pe-11">
-								<Icon aria-hidden className="mt-0.5 size-4 text-muted-foreground" />
-								<span className="grid min-w-0 gap-0.5 wrap-anywhere">
-									<span className="flex flex-wrap items-center gap-x-2 gap-y-1 leading-5 font-semibold">
-										{label} {saved === value && <Badge variant="secondary">Current</Badge>}
-									</span>
-									<span className="text-muted-foreground">{description}</span>
-									{note && <span className="mt-1 font-medium">{note}</span>}
+							<RadioGroupCard key={value} value={value} icon={<Icon />}>
+								<span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold">
+									{label} {saved === value && <Badge variant="secondary">Current</Badge>}
 								</span>
+								<span className="text-muted-foreground">{description}</span>
+								{note !== undefined && <span className="mt-1 font-medium">{note}</span>}
 							</RadioGroupCard>
 						);
 					})}
@@ -79,9 +103,9 @@ export function AiChoiceField({ saved, onChoice, loading, disabled, marker, work
 			)}
 			<FieldError match="valueMissing">Choose an AI option before saving.</FieldError>
 			<FieldDescription>
-				Reviews of team projects and teammates’ work use the workspace’s model. Even with In-house,
-				those reviews can send your commits or comments to a cloud provider.
-				Your choice does not change what Hephaestus syncs or stores.
+				Team projects and reviews of teammates’ work use the workspace’s model. It can be a cloud
+				model, and it can read your commits and comments. Hephaestus syncs your work whatever you
+				choose.
 			</FieldDescription>
 		</Field>
 	);

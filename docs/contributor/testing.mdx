@@ -457,9 +457,8 @@ The floors are set by hand: Vitest's `autoUpdate` would rewrite the config on ev
 ## Flaky tests
 
 A flaky test fails and then passes on the same commit.
-CI does not retry Gradle or Vitest tests.
-Playwright keeps the trace of a failed attempt and retries the test once.
-Then it fails the run as flaky.
+CI does not retry Gradle, Vitest or Playwright tests.
+Playwright keeps the trace of a failed test.
 
 You can rerun a failed job, but the rerun does not hide the flake.
 The weekly [flaky test report](ci-cd.mdx#flaky-tests) lists every job that passed only on a rerun.
@@ -534,11 +533,6 @@ and are excluded from every other tier. From `server/`, explicitly opt in with:
 ```
 
 Use `--tests ClassName` to select a suite. An unmatched filter fails.
-
-Without model credentials, ask a maintainer to dispatch `pi-live-review.yml` on a branch of this repository.
-It runs one review of
-`PracticeRunnerLiveLlmTest` against the [CI model connection](./ci-cd.mdx#ci-model-connection).
-For each result, the test prints the requested model and the models that the answers name.
 
 To send only some catalogue criteria cases to the model, name their `id` values from
 `src/test/resources/practices/criteria-cases.json`:

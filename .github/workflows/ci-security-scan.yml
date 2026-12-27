@@ -8,6 +8,11 @@ on:
         required: false
         type: string
         default: ""
+      skip-migration-order:
+        description: "Compare released migrations, but not the order of new ones: the draft of an integration branch"
+        required: false
+        type: boolean
+        default: false
       whole-tree:
         description: "Fail on every dependency finding, not only on what the change introduced (the Version PR, a new advisory snapshot)"
         required: false
@@ -201,7 +206,13 @@ jobs:
         if: steps.baseline.outputs.base != ''
         env:
           BASE: ${{ steps.baseline.outputs.base }}
-        run: node scripts/check-changelog-immutability.ts "$BASE"
+          SKIP_ORDER: ${{ inputs.skip-migration-order }}
+        run: |
+          if [ "$SKIP_ORDER" = true ]; then
+            node scripts/check-changelog-immutability.ts --skip-order "$BASE"
+          else
+            node scripts/check-changelog-immutability.ts "$BASE"
+          fi
 
       # The guard's ordering rule is relative to the entry ahead: that group can merge on its own, and
       # this group's migrations must still sort after its migrations.

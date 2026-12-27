@@ -172,7 +172,6 @@ void test("the nightly run checks the plays on main and nothing else of the qual
 		"webapp-storybook-build",
 		"extension",
 		"tooling",
-		"windows",
 		"clean-install",
 		"client-generators",
 	]) {

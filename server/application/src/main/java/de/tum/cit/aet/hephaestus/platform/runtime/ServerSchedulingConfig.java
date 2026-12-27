@@ -38,7 +38,7 @@ public class ServerSchedulingConfig {
 
     /**
      * A pool rather than Boot's virtual-thread scheduler, which runs every fixed-delay task on its one scheduler
-     * thread: there, one long job (an Outline catch-up can run for up to an hour) held back every other fixed-delay
+     * thread: there, one long job (a scheduled sync can run for more than an hour) held back every other fixed-delay
      * job, the sync lease heartbeat included, until another replica reaped a live sync. Here a long job holds one of
      * {@code spring.task.scheduling.pool.size} threads.
      */

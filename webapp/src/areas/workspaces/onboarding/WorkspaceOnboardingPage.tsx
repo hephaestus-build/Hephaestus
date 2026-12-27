@@ -87,18 +87,8 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 	const saved = data?.aiChoice;
 	// A refetch can replace the group until the member starts a draft.
 	const initialChoice = draft ? draft.initialChoice : saved;
-	const {
-		firstVisit,
-		answered,
-		choice,
-		changed,
-		links,
-		canSubmit,
-		heading,
-		intro,
-		hint,
-		models,
-	} = memberSetupState(data, draft?.choice, focus);
+	const { firstVisit, answered, choice, changed, links, canSubmit, heading, intro, hint, models } =
+		memberSetupState(data, draft?.choice, focus);
 	const submission: OnboardingSubmission = ready?.submission ?? { status: "idle" };
 	const saving = submission.status === "saving";
 	const savingAction = submission.status === "saving" ? submission.action : undefined;
@@ -409,9 +399,7 @@ function WorkspaceModels({
 					);
 				})}
 			</ItemGroup>
-			<p className="text-xs text-muted-foreground">
-				Workspace admins specify who runs each model.
-			</p>
+			<p className="text-xs text-muted-foreground">Workspace admins specify who runs each model.</p>
 		</section>
 	);
 }

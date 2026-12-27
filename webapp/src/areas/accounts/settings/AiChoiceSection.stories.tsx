@@ -23,18 +23,20 @@ export const Unanswered = meta.story({
 		for (const name of [IN_HOUSE, CLOUD, NO_AI]) {
 			await expect(canvas.getByRole("radio", { name })).not.toBeChecked();
 		}
-		const group = canvas.getByRole("radiogroup", { name: "Which AI can answer your questions and review your work?" });
+		const group = canvas.getByRole("radiogroup", {
+			name: "Which AI can answer your questions and review your work?",
+		});
 		await expect(group).toHaveAttribute("data-agent-hidden");
 		await expect(canvas.getByRole("radio", { name: IN_HOUSE })).toHaveAccessibleName(
-			/Only models your organization runs.*skips reviews of your work/u,
+			/Only models your organization runs.*your work gets no review/u,
 		);
 		await expect(canvas.getByRole("radio", { name: CLOUD })).toHaveAccessibleName(
-			/own models or send your questions and work to a cloud provider/u,
+			/a cloud provider that receives your questions and work/u,
 		);
 		await expect(canvas.getByRole("radio", { name: NO_AI })).toHaveAccessibleName(
-			/No new answers, reviews or feedback.*still read past feedback/u,
+			/No answers and no reviews of your work.*still read past feedback/u,
 		);
-		await expect(canvas.getByText(/your commits or comments to a cloud provider/u)).toBeVisible();
+		await expect(canvas.getByText(/can read your commits and comments/u)).toBeVisible();
 		const save = canvas.getByRole("button", { name: "Save AI choice" });
 		await expectGenuinelyDisabled(save);
 		await expect(save).toHaveAccessibleDescription(

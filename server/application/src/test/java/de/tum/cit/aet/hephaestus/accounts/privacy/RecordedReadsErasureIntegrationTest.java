@@ -527,6 +527,8 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
                         "CONVERSATION",
                         "state",
                         "DELIVERED",
+                        "audience",
+                        "OPEN",
                         "delivered_at",
                         Timestamp.from(Instant.now())));
         seed(

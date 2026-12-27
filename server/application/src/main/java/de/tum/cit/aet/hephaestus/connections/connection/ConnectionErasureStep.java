@@ -15,6 +15,7 @@ import java.time.Clock;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,6 +30,7 @@ class ConnectionErasureStep {
     private final PrivacyJournal journal;
     private final ConnectionChangeLogWriter history;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
     @Transactional
     public Outcome eraseDue(long workspaceId, long connectionId, long generation, ConnectionDataErasure owner) {
@@ -75,6 +77,7 @@ class ConnectionErasureStep {
                         "Erased after the connection ended"));
         ended.finishErasure();
         connections.save(ended);
+        events.publishEvent(new ConnectionLifecycleEvent.DataErased(ref.connectionId(), ref.workspaceId()));
     }
 
     /** The owners erase by workspace, so an erasure would also take the data of a live connection of the same family. */

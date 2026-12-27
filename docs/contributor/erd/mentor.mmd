@@ -122,6 +122,9 @@ erDiagram
         BOOLEAN copied_identities_recorded "NOT NULL"
         VARCHAR(64) item_kind
         VARCHAR(32) item_tool
+        VARCHAR(16) audience "NOT NULL"
+        UUID audience_team_id
+        BIGINT reviewed_item_id "NOT NULL"
     }
 
     FeedbackCopiedIdentity {
@@ -720,6 +723,9 @@ erDiagram
         TEXT source_revision
         VARCHAR(16) via UK
         VARCHAR(128) file UK
+        BIGINT practice_id
+        UUID review_id
+        VARCHAR(16) review_audience
     }
 
     WorkCopyGeneration {

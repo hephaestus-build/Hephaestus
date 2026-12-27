@@ -1,7 +1,7 @@
 # Foreign keys of the migrated schema that no index leads with. A delete or update of the parent row scans
 # the child table for each of them. SchemaIndexIntegrationTest fails when a foreign key outside this list has
 # no index, and when a listed one gains its index, so the list only shrinks. Format: table.constraint
-activity_automation.fk_activity_automation_workspace
+activity_automation.sfk_activity_automation_workspace
 auth_event.sfk_auth_event_git_provider_id
 auth_event.sfk_auth_event_identity
 auth_event.sfk_auth_event_workspace_id
@@ -63,6 +63,6 @@ workspace_llm_model.sfk_ws_llm_model_connection_scope
 workspace_model_assignment.fk_workspace_model_assignment_instance_model
 workspace_model_assignment.fk_workspace_model_assignment_workspace_model
 workspace_model_assignment.sfk_workspace_model_assignment_workspace_model_scope
-workspace_team_label_filter.fk_workspace_team_label_filter_workspace
-workspace_team_repository_settings.fk_workspace_team_repo_settings_workspace
-workspace_team_settings.fk_workspace_team_settings_workspace
+workspace_team_label_filter.sfk_workspace_team_label_filter_workspace
+workspace_team_repository_settings.sfk_workspace_team_repo_settings_workspace
+workspace_team_settings.sfk_workspace_team_settings_workspace

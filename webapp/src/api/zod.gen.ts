@@ -3930,20 +3930,21 @@ export const zProblemType = z.string();
 
 export const zProblemDetail = z.object({
 	activeReviewId: z.uuid().optional(),
-	by: z.string().optional(),
 	callbackError: z.string().optional(),
-	connectionId: z.int().optional(),
 	currentVersion: z.string().optional(),
 	currentVersionId: z.string().optional(),
 	declaredTier: z.string().optional(),
 	detail: z.string().optional(),
 	errors: z.record(z.string(), z.array(z.string())).optional(),
-	field: z.string().optional(),
 	instance: z.string().optional(),
-	jobId: z.int().optional(),
+	keepUntil: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	label: zLabel.optional(),
 	maxAgeSeconds: z.int().optional(),
-	minPeople: z.int().optional(),
+	minPeople: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
 	problems: z.array(zPracticeFileProblem).optional(),
 	reason: z.string().optional(),
 	refusal: z.string().optional(),
@@ -3954,7 +3955,6 @@ export const zProblemDetail = z.object({
 	retryAfterSeconds: z.int().optional(),
 	reviewId: z.uuid().optional(),
 	slackError: z.string().optional(),
-	state: z.string().optional(),
 	status: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
@@ -3963,10 +3963,10 @@ export const zProblemDetail = z.object({
 	supportedRef: z.string().optional(),
 	title: z.string(),
 	type: zProblemType.optional(),
+	versionsEndedNow: z.int().optional(),
+	versionsShortened: z.int().optional(),
 	what: z.string().optional(),
-	withholdingReason: z.string().optional(),
-	workspaceByteBudget: z.int().optional(),
-	workspaceBytes: z.int().optional(),
+	withheldReason: z.string().optional(),
 });
 
 export const zProcessingStatus = z.enum(["NONE", "PENDING", "DONE", "FAILED"]);
@@ -5679,6 +5679,7 @@ export const zItemEvent = z.object({
 	name: z.string(),
 	occurredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	reason: zReviewRequestReason.nullable(),
+	retryAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullish(),
 	reviewId: z.uuid().nullable(),
 	state: zItemEventState,
 });
@@ -6498,7 +6499,7 @@ export const zPracticeScriptRun = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 	durationMs: z.int().nullable(),
 	error: z.string().nullable(),
-	finishedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	finishedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	jobId: z.uuid(),
 	noResultCause: zScriptNoResultCause.nullable(),
 	practiceId: z.string().regex(/^[1-9][0-9]*$/),
@@ -9189,6 +9190,17 @@ export const zOffsetPageDtoWorkspaceMembership = z.object({
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+/**
+ * A problem for the admins of the workspace, open until Hephaestus sees the recovery
+ */
+export const zWorkspaceNotice = z.object({
+	action: zConnectionProblemAction,
+	cause: zConnectionProblemType,
+	closedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	openedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	tool: zIntegrationKind,
 });
 
 export const zWorkspaceOnboardingLink = z.object({

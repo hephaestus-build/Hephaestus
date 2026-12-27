@@ -64,21 +64,6 @@ public interface RecordedConnections {
         List<DocumentServer> findAt(Collection<String> origins);
     }
 
-    /** Where a document came from. This value gives no permission to call the server. */
-    @NamedInterface(name = "connection", propagate = false)
-    record DocumentServer(
-            long connectionId,
-            long workspaceId,
-            boolean active,
-            @Nullable String serverUrl,
-            @Nullable String origin,
-            @Nullable String teamId) {
-        /** The team ID, or an empty text when the server named none. Stored identities use the same form. */
-        public String providerTeamId() {
-            return teamId == null ? "" : teamId;
-        }
-    }
-
     /**
      * The messages that stay stored after the provider removed the connection, until their erasure or a reconnect. It
      * serves the erasure, the retention, the export, the changes of stored messages, the Slack settings of a person, and

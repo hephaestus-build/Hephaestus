@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.reviews.context.CapturedCopies;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFolderLease;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
+import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.ReviewSourceNotReadyException;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
@@ -170,8 +171,15 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private Evidence evidence(Path store, PersonDataCopyRecorder recorder, PersonDataCopyFence captureFence) {
-        ObjectProvider<ReviewAttemptCustody> executor =
-                new DefaultListableBeanFactory().getBeanProvider(ReviewAttemptCustody.class);
+        return evidence(store, recorder, captureFence, new DefaultListableBeanFactory());
+    }
+
+    /** @param runtime what this server's agent runtime holds: its sandboxes, its archives and its held inputs */
+    private Evidence evidence(
+            Path store,
+            PersonDataCopyRecorder recorder,
+            PersonDataCopyFence captureFence,
+            DefaultListableBeanFactory runtime) {
         var layout = new FabricLayout(store.toString());
         var receipts = new EvidenceReceipts(layout, jdbc, mapper, captureFence);
         return new Evidence(
@@ -181,9 +189,9 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
                         namedJdbc,
                         mapper,
                         recordedWork,
-                        executor,
-                        new DefaultListableBeanFactory().getBeanProvider(AgentSandboxes.class),
-                        new DefaultListableBeanFactory().getBeanProvider(SandboxGatewaySessions.class),
+                        runtime.getBeanProvider(ReviewAttemptCustody.class),
+                        runtime.getBeanProvider(AgentSandboxes.class),
+                        runtime.getBeanProvider(SandboxGatewaySessions.class),
                         lifecycles,
                         new DefaultListableBeanFactory().getBeanProvider(UnattributedResults.class)),
                 receipts,
@@ -194,7 +202,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
                         recorder,
                         captureFence,
                         receipts,
-                        new DefaultListableBeanFactory().getBeanProvider(AgentSandboxes.class),
+                        runtime.getBeanProvider(AgentSandboxes.class),
                         new TransactionTemplate(transactions),
                         runs));
     }
@@ -1386,31 +1394,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         var runtime = new DefaultListableBeanFactory();
         runtime.registerSingleton("sandboxes", sandboxOwner);
         runtime.registerSingleton("sessions", gateway);
-        var layout = new FabricLayout(root.toString());
-        var receipts = new EvidenceReceipts(layout, jdbc, mapper, fence);
-        var owner = new Evidence(
-                new EvidenceFolderPersonDataCatalog(
-                        layout,
-                        jdbc,
-                        namedJdbc,
-                        mapper,
-                        recordedWork,
-                        runtime.getBeanProvider(ReviewAttemptCustody.class),
-                        runtime.getBeanProvider(AgentSandboxes.class),
-                        runtime.getBeanProvider(SandboxGatewaySessions.class),
-                        lifecycles,
-                        new DefaultListableBeanFactory().getBeanProvider(UnattributedResults.class)),
-                receipts,
-                new EvidenceCaptures(
-                        layout,
-                        jdbc,
-                        mapper,
-                        recorder,
-                        fence,
-                        receipts,
-                        runtime.getBeanProvider(AgentSandboxes.class),
-                        new TransactionTemplate(transactions),
-                        runs));
+        var owner = evidence(root, recorder, fence, runtime);
         var job = job("folder-runtime-removal");
         UUID sandboxId = UUID.randomUUID();
         String subject = ReviewRunKind.subject(job.getReviewId());
@@ -1432,6 +1416,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         Path sandboxCopy = Files.writeString(root.resolve("sandbox-copy"), "personal evidence in the sandbox");
         Path archive = Files.writeString(root.resolve("input.tar.gz"), "personal evidence archive");
         gateway.register(job.getId(), new InputArchive(archive, Files.size(archive)));
+        end(job);
         jdbc.update(
                 "UPDATE person_evidence_copy SET state='ERASED' WHERE job_id=? AND workspace_id=?",
                 job.getId(),
@@ -1655,10 +1640,13 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
 
     /**
      * Erasure cancels a running job, and the job's runtime then releases its folder. The release and the sweep both run
-     * before erasure's pass here: they leave the folder to erasure, which removes and counts it.
+     * before erasure's pass here: they leave the folder to erasure, which removes and counts it. An attempt can also
+     * have an earlier receipt that names other people.
      */
-    @Test
-    void shouldLeaveAnErasedJobsFolderToErasureWhenItsAttemptEndsAndASweepRunsFirst() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldLeaveAnErasedJobsFolderToErasureWhenItsAttemptEndsAndASweepRunsFirst(boolean earlierReceipt)
+            throws Exception {
         databaseTestUtils.cleanDatabase();
         var provider = providers.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.GITLAB, "https://erased-sweep.example"));
@@ -1666,6 +1654,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         var evidence = evidence(root, recorder);
         var store = evidence.catalog().contributors().getFirst();
         var job = job("erased-sweep");
+        if (earlierReceipt) receipt(job, "READY", Map.of("attempt", job.getAttempt(), "identities", List.of()));
         var inputs = copy(
                 root,
                 evidence,
@@ -1683,6 +1672,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
                 evidence.receipts(),
                 evidence.captures(),
                 mock(AttemptInputs.class));
+        Files.createDirectory(folder.resolve(job.getAttempt() + "-" + "0".repeat(64) + ".trace"));
         var person = new PersonScope(
                 null, List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "42", null)), List.of());
         try {
@@ -1700,6 +1690,86 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         } finally {
             inputs.close();
         }
+    }
+
+    /**
+     * An earlier attempt has an erased copy. The attempt that runs now has a copy of its own and still reads it. What a
+     * third attempt left goes, also when its copy is not erased.
+     */
+    @Test
+    void shouldKeepTheFolderOfARunningAttemptBesideAnErasedCopyUntilItsJobEnds() throws Exception {
+        var recorder = new ExactPersonDataCopyRecorder();
+        var gateway = new SandboxGatewaySessions();
+        var runtime = new DefaultListableBeanFactory();
+        runtime.registerSingleton("sessions", gateway);
+        var evidence = evidence(root, recorder, fence, runtime);
+        var job = job("running-beside-erased");
+        receipt(job, "ERASED", Map.of());
+        int other = job.getAttempt() + 1;
+        receipt(job, "READY", Map.of("attempt", other, "identities", List.of()));
+        var inputs = copy(root, evidence, recorder, job, writer("61"));
+        Path file = Objects.requireNonNull(inputs.filesOnDisk().get("context/people/person.json"));
+        // As after a restart of the server: nothing here holds the folder.
+        inputs.close();
+        Path left = Files.createDirectory(root.resolve("jobs")
+                .resolve(Long.toString(job.getWorkspaceId()))
+                .resolve(job.getId().toString())
+                .resolve(other + "-" + "0".repeat(64) + ".trace"));
+        Path archive = Files.writeString(root.resolve("running.tar.gz"), "archive");
+        gateway.register(job.getId(), new InputArchive(archive, Files.size(archive)));
+
+        assertThat(evidence.catalog().removeErasedFolders()).isEqualTo(new ErasedFolders(1, 0));
+        assertThat(left).doesNotExist();
+        assertThat(file).exists();
+        assertThat(archive).exists();
+
+        end(job);
+        assertThat(evidence.catalog().removeErasedFolders()).isEqualTo(new ErasedFolders(1, 0));
+        assertThat(file).doesNotExist();
+        assertThat(archive).doesNotExist();
+    }
+
+    /** A claim can take a queued job after the pass read it, and then holds inputs and an archive for a new attempt. */
+    @Test
+    void shouldLeaveWhatThisServerHoldsForAQueuedJobBesideAnErasedCopyUntilItsJobEnds() throws Exception {
+        var recorder = new ExactPersonDataCopyRecorder();
+        var gateway = new SandboxGatewaySessions();
+        var custody = new ReviewAttemptCustody(runs);
+        var runtime = new DefaultListableBeanFactory();
+        runtime.registerSingleton("sessions", gateway);
+        runtime.registerSingleton("custody", custody);
+        var evidence = evidence(root, recorder, fence, runtime);
+        var job = job("queued-beside-erased");
+        receipt(job, "ERASED", Map.of());
+        var inputs = copy(root, evidence, recorder, job, writer("62"));
+        Path file = Objects.requireNonNull(inputs.filesOnDisk().get("context/people/person.json"));
+        custody.hold(
+                new AdmissionIdentity(job.getId(), job.getWorkspaceId(), job.getAttempt(), job.getRunId()),
+                () -> inputs);
+        Path archive = Files.writeString(root.resolve("queued.tar.gz"), "archive");
+        gateway.register(job.getId(), new InputArchive(archive, Files.size(archive)));
+        RuntimeJobTestData.updateJobs(jdbc, "UPDATE review_job SET status='QUEUED' WHERE id=?", job.getId());
+
+        assertThat(evidence.catalog().removeErasedFolders())
+                .as("the held inputs keep the folder")
+                .isEqualTo(new ErasedFolders(0, 1));
+        assertThat(file).exists();
+
+        inputs.close();
+        assertThat(evidence.catalog().removeErasedFolders()).isEqualTo(new ErasedFolders(1, 0));
+        assertThat(file).doesNotExist();
+        assertThat(archive).exists();
+
+        end(job);
+        assertThat(evidence.catalog().removeErasedFolders()).isEqualTo(new ErasedFolders(0, 0));
+        assertThat(archive)
+                .as("a pass after the end finds the archive, also without a folder")
+                .doesNotExist();
+    }
+
+    private void end(ReviewJob job) {
+        RuntimeJobTestData.updateJobs(
+                jdbc, "UPDATE review_job SET status='CANCELLED',completed_at=now() WHERE id=?", job.getId());
     }
 
     @Autowired

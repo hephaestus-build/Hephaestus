@@ -236,8 +236,8 @@ public class ReviewLiveQueryService {
                         .filter(Objects::nonNull)
                         .collect(Collectors.toSet()));
         var ids = List.of(review.getId());
-        // The refusal of an observation is a part of what a review found.
-        Map<Long, String> refusals = review.getAudience() == ReviewAudience.PERSONAL
+        // Staff see only RESULT_WITHHELD for a personal refusal. The person's own route stays scoped to their work.
+        Map<Long, String> refusals = grant.scope() == Scope.OWN && review.getAudience() == ReviewAudience.PERSONAL
                 ? Map.of()
                 : items.candidateRefusals(workspaceId, ids, null).getOrDefault(review.getId(), Map.of());
         Map<Long, ReviewItemRepository.ReviewPracticeCounts> counts = grant.scope() == Scope.PRACTICES_AND_COUNTS

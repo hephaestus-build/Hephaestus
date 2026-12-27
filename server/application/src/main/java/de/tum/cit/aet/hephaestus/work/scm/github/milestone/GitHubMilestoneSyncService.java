@@ -230,10 +230,8 @@ public class GitHubMilestoneSyncService {
             throw e;
         } catch (Exception e) {
             ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
-            if (!graphQlSyncHelper.handleGraphQlClassification(new GraphQlClassificationContext(
-                    classification, 0, MAX_RETRY_ATTEMPTS, "milestone sync", "repoName", safeNameWithOwner, log))) {
-                return 0;
-            }
+            graphQlSyncHelper.handleFinalGraphQlFailure(
+                    classification, "milestone sync", "repoName", safeNameWithOwner, log);
             return 0;
         }
 
@@ -245,8 +243,7 @@ public class GitHubMilestoneSyncService {
                     safeNameWithOwner,
                     pagesProcessed);
         }
-        // A database failure propagates, so the caller's transient-failure retry gets a fresh transaction.
-        int totalSynced = sourceWrites.write(
+        int totalSynced = sourceWrites.writeWithRetry(
                 grant, () -> writeMilestones(scopeId, repositoryId, fetched, complete, readStartedAt));
 
         log.info(

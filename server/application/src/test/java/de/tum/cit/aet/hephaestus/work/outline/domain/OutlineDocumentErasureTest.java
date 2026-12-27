@@ -20,7 +20,10 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
-/** The other modules erase between the lock of the document rows and their deletion, and hear why. */
+/**
+ * While the connection stays, the other modules erase between the lock of the document rows and their deletion, and hear
+ * why. When it ends, they erase before Work.
+ */
 @Tag("unit")
 class OutlineDocumentErasureTest {
     private static final long WORKSPACE = 3;
@@ -44,16 +47,14 @@ class OutlineDocumentErasureTest {
     }
 
     @Test
-    void shouldLetTheModulesEraseBetweenTheLockAndTheDeletionWhenTheWorkspaceLosesItsDocuments() {
+    void shouldDeleteTheLockedDocumentsAndAskNoModuleWhenTheConnectionEnded() {
         when(documents.lockIdsOfWorkspace(WORKSPACE)).thenReturn(List.of(7L));
         when(documents.deleteByIds(WORKSPACE, new Long[] {7L})).thenReturn(1);
 
         assertThat(erasure.eraseWorkspace(WORKSPACE)).isEqualTo(1);
 
-        var order = inOrder(documents, module);
-        order.verify(documents).lockIdsOfWorkspace(WORKSPACE);
-        order.verify(module).erase(WORKSPACE, DocumentEvents.DOCUMENT, List.of(7L), Reason.REMOVED_HERE);
-        order.verify(documents).deleteByIds(WORKSPACE, new Long[] {7L});
+        verify(documents).deleteByIds(WORKSPACE, new Long[] {7L});
+        verifyNoInteractions(module);
     }
 
     @Test
@@ -71,9 +72,9 @@ class OutlineDocumentErasureTest {
 
     @Test
     void shouldAskNoModuleWhenNoDocumentIsStored() {
-        when(documents.lockIdsOfWorkspace(WORKSPACE)).thenReturn(List.of());
+        when(documents.lockIdsOfCollection(WORKSPACE, CONNECTION, "handbook")).thenReturn(List.of());
 
-        assertThat(erasure.eraseWorkspace(WORKSPACE)).isZero();
+        assertThat(erasure.eraseCollection(WORKSPACE, CONNECTION, "handbook")).isZero();
 
         verifyNoInteractions(module);
         verify(documents, never()).deleteByIds(anyLong(), any());

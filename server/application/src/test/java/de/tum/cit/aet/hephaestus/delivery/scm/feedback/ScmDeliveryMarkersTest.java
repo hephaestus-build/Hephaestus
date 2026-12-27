@@ -14,8 +14,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers;
-import de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerPages;
-import de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerReader;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;

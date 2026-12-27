@@ -271,8 +271,8 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         assertThat(resumed).isNotNull();
         assertThat(resumed.state()).isEqualTo(MirrorState.ENABLED);
         // The response reflects the synchronous transition: resume marks the drifted mirror PENDING so
-        // the reconcile has something to converge. The targeted sync itself is kicked only after this
-        // transaction commits (onCollectionResumed), so it cannot have run yet when the DTO is built.
+        // the reconcile has something to converge. The sync is asked for only after this is committed, so it cannot
+        // have run yet when the DTO is built.
         assertThat(resumed.syncStatus()).isEqualTo(SyncStatus.PENDING);
 
         OutlineCollection stored = collectionRepository

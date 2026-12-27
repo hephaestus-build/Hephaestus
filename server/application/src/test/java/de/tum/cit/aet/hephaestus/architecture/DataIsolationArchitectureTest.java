@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAudit;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import java.util.HashSet;
 import java.util.List;
@@ -190,7 +191,9 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             // Fleet-wide public keys that verify attempt tokens; a token's workspace is a signed claim
             "AttemptPublicKey",
             "PublicAddress", // One origin and hold for all connections of this instance
-            "InstanceSettings", // Singleton instance-wide operator settings
+            "InstanceSettings", // The switch and the withdrawals of the public usage page of this instance
+            "OperatorStatement", // Who runs this server
+            "DatabaseRestore", // The last restore of the whole database
             "SilentMode", // One state for all sends of this instance
             "PublicActivityChoice", // Whether workspaces of this instance may publish their activity page
             "ReleaseStart", // The releases this instance started, before its rollouts were recorded
@@ -228,9 +231,13 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
                             }
 
                             boolean hasDirectWorkspace = javaClass.getFields().stream()
-                                    .anyMatch(
-                                            f -> f.getRawType().getSimpleName().equals("Workspace")
-                                                    || f.getName().equals("workspaceId"));
+                                    .anyMatch(f ->
+                                            f.getRawType().getSimpleName().equals("Workspace")
+                                                    || f.getName().equals("workspaceId")
+                                                    || (f.isAnnotatedWith(EmbeddedId.class)
+                                                            && f.getRawType().getFields().stream()
+                                                                    .anyMatch(part -> part.getName()
+                                                                            .equals("workspaceId"))));
 
                             Set<String> fieldTypes = javaClass.getFields().stream()
                                     .map(f -> f.getRawType().getSimpleName())

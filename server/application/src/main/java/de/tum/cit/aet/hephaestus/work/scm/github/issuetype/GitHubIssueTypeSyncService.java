@@ -234,10 +234,7 @@ public class GitHubIssueTypeSyncService {
             return 0;
         } catch (Exception e) {
             ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
-            if (!graphQlSyncHelper.handleGraphQlClassification(new GraphQlClassificationContext(
-                    classification, 0, MAX_RETRY_ATTEMPTS, "issue type sync", "scopeId", logScopeId, log))) {
-                return 0;
-            }
+            graphQlSyncHelper.handleFinalGraphQlFailure(classification, "issue type sync", "scopeId", logScopeId, log);
             return 0;
         }
 
@@ -246,8 +243,7 @@ public class GitHubIssueTypeSyncService {
         if (!complete) {
             log.warn("Skipped deleted issue type removal: reason=incompleteSync, scopeId={}", logScopeId);
         }
-        // A database failure propagates, so the caller's transient-failure retry gets a fresh transaction.
-        Integer written = sourceWrites.write(grant, () -> writeIssueTypes(organizationId, fetched, complete));
+        Integer written = sourceWrites.writeWithRetry(grant, () -> writeIssueTypes(organizationId, fetched, complete));
         if (written == null) {
             log.warn("Organization not found in database: scopeId={}", logScopeId);
             return 0;

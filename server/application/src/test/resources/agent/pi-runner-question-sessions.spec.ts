@@ -146,12 +146,6 @@ const UNCHECKED_NO = {
 	prerequisite: null,
 };
 
-const UNREAD_NO = {
-	...UNCHECKED_NO,
-	summary: "The ticket rule is unverified for 3 of 4 commits; their messages were not read.",
-	citations: [cite("Add login")],
-};
-
 const WRONG_CITATIONS = [
 	["a record without its folder", { path: "metadata.json", startLine: 1, quote: "Add login" }],
 	["a record that does not exist", { path: "evidence/none.json", startLine: 1, quote: "Add" }],
@@ -165,14 +159,7 @@ const WRONG_CITATIONS = [
 	["a changed line that differs", { path: "src/Auth.java", startLine: 10, quote: "secure();" }],
 ] as const;
 
-const ADMISSION_REASONS = [
-	"met_on_incomplete_capture",
-	"consulted_source_unread",
-	"absence_not_searched",
-	"absence_hits_unexplained",
-	"absence_unbounded",
-	"problem_unconfirmed",
-] as const;
+const ADMISSION_REASONS = ["met_on_incomplete_capture", "absence_unbounded"] as const;
 
 /** What admission refuses of the kept result. Its message quotes the work, as a real refusal can. */
 const SOURCE_UNAVAILABLE = [
@@ -197,12 +184,11 @@ const PRACTICES: StagedPractice[] = [
 			],
 		},
 	})),
-	{ slug: "unread-part", session: { answers: [UNREAD_NO, ...ANSWERS.slice(1)] } },
 	...ADMISSION_REASONS.map((reason, index) => ({
 		slug: admissionCase(index),
 		session: {
 			// The first answer holds, so the correction is still left when the no is kept.
-			answers: [ANSWERS[1], ANSWERS[2], ANSWERS[2]],
+			answers: [ANSWERS[1], ANSWERS[2], { ...ANSWERS[2], summary: "The draft flag is false." }],
 			checkRefusals: [{ reason, message: "The claim says too much." }],
 		},
 	})),
@@ -396,25 +382,10 @@ for (const [index, [what]] of WRONG_CITATIONS.entries()) {
 	});
 }
 
-void test("an answer of no about a part that the review did not read asks only for what an answer can do", () => {
-	assert.deepEqual(
-		asked(cwd, "unread-part").slice(0, 2),
-		[
-			["1", false],
-			["1", true],
-		],
-		exit.stderr,
-	);
-	const correction = correctionOf(cwd, "unread-part");
-	assert.match(correction, /did not read, not a defect it confirmed/u, exit.stderr);
-	assert.match(correction, /answer open and name the part in nextStep/u);
-	assert.doesNotMatch(correction, OTHER_TOOL);
-	assert.doesNotMatch(correction, OTHER_WORK);
-});
-
 for (const [index, reason] of ADMISSION_REASONS.entries()) {
 	void test(`admission's ${reason} asks a question session only for what an answer can do`, () => {
 		const slug = admissionCase(index);
+		assert.equal(checkedOf(cwd, slug).length, 1, exit.stderr);
 		assert.deepEqual(
 			asked(cwd, slug),
 			[

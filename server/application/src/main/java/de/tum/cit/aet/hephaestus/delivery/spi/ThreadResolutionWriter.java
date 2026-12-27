@@ -12,7 +12,7 @@ public interface ThreadResolutionWriter {
      * this actor can be Hephaestus's own. Null when the provider cannot say now.
      */
     @Nullable
-    String actor(FeedbackTarget target);
+    String actor(CommentTarget target);
 
     /**
      * Resolves or reopens the thread of one owned note, as {@code actor}, the account that {@link #actor} named. The
@@ -21,10 +21,10 @@ public interface ThreadResolutionWriter {
      * reopens it nor counts it as its own. A reopen needs the provider to name {@code actor} as the resolver. A thread
      * already in the asked state otherwise is {@link ThreadChange.Outcome#DONE}, so a repeated attempt is safe.
      */
-    ThreadChange resolveThread(FeedbackTarget target, CopyReceipt copy, boolean resolved, String actor);
+    ThreadChange resolveThread(CommentTarget target, CopyReceipt copy, boolean resolved, String actor);
 
     /** Reads the state of the thread of an owned note. Null when the state cannot be proved. */
-    default @Nullable Boolean readResolved(FeedbackTarget target, CopyReceipt copy) {
+    default @Nullable Boolean readResolved(CommentTarget target, CopyReceipt copy) {
         return null;
     }
 

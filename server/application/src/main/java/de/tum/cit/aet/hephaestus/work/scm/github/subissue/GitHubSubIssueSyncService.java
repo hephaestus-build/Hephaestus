@@ -295,14 +295,12 @@ public class GitHubSubIssueSyncService {
             } catch (Exception e) {
                 failedRepoCount++;
                 ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
-                graphQlSyncHelper.handleGraphQlClassification(new GraphQlClassificationContext(
+                graphQlSyncHelper.handleFinalGraphQlFailure(
                         classification,
-                        0,
-                        MAX_RETRY_ATTEMPTS,
                         "sub-issue sync",
                         "repoName",
                         Objects.requireNonNullElse(sanitizeForLog(repoNameWithOwner), "null"),
-                        log));
+                        log);
             }
         }
 

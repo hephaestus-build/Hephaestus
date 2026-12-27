@@ -60,6 +60,9 @@ Each part has its own package in the server:
 
 The package `connections.rules` holds decisions that need no database and no provider. `ConnectionLife` decides how a connection starts and ends, and `Upkeep` decides when to look at a token or a webhook again. Connection reads and writes the rows.
 
+The package `connections.contract` holds interfaces and plain values that other modules use too, such as `ConnectedRepositories`, `ProviderWriteGuard` and `RateLimitSnapshot`.
+It is no part of its own: the table of the Java types names the interface of each type. It holds no credential. [Module borders](./system-design.mdx#module-borders) says what a contract can carry.
+
 Some interfaces need more than their name:
 
 - **Provider Calls.** Work reads pull requests, Delivery posts a comment, and the Mentor answers in Slack. The caller never sees the secret.
@@ -85,13 +88,15 @@ Some interfaces need more than their name:
   And the workspaces of a team stay known after the erasure, for the export and the erasure of a person.
 - **Stored Credentials.** The adapter asks for the credential when it makes a call. The answer can also be that the connection has ended.
 - **Access Changes.** The adapter reports that a provider refuses our access, accepts it again, or has removed our app. The GitHub adapter also reports that an account installed our app, and whether the account may get a new workspace. An adapter asks here for the default workspace that the server settings name.
-- **Connection Events.** Other modules hear three facts.
+- **Connection Events.** Other modules hear four facts.
   - Access began or works again (`ConnectionAccessRestoredEvent`). Work starts the first sync of GitHub, GitLab or Outline, or reads what it missed during a gap.
     When GitHub ends the suspension of the App, Work starts such a sync again, and Reviews releases the reviews that waited.
     A new credential refreshes the status page. It starts a sync only if it ends a gap, after the check of the webhooks.
   - The connection ended (`ConnectionLifecycleEvent.Deactivated`). Work closes its sync job in the same transaction.
     If the workspace lost access to the work of the tool, Reviews stops its open reviews in that transaction too.
     The Mentor tells running conversations to check their access and removes personal Slack grants when Slack data waits for erasure.
+  - The last step of a scheduled or immediate erasure finished (`ConnectionLifecycleEvent.DataErased`). Delivery checks the notices of the workspace after commit.
+    A workspace purge deletes the notices itself. A recovery that erases data sends no such event. The hourly check updates the list.
   - An admin needs to act, or the problem ended (`ConnectionProblemChangedEvent`). Delivery selects the admins who subscribed before the transaction commits.
     It checks the problem again before it sends an email.
 

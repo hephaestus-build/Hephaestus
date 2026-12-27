@@ -9,15 +9,12 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadResolutionWriter;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolver;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -39,10 +36,10 @@ class FeedbackThreadRestoreCheckTest {
         var steps = mock(FeedbackThreadSteps.class);
         var targets = mock(FeedbackTargetResolver.class);
         var writer = mock(ThreadResolutionWriter.class);
-        var target = new FeedbackTarget(
-                new ItemRef(1L, 2L, new ItemKind("scm.pull_request"), 3L, null, null),
+        var target = new CommentTarget(
+                new CommentTarget.Item(1L, 2L, "scm.pull_request"),
                 new WorkspaceConnectionRef(kind, 1L, "https://example.test", 1L),
-                new ItemVersion("v1", null));
+                new CommentTarget.Version("v1", null));
         when(steps.checkPlan(1L, ask)).thenReturn(new FeedbackThreadSteps.Plan(feedback, copy, true));
         when(targets.resolveExisting(feedback)).thenReturn(target);
         when(writer.kind()).thenReturn(kind);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test } from "node:test";
@@ -24,7 +24,11 @@ import {
 	runScript,
 	runStep,
 } from "./ci-contract-support.ts";
-import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
+import { NEXT_CHANGELOG_DIRECTORY } from "./lib/changelog.ts";
+import {
+	environmentForGitFixture,
+	environmentWithoutGitRepository,
+} from "./lib/git-environment.ts";
 import { databaseJobs } from "./lib/integration-durations.ts";
 import { asRecord, asString } from "./lib/json.ts";
 import { DRAFT_TIER_STEP, REUSED_DRAFT_STEP } from "./report-ci-latency.ts";
@@ -118,6 +122,8 @@ interface PullRequest {
 	/** The diff has a path that no quality leg names. */
 	readonly unnamedPath?: boolean;
 }
+
+const migrationFile = (name: string) => `${NEXT_CHANGELOG_DIRECTORY}/202611260000${name}.xml`;
 
 /** What the opt-in step wrote: the live labels, base and draft state, or nothing after a failed read. */
 function optIn(pullRequest: PullRequest): Record<string, string> {
@@ -470,7 +476,6 @@ const READY_ONLY = [
 	"Quality / Webapp stories (1 of 2)",
 	"Quality / Webapp stories (2 of 2)",
 	"Quality / Webapp story plays",
-	"Quality / Windows",
 	"Server tests / Integration (review)",
 ];
 
@@ -829,6 +834,194 @@ void describe("ci-contract: draft tier", () => {
 				assert.equal(run.failed, false, run.diagnosis);
 				assert.deepEqual(run.outputs, optIn({ draft, full: "false" }));
 			}
+		},
+	);
+
+	void test(
+		"only the draft of this repository's integration branch into main leaves the migration order for later",
+		{ skip: !bashRunsRunnerSteps() },
+		async () => {
+			const script = runScript(cicd, ["jobs", "detect-changes"], "Read the opt-in labels");
+			const own = "hephaestus-build/Hephaestus";
+			for (const [draft, base, head, repository, order] of [
+				[true, "main", "integration/one", own, "later"],
+				[false, "main", "integration/one", own, undefined],
+				[true, "main", "feat/one", own, undefined],
+				[true, "main", "integration/one", "someone/fork", undefined],
+				[true, "integration/one", "integration/two", own, undefined],
+			] as const) {
+				const run = await runStep(`gh() { printf '%s' "$PULL_REQUEST"; }\n${script}`, {
+					PULL_REQUEST: JSON.stringify({
+						draft,
+						labels: [],
+						base: { ref: base, repo: { full_name: own } },
+						head: { ref: head, repo: { full_name: repository } },
+					}),
+					GITHUB_REPOSITORY: own,
+					PR_NUMBER: "1",
+					DEFAULT_BRANCH: "main",
+					RELEASE_CANDIDATE: "false",
+				});
+				assert.equal(run.failed, false, run.diagnosis);
+				assert.equal(
+					run.outputs["migration-order"],
+					order,
+					JSON.stringify([draft, base, head, repository]),
+				);
+			}
+		},
+	);
+
+	void test(
+		"a draft skips only the migration order against main, says so, and the ready run and the merge group check it",
+		{ skip: !bashRunsRunnerSteps() },
+		async (context) => {
+			const scan = parseDocument(await readFile(".github/workflows/ci-security-scan.yml", "utf8"));
+			const changes = ["jobs", "detect-changes"];
+			const against = namedStep(cicd, changes, "Check migration order against current main");
+			const skipped = namedStep(
+				cicd,
+				changes,
+				"Migration order against main was not checked in this draft",
+			);
+			const guard = namedStep(scan, ["jobs", "security-scan"], "Changelog immutability guard");
+			const cwd = await mkdtemp(path.join(tmpdir(), "draft-order-"));
+			context.after(async () => rm(cwd, { recursive: true, force: true }));
+			const env = environmentForGitFixture({
+				GIT_AUTHOR_NAME: "Fixture",
+				GIT_AUTHOR_EMAIL: "fixture@example.com",
+				GIT_COMMITTER_NAME: "Fixture",
+				GIT_COMMITTER_EMAIL: "fixture@example.com",
+			});
+			const git = (...args: string[]) =>
+				execFileSync("git", args, { cwd, env, encoding: "utf8" }).trim();
+			const add = async (name: string, content = name) => {
+				await writeFile(
+					path.join(cwd, migrationFile(name)),
+					`<databaseChangeLog><!-- ${content} --></databaseChangeLog>\n`,
+				);
+				git("add", ".");
+				git("commit", "-qm", name);
+				return git("rev-parse", "HEAD");
+			};
+			git("init", "-q", "--initial-branch=main");
+			git("remote", "add", "origin", ".");
+			await mkdir(path.join(cwd, NEXT_CHANGELOG_DIRECTORY), { recursive: true });
+			await writeFile(
+				path.join(cwd, "server/application/src/main/resources/db/master.xml"),
+				'<databaseChangeLog><includeAll path="./changelog/next" relativeToChangelogFile="true" errorIfMissingOrEmpty="false" endsWithFilter=".xml" maxDepth="1"/></databaseChangeLog>\n',
+			);
+			await add("01-released");
+			git("switch", "-qc", "integration/one");
+			await add("03-planted");
+			git("switch", "-q", "main");
+			const main = await add("05-main");
+			git("switch", "-q", "integration/one");
+			git("merge", "-q", "--no-edit", "main");
+
+			/** Runs the steps that the event selects, and returns whether they pass and what they say. */
+			const verdict = (event: string, order: string) => {
+				const expressions = {
+					github: {
+						event_name: event,
+						event: {
+							pull_request: { head: { sha: git("rev-parse", "HEAD") }, base: { sha: main } },
+						},
+					},
+					steps: { opt_in: { outputs: { "migration-order": order } } },
+					needs: { "detect-changes": { outputs: { "migration-order": order } } },
+				};
+				const selected = [against, skipped].filter(
+					(item) => expandExpressions(`\${{ ${String(item.get("if"))} }}`, expressions) === "true",
+				);
+				assert.equal(selected.length, 1, "exactly one of the two steps runs");
+				const within = {
+					...expressions,
+					inputs: {
+						"skip-migration-order": expandExpressions(
+							cicd.getIn(["jobs", "Security", "with", "skip-migration-order"]),
+							expressions,
+						),
+					},
+					steps: {
+						...expressions.steps,
+						group_base: { outputs: { sha: main } },
+						baseline: { outputs: { base: main } },
+					},
+				};
+				const runs = [...selected, guard].map((item) =>
+					spawnSync(
+						"bash",
+						[
+							"-ec",
+							String(item.get("run")).replaceAll(
+								/scripts\/[\w-]+\.ts/gu,
+								(script) => `"${path.resolve(script)}"`,
+							),
+						],
+						{
+							cwd,
+							encoding: "utf8",
+							env: {
+								...env,
+								...Object.fromEntries(
+									Object.entries(asRecord(asRecord(item.toJSON(), "step").env, "env")).map(
+										([name, value]) => [name, expandExpressions(value, within)],
+									),
+								),
+							},
+						},
+					),
+				);
+				return runs.map(({ status, stdout, stderr }) => ({
+					passed: status === 0,
+					said: stdout + stderr,
+				}));
+			};
+			for (const { passed, said } of verdict("pull_request", "later")) {
+				assert.equal(passed, true, said);
+				assert.match(said, /::warning title=Migration order not checked::/u);
+			}
+			for (const event of ["pull_request", "merge_group"]) {
+				for (const { passed, said } of verdict(event, "")) {
+					assert.equal(passed, false, `${event}: ${said}`);
+					assert.match(said, /03-planted/u);
+					assert.doesNotMatch(said, /::warning/u);
+				}
+			}
+			// The merge group checks also when the output says otherwise.
+			assert.ok(verdict("merge_group", "later").every(({ passed }) => !passed));
+
+			const inside = () => verdict("pull_request", "later")[0];
+			await add("06-later");
+			assert.equal(inside()?.passed, true, inside()?.said);
+			// A later push does not hide a wrong order, and a rename repairs it.
+			await add("02-early");
+			git("commit", "--allow-empty", "-qm", "a push without a migration");
+			assert.equal(inside()?.passed, false, "a file before the branch's own is refused in a draft");
+			assert.match(
+				inside()?.said ?? "",
+				/02-early\.xml came in with .* must sort after \S*06-later/u,
+			);
+			git("mv", migrationFile("02-early"), migrationFile("07-early"));
+			git("commit", "-qm", "rename");
+			assert.equal(inside()?.passed, true, inside()?.said);
+			// Two pull requests that were each in order merge the wrong way round: the branch has no merge queue.
+			git("switch", "-qc", "first");
+			await add("08-first");
+			git("switch", "-qc", "second", "integration/one");
+			await add("09-second");
+			git("switch", "-q", "integration/one");
+			git("merge", "-q", "--no-ff", "--no-edit", "second");
+			assert.equal(inside()?.passed, true, inside()?.said);
+			git("merge", "-q", "--no-ff", "--no-edit", "first");
+			assert.match(inside()?.said ?? "", /08-first\.xml came in with/u);
+			git("reset", "-q", "--hard", "HEAD^");
+
+			await add("01-released", "edited");
+			const edited = verdict("pull_request", "later")[1];
+			assert.equal(edited?.passed, false, "a draft cannot change a released migration");
+			assert.match(edited.said, /Released migration changed/u);
 		},
 	);
 

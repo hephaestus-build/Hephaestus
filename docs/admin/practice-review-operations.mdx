@@ -53,16 +53,11 @@ Each one explains a review that starts late, is refused, or stops early.
 | Maximum model calls for each practice | 36 |
 | Output tokens for each practice | 48,000 |
 | Input tokens for each practice | 342,000 |
-| Model use of one review attempt | Twice the sum of its practices' budgets. For a team's work, it counts three budgets for each practice. Past it, the model proxy refuses the next call with `403`. |
+| Model use of one review attempt | Twice the sum of its practices' budgets. Past it, the model proxy refuses the next call with `403`. |
 | Attempts of a review after a retryable failure | 5 |
 | Time from submission that a review waits through a provider outage or rate limit, without spending a retry | 2 hours (`hephaestus.agent.capacity.model-outage-window`). After it, the review closes as Partial with Provider unavailable. |
 
 Every practice keeps the same model call limit.
-When a practice of a team's work needs a review by the model, Hephaestus reviews it twice.
-If the two outcomes differ, it reviews the practice a third time.
-Each of these passes has its own budget.
-So the review of a team's work can cost up to three times as much as one pass.
-
 If the runner estimates that a full diff needs more calls, the session selects the files or hunks that the practice concerns.
 The [coverage rules](../contributor/practice-review-pipeline.mdx#scripts-and-coverage) give the calculation.
 
@@ -82,10 +77,6 @@ The other practices continue.
 The timeout of the workspace's **Practice reviews** model assignment limits the whole review run.
 A workspace admin sets it on the **AI models** page.
 
-The passes over a practice of a team's work run one after the other within this timeout.
-A retry starts again with the first pass.
-If reviews of a team's work end at this timeout, check whether it is long enough for up to three passes over each practice.
-
 After a person requests a review, another request for the same work must wait 15 minutes.
 
 ### Quiet window
@@ -97,7 +88,16 @@ The window closes when the wait after the newest event or the cap from the first
 GitHub pull requests and GitLab merge requests have a 30-minute wait and a 60-minute cap by default.
 For other work, including issues and Slack threads, the defaults are 2 minutes and 10 minutes.
 
-The item event records why an event waits or does not start a review:
+Open the history of the work item to see why a review waits and when the next check is due.
+The server checks for due reviews every 10 seconds.
+Work that still needs a version has a separate check every 15 minutes.
+
+While the agent is off, the server records each new event but does not decide whether a review starts.
+The history then shows the event as recorded, without a reason, also if a rule would refuse the review.
+An event that came too late, or that waits for a version which can no longer come, still gets its reason.
+After you turn the agent on, the server checks the event when its next check is due.
+By default, this is one hour after the server recorded the event.
+An event that is still pending seven days after it occurred expires.
 
 | Reason | Meaning |
 | --- | --- |
@@ -173,6 +173,8 @@ The server exports these meters.
 
 | Meter | Meaning |
 | --- | --- |
+| `practice.review.occasion.failures` | Number of times the server could not check pending review occasions. It still processes finished jobs. |
+| `practice.review.wake.age_seconds` | The time in seconds that the oldest due check has waited. This is a request that no worker finished, or an event whose next check time has passed. `0` when no check is due or the agent is off. After a failed read, the worker waits five minutes before it tries again. In Practice reviews, the history of the work item shows when the next check is due. |
 | `agent.run.oldest_due_age_seconds` | By `kind` and `band`: the time since the oldest due run became due. `0` when no run is due. Growth that continues means that the reviews have no capacity. |
 | `agent.run.due` | By `kind` and `band`: queued runs whose `available_at` has passed and that have no hold in force. An expired `model_pool`, `source` or `source_paused` hold counts as due. |
 | `agent.run.runs` | Runs that have not ended, by `kind`, `band`, `state` (`queued` or `leased`) and `hold_reason`. `state="queued",hold_reason="budget"` separates a workspace that spent its budget from an idle instance. `hold_reason="source"` counts the reviews that wait because a tool refuses access to their work. Such a hold lasts one hour. `hold_reason="source_paused"` counts the reviews that wait because the provider suspends the tool, for example GitHub suspends the app. |

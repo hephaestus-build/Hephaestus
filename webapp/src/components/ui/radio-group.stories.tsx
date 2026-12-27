@@ -141,7 +141,7 @@ function Card({
 }: ComponentProps<typeof RadioGroupCard> & { title: string; text: string }) {
 	return (
 		<RadioGroupCard {...props}>
-			<span className="pe-7 font-semibold">{title}</span>
+			<span className="font-semibold">{title}</span>
 			<span className="text-muted-foreground">{text}</span>
 		</RadioGroupCard>
 	);

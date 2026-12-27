@@ -864,3 +864,10 @@ The run stays the only owner of the lease. A step that needs a live lease asks `
 [Agent runs](../contributor/agent-runs.mdx#reviews) owns the rule.
 
 **2026-12-26.** The upgrade converts earlier digest runs to ended conversation runs. The sandbox and the server no longer have a digest run kind.
+
+## Update — 2026-12-27: admission no longer judges a claim of absence by its searches
+
+Admission refused a claim that the repository lacks something when no search of the captured checkout named that thing.
+The rule compared words, so it also withheld correct results. It is removed, with its comparison of the searched files' digest.
+The loop still reports each proved search and its digest, and the result keeps them as evidence.
+The rules for citations and for reads that count for coverage stay the same.

@@ -111,8 +111,8 @@ public class ResultAdmissionController {
     }
 
     /**
-     * Checks one result before it is staged, so a session can correct it once; it stores and withholds nothing. The
-     * runner keeps its result when a check fails, so a failed check is no error of the attempt.
+     * Checks one result before staging. The runner keeps its result when a check fails, so a failed check is no error
+     * of the attempt.
      */
     @PostMapping("/check-result")
     @ReadsContext

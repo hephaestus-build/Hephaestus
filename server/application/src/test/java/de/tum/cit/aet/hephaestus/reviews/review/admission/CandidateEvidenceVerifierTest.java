@@ -13,7 +13,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
-import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
@@ -59,7 +58,9 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -70,7 +71,7 @@ import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -109,7 +110,11 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
     }
 
     private ReviewAssignmentSnapshot assignment() {
-        var item = new ItemRef(1, 2, KIND, 20L, null, null);
+        return assignment(KIND);
+    }
+
+    private ReviewAssignmentSnapshot assignment(ItemKind kind) {
+        var item = new ItemRef(1, 2, kind, 20L, null, null);
         var practice = RuntimeReviewTestData.assignment(null, null).practice();
         return new ReviewAssignmentSnapshot(
                 new ReviewAssignmentId(UUID.randomUUID(), 31, 2),
@@ -472,7 +477,7 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
 
     /** The one correction must fix all of them, whichever check finds them. */
     @Test
-    void shouldNameAWrongQuoteAWrongDutyAndEveryRangeAcrossElementsTogether() {
+    void shouldNameAWrongQuoteAndEveryRangeAcrossElementsTogether() {
         var verifier = verifier(TEXT);
         when(domain.verify(any()))
                 .thenReturn(CitationVerdict.refused(List.of(
@@ -483,7 +488,7 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
                 verifier,
                 problems(
                         List.of("Not in the text", "Exact quote", "After"),
-                        List.of("Use clear names.", "Use clearer names.", "Use clearest names.")));
+                        List.of("Use clear names.", "Use clear names.", "Use clear names.")));
 
         assertThat(refused.refusal()).isEqualTo(CandidateRefusal.QUOTE_UNVERIFIED);
         assertThat(refused.refusals())
@@ -491,11 +496,6 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
                         new ReviewOutputService.Refused(
                                 CandidateRefusal.QUOTE_UNVERIFIED,
                                 "The quote is absent or ambiguous in the captured text at document/body:1-1"),
-                        new ReviewOutputService.Refused(
-                                CandidateRefusal.DUTY_QUOTE_UNVERIFIED,
-                                "problems.1.basis.criterionQuote is absent from the pinned criteria and questions;"
-                                        + " problems.2.basis.criterionQuote is absent from the pinned criteria and"
-                                        + " questions"),
                         new ReviewOutputService.Refused(
                                 CandidateRefusal.CITATION_ELEMENT_UNRESOLVED,
                                 "Lines 2-2 cross two; Lines 3-3 cross two"));
@@ -570,22 +570,14 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
         assertThat(verified.openQuestions()).hasSize(1);
     }
 
-    /** Only the overlap is forgiven: the problem still needs its own proof, and so does the example's quote. */
-    @ParameterizedTest
-    @CsvSource({
-        "Use clear names., Use short names., DUTY_QUOTE_UNVERIFIED",
-        "'\"startLine\":999,\"endLine\":999,\"quote\":\"Exact quote\"', '\"startLine\":999,\"endLine\":999,\"quote\":\"No such words\"', QUOTE_UNVERIFIED",
-    })
-    void shouldStillRefuseAProblemWithAnExampleOnItsPlaceWhenAProofFails(
-            String proof, String broken, CandidateRefusal refusal) {
-        var verifier = verifier(TEXT);
-        var candidate = CandidateParser.parse(MAPPER.readTree(EXAMPLE_ON_ITS_PROBLEM.replace(proof, broken)));
+    /** Only the overlap is forgiven: the example's quote still needs its own proof. */
+    @Test
+    void shouldStillRefuseAProblemWithAnExampleOnItsPlaceWhenItsQuoteFails() {
+        var candidate = CandidateParser.parse(MAPPER.readTree(EXAMPLE_ON_ITS_PROBLEM.replace(
+                "\"startLine\":999,\"endLine\":999,\"quote\":\"Exact quote\"",
+                "\"startLine\":999,\"endLine\":999,\"quote\":\"No such words\"")));
 
-        assertThatThrownBy(
-                        () -> verifier.verifyCandidate(files, assignment(), ReviewKind.ITEM, candidate, captured(true)))
-                .isInstanceOfSatisfying(
-                        CandidateEvidenceVerifier.Unverified.class,
-                        failure -> assertThat(failure.refusal()).isEqualTo(refusal));
+        assertThat(refusalOf(verifier(TEXT), candidate).refusal()).isEqualTo(CandidateRefusal.QUOTE_UNVERIFIED);
     }
 
     /** A wrong quote beside the overlap comes first: the correction hears of it, and no example is left out in silence. */
@@ -629,6 +621,41 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
         assertThatThrownBy(() ->
                         verifier.verifyCandidate(files, assignment(), ReviewKind.ITEM, candidate(), captured(false)))
                 .isInstanceOf(CandidateEvidenceVerifier.Unverified.class);
+    }
+
+    /** The runner checks these same citations before and after normalization in pi-captured-records.spec.ts. */
+    @ParameterizedTest
+    @ValueSource(strings = {"board", "document", "thread"})
+    void shouldVerifyTheQuoteFromTheStagedRecordAtItsLogicalPath(String name) throws Exception {
+        try (var capture = Objects.requireNonNull(
+                        getClass().getResourceAsStream("/agent/" + name + "-coverage-capture.json"));
+                var citations =
+                        Objects.requireNonNull(getClass().getResourceAsStream("/agent/script-record-citations.json"))) {
+            var fixture = MAPPER.readTree(capture);
+            var expected = MAPPER.readTree(citations).path(name);
+            var staged = expected.path("sourcePath").asString();
+            var text = fixture.path("contents").path(staged).asString();
+            when(files.readText(staged, digest(text))).thenReturn(Optional.of(text));
+            var raw = (ObjectNode) MAPPER.readTree("""
+                {"outcome":"MET","summary":"The record contains text","explanation":"The first line contains the quoted text.",
+                "evidence":{},"coverage":{"source":"host","reads":1,"truncatedReads":0,"failedReads":0,"receipts":[],"complete":true}}
+                """);
+            raw.putArray("citations").add(expected);
+            var clock = Clock.fixed(Instant.parse("2026-12-27T00:00:00Z"), ZoneOffset.UTC);
+            var verifier = new CandidateEvidenceVerifier(new ClasspathSourceCatalogRegistry(MAPPER, clock), List.of());
+            var kind = new ItemKind(fixture.path("manifest").path("itemKind").asString());
+            var verified = verifier.verifyCandidate(
+                    files,
+                    assignment(kind),
+                    ReviewKind.ITEM,
+                    CandidateParser.parse(raw),
+                    CapturedEvidence.of(fixture, MAPPER));
+            var citation = verified.citations().getFirst();
+            assertThat(citation.sourcePath()).isEqualTo(staged);
+            assertThat(citation.path()).isEqualTo(expected.path("path").asString());
+            assertThat(Objects.requireNonNull(citation.verification()).itemSha256())
+                    .isEqualTo(digest(text));
+        }
     }
 
     @Test
@@ -872,23 +899,6 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
                         refusal -> assertThat(refusal.refusal()).isEqualTo(CandidateRefusal.BASIS_STATE_UNSUPPORTED));
     }
 
-    /** The pinned criteria say "Use clear names.". */
-    @Test
-    void shouldNameTheProblemWhoseDutyQuoteDiffersFromTheCriteriaByOneWord() {
-        var verifier = verifier(TEXT);
-        assertThatThrownBy(() -> verifier.verifyCandidate(
-                        files,
-                        RuntimeReviewTestData.assignment(5L, null),
-                        ReviewKind.ITEM,
-                        problem("{\"type\":\"duty\",\"criterionQuote\":\"Use clearer names.\""
-                                + ",\"event\":0,\"explanation\":\"The document must meet this duty\"}"),
-                        captured(true)))
-                .isInstanceOfSatisfying(CandidateEvidenceVerifier.Unverified.class, refusal -> {
-                    assertThat(refusal.refusal()).isEqualTo(CandidateRefusal.DUTY_QUOTE_UNVERIFIED);
-                    assertThat(refusal).hasMessageContaining("problems.0.basis.criterionQuote");
-                });
-    }
-
     @Test
     void shouldRefuseAnUnknownSourceForItsCandidateInsteadOfFailingTheEnvelope() {
         var catalog = mock(SourceCatalog.class);
@@ -902,49 +912,9 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
                         refusal -> assertThat(refusal.refusal()).isEqualTo(CandidateRefusal.MALFORMED_CANDIDATE));
     }
 
-    /** The runtime reads the same cases ({@code pi-question-review.spec.ts}), so both sides hold one rule. */
+    /** The words of the criteria that a result repeats prove nothing about the work, so other words refuse nothing. */
     @Test
-    void shouldHoldADutyQuoteOnlyWhenTheCriteriaHoldItOrItIsAWholeQuestion() throws Exception {
-        try (var input = Objects.requireNonNull(getClass().getResourceAsStream("/agent/duty-quote-cases.json"))) {
-            for (var fixture : MAPPER.readTree(input)) {
-                var questions = fixture.path("questions")
-                        .valueStream()
-                        .map(question -> new PracticeQuestion("names-goal", question.asString()))
-                        .toList();
-                var definition = DefinitionTestFixtures.withQuestions(
-                        DefinitionTestFixtures.definition(
-                                "Describe the change", fixture.path("criteria").asString()),
-                        questions);
-                assertThat(CandidateEvidenceVerifier.dutyQuoteVerified(
-                                fixture.path("quote").asString(), definition))
-                        .as(fixture.path("name").asString())
-                        .isEqualTo(fixture.path("quoted").asBoolean());
-            }
-        }
-    }
-
-    /** The runtime reads the same cases ({@code pi-question-review.spec.ts}), so both sides hold one rule. */
-    @Test
-    void shouldHoldAPrerequisiteOnlyAsAQuoteOfWholeWordsFromTheCriteria() throws Exception {
-        try (var input =
-                Objects.requireNonNull(getClass().getResourceAsStream("/agent/prerequisite-quote-cases.json"))) {
-            for (var fixture : MAPPER.readTree(input)) {
-                assertThat(CandidateEvidenceVerifier.prerequisiteQuoted(
-                                fixture.path("quote").asString(),
-                                fixture.path("criteria").asString()))
-                        .as(fixture.path("name").asString())
-                        .isEqualTo(fixture.path("quoted").asBoolean());
-            }
-        }
-    }
-
-    /**
-     * The runtime derives Does not apply for a practice that asks questions only from a prerequisite that it quotes from
-     * the criteria. Admission checks that again, because the result crosses the sandbox boundary. A practice without
-     * questions names its prerequisite in its own words.
-     */
-    @Test
-    void shouldRefuseDoesNotApplyOfAPracticeThatAsksQuestionsUnlessItsPrerequisiteQuotesTheCriteria() {
+    void shouldAcceptADutyAndAPrerequisiteThatDoNotQuoteTheCriteria() {
         var verifier = verifier(TEXT);
         lenient()
                 .when(files.verificationDirectory())
@@ -952,33 +922,17 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
         var asking = RuntimeReviewTestData.asking(
                 assignment(), List.of(new PracticeQuestion("names-clear", "Does the document use clear names?")));
 
-        assertThatThrownBy(() ->
-                        verifier.verifyCandidate(files, asking, ReviewKind.ITEM, inapplicable("clear"), captured(true)))
-                .isInstanceOfSatisfying(
-                        CandidateEvidenceVerifier.Unverified.class,
-                        refusal -> assertThat(refusal.refusal()).isEqualTo(CandidateRefusal.DUTY_QUOTE_UNVERIFIED));
         assertThat(verifier.verifyCandidate(
-                                files, asking, ReviewKind.ITEM, inapplicable("Use clear names"), captured(true))
+                                files,
+                                assignment(),
+                                ReviewKind.ITEM,
+                                problems(List.of("Exact quote"), List.of("Use clearer names.")),
+                                captured(true))
+                        .outcome())
+                .isEqualTo(ResultOutcome.NOT_MET);
+        assertThat(verifier.verifyCandidate(files, asking, ReviewKind.ITEM, inapplicable("clear"), captured(true))
                         .outcome())
                 .isEqualTo(ResultOutcome.DOES_NOT_APPLY);
-        assertThat(verifier.verifyCandidate(files, assignment(), ReviewKind.ITEM, inapplicable("clear"), captured(true))
-                        .outcome())
-                .isEqualTo(ResultOutcome.DOES_NOT_APPLY);
-    }
-
-    /** The runtime trims the quote, so the stored question must compare without the space around it. */
-    @Test
-    void shouldAcceptTheTrimmedQuoteOfAQuestionThatIsStoredWithSpaceAroundIt() {
-        var stored = MAPPER.readValue("""
-                {"key":"names-goal","text":" Does the description name the goal of the change? "}
-                """, PracticeQuestion.class);
-        var definition = DefinitionTestFixtures.withQuestions(
-                DefinitionTestFixtures.definition("Describe the change", "Explain the change and its purpose."),
-                List.of(stored));
-
-        assertThat(CandidateEvidenceVerifier.dutyQuoteVerified(
-                        "Does the description name the goal of the change?", definition))
-                .isTrue();
     }
 
     private Candidate inapplicable(String prerequisite) {

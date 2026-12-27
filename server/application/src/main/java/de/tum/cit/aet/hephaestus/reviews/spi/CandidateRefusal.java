@@ -23,15 +23,20 @@ public enum CandidateRefusal {
     QUOTE_UNVERIFIED("quote_unverified"),
     SOURCE_UNAVAILABLE("source_unavailable"),
     BASIS_WITNESS_MISSING("basis_witness_missing"),
+    /** No check refuses for this reason now; reviews of older servers stored it. */
     DUTY_QUOTE_UNVERIFIED("duty_quote_unverified"),
+    /** No check refuses for this reason now; reviews of older servers stored it. */
     CONSULTED_SOURCE_UNREAD("consulted_source_unread"),
+    /** No check refuses for this reason now; reviews of older servers stored it. */
     ABSENCE_NOT_SEARCHED("absence_not_searched"),
+    /** No check refuses for this reason now; reviews of older servers stored it. */
     ABSENCE_HITS_UNEXPLAINED("absence_hits_unexplained"),
     ABSENCE_UNBOUNDED("absence_unbounded"),
     UNDECLARED_SOURCE_CITED("undeclared_source_cited"),
     UNFINISHED_RUN_CITED("unfinished_run_cited"),
     CITATION_ELEMENT_UNRESOLVED("citation_element_unresolved"),
     MET_ON_INCOMPLETE_CAPTURE("met_on_incomplete_capture"),
+    /** No check refuses for this reason now; reviews of older servers stored it. */
     PROBLEM_UNCONFIRMED("problem_unconfirmed");
 
     private static final Set<String> WIRE_VALUES =

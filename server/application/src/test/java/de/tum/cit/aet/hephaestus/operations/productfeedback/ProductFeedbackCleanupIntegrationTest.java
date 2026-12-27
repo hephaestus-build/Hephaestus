@@ -15,6 +15,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.AccountPurger;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
@@ -28,6 +29,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.IssueActions.IssueAction;
 import de.tum.cit.aet.hephaestus.delivery.action.IssueRemovals;
 import de.tum.cit.aet.hephaestus.delivery.action.Wanted;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingJavaMailSender;
+import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingMailTestConfiguration;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationSubscriptionService;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.UpdateNotificationPreferencesDTO;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
@@ -72,9 +74,11 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -85,6 +89,8 @@ import tools.jackson.databind.ObjectMapper;
  * An erased report's GitHub issues: Hephaestus scrubs what it can, then hands the rest to a maintainer with an email and
  * a Needs action entry that stays until an admin confirms the step. Only the GitHub transport is controlled.
  */
+@Import(CapturingMailTestConfiguration.class)
+@TestPropertySource(properties = "hephaestus.email.from=noreply@hephaestus.test")
 class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilingIntegrationTest {
     private static final ProductFeedbackIssues.Repository PRIVATE_REPOSITORY =
             new ProductFeedbackIssues.Repository(41, "", "acme/feedback-private", 7, true);
@@ -123,6 +129,9 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
 
     @Autowired
     private AccountRepository accounts;
+
+    @Autowired
+    private AccountPurger purger;
 
     @Autowired
     private NotificationSubscriptionService subscriptions;
@@ -758,7 +767,9 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         long reporterId = Objects.requireNonNull(reporter.getId());
         UUID report = filedPublicReport(reporter);
 
-        erasure.eraseAccount(reporterId);
+        purger.purge(reporterId);
+
+        assertThat(accounts.findById(reporterId).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETED);
 
         assertThat(filings.findById(report)).isEmpty();
         IssueAction kept = rows.of(report).getFirst();
@@ -774,7 +785,12 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
                         kept.id()))
                 .containsEntry("subject_account_id", null)
                 .containsEntry("text", false);
-        subscribed(reporter, false);
+
+        sweep();
+
+        assertThat(onlyStep(report, ManualStep.EDIT_HISTORY).id()).isEqualTo(kept.id());
+        confirm(kept.id(), admin).expectStatus().isNoContent().expectBody(Void.class);
+        assertThat(rows.of(report)).isEmpty();
     }
 
     @Test

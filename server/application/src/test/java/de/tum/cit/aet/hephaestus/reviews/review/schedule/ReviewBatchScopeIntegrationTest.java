@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchPauseReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBudget;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
@@ -149,16 +150,18 @@ class ReviewBatchScopeIntegrationTest extends BaseIntegrationTest {
 
         assertThat(batches.findById(stopped.getId()).orElseThrow().getStatus())
                 .isEqualTo(ReviewBatchStatus.BUDGET_EXHAUSTED);
+        var event = UUID.randomUUID();
         jdbc.sql("""
-                INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by,state,decided_at)
-                VALUES(:id,:workspaceId,:itemId,'scm.pull_request.opened',:version,:at,'WEBHOOK','STARTED',:at)
+                INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by)
+                VALUES(:id,:workspaceId,:itemId,'scm.pull_request.opened',:version,:at,'WEBHOOK')
                 """)
-                .param("id", UUID.randomUUID())
+                .param("id", event)
                 .param("workspaceId", workspaceId)
                 .param("itemId", scenario.item().getId())
                 .param("version", "scm.pull_request:v1:" + scenario.item().getId())
                 .param("at", Timestamp.from(now.minusSeconds(1)))
                 .update();
+        OccasionHistory.decide(event, "STARTED", null, null);
         var next = schedules.saveAndFlush(ReviewSchedule.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(workspaceId)

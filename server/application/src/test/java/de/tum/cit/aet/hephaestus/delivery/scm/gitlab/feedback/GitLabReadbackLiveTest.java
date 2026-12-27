@@ -10,10 +10,10 @@ import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentFormatter;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import io.netty.handler.ssl.SslContextBuilder;
 import java.io.File;
 import java.net.URI;
@@ -80,7 +80,7 @@ class GitLabReadbackLiveTest {
                 .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {})
                 .block(TIMEOUT));
         Map<?, ?> refs = (Map<?, ?>) Objects.requireNonNull(details.get("diff_refs"));
-        FeedbackTarget target = ScmFeedbackFixtures.target(
+        CommentTarget target = ScmFeedbackFixtures.target(
                 new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1L, null, 1L),
                 mergeRequest,
                 String.valueOf(refs.get("base_sha")),
@@ -121,7 +121,7 @@ class GitLabReadbackLiveTest {
                     .bodyToMono(new ParameterizedTypeReference<List<Map<String, Object>>>() {})
                     .block(TIMEOUT));
             for (var draft : drafts)
-                if (keys.contains(ScmFeedbackFormatter.lastDeliveryKey(String.valueOf(draft.get("note")))))
+                if (keys.contains(ScmCommentFormatter.lastDeliveryKey(String.valueOf(draft.get("note")))))
                     rest.delete()
                             .uri(URI.create(api + "/draft_notes/" + draft.get("id")))
                             .retrieve()
@@ -149,14 +149,14 @@ class GitLabReadbackLiveTest {
                         .toList());
     }
 
-    private static GitLabLineNoteWriter writer(GitLabCalls calls, ScmFeedbackFormatter formatter) {
+    private static GitLabLineNoteWriter writer(GitLabCalls calls, ScmCommentFormatter formatter) {
         var guard = mock(OutboundEgressGuard.class);
         return new GitLabLineNoteWriter(
                 calls,
                 new GitLabNotesApi(guard),
                 guard,
                 ScmFeedbackFixtures.resolver(),
-                new GitLabDiffVersionReader(calls),
+                new GitLabDiffVersionReader(),
                 formatter);
     }
 }

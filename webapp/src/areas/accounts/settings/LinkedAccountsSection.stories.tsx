@@ -1,8 +1,8 @@
 import { expect, fn, screen, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { expectNoPageOverflow } from "@/stories/reflow";
 import type { IdentityProviderView, IdentityView } from "@/api/types.gen";
+import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { LinkedAccountsSection } from "./LinkedAccountsSection";
 
@@ -142,9 +142,13 @@ export const MultipleIdentities = meta.story({
 		await expectNoPageOverflow();
 		for (const action of actions) {
 			const row = action.closest('[role="listitem"]');
-			if (!row) throw new Error("Missing connected account");
+			if (!row) {
+				throw new Error("Missing connected account");
+			}
 			const padding = Number.parseFloat(getComputedStyle(row).paddingInlineEnd);
-			await expect(action.getBoundingClientRect().right).toBeCloseTo(row.getBoundingClientRect().right - padding);
+			await expect(action.getBoundingClientRect().right).toBeCloseTo(
+				row.getBoundingClientRect().right - padding,
+			);
 		}
 		await expect(canvas.queryByText(/only sign-in method/iu)).toBeNull();
 		await expect(canvas.queryByText("OUTLINE")).not.toBeInTheDocument();

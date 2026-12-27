@@ -27,7 +27,7 @@ on:
         required: true
         type: string
       full_integration:
-        description: "Whether the numbered integration shards run (docs/contributor/ci-cd.mdx § Full integration status)"
+        description: "Whether the numbered integration shards run (docs/contributor/ci-cd.mdx § Server suites on pull requests)"
         required: true
         type: string
       light_tier:

@@ -110,7 +110,7 @@ function ThreadDrawer({
 	onClose,
 	children,
 }: Omit<ThreadPanelProps, "focusHeading" | "availableRem">) {
-	const arrived = useArrived();
+	const { arrived, mounted } = useArrived();
 	// A cached thread can focus its reply field in the mount commit, before the drawer captures it.
 	const [opener] = useState(() =>
 		document.activeElement instanceof HTMLElement && document.activeElement !== document.body
@@ -131,7 +131,7 @@ function ThreadDrawer({
 				}
 			}}
 			onOpenChangeComplete={(open) => {
-				if (!open && closing) {
+				if (!open && closing && mounted.current) {
 					onClose();
 				}
 			}}

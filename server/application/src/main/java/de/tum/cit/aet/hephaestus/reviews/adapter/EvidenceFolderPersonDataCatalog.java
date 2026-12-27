@@ -418,10 +418,12 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
     }
 
     /**
-     * Removes this server's folders of every job with an erased copy, except the folders of its attempts whose copy is
-     * still live, and stops a sandbox that this server runs for such a job. The reconcile pass runs it every 30 seconds
-     * and on each {@link EvidenceErasureNotifications} wake-up. Held leases and failed removal defer cleanup to a later
-     * pass; an erasure commit has no physical-deletion deadline.
+     * Removes this server's folders of every job with an erased copy, except the folder of the attempt that the job runs
+     * now if that attempt has a copy that is not erased, and stops a sandbox that this server runs for such a job. It
+     * releases the inputs and closes the archive that this server holds only when it read the job as neither queued nor
+     * running: a claim of a queued job after this read can already hold new ones. The reconcile pass runs it every 30
+     * seconds and on each {@link EvidenceErasureNotifications} wake-up. Held leases and failed removal defer cleanup to
+     * a later pass; an erasure commit has no physical-deletion deadline.
      *
      * @return the job folders it removed erased attempts from, and those it could not remove them from now
      */
@@ -441,6 +443,7 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
         if (local.isEmpty()) return new ErasedFolders(0, 0);
         var erased = new HashMap<UUID, Set<String>>();
         var erasedSandboxes = new HashMap<UUID, List<UUID>>();
+        var openJobs = new HashSet<UUID>();
         var jobIds = new ArrayList<UUID>(local.keySet());
         jdbc.query(
                 """
@@ -448,8 +451,12 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
                   ARRAY(SELECT DISTINCT e.payload->>'sandboxId' FROM person_evidence_copy e WHERE e.job_id=c.job_id
                     AND e.workspace_id=c.workspace_id AND e.state='ERASED'
                     AND e.payload->>'sandboxId' IS NOT NULL) AS sandboxes,
-                  ARRAY(SELECT l.payload->>'attempt' FROM person_evidence_copy l WHERE l.job_id=c.job_id
-                    AND l.workspace_id=c.workspace_id AND l.state IN ('CAPTURING','READY')) AS live
+                  ARRAY(SELECT l.payload->>'attempt' FROM person_evidence_copy l
+                    JOIN review_job j ON j.id=l.job_id AND j.workspace_id=l.workspace_id
+                    WHERE l.job_id=c.job_id AND l.workspace_id=c.workspace_id AND l.state IN ('CAPTURING','READY')
+                      AND j.status='RUNNING' AND CAST(j.attempt AS text)=l.payload->>'attempt') AS live,
+                  EXISTS(SELECT 1 FROM review_job j WHERE j.id=c.job_id AND j.workspace_id=c.workspace_id
+                    AND j.status IN ('QUEUED','RUNNING')) AS open
                 FROM person_evidence_copy c
                 JOIN unnest(CAST(? AS uuid[]), CAST(? AS bigint[])) AS f(job_id, workspace_id)
                   ON f.job_id=c.job_id AND f.workspace_id=c.workspace_id
@@ -465,6 +472,7 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
                     for (Object attempt : (Object[]) rs.getArray(3).getArray())
                         if (attempt != null) live.add(attempt.toString());
                     erased.put(Objects.requireNonNull(rs.getObject(1, UUID.class)), live);
+                    if (rs.getBoolean(4)) openJobs.add(rs.getObject(1, UUID.class));
                 },
                 new SqlArrayValue("uuid", jobIds.toArray()),
                 new SqlArrayValue("bigint", jobIds.stream().map(local::get).toArray()));
@@ -493,7 +501,7 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
                 }
                 // An attempt that this server holds keeps the folder's lease until its inputs are released.
                 ReviewAttemptCustody held = custody.getIfAvailable();
-                if (held != null && entry.getValue().isEmpty()) held.releaseJob(jobId);
+                if (held != null && !openJobs.contains(jobId)) held.releaseJob(jobId);
                 var acquired = EvidenceFolderLease.tryAcquire(layout.root(), workspaceId, jobId);
                 if (acquired.isEmpty()) {
                     remaining++;
@@ -501,7 +509,7 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
                 }
                 var lease = acquired.get();
                 try (lease) {
-                    if (gateway != null && entry.getValue().isEmpty()) {
+                    if (gateway != null && !openJobs.contains(jobId)) {
                         try {
                             gateway.closeJob(jobId);
                         } catch (RuntimeException failure) {
@@ -558,7 +566,7 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
     }
 
     /**
-     * Deletes each entry of the job's folder whose attempt has no live copy: attempt folders, their staging folders
+     * Deletes each entry of the job's folder that is not of a live attempt: attempt folders, their staging folders
      * and transcripts. An entry that names no attempt goes too. The emptied job folder goes last.
      *
      * @return whether anything was deleted

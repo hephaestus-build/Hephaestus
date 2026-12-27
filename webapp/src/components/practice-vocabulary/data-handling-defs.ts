@@ -95,7 +95,11 @@ export const OPERATED_BY_DEFS: StatusDefs<OperatedBy> = {
 	},
 };
 
-/** The server records the publication date of the choice wording with each answer. */
+/**
+ * The date of the words that a person reads when they make their AI choice: the definitions below,
+ * `AiChoiceField`, `AiChoiceSection` and `WorkspaceOnboardingPage`. The server records it with each
+ * answer. Change any of those words, and this becomes the date of the change.
+ */
 export const AI_CHOICE_WORDING_VERSION = "2026-12-27";
 
 export const MEMBER_AI_CHOICE_DEFS: StatusDefs<MemberAiChoice> = {
@@ -103,19 +107,19 @@ export const MEMBER_AI_CHOICE_DEFS: StatusDefs<MemberAiChoice> = {
 		label: "In-house",
 		icon: HouseIcon,
 		badgeVariant: "secondary",
-		description: "Only models your organization runs. Without one, Hephaestus skips reviews of your work.",
+		description: "Only models your organization runs. Without one, your work gets no review.",
 	},
 	CLOUD: {
 		label: "Cloud",
 		icon: CloudIcon,
 		badgeVariant: "secondary",
-		description: "Your organization can use its own models or send your questions and work to a cloud provider.",
+		description: "In-house models, or a cloud provider that receives your questions and work.",
 	},
 	NO_AI: {
 		label: "No AI",
 		icon: CircleOffIcon,
 		badgeVariant: "secondary",
-		description: "No new answers, reviews or feedback. You can still read past feedback.",
+		description: "No answers and no reviews of your work. You can still read past feedback.",
 	},
 };
 

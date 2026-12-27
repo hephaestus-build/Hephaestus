@@ -23,7 +23,13 @@ const ready: ReadySessions = {
 const meta = preview.meta({
 	component: SessionsSection,
 	parameters: { layout: "padded" },
-	decorators: [(Story) => <div className="mx-auto max-w-xl"><Story /></div>],
+	decorators: [
+		(Story) => (
+			<div className="mx-auto max-w-xl">
+				<Story />
+			</div>
+		),
+	],
 	args: { state: ready },
 });
 

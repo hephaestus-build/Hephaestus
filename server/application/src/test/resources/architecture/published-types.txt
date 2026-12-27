@@ -384,7 +384,6 @@ de.tum.cit.aet.hephaestus.reviews.review.admission.CitationVerification is a cla
 de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest$ReviewRequestBuilder is a class
 de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings is a class
 de.tum.cit.aet.hephaestus.work.activity.ActivityEvent$ActivityEventBuilder is a class
-de.tum.cit.aet.hephaestus.work.api.OccasionSettlement is a class
 de.tum.cit.aet.hephaestus.work.api.TeamItemAttribution$Read is a class
 de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents is a class
 de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents is a class
@@ -397,7 +396,6 @@ de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextPaths is a cl
 de.tum.cit.aet.hephaestus.work.sync.CronSchedules is a class
 de.tum.cit.aet.hephaestus.work.scm.gitlab.common.BaseGitLabProcessor is a class
 de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants is a class
-de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerPages is a class
 de.tum.cit.aet.hephaestus.work.submission.TeamProjectWorkEnd$Key is a class
 de.tum.cit.aet.hephaestus.workspaces.ProviderSync is a class
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceAdmission is a class

@@ -44,7 +44,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
     String NOT_HIDDEN = """
                   AND NOT EXISTS (
                       SELECT 1 FROM WorkspaceTeamRepositorySettings wtrs
-                      WHERE wtrs.workspace.id = :workspaceId
+                      WHERE wtrs.id.workspaceId = :workspaceId
                         AND wtrs.hiddenFromContributions = true
                         AND wtrs.repository =\s""";
 
@@ -162,10 +162,9 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
         """ + NOT_HIDDEN
             + "t.pullRequest.repository)" + """
                   AND t.pullRequest.state = de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State.OPEN
+                  AND t.comments IS NOT EMPTY
                   AND t.state = de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread.State.UNRESOLVED), 0L)
         )
-        FROM Workspace scope
-        WHERE scope.id = :workspaceId
         """)
     ConversationUserCounts fetchUserCounts(
             @Param("workspaceId") Long workspaceId,

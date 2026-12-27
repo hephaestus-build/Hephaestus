@@ -64,6 +64,8 @@ export function PracticeGuideEditor({
 	// Unset until then, so a figure added to text nobody has clicked into goes to the end rather than the top.
 	const cursor = useRef<number>(undefined);
 	const [figureError, setFigureError] = useState<string>();
+	// Keys the file input, so removing the guide also drops a figure that is still being read.
+	const [removals, setRemovals] = useState(0);
 	const names = Object.keys(value.figures);
 	const full = names.length >= MAX_GUIDE_FIGURES;
 
@@ -143,7 +145,7 @@ export function PracticeGuideEditor({
 			<div className="space-y-3">
 				<div className="flex flex-wrap items-center gap-2">
 					<SvgFileInput
-						draft={value}
+						key={removals}
 						onRead={addFigure}
 						onError={setFigureError}
 						aria-describedby={`practice-guide-figures-description${
@@ -201,6 +203,7 @@ export function PracticeGuideEditor({
 						size="sm"
 						onClick={() => {
 							setFigureError(undefined);
+							setRemovals((count) => count + 1);
 							onChange(NO_GUIDE);
 						}}
 					>

@@ -20,8 +20,8 @@ class PostedMarkerGoldenTest {
     void shouldRecognizeTheReceiptWithoutInferringAGenerationWhenTheNoteHasACopyId() throws IOException {
         String note = new ClassPathResource("feedback/markers/copy-id.txt").getContentAsString(StandardCharsets.UTF_8);
 
-        assertThat(ScmFeedbackFormatter.carries(note, COPY_MARKER)).isTrue();
-        assertThat(ScmFeedbackFormatter.lastDeliveryKey(note)).isEqualTo(COPY_ID);
+        assertThat(ScmCommentFormatter.carries(note, COPY_MARKER)).isTrue();
+        assertThat(ScmCommentFormatter.lastDeliveryKey(note)).isEqualTo(COPY_ID);
         assertThat(DeliveryKeys.trailingWorkMarkers(note)).isEmpty();
     }
 
@@ -31,10 +31,10 @@ class PostedMarkerGoldenTest {
 
         assertThat(DeliveryKeys.trailingWorkMarkers(note))
                 .containsExactly(new DeliveryKeys.WorkMarker(LANE, 12, KEY, "line-3"));
-        assertThat(ScmFeedbackFormatter.lastDeliveryKey(note)).isEqualTo(KEY + ":line-3");
-        assertThat(ScmFeedbackFormatter.carries(note, DeliveryKeys.workMarker(LANE, 12, KEY, "line-3")))
+        assertThat(ScmCommentFormatter.lastDeliveryKey(note)).isEqualTo(KEY + ":line-3");
+        assertThat(ScmCommentFormatter.carries(note, DeliveryKeys.workMarker(LANE, 12, KEY, "line-3")))
                 .isTrue();
-        assertThat(ScmFeedbackFormatter.carries(note, DeliveryKeys.workMarker(LANE, 11, KEY, "line-3")))
+        assertThat(ScmCommentFormatter.carries(note, DeliveryKeys.workMarker(LANE, 11, KEY, "line-3")))
                 .isFalse();
     }
 }

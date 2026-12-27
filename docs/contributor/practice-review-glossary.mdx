@@ -104,12 +104,12 @@ The product calls a `Result` an observation, and the `Membership` that it concer
 | **Coverage**            | What an observation read and what it did not read.                                                                                                            | result.coverage                                     |
 | **Review scope for a practice** | The files or hunks of a large change that the session selects before it reads the diff. The practice criteria determine which parts to include. | result.coverage.scope |
 | **Report**              | A scan's summary and supported observations for workspace admins and exports.                                                                                 | review.report                                       |
-| **Quiet window**        | The wait before the occasions of an item reach their readiness edge, so that newer occasions of the same item join them. The [operations guide](../admin/practice-review-operations#quiet-window) sets its length and its cap. | item_event.reason QUIET_WINDOW, item_event.retry_at |
+| **Quiet window**        | The wait before the occasions of an item reach their readiness edge, so that newer occasions of the same item join them. The [operations guide](../admin/practice-review-operations#quiet-window) sets its length and its cap. | review_occasion.reason QUIET_WINDOW, review_occasion.retry_at |
 | **Problem lineage**     | How a problem compares with the previous comparable result of the same practice on the same item.              | problem_lineage                                     |
 | **Problem identity**    | What a comparison matches a problem by: `key:` and its key, or a hash of the source and quote of its witness citation. The seal writes it on the problem. A key is not unique across practices or items, so a match stays within one practice and item. | problem.identity                                    |
 | **Repeat**              | A text of the review on the work that cites a problem that another note already cites. That note is an earlier line note of the same draft. It can also be a note of an earlier review on the work that Hephaestus did not close, with the same practice and problem identity. The mirror of the provider does not hold that note's thread as resolved. `check_package` lists it and does not refuse the draft. The readback after a send also lists a posted note of the piece that repeats a note of another review. | check_package `repeats`, FeedbackRepairStatus `repeats` |
 | **Thread resolution**   | Hephaestus's own resolve or reopen of the thread that its note starts on the work, decided from problem lineage. A person's change to the thread ends it for good. | feedback_thread_resolution, RESOLVE_FEEDBACK_THREAD |
-| **Readiness edge**      | The moment the server decides which selected practices of an item run. It comes when the quiet window closes, or at once for an occasion that never joins a window. A milestone measures every practice it selects. Any other occasion measures only those with no current result. | item_event.reason, review_item.reason |
+| **Readiness edge**      | The moment the server decides which selected practices of an item run. It comes when the quiet window closes, or at once for an occasion that never joins a window. A milestone measures every practice it selects. Any other occasion measures only those with no current result. | review_occasion.reason, review_item.reason |
 | **Milestone**           | An occasion that is the first or a renewed moment for feedback: opened, ready, or a request. Its readiness edge measures every practice it selects, also one with a current result. The item kind decides which of its events are milestones. | ItemEventDefinition.occasion |
 | **File derived for scripts** | A file that a source stages from its own captured files, for practice scripts only. A script reads it as a record. No review session has to read it, and no citation names it: a citation names the captured text that the file was derived from. The [item source contract](./item-source-contract.mdx#files-derived-for-scripts) gives its folder index marker. | FolderSource.derivedForScripts |
 | **Source fingerprint**  | A value for one source kind of an item, computed by its source contract. Equal fingerprints mean equal captured bytes. A result stays current while the fingerprints of every source its session could read do not change. | capture facts `sourceFingerprints`                  |
@@ -225,17 +225,10 @@ A **private check outcome** records what a requested check found for its request
 A **self-report** records what a person says about their own work. It is marked as such and never counts in a total.
 These two record kinds are planned.
 
-The composer's **guardrails** check the destination, the observation references, the required problems and the Markdown in each copy on the work ([Copy guardrails](./practice-review-pipeline.mdx#copy-guardrails)).
-**Required Critical and Major problems** are the eligible problems of those severities that must appear first in the copy.
-
 ## Admission reasons
 
-`ABSENCE_NOT_SEARCHED` (`absence_not_searched`) marks a withheld candidate that says the repository lacks something, whose searches of the whole checkout do not name that thing.
-The refusal quotes the claim. When searches do not count, it names the first three with the reason for each. For a claim about a whole category it names no search.
-
-`CONSULTED_SOURCE_UNREAD` (`consulted_source_unread`) marks a withheld candidate that makes a claim about the whole checkout, without a search of the whole checkout to its end.
-
-`ABSENCE_HITS_UNEXPLAINED` (`absence_hits_unexplained`) marks a withheld candidate with a search for what it calls absent that found matches, and that does not say what those matches are.
+Reviews of older versions can hold these five reasons: `duty_quote_unverified`, `consulted_source_unread`, `absence_not_searched`, `absence_hits_unexplained` and `problem_unconfirmed`.
+No check gives them now.
 
 `ABSENCE_UNBOUNDED` (`absence_unbounded`) marks a withheld candidate that says something is absent from a source with unread content.
 The candidate does not name that content as its limit.
@@ -251,18 +244,8 @@ The code also marks a Not met that speaks for the whole of a source with left-ou
 The capture limitation makes no claim about the work.
 A correction can submit the result again about only the cited elements, or as Could not determine.
 
-`PROBLEM_UNCONFIRMED` (`problem_unconfirmed`) marks a withheld candidate with a problem that states a part of the work that the review did not read.
-The summary states the part, and the explanation says that the review did not read it.
-A problem is a defect that the review read and confirmed.
-What the review did not read goes in the open questions of the result.
-[The pipeline guide](./practice-review-pipeline.mdx) has the two signals.
-
-A **pass** is one of the two or three reviews that the runner makes of one practice of a team's work.
-The result is one pass, whole. When no two passes agree, it can be the runner's own **Could not determine** instead.
-The practice can also end without a result. [Practice review pipeline](./practice-review-pipeline.mdx#passes-over-a-teams-work) has the rules.
-
-A **correction** is the one chance to answer an admission refusal before a result is staged.
-In an attempt, a practice gets at most one. For a team's work, it gets at most one for each pass.
+A **correction** lets a review session answer an admission refusal before the runner stages the result.
+In an attempt, each practice gets at most one correction.
 The read-only result check returns the refusal, and the corrected result then goes through admission again.
 [Practice review pipeline](./practice-review-pipeline.mdx) lists the refusals that a correction can answer.
 
@@ -419,6 +402,9 @@ The event stays on its pull request with its original name, revision and times. 
 
 ## Runtime terms
 
+A [connection notice](./practice-feedback-language#people-and-product-surfaces) groups reports of one problem by workspace and tool.
+The report can affect several messages. The notice holds no message text.
+
 A **conclusion** says how an operation ended.
 A **reason** says why it ended.
 A review result still has its own outcome, such as Met or Not met.
@@ -508,7 +494,7 @@ The catalog grants no access to the underlying decision.
 | **Sandbox isolation gate** | A platform check of the installed sandbox templates against the required isolation boundary. Operators run it before enabling work. | scripts/sandbox-isolation.ts |
 | **Isolation tier** | The sandbox template's runtime class and enforced security settings. | sandbox.templates.runtimeClassName |
 | **Runtime attempt**            | One attempt of a review job or of a conversation turn, with a run lease and writes fenced on its epoch. A sandbox gateway connection wait stays inside this attempt. | agent_run.lease_epoch |
-| **Proved search**              | A search that the loop confirmed by searching the same files itself. Only a proved search can show that the work lacks something. | pi-verified-search.ts |
+| **Proved search**              | A search that the loop confirmed by searching the same files itself. A result stores only proved searches. | pi-verified-search.ts |
 | **Subject**                    | The thing that one sandbox serves: a review or a conversation. Its key, such as `review:<id>`, is the concurrency key of its runs. It is not the item that a review covers. | agent_run.concurrency_key, agent_sandbox.subject_key |
 | **Run**                        | One leased unit of agent work for a subject, such as the measurement of a review or one turn. One run of a subject runs at a time, and its sandbox is its only writer. | agent_run |
 | **Run kind**                   | What a run drives. A `REVIEW` run measures a review. A `REVIEW_COMPOSE` run composes the review's feedback after its `REVIEW` run ended, and it continues that run's epochs. | AgentRunKind |
@@ -581,7 +567,6 @@ The conversation agent, the composer and the review agent are agents. Hephaestus
 | **Composer** | The sandboxed agent that runs the turns of every shared thread. It reads only scoped projections of its exact place, never private data. On a work place it writes the copy on the work and replies to it. In a channel thread it writes one answer. The server projects the practice-page copy of results in the eligible set from the composed copy. The **Feedback composer** is its current form. | ADR 0121 |
 | **Fixed wording** | A workspace mode in which a fixed renderer writes every copy on the work from the eligible set, with no model. ADRs 0121 and 0149 call it graded work. No product surface shows this mode yet. | ADR 0121 |
 | **Typed command** | The person's confirmed act from a card that changes a shared place. It carries IDs and enumerated values only, never a reason or free text. Its confirmation binds the facts of its preview. | ADR 0121 |
-| **The composer's guardrails** | The composer's checks on each tool call and at commit: destination rules, observation reference validation, required Critical and Major problems and Markdown sanitization. | ADR 0121 |
 | **Copy deadline** | Two hours after the seal. A copy on the work that the seal sends on its own must start its first write by then. Otherwise it is withheld with `DEADLINE_PASSED`, and nothing is posted in its place. After its first write starts, it settles as before. A send that a person starts does not have this deadline. When a person posts a copy that was withheld with `DEADLINE_PASSED`, its new deadline is two hours after they confirm. | ADR 0122 |
 | **Citation token** | A reference in an entry to a result at a version. The server renders the outcome from current rows, so the model never writes it. | ADR 0150 |
 | **Counts as** | What an item kind is for a claim about work. Its adapter declares it. `WORK` is reviewed work. `ACCOUNT` is the person's own account of work elsewhere. `CONTEXT` is never reviewed and never gets an observation. | ADR 0124 |

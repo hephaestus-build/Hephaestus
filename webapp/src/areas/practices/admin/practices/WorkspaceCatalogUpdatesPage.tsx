@@ -115,12 +115,9 @@ function CatalogUpdateList({
 				>
 					{proposals.map((proposal) => (
 						<RadioGroupCard key={proposal.practiceSlug} value={proposal.practiceSlug}>
-							<span className="min-w-0 pe-7 wrap-anywhere">
-								<span className="block font-medium">{proposal.offered.name}</span>
-								<span className="text-xs text-muted-foreground">
-									{proposal.fields.length} changed{" "}
-									{proposal.fields.length === 1 ? "field" : "fields"}
-								</span>
+							<span className="font-medium">{proposal.offered.name}</span>
+							<span className="text-xs text-muted-foreground">
+								{proposal.fields.length} changed {proposal.fields.length === 1 ? "field" : "fields"}
 							</span>
 						</RadioGroupCard>
 					))}

@@ -1,8 +1,8 @@
 import { useRouter } from "@tanstack/react-router";
 import { PageNotice } from "@/components/patterns/page/StandardPageSurface";
 
-import { RestoreNoticeBanner } from "@/components/patterns/status/RestoreNoticeBanner";
-import { useRestoreNotice } from "@/hooks/use-restore-notice";
+import { useRestoreNotice } from "@/areas/accounts/hooks/use-restore-notice";
+import { RestoreNoticeBanner } from "@/areas/accounts/restore-notice/RestoreNoticeBanner";
 
 /**
  * The notice that follows a restore, above the page. The cache drop that goes with it runs on every

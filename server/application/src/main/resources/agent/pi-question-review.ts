@@ -105,10 +105,8 @@ export interface StoredAnswer {
 	refused: "FORMAT" | "EVIDENCE" | null;
 }
 
-/** What the derivation reads from the practice and the runner. */
+/** What the derivation reads from the runner. */
 export interface PracticeFacts {
-	/** The pinned criteria: a prerequisite holds only when quoted from them. */
-	criteria: string;
 	/** The source kinds that the runner resolves for these citations. */
 	sourceKinds: (citations: readonly Record<string, unknown>[]) => string[];
 }
@@ -208,7 +206,7 @@ export function answerToolSchema(citation: Record<string, unknown>) {
 				type: ["string", "null"],
 				minLength: 1,
 				description:
-					"Required for inapplicable: the exact words of the criteria that name the subject this work lacks. null otherwise.",
+					"Required for inapplicable: the subject that the criteria require and this work lacks. null otherwise.",
 			},
 		},
 	} as const;
@@ -255,118 +253,6 @@ export function answerFormatProblem(answer: QuestionAnswer): string | null {
 	return null;
 }
 
-const WORD = /\P{White_Space}+/gu;
-// One UTF-16 unit, as Java's String.charAt gives it.
-const wordCharacter = (character: string | undefined) =>
-	character !== undefined && /^[\p{L}\p{N}]$/u.test(character);
-
-const SPACES = /\p{White_Space}+/gu;
-const EDGE_SPACE = /^ | $/gu;
-const CODE_SPAN = /(?<!`)(?<ticks>`+)(?<code>[^`]+)\k<ticks>(?!`)/gu;
-const LINK = /!?\[(?<text>[^[\]]+)\]\([^() ]+(?: "[^"]*")?\)/gu;
-// Paired markers at the edges of words. A marker inside snake_case or in a glob such as src/*.ts is part of the text.
-const EMPHASIS =
-	/(?<![\p{L}\p{N}*_/\\])(?:(?<stars>\*{1,3})(?![ ./])(?<starred>[^*]*[^* /])\k<stars>|(?<lines>_{1,3})(?![ ./])(?<lined>[^_]*[^_ /])\k<lines>)(?![\p{L}\p{N}*_/])/gu;
-// The marks of a code span are its text, so these stand in for them while the marks around it are dropped.
-const CODE_MARKS = [
-	["*", "\uE000"],
-	["_", "\uE001"],
-	["[", "\uE002"],
-	[".", "\uE003"],
-	["/", "\uE004"],
-] as const;
-
-function onOneLine(text: string): string {
-	return text.replaceAll(SPACES, " ").replaceAll(EDGE_SPACE, "");
-}
-
-/** The text without the marks of inline emphasis and code, and without link targets when `links` is false. */
-function withoutMarks(line: string, links: boolean): string {
-	let text = line.replaceAll(CODE_SPAN, (_span, _ticks, code: string) => {
-		let kept = code;
-		for (const [mark, standIn] of CODE_MARKS) {
-			kept = kept.replaceAll(mark, standIn);
-		}
-		return kept;
-	});
-	if (!links) {
-		text = text.replaceAll(LINK, "$<text>");
-	}
-	// The second pass drops the marks that the first one uncovers, as in *a **b***.
-	for (let pass = 0; pass < 2; pass += 1) {
-		text = text.replaceAll(EMPHASIS, "$<starred>$<lined>");
-	}
-	for (const [mark, standIn] of CODE_MARKS) {
-		text = text.replaceAll(standIn, mark);
-	}
-	return text;
-}
-
-/**
- * Whether a practice's text and a quote of it, both as they read on one line, `agree`. Either can have the
- * marks of inline Markdown or lack them. Only the practice's text can lose a link target: one that the quote adds is
- * not the practice's.
- */
-function readsAs(
-	text: string,
-	quote: string,
-	agree: (text: string, quote: string) => boolean,
-): boolean {
-	const line = onOneLine(text);
-	const quoted = onOneLine(quote);
-	return [line, withoutMarks(line, true), withoutMarks(line, false)].some((written) =>
-		[quoted, withoutMarks(quoted, true)].some((words) => agree(written, words)),
-	);
-}
-
-function holdsWholeWords(text: string, quote: string): boolean {
-	if ((quote.match(WORD) ?? []).length < CANDIDATE_LIMITS.prerequisiteWords) {
-		return false;
-	}
-	for (let at = text.indexOf(quote); at >= 0; at = text.indexOf(quote, at + 1)) {
-		if (!wordCharacter(text[at - 1]) && !wordCharacter(text[at + quote.length])) {
-			return true;
-		}
-	}
-	return false;
-}
-
-/**
- * Whether the criteria hold a prerequisite as whole words in their order, with at least
- * {@link CANDIDATE_LIMITS.prerequisiteWords} words: a single word such as "the" names no subject. Inline Markdown and
- * line breaks can differ. Admission applies the same rule again (`CandidateEvidenceVerifier.prerequisiteQuoted`),
- * because this result crosses the sandbox boundary. Both read a space as Unicode White_Space and a word character as a
- * letter or a number, so that `prerequisite-quote-cases.json` holds on both sides.
- */
-export function prerequisiteQuoted(quote: string, criteria: string): boolean {
-	return readsAs(criteria, quote, holdsWholeWords);
-}
-
-/**
- * Whether a duty quotes the practice: the criteria hold the quote, or it is the whole text of one question. Inline
- * Markdown and line breaks can differ. Admission applies the same rule again
- * (`CandidateEvidenceVerifier.dutyQuoteVerified`). `duty-quote-cases.json` holds on both sides.
- */
-export function dutyQuoted(
-	quote: string,
-	criteria: string,
-	questions: readonly PracticeQuestion[],
-): boolean {
-	return (
-		readsAs(criteria, quote, (text, words) => words.search(WORD) !== -1 && text.includes(words)) ||
-		questions.some(({ text }) => readsAs(text, quote, (asked, words) => asked === words))
-	);
-}
-
-function inapplicableHolds(answer: QuestionAnswer, index: number, criteria: string): boolean {
-	return (
-		answer.answer === "inapplicable" &&
-		index === 0 &&
-		answer.prerequisite !== null &&
-		prerequisiteQuoted(answer.prerequisite, criteria)
-	);
-}
-
 function explanationOf(questions: readonly PracticeQuestion[], answers: readonly QuestionAnswer[]) {
 	return answers
 		.map((answer, index) => `${questions[index]?.text ?? ""} ${answer.answer}: ${answer.summary}`)
@@ -381,7 +267,7 @@ function sameCitation(a: Record<string, unknown>, b: Record<string, unknown>): b
 /**
  * The result that the answers decide, in submit_result's shape. Every answer but the last is yes. All yes: Met. The
  * first no: Not met, with that question as the duty it names. Open: Could not determine. Inapplicable at the first
- * question with a prerequisite quoted from the criteria: Does not apply; anywhere else: Could not determine.
+ * question with a prerequisite: Does not apply; anywhere else: Could not determine.
  */
 export function deriveSubmission(
 	questions: readonly PracticeQuestion[],
@@ -456,7 +342,7 @@ export function deriveSubmission(
 			};
 		}
 		case "inapplicable": {
-			if (inapplicableHolds(last, index, facts.criteria) && last.prerequisite !== null) {
+			if (index === 0 && last.prerequisite !== null) {
 				return {
 					outcome: "DOES_NOT_APPLY",
 					summary: last.summary,

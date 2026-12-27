@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackRepairStatus;
 import de.tum.cit.aet.hephaestus.delivery.spi.NoteThreadState;
+import de.tum.cit.aet.hephaestus.mentor.composer.ReviewOnWorkRepeatsTest;
 import de.tum.cit.aet.hephaestus.mentor.context.providers.conversation.DeliveredFeedbackContentSource;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLinkDTO;
@@ -49,6 +50,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewContextResults;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -1023,6 +1025,25 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
     }
 
     @Test
+    void shouldWarnTheNextReviewAboutRepeatingADeletedNoteWithoutASummary() {
+        var row = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        var proof = negativeResult();
+        authorize(proof);
+        jdbc.update(
+                "UPDATE problem SET identity='key:missing-test' WHERE workspace_id=? AND result_id=?",
+                workspace.getId(),
+                proof.getId());
+        var note = postedNote(row, proof, "https://github.com/acme/app/pull/7#discussion_r1", AT);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update("UPDATE comment_placement SET seen='GONE' WHERE copy_id=?", note.getId());
+
+        var prior = Objects.requireNonNull(onWork(1).getFirst().publicHistory());
+        assertThat(prior.path("body").isNull()).isTrue();
+        assertThat(prior.path("copies").get(0).path("externalUrl").isNull()).isTrue();
+        ReviewOnWorkRepeatsTest.assertRepeatedNote(prior, slug(proof), "key:missing-test");
+    }
+
+    @Test
     void shouldGiveEachNoteThePracticeAndIdentityOfTheProblemsItCites() {
         var row = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
         var identified = negativeResult();
@@ -1259,6 +1280,13 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
 
         assertThat(status.feedbackId()).isEqualTo(edit.getId());
         assertThat(status.repeats()).containsExactly(race.repeatOf(editNote));
+
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE comment_placement SET seen='GONE' WHERE copy_id=?",
+                        race.other().getId());
+        assertThat(repairs.statusWithRepeats(workspace.getId(), reviewId).repeats())
+                .isEmpty();
     }
 
     @Test
@@ -1270,7 +1298,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         readBack(later, laterNote);
         var rows = new TeamReviewRows(JdbcClient.create(jdbc));
         rows.readBy(earlierReview, rows.team(workspace.getId(), developerId));
-        assertThat(feedback.findShown(race.other().getFeedbackId(), workspace.getId()))
+        assertThat(feedback.findShownIds(workspace.getId(), List.of(race.other().getFeedbackId())))
                 .as("control: today's readers call the other piece unknown")
                 .isEmpty();
 
@@ -1580,6 +1608,14 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                         .path("body")
                         .asString())
                 .isEqualTo(row.getBody());
+
+        PostgreSQLTestContainer.ownerJdbc()
+                .update("UPDATE comment_placement SET seen='GONE' WHERE owner_id=?", row.getId());
+        var removed = Objects.requireNonNull(onWork(1).getFirst().publicHistory())
+                .path("copies")
+                .get(0);
+        assertThat(removed.path("body").asString()).isEqualTo(row.getBody());
+        assertThat(removed.path("state").asString()).isEqualTo("POSTED");
         verify(permission, never())
                 .find(workspace.getId(), proof.getId(), developerId, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
         when(publicPermission.authorized(any(), any(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))

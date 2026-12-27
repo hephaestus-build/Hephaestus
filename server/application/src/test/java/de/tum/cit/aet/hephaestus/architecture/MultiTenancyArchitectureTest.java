@@ -16,6 +16,7 @@ import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.accounts.AccountController;
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
+import de.tum.cit.aet.hephaestus.accounts.operator.OperatorStatementController;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataDeliveryController;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentNextController;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentRunController;
@@ -35,7 +36,6 @@ import de.tum.cit.aet.hephaestus.mentor.proxy.ResultAdmissionController;
 import de.tum.cit.aet.hephaestus.operations.feature.FeatureFlagController;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.InstanceFeedbackController;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.MyProductFeedbackController;
-import de.tum.cit.aet.hephaestus.operations.settings.OperatorStatementController;
 import de.tum.cit.aet.hephaestus.operations.usage.PublicUsageController;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
@@ -529,7 +529,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                             // the type-level annotation and the one to prefer: a scheduler whose cron fan-outs are
                             // cross-tenant but whose other (single-workspace) entry points are not must NOT blanket
                             // the whole class in a bypass — that would silently disarm WorkspaceStatementInspector on
-                            // the scoped methods too (see OutlineDocumentSyncScheduler).
+                            // the scoped methods too (see SyncRuns).
                             boolean everyScheduledMethodDeclaresBypass = javaClass.getMethods().stream()
                                     .filter(m -> m.isAnnotatedWith(Scheduled.class))
                                     .allMatch(m -> m.isAnnotatedWith(WorkspaceAgnostic.class));
@@ -700,10 +700,6 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                                         // Passkey outcomes identify an account, not a workspace.
                                         "PasskeySuccess",
                                         "PasskeyFailure",
-                                        // Carries workspaceId + collectionId. An in-module after-commit hop: the
-                                        // Outline collection resume must not kick its async sync until the ENABLED
-                                        // write is committed, or the sync reads PAUSED and no-ops.
-                                        "OutlineCollectionResumedEvent",
                                         // An account-wide choice; the listener tells each workspace of the account.
                                         "AiChoiceChangedEvent",
                                         // The @WorkspaceAgnostic sweeper reprices calls that share one instance price.

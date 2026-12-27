@@ -10,7 +10,7 @@ import static org.mockito.Mockito.when;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextRefusedException;
@@ -192,9 +192,9 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
                         List.of(),
                         Map.of(
                                 new ComposedFeedback.Anchor(problemId, 0),
-                                        new FeedbackAnchor("old.java", 4, 4, CitationSide.OLD),
+                                        new CommentAnchor("old.java", 4, 4, CommentAnchor.Side.OLD),
                                 new ComposedFeedback.Anchor(problemId, 1),
-                                        new FeedbackAnchor("new.java", 8, 9, CitationSide.NEW)))
+                                        new CommentAnchor("new.java", 8, 9, CommentAnchor.Side.NEW)))
                 .getFirst();
         assertThat(draft.copies().getFirst().path()).isEqualTo("new.java");
         assertThat(draft.copies().getFirst().startLine()).isEqualTo(8);
@@ -444,7 +444,8 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
         var admitted = List.of(new AdmittedResultSnapshot(
                 resultId, candidate, List.of(new AdmittedProblemSnapshot(problemId, problem(null)))));
         var anchors = Map.of(
-                new ComposedFeedback.Anchor(problemId, 0), new FeedbackAnchor("Export.java", 4, 4, CitationSide.NEW));
+                new ComposedFeedback.Anchor(problemId, 0),
+                new CommentAnchor("Export.java", 4, 4, CommentAnchor.Side.NEW));
         Function<String, FeedbackPackage> request = words -> {
             @Nullable String summary = field.equals("summary") ? words : null;
             var notes = field.equals("note")
@@ -680,7 +681,7 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
                 List.of(earlier),
                 Map.of(
                         new ComposedFeedback.Anchor(SLOW_PROBLEM, 0),
-                        new FeedbackAnchor("Page.java", 4, 4, CitationSide.NEW)));
+                        new CommentAnchor("Page.java", 4, 4, CommentAnchor.Side.NEW)));
 
         if (refused == null) assertThatCode(build).doesNotThrowAnyException();
         else

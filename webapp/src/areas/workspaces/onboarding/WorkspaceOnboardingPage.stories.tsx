@@ -168,7 +168,9 @@ export const Default = meta.story({
 		}
 		await expect(second.top).toBeGreaterThan(first.bottom);
 		await expect(third.top).toBeGreaterThan(second.bottom);
-		const labels = ["In-house", "Cloud", "No AI"].map((text) => canvas.getByText(text).getBoundingClientRect().left);
+		const labels = ["In-house", "Cloud", "No AI"].map(
+			(text) => canvas.getByText(text).getBoundingClientRect().left,
+		);
 		await expect(new Set(labels).size).toBe(1);
 		// An answer permits models; it does not make one stronger or faster.
 		await expect(canvas.queryByText("Speed")).toBeNull();
@@ -181,7 +183,9 @@ export const Default = meta.story({
 export const RequiredChoice = meta.story({
 	args: { state: { ...ready, data: { ...welcome, links: [] }, onSubmit: fn() } },
 	play: async ({ args, canvas, userEvent }) => {
-		const group = canvas.getByRole("radiogroup", { name: "Which AI can answer your questions and review your work?" });
+		const group = canvas.getByRole("radiogroup", {
+			name: "Which AI can answer your questions and review your work?",
+		});
 		const save = canvas.getByRole("button", { name: "Save AI choice" });
 		const message = "Choose an AI option before saving.";
 		await expect(canvas.queryByText(message)).toBeNull();
@@ -236,7 +240,7 @@ export const NoAi = meta.story({
 	args: { state: { ...ready, data: { ...welcome, links: [] } } },
 	play: async ({ canvas, userEvent, args }) => {
 		await expect(canvas.getByRole("radio", { name: NO_AI })).toHaveAccessibleName(
-			/No AI.*No new answers, reviews or feedback/u,
+			/No AI.*No answers and no reviews of your work/u,
 		);
 		await expect(canvas.queryByRole("region", { name: /Models in Engineering/u })).toBeNull();
 		await userEvent.click(canvas.getByRole("radio", { name: NO_AI }));
@@ -300,7 +304,6 @@ export const WorkspaceModels = meta.story({
 		await expect(models.querySelectorAll("img")).toHaveLength(4);
 		await expect(within(models).getAllByRole("listitem")).toHaveLength(3);
 		await expect(canvas.getAllByText("gpt-6-luna")).toHaveLength(1);
-
 	},
 });
 
@@ -343,7 +346,9 @@ export const SameModelUnderBothAnswers = meta.story({
 		const inHouse = canvas.getByRole("radio", { name: IN_HOUSE });
 		const cloud = canvas.getByRole("radio", { name: CLOUD });
 		await userEvent.click(inHouse);
-		await expect(canvas.getByRole("region", {name: "Models in Engineering"})).toHaveTextContent("Qwen3.5");
+		await expect(canvas.getByRole("region", { name: "Models in Engineering" })).toHaveTextContent(
+			"Qwen3.5",
+		);
 		await expect(inHouse).toHaveAccessibleName(/Only models your organization runs/u);
 		await expect(cloud).toHaveAccessibleName(/a cloud provider/u);
 		await userEvent.click(cloud);
@@ -418,12 +423,16 @@ export const RightToLeft = meta.story({
 		),
 	],
 	play: async ({ canvas, userEvent }) => {
-		const group = canvas.getByRole("radiogroup", { name: "Which AI can answer your questions and review your work?" });
+		const group = canvas.getByRole("radiogroup", {
+			name: "Which AI can answer your questions and review your work?",
+		});
 		await expect(group).toHaveAttribute("data-agent-hidden");
 		const inHouse = canvas.getByRole("radio", { name: IN_HOUSE });
 		const cloud = canvas.getByRole("radio", { name: CLOUD });
 		await expect(inHouse.getBoundingClientRect().right).toBe(cloud.getBoundingClientRect().right);
-		await expect(inHouse.getBoundingClientRect().bottom).toBeLessThan(cloud.getBoundingClientRect().top);
+		await expect(inHouse.getBoundingClientRect().bottom).toBeLessThan(
+			cloud.getBoundingClientRect().top,
+		);
 		inHouse.focus();
 		await userEvent.keyboard("{ArrowLeft}");
 		await expect(cloud).toHaveFocus();
@@ -517,7 +526,7 @@ export const OptionUncovered = meta.story({
 		await expect(inHouse).not.toHaveAttribute("aria-disabled");
 		await userEvent.click(inHouse);
 		await expect(inHouse).toBeChecked();
-		await expect(inHouse).toHaveAccessibleName(/You can still choose this option/u);
+		await expect(inHouse).toHaveAccessibleName(/You can still choose it/u);
 		await expect(canvas.getByRole("button", { name: "Save AI choice" })).toBeEnabled();
 		await userEvent.click(canvas.getByRole("button", { name: "Save AI choice" }));
 		await expect(readyArgs(args).onSubmit).toHaveBeenCalledWith("IN_HOUSE_ONLY");
@@ -571,10 +580,10 @@ export const PracticeReviewsOnly = meta.story({
 				"Set up Hephaestus for Engineering. Your choice applies to all your workspaces.",
 			),
 		).toBeVisible();
-		canvas.getByText(/Reviews of team projects and teammates’ work use the workspace’s model\./u);
+		canvas.getByText(/Team projects and reviews of teammates’ work use the workspace’s model\./u);
 		const inHouse = canvas.getByRole("radio", { name: IN_HOUSE });
 		await expect(inHouse).toHaveAccessibleName(/Only practice reviews are set up in Engineering/u);
-		await expect(canvas.getByRole("radio", {name: NO_AI})).not.toHaveAccessibleName(/set up/u);
+		await expect(canvas.getByRole("radio", { name: NO_AI })).not.toHaveAccessibleName(/set up/u);
 		const hint = canvas.getByText("Choose an answer to continue.");
 		await expect(hint).toHaveAttribute("aria-live", "polite");
 		await userEvent.click(inHouse);
