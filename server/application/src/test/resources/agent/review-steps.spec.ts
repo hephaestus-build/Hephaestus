@@ -7,6 +7,7 @@ import {
 	reviewSteps,
 	StepError,
 	STEP_LIMITS,
+	type Json,
 	type StepAt,
 } from "../../../main/resources/agent/review-steps.ts";
 import { z } from "../../../main/resources/agent/work/practice-scripts/lib/core/practice-script.ts";
@@ -74,23 +75,38 @@ void test("a step runs once, stores its output, and gives it back without runnin
 	assert.deepEqual(replayed, done);
 });
 
+void test("the first run and a later attempt see the same text of an output", async () => {
+	const first = gateway([run, ended]);
+	const done = await first.steps.step(at(), async (): Promise<Json> => ({
+		b: "sandbox-token",
+		a: [-0, { d: 1, c: 2 }],
+	}));
+	const again = gateway([stored({ a: [0, { c: 2, d: 1 }], b: "***" })]);
+	const replayed = await again.steps.step(at(), async (): Promise<Json> => null);
+
+	assert.equal(JSON.stringify(done.output), '{"a":[0,{"c":2,"d":1}],"b":"***"}');
+	assert.equal(JSON.stringify(replayed.output), JSON.stringify(done.output));
+});
+
 void test("a path tells rounds, votes and parents apart and holds no word of the work", async () => {
-	const { steps, sent } = gateway([run, ended, run, ended, run, ended]);
-	const parent = await steps.step(at({ name: "check-files", kind: "WORKFLOW" }), async () => null);
-	const round = await steps.step(
-		at({ parent: parent.path, key: "src/Ana Lee.ts" }),
-		async () => null,
-	);
-	const vote = await steps.step(
-		at({ parent: round.path, name: "judge", vote: 2, dependsOn: [round.path, round.path] }),
-		async () => null,
+	const { steps, sent } = gateway([run, run, ended, run, ended, ended]);
+	const { output } = await steps.step(
+		at({ name: "check-files", kind: "WORKFLOW" }),
+		async (_signal, parent) => {
+			const round = await steps.step(at({ parent, key: "src/Ana Lee.ts" }), async () => null);
+			const vote = await steps.step(
+				at({ parent: round.path, name: "judge", vote: 2, dependsOn: [round.path, round.path] }),
+				async () => null,
+			);
+			return [round.path, vote.path];
+		},
 	);
 
 	const digest = createHash("sha256").update("src/Ana Lee.ts").digest("hex").slice(0, 32);
-	assert.equal(round.path, `check-files/read[${digest}]`);
-	assert.equal(vote.path, `check-files/read[${digest}]/judge~2`);
-	assert.equal(sent[2]?.body.loopKey, "src/Ana Lee.ts");
-	assert.deepEqual(sent[4]?.body.dependsOn, [round.path]);
+	const round = `check-files/read[${digest}]`;
+	assert.deepEqual(output, [round, `${round}/judge~2`]);
+	assert.equal(sent[1]?.body.loopKey, "src/Ana Lee.ts");
+	assert.deepEqual(sent[3]?.body.dependsOn, [round]);
 });
 
 void test("the order of keys in an input changes no digest, and a value does", async () => {
@@ -121,7 +137,7 @@ void test("a name that could hold work, and a place used twice, are refused befo
 
 void test("a failed step names its reason and keeps the error of the work", async () => {
 	const failure = new StepError("READ_DENIED", "no access, sandbox-token");
-	const { steps, sent } = gateway([run, ended, run, ended, run, ended]);
+	const { steps, sent } = gateway([run, ended, run, ended, run, ended, run, ended]);
 
 	await assert.rejects(
 		steps.step(at({ key: "1" }), async () => {
@@ -147,6 +163,15 @@ void test("a failed step names its reason and keeps the error of the work", asyn
 		(error) => error instanceof StepError && !error.stops && error.code === "LIMIT",
 	);
 	assert.equal(sent[5]?.body.reason, "LIMIT");
+	let deep: Json = null;
+	for (let level = 0; level < 5000; level += 1) {
+		deep = [deep];
+	}
+	await assert.rejects(
+		steps.step(at({ key: "4" }), async () => deep),
+		(error) => error instanceof StepError && error.code === "INVALID_OUTPUT",
+	);
+	assert.equal(sent[7]?.body.reason, "INVALID_OUTPUT");
 });
 
 void test("an output that the server cannot store ends the step as failed", async () => {
@@ -203,4 +228,14 @@ void test("a step that the end of the work cut off stays open for the next attem
 		sent.map((call) => call.route),
 		["begin"],
 	);
+
+	const away = gateway([run, lost, lost, lost]);
+	await assert.rejects(
+		away.steps.step(at({ kind: "WORKFLOW" }), async (_signal, parent) => {
+			await away.steps.step(at({ parent }), async () => null);
+			return null;
+		}),
+		GatewayUnavailableError,
+	);
+	assert.ok(away.sent.every((call) => call.route === "begin"));
 });

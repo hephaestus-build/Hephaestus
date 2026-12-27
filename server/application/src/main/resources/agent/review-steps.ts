@@ -66,7 +66,9 @@ export interface StepDone<T extends Json> {
 
 export interface ReviewSteps {
 	/**
-	 * Returns the stored output of the step, or runs `work` and stores what it returns.
+	 * Returns the stored output of the step, or runs `work` and stores what it returns. Both give the same value: the
+	 * keys of each object are sorted, and no credential of the sandbox is in it. `path` is the parent of the steps inside
+	 * this one.
 	 *
 	 * @throws StepError that `stops` when the server refuses the step: the program cannot go on
 	 * @throws GatewayUnavailableError when the gateway stays away: another attempt goes on
@@ -74,7 +76,7 @@ export interface ReviewSteps {
 	 */
 	step: <T extends Json>(
 		at: StepAt,
-		work: (signal: AbortSignal) => Promise<T>,
+		work: (signal: AbortSignal, path: StepPath) => Promise<T>,
 	) => Promise<StepDone<T>>;
 }
 
@@ -113,7 +115,14 @@ function isStop(code: string): code is StepStop {
 }
 
 /** `ReviewStepLimits` of the server. */
-export const STEP_LIMITS = { nameChars: 64, pathChars: 512, outputBytes: 131_072 } as const;
+export const STEP_LIMITS = {
+	nameChars: 64,
+	pathChars: 512,
+	keyChars: 4096,
+	dependencies: 200,
+	outputBytes: 131_072,
+	outputLevels: 100,
+} as const;
 
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
@@ -135,12 +144,26 @@ function canonical(value: Json): string {
 	);
 }
 
+function nestedDeeperThan(levels: number, value: Json): boolean {
+	return (
+		typeof value === "object" &&
+		value !== null &&
+		(levels === 0 || Object.values(value).some((each: Json) => nestedDeeperThan(levels - 1, each)))
+	);
+}
+
 function pathOf(at: StepAt): StepPath {
 	if (at.name.length > STEP_LIMITS.nameChars || !NAME.test(at.name)) {
 		throw new StepError("STEP_REFUSED", "A step name has lower-case letters, digits and hyphens");
 	}
 	if (at.vote !== undefined && (!Number.isSafeInteger(at.vote) || at.vote < 1)) {
 		throw new StepError("STEP_REFUSED", "A vote is a whole number from 1");
+	}
+	if (
+		(at.key ?? "").length > STEP_LIMITS.keyChars ||
+		(at.dependsOn ?? []).length > STEP_LIMITS.dependencies
+	) {
+		throw new StepError("STEP_REFUSED", "The key is too long, or the step rests on too many steps");
 	}
 	const round = at.key === undefined ? "" : `[${sha256(at.key).slice(0, 32)}]`;
 	const vote = at.vote === undefined ? "" : `~${at.vote}`;
@@ -231,6 +254,19 @@ export function reviewSteps(gateway: StepGateway): ReviewSteps {
 		}
 	}
 
+	/** What a later attempt gets too: the database orders the keys of an object, and the gateway sees no credential. */
+	function settled<T extends Json>(output: T): T {
+		if (nestedDeeperThan(STEP_LIMITS.outputLevels, output)) {
+			throw new StepError("INVALID_OUTPUT", "The output of the step is nested too deep");
+		}
+		const text = gateway.redact(canonical(output));
+		if (Buffer.byteLength(text) > STEP_LIMITS.outputBytes) {
+			throw new StepError("LIMIT", "The output of the step is too large");
+		}
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the same value with its keys in order
+		return JSON.parse(text) as T;
+	}
+
 	/** Stores the end of a step. The answer is the reason why the server cannot store this output, or null. */
 	async function finish(stepId: string, end: object): Promise<StepReason | null> {
 		const { status, answer } = await post(`${stepId}/finish`, end);
@@ -247,7 +283,10 @@ export function reviewSteps(gateway: StepGateway): ReviewSteps {
 	}
 
 	return {
-		async step<T extends Json>(at: StepAt, work: (signal: AbortSignal) => Promise<T>) {
+		async step<T extends Json>(
+			at: StepAt,
+			work: (signal: AbortSignal, path: StepPath) => Promise<T>,
+		) {
 			const path = pathOf(at);
 			if (used.has(path)) {
 				throw new StepError(
@@ -258,8 +297,6 @@ export function reviewSteps(gateway: StepGateway): ReviewSteps {
 			used.add(path);
 			const { status, answer } = await post("begin", {
 				path,
-				parentPath: at.parent ?? null,
-				name: at.name,
 				kind: at.kind,
 				loopKey: at.key ?? null,
 				workflowDigest: at.workflowDigest,
@@ -273,17 +310,14 @@ export function reviewSteps(gateway: StepGateway): ReviewSteps {
 			if (begun.done) {
 				// The digest of the input is the same, so the output is what this work returned.
 				// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the work's own earlier value
-				return { path, output: begun.output as T };
+				return { path, output: settled(begun.output as T) };
 			}
 			let output: T;
 			try {
-				output = await work(signal);
-				if (Buffer.byteLength(JSON.stringify(output)) > STEP_LIMITS.outputBytes) {
-					throw new StepError("LIMIT", "The output of the step is too large");
-				}
+				output = settled(await work(signal, path));
 			} catch (error) {
-				// A step that the end of the work cut off did not fail: the next attempt runs it again.
-				if (!signal.aborted) {
+				// The end of the work, or a gateway that stays away, is no failure of the step: the next attempt runs it again.
+				if (!signal.aborted && !(error instanceof GatewayUnavailableError)) {
 					await finish(begun.stepId, {
 						status: "FAILED",
 						reason: reasonOf(error),
