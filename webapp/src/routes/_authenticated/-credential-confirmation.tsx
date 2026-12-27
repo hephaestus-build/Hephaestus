@@ -1,66 +1,17 @@
-import { lazy, Suspense, useEffect, useState } from "react";
-import type { z } from "zod";
+import { Suspense } from "react";
+import type { CredentialDraft } from "@/lib/sign-in-draft";
 
 import { stepUpChallengeOf } from "@/lib/problem-detail";
-import { useAuth } from "@/runtime/auth/AuthContext";
+import { ConfirmAccess } from "@/routes/_authenticated";
 
-const CredentialDialog = lazy(() => import("./-CredentialDialog"));
-
-export function useCredentialConfirmation(
+export function credentialConfirmation(
 	write: { error: unknown; reset: () => void },
-	beforeSignIn?: () => void,
+	draft?: CredentialDraft,
 ) {
 	const challenge = stepUpChallengeOf(write.error);
 	return challenge === undefined ? null : (
 		<Suspense fallback={<p role="status">Loading sign-in options…</p>}>
-			<CredentialDialog
-				maxAgeSeconds={challenge.maxAgeSeconds}
-				dismiss={write.reset}
-				beforeSignIn={beforeSignIn}
-			/>
+			<ConfirmAccess maxAgeSeconds={challenge.maxAgeSeconds} dismiss={write.reset} draft={draft} />
 		</Suspense>
 	);
-}
-
-// The provider takes over the tab. Only the fields named by the schema may survive that navigation.
-export function useSignInDraft<T>(scope: string, schema: z.ZodType<T>) {
-	const account = useAuth().getUserId();
-	const key = account === undefined ? undefined : `confirm-access:${account}:${scope}`;
-	const [draft, setDraft] = useState(() => {
-		let restored: T | undefined;
-		try {
-			const stored = key === undefined ? null : sessionStorage.getItem(key);
-			if (stored !== null) {
-				restored = schema.safeParse(JSON.parse(stored)).data;
-			}
-		} catch {
-			// A browser can refuse storage or hold an unreadable draft.
-		}
-		return restored;
-	});
-
-	useEffect(() => {
-		try {
-			if (key !== undefined) {
-				sessionStorage.removeItem(key);
-			}
-		} catch {
-			// Sign-in also works without storage.
-		}
-	}, [key]);
-
-	return {
-		draft,
-		setDraft,
-		save: (fields: T) => {
-			const parsed = schema.safeParse(fields);
-			try {
-				if (key !== undefined && parsed.success) {
-					sessionStorage.setItem(key, JSON.stringify(parsed.data));
-				}
-			} catch {
-				// Storage can be full. Never prevent the sign-in.
-			}
-		},
-	};
 }

@@ -1,9 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useState } from "react";
 import { z } from "zod";
-import {
-	useCredentialConfirmation,
-	useSignInDraft,
-} from "@/routes/_authenticated/-credential-confirmation";
+import { credentialConfirmation } from "@/routes/_authenticated/-credential-confirmation";
+import { credentialLoader } from "@/routes/_authenticated/-credential-loader";
 import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
 
 import { OutlineCollectionsSection } from "@/areas/connections/admin/integrations/outline/OutlineCollectionsSection";
@@ -29,39 +28,26 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/int
 		}),
 		head: workspaceAdminHead("Outline"),
 		remountDeps: ({ params }) => params.workspaceSlug,
+		loader: credentialLoader,
 		component: OutlineIntegrationPage,
 	},
 );
 
-const outlineAddress = z
-	.string()
-	.max(512)
-	.refine((address) => {
-		if (!URL.canParse(address)) {
-			return false;
-		}
-		const url = new URL(address);
-		return url.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash;
-	});
-
 function OutlineIntegrationPage() {
 	const { workspaceSlug: slug } = Route.useParams();
 	const outline = useOutlineIntegration(slug);
-	const address = useSignInDraft(`outline:${slug}`, outlineAddress);
-	const { serverUrl } = outline.credentialWrite;
-	const confirmation = useCredentialConfirmation(
+	const draft = Route.useLoaderData();
+	const [address, setAddress] = useState(draft && "address" in draft ? draft.address : undefined);
+	const { error, reset, serverUrl } = outline.credentialWrite;
+	const confirmation = credentialConfirmation(
 		{
-			error: outline.credentialWrite.error,
+			error,
 			reset: () => {
-				address.setDraft(serverUrl);
-				outline.credentialWrite.reset();
+				setAddress(serverUrl);
+				reset();
 			},
 		},
-		() => {
-			if (serverUrl !== undefined) {
-				address.save(serverUrl);
-			}
-		},
+		serverUrl === undefined ? undefined : { address: serverUrl },
 	);
 	const cleanupId = Route.useSearch().cleanupConnection ?? outline.cleanupConnectionId;
 	const { connectionId, hasConnection } = outline;
@@ -130,10 +116,10 @@ function OutlineIntegrationPage() {
 					{!confirmation && (
 						<OutlineConnectCard
 							key={connectionId ?? "new"}
-							initialServerUrl={address.draft}
+							initialServerUrl={address}
 							{...outline.connectCardProps}
 							onConnect={(input) => {
-								address.setDraft(undefined);
+								setAddress(undefined);
 								outline.connectCardProps.onConnect(input);
 							}}
 						/>

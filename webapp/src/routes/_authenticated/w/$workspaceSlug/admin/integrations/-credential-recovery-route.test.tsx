@@ -266,12 +266,14 @@ describe("Confirm access", () => {
 			await press(user, "Continue with GitLab");
 			expect(login).toHaveBeenCalledOnce();
 			expect(JSON.stringify(sessionStorage)).not.toContain("example-key");
+			expect(JSON.stringify(sessionStorage)).toContain("https://wiki.example.com");
 			cleanup();
 			renderRouteAtWithRouter(outlineUrl);
 			await expect(
 				screen.findByLabelText("Server URL", {}, ROUTE_RENDER_WAIT),
 			).resolves.toHaveProperty("value", "https://wiki.example.com");
 			expect(screen.getByLabelText("API key")).toHaveProperty("value", "");
+			expect(JSON.stringify(sessionStorage)).not.toContain("https://wiki.example.com");
 			expect(writes.requests).toHaveLength(1);
 		} finally {
 			login.mockRestore();

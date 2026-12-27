@@ -1,4 +1,8 @@
 import { useQueries } from "@tanstack/react-query";
+import { useLocation } from "@tanstack/react-router";
+import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
+import { type CredentialDraft, saveDraft } from "@/lib/sign-in-draft";
+import { useAuth } from "@/runtime/auth/AuthContext";
 
 import { listIdentityProvidersOptions } from "@/api/@tanstack/react-query.gen";
 import { readInFlight } from "@/components/common/panel-state";
@@ -53,4 +57,40 @@ export function useConfirmAccess(enabled: boolean, returnTo?: string) {
 			);
 		},
 	};
+}
+
+export function ConfirmAccess({
+	maxAgeSeconds,
+	dismiss,
+	draft,
+}: {
+	maxAgeSeconds?: number;
+	dismiss: () => void;
+	draft?: CredentialDraft;
+}) {
+	const confirm = useConfirmAccess(true);
+	const path = useLocation({ select: (location) => location.pathname });
+	const account = useAuth().getUserId();
+	return (
+		<ConfirmAccessDialog
+			open
+			maxAgeSeconds={maxAgeSeconds}
+			onOpenChange={(open) => {
+				if (!open) {
+					dismiss();
+				}
+			}}
+			providers={confirm.providers}
+			loading={confirm.loading}
+			error={confirm.error}
+			retrying={confirm.retrying}
+			onRetry={confirm.retry}
+			onSignIn={(registrationId) => {
+				if (account !== undefined && draft) {
+					saveDraft(`confirm-access:${account}:${path}`, draft);
+				}
+				confirm.signIn(registrationId);
+			}}
+		/>
+	);
 }

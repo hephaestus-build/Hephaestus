@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { WebhookIcon } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
-import { useCredentialConfirmation } from "@/routes/_authenticated/-credential-confirmation";
+import { credentialConfirmation } from "@/routes/_authenticated/-credential-confirmation";
 import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
 
 import { getWorkspaceOptions } from "@/api/@tanstack/react-query.gen";
@@ -127,7 +127,7 @@ function ScmIntegrationPage() {
 			);
 		},
 	});
-	const confirmation = useCredentialConfirmation(scm.tokenWrite);
+	const confirmation = credentialConfirmation(scm.tokenWrite);
 	// Only GitHub connects at the provider. GitLab connects with a token on this page.
 	useConnectResult("GitHub", search, scm.connectionStored);
 	const { syncStatusHeaderProps: header, jobHistoryProps: history, connectionId } = scm;

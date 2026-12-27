@@ -15,7 +15,7 @@ import type {
 	CursorPageDtoGitLabProject,
 	WorkspaceProviders,
 } from "@/api/types.gen";
-import { identityProviders } from "@/mocks/fixtures/auth";
+import { currentUser, identityProviders } from "@/mocks/fixtures/auth";
 import { server } from "@/mocks/server";
 import { deferred, nextFrame } from "@/test/async";
 import {
@@ -221,7 +221,61 @@ function serveNoncontiguousProjectPages() {
 	return pages;
 }
 
+const draftKey = `confirm-access:${String(currentUser.id)}:/workspaces/new/gitlab`;
+// oxlint-disable-next-line no-restricted-properties -- Seed the same wall clock used for draft expiry.
+const storedDraft = (groupId: number, time = Date.now()) =>
+	JSON.stringify({
+		time,
+		fields: {
+			groupId,
+			serverUrl: lrz,
+			details: {
+				displayName: "Saved team",
+				workspaceSlug: "saved-team",
+				slugManuallyEdited: true,
+				projectScope: "SELECTED",
+				selectedProjectIds: [11, 13, 99],
+			},
+		},
+	});
+
 describe("GitLab workspace wizard", () => {
+	it.each([
+		{ reason: "invalid JSON", key: draftKey, stored: "{" },
+		{ reason: "missing fields", key: draftKey, stored: '{"fields":{}}' },
+		{
+			reason: "another account",
+			key: "confirm-access:99:/workspaces/new/gitlab",
+			stored: storedDraft(1),
+		},
+		{ reason: "another group", key: draftKey, stored: storedDraft(2) },
+		{ reason: "an expired timestamp", key: draftKey, stored: storedDraft(1, 0) },
+	])("ignores a draft with $reason", async ({ key, stored }) => {
+		const user = userEvent.setup();
+		serveGitLab();
+		sessionStorage.setItem(key, stored);
+		renderRouteAt("/workspaces/new/gitlab");
+		await configure(user);
+		expect(screen.getByRole("textbox", { name: "Display name" })).toHaveProperty(
+			"value",
+			"Hephaestus",
+		);
+		expect(sessionStorage.getItem(draftKey)).toBeNull();
+	});
+
+	it("counts only saved projects that the new token lists, including later pages", async () => {
+		const user = userEvent.setup();
+		const requests = serveGitLab();
+		sessionStorage.setItem(draftKey, storedDraft(1));
+		renderRouteAt("/workspaces/new/gitlab");
+		await configure(user);
+		await screen.findByText("1 project selected");
+		await user.click(screen.getByRole("button", { name: "Next page" }));
+		await screen.findByText("2 projects selected");
+		await user.click(createButton());
+		await waitFor(() => expect(requests.create[0]?.selectedProjectIds).toStrictEqual([11, 13]));
+	});
+
 	it("restores the draft for the same group after confirmation without saving or replaying the token", async () => {
 		const user = userEvent.setup();
 		serveGitLab();
@@ -257,7 +311,7 @@ describe("GitLab workspace wizard", () => {
 				"hephaestus-team-one",
 			);
 			const restoredProject = await screen.findByRole("checkbox", { name: "API" });
-			expect(restoredProject.getAttribute("aria-checked")).toBe("true");
+			await waitFor(() => expect(restoredProject.getAttribute("aria-checked")).toBe("true"));
 			expect(writes.requests).toHaveLength(1);
 		} finally {
 			login.mockRestore();

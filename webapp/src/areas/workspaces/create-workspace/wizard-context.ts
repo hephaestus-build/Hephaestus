@@ -148,7 +148,7 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
 				return state;
 			}
 			if (action.draft) {
-				return { ...state, ...action.draft, step: 3 };
+				return { ...state, ...action.draft, selectedProjectIds: [], step: 3 };
 			}
 			// Auto-populate display name and slug from group name on first entry
 			const { name } = state.selectedGroup;

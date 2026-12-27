@@ -11,12 +11,9 @@ import {
 	useState,
 } from "react";
 import { flushSync } from "react-dom";
-import { z } from "zod";
 import { toast } from "@/lib/toast";
-import {
-	useCredentialConfirmation,
-	useSignInDraft,
-} from "@/routes/_authenticated/-credential-confirmation";
+import { credentialConfirmation } from "@/routes/_authenticated/-credential-confirmation";
+import { credentialLoader } from "@/routes/_authenticated/-credential-loader";
 
 import {
 	createWorkspaceMutation,
@@ -58,6 +55,7 @@ import { useAuth } from "@/runtime/auth/AuthContext";
 
 export const Route = createFileRoute("/_authenticated/workspaces/new/gitlab")({
 	head: pageHead("Connect GitLab"),
+	loader: credentialLoader,
 	component: GitLabWizardPage,
 });
 
@@ -260,20 +258,13 @@ function GitLabWizardPage() {
 	return <GitLabWizard serverUrl={serverUrl} />;
 }
 
-const workspaceDraft = z.object({
-	groupId: z.number().int().positive(),
-	details: z.object({
-		displayName: z.string(),
-		workspaceSlug: z.string(),
-		slugManuallyEdited: z.boolean(),
-		projectScope: z.enum(["ALL", "SELECTED"]),
-		selectedProjectIds: z.array(z.number().int().positive()),
-	}),
-});
-
 /** Mounted once the server has named its GitLab instance, so no request goes anywhere else. */
 function GitLabWizard({ serverUrl }: { serverUrl: string }) {
-	const saved = useSignInDraft(`gitlab:${serverUrl}`, workspaceDraft);
+	const stored = Route.useLoaderData();
+	const [saved, setSaved] = useState(
+		stored && "groupId" in stored && stored.serverUrl === serverUrl ? stored : undefined,
+	);
+	const unverified = useRef(new Set<number>());
 	const [state, dispatch] = useReducer(wizardReducer, serverUrl, createInitialWizardState);
 	const [showDetailErrors, setShowDetailErrors] = useState(false);
 	const detailsFormId = useId();
@@ -293,6 +284,19 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 	const projects = usePagedChoices(listGitLabProjectsMutation(), (body) =>
 		isForCurrentGroup(state, body),
 	);
+	// A different token can see fewer projects. Restore each choice just once, when GitLab
+	// returns that project on a page or in a search with this token.
+	const page = projects.choices.status === "ready" ? projects.choices.items : undefined;
+	useEffect(() => {
+		if (page) {
+			for (const { id } of page) {
+				if (unverified.current.delete(id)) {
+					dispatch({ type: "SET_PROJECT_SELECTED", projectId: id, selected: true });
+				}
+			}
+		}
+	}, [page]);
+
 	const readsNoGroups =
 		groups.choices.status === "ready" &&
 		groups.choices.items.length === 0 &&
@@ -330,20 +334,22 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 		},
 	});
 
-	const confirmation = useCredentialConfirmation(createWorkspace, () => {
-		if (state.selectedGroup) {
-			saved.save({
-				groupId: state.selectedGroup.id,
-				details: {
-					displayName: state.displayName,
-					workspaceSlug: state.workspaceSlug,
-					slugManuallyEdited: state.slugManuallyEdited,
-					projectScope: state.projectScope,
-					selectedProjectIds: state.selectedProjectIds,
-				},
-			});
-		}
-	});
+	const confirmation = credentialConfirmation(
+		createWorkspace,
+		state.selectedGroup
+			? {
+					serverUrl,
+					groupId: state.selectedGroup.id,
+					details: {
+						displayName: state.displayName,
+						workspaceSlug: state.workspaceSlug,
+						slugManuallyEdited: state.slugManuallyEdited,
+						projectScope: state.projectScope,
+						selectedProjectIds: state.selectedProjectIds,
+					},
+				}
+			: undefined,
+	);
 
 	const canAdvanceFromStep1 = state.tokenValidationResult !== null;
 	const canAdvanceFromStep2 = state.selectedGroup !== null;
@@ -367,10 +373,10 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 			groups.readFirstPage(request, () => dispatch({ type: "ADVANCE_TO_GROUPS", request }));
 		} else if (state.step === 2 && state.selectedGroup) {
 			// The new token must first list the same group. A similar name is not enough.
-			const draft =
-				saved.draft?.groupId === state.selectedGroup.id ? saved.draft.details : undefined;
+			const draft = saved?.groupId === state.selectedGroup.id ? saved.details : undefined;
+			unverified.current = new Set(draft?.selectedProjectIds);
 			dispatch({ type: "ADVANCE_TO_CONFIGURE", draft });
-			saved.setDraft(undefined);
+			setSaved(undefined);
 			if (draft?.projectScope === "SELECTED") {
 				projects.readFirstPage({
 					accessToken: state.accessToken,
