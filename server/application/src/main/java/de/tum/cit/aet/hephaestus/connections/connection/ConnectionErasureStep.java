@@ -55,12 +55,8 @@ class ConnectionErasureStep {
     }
 
     void recordErasure(WorkspaceConnectionRef ref) {
-        // Slack deletes its own events, including handled messages. Figma has no inbox.
-        switch (ref.kind()) {
-            case GITHUB, GITLAB, OUTLINE ->
-                inbox.endForDisconnect(ref.workspaceId(), ref.kind().path());
-            case SLACK, FIGMA -> {}
-        }
+        // An owner can already have deleted the events of its tool in this transaction.
+        inbox.endForDisconnect(ref.workspaceId(), ref.kind().path());
         long connectionId = ref.connectionId();
         journal.record(
                 PrivacyJournalKind.CONNECTION_ERASED, ConnectionErasures.target(ref.workspaceId(), connectionId));
