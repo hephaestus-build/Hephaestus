@@ -191,8 +191,10 @@ public class EvidenceCaptures {
                 }
                 indexDependencies(capture);
                 transactions.executeWithoutResult(status -> {
-                    holdJob(job, capture.copyId(), false);
                     var contents = record.apply(capture.copyId());
+                    // After the files, which can take long: a cancel, a claim and the run's renewal wait for these
+                    // locks.
+                    holdJob(job, capture.copyId(), false);
                     capture.receipt().set(EvidenceReceipts.COPY, mapper.valueToTree(contents));
                     updateReceipt(capture, jdbc);
                 });
@@ -209,6 +211,10 @@ public class EvidenceCaptures {
         }
     }
 
+    /**
+     * Ends a capture that published no copy. Its receipt still names whom it copied, so an erasure finds it. It names no
+     * attempt that holds it, so it vouches for none: the attempt can capture again, and has one receipt then.
+     */
     public void abortCapture(ReviewJob job) {
         ActiveCapture capture = ACTIVE.get();
         if (capture == null) return;
@@ -221,6 +227,8 @@ public class EvidenceCaptures {
                 provenance) {
             recordCopies(capture);
             indexDependencies(capture);
+            capture.receipt().remove("attempt");
+            capture.receipt().put(EvidenceReceipts.ABORTED_ATTEMPT, job.getAttempt());
             updateReceipt(capture, admission.jdbc());
         } finally {
             ACTIVE.remove();

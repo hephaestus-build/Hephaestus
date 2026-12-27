@@ -324,6 +324,41 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(3);
     }
 
+    /** One source refuses its capture, and the attempt captures the others again. */
+    @Test
+    void shouldVouchForTheSecondCaptureOfAnAttemptAndFindThePeopleOfItsRefusedOne() throws Exception {
+        var job = job("captured-again");
+        var recorder = new ExactPersonDataCopyRecorder();
+        var evidence = evidence(root, recorder);
+        evidence.captures().beginCapture(job);
+        recorder.recordWriter(writer("51"));
+        evidence.captures().abortCapture(job);
+        assertThat(evidence.receipts().hasAttemptCapture(job)).isTrue();
+        assertThat(evidence.receipts().captureAttempt(job.getId(), job.getWorkspaceId(), job.getAttempt()))
+                .as("the refused capture is no copy that a result was read under")
+                .isEmpty();
+
+        UUID copy = evidence.captures().beginCapture(job);
+        recorder.recordWriter(writer("52"));
+        try (var lease = evidence.captures().finishCapture(job, CapturedCopies.noFiles())) {
+            assertThat(lease).isNotNull();
+        }
+
+        assertThat(evidence.receipts().vouchesForLiveAttempt(job.getId(), job.getWorkspaceId(), job.getAttempt()))
+                .isTrue();
+        assertThat(evidence.receipts().completeReceipt(job.getId(), job.getWorkspaceId(), job.getAttempt()))
+                .contains(copy);
+        assertThat(evidence.receipts().writers(job.getId(), job.getWorkspaceId(), job.getAttempt()))
+                .containsExactly(writer("52"));
+        assertThat(jdbc.queryForList(
+                        "SELECT p->>'subject' FROM person_evidence_copy c, jsonb_array_elements(c.payload->'identities') p"
+                                + " WHERE c.job_id=? AND c.state='READY'",
+                        String.class,
+                        job.getId()))
+                .as("an erasure selects a receipt by the people whom it names")
+                .containsExactlyInAnyOrder("51", "52");
+    }
+
     /** A receipt that marks no writers counts each of its people as one. */
     @Test
     void shouldTakeEachPersonOfAReceiptWithoutAMarkAsAWriter() {

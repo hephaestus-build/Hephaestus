@@ -421,7 +421,11 @@ public class JobEvidenceFiles implements SandboxResultListener {
                 .orElseThrow(
                         () -> new ReviewSourceNotReadyException("Another attempt still holds this evidence folder"));
         try {
-            var recorded = attemptInputs.list(job).stream()
+            var listed = attemptInputs.list(job);
+            if (listed.isEmpty())
+                throw new CheckoutUnverifiedException(
+                        CheckoutUnverifiedException.Reason.UNAVAILABLE, "The kept copy has no recorded files");
+            var recorded = listed.stream()
                     .filter(file -> !contents.attemptFiles().contains(file.path()))
                     .toList();
             rebuild(

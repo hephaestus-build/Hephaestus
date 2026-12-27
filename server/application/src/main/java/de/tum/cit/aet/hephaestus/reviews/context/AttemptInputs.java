@@ -96,11 +96,17 @@ public class AttemptInputs {
      * one. The captured files stay as they are.
      *
      * @return the contents that the receipt then names
+     * @throws CheckoutUnverifiedException when a recorded file of the copy went since the attempt read it
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public CopyContents replaceAttemptFiles(ReviewJob job, KeptCopy copy, Map<String, byte[]> files) {
+        var stored = complete(job);
+        // The next digest covers what is stored here, so a list that lost files would pass as complete from now on.
+        if (!digest(stored).equals(copy.contents().digest()))
+            throw new CheckoutUnverifiedException(
+                    CheckoutUnverifiedException.Reason.MISMATCH, "The recorded files are no longer the kept copy");
         var recorded = new TreeMap<String, RecordedFile>();
-        for (var file : complete(job))
+        for (var file : stored)
             if (!copy.contents().attemptFiles().contains(file.path())) recorded.put(file.path(), file);
         if (!copy.contents().attemptFiles().isEmpty())
             rows.deleteFiles(

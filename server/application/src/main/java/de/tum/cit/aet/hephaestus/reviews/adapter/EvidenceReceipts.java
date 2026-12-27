@@ -52,6 +52,12 @@ public class EvidenceReceipts {
     /** What the copy holds ({@link CopyContents}); a receipt without it vouches for no recorded file. */
     static final String COPY = "copy";
 
+    /**
+     * Names the attempt of a capture that published nothing, in place of {@code attempt}. Every question about an
+     * attempt's receipt reads {@code attempt}, so none of them takes this receipt for the attempt's own.
+     */
+    static final String ABORTED_ATTEMPT = "abortedAttempt";
+
     private final FabricLayout layout;
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
@@ -302,12 +308,12 @@ public class EvidenceReceipts {
                 .findFirst();
     }
 
-    /** Whether this attempt began copying, even if its server died before publishing the receipt. */
+    /** Whether this attempt began copying, even if it published nothing or its server died before it did. */
     public boolean hasAttemptCapture(ReviewJob job) {
         return Boolean.TRUE.equals(jdbc.queryForObject(
                 """
                 SELECT EXISTS (SELECT 1 FROM person_evidence_copy
-                WHERE job_id=? AND workspace_id=? AND payload->>'attempt'=?)
+                WHERE job_id=? AND workspace_id=? AND COALESCE(payload->>'attempt',payload->>'abortedAttempt')=?)
                 """, Boolean.class, job.getId(), job.getWorkspaceId(), Integer.toString(job.getAttempt())));
     }
 

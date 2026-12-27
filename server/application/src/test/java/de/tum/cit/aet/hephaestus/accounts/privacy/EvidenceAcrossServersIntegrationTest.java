@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
@@ -124,6 +125,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.AdditionalAnswers;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
@@ -343,15 +345,8 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
         var job = runningJob("lost-writer-" + lost.name().toLowerCase(Locale.ROOT));
         var a = new Server(temporary.resolve("a"), job);
 
-        assertThatThrownBy(() -> a.captureKept(job, () -> {
-                    var current = jobs.findById(job.getId()).orElseThrow();
-                    switch (lost) {
-                        case CLAIMED_AGAIN -> RuntimeJobTestData.reclaim(jdbc, current);
-                        case EXPIRED ->
-                            RuntimeJobTestData.leaseUntil(
-                                    jdbc, current, Instant.now().minusSeconds(60));
-                    }
-                }))
+        assertThatThrownBy(() -> a.captureKept(
+                        job, () -> lose(lost, jobs.findById(job.getId()).orElseThrow())))
                 .hasRootCauseInstanceOf(StaleRunException.class);
 
         var after = jobs.findById(job.getId()).orElseThrow();
@@ -363,6 +358,33 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
     private enum LostLease {
         CLAIMED_AGAIN,
         EXPIRED
+    }
+
+    private void lose(LostLease lost, ReviewJob current) {
+        switch (lost) {
+            case CLAIMED_AGAIN -> RuntimeJobTestData.reclaim(jdbc, current);
+            case EXPIRED ->
+                RuntimeJobTestData.leaseUntil(jdbc, current, Instant.now().minusSeconds(60));
+        }
+    }
+
+    /** The copy fence, with a step of another writer just before it admits a capture or a takeover. */
+    private PersonDataCopyFence beforeAdmission(Runnable step) {
+        var admitting = mock(PersonDataCopyFence.class, AdditionalAnswers.delegatesTo(fence));
+        doAnswer(call -> {
+                    step.run();
+                    return fence.capture();
+                })
+                .when(admitting)
+                .capture();
+        return admitting;
+    }
+
+    private List<@Nullable String> receipts(ReviewJob job) {
+        return jdbc.queryForList(
+                "SELECT id || state || payload::text FROM person_evidence_copy WHERE job_id=? ORDER BY id",
+                String.class,
+                job.getId());
     }
 
     @ParameterizedTest
@@ -386,6 +408,53 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                 .as("the attempt captures the work again")
                 .isEmpty();
 
+        assertThat(b.folder(next)).doesNotExist();
+    }
+
+    /** The files go after the attempt built its folder from them and before it takes the copy over. */
+    @Test
+    void shouldCaptureAgainWhenTheRecordedFilesWentBeforeTheAttemptTookTheCopyOver() throws Exception {
+        var job = runningJob("files-gone-before-takeover");
+        new Server(temporary.resolve("a"), job).captureKept(job).close();
+        RuntimeJobTestData.reclaim(jdbc, job);
+        var next = jobs.findById(job.getId()).orElseThrow();
+        var b = new Server(
+                temporary.resolve("b"),
+                job,
+                UnaryOperator.identity(),
+                beforeAdmission(() -> jdbc.update("DELETE FROM review_attempt_input WHERE job_id=?", job.getId())));
+        var kept = b.evidenceReceipts.currentCopy(next).orElseThrow();
+        var receipt = receipts(job);
+
+        assertThat(b.files.reuse(next, kept, Map.of(TASK, bytes("attempt 1")), REPORT, null))
+                .as("the attempt captures the work again")
+                .isEmpty();
+
+        assertThat(b.folder(next)).doesNotExist();
+        assertThat(rows(job)).as("no list of attempt files alone").isZero();
+        assertThat(receipts(job)).isEqualTo(receipt);
+    }
+
+    @ParameterizedTest
+    @EnumSource(LostLease.class)
+    void shouldTakeNothingOverWhenTheAttemptLostItsLeaseBeforeTheTakeover(LostLease lost) throws Exception {
+        var job = runningJob("lost-takeover-" + lost.name().toLowerCase(Locale.ROOT));
+        new Server(temporary.resolve("a"), job).captureKept(job).close();
+        RuntimeJobTestData.reclaim(jdbc, job);
+        var next = jobs.findById(job.getId()).orElseThrow();
+        var b = new Server(
+                temporary.resolve("b"), job, UnaryOperator.identity(), beforeAdmission(() -> lose(lost, next)));
+        var kept = b.evidenceReceipts.currentCopy(next).orElseThrow();
+        var receipt = receipts(job);
+        var files = b.inputs.list(next);
+
+        assertThatThrownBy(() -> b.files.reuse(next, kept, Map.of(TASK, bytes("attempt 1")), REPORT, null))
+                .isInstanceOf(StaleRunException.class);
+
+        assertThat(receipts(job))
+                .as("the receipt still names the earlier attempt")
+                .isEqualTo(receipt);
+        assertThat(b.inputs.list(next)).isEqualTo(files);
         assertThat(b.folder(next)).doesNotExist();
     }
 
@@ -1033,6 +1102,11 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
         }
 
         Server(Path root, ReviewJob job, UnaryOperator<CapturedCheckouts> checkouts) {
+            this(root, job, checkouts, fence);
+        }
+
+        /** @param admission the copy fence as the captures and the takeovers of this server meet it */
+        Server(Path root, ReviewJob job, UnaryOperator<CapturedCheckouts> checkouts, PersonDataCopyFence admission) {
             this.root = root;
             key = new RepositoryKey(job.getWorkspaceId(), 4242L);
             var properties = new GitRepositoryProperties(true, 2, 1L << 30, 1L << 40);
@@ -1049,7 +1123,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                     jdbc,
                     mapper,
                     recorder,
-                    fence,
+                    admission,
                     evidenceReceipts,
                     new DefaultListableBeanFactory().getBeanProvider(AgentSandboxes.class),
                     new TransactionTemplate(transactions),
