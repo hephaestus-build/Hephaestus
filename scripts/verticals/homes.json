@@ -1641,6 +1641,7 @@
 		"connections.connection.OAuthCallbackService": "ConnectionCompletion",
 		"connections.connection.ProviderTeardown": "ConnectionProviderResourceCleanup",
 		"connections.connection.ProviderTeardownRequested": "ConnectionProviderResourceCleanupRequested",
+		"connections.connection.RecordedConnections$DocumentServer": "connections.connection.DocumentServer",
 		"connections.connection.WorkspaceConnector": "ConnectionProvisioner",
 		"connections.connection.WorkspaceProviderRemovalService": "WorkspaceProviderResourceCleanupService",
 		"connections.inbox.AbstractIntegrationMessageHandler": "AbstractProviderEventHandler",
