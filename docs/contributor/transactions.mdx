@@ -355,6 +355,7 @@ Each of these takes a pair of locks against the table. Do not add one without it
 - **The seal post of a team.** Its commit writes the team feedback row first.
   Then it holds the source versions (`SubmittedVersions.holdAll`) and the source results together (`Results.holdForTeam`).
   It locks the discussion thread last.
+  The commit holds the key of the review before that row, and the row goes only with its review. So a delete of the review waits at the review.
 
 #### People and workspaces
 

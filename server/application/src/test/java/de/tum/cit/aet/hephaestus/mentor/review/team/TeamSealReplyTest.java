@@ -104,7 +104,8 @@ class TeamSealReplyTest {
         Arrays.fill(many, observation);
         assertThat(check(reply("The route has no fallback.", many)))
                 .isEqualTo(malformed(Path.CITATIONS, Rule.OUT_OF_RANGE));
-        assertThat(check(reply("a".repeat(TeamSealReply.MAX_BODY), observation)))
+        // The bound counts characters, so one outside the basic plane counts once.
+        assertThat(check(reply("😀".repeat(TeamSealReply.MAX_BODY), observation)))
                 .isInstanceOf(Accepted.class);
     }
 
