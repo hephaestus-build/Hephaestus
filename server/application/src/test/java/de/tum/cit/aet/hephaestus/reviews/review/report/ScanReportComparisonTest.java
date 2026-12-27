@@ -102,14 +102,14 @@ class ScanReportComparisonTest extends BaseUnitTest {
 
     @Test
     void knownStandardsAndMethodsDetermineComparability() {
-        var standard = new ProblemComparison.Standard("selector", "standard", "model", 1);
+        var standard = new ProblemComparison.Standard("selector", 1, "model", 1);
         assertThat(ProblemComparison.comparability(null, standard, true)).isEqualTo(Comparison.FIRST_SCAN);
         assertThat(ProblemComparison.comparability(standard, standard, true)).isEqualTo(Comparison.COMPARABLE);
         assertThat(ProblemComparison.comparability(
-                        standard, new ProblemComparison.Standard("selector", "changed", "model", 1), true))
+                        standard, new ProblemComparison.Standard("selector", 2, "model", 1), true))
                 .isEqualTo(Comparison.STANDARD_CHANGED);
         assertThat(ProblemComparison.comparability(
-                        standard, new ProblemComparison.Standard("selector", "standard", "other-model", 1), true))
+                        standard, new ProblemComparison.Standard("selector", 1, "other-model", 1), true))
                 .isEqualTo(Comparison.METHOD_CHANGED);
         assertThat(ProblemComparison.comparability(standard, standard, false)).isEqualTo(Comparison.INCOMPLETE);
     }

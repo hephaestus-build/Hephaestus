@@ -115,7 +115,7 @@ ProblemRepository#findByWorkspaceIdAndResultIdOrderByPositionAsc CHECKED_IN_JAVA
 ProblemRepository#findCitations CHECKED_IN_JAVA citations of results that ResultEvidenceQueryService's caller already holds; no problem text
 ProblemRepository#findIdentities ALL_ROWS NEVER_SERVED the lineage writer and problem identities read the identity keys of problems; never shown
 ProblemStandingRepository#findPracticeIdsOfProblems ALL_ROWS NEVER_SERVED the standing of cited problems asks which practices they belong to; it returns practice ids only, which reach no reader
-ProblemStandingRepository#findStandingByReviewKeys ALL_ROWS NEVER_SERVED the thread resolver job reads where a cited problem stands; lineage stays within one practice, item and person, so a verdict about the same work
+ProblemStandingRepository#findStandingByMeaningKeys ALL_ROWS NEVER_SERVED the thread resolver job reads where a cited problem stands; lineage stays within one practice, item and person, so a verdict about the same work
 ProfileOverviewRepository#activeReview CHECKED_IN_JAVA its own SQL applies TeamAudience.REVIEW_Q, which the guard cannot match once literals are blanked
 ProfileOverviewRepository#finishedWithoutObservations CHECKED_IN_JAVA its own SQL applies TeamAudience.REVIEW_Q, which the guard cannot match once literals are blanked
 ResearchFeedbackRepository#basis CHECKED_IN_JAVA ResearchFeedbackAdapter reads the basis of the keys that FeedbackRepository.findShownIds admitted, which applies TeamAudience.FEEDBACK

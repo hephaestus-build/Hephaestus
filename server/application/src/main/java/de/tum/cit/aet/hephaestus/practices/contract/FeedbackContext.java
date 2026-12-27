@@ -11,5 +11,5 @@ public record FeedbackContext(
         @Nullable String example,
         List<String> limits,
         boolean lineNotes,
-        String reviewDigest,
+        long meaningKey,
         @Nullable Map<String, List<String>> requiredState) {}

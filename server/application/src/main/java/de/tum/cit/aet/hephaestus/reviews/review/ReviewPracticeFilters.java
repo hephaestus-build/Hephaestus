@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeMeanings;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
-import de.tum.cit.aet.hephaestus.practices.contract.ReviewDigests;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.Map;
@@ -24,10 +24,10 @@ public class ReviewPracticeFilters {
     static final int MAX_CANDIDATE_PINS = 4096;
     static final String SELECTION_TOO_LARGE =
             "The selection covers more than " + MAX_CANDIDATE_PINS + " practice versions. Narrow the selection.";
-    public static final String CURRENT_DIGEST = "r.practice_version_id=ANY(CAST(:currentPins AS bigint[]))";
+    public static final String CURRENT_MEANING = "r.practice_version_id=ANY(CAST(:currentPins AS bigint[]))";
 
     private final PracticeVersions practices;
-    private final ReviewDigests reviewDigests;
+    private final PracticeMeanings meanings;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
@@ -56,7 +56,7 @@ public class ReviewPracticeFilters {
                 .getResultList();
         if (pins.size() > MAX_CANDIDATE_PINS)
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, SELECTION_TOO_LARGE);
-        params.put("currentPins", array(reviewDigests.withCurrentDigest(workspaceId, Set.copyOf(pins))));
+        params.put("currentPins", array(meanings.withCurrentMeaning(workspaceId, Set.copyOf(pins))));
     }
 
     // Hibernate setProperties expands Java arrays as parameter lists. Bind one PostgreSQL array, even for no matches.

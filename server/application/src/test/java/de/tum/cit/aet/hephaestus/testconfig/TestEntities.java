@@ -155,6 +155,7 @@ public final class TestEntities {
         ReflectionTestUtils.setField(version, "id", id);
         ReflectionTestUtils.setField(version, "name", definition.path("name").asString());
         ReflectionTestUtils.setField(version, "reviewDigest", digest);
+        ReflectionTestUtils.setField(version, "meaningKey", id);
         ReflectionTestUtils.setField(version, "createdAt", Instant.EPOCH);
         return version;
     }
