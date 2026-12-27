@@ -86,7 +86,7 @@ It keeps none for the person whose data it erased.
 4. List the sends of the feedback:
 
    ```sql
-   SELECT kind, state, attempts, stop_reason
+   SELECT kind, operation, state, attempts, stop_reason
    FROM agent_action
    WHERE workspace_id = :'workspace_id'::bigint
      AND starts_with(idempotency_key, 'feedback:' || :'feedback_id' || ':');

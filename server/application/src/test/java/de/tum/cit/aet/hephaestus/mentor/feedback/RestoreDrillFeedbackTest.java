@@ -2,11 +2,9 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrier;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreCheckStore;
-import de.tum.cit.aet.hephaestus.delivery.action.RestoreTreatment;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -48,7 +46,7 @@ class RestoreDrillFeedbackTest extends AbstractFeedbackRestoreIntegrationTest {
     }
 
     @Test
-    void shouldFindAReplyByItsKeyAndLeaveRetractToRepeat() {
+    void shouldFindAReplyByItsKey() {
         String target = "gitlab:42!8";
         keepCopiesWithoutTheirOriginalSend(target, false);
         barrier(true);
@@ -62,7 +60,6 @@ class RestoreDrillFeedbackTest extends AbstractFeedbackRestoreIntegrationTest {
         settle(id, () -> {}).run();
 
         assertThat(action(id)).containsEntry("restore_outcome", "FOUND").containsEntry("readback_ref", "reply-ref");
-        assertThat(ActionKind.RETRACT_FEEDBACK.restoreTreatment()).isEqualTo(RestoreTreatment.REPEAT);
         PASSED.add("85");
     }
 

@@ -339,7 +339,7 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
         assertThat(children().getFirst().getSeen()).isEqualTo("GONE");
         assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM agent_action WHERE workspace_id=? AND kind='RETRACT_FEEDBACK'",
+                        "SELECT count(*) FROM agent_action WHERE workspace_id=? AND operation='RETRACT'",
                         Long.class,
                         ws))
                 .isOne();
