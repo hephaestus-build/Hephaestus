@@ -15,13 +15,12 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceOrganizationLookup;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceTeamMembershipAdapter.TeamsSyncedEvent;
-import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderMembers;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceRootsAdapter;
+import de.tum.cit.aet.hephaestus.workspaces.adapter.SyncedWorkspacesAdapter;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
@@ -60,7 +59,7 @@ class WorkspaceTeamMembershipAdapterTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         adapter = new WorkspaceTeamMembershipAdapter(
-                new WorkspaceRootsAdapter(workspaceRepository, mock(MembershipService.class)),
+                new SyncedWorkspacesAdapter(workspaceRepository),
                 organizations,
                 providerMembers,
                 syncLocks,

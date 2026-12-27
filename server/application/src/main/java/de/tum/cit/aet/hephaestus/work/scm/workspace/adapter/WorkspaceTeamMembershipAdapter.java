@@ -7,8 +7,8 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceOrganizationLookup;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderMembers;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
+import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
@@ -24,20 +24,20 @@ public class WorkspaceTeamMembershipAdapter {
     private static final Logger log = LoggerFactory.getLogger(WorkspaceTeamMembershipAdapter.class);
 
     private final WorkspaceOrganizationLookup organizations;
-    private final WorkspaceLookup workspaceLookup;
+    private final SyncedWorkspaces workspaces;
     private final ProviderMembers providerMembers;
     private final ProviderSyncLocks syncLocks;
     private final TeamMembershipRepository teamMembershipRepository;
     private final WorkspaceOrganizationMembershipAdapter organizationMembershipAdapter;
 
     public WorkspaceTeamMembershipAdapter(
-            WorkspaceLookup workspaceLookup,
+            SyncedWorkspaces workspaces,
             WorkspaceOrganizationLookup organizations,
             ProviderMembers providerMembers,
             ProviderSyncLocks syncLocks,
             TeamMembershipRepository teamMembershipRepository,
             WorkspaceOrganizationMembershipAdapter organizationMembershipAdapter) {
-        this.workspaceLookup = workspaceLookup;
+        this.workspaces = workspaces;
         this.organizations = organizations;
         this.providerMembers = providerMembers;
         this.syncLocks = syncLocks;
@@ -55,7 +55,7 @@ public class WorkspaceTeamMembershipAdapter {
             return;
         }
 
-        Optional<SyncedWorkspace> workspaceOpt = workspaceLookup.findTeam(event.scopeId());
+        Optional<SyncedWorkspace> workspaceOpt = workspaces.findTeam(event.scopeId());
         if (workspaceOpt.isEmpty()) {
             log.debug(
                     "Skipped team membership reconciliation: reason=workspaceNotFound, scopeId={},"

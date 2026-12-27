@@ -7,8 +7,8 @@ import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspac
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
+import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -33,9 +33,9 @@ public class TeamController {
     private static final Logger log = LoggerFactory.getLogger(TeamController.class);
 
     private final TeamService teamService;
-    private final WorkspaceLookup workspaces;
+    private final SyncedWorkspaces workspaces;
 
-    public TeamController(TeamService teamService, WorkspaceLookup workspaces) {
+    public TeamController(TeamService teamService, SyncedWorkspaces workspaces) {
         this.teamService = teamService;
         this.workspaces = workspaces;
     }

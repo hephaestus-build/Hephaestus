@@ -14,8 +14,6 @@ public interface WorkspaceLookup {
     /** The workspace, unlocked, for a source provider's sync to hand on. */
     Optional<Workspace> find(long workspaceId);
 
-    Optional<SyncedWorkspace> findTeam(long workspaceId);
-
     /** Read the team again from the database, including when the transaction already loaded it before a lock. */
     Optional<SyncedWorkspace> refreshTeam(long workspaceId);
 
