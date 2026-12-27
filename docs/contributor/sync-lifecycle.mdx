@@ -92,9 +92,11 @@ has known counts for the same head and target. Otherwise all of them are unknown
 ### GitHub commit metadata
 
 A push or a sync reads the authors and pull requests of each new commit.
-The column `git_commit.metadata_state` records the result for both lists.
+Only GitHub sync uses `git_commit.metadata_state`. The column records the result for both lists.
+If GitHub refuses another field, such as the check state, the sync still stores both lists.
 
-- New commits start with `PENDING`. If a page fails or lacks its next cursor, the state becomes `FAILED`.
+- New commits start with `PENDING`. A missing commit, an error in either list or an incomplete page gives `FAILED`.
+  This includes a page without the cursor for the next page.
   The next run reads both lists again from the first page. It can write the same contributor or link again without a duplicate.
 - When both lists are complete, the state becomes `COMPLETED`. This includes commits without a contributor.
   An erasure can remove contributors without a change to this state.

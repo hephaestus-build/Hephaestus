@@ -107,20 +107,20 @@ public class CommitMetadataEnrichmentService {
 
     /** A missing page or cursor cannot prove that the connection ended. */
     private record Page(List<?> nodes, @Nullable String next, boolean valid) {
-        private static Page read(@Nullable Object value, int offset) {
+        private static Page read(@Nullable Object value, int offset, boolean answered) {
             if (!(value instanceof Map<?, ?> connection) || !(connection.get("nodes") instanceof List<?> nodes)) {
                 return new Page(List.of(), null, false);
             }
             if (!(connection.get("pageInfo") instanceof Map<?, ?> info)) return new Page(nodes, null, false);
             if (Boolean.FALSE.equals(info.get("hasNextPage"))) {
                 Integer total = extractInteger(connection.get("totalCount"));
-                return new Page(nodes, null, total == null || offset + nodes.size() == total);
+                return new Page(nodes, null, answered && (total == null || offset + nodes.size() == total));
             }
             if (Boolean.TRUE.equals(info.get("hasNextPage"))
                     && !nodes.isEmpty()
                     && info.get("endCursor") instanceof String cursor
                     && !cursor.isBlank()) {
-                return new Page(nodes, cursor, true);
+                return new Page(nodes, cursor, answered);
             }
             return new Page(nodes, null, false);
         }
@@ -132,12 +132,22 @@ public class CommitMetadataEnrichmentService {
      * ids of the other actors.
      */
     private static final class Actors {
+        private final boolean whole;
         private boolean keepStoredText;
         private boolean authorErased;
         private boolean coAuthorErased;
         private boolean committerErased;
         private final Set<String> erasedEmails = new HashSet<>();
         private final Set<Long> subjects = new HashSet<>();
+
+        private Actors(boolean whole) {
+            this.whole = whole;
+        }
+
+        // Beside an error, a missing user cannot prove that the actor has no account.
+        private boolean noAccount(Map<?, ?> actor) {
+            return whole && actor.get("user") == null;
+        }
 
         private void addErasedAuthor(int ordinal, @Nullable String email) {
             if (ordinal == 0) authorErased = true;
@@ -270,12 +280,15 @@ public class CommitMetadataEnrichmentService {
                 try {
                     ClientResponseField field = response.field("repository.commit" + i);
                     Map<String, Object> data = field.getValue() == null ? null : field.toEntity(MAP_TYPE_REF);
-                    // Beside an error, a missing user cannot tell us whether the address names an erased person.
-                    if (data == null || !CommitAuthorEnrichmentService.isWhole(response, i)) {
+                    if (data == null) {
                         recordResult(batchGrant, repositoryId, List.of(sha), Commit.MetadataState.FAILED);
                         continue;
                     }
-                    StoredCommit stored = sourceWrites.write(batchGrant, () -> storeCommit(data, sha, repositoryId));
+                    var actors = new Actors(CommitAuthorEnrichmentService.isWhole(response, i));
+                    String alias = "commit" + i;
+                    Page authorsPage = Page.read(data.get("authors"), 0, listAnswered(response, alias, "authors"));
+                    Page prsPage = Page.read(data.get("associatedPullRequests"), 0, listAnswered(response, alias, "associatedPullRequests"));
+                    StoredCommit stored = sourceWrites.write(batchGrant, () -> storeCommit(data, sha, repositoryId, actors, authorsPage, prsPage));
                     if (stored == null) continue;
                     enriched++;
                     if (stored.needsFollowUp()) {
@@ -305,6 +318,21 @@ public class CommitMetadataEnrichmentService {
 
         log.info("Stored commit metadata: repoId={}, processed={}/{}", repositoryId, enriched, validShas.size());
         return enriched;
+    }
+
+    /** A refusal of a sibling field such as statusCheckRollup says nothing about either list. */
+    private static boolean listAnswered(ClientGraphQlResponse response, String alias, String field) {
+        for (var error : response.getErrors()) {
+            List<Object> path = error.getParsedPath();
+            if (path.isEmpty()) return false;
+            if (!"repository".equals(path.getFirst())) continue;
+            if (path.size() == 1) return false;
+            if (!alias.equals(path.get(1))) continue;
+            if (path.size() == 2 || field.equals(path.get(2))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static Commit.MetadataState result(boolean valid, Commit.MetadataState authors, Commit.MetadataState prs) {
@@ -432,13 +460,10 @@ public class CommitMetadataEnrichmentService {
     }
 
     /** Store the first page and its result together. An interrupted follow-up leaves the commit selectable. */
-    private @Nullable StoredCommit storeCommit(Map<String, Object> commitData, String sha, Long repositoryId) {
-        var actors = new Actors();
+    private @Nullable StoredCommit storeCommit(Map<String, Object> commitData, String sha, Long repositoryId, Actors actors, Page authors, Page prs) {
         var commitOpt = commitRepository.findByShaAndRepositoryId(sha, repositoryId);
         if (commitOpt.isEmpty()) return null;
         Long commitId = commitOpt.get().getId();
-        Page authors = Page.read(commitData.get("authors"), 0);
-        Page prs = Page.read(commitData.get("associatedPullRequests"), 0);
         boolean validAuthors = processAuthors(authors.nodes(), commitId, actors) && authors.valid();
         processCommitter(commitData, commitId, actors);
         boolean validPrs = linkPullRequests(prs.nodes(), commitId, repositoryId) && prs.valid();
@@ -477,7 +502,7 @@ public class CommitMetadataEnrichmentService {
             String name = normalizeString(authorNode.get("name"));
             // Resolve user ID if available; an erased account counts even without an email
             Long nativeUserId = extractNativeUserId(authorNode);
-            if (erasedActors.erased(commitId, nativeUserId, email, authorNode.get("user") == null)) {
+            if (erasedActors.erased(commitId, nativeUserId, email, actors.noAccount(authorNode))) {
                 actors.addErasedAuthor(ordinal, email);
                 continue;
             }
@@ -508,7 +533,7 @@ public class CommitMetadataEnrichmentService {
         String email = normalizeString(committerMap.get("email"));
         String name = normalizeString(committerMap.get("name"));
         Long nativeUserId = extractNativeUserId(committerMap);
-        if (erasedActors.erased(commitId, nativeUserId, email, committerMap.get("user") == null)) {
+        if (erasedActors.erased(commitId, nativeUserId, email, actors.noAccount(committerMap))) {
             actors.addErasedCommitter(email);
             return;
         }
@@ -568,15 +593,15 @@ public class CommitMetadataEnrichmentService {
             }
 
             String query = buildSingleCommitAuthorsQuery(owner, repoName, overflow.sha(), cursor);
-            Map<String, Object> authorsConnection = executeSingleCommitFollowUp(
-                    query,
-                    "object.authors",
+            Page authors = executeSingleCommitFollowUp(
+                    query, totalFetched,
+                    "authors",
                     scopeId,
                     nameWithOwner,
                     "author follow-up for " + overflow.sha().substring(0, 7));
 
-            Page authors = Page.read(authorsConnection, totalFetched);
-            if (!authors.valid() || authors.nodes().isEmpty()) return Commit.MetadataState.FAILED;
+            if (authors.nodes().isEmpty()) return Commit.MetadataState.FAILED;
+            valid &= authors.valid();
             List<?> nodes = authors.nodes();
 
             // Upsert remaining authors with incrementing ordinals
@@ -590,8 +615,7 @@ public class CommitMetadataEnrichmentService {
                 String email = normalizeString(authorNode.get("email"));
                 String name = normalizeString(authorNode.get("name"));
                 Long nativeUserId = extractNativeUserId(authorNode);
-                // Follow-up reads reject a response with GraphQL errors before they return its nodes.
-                if (erasedActors.erased(overflow.commitId(), nativeUserId, email, authorNode.get("user") == null)) {
+                if (erasedActors.erased(overflow.commitId(), nativeUserId, email, authors.valid() && authorNode.get("user") == null)) {
                     keepStoredText = true;
                     sourceWrites.write(grant, () -> {
                         erasedActors.remove(overflow.commitId(), false, true, false);
@@ -662,18 +686,18 @@ public class CommitMetadataEnrichmentService {
             }
 
             String query = buildSingleCommitPrsQuery(owner, repoName, overflow.sha(), cursor);
-            Map<String, Object> prsConnection = executeSingleCommitFollowUp(
-                    query,
-                    "object.associatedPullRequests",
+            Page prs = executeSingleCommitFollowUp(
+                    query, totalFetched,
+                    "associatedPullRequests",
                     scopeId,
                     nameWithOwner,
                     "PR follow-up for " + overflow.sha().substring(0, 7));
 
-            Page prs = Page.read(prsConnection, totalFetched);
-            if (!prs.valid() || prs.nodes().isEmpty()) return Commit.MetadataState.FAILED;
+            if (prs.nodes().isEmpty()) return Commit.MetadataState.FAILED;
             if (!sourceWrites.write(grant, () -> linkPullRequests(prs.nodes(), overflow.commitId(), repositoryId))) {
                 return Commit.MetadataState.FAILED;
             }
+            if (!prs.valid()) return Commit.MetadataState.FAILED;
             totalFetched += prs.nodes().size();
             cursor = prs.next();
         }
@@ -748,19 +772,8 @@ public class CommitMetadataEnrichmentService {
                 + "}\n");
     }
 
-    /**
-     * Executes a single-commit follow-up GraphQL query and extracts the connection field.
-     *
-     * @param queryString   the GraphQL query document
-     * @param connectionPath the dot-separated path to the connection within {@code repository} (e.g. "object.authors")
-     * @param scopeId       the scope ID for authentication
-     * @param nameWithOwner the repo name for logging
-     * @param description   human-readable description for logging
-     * @return the connection as a Map, or null if the query failed
-     */
-    @Nullable
-    private Map<String, Object> executeSingleCommitFollowUp(
-            String queryString, String connectionPath, Long scopeId, String nameWithOwner, String description) {
+    private Page executeSingleCommitFollowUp(
+            String queryString, int offset, String connection, Long scopeId, String nameWithOwner, String description) {
         int retryAttempt = 0;
         while (retryAttempt <= MAX_RETRY_ATTEMPTS) {
             try {
@@ -791,14 +804,9 @@ public class CommitMetadataEnrichmentService {
                     break;
                 }
 
-                if (!response.getErrors().isEmpty()) return null;
-                String fullPath = "repository." + connectionPath;
-                ClientResponseField field = response.field(fullPath);
-                if (field.getValue() == null) {
-                    return null;
-                }
-
-                return field.toEntity(MAP_TYPE_REF);
+                ClientResponseField field = response.field("repository.object." + connection);
+                if (field.getValue() == null) break;
+                return Page.read(field.toEntity(MAP_TYPE_REF), offset, listAnswered(response, "object", connection));
             } catch (Exception e) {
                 ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
                 if (graphQlSyncCoordinator.handleGraphQlClassification(new GraphQlClassificationContext(
@@ -810,7 +818,7 @@ public class CommitMetadataEnrichmentService {
             }
         }
 
-        return null;
+        return new Page(List.of(), null, false);
     }
 
     // Enrichment metadata

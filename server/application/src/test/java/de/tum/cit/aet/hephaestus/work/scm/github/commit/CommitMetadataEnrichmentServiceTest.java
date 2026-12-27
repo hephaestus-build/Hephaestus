@@ -268,13 +268,10 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
         void shouldKnowAnErasedPersonByTheirEmailOnlyWhenNoErrorCanBeAboutTheCommit(
                 String failed, String message, boolean known) {
             String sha = "9".repeat(40);
+            commitNeedingEnrichment(sha, 70L);
             if (known) {
-                commitNeedingEnrichment(sha, 70L);
                 when(commitRepository.providerIdOfCommit(70L)).thenReturn(1L);
                 when(erasure.erasedAddress(1L, "erased@example.com")).thenReturn(true);
-            } else {
-                when(commitRepository.findShasForMetadata(1L, CommitMetadataEnrichmentService.BATCH_SIZE))
-                        .thenReturn(List.of(sha));
             }
             var response = respond(Map.of(
                     "repository.commit0",
@@ -290,11 +287,32 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
 
             int stored = service.enrichCommitMetadata(1L, "owner/repo", 1L);
 
-            assertThat(stored).isEqualTo(known ? 1 : 0);
+            assertThat(stored).isOne();
             verify(erasure, times(known ? 1 : 0)).markActors(70L, true, false, false);
-            verify(contributorRepository, never())
-                    .upsertContributorByNativeUserId(anyLong(), any(), any(), any(), any(), anyInt());
-            if (!known) verify(commitRepository).recordMetadataState(1L, List.of(sha), Commit.MetadataState.FAILED);
+            verify(contributorRepository, times(known ? 0 : 1))
+                    .upsertContributorByNativeUserId(70L, null, "AUTHOR", "Erased", "erased@example.com", 0);
+        }
+
+        @ParameterizedTest
+        @CsvSource({"statusCheckRollup, COMPLETED", "authors, FAILED", "associatedPullRequests, FAILED"})
+        void shouldStoreBothListsAndRetryOnlyWhenAListHasAnError(String field, Commit.MetadataState expected) {
+            String sha = "a".repeat(40);
+            commitNeedingEnrichment(sha, 71L);
+            var response = respond(Map.of("repository.commit0", Map.of(
+                    "authors", Map.of("nodes", List.of(actor("Author", "author@example.com", 3002L)),
+                            "pageInfo", Map.of("hasNextPage", false)),
+                    "associatedPullRequests", Map.of("nodes", List.of(Map.of("number", 7)),
+                            "pageInfo", Map.of("hasNextPage", false)))));
+            var error = mock(ResponseError.class);
+            when(error.getParsedPath()).thenReturn(List.of("repository", "commit0", field));
+            when(error.getMessage()).thenReturn("Field refused");
+            when(response.getErrors()).thenReturn(List.of(error));
+
+            assertThat(service.enrichCommitMetadata(1L, "owner/repo", 1L)).isOne();
+
+            verify(contributorRepository).upsertContributorByNativeUserId(71L, 3002L, "AUTHOR", "Author", "author@example.com", 0);
+            verify(commitRepository).linkCommitToPullRequests(71L, 1L, List.of(7));
+            verify(commitRepository).recordMetadataState(1L, List.of(sha), expected);
         }
 
         @Test
