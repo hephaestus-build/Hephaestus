@@ -146,7 +146,6 @@ public class ResultAdmissionService {
                     : staging.check(job, request);
             return new ResultCheckResponseDTO(
                     request.results().getFirst().practiceSlug(),
-                    !refusals.isEmpty(),
                     refusals.stream()
                             .map(refused -> new ResultCheckResponseDTO.Refusal(
                                     refused.reason().wireValue(), refused.message()))
