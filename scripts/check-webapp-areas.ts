@@ -19,21 +19,26 @@ const layers = new Set([
 ]);
 const areas = new Set(productAreas.map(({ id }) => id));
 
+/** Shared components sit in a known layer, and a pattern in a known group. */
+function checkLayer(file: string) {
+	const [, layer, ...rest] = file.split("/");
+	if (layer === undefined || !layers.has(layer) || rest.length === 0) {
+		throw new Error(`${SOURCE}/${file}: unknown component layer "${layer ?? ""}".`);
+	}
+	const group = rest[0] ?? "";
+	if (
+		layer === "patterns" &&
+		(rest.length < 2 || group === "practice-vocabulary" || !Object.hasOwn(patternGroups, group))
+	) {
+		throw new Error(`${SOURCE}/${file}: unknown pattern group "${group}".`);
+	}
+}
+
 /** Use the directory as the owner. Each admin feature has its own folder under admin. */
 function owner(file: string) {
 	const [tree, area, ...rest] = file.split("/");
 	if (tree === "components") {
-		if (area === undefined || !layers.has(area) || rest.length === 0) {
-			throw new Error(`${SOURCE}/${file}: unknown component layer "${area ?? ""}".`);
-		}
-		if (
-			area === "patterns" &&
-			(rest.length < 2 ||
-				rest[0] === "practice-vocabulary" ||
-				!Object.hasOwn(patternGroups, rest[0] ?? ""))
-		) {
-			throw new Error(`${SOURCE}/${file}: unknown pattern group "${rest[0] ?? ""}".`);
-		}
+		checkLayer(file);
 	}
 	if (tree !== "areas") {
 		return { area: "base" };
