@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.Co
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.CredentialUse;
+import de.tum.cit.aet.hephaestus.connections.rules.Upkeep.Waiting;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
@@ -182,12 +183,38 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
                             ELSE provider_resource_cleanup_requested_at END,
                         erase_after = NULL, token_digest = NULL, credentials_encrypted = NULL, credentials_alg = NULL,
                         credentials_key_version = NULL, credentials_reencryption_failed_at = NULL,
+                        credentials_renewal_sent_at = NULL,
+                        webhook_check_tries = NULL, webhook_check_next_at = NULL,
+                        webhook_check_generation = NULL, webhook_check_projects = NULL,
                         credentials_generation = credentials_generation + 1, updated_at = now(), version = version + 1
                     WHERE workspace_id = :workspaceId AND kind NOT IN (:kinds)
                       AND (state = 'ACTIVE' OR credentials_encrypted IS NOT NULL OR erase_after IS NOT NULL
                            OR provider_resource_cleanup_requested_at IS NOT NULL)
                     """, nativeQuery = true)
     int endOtherTools(long workspaceId, Collection<String> kinds);
+
+    /** The version stays, so a writer that read the connection before does not fail because of a wait. */
+    @Modifying
+    @NativeQuery("""
+        UPDATE connection
+        SET webhook_check_tries = :#{#wait.tries()}, webhook_check_next_at = :#{#wait.next()},
+            webhook_check_generation = :#{#wait.about().generation()},
+            webhook_check_projects = CAST(:projects AS bigint[])
+        WHERE id = :id AND workspace_id = :workspaceId
+          AND state = 'ACTIVE' AND lifecycle_generation = :lifecycleGeneration
+        """)
+    void storeWebhookWait(long id, long workspaceId, long lifecycleGeneration, Waiting wait, Long[] projects);
+
+    /** It does not flush: the caller can be about to change more of the connection, and that change is one write. */
+    @Modifying
+    @QueryHints(@QueryHint(name = HibernateHints.HINT_FLUSH_MODE, value = "COMMIT"))
+    @NativeQuery("""
+        UPDATE connection
+        SET webhook_check_tries = NULL, webhook_check_next_at = NULL,
+            webhook_check_generation = NULL, webhook_check_projects = NULL
+        WHERE id = :id AND workspace_id = :workspaceId AND webhook_check_tries IS NOT NULL
+        """)
+    void endWebhookWait(long id, long workspaceId);
 
     /**
      * Serializes connection lifecycle changes with sync-job creation. Both paths acquire this row lock

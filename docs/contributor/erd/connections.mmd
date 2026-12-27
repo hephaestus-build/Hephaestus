@@ -42,6 +42,11 @@ erDiagram
         VARCHAR(64) token_digest
         BIGINT repository_access_generation "NOT NULL"
         TIMESTAMPTZ repository_access_changed_at
+        TIMESTAMPTZ credentials_renewal_sent_at
+        INTEGER webhook_check_tries
+        TIMESTAMPTZ webhook_check_next_at
+        BIGINT webhook_check_generation
+        ARRAY webhook_check_projects
     }
 
     ConnectionAudit {
