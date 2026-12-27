@@ -7,7 +7,9 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.ReadsContext;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
+import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -91,6 +93,15 @@ public class ReviewStepController {
             @Nullable String error) {}
 
     @PostMapping("/begin")
+    @ApiResponse(
+            responseCode = "200",
+            description = "The try that the program now runs, or the stored output of the step",
+            useReturnTypeSchema = true)
+    @ApiResponse(
+            responseCode = "422",
+            description = "The review stored too many steps, or the path had too many tries (STEP_LIMIT), or the step"
+                    + " has a wrong form (STEP_REFUSED). The program ends",
+            content = @Content(mediaType = "application/problem+json", schema = @Schema(ref = "Problem")))
     @ReadsContext
     BegunStep begin(SandboxRun run, @Valid @RequestBody BeginStep step) {
         requireReview(run);
@@ -113,6 +124,13 @@ public class ReviewStepController {
     }
 
     @PostMapping("/{stepId}/finish")
+    @ApiResponse(responseCode = "204", description = "The end is stored")
+    @ApiResponse(
+            responseCode = "422",
+            description =
+                    "The server cannot store the output (LIMIT or INVALID_OUTPUT). The program then ends"
+                            + " the step as failed and can go on. With STEP_REFUSED, the end has a wrong form, and the program ends",
+            content = @Content(mediaType = "application/problem+json", schema = @Schema(ref = "Problem")))
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @ReadsContext
     void finish(SandboxRun run, @PathVariable UUID stepId, @Valid @RequestBody FinishStep end) {

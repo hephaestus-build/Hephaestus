@@ -12,13 +12,7 @@ class ReviewStepContentTest extends BaseUnitTest {
     private static final JsonMapper JSON = new JsonMapper();
 
     @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "\"a\\u0000b\"",
-                "[{\"a\":\"\\ud800\"}]",
-                "{\"a\\u0000\":1}",
-                "{\"a\":[1e999]}"
-            })
+    @ValueSource(strings = {"\"a\\u0000b\"", "[{\"a\":\"\\ud800\"}]", "{\"a\\u0000\":1}", "{\"a\":[1e999]}"})
     void shouldRefuseWhatTheDatabaseCannotStore(String value) {
         assertThat(ReviewStepContent.isStorable(JSON.readTree(value))).isFalse();
     }
