@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.step;
 
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -105,52 +106,56 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
         """, nativeQuery = true)
     int interrupt(@Param("workspaceId") long workspaceId, @Param("id") UUID id);
 
-    /** @param content the loop key, or null. A second writer of the path waits here for the first and inserts nothing */
+    /** The claim of a run that stores the steps of its job. */
+    record Claim(UUID jobId, UUID runId, int epoch) {
+        int attempt() {
+            return ReviewRunKind.attempt(epoch);
+        }
+    }
+
+    /** @param content the loop key, or null */
+    record NewTry(
+            UUID id,
+            int number,
+            UUID copyId,
+            String inputDigest,
+            @Nullable String content) {}
+
+    /** A second writer of the path waits here for the first and inserts nothing. */
     @Modifying
     @Query(value = """
         INSERT INTO review_step(id,workspace_id,job_id,path,try_number,parent_path,name,kind,evidence_copy_id,
           job_attempt,run_id,lease_epoch,workflow_digest,input_digest,depends_on,status,started_at,content,content_bytes)
-        VALUES (:id,:workspaceId,:jobId,:#{#step.path().value()},:tryNumber,CAST(:#{#step.path().parent()} AS text),
-          :#{#step.path().name()},:#{#step.kind().name()},:copyId,:attempt,:runId,:epoch,:#{#step.workflowDigest()},
-          :inputDigest,CAST(:dependsOn AS text[]),'RUNNING',clock_timestamp(),CAST(:content AS jsonb),:contentBytes)
+        VALUES (:#{#begun.id()},:workspaceId,:#{#claim.jobId()},:#{#step.path().value()},:#{#begun.number()},
+          CAST(:#{#step.path().parent()} AS text),:#{#step.path().name()},:#{#step.kind().name()},:#{#begun.copyId()},
+          :#{#claim.attempt()},:#{#claim.runId()},:#{#claim.epoch()},:#{#step.workflowDigest()},:#{#begun.inputDigest()},
+          CAST(:dependsOn AS text[]),'RUNNING',clock_timestamp(),CAST(:#{#begun.content()} AS jsonb),
+          coalesce(octet_length(CAST(:#{#begun.content()} AS text)),0))
         ON CONFLICT DO NOTHING
         """, nativeQuery = true)
     int insert(
-            @Param("id") UUID id,
             @Param("workspaceId") long workspaceId,
-            @Param("jobId") UUID jobId,
-            @Param("copyId") UUID copyId,
-            @Param("runId") UUID runId,
-            @Param("epoch") int epoch,
-            @Param("attempt") int attempt,
-            @Param("tryNumber") int tryNumber,
+            @Param("claim") Claim claim,
             @Param("step") ReviewSteps.Begin step,
-            @Param("inputDigest") String inputDigest,
-            @Param("dependsOn") String[] dependsOn,
-            @Param("content") @Nullable String content,
-            @Param("contentBytes") int contentBytes);
+            @Param("begun") NewTry begun,
+            @Param("dependsOn") String[] dependsOn);
 
     /** Ends the try of this claim. It matches nothing after another end. */
     @Modifying
     @Query(value = """
-        UPDATE review_step SET status=:status, reason=CAST(:reason AS text), output_digest=CAST(:outputDigest AS text),
-          ended_at=clock_timestamp(), content_bytes=content_bytes+:bytes,
-          content=CASE WHEN CAST(:content AS jsonb) IS NULL THEN content
-                       ELSE coalesce(content,CAST('{}' AS jsonb)) || CAST(:content AS jsonb) END
-        WHERE workspace_id=:workspaceId AND job_id=:jobId AND id=:id AND status='RUNNING'
-          AND run_id=:runId AND lease_epoch=:epoch
+        UPDATE review_step SET status=:#{#end.status().name()}, reason=CAST(:#{#end.reason()?.name()} AS text),
+          output_digest=CAST(:#{#end.outputDigest()} AS text), ended_at=clock_timestamp(),
+          content_bytes=content_bytes+coalesce(octet_length(CAST(:#{#end.content()} AS text)),0),
+          content=CASE WHEN CAST(:#{#end.content()} AS jsonb) IS NULL THEN content
+                       ELSE coalesce(content,CAST('{}' AS jsonb)) || CAST(:#{#end.content()} AS jsonb) END
+        WHERE workspace_id=:workspaceId AND job_id=:#{#claim.jobId()} AND id=:id AND status='RUNNING'
+          AND run_id=:#{#claim.runId()} AND lease_epoch=:#{#claim.epoch()}
         """, nativeQuery = true)
     int finish(
             @Param("workspaceId") long workspaceId,
-            @Param("jobId") UUID jobId,
+            @Param("claim") Claim claim,
             @Param("id") UUID id,
-            @Param("runId") UUID runId,
-            @Param("epoch") int epoch,
-            @Param("status") String status,
-            @Param("reason") @Nullable String reason,
-            @Param("outputDigest") @Nullable String outputDigest,
-            @Param("content") @Nullable String content,
-            @Param("bytes") int bytes);
+            @Param("end") ReviewSteps.Finish end);
 
     /** How a try of this claim ended, and what its kind is. */
     interface End {
@@ -167,14 +172,10 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
 
     @Query(value = """
         SELECT kind AS "kind", status AS "status", reason AS "reason", output_digest AS "outputDigest" FROM review_step
-        WHERE workspace_id=:workspaceId AND job_id=:jobId AND id=:id AND run_id=:runId AND lease_epoch=:epoch
+        WHERE workspace_id=:workspaceId AND job_id=:#{#claim.jobId()} AND id=:id
+          AND run_id=:#{#claim.runId()} AND lease_epoch=:#{#claim.epoch()}
         """, nativeQuery = true)
-    Optional<End> findEnd(
-            @Param("workspaceId") long workspaceId,
-            @Param("jobId") UUID jobId,
-            @Param("id") UUID id,
-            @Param("runId") UUID runId,
-            @Param("epoch") int epoch);
+    Optional<End> findEnd(@Param("workspaceId") long workspaceId, @Param("claim") Claim claim, @Param("id") UUID id);
 
     /** A step as it is stored. {@link ReviewStepQuery} says what of it a reader learns. */
     interface Row {

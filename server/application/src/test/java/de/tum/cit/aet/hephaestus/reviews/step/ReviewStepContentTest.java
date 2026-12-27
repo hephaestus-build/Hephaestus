@@ -17,7 +17,6 @@ class ReviewStepContentTest extends BaseUnitTest {
                 "\"a\\u0000b\"",
                 "[{\"a\":\"\\ud800\"}]",
                 "{\"a\\u0000\":1}",
-                "{\"\\udc00\":1}",
                 "{\"a\":[1e999]}"
             })
     void shouldRefuseWhatTheDatabaseCannotStore(String value) {

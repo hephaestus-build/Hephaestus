@@ -14,6 +14,8 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Later;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.May;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepRepository.Claim;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepRepository.NewTry;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepRepository.OpenJob;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepRepository.Try;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
@@ -166,19 +168,11 @@ class ReviewSteps {
                 ? null
                 : json.writeValueAsString(json.createObjectNode().put("key", step.loopKey()));
         int inserted = steps.insert(
-                id,
                 workspace,
-                job.getId(),
-                job.getEvidenceCopyId(),
-                fence.runId(),
-                fence.epoch(),
-                ReviewRunKind.attempt(fence.epoch()),
-                tryNumber,
+                claim(fence, job),
                 step,
-                input,
-                dependsOn,
-                content,
-                ReviewStepContent.bytes(content));
+                new NewTry(id, tryNumber, job.getEvidenceCopyId(), input, content),
+                dependsOn);
         // Another call of this claim began the path first. The next call finds its try.
         if (inserted == 0) throw busy(null);
         return new Begun(id, tryNumber, null);
@@ -205,7 +199,7 @@ class ReviewSteps {
         return new Begun(success.getId(), success.getTryNumber(), json.readTree(output));
     }
 
-    private record Finish(
+    record Finish(
             ReviewStepStatus status,
             @Nullable ReviewStepReason reason,
             @Nullable String outputDigest,
@@ -224,18 +218,9 @@ class ReviewSteps {
             if (finish.status() == ReviewStepStatus.SUCCEEDED
                     && steps.storedOf(workspace, job.getId()).getBytes() + bytes > ReviewStepLimits.JOB_BYTES)
                 throw unstorable(ReviewStepReason.LIMIT);
-            int changed = steps.finish(
-                    workspace,
-                    job.getId(),
-                    stepId,
-                    fence.runId(),
-                    fence.epoch(),
-                    finish.status().name(),
-                    finish.reason() == null ? null : finish.reason().name(),
-                    finish.outputDigest(),
-                    finish.content(),
-                    bytes);
-            var end = steps.findEnd(workspace, job.getId(), stepId, fence.runId(), fence.epoch())
+            var claim = claim(fence, job);
+            int changed = steps.finish(workspace, claim, stepId, finish);
+            var end = steps.findEnd(workspace, claim, stepId)
                     // The answer to the first call of the same end can be lost, so its repetition is no error.
                     .filter(finish::is)
                     .orElseThrow(() -> stop(HttpStatus.CONFLICT, Stop.STEP_REFUSED));
@@ -244,6 +229,10 @@ class ReviewSteps {
                     : Optional.<Counter>empty();
         });
         counter.ifPresent(Counter::increment);
+    }
+
+    private static Claim claim(AgentRunFence fence, OpenJob job) {
+        return new Claim(job.getId(), fence.runId(), fence.epoch());
     }
 
     /** Runs {@code write} while the claim holds the run, the review may go on and the job takes steps. */
