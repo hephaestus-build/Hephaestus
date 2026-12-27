@@ -1,4 +1,5 @@
 # debt: shrink-only
+Connections RecordedConnections x1
 Mentor CompositionAttemptEnded x2
 Mentor CompositionStop x2
 Mentor DeterministicGroupGuidanceComposer x1

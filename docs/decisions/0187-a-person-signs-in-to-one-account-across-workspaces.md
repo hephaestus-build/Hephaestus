@@ -112,7 +112,7 @@ The [alternatives](#already-priced-and-declined) still have the costs that ADR 0
     Enforced by: `RecentSignInByDefaultArchTest` and `StepUpGateIntegrationTest#aStaleAdminIsAskedToConfirmAccessAndTheRoleIsUnchanged`.
     `StepUpGateIntegrationTest#shouldAskAStaleSessionToConfirmAccessBeforeItSignsOutEveryOtherSession` checks session revocation.
 15. **The last active instance admin stays.** Nobody can demote themselves or the last active admin. Demotion revokes that account's sessions.
-    Enforced by: `AccountAdminRoleIntegrationTest#concurrentDemotionsCannotDrainTheRoleToZero`, `#cannotRevokeYourOwnAdminEvenWhenAnotherAdminExists` and `AccountServiceTest#demotingAnotherAdminSucceedsWhileMoreAdminsRemain`.
+    Enforced by: `AccountAdminRoleIntegrationTest#shouldKeepTheLastActiveAdminWhenTwoAdminsActOnEachOther`, `#cannotRevokeYourOwnAdminEvenWhenAnotherAdminExists` and `AccountServiceTest#demotingAnotherAdminSucceedsWhileMoreAdminsRemain`.
 16. **Nobody acts as another account.** Admins cannot use a read-only view to open another person's private pages.
     [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md) removed that exception.
     Enforced by: rule 6, `StaffRoutesReturnNoPrivateContentTest` and `StepUpGateIntegrationTest#shouldRefuseARequestThatStillCarriesTheRemovedUserViewHeaders`.
