@@ -17,8 +17,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -33,6 +37,7 @@ import tools.jackson.databind.ObjectMapper;
 public class PersonRemovals implements Removals {
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
+    private final PlatformTransactionManager transactions;
 
     @Override
     public boolean isRemoved(long providerId, String subject, @Nullable String teamId) {
@@ -47,9 +52,19 @@ public class PersonRemovals implements Removals {
     }
 
     @Override
-    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
     public Set<UUID> held(Held kind, Collection<UUID> ids) {
-        return frozenRows(kind, ids);
+        // Each statement of a READ COMMITTED transaction reads the newest state, so the caller's connection answers
+        // too.
+        // Only a caller with an older snapshot takes a second connection. Spring knows only a declared isolation: null
+        // is
+        // the connection's default.
+        Integer isolation = TransactionSynchronizationManager.getCurrentTransactionIsolationLevel();
+        if (isolation == null || isolation == TransactionDefinition.ISOLATION_READ_COMMITTED)
+            return frozenRows(kind, ids);
+        var fresh = new TransactionTemplate(transactions);
+        fresh.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        fresh.setReadOnly(true);
+        return Objects.requireNonNull(fresh.execute(status -> frozenRows(kind, ids)));
     }
 
     @Override

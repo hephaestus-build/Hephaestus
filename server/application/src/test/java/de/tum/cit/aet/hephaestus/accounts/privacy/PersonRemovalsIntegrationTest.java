@@ -99,6 +99,51 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
                 .hasMessageContaining("READ_COMMITTED");
     }
 
+    /** A send checks while it holds a connection, so a second one for each send could use up the pool. */
+    @Test
+    void shouldAnswerWhatARemovalHoldsOnTheConnectionOfAReadCommittedCaller() {
+        var result = UUID.randomUUID();
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            assertThat(removals.held(Removals.Held.RESULT, Set.of(result))).isEmpty();
+            holdResult(UUID.randomUUID(), result);
+            // Only the caller's own connection sees a row before its commit.
+            assertThat(removals.held(Removals.Held.RESULT, Set.of(result))).containsExactly(result);
+        });
+    }
+
+    @Test
+    void shouldAnswerWhatARemovalHoldsNowWhenTheCallerReadsAnOlderSnapshot() {
+        var result = UUID.randomUUID();
+        var request = UUID.randomUUID();
+        var snapshot = new TransactionTemplate(transactions);
+        snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        var other = new TransactionTemplate(transactions);
+        other.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        try {
+            snapshot.executeWithoutResult(status -> {
+                assertThat(removals.heldInSnapshot(Removals.Held.RESULT, Set.of(result)))
+                        .isEmpty();
+                other.executeWithoutResult(started -> holdResult(request, result));
+                assertThat(removals.heldInSnapshot(Removals.Held.RESULT, Set.of(result)))
+                        .isEmpty();
+                assertThat(removals.held(Removals.Held.RESULT, Set.of(result))).containsExactly(result);
+            });
+        } finally {
+            jdbc.update("DELETE FROM person_data_request WHERE id = ?", request);
+        }
+    }
+
+    private void holdResult(UUID request, UUID result) {
+        jdbc.update("""
+                INSERT INTO person_data_request(id, state, created_at, expires_at, version, counts_json, completed_json,
+                    selections_json)
+                VALUES (?, 'ERASING', now(), now() + interval '1 day', 0, '{}', '{}',
+                    jsonb_build_object('result', jsonb_build_object('rows', jsonb_build_array(
+                        jsonb_build_object('columns', jsonb_build_object('id', CAST(? AS text))))))::text)
+                """, request, result);
+    }
+
     @Test
     void shouldSuppressAProviderAliasRegisteredAfterErasureWithoutMatchingAnotherInstanceOrPerson() {
         databaseTestUtils.cleanDatabase();
