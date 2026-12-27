@@ -1,6 +1,8 @@
+import { TriangleAlertIcon } from "lucide-react";
 import { useId } from "react";
 
 import type { GitLabProject } from "@/api/types.gen";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
 	Field,
@@ -21,6 +23,8 @@ export interface ProjectScopeFieldProps {
 	onScopeChange: (scope: ProjectScope) => void;
 	/** The chosen project IDs, on this page or another. */
 	selectedIds: readonly number[];
+	/** How many projects chosen before a new sign-in the list has not shown yet. They are not selected. */
+	unlistedCount?: number;
 	onSelectedChange: (projectId: number, selected: boolean) => void;
 	/** The projects to choose from. Shown only while the scope is selected projects. */
 	choices: PagedChoices<GitLabProject>;
@@ -38,6 +42,7 @@ export function ProjectScopeField({
 	scope,
 	onScopeChange,
 	selectedIds,
+	unlistedCount = 0,
 	onSelectedChange,
 	choices,
 	onSearch,
@@ -76,6 +81,22 @@ export function ProjectScopeField({
 					</FieldContent>
 				</Field>
 			</RadioGroup>
+			<AlertRegion>
+				{scope === "SELECTED" && unlistedCount > 0 && (
+					<Alert variant="warning">
+						<TriangleAlertIcon aria-hidden="true" />
+						<AlertTitle>
+							{unlistedCount === 1
+								? "1 project you chose before is not selected"
+								: `${unlistedCount} projects you chose before are not selected`}
+						</AlertTitle>
+						<AlertDescription>
+							Open the other pages or search to find what is missing. A project you chose before is
+							selected again when it appears. A project that this token cannot read does not appear.
+						</AlertDescription>
+					</Alert>
+				)}
+			</AlertRegion>
 			{scope === "SELECTED" && (
 				<ProjectChoiceList
 					selectedIds={selectedIds}
@@ -94,7 +115,7 @@ function ProjectChoiceList({
 	selectedIds,
 	onSelectedChange,
 	...list
-}: Omit<ProjectScopeFieldProps, "scope" | "onScopeChange">) {
+}: Omit<ProjectScopeFieldProps, "scope" | "onScopeChange" | "unlistedCount">) {
 	const count = selectedIds.length;
 
 	return (

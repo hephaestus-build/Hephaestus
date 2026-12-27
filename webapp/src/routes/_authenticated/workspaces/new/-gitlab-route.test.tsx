@@ -18,6 +18,7 @@ import type {
 import { currentUser, identityProviders } from "@/mocks/fixtures/auth";
 import { server } from "@/mocks/server";
 import { deferred, nextFrame } from "@/test/async";
+import { dismissConfirmAccess } from "@/test/confirm-access";
 import {
 	loadRouteCode,
 	renderRouteAt,
@@ -263,17 +264,58 @@ describe("GitLab workspace wizard", () => {
 		expect(sessionStorage.getItem(draftKey)).toBeNull();
 	});
 
-	it("counts only saved projects that the new token lists, including later pages", async () => {
+	it("says how many saved projects the new token has not listed, and sends only listed ones", async () => {
 		const user = userEvent.setup();
 		const requests = serveGitLab();
 		sessionStorage.setItem(draftKey, storedDraft(1));
 		renderRouteAt("/workspaces/new/gitlab");
 		await configure(user);
 		await screen.findByText("1 project selected");
+		screen.getByText("2 projects you chose before are not selected");
 		await user.click(screen.getByRole("button", { name: "Next page" }));
 		await screen.findByText("2 projects selected");
+		// The token cannot read project 99, so the form still names it when the reader creates.
+		screen.getByText("1 project you chose before is not selected");
 		await user.click(createButton());
 		await waitFor(() => expect(requests.create[0]?.selectedProjectIds).toStrictEqual([11, 13]));
+	});
+
+	it("keeps every saved project for the next sign-in when the server asks again", async () => {
+		const user = userEvent.setup();
+		serveGitLab();
+		serve("post", "*/workspaces", signInAgain);
+		const login = vi.spyOn(authClient, "login").mockReturnValue(undefined);
+		try {
+			sessionStorage.setItem(draftKey, storedDraft(1));
+			renderRouteAt("/workspaces/new/gitlab");
+			await configure(user);
+			await screen.findByText("1 project selected");
+			await user.click(createButton());
+			const confirm = await screen.findByRole("dialog", { name: "Confirm access" });
+			await user.click(
+				await within(confirm).findByRole("button", { name: "Continue with GitLab" }),
+			);
+			expect(sessionStorage.getItem(draftKey)).toContain('"selectedProjectIds":[11,13,99]');
+		} finally {
+			login.mockRestore();
+		}
+	});
+
+	it("returns to the filled form and focuses its heading when the reader closes the dialog", async () => {
+		const user = userEvent.setup();
+		serveGitLab();
+		serve("post", "*/workspaces", signInAgain);
+		renderRouteAt("/workspaces/new/gitlab");
+		await configure(user);
+		await user.type(screen.getByRole("textbox", { name: "Display name" }), " Team");
+		await user.click(createButton());
+		await dismissConfirmAccess();
+		const heading = screen.getByRole("heading", { level: 1, name: "Configure workspace" });
+		await waitFor(() => expect(document.activeElement).toBe(heading));
+		expect(screen.getByRole("textbox", { name: "Display name" })).toHaveProperty(
+			"value",
+			"Hephaestus Team",
+		);
 	});
 
 	it("restores the draft for the same group after confirmation without saving or replaying the token", async () => {

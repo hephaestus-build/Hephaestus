@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceQueryService;
+import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceCreation;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceProvidersDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaces;
@@ -59,7 +60,7 @@ public class WorkspaceCreationController {
 
     @RateLimited(RateLimit.PROVIDER_CALL)
     @PostMapping
-    @PreAuthorize("isAuthenticated() and @workspaceSecure.canCreate()")
+    @RequireWorkspaceCreation
     @RequiresRecentSignIn(refusal = "WORKSPACE_CREATION_WITH_TOKEN")
     @Operation(summary = "Create a new workspace")
     @ApiResponse(

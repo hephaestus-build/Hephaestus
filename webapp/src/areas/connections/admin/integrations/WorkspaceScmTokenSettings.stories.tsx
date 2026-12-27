@@ -6,7 +6,7 @@ import { formatCalendarDate } from "@/lib/dates";
 import { STORY_NOW, daysAfter, hoursBefore } from "@/stories/story-clock";
 
 import { WorkspaceConnectionStateNotice } from "./WorkspaceConnectionStateNotice";
-import { WorkspaceScmTokenSettings } from "./WorkspaceScmTokenSettings";
+import { SCM_CONNECTION_HEADING_ID, WorkspaceScmTokenSettings } from "./WorkspaceScmTokenSettings";
 
 const meta = preview.meta({
 	component: WorkspaceScmTokenSettings,
@@ -218,7 +218,7 @@ export const GitLabExpiryError = meta.story({
 
 export const ConfirmAccess = meta.story({
 	render: (args) => (
-		<CredentialChallenge>
+		<CredentialChallenge returnFocusId={SCM_CONNECTION_HEADING_ID}>
 			{(ask) => (
 				<WorkspaceScmTokenSettings
 					{...args}

@@ -5,6 +5,12 @@
 			"growthBytes": 5900,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8155",
 			"reason": "The Confirm access dialog loads only when the server asks for a recent sign-in before it saves a workspace token or key."
+		},
+		{
+			"load": "src/routes/_authenticated/workspaces/new/gitlab.tsx?tsr-split=component",
+			"growthBytes": 1293,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8155",
+			"reason": "After a new sign-in the GitLab form restores the earlier choices and says which projects are not selected."
 		}
 	]
 }

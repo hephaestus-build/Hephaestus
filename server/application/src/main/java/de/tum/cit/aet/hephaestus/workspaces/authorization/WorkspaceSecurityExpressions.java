@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces.authorization;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
+import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -15,8 +16,12 @@ public class WorkspaceSecurityExpressions {
 
     /** Decide before asking for a recent sign-in. The write checks the role again under lock. */
     public boolean canCreate() {
-        return settings.creationPolicy() == WorkspaceProperties.CreationPolicy.SELF_SERVICE
-                || SecurityUtils.isSuperAdmin();
+        if (settings.creationPolicy() == WorkspaceProperties.CreationPolicy.SELF_SERVICE
+                || SecurityUtils.isSuperAdmin()) {
+            return true;
+        }
+        // The exception carries the reason. A false would answer with the general refusal.
+        throw new AccessForbiddenException("An instance admin must create workspaces on this deployment.");
     }
 
     /**

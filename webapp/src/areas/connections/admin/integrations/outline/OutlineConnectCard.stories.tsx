@@ -13,7 +13,7 @@ import { daysAfter, daysBefore } from "@/stories/story-clock";
 
 import { DISCONNECT_EFFECTS } from "@/areas/connections/admin/integrations/disconnect-fixtures";
 
-import { OutlineConnectCard } from "./OutlineConnectCard";
+import { OUTLINE_HEADING_ID, OutlineConnectCard } from "./OutlineConnectCard";
 
 /**
  * Outline's key-paste lifecycle card — the one piece with no SCM/Slack analogue. When disconnected
@@ -435,7 +435,7 @@ export const CheckingKey = meta.story({
 export const ConfirmAccess = meta.story({
 	args: { initialServerUrl: "https://wiki.acme.dev" },
 	render: (args) => (
-		<CredentialChallenge>
+		<CredentialChallenge returnFocusId={OUTLINE_HEADING_ID}>
 			{(ask) => <OutlineConnectCard {...args} onConnect={ask} />}
 		</CredentialChallenge>
 	),

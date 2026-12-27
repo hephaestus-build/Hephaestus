@@ -34,13 +34,19 @@ export interface WizardState {
 	 * selected projects send them.
 	 */
 	selectedProjectIds: number[];
+	/**
+	 * Projects chosen before the sign-in that GitLab has not listed for this token yet. A new token can
+	 * read fewer projects, so each one is selected again only when a page or a search shows it.
+	 */
+	unlistedProjectIds: number[];
 }
 
 /** No project chosen yet: the workspace monitors every project of the group. */
-const NO_PROJECT_CHOICE = { projectScope: "ALL", selectedProjectIds: [] } satisfies Pick<
-	WizardState,
-	"projectScope" | "selectedProjectIds"
->;
+const NO_PROJECT_CHOICE = {
+	projectScope: "ALL",
+	selectedProjectIds: [],
+	unlistedProjectIds: [],
+} satisfies Pick<WizardState, "projectScope" | "selectedProjectIds" | "unlistedProjectIds">;
 
 export type WizardAction =
 	| { type: "SET_PAT"; value: string }
@@ -66,6 +72,7 @@ export type WizardAction =
 	| { type: "SET_SLUG"; value: string; manual: boolean }
 	| { type: "SET_PROJECT_SCOPE"; scope: ProjectScope }
 	| { type: "SET_PROJECT_SELECTED"; projectId: number; selected: boolean }
+	| { type: "PROJECTS_LISTED"; projectIds: number[] }
 	| { type: "GO_BACK" };
 
 export function createInitialWizardState(serverUrl: string): WizardState {
@@ -148,7 +155,13 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
 				return state;
 			}
 			if (action.draft) {
-				return { ...state, ...action.draft, selectedProjectIds: [], step: 3 };
+				return {
+					...state,
+					...action.draft,
+					selectedProjectIds: [],
+					unlistedProjectIds: action.draft.selectedProjectIds,
+					step: 3,
+				};
 			}
 			// Auto-populate display name and slug from group name on first entry
 			const { name } = state.selectedGroup;
@@ -183,6 +196,17 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
 			return {
 				...state,
 				selectedProjectIds: action.selected ? [...others, action.projectId] : others,
+			};
+		}
+		case "PROJECTS_LISTED": {
+			const found = state.unlistedProjectIds.filter((id) => action.projectIds.includes(id));
+			if (found.length === 0) {
+				return state;
+			}
+			return {
+				...state,
+				selectedProjectIds: [...state.selectedProjectIds, ...found],
+				unlistedProjectIds: state.unlistedProjectIds.filter((id) => !found.includes(id)),
 			};
 		}
 		case "GO_BACK": {

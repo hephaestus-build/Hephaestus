@@ -161,7 +161,9 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
                 .exchange()
                 .expectStatus()
                 .isForbidden()
-                .expectBody(Void.class);
+                .expectBody()
+                .jsonPath("$.detail")
+                .isEqualTo("An instance admin must create workspaces on this deployment.");
 
         assertThat(authEvents.findByAccountSince(member, Instant.EPOCH))
                 .noneMatch(event -> event.getEventType() == AuthEvent.EventType.WORKSPACE_CREATION_WITH_TOKEN);

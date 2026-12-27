@@ -293,17 +293,29 @@ export const ConfirmAccess = meta.story({
 		}),
 	],
 	render: (args) => (
-		<CredentialChallenge>
+		<CredentialChallenge returnFocusId="wizard-heading">
 			{(ask) => (
 				<>
-					<ConfigureWorkspaceStep {...args} />
-					<Button onClick={ask}>Create workspace</Button>
+					<h1 id="wizard-heading" tabIndex={-1}>
+						Configure workspace
+					</h1>
+					<ConfigureWorkspaceStep {...args} formId="workspace-details" />
+					<form
+						id="workspace-details"
+						noValidate
+						onSubmit={(event) => {
+							event.preventDefault();
+							ask();
+						}}
+					>
+						<Button type="submit">Create workspace</Button>
+					</form>
 				</>
 			)}
 		</CredentialChallenge>
 	),
 	play: async ({ canvas }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Create workspace" }));
+		await userEvent.type(canvas.getByRole("textbox", { name: "Display name" }), "{Enter}");
 		await expectCredentialChallenge();
 	},
 });

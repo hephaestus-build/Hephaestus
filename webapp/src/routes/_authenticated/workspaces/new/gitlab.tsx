@@ -269,7 +269,6 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 	const [saved, setSaved] = useState(
 		stored && "groupId" in stored && stored.serverUrl === serverUrl ? stored : undefined,
 	);
-	const unverified = useRef(new Set<number>());
 	const [state, dispatch] = useReducer(wizardReducer, serverUrl, createInitialWizardState);
 	const [showDetailErrors, setShowDetailErrors] = useState(false);
 	const detailsFormId = useId();
@@ -289,16 +288,10 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 	const projects = usePagedChoices(listGitLabProjectsMutation(), (body) =>
 		isForCurrentGroup(state, body),
 	);
-	// A different token can see fewer projects. Restore each choice just once, when GitLab
-	// returns that project on a page or in a search with this token.
 	const page = projects.choices.status === "ready" ? projects.choices.items : undefined;
 	useEffect(() => {
 		if (page) {
-			for (const { id } of page) {
-				if (unverified.current.delete(id)) {
-					dispatch({ type: "SET_PROJECT_SELECTED", projectId: id, selected: true });
-				}
-			}
+			dispatch({ type: "PROJECTS_LISTED", projectIds: page.map(({ id }) => id) });
 		}
 	}, [page]);
 
@@ -352,7 +345,7 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 						workspaceSlug: state.workspaceSlug,
 						slugManuallyEdited: state.slugManuallyEdited,
 						projectScope: state.projectScope,
-						selectedProjectIds: state.selectedProjectIds,
+						selectedProjectIds: [...state.selectedProjectIds, ...state.unlistedProjectIds],
 					},
 				}
 			: undefined,
@@ -381,9 +374,10 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 		} else if (state.step === 2 && state.selectedGroup) {
 			// The new token must first list the same group. A similar name is not enough.
 			const draft = saved?.groupId === state.selectedGroup.id ? saved.details : undefined;
-			unverified.current = new Set(draft?.selectedProjectIds);
 			dispatch({ type: "ADVANCE_TO_CONFIGURE", draft });
-			setSaved(undefined);
+			if (draft) {
+				setSaved(undefined);
+			}
 			if (draft?.projectScope === "SELECTED") {
 				projects.readFirstPage({
 					accessToken: state.accessToken,
@@ -513,6 +507,7 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 										}
 									}}
 									selectedIds={state.selectedProjectIds}
+									unlistedCount={state.unlistedProjectIds.length}
 									onSelectedChange={(projectId, selected) =>
 										dispatch({ type: "SET_PROJECT_SELECTED", projectId, selected })
 									}
