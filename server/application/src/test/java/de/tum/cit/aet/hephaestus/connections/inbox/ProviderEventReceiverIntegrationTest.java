@@ -396,7 +396,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                 WorkspaceTestFixtures.installationWorkspace(installation, LOGIN).withSlug(slug),
                 installation);
         var monitor = new RepositoryToMonitor();
-        monitor.setWorkspace(workspace);
+        monitor.setWorkspaceId(workspace.getId());
         monitor.setNativeId(installation);
         monitor.setNameWithOwner(LOGIN + "/app");
         monitors.save(monitor);

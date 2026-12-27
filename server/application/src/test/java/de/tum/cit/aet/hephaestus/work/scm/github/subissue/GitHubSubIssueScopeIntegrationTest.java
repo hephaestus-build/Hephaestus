@@ -41,6 +41,8 @@ import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
+import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates.Part;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -72,6 +74,9 @@ import reactor.core.publisher.Mono;
 
 /** Real scope enumeration and persisted writes with GitHub stood in for at its transport boundary. */
 class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private WorkspaceSyncStates syncStates;
+
     @Autowired
     private IdentityProviderLookup providerLookup;
 
@@ -192,11 +197,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
         organization.setHtmlUrl("https://github.com/" + owner);
         correct.setOrganization(organizations.save(organization));
         repositories.save(correct);
-        transactions.executeWithoutResult(status -> {
-            var stored = workspaces.findById(workspace.getId()).orElseThrow();
-            stored.setSubIssuesSyncedAt(Instant.EPOCH);
-            workspaces.save(stored);
-        });
+        syncStates.recordSynced(workspace.getId(), Part.SUB_ISSUES, Instant.EPOCH);
 
         @Nullable Throwable collisionFailure = catchThrowable(() -> service.syncSubIssuesForScope(workspace.getId()));
         Optional<Issue> recovered = Objects.requireNonNull(
@@ -323,11 +324,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
     }
 
     private void resetSync(Workspace workspace) {
-        transactions.executeWithoutResult(ignored -> {
-            var stored = workspaces.findById(workspace.getId()).orElseThrow();
-            stored.setSubIssuesSyncedAt(Instant.EPOCH);
-            workspaces.save(stored);
-        });
+        syncStates.recordSynced(workspace.getId(), Part.SUB_ISSUES, Instant.EPOCH);
     }
 
     private HttpGraphQlClient client(Map<String, String> pages) {

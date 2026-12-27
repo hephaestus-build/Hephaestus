@@ -84,8 +84,8 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
                 AND p.lastSyncAt >= :since
                 AND EXISTS (
                     SELECT 1 FROM RepositoryToMonitor m
-                    WHERE m.workspace.id = :workspaceId AND m.nameWithOwner = p.repository.nameWithOwner
-                        AND monitor_covers_repository(m.workspace.id, m.nativeId, p.repository.nativeId, p.repository.providerId) = true
+                    WHERE m.workspaceId = :workspaceId AND m.nameWithOwner = p.repository.nameWithOwner
+                        AND monitor_covers_repository(m.workspaceId, m.nativeId, p.repository.nativeId, p.repository.providerId) = true
                 )
             """)
     boolean existsUnfinishedDiscussionReadSince(

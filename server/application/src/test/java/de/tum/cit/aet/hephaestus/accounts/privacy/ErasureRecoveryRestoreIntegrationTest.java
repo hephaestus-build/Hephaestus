@@ -349,7 +349,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         var monitor = new RepositoryToMonitor();
         monitor.setNativeId(1L);
         monitor.setNameWithOwner(workspace.getAccountLogin() + "/restore-erase");
-        monitor.setWorkspace(workspace);
+        monitor.setWorkspaceId(workspace.getId());
         monitors.save(monitor);
     }
 

@@ -63,11 +63,16 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
      * space per repository, so a stored GitHub pull request with its provider, repository and number means
      * {@code i} is not an issue. Native ids are not compared: an issue payload's id is not the pull
      * request's. GitLab numbers issues and merge requests separately, so it is never a witness there.
+     *
+     * <p>{@code NOT p.retired} changes no result, because only a GitLab row is ever retired. The unique index on
+     * repository, type and number holds only the rows that are not retired, so PostgreSQL uses it only with this
+     * condition. Without it, the search for one number can read all issues of the repository.
      */
     String PULL_REQUEST_SIBLING = """
                 EXISTS (SELECT 1 FROM issue p
                     WHERE p.issue_type='PULL_REQUEST' AND :#{#chunk.providerType()}='GITHUB'
-                      AND p.provider_id=i.provider_id AND p.repository_id=i.repository_id AND p.number=i.number)
+                      AND p.provider_id=i.provider_id AND p.repository_id=i.repository_id AND p.number=i.number
+                      AND NOT p.retired)
                 """;
     /**
      * Targets whose issue lifecycle facts are invalid: a row that is a pull request now, and an issue row a
@@ -152,7 +157,12 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
      */
     record Chunk(String providerType, String source, long after, long last) {}
 
-    String CANDIDATES = "WITH candidate AS (SELECT * FROM (" + SOURCES + """
+    /**
+     * {@code MATERIALIZED} computes the rows once. PostgreSQL inlines a query that one place reads, and it can keep a
+     * plan that was made without the values: that plan expects almost no activity, so it computes the rows again for
+     * each entry it finds.
+     */
+    String CANDIDATES = "WITH candidate AS MATERIALIZED (SELECT * FROM (" + SOURCES + """
             ) source WHERE source_type=:#{#chunk.source()} AND parent_id > :#{#chunk.after()}
               AND parent_id <= :#{#chunk.last()})
             """;

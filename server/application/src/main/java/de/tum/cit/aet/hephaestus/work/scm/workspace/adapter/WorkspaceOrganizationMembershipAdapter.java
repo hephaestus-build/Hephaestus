@@ -12,14 +12,13 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMember
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository;
+import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderMembers;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.HashMap;
@@ -40,7 +39,7 @@ public class WorkspaceOrganizationMembershipAdapter {
     private static final Logger log = LoggerFactory.getLogger(WorkspaceOrganizationMembershipAdapter.class);
 
     private final WorkspaceLookup workspaceLookup;
-    private final WorkspaceProviderAccounts providerAccounts;
+    private final WorkspaceSyncStates states;
     private final ProviderMembers providerMembers;
     private final ProviderSyncLocks syncLocks;
     private final OrganizationMembershipRepository organizationMembershipRepository;
@@ -57,7 +56,7 @@ public class WorkspaceOrganizationMembershipAdapter {
 
     public WorkspaceOrganizationMembershipAdapter(
             WorkspaceLookup workspaceLookup,
-            WorkspaceProviderAccounts providerAccounts,
+            WorkspaceSyncStates states,
             ProviderMembers providerMembers,
             ProviderSyncLocks syncLocks,
             OrganizationMembershipRepository organizationMembershipRepository,
@@ -69,7 +68,7 @@ public class WorkspaceOrganizationMembershipAdapter {
             GitProviderRegistry providers,
             OtherLinks otherLinks) {
         this.workspaceLookup = workspaceLookup;
-        this.providerAccounts = providerAccounts;
+        this.states = states;
         this.providerMembers = providerMembers;
         this.syncLocks = syncLocks;
         this.organizationMembershipRepository = organizationMembershipRepository;
@@ -135,10 +134,7 @@ public class WorkspaceOrganizationMembershipAdapter {
                         .connectedProviderId(workspaceId)
                         .filter(connected -> connected == providerId)
                         .isPresent()
-                && providerAccounts
-                        .providerAccount(workspaceId)
-                        .filter(policy -> policy.repositorySelection() != RepositorySelection.SELECTED)
-                        .isPresent();
+                && !states.followsSelectedOnly(workspaceId);
     }
 
     /** A whole roster decides who belongs to the workspace only while the workspace is connected to its provider. */

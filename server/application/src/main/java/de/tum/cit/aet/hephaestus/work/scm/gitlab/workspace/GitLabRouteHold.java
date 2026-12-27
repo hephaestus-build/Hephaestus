@@ -45,12 +45,12 @@ class GitLabRouteHold {
         if (source == null) {
             return "connectionInactive";
         }
-        Workspace workspace = workspace(workspaceId);
-        var status = workspace.getStatus();
+        var status = workspace(workspaceId).getStatus();
         if (status == Workspace.WorkspaceStatus.SUSPENDED) {
             throw new ConnectionEndedException(workspaceId);
         }
-        if (status != Workspace.WorkspaceStatus.ACTIVE || !workspaceScopeFilter.isWorkspaceAllowed(workspace)) {
+        if (status != Workspace.WorkspaceStatus.ACTIVE
+                || !workspaceScopeFilter.isWorkspaceAllowed(accountLogin(workspaceId))) {
             return "workspaceInactive";
         }
         if (!source.isAt(gitLabInstance.defaultServerUrl())) {
@@ -64,11 +64,15 @@ class GitLabRouteHold {
 
     /** Whether {@code groupPath} is the present path of the workspace's group. */
     boolean isGroupAt(long workspaceId, String groupPath) {
-        return groupPath.equals(workspace(workspaceId).getAccountLogin());
+        return groupPath.equals(accountLogin(workspaceId));
     }
 
     boolean allows(long workspaceId, String repositoryPath) {
-        return workspaceScopeFilter.isRepositoryAllowed(workspace(workspaceId), repositoryPath);
+        return workspaceScopeFilter.isGroupRepositoryAllowed(accountLogin(workspaceId), repositoryPath);
+    }
+
+    private String accountLogin(long workspaceId) {
+        return workspace(workspaceId).getAccountLogin();
     }
 
     Workspace workspace(long workspaceId) {
