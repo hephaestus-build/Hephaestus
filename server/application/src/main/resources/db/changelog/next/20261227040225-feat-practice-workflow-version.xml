@@ -39,7 +39,7 @@ BEGIN
  RAISE EXCEPTION 'workflow versions are immutable' USING ERRCODE='55000';
 END $$;
 DROP TRIGGER IF EXISTS workflow_version_immutable ON public.workflow_version;
-CREATE TRIGGER workflow_version_immutable BEFORE UPDATE ON public.workflow_version
+CREATE TRIGGER workflow_version_immutable AFTER UPDATE ON public.workflow_version
     FOR EACH ROW EXECUTE FUNCTION public.guard_workflow_version();
 
 -- The named packages of one workspace, for a reader that is bound to a person, to a team or to nothing, and so cannot
