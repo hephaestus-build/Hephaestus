@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.action;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
@@ -30,6 +31,18 @@ public final class ActionTestSupport {
             case SOURCE_TIME -> new RestoreScope.SourceTime(Instant.EPOCH);
             case TARGET -> new RestoreScope.Target("work:" + UUID.randomUUID(), Instant.EPOCH);
             case NOT_NEEDED -> RestoreScope.NotNeeded.INSTANCE;
+        };
+    }
+
+    /** What a comment on the work does in a test that does not ask for more: it posts. */
+    static @Nullable FeedbackSendAction fixtureOperation(ActionKind kind) {
+        return kind == ActionKind.WORK_COMMENT ? FeedbackSendAction.POST : null;
+    }
+
+    static RestoreScope fixtureScope(FeedbackSendAction operation) {
+        return switch (operation) {
+            case POST, READBACK -> fixtureScope(ActionKind.WORK_COMMENT);
+            case EDIT, RETRACT -> RestoreScope.NotNeeded.INSTANCE;
         };
     }
 

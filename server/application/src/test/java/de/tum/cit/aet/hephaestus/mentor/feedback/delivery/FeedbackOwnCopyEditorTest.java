@@ -69,7 +69,7 @@ class FeedbackOwnCopyEditorTest {
     private final ActionAttempt owner = new ActionAttempt(
             UUID.randomUUID(),
             WORKSPACE,
-            ActionKind.DELIVER_FEEDBACK,
+            ActionKind.WORK_COMMENT,
             "feedback:" + edit + ":1:EDIT",
             "v0:key",
             JsonNodeFactory.instance.objectNode(),

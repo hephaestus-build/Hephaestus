@@ -327,7 +327,8 @@ public class ConversationSlackReplies {
                         expiresAt,
                         null,
                         RestoreScope.NotNeeded.INSTANCE,
-                        Wanted.GONE),
+                        Wanted.GONE,
+                        null),
                 Duration.ZERO,
                 ENDED);
     }
