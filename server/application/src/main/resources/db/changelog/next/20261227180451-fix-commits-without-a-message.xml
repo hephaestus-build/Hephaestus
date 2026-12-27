@@ -6,15 +6,20 @@
             <columnExists tableName="git_commit" columnName="message_body"/>
             <columnExists tableName="git_commit" columnName="created_at"/>
             <columnExists tableName="git_commit" columnName="authored_text_erased"/>
+            <columnExists tableName="git_commit" columnName="author_id"/>
+            <columnExists tableName="git_commit" columnName="author_email"/>
+            <columnExists tableName="git_commit" columnName="parent_count"/>
             <columnExists tableName="git_commit" columnName="committer_id"/>
             <columnExists tableName="git_commit" columnName="committer_email"/>
             <columnExists tableName="git_commit" columnName="committer_erased"/>
             <columnExists tableName="commit_contributor" columnName="commit_id"/>
             <columnExists tableName="commit_contributor" columnName="role"/>
             <columnExists tableName="commit_file_change" columnName="commit_id"/>
+            <columnExists tableName="repository" columnName="provider_id"/>
+            <columnExists tableName="identity_provider" columnName="type"/>
             <changeSetExecuted id="1798050600000-1" author="hephaestus" changeLogFile="db/changelog/next/20261224012532-fix-commits-stay-erased.xml"/>
         </preConditions>
-        <comment>Wrong rows: a commit from before the marks of an erasure that has no message, no body and no file list, but no mark. The erasure of a co-author by an earlier release leaves such a row, and change set 1798118155000-1 did not mark it when no capture had read the commit or when the commit changed no file. A sync or a Git capture could then store the message again. Each writer of that time stored the message with the commit, so the only other such commit is one whose author wrote no message. It gets the mark too: its message stays empty, and a later capture does not store its file list. It then counts as a commit with an erased author, so a review result about its pull request can stay hidden when the result does not record who made the change. Git refuses an empty message unless the author asks for one, so this is rare. A commit from after the marks can wait for its message, so its age protects it. The second statement does the same for the committer. Change set 1798118155000-1 marked an empty committer only on a commit that a capture had read. Each writer of that time stored the email of the committer that the provider named, so an older commit with no committer, no committer email and no committer row lost them to an erasure, or its provider named nobody. It gets the mark, and the committer stays empty.</comment>
+        <comment>Wrong rows: a commit from before the marks of an erasure that has no message, no body and no file list, but no mark. The erasure of a co-author by an earlier release leaves such a row, and change set 1798118155000-1 did not mark it when no capture had read the commit or when the commit changed no file. A sync or a Git capture could then store the message again. Each writer of that time stored the message with the commit, so the only other such commit is one whose author wrote no message. It gets the mark too: its message stays empty, and a later capture does not store its file list. It then counts as a commit with an erased author, so a review result about its pull request can stay hidden when the result does not record who made the change. Git refuses an empty message unless the author asks for one, so this is rare. A commit from after the marks can wait for its message, so its age protects it. The second statement does the same for the committer. Change set 1798118155000-1 marked an empty committer only on a commit that a capture had read. With one exception, each writer of that time stored the email of the committer that the provider named, so an older commit with no committer, no committer email and no committer row lost them to an erasure, or its provider named nobody. It gets the mark, and the committer stays empty. The exception is a GitLab push. The last release stored its author as the committer too, so an erasure emptied both. A later build left the committer empty for a sync to add. So a GitLab commit that still names its author and has no parent count, which a sync stores, waits for its committer and gets no mark. With the mark, the trigger would also erase its author when the same person is the committer.</comment>
         <sql splitStatements="false"><![CDATA[
 UPDATE public.git_commit c SET authored_text_erased = true
 WHERE NOT c.authored_text_erased AND c.message = '' AND c.message_body IS NULL
@@ -27,7 +32,10 @@ WHERE NOT c.committer_erased AND c.committer_id IS NULL AND c.committer_email IS
   AND (c.created_at IS NULL OR c.created_at < (
       SELECT marks.dateexecuted AT TIME ZONE current_setting('TimeZone') FROM public.databasechangelog marks
       WHERE marks.id = '1798050600000-1' AND marks.author = 'hephaestus'))
-  AND NOT EXISTS (SELECT 1 FROM public.commit_contributor a WHERE a.commit_id = c.id AND a.role = 'COMMITTER');
+  AND NOT EXISTS (SELECT 1 FROM public.commit_contributor a WHERE a.commit_id = c.id AND a.role = 'COMMITTER')
+  AND NOT (c.parent_count IS NULL AND (c.author_id IS NOT NULL OR c.author_email IS NOT NULL) AND EXISTS (
+      SELECT 1 FROM public.repository r JOIN public.identity_provider p ON p.id = r.provider_id
+      WHERE r.id = c.repository_id AND p.type = 'GITLAB'));
         ]]></sql>
         <rollback><stop>This step marked commits whose message or committer is empty, and nothing records which ones, so it cannot be reversed. To roll back further, restore the verified pre-upgrade database backup.</stop></rollback>
     </changeSet>
