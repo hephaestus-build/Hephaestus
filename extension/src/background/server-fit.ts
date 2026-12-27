@@ -1,40 +1,78 @@
+import { browser } from "@wxt-dev/browser";
 import { z } from "zod";
 
-import { publicApi } from "~/background/api";
-import type { InstanceConfig } from "~/background/storage";
+import { publicApi, extensionBlocks } from "~/background/api";
 import type { ServerTooOld } from "~/shared/rpc";
-import { isOlderThanSupported, OLDEST_SERVER_VERSION } from "~/shared/server-version";
+import {
+	type ExtensionTooOld,
+	extensionIsOlder,
+	isOlderThanSupported,
+	OLDEST_SERVER_VERSION,
+} from "~/shared/server-version";
 
-const discoverySchema = z.object({ version: z.string().max(64).optional() });
+const discoverySchema = z.object({
+	version: z.string().max(64).optional(),
+	oldestExtensionVersion: z.string().max(64).optional().catch(undefined),
+});
+
+async function installation(): Promise<ExtensionTooOld["installation"]> {
+	try {
+		const { installType } = await browser.management.getSelf();
+		if (installType === "admin") {
+			return "managed";
+		}
+		if (installType === "development") {
+			return "unpacked";
+		}
+	} catch {
+		// Chrome can withhold installation details.
+	}
+	return "unknown";
+}
+
+type VersionMismatch = ExtensionTooOld | ({ status: "server-too-old" } & ServerTooOld);
 
 const READ_TIMEOUT_MS = 3000;
 
 /**
- * Reads whether the extension supports this server, from the discovery file that every release of
- * the web app serves. The file names its version from the first release after 1.0.0-rc.1, so a file
- * without one is that prerelease or older, and neither is supported. A file that cannot be read in
- * time says nothing about age, and neither does a version longer than any release: the calls after
- * this one report what is wrong. The wait is short because sign-in and the report wait for it.
+ * A missing server version dates the file to 1.0.0-rc.1 or earlier. A missing extension minimum
+ * leaves the installed extension eligible. Keep a known block on a failed read until discovery
+ * answers again. The wait is short because sign-in and the report wait for it.
  */
-export async function serverTooOld(
-	instance: InstanceConfig,
+export async function versionMismatch(
+	origin: string,
 	timeoutMs = READ_TIMEOUT_MS,
-): Promise<ServerTooOld | undefined> {
+): Promise<VersionMismatch | undefined> {
 	let body: unknown;
 	try {
-		body = await publicApi.runtimeConfig(instance.origin, AbortSignal.timeout(timeoutMs));
+		body = await publicApi.runtimeConfig(origin, AbortSignal.timeout(timeoutMs));
 	} catch {
-		return undefined;
+		return extensionBlocks.get(origin);
 	}
 	const discovery = discoverySchema.safeParse(body);
 	if (!discovery.success) {
-		return undefined;
+		return extensionBlocks.get(origin);
 	}
-	const { version } = discovery.data;
+	const { version, oldestExtensionVersion } = discovery.data;
+	if (oldestExtensionVersion !== undefined) {
+		const manifest = browser.runtime.getManifest();
+		const extensionVersion = manifest.version_name ?? manifest.version;
+		if (extensionIsOlder(extensionVersion, oldestExtensionVersion)) {
+			const mismatch: ExtensionTooOld = {
+				status: "extension-too-old",
+				extensionVersion,
+				oldestExtension: oldestExtensionVersion,
+				installation: await installation(),
+			};
+			extensionBlocks.set(origin, mismatch);
+			return mismatch;
+		}
+	}
+	extensionBlocks.delete(origin);
 	if (version === undefined) {
-		return { oldestServer: OLDEST_SERVER_VERSION };
+		return { status: "server-too-old", oldestServer: OLDEST_SERVER_VERSION };
 	}
 	return isOlderThanSupported(version)
-		? { serverVersion: version, oldestServer: OLDEST_SERVER_VERSION }
+		? { status: "server-too-old", serverVersion: version, oldestServer: OLDEST_SERVER_VERSION }
 		: undefined;
 }

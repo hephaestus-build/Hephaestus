@@ -1,13 +1,18 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { serverTooOld } from "~/background/server-fit";
+import { extensionBlocks } from "~/background/api";
+import { versionMismatch } from "~/background/server-fit";
 import { isOlderThanSupported, serverTooOldText } from "~/shared/server-version";
 
-const INSTANCE = {
-	origin: "https://old.example.test",
-	apiBase: "https://old.example.test/api",
-	webAppOrigin: "https://old.example.test",
-};
+const manifest = vi.hoisted(() => ({ version: "1.0.0", version_name: "1.0.0-rc.9" }));
+vi.mock("@wxt-dev/browser", () => ({
+	browser: {
+		runtime: { getManifest: () => manifest },
+		management: { getSelf: async () => ({ installType: "development" }) },
+	},
+}));
+
+const ORIGIN = "https://old.example.test";
 
 const discovery = (body: Response | (() => never)) => {
 	const asked: string[] = [];
@@ -19,6 +24,7 @@ const discovery = (body: Response | (() => never)) => {
 };
 
 afterEach(() => {
+	extensionBlocks.clear();
 	vi.unstubAllGlobals();
 });
 
@@ -35,24 +41,49 @@ describe("isOlderThanSupported", () => {
 	);
 });
 
-describe("serverTooOld", () => {
+describe("versionMismatch", () => {
+	it.each(["1.0.0-rc.10", "1.0.0", "1.1.0"])(
+		"requires an update for %s",
+		async (oldestExtensionVersion) => {
+			discovery(Response.json({ version: "1.0.0", oldestExtensionVersion }));
+			await expect(versionMismatch(ORIGIN)).resolves.toStrictEqual({
+				status: "extension-too-old",
+				extensionVersion: "1.0.0-rc.9",
+				oldestExtension: oldestExtensionVersion,
+				installation: "unpacked",
+			});
+		},
+	);
+
+	it.each(["1.0.0-rc.9", "1.0.0-rc.2", "0.99.0", undefined, "invalid", "1".repeat(65), 42])(
+		"allows the installed extension for minimum %s",
+		async (oldestExtensionVersion) => {
+			discovery(Response.json({ version: "1.0.0", oldestExtensionVersion }));
+			await expect(versionMismatch(ORIGIN)).resolves.toBeUndefined();
+		},
+	);
+
 	it("reads the discovery file at the instance's origin", async () => {
 		const asked = discovery(Response.json({ version: "1.0.0" }));
-		await expect(serverTooOld(INSTANCE)).resolves.toBeUndefined();
-		expect(asked).toStrictEqual([`${INSTANCE.origin}/.well-known/hephaestus.json`]);
+		await expect(versionMismatch(ORIGIN)).resolves.toBeUndefined();
+		expect(asked).toStrictEqual([`${ORIGIN}/.well-known/hephaestus.json`]);
 	});
 
 	it("names the version of an older server", async () => {
 		discovery(Response.json({ version: "0.95.1" }));
-		await expect(serverTooOld(INSTANCE)).resolves.toStrictEqual({
+		await expect(versionMismatch(ORIGIN)).resolves.toStrictEqual({
+			status: "server-too-old",
 			serverVersion: "0.95.1",
 			oldestServer: "1.0.0",
 		});
 	});
 
 	it("treats a discovery file without a version as from before 1.0", async () => {
-		discovery(Response.json({ apexOrigin: INSTANCE.origin }));
-		await expect(serverTooOld(INSTANCE)).resolves.toStrictEqual({ oldestServer: "1.0.0" });
+		discovery(Response.json({ apexOrigin: ORIGIN }));
+		await expect(versionMismatch(ORIGIN)).resolves.toStrictEqual({
+			status: "server-too-old",
+			oldestServer: "1.0.0",
+		});
 	});
 
 	it.each([
@@ -62,18 +93,18 @@ describe("serverTooOld", () => {
 		["a version longer than any release", Response.json({ version: "1".repeat(65) })],
 	])("claims nothing about age from %s", async (_label, response) => {
 		discovery(response);
-		await expect(serverTooOld(INSTANCE)).resolves.toBeUndefined();
+		await expect(versionMismatch(ORIGIN)).resolves.toBeUndefined();
 	});
 
 	it("claims nothing about age when the instance cannot be reached", async () => {
 		discovery(() => {
 			throw new TypeError("offline");
 		});
-		await expect(serverTooOld(INSTANCE)).resolves.toBeUndefined();
+		await expect(versionMismatch(ORIGIN)).resolves.toBeUndefined();
 	});
 });
 
-describe("serverTooOld on a stalled host", () => {
+describe("versionMismatch on a stalled host", () => {
 	it("stops waiting and claims nothing about age", async () => {
 		const never = Promise.withResolvers<Response>();
 		vi.stubGlobal("fetch", async (input: Request) => {
@@ -82,7 +113,7 @@ describe("serverTooOld on a stalled host", () => {
 			});
 			return never.promise;
 		});
-		await expect(serverTooOld(INSTANCE, 5)).resolves.toBeUndefined();
+		await expect(versionMismatch(ORIGIN, 5)).resolves.toBeUndefined();
 	});
 });
 

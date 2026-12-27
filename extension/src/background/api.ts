@@ -26,7 +26,15 @@ import type {
 	Workspace,
 	WorkspaceListItem,
 } from "~/api/types.gen";
-import { consentRequired, forbidden, network, server, signedOut, stale } from "~/background/errors";
+import {
+	WorkerError,
+	consentRequired,
+	forbidden,
+	network,
+	server,
+	signedOut,
+	stale,
+} from "~/background/errors";
 import {
 	type AccessGrant,
 	type Credentials,
@@ -35,6 +43,21 @@ import {
 	type SessionStore,
 	tokensSchema,
 } from "~/background/session";
+import { type ExtensionTooOld, extensionTooOldText } from "~/shared/server-version";
+
+// An already open view can still send commands after another view learns of an upgrade.
+// Keep discovery reachable so a rollback can lift the block.
+export const extensionBlocks = new Map<string, ExtensionTooOld>();
+
+export function requireSupportedExtension(origin: string): void {
+	const mismatch = extensionBlocks.get(origin);
+	if (mismatch !== undefined) {
+		throw new WorkerError(
+			"server",
+			extensionTooOldText({ ...mismatch, instanceHost: new URL(origin).host }),
+		);
+	}
+}
 
 /**
  * A client per call, never a shared mutable one: the base URL and the bearer belong to the call.
@@ -45,6 +68,11 @@ import {
  * `launchWebAuthFlow` and keeps its own redirects.
  */
 export function clientFor(apiBase: string, token?: string): Client {
+	requireSupportedExtension(new URL(apiBase).origin);
+	return createApiClient(apiBase, token);
+}
+
+function createApiClient(apiBase: string, token?: string): Client {
 	return createClient(
 		createConfig({
 			baseUrl: apiBase,
@@ -65,7 +93,10 @@ interface CallResult<T> {
 async function send<T>(call: () => Promise<CallResult<T>>): Promise<CallResult<T>> {
 	try {
 		return await call();
-	} catch {
+	} catch (error) {
+		if (error instanceof WorkerError) {
+			throw error;
+		}
 		throw network();
 	}
 }
@@ -94,7 +125,11 @@ export const publicApi = {
 	runtimeConfig: async (origin: string, signal?: AbortSignal): Promise<unknown> =>
 		body(
 			await send(async () =>
-				clientFor(origin).get({ url: "/.well-known/hephaestus.json", redirect: "error", signal }),
+				createApiClient(origin).get({
+					url: "/.well-known/hephaestus.json",
+					redirect: "error",
+					signal,
+				}),
 			),
 		),
 	async identityProviders(apiBase: string): Promise<IdentityProviderView[]> {

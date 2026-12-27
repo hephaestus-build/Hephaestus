@@ -34,9 +34,9 @@ describe("discoverInstance", () => {
 			atInstance.push(String(request.url));
 			response.end("[]");
 		});
-		let atRedirect = 0;
+		const atRedirect: string[] = [];
 		const redirecting = await listen((request, response) => {
-			atRedirect += 1;
+			atRedirect.push(String(request.url));
 			response.writeHead(308, { location: `${instance}/w/acme${String(request.url)}` }).end();
 		});
 
@@ -45,6 +45,6 @@ describe("discoverInstance", () => {
 		);
 
 		expect(atInstance).toStrictEqual([]);
-		expect(atRedirect).toBe(1);
+		expect(atRedirect).toStrictEqual(["/.well-known/hephaestus.json", "/api/identity-providers"]);
 	});
 });

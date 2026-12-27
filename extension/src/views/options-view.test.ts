@@ -333,6 +333,26 @@ it("disconnects only after the reader confirms changing the instance", async () 
 	await until(() => expect(requests("clear-instance")).toHaveLength(1));
 });
 
+it("explains how to update a managed extension instead of offering sign-in or a retry", async () => {
+	const state: AppState = {
+		generation: 0,
+		developmentBuild: false,
+		instance: HOSTED,
+		session: {
+			status: "extension-too-old",
+			extensionVersion: "1.0.0",
+			oldestExtension: "1.1.0",
+			installation: "managed",
+		},
+	};
+	answer(() => state);
+	await render();
+	await until(() => expect(container.textContent).toContain("Ask your organization"));
+	expect(container.textContent).not.toMatch(/Retry|Check again|Sign in/u);
+	expect(requests("list-sign-in-options")).toHaveLength(0);
+	expect(requests("list-site-access")).toHaveLength(0);
+});
+
 it("says a server is too old, asks it for nothing, and recovers after the upgrade", async () => {
 	const tooOld: AppState = {
 		generation: 0,

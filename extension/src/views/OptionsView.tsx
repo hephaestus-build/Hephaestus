@@ -10,6 +10,7 @@ import { Card } from "~/components/common/Card";
 import { Notice } from "~/components/common/Notice";
 import { AccountSummary } from "~/components/options/AccountSummary";
 import { ConsentPrompt } from "~/components/options/ConsentPrompt";
+import { ExtensionTooOldNotice } from "~/components/options/ExtensionTooOldNotice";
 import { InstanceCard } from "~/components/options/InstanceCard";
 import { OptionsFooter } from "~/components/options/OptionsFooter";
 import { ServerTooOldNotice } from "~/components/options/ServerTooOldNotice";
@@ -347,6 +348,14 @@ function Connected({ state, instance }: { state: AppState; instance: InstanceSum
 				</>
 			);
 		}
+		case "extension-too-old": {
+			return (
+				<>
+					<ExtensionTooOldNotice instanceHost={instance.host} {...session} />
+					<InstanceSection instance={instance} />
+				</>
+			);
+		}
 		case "server-too-old": {
 			return (
 				<>
@@ -382,7 +391,8 @@ function Connected({ state, instance }: { state: AppState; instance: InstanceSum
 
 function manifestVersion(): string | undefined {
 	try {
-		return browser.runtime.getManifest().version;
+		const manifest = browser.runtime.getManifest();
+		return manifest.version_name ?? manifest.version;
 	} catch {
 		return undefined;
 	}
