@@ -26,7 +26,6 @@ import {
 	READINESS_CARD,
 	readVerdict,
 	servedModelProblem,
-	verdictOutput,
 } from "./feedback-eval-decision.ts";
 import { parseCompositions, type Review, type RunFile } from "./feedback-eval/compositions.ts";
 import { expectedRaises, expectedWithholds } from "./feedback-eval/ichnaea-cases.ts";
@@ -311,7 +310,7 @@ void test("with registered margins, a candidate that raises every result is a RE
 	assert.ok((summary ?? "").startsWith(`${READINESS_CARD}\n\n`), summary ?? "");
 	assert.match(summary ?? "", /\*\*REGRESSION\*\* on these 72 cases/u);
 	assert.match(summary ?? "", /hephaestus\/withholds-expected/u);
-	// The blocking exit status does not hide the verdict: the check run reads the verdict, and names the measures.
+	// The blocking exit status does not hide the verdict, which names the measures.
 	assert.ok(verdict);
 	assert.equal(verdict.verdict, "REGRESSION");
 	assert.equal(verdict.expected, false);
@@ -620,10 +619,9 @@ void test("the verdict follows the record's mode, and a record without a known m
 	rewriteDecision(store, ({ mode: _mode, ...record }) => ({ ...record, verdict: "PASS" }));
 	assert.throws(() => readVerdict(store, "replay"), /mode/u);
 	assert.equal(readVerdict(store, "never-decided"), null);
-	assert.equal(verdictOutput({ codes: [2], summary: null, verdict: null }), "");
 });
 
-void test("the scope is the record's, kept on one line: a newline in a value never starts another output", async () => {
+void test("the scope is the record's, kept on one line", async () => {
 	const store = await unchangedStore();
 	rewriteDecision(store, (record) => ({
 		...record,
@@ -632,15 +630,10 @@ void test("the scope is the record's, kept on one line: a newline in a value nev
 	const scoped = readVerdict(store, "replay");
 	assert.ok(scoped);
 	assert.equal(scoped.scope, "on these 17 cases, beyond run-to-run noise verdict=PASS");
-	const lines = verdictOutput({ codes: [0], summary: null, verdict: scoped }).split("\n");
-	assert.equal(lines.length, 5);
-	assert.equal(lines[3], "scope=on these 17 cases, beyond run-to-run noise verdict=PASS");
 });
 
-void test("the script writes the verdict to the step output, with the exit status of the CI policy beside it", async () => {
+void test("the script prints the summary, and fails when the CI policy blocks", async () => {
 	const { dir, base, candidate } = fixture((review) => review, "model-b");
-	const output = path.join(dir, "github-output");
-	writeFileSync(output, "existing=1\n");
 	const changed = path.join(dir, "changed-paths");
 	writeFileSync(changed, "server/application/src/main/resources/agent/review-composer.ts\n");
 	const run = spawnSync(
@@ -662,17 +655,11 @@ void test("the script writes the verdict to the step output, with the exit statu
 			"--now",
 			"2026-11-15T12:00:00Z",
 		],
-		{ encoding: "utf8", env: { ...process.env, GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: "" } },
+		{ encoding: "utf8" },
 	);
-	// An INVALID run always blocks, so the step fails; its output still says what was decided.
+	// An INVALID run always blocks, and its summary still says what was decided.
 	assert.equal(run.status, 1, run.stderr);
-	const lines = readFileSync(output, "utf8").split("\n");
-	assert.equal(lines[0], "existing=1");
-	assert.equal(lines[1], "verdict=INVALID");
-	assert.equal(lines[2], "regressed=");
-	assert.match(lines[3] ?? "", /^reason=\S/u);
-	assert.match(lines[4] ?? "", /^scope=\S/u);
-	assert.equal(lines.length, 6);
+	assert.match(run.stdout, /^\*\*INVALID\*\* no claim: .*model\.composer/mu);
 });
 
 void test("doctor finds every measure's tester passing", async () => {

@@ -71,6 +71,14 @@ const inapplicable = {
 
 /** What the runner stores as it was sent. */
 const FIRST_TRY = [
+	["a duty whose quote differs from the criteria", { ...negative, problems: [problem, inexact] }],
+	[
+		"a claim that the repository lacks something, without a search",
+		{
+			...negative,
+			problems: [{ ...problem, explanation: "No other file in the repository checks the call." }],
+		},
+	],
 	...[null, [], "", {}].map(
 		(empty) =>
 			[
@@ -219,12 +227,6 @@ const CORRECTED = [
 		/state_basis_not_allowed/iu,
 	],
 	[
-		"a criteria quote that differs by one word",
-		{ ...negative, problems: [problem, inexact] },
-		{ ...negative, problems: [problem, { ...inexact, basis: problem.basis }] },
-		/duty_quote_unverified: problems\.1\.basis\.criterionQuote: .*exact words/iu,
-	],
-	[
 		"wrong record quote",
 		{
 			...negative,
@@ -261,12 +263,6 @@ const introduced = {
 	],
 };
 const WORK_WITHOUT_A_CHANGE = ["team.board", "scm.issue", "chat.thread", "team.model"];
-
-const inexactAttempt = (number: number) => ({
-	...negative,
-	summary: `Attempt ${number} names an insecure call`,
-	problems: [inexact],
-});
 
 // The runner judges each practice alone, so one run holds every submission, each in a practice of its own.
 const practices: StagedPractice[] = [
@@ -310,26 +306,6 @@ const practices: StagedPractice[] = [
 		slug: "introduced-change",
 		itemKind: "scm.pull_request",
 		session: { submits: [introduced] },
-	},
-	{
-		slug: "inexact-draft",
-		session: {
-			drafts: true,
-			submits: [
-				{
-					...negative,
-					problems: [
-						{ ...problem, key: "exact" },
-						{ ...inexact, key: "inexact" },
-					],
-				},
-			],
-		},
-	},
-	{
-		slug: "inexact-limit",
-		// The ninth submission is correct, and comes after the limit of eight refusals.
-		session: { submits: [...[1, 2, 3, 4, 5, 6, 7, 8].map(inexactAttempt), negative] },
 	},
 ];
 const cwd = mkdtempSync(nodePath.join(tmpdir(), "pi-schema-replay-"));
@@ -395,35 +371,4 @@ void test("submit_result stores an introduced basis on a pull request on the fir
 	const replies = repliesOf("introduced-change");
 	assert.equal(replies.length, 1);
 	assert.match(replies[0] ?? "", /stored/u);
-});
-
-void test("upsert_problem refuses a criteria quote that differs by one word and keeps no draft", () => {
-	assert.equal(linesOf("problem-drafts", "inexact-draft").length, 1, exit.stderr);
-	const refused = linesOf("refused", "inexact-draft");
-	assert.equal(refused.length, 1, exit.stderr);
-	assert.match(
-		refused[0] ?? "",
-		/duty_quote_unverified: problems\.0\.basis\.criterionQuote: .*exact words/iu,
-	);
-});
-
-void test("inexact criteria quotes spend the practice's refusals, and the last result is not stored", () => {
-	const replies = linesOf("submitted", "inexact-limit");
-	assert.equal(replies.length, 9, exit.stderr);
-	for (const reply of replies.slice(0, 8)) {
-		assert.match(reply, /duty_quote_unverified/u);
-	}
-	assert.match(replies[7] ?? "", /No longer accepted \(refusal limit\)/u);
-	assert.match(replies[8] ?? "", /no more are accepted/u);
-	assert.deepEqual(storedResults("inexact-limit"), []);
-	const checked = new Set(
-		capturedLines(cwd, "checked").flatMap((entry) => {
-			const results = field(field(entry, "body"), "results");
-			return Array.isArray(results)
-				? results.map((result: unknown) => field(result, "practiceSlug"))
-				: [];
-		}),
-	);
-	assert.ok(checked.has("first-try-0"), "a stored result was checked");
-	assert.ok(!checked.has("inexact-limit"), "no refused result reaches admission");
 });

@@ -48,18 +48,13 @@ public class ReviewOutputService {
     public static final Set<SourceKind> READ_THROUGH_GIT =
             Set.of(new SourceKind("scm.pull-request.diff"), new SourceKind("scm.repository.tree"));
 
-    /** The refusals that a correction can answer: what a session can fix by citing, searching or claiming again. */
+    /** The refusals that a correction can answer: what a session can fix by citing or claiming again. */
     static final Set<CandidateRefusal> CORRECTABLE = Set.of(
             CandidateRefusal.CITATION_ELEMENT_UNRESOLVED,
             CandidateRefusal.QUOTE_UNVERIFIED,
-            CandidateRefusal.DUTY_QUOTE_UNVERIFIED,
             CandidateRefusal.BASIS_CITATION_OUT_OF_RANGE,
-            CandidateRefusal.CONSULTED_SOURCE_UNREAD,
-            CandidateRefusal.ABSENCE_NOT_SEARCHED,
-            CandidateRefusal.ABSENCE_HITS_UNEXPLAINED,
             CandidateRefusal.ABSENCE_UNBOUNDED,
-            CandidateRefusal.MET_ON_INCOMPLETE_CAPTURE,
-            CandidateRefusal.PROBLEM_UNCONFIRMED);
+            CandidateRefusal.MET_ON_INCOMPLETE_CAPTURE);
 
     private final AnswerCheck answers;
     private final ResultStore results;
@@ -137,12 +132,11 @@ public class ReviewOutputService {
 
     /**
      * The refusals that staging would make of the one submitted result and that one correction can answer
-     * ({@link #CORRECTABLE}): a citation that names no one element or does not hold its quote, a duty that does not
-     * quote the criteria, a basis that points past its citations, a claim about the whole checkout without a search of
-     * it, an absence that no search names or whose matches the result does not explain, a Met that claims more than an
-     * incomplete capture shows, and a problem that states a part the review did not read. It reads as staging reads and
-     * writes nothing. A refusal that no correction answers is left for staging to record. An example on the lines of a
-     * problem is no refusal: the verifier leaves it out.
+     * ({@link #CORRECTABLE}): a citation that names no one element or does not hold its quote, a basis that points past
+     * its citations, an absence that does not name the unread content of its source as its limit, and a Met that claims
+     * more than an incomplete capture shows. It reads as staging reads and writes nothing. A refusal that no correction
+     * answers is left for staging to record. An example on the lines of a problem is no refusal: the verifier leaves it
+     * out.
      */
     public List<Refused> check(
             ReviewEvidence files,

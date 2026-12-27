@@ -24,24 +24,18 @@ runs:
       run: |
         set -euo pipefail
         case "$RUNNER_PLATFORM" in
-          Linux/X64) platform=linux-amd64 format=tar.gz binary=helm ;;
-          Linux/ARM64) platform=linux-arm64 format=tar.gz binary=helm ;;
-          macOS/X64) platform=darwin-amd64 format=tar.gz binary=helm ;;
-          macOS/ARM64) platform=darwin-arm64 format=tar.gz binary=helm ;;
-          Windows/X64) platform=windows-amd64 format=zip binary=helm.exe ;;
+          Linux/X64) platform=linux-amd64 ;;
+          Linux/ARM64) platform=linux-arm64 ;;
+          macOS/X64) platform=darwin-amd64 ;;
+          macOS/ARM64) platform=darwin-arm64 ;;
           *) echo "::error::No pinned Helm archive for $RUNNER_PLATFORM"; exit 1 ;;
         esac
         archive=$ARCHIVE
         checksum=$CHECKSUM
-        # Git Bash on Windows works in POSIX paths; RUNNER_TEMP arrives as a Windows path there.
-        runner_temp=$RUNNER_TEMP
-        if command -v cygpath > /dev/null; then
-          runner_temp=$(cygpath -u "$RUNNER_TEMP")
-        fi
-        work=$(mktemp -d "$runner_temp/helm-download.XXXXXX")
+        work=$(mktemp -d "$RUNNER_TEMP/helm-download.XXXXXX")
         trap 'rm -rf "$work"' EXIT
         CI_TOOL=helm node "$ACTION_PATH/../../../scripts/ci-tool.ts" file "$work/$archive"
-        # macOS has shasum, Linux and Git Bash have sha256sum. The archive is never opened before this.
+        # macOS has shasum, Linux has sha256sum. The archive is never opened before this.
         if command -v sha256sum > /dev/null; then
           actual=$(sha256sum "$work/$archive" | cut -d' ' -f1)
         else
@@ -52,28 +46,17 @@ runs:
           exit 1
         fi
         # Only the binary leaves the archive.
-        if [ "$format" = zip ]; then
-          # The Windows runner's Git Bash has no unzip, and its GNU tar cannot read zip. Windows' own
-          # tar (bsdtar) can, and it takes Windows paths.
-          "$(cygpath -S)/tar.exe" -xf "$(cygpath -w "$work/$archive")" -C "$(cygpath -w "$work")" "$platform/$binary"
-        else
-          tar -xzf "$work/$archive" -C "$work" "$platform/$binary"
-        fi
-        install_dir="$runner_temp/helm-$HELM_VERSION/bin"
+        tar -xzf "$work/$archive" -C "$work" "$platform/helm"
+        install_dir="$RUNNER_TEMP/helm-$HELM_VERSION/bin"
         mkdir -p "$install_dir"
-        cp "$work/$platform/$binary" "$install_dir/$binary"
-        chmod 0755 "$install_dir/$binary"
-        installed=$("$install_dir/$binary" version --template '{{.Version}}')
+        cp "$work/$platform/helm" "$install_dir/helm"
+        chmod 0755 "$install_dir/helm"
+        installed=$("$install_dir/helm" version --template '{{.Version}}')
         if [ "$installed" != "$HELM_VERSION" ]; then
-          echo "::error::$install_dir/$binary reports $installed, not $HELM_VERSION"
+          echo "::error::$install_dir/helm reports $installed, not $HELM_VERSION"
           exit 1
         fi
-        # GITHUB_PATH takes a native path; Git Bash on Windows translates it back with cygpath.
-        if command -v cygpath > /dev/null; then
-          cygpath -w "$install_dir" >> "$GITHUB_PATH"
-        else
-          echo "$install_dir" >> "$GITHUB_PATH"
-        fi
+        echo "$install_dir" >> "$GITHUB_PATH"
         echo "version=$HELM_VERSION" >> "$GITHUB_OUTPUT"
     - name: Check the Helm on PATH
       shell: bash
@@ -83,7 +66,7 @@ runs:
         set -euo pipefail
         # Later steps must find this installation first, never a Helm that the runner image carries.
         case "$(command -v helm)" in
-          */helm-"$HELM_VERSION"/bin/helm | */helm-"$HELM_VERSION"/bin/helm.exe) ;;
+          */helm-"$HELM_VERSION"/bin/helm) ;;
           *) echo "::error::helm on PATH is $(command -v helm), not the pinned installation"; exit 1 ;;
         esac
         [ "$(helm version --template '{{.Version}}')" = "$HELM_VERSION" ]
