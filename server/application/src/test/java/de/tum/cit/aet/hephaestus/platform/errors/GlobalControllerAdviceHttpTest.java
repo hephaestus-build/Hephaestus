@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.platform.errors;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -9,6 +10,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccount;
 import de.tum.cit.aet.hephaestus.testconfig.ApplicationAdvices;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceControllerAdvice;
@@ -18,12 +23,16 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.security.authorization.AuthorizationDeniedException;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.ErrorResponseException;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -121,8 +130,37 @@ class GlobalControllerAdviceHttpTest {
                 .andExpect(jsonPath("$.detail").value("This account is being erased."));
     }
 
+    /** With every advice of the application: a service refuses with the parent type, method security with the other. */
+    @ParameterizedTest
+    @ValueSource(strings = {"service", "method"})
+    void shouldAnswerEachDeniedAccessWithTheSameProblemAndNoErrorLog(String refusedBy) throws Exception {
+        var logger = (Logger) LoggerFactory.getLogger(GlobalControllerAdvice.class);
+        var events = new ListAppender<ILoggingEvent>();
+        events.start();
+        logger.addAppender(events);
+        try {
+            ApplicationAdvices.mvc(null, new RefusingController())
+                    .perform(get("/denied/{refusedBy}", refusedBy))
+                    .andExpect(status().isForbidden())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                    .andExpect(jsonPath("$.status").value(403))
+                    .andExpect(jsonPath("$.title").value("Access denied"))
+                    .andExpect(jsonPath("$.detail").value("You do not have permission to do this."));
+        } finally {
+            logger.detachAppender(events);
+        }
+        assertThat(events.list).extracting(ILoggingEvent::getLevel).doesNotContain(Level.ERROR);
+    }
+
     @RestController
     static class RefusingController {
+        @GetMapping("/denied/{refusedBy}")
+        void denied(@PathVariable String refusedBy) {
+            if (refusedBy.equals("method"))
+                throw new AuthorizationDeniedException("Access Denied", new AuthorizationDecision(false));
+            throw new AccessDeniedException("The acting account is no longer active");
+        }
+
         @GetMapping("/identity")
         long identity() {
             return new HumanAccount.Refused(HumanAccount.Refusal.OWNER_ERASED, 42L).requireAccountId();
