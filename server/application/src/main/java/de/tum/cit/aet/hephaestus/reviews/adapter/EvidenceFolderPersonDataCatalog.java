@@ -8,9 +8,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonEvidenceErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
+import de.tum.cit.aet.hephaestus.agentruns.spi.JobEvidence;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceErasureNotifications;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFolderLease;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
@@ -74,7 +74,7 @@ import tools.jackson.databind.node.ObjectNode;
     "calibration_file"
 })
 @ErasesColumns("calibration_capture.account_id")
-public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, WorkspacePurgeContributor {
+public class EvidenceFolderPersonDataCatalog implements PersonDataCatalog, JobEvidence, WorkspacePurgeContributor {
     public static final String COPY_AUTHORITY_UNAVAILABLE = "COPY_AUTHORITY_UNAVAILABLE";
 
     private static final Logger log = LoggerFactory.getLogger(EvidenceFolderPersonDataCatalog.class);
@@ -463,14 +463,21 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
         return -60;
     }
 
-    @Override
+    /**
+     * Every job whose inputs contain the exact subject, including developerless proof and copied
+     * inputs. Selection uses retained custody even after the job row expires. Receipts remain until
+     * physical cleanup is acknowledged.
+     */
     public Set<UUID> jobsContaining(PersonScope person) {
         return selectCopies(person, false).rows().stream()
                 .map(key -> UUID.fromString(key.columns().get("job_id")))
                 .collect(Collectors.toUnmodifiableSet());
     }
 
-    @Override
+    /**
+     * The results of other developers that go with the person because they are about a change that the person wrote and
+     * nothing tells who made the change that they read. A receipt or a copy record names nobody for them.
+     */
     public Set<UUID> resultsWithoutMakers(PersonScope person) {
         return unattributed.getObject().of(person);
     }

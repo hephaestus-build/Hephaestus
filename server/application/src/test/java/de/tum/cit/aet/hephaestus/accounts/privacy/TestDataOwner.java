@@ -66,7 +66,7 @@ public record TestDataOwner(Owner owner, OwnedStores local) implements DataOwner
 
     @Override
     public Found find(Search search) {
-        return local.find(search);
+        return search instanceof Sources(var person) ? new Person(person) : local.find(search);
     }
 
     @Override
@@ -97,6 +97,7 @@ public record TestDataOwner(Owner owner, OwnedStores local) implements DataOwner
         public Found find(Search search) {
             return ownerOf(
                             switch (search) {
+                                case Sources _ -> "";
                                 case Rows rows -> rows.store();
                                 case OutsideCopies copies -> copies.store();
                                 case OutsideRemovals removals -> removals.store();

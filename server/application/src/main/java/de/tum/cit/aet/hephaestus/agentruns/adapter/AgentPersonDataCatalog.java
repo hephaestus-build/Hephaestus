@@ -6,11 +6,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonEvidenceErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceItems;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.spi.JobEvidence;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewJobCancellation;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewJobSettlement;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -65,7 +65,7 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
 
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
-    private final List<PersonEvidenceErasure> evidenceCopies;
+    private final List<JobEvidence> evidenceCopies;
     private final ReviewJobCancellation cancellation;
     private final ReviewJobSettlement settlement;
     private final AgentRuns agentRuns;

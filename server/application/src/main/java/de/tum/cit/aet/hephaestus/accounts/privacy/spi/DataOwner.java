@@ -70,6 +70,12 @@ public interface DataOwner {
 
     sealed interface Search {}
 
+    /**
+     * The person with what the module knows more about them. Work adds the sources that name the person, and Reviews
+     * then the jobs and the results whose evidence contains them. No other module is asked.
+     */
+    record Sources(PersonScope person) implements Search {}
+
     /** The row keys of the person in one store. */
     record Rows(String store, PersonScope scope) implements Search {}
 
@@ -80,6 +86,8 @@ public interface DataOwner {
     record OutsideRemovals(String store, PersonDataSelection selection, PersonScope scope) implements Search {}
 
     sealed interface Found {}
+
+    record Person(PersonScope scope) implements Found {}
 
     record Selected(PersonDataSelection selection) implements Found {}
 

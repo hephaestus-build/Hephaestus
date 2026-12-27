@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonEvidenceErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionRepository;
@@ -40,6 +39,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackHistory;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts.CopyUnavailableException;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.handler.RetainedFeedbackTestData;
@@ -168,7 +168,7 @@ class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
     private FeedbackSupersession supersession;
 
     @Autowired
-    private PersonEvidenceErasure evidenceErasure;
+    private EvidenceFolderPersonDataCatalog evidenceErasure;
 
     @Autowired
     private TransactionTemplate transactions;

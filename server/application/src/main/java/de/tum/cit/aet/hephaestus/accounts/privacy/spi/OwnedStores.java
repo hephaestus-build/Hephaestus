@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Result;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Rows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Search;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Selected;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Sources;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -69,6 +70,7 @@ public record OwnedStores(Map<String, PersonDataCatalog.Store> stores) {
 
     public Found find(Search search) {
         return switch (search) {
+            case Sources _ -> throw new IllegalStateException("This module knows nothing more about a person");
             case Rows rows -> new Selected(store(rows.store()).select(rows.scope()));
             case OutsideCopies copies -> new Copies(store(copies.store()).externalDeliveries(copies.selection()));
             case OutsideRemovals removals ->

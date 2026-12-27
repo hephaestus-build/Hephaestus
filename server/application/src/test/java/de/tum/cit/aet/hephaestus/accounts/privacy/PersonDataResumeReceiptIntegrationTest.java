@@ -459,7 +459,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
 
     private PersonDataService service(PersonDataContributor... stores) {
         return new PersonDataService(
-                new PersonDataScopeResolver(resolver, List.of(), new OwnerScope(jdbc)),
+                new PersonDataScopeResolver(resolver, TestDataOwner.registry(), new OwnerScope(jdbc)),
                 TestDataOwner.registry(stores),
                 requests,
                 new PersonDataErasureHold(

@@ -4,12 +4,12 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipWorkspaces;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceIdentityContributor;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceScope;
 import de.tum.cit.aet.hephaestus.mentor.adapter.CopiedIdentityMatch;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.spi.PersonSourceScope;
+import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,14 +36,14 @@ public class PersonBindings {
     private final PersonIdentityResolver identities;
     private final AccountMembershipWorkspaces memberships;
     private final ItemIndexService items;
-    private final List<PersonSourceIdentityContributor> sources;
+    private final List<SourcePeople> sources;
     private final BoardReviewRequesters boardReviews;
 
     public PersonBindings(
             PersonIdentityResolver identities,
             AccountMembershipWorkspaces memberships,
             ItemIndexService items,
-            List<PersonSourceIdentityContributor> sources,
+            List<SourcePeople> sources,
             BoardReviewRequesters boardReviews) {
         this.identities = identities;
         this.memberships = memberships;

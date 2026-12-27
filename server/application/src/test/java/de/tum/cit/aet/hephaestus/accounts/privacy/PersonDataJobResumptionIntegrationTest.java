@@ -131,7 +131,7 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
                 };
         var registry = TestDataOwner.registry(preferences, profile);
         var service = new PersonDataService(
-                new PersonDataScopeResolver(resolver, List.of(), new OwnerScope(jdbc)),
+                new PersonDataScopeResolver(resolver, TestDataOwner.registry(), new OwnerScope(jdbc)),
                 registry,
                 requests,
                 new PersonDataErasureHold(

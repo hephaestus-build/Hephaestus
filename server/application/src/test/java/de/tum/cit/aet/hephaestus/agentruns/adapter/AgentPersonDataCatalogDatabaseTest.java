@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationReplies;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonEvidenceErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonFeedbackAnswerRedaction;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
@@ -27,6 +26,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceItems;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceItems.Match;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.spi.JobEvidence;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewJobCancellation;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewJobSettlement;
 import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PersonBindings;
@@ -212,7 +212,7 @@ class AgentPersonDataCatalogDatabaseTest {
         var runtime = new AgentPersonDataCatalog(
                 jdbc,
                 mapper,
-                List.of(mock(PersonEvidenceErasure.class)),
+                List.of(mock(JobEvidence.class)),
                 cancellation,
                 mock(ReviewJobSettlement.class),
                 runs,
@@ -450,7 +450,7 @@ class AgentPersonDataCatalogDatabaseTest {
         var catalog = new AgentPersonDataCatalog(
                 jdbc,
                 JsonMapper.builder().findAndAddModules().build(),
-                List.of(mock(PersonEvidenceErasure.class)),
+                List.of(mock(JobEvidence.class)),
                 cancellation,
                 settlement,
                 mock(AgentRuns.class),

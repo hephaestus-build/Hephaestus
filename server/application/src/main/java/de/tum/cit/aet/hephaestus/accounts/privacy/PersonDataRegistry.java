@@ -5,10 +5,12 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Copies;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.OutsideCopies;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.OutsideRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Owner;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Person;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Policy;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.RemovalStates;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Rows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Selected;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Sources;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalRemoval;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
@@ -87,6 +89,12 @@ public class PersonDataRegistry {
 
     DataOwner owner(Owner owner) {
         return Objects.requireNonNull(owners.get(owner));
+    }
+
+    /** The person with what this module adds ({@link Sources}). */
+    PersonScope withSources(Owner owner, PersonScope person) {
+        if (owner(owner).find(new Sources(person)) instanceof Person found) return found.scope();
+        throw new IllegalStateException(owner + " gave no answer for a person");
     }
 
     public List<Store> stores() {

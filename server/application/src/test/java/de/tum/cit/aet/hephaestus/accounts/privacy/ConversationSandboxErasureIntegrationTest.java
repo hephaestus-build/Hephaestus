@@ -556,7 +556,7 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                 .orElseThrow();
         return new PersonDataService(
                 new PersonDataScopeResolver(
-                        beans.getBean(PersonIdentityResolver.class), List.of(), new OwnerScope(jdbc)),
+                        beans.getBean(PersonIdentityResolver.class), TestDataOwner.registry(), new OwnerScope(jdbc)),
                 TestDataOwner.registry(store),
                 beans.getBean(PersonDataRequestRepository.class),
                 new PersonDataErasureHold(

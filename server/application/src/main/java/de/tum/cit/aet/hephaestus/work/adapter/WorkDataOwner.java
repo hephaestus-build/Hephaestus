@@ -1,9 +1,14 @@
 package de.tum.cit.aet.hephaestus.work.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Person;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Sources;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.spi.PersonSourceScope;
+import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
 import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Component;
@@ -14,11 +19,17 @@ import tools.jackson.databind.ObjectMapper;
 final class WorkDataOwner implements DataOwner {
     private final OwnedStores local;
     private final ObjectMapper mapper;
+    private final List<SourcePeople> people;
     private final CapturedVersions work;
 
-    WorkDataOwner(ObjectMapper mapper, PersonDataCatalog.WorkStores[] catalogs, CapturedVersions work) {
+    WorkDataOwner(
+            ObjectMapper mapper,
+            PersonDataCatalog.WorkStores[] catalogs,
+            List<SourcePeople> people,
+            CapturedVersions work) {
         local = OwnedStores.of(catalogs);
         this.mapper = mapper;
+        this.people = List.copyOf(people);
         this.work = work;
     }
 
@@ -29,7 +40,21 @@ final class WorkDataOwner implements DataOwner {
 
     @Override
     public Found find(Search search) {
-        return local.find(search);
+        if (!(search instanceof Sources(var person))) return local.find(search);
+        return new Person(person.withSources(
+                sources(PersonSourceScope.CONVERSATIONS, person),
+                sources(PersonSourceScope.DOCUMENTS, person),
+                sources(PersonSourceScope.SCM_SOURCES, person)));
+    }
+
+    /** The store of captured work finds it by account, so the scope needs no ids of that work. */
+    private List<Long> sources(PersonSourceScope scope, PersonScope person) {
+        return people.stream()
+                .filter(holder -> holder.scope() == scope)
+                .flatMap(holder -> holder.sourceIds(person).stream())
+                .distinct()
+                .sorted()
+                .toList();
     }
 
     @Override

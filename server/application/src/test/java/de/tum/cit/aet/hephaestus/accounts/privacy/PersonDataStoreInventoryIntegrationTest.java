@@ -393,7 +393,7 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
     private PersonDataService service(
             List<PersonDataContributor> stores, SimpleMeterRegistry meters, PrivacyJournalShipping shipping) {
         return new PersonDataService(
-                new PersonDataScopeResolver(resolver, List.of(), new OwnerScope(jdbc)),
+                new PersonDataScopeResolver(resolver, TestDataOwner.registry(), new OwnerScope(jdbc)),
                 TestDataOwner.registry(stores.toArray(PersonDataContributor[]::new)),
                 requests,
                 new PersonDataErasureHold(

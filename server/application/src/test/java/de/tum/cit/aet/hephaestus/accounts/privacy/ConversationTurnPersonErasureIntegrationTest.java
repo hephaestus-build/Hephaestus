@@ -840,7 +840,7 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
     private PersonDataService serviceWith(PersonDataContributor source) {
         PersonDataContributor toolResults = conversationCatalog.contributors().getFirst();
         return new PersonDataService(
-                new PersonDataScopeResolver(resolver, List.of(), new OwnerScope(jdbc)),
+                new PersonDataScopeResolver(resolver, TestDataOwner.registry(), new OwnerScope(jdbc)),
                 TestDataOwner.registry(source, toolResults),
                 requests,
                 new PersonDataErasureHold(suppression, removals, copyFence, mock(AdministratorWorkspaceHold.class)),
