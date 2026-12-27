@@ -103,7 +103,7 @@ export const LongWorkLabel = meta.story({
 		latestReview: {
 			reviewId: "5d1e2a3b-0000-4000-8000-000000000909",
 			at: inStoryYear("09-09T14:10"),
-			item: document(1, "Queue retry policy for the notification pipeline"),
+			item: document(1, "Queue retry policy for the notification pipeline of the course platform"),
 			status: "COMPLETE",
 			feedbackAfterReview: null,
 			progress: null,

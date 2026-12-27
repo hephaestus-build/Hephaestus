@@ -62,7 +62,8 @@ function Pagination({
 	if (props.pageCount <= 1) {
 		return null;
 	}
-	const control = props.getHref === undefined ? {} : { render: renderLink };
+	// Without the attribute, Safari's default Tab order skips a <button>. A link needs none.
+	const control = props.getHref === undefined ? { tabIndex: 0 } : { render: renderLink };
 	return (
 		<PaginationPrimitive
 			aria-label={ariaLabel}

@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { SearchInput } from "@/components/ui/input-group";
 import {
 	Item,
 	ItemActions,
@@ -88,8 +88,7 @@ export function WorkspaceGeneratedPathsSettings(props: WorkspaceGeneratedPathsSe
 					)}
 					<Field>
 						<FieldLabel>Search repositories</FieldLabel>
-						<Input
-							type="search"
+						<SearchInput
 							value={search}
 							placeholder="Name or ID"
 							onChange={(event) => setSearch(event.currentTarget.value)}
@@ -106,10 +105,7 @@ export function WorkspaceGeneratedPathsSettings(props: WorkspaceGeneratedPathsSe
 					</Field>
 					{!repositories.options.some((repository) => matches(repository, needle)) && (
 						<p className="text-sm text-muted-foreground">
-							No loaded repository matches “{search.trim()}”.{" "}
-							<Button variant="link" size="inline" onClick={() => setSearch("")}>
-								Clear search
-							</Button>
+							No loaded repository matches “{search.trim()}”.
 						</p>
 					)}
 					{/* Rows that do not match are hidden, not unmounted, so their drafts and guards stay. */}

@@ -72,6 +72,10 @@ export const Ellipsis = meta.story({
 export const FirstPage = meta.story({
 	args: { defaultPage: 1 },
 	play: async ({ args, canvas, userEvent }) => {
+		for (const button of canvas.getAllByRole("button")) {
+			// Safari's default Tab order skips a button without the attribute.
+			await expect(button).toHaveAttribute("tabindex", "0");
+		}
 		const previous = canvas.getByRole("button", { name: "Go to previous page" });
 		await expect(previous).toHaveAttribute("aria-disabled", "true");
 		previous.focus();
