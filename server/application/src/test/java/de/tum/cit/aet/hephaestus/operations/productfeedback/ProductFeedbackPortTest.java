@@ -74,7 +74,7 @@ class ProductFeedbackPortTest extends BaseUnitTest {
         var issues = new ReportIssues(
                 actions, actions, destinations, JsonMapper.builder().build());
         var marker = UUID.randomUUID();
-        var place = new IssuePlace("example/repo", 1L, "R_1", 2L, null, null, false, NOW);
+        var place = IssuePlace.in(new ProductFeedbackIssues.Repository(1L, "R_1", "example/repo", 2L, true), NOW);
         var numbered = actions.add(
                 marker,
                 ReportIssues.key(marker),

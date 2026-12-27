@@ -589,6 +589,9 @@ Then the move replaces that wish on the same action (`ReportIssues.replace`), in
 
 `readback_ref` says where the issue is: its repository, its number and the time from which a search reads.
 An attempt that can make an issue records the repository in the transaction that starts its write.
+A GitHub response that shows the issue sets `confirmed` in the place.
+A timeout on a comment or close of the private issue leaves the public issue confirmed.
+A move clears the mark in the transaction that starts the transfer. Until GitHub confirms the move, only the admin sees the last known link.
 Two actions can have a write without a place: one whose write is the comment that refuses a `/publish`, and one that a restored backup holds from before its first write.
 The issue that a report has now is the last action, by id, that wants an issue and has a number (`ReportIssues.current`).
 
@@ -610,8 +613,10 @@ The erasure deletes an action that never wrote.
 
 A restored backup can hold such an action although its issue exists, and the recovery erases before the barrier marks an action.
 If no action owns the first issue, `IssueErasure` queues a search by the report’s marker.
-Before handover, it uses the public destination when available. That search also checks the private destination.
+Before handover, only an erasure replay queues this search. It uses the public destination when available.
+That search also checks the private destination.
 With only a private destination, it searches there. After handover, the report keeps the repository for the search.
+The search starts at the creation time of the report. Sending a saved report to GitHub restarts only the filing clock.
 If a restore barrier marks the search, the restore check decides about it.
 
 A removal looks for its issue by the marker, unless it knows the number.
@@ -671,6 +676,9 @@ Each private issue that it finds leads to the next publication.
 Each search keeps the destination name that it had when the erasure queued it.
 If the destinations changed after the backup, follow step 8 of [Recover the live installation](../admin/backup-restore#recover-the-live-installation).
 A later change to the destinations cannot redirect a queued search.
+
+A report in `HELD` or `QUEUED` at the backup can already have an issue when the server starts again.
+Its next handover can create a second issue.
 
 A follow-up for a report that still exists needs the `/publish` comment and access to the repository.
 A deleted comment or an unreachable repository can prevent the follow-up from linking the issue.

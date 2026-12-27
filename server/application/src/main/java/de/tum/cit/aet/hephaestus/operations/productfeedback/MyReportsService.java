@@ -224,6 +224,9 @@ class MyReportsService {
         if (filing.getRoute() != FilingRoute.PRIVATE) throw conflict("Only a private report can change this.");
         Instant now = clock.instant();
         if (allow) {
+            var latest = reports.latest(List.of(id)).get(id);
+            if (latest != null && latest.unconfirmed(filing))
+                throw conflict("Wait until GitHub confirms who can read the issue.");
             ProductFeedbackDestination destination = destinations.current();
             if (destination.getPublicRepository() == null)
                 throw conflict("This instance has no public repository for this report.");
@@ -386,7 +389,7 @@ class MyReportsService {
         if (latest != null && latest.unconfirmed(filing)) {
             visibility = ReportVisibility.UNKNOWN;
             shown = ReportRoute.PUBLIC;
-            state = latest.state() == ActionState.UNCERTAIN ? ReportState.STOPPED : ReportState.FILING;
+            state = latest.live() ? ReportState.FILING : ReportState.STOPPED;
         } else if (issue != null && issue.number() != null) {
             state = ReportState.FILED;
             shown = issue.publicIssue() ? ReportRoute.PUBLIC : ReportRoute.PRIVATE;
@@ -398,7 +401,7 @@ class MyReportsService {
         Draft draft = routing.read(filing.getDraft());
         boolean filed = state == ReportState.FILED;
         boolean isPublicIssue = visibility == ReportVisibility.PUBLIC;
-        IssuePlace shownIssue = filed && (isPublicIssue || instanceAdmin) ? issue : null;
+        IssuePlace shownIssue = isPublicIssue || instanceAdmin ? issue : null;
         FilingReason reason = filing.getReason();
         boolean held = filing.getState() == FilingState.HELD;
         Instant filedAfter = filing.getFiledAfter();
@@ -440,11 +443,12 @@ class MyReportsService {
                                         && issue.publicIssue()
                                         && issue.number() != null))
                         && destinations.current().getPrivateRepository() != null,
-                !unconfirmed
-                        && route == FilingRoute.PRIVATE
-                        && shown == ReportRoute.PRIVATE
-                        && !filing.isRiskLatch()
-                        && filing.getDraftedAt() != null
-                        && destinations.current().getPublicRepository() != null);
+                route == FilingRoute.PRIVATE
+                        && (filing.isAllowPublic()
+                                || (!unconfirmed
+                                        && shown == ReportRoute.PRIVATE
+                                        && !filing.isRiskLatch()
+                                        && filing.getDraftedAt() != null
+                                        && destinations.current().getPublicRepository() != null)));
     }
 }

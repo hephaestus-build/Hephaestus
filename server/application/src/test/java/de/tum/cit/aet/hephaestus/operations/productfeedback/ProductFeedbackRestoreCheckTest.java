@@ -53,6 +53,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentMatcher;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -128,6 +129,37 @@ class ProductFeedbackRestoreCheckTest {
     /** The app cannot reach the private repository, or its name leads to one with another ID. */
     static Stream<Optional<Repository>> answersWithoutThePrivateRepository() {
         return Stream.of(Optional.empty(), Optional.of(NAME_TAKEN));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true", "false"})
+    void shouldKeepVisibilityUnknownWhenGitHubRefusesARetryAfterAnUnclearWrite(boolean move) {
+        var filing = reported(FilingRoute.PUBLIC, PUBLIC);
+        if (!move) filing.setIssueOpen(null);
+        var place = move ? at(PUBLIC, ISSUE).moving() : IssuePlace.in(PUBLIC, SINCE);
+        var action =
+                actions.add(reportId, firstKey(), Wanted.PRESENT, ActionState.EXECUTING, reports.stored(place), SINCE);
+        var report = report();
+
+        end(action, ActionState.FAILED, ActionStopReason.REJECTED, null);
+
+        var shown = myReports(mock(IssueTransfers.class)).dto(report, filing);
+        assertThat(shown.state()).isEqualTo(FilingDTOs.ReportState.STOPPED);
+        assertThat(shown.visibility()).isEqualTo(FilingDTOs.ReportVisibility.UNKNOWN);
+        assertThat(shown.issueUrl()).isNull();
+        assertThat(shown.canMakePrivate()).isEqualTo(move);
+    }
+
+    @Test
+    void shouldShowThePrivateIssueWhenAReadProvedThePublicationAbsent() {
+        var filing = privateReport();
+        var report = report();
+        var action = frozen();
+        end(action, ActionState.CANCELLED, ActionStopReason.ABSENT, null);
+
+        var shown = myReports(mock(IssueTransfers.class)).dto(report, filing);
+        assertThat(shown.state()).isEqualTo(FilingDTOs.ReportState.FILED);
+        assertThat(shown.visibility()).isEqualTo(FilingDTOs.ReportVisibility.PRIVATE);
     }
 
     // The first issue of a report
@@ -690,6 +722,17 @@ class ProductFeedbackRestoreCheckTest {
     // The removal of an erased report's issue
 
     @Test
+    void shouldScrubTheAlreadyMovedIssueOnTheFirstAttempt() {
+        var row = removal(at(PUBLIC, ISSUE));
+        when(issues.findByMarker(PRIVATE, reportId.toString(), SINCE)).thenReturn(Optional.of(MOVED_ISSUE));
+
+        assertThat(scrub(row)).isEqualTo(new ActionResult.Done(null));
+
+        verify(updates, never()).transfer(any(), any());
+        scrubbed(PRIVATE, MOVED_ISSUE);
+    }
+
+    @Test
     void shouldLocateTheErasedIssueInThePrivateRepositoryWhenItMovedThere() {
         var row = removal(at(PUBLIC, ISSUE));
         when(issues.findByMarker(PRIVATE, reportId.toString(), SINCE)).thenReturn(Optional.of(ORIGINAL_ISSUE));
@@ -1226,10 +1269,12 @@ class ProductFeedbackRestoreCheckTest {
         filing.setInstallationId(repository.installationId());
     }
 
-    private void report() {
+    private ProductFeedback report() {
         var report = new ProductFeedback(1L, null, ProductFeedback.Kind.BUG, "It breaks", null, "1.0.0");
+        ReflectionTestUtils.setField(report, "id", reportId);
         ReflectionTestUtils.setField(report, "createdAt", SINCE);
         when(feedback.findById(reportId)).thenReturn(Optional.of(report));
+        return report;
     }
 
     // Actions
@@ -1335,7 +1380,8 @@ class ProductFeedbackRestoreCheckTest {
 
     private void erase(ProductFeedbackFiling filing) {
         when(filings.lockAllByAccount(1L)).thenReturn(List.of(filing));
-        new IssueErasure(filings, actions, reports, destinations, Clock.systemUTC()).ofAccount(1L);
+        new IssueErasure(filings, actions, reports, destinations, feedback, new MockEnvironment(), Clock.systemUTC())
+                .ofAccount(1L);
     }
 
     private IssueAction lostPublication() {

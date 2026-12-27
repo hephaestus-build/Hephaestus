@@ -137,6 +137,20 @@ export const UnconfirmedPublication = meta.story({
 	},
 });
 
+export const UnconfirmedMove = meta.story({
+	args: {
+		state: ready([{ ...filedPublicFeedback, state: "STOPPED", visibility: "UNKNOWN" }], "ALL"),
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Visibility unknown")).toBeVisible();
+		await expect(canvas.getByRole("link", { name: /Check issue #412/u })).toHaveAttribute(
+			"href",
+			filedPublicFeedback.issueUrl,
+		);
+		await expect(canvas.queryByText("Public")).toBeNull();
+	},
+});
+
 export const NothingOnItsWay = meta.story({
 	args: { state: ready([], "IN_FLIGHT") },
 	play: async ({ canvas }) => {

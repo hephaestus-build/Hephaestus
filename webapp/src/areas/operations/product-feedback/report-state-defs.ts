@@ -50,7 +50,8 @@ export const REPORT_STATE_DEFS: StatusDefs<MyProductFeedback["state"]> = {
 		label: "Needs attention",
 		icon: CircleAlert,
 		badgeVariant: "warning",
-		description: "GitHub did not confirm the change. The report stays saved on this instance.",
+		description:
+			"GitHub did not confirm the change. If filing stopped, an instance admin can try again.",
 	},
 };
 

@@ -339,6 +339,16 @@ class ReportIssuesMigrationTest {
         }
         PracticeMigrationFixture.execute(owner, file("report-issues.seed.sql"));
 
+        // The 26 December migration rebuilds #22 from the filing even after retention removed its action.
+        if (!release.equals("after")) {
+            PracticeMigrationFixture.execute(owner, """
+                    UPDATE product_feedback_filing SET issue_open = CASE right(feedback_id::text, 2)
+                        WHEN '01' THEN false WHEN '02' THEN NULL WHEN '04' THEN true END
+                    WHERE right(feedback_id::text, 2) IN ('01', '02', '04')
+                      AND feedback_id::text LIKE '00000000-0000-4000-8000-0000009832%'
+                    """);
+        }
+
         // The release seed includes open issues and writes with live leases. Add every state before hand-over.
         PracticeMigrationFixture.execute(owner, """
                 WITH states AS (
@@ -371,7 +381,21 @@ class ReportIssuesMigrationTest {
                         "QUEUED 1 0",
                         "SAVED 1 0",
                         "STOPPED 2 0",
-                        "HANDED_OVER 11 8");
+                        release.equals("after") ? "HANDED_OVER 11 8" : "HANDED_OVER 11 9");
+        if (!release.equals("after")) {
+            assertThat(PracticeMigrationFixture.column(owner, """
+                    SELECT right(feedback_id::text, 2) || ' ' || state || ' ' || COALESCE(issue_open::text, 'null')
+                    FROM product_feedback_filing
+                    WHERE feedback_id::text BETWEEN '00000000-0000-4000-8000-000000983201'
+                                              AND '00000000-0000-4000-8000-000000983204'
+                    ORDER BY feedback_id
+                    """))
+                    .containsExactly(
+                            "01 HANDED_OVER false",
+                            "02 HANDED_OVER true",
+                            "03 HANDED_OVER null",
+                            "04 HANDED_OVER true");
+        }
     }
 
     private static TestDatabase before() throws Exception {

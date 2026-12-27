@@ -11,6 +11,7 @@ import {
 } from "@/areas/operations/product-feedback/report-state-defs";
 import { ReportStatusLine } from "@/areas/operations/product-feedback/ReportStatusLine";
 import { reasonSentence, SILENT_MODE_WAIT } from "@/areas/operations/product-feedback/sharing-copy";
+import { InlineLink } from "@/components/common/InlineLink";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { RelativeTime } from "@/components/common/RelativeTime";
 import { StatusBadge } from "@/components/common/StatusBadge";
@@ -204,6 +205,13 @@ function FeedbackCard({ item, pending, filing, onTriage, onFile }: FeedbackCardP
 					<StatusBadge def={definitionFor(REPORT_STATE_DEFS, item.state)} />
 					<StatusBadge def={visibility} />
 					<ReportStatusLine report={item} />
+					{item.visibility === "UNKNOWN" &&
+						hasText(item.issueUrl) &&
+						item.issueNumber !== undefined && (
+							<InlineLink href={item.issueUrl} external className="underline">
+								Check issue #{item.issueNumber}
+							</InlineLink>
+						)}
 				</div>
 			</CardHeader>
 			<CardContent className="flex flex-col gap-3">

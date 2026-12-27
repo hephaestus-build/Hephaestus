@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.operations.productfeedback;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.IssueActions;
 import de.tum.cit.aet.hephaestus.delivery.action.IssueActions.IssueAction;
 import de.tum.cit.aet.hephaestus.delivery.action.IssueRemovals;
@@ -104,14 +105,10 @@ public class ReportIssues {
     }
 
     /** A public write can have reached GitHub before its number, or the result of a move, is known. */
-    record Latest(IssuePlace place, ActionState state) {
+    record Latest(@Nullable IssuePlace place, boolean publication, boolean live, boolean confirmed) {
         boolean unconfirmed(ProductFeedbackFiling filing) {
-            if (!place.publicIssue()) return false;
-            if (place.number() == null || state == ActionState.UNCERTAIN) return true;
-            // A publication keeps its confirmed number while it still comments on the private issue.
-            // A move keeps the old public number until GitHub confirms the new one.
-            return (state == ActionState.ADMITTED || state == ActionState.EXECUTING)
-                    && !(filing.publicRoute() && filing.getPublishRequestedBy() != null);
+            if (place == null) return publication || filing.publicRoute();
+            return place.publicIssue() && (place.number() == null || !confirmed);
         }
     }
 
@@ -120,8 +117,16 @@ public class ReportIssues {
         for (IssueAction action : actions.of(reports)) {
             if (action.wanted() != Wanted.PRESENT) continue;
             var place = place(action.place());
-            if (place != null && (place.number() != null || (place.publicIssue() && action.mayExist())))
-                last.put(action.report(), new Latest(place, action.state()));
+            boolean possible = action.mayExist() && action.reason() != ActionStopReason.ABSENT;
+            if (!possible && (place == null || place.number() == null)) continue;
+            if (place != null && !place.publicIssue() && place.number() == null) continue;
+            boolean confirmed = !possible
+                    || action.state() == ActionState.DONE
+                    || (place != null && Boolean.TRUE.equals(place.confirmed()));
+            last.put(
+                    action.report(),
+                    new Latest(
+                            place, !marker(action.key()).equals(action.report()), action.endedAt() == null, confirmed));
         }
         return last;
     }

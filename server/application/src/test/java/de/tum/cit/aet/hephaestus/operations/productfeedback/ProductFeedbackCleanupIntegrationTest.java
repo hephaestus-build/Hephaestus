@@ -48,6 +48,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
+import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -68,6 +70,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -75,6 +78,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -676,6 +680,10 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         transactions.executeWithoutResult(
                 status -> assertThat(queue.move(ReportIssues.key(report), move, account, Instant.now()))
                         .isPresent());
+        // An older filing can still name a publication even though only its move remains.
+        jdbc.update(
+                "UPDATE product_feedback_filing SET publish_requested_by = 'maintainer', publish_requested_at = now() WHERE feedback_id = ?",
+                report);
         when(updates.transfer(any(), eq(PRIVATE_REPOSITORY))).thenAnswer(call -> {
             onGitHub(report, 88);
             return privateIssue(88);
@@ -684,7 +692,11 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
             var attempt =
                     ActionTestSupport.claimLane(jdbc, mapper, lane, context).orElseThrow();
             switch (stop) {
-                case FENCED -> assertThat(attempt.fence().beginWrite()).isTrue();
+                case FENCED -> {
+                    var place = Objects.requireNonNull(reportIssues.place(attempt.readbackRef()));
+                    assertThat(attempt.fence().beginWrite(() -> reportIssues.keep(attempt, place.moving())))
+                            .isTrue();
+                }
                 case TRANSFERRED, RECORDED -> {
                     var result = context.getBean(FileIssueAdapter.class).execute(attempt);
                     assertThat(result).isInstanceOf(ActionResult.Done.class);
@@ -694,7 +706,11 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
             }
             if (stop != Interruption.RECORDED) endLease(attempt.id());
         }
-        if (stop != Interruption.RECORDED) {
+        if (stop == Interruption.QUEUED || stop == Interruption.CLAIMED) {
+            var before = myReports.mine(account, false).getFirst();
+            assertThat(before.visibility()).isEqualTo(FilingDTOs.ReportVisibility.PUBLIC);
+            assertThat(before.issueUrl()).isEqualTo(publicIssue(77).url());
+        } else if (stop != Interruption.RECORDED) {
             var pending = myReports.mine(account, false).getFirst();
             assertThat(pending.state()).isEqualTo(FilingDTOs.ReportState.FILING);
             assertThat(pending.visibility()).isEqualTo(FilingDTOs.ReportVisibility.UNKNOWN);
@@ -947,12 +963,32 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
                 .isEqualTo(IssueRenderer.markerText(promotion));
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldFindTheIssueOfAReportThatStillWaitedForItsDraft(boolean filedPublic) {
-        Account reporter = account(Account.AppRole.USER);
+    @Test
+    void shouldNotSearchForAnUnfiledDraftOutsideRecovery() {
+        var reporter = account(Account.AppRole.USER);
         long account = Objects.requireNonNull(reporter.getId());
         bothDestinations();
+        UUID report = feedbackService
+                .add(
+                        new FeedbackRequestDTO(ProductFeedback.Kind.BUG, "Still drafting", null, true),
+                        account,
+                        null,
+                        false)
+                .id();
+        created.add(report);
+
+        erasure.eraseAccount(account);
+
+        assertThat(rows.of(report)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true, true", "false, true", "false, false"})
+    void shouldFindTheIssueOfAReportThatStillWaitedForItsDraft(boolean filedPublic, boolean publicDestination) {
+        Account reporter = account(Account.AppRole.USER);
+        long account = Objects.requireNonNull(reporter.getId());
+        if (publicDestination) bothDestinations();
+        else destinations(null, PRIVATE_REPOSITORY.fullName());
         UUID report = feedbackService
                 .add(
                         new FeedbackRequestDTO(ProductFeedback.Kind.BUG, "Report before routing", null, true),
@@ -966,21 +1002,45 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
             onPublicGitHub(report, 301);
         } else {
             onGitHub(report, 12);
-            onPublicGitHub(promotionOf(report, 12), 301);
+            if (publicDestination) onPublicGitHub(promotionOf(report, 12), 301);
         }
         when(updates.transfer(publicIssue(301), PRIVATE_REPOSITORY)).thenReturn(privateIssue(302));
         clearInvocations(issues, updates);
 
-        erasure.eraseAccount(account);
+        Instant sent = Instant.parse("2026-01-02T00:00:00Z");
+        jdbc.update("UPDATE product_feedback SET created_at = ? WHERE id = ?", Timestamp.from(sent), report);
+        var recovery = new MockEnvironment();
+        recovery.setActiveProfiles("erasure-recovery");
+        var replay = new IssueErasure(
+                filings,
+                actions,
+                reportIssues,
+                context.getBean(DestinationSettings.class),
+                context.getBean(ProductFeedbackRepository.class),
+                recovery,
+                Clock.systemUTC());
+        transactions.executeWithoutResult(status -> {
+            replay.ofAccount(account);
+            context.getBean(ProductFeedbackRepository.class).deleteAllByAccountId(account);
+        });
 
         verifyNoInteractions(issues, updates);
         assertThat(rows.running(report)).singleElement().satisfies(action -> {
             assertThat(action.key()).isEqualTo(ReportIssues.key(report));
-            assertThat(rows.place(action).repository()).isEqualTo(PUBLIC_REPOSITORY.fullName());
+            assertThat(rows.place(action).repository())
+                    .isEqualTo((publicDestination ? PUBLIC_REPOSITORY : PRIVATE_REPOSITORY).fullName());
+            assertThat(rows.place(action).since()).isEqualTo(sent);
         });
         sweep();
 
         assertThat(rows.running(report)).isEmpty();
+        if (!publicDestination) {
+            assertThat(steps(report))
+                    .extracting(action -> rows.place(action).number())
+                    .containsExactly(12L);
+            verify(updates).edit(PRIVATE_REPOSITORY, 12L, IssueRemoval.ERASED, IssueRemoval.ERASED + ".");
+            return;
+        }
         assertThat(steps(report))
                 .extracting(action -> rows.place(action).number())
                 .containsExactlyInAnyOrderElementsOf(filedPublic ? List.of(302L) : List.of(12L, 302L));

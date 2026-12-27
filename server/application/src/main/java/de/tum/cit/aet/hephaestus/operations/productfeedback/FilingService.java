@@ -236,19 +236,16 @@ class FilingService {
         return true;
     }
 
-    private boolean canPublish(ProductFeedbackFiling filing, ProductFeedbackDestination destination) {
+    private RoutingGate.Decision publicDecision(ProductFeedbackFiling filing, ProductFeedbackDestination destination) {
         // A private fallback also has text in draft. Only a validated model answer has a draft time.
-        if (filing.getDraftedAt() == null || !routing.consentCurrent(filing, destination)) return false;
-        var draft = routing.read(filing.getDraft());
+        var draft = filing.getDraftedAt() == null ? null : routing.read(filing.getDraft());
         return RoutingGate.decide(new RoutingGate.Inputs(
-                                true,
-                                destination.getPublicRepository() != null,
-                                destination.getPrivateRepository() != null,
-                                draft,
-                                false,
-                                filing.isRiskLatch()))
-                        .route()
-                == FilingRoute.PUBLIC;
+                routing.consentCurrent(filing, destination),
+                destination.getPublicRepository() != null,
+                destination.getPrivateRepository() != null,
+                draft,
+                false,
+                filing.isRiskLatch()));
     }
 
     private @Nullable String target(
@@ -257,23 +254,24 @@ class FilingService {
             keepForAdmins(filing, report, filing.getRoute() == FilingRoute.ADMINS ? filing.getReason() : null, now);
             return null;
         }
-        if (filing.publicRoute() && !canPublish(filing, destination)) {
-            filing.setAllowPublic(false);
-            reroutePrivate(filing, report, destination, now);
-            return null;
-        }
         boolean isPublic = filing.publicRoute();
-        if (isPublic
-                && filings.countPublicFiledByAccountSince(report.getAccountId(), now.truncatedTo(ChronoUnit.DAYS))
-                        >= PUBLIC_PER_ACCOUNT_DAILY) {
-            filing.setAllowPublic(false);
-            reroutePrivate(filing, report, destination, now);
-            return null;
-        }
         String target = isPublic ? destination.getPublicRepository() : destination.getPrivateRepository();
         if (target == null || routedElsewhere(filing, isPublic, destination, target)) {
             keepForAdmins(filing, report, FilingReason.DESTINATION_CHANGED, now);
             return null;
+        }
+        if (isPublic) {
+            var decision = publicDecision(filing, destination);
+            if (decision.route() != FilingRoute.PUBLIC) {
+                if (decision.latch()) filing.setRiskLatch(true);
+                reroutePrivate(filing, report, destination, decision.reason(), now);
+                return null;
+            }
+            if (filings.countPublicFiledByAccountSince(report.getAccountId(), now.truncatedTo(ChronoUnit.DAYS))
+                    >= PUBLIC_PER_ACCOUNT_DAILY) {
+                reroutePrivate(filing, report, destination, FilingReason.OPTED_OUT, now);
+                return null;
+            }
         }
         return target;
     }
@@ -321,7 +319,7 @@ class FilingService {
                         && row.getIssueOpen() == null
                         && row.getAttempt() == generation)
                 .filter(row -> !row.publicRoute()
-                        || (canPublish(row, destinations.current())
+                        || (publicDecision(row, destinations.current()).route() == FilingRoute.PUBLIC
                                 && !mentionWithdrawn(
                                         row, feedback.findById(feedbackId).orElseThrow())))
                 .isPresent();
@@ -416,13 +414,17 @@ class FilingService {
     }
 
     private void reroutePrivate(
-            ProductFeedbackFiling filing, ProductFeedback report, ProductFeedbackDestination destination, Instant now) {
+            ProductFeedbackFiling filing,
+            ProductFeedback report,
+            ProductFeedbackDestination destination,
+            FilingReason reason,
+            Instant now) {
         if (destination.getPrivateRepository() == null) {
-            keepForAdmins(filing, report, FilingReason.OPTED_OUT, now);
+            keepForAdmins(filing, report, reason, now);
             return;
         }
         filing.setRoute(FilingRoute.PRIVATE);
-        filing.setReason(FilingReason.OPTED_OUT);
+        filing.setReason(reason);
         filing.apply(FilingLifecycle.Event.REROUTED_PRIVATE);
         filing.setFiledAfter(null);
         filing.setRepository(null);
@@ -430,7 +432,7 @@ class FilingService {
         filing.setRepositoryNodeId(null);
         filing.setInstallationId(null);
         filing.setUpdatedAt(now);
-        meters.route(FilingRoute.PRIVATE, FilingReason.OPTED_OUT);
+        meters.route(FilingRoute.PRIVATE, reason);
     }
 
     /** The report stays saved for the admins, and the admin email announces it if the instance can send one. */

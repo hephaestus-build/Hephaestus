@@ -134,7 +134,7 @@ export const UnconfirmedMove = meta.story({
 	args: {
 		state: {
 			status: "ready",
-			reports: [{ ...filingReport, state: "STOPPED", visibility: "UNKNOWN", canMakePrivate: true }],
+			reports: [{ ...publicIssue, state: "STOPPED", visibility: "UNKNOWN", canMakePrivate: true }],
 		},
 	},
 	play: async ({ canvas }) => {

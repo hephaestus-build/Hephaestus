@@ -359,7 +359,7 @@ It never overrides consent, security, the risk latch, or abuse.
 
 It creates a public issue with its own durable attempt marker. The filing takes the public issue at once.
 Then the command comments the public link on the private issue and closes it.
-If a timeout on the comment or close leaves the action `UNCERTAIN`, the page shows **Visibility unknown**.
+If the comment or close times out, the page still shows **Public** and the link to the confirmed issue.
 If GitHub refuses the comment or the close, the report stays published, and `product_feedback_promotions_total{outcome="follow_up_refused"}` counts it.
 
 If the reporter selects **Make private** before that comment, the choice of the reporter comes first.

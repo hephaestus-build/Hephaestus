@@ -206,7 +206,8 @@ class FileIssueAdapter implements ActionAdapter, RestoreFollowUp {
             // repository. A move of one issue cannot make a second one, so it is sent again when the read finds none.
             var moved = findMoved(attempt.idempotencyKey(), move);
             if (moved.isPresent()) return done(moved.get());
-            if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
+            if (!attempt.fence().beginWrite(() -> reports.keep(attempt, place.moving())))
+                return new ActionResult.Abandoned();
             fenced = true;
             return done(IssuePlace.in(move.to(), place.since()).at(updates.transfer(place.issue(), move.to())));
         } catch (RuntimeException failed) {

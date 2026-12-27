@@ -16,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +38,8 @@ public class IssueErasure {
     private final IssueActions actions;
     private final ReportIssues issues;
     private final DestinationSettings destinations;
+    private final ProductFeedbackRepository feedback;
+    private final Environment environment;
     private final Clock clock;
 
     /**
@@ -54,6 +57,10 @@ public class IssueErasure {
     private void erase(List<ProductFeedbackFiling> filed, @Nullable Long accountId) {
         Map<UUID, ProductFeedbackFiling> erased =
                 filed.stream().collect(Collectors.toMap(ProductFeedbackFiling::getFeedbackId, Function.identity()));
+        // Filing a saved report restarts the filing clock. Its issue can predate that restart after a restore.
+        var created = feedback.findAllById(erased.keySet()).stream()
+                .collect(Collectors.toMap(
+                        ProductFeedback::getId, report -> Objects.requireNonNull(report.getCreatedAt())));
         var locked = actions.lock(erased.keySet(), accountId);
         actions.forget(locked.stream()
                 .filter(action -> action.wanted() != Wanted.GONE && !action.mayExist())
@@ -62,10 +69,11 @@ public class IssueErasure {
         locked.stream()
                 .filter(action -> action.mayExist() || action.wanted() == Wanted.GONE)
                 .collect(Collectors.groupingBy(IssueAction::report))
-                .forEach((report, issuesOfReport) -> remove(report, erased.get(report), issuesOfReport));
+                .forEach((report, issuesOfReport) ->
+                        remove(report, erased.get(report), issuesOfReport, created.get(report)));
         // A key that has an action keeps it, so this adds a search only when no action owns the first issue.
         for (var filing : filed) {
-            var place = firstIssue(filing);
+            var place = firstIssue(filing, created.get(filing.getFeedbackId()));
             if (place != null) issues.search(filing.getFeedbackId(), filing.getFeedbackId(), place);
         }
     }
@@ -75,23 +83,29 @@ public class IssueErasure {
      * issue. Before hand-over the reporter can still change the route, so search both destinations: a public search
      * also checks the private repository for the same marker.
      */
-    private @Nullable IssuePlace firstIssue(ProductFeedbackFiling filing) {
-        if (filing.getRepository() != null
+    private @Nullable IssuePlace firstIssue(ProductFeedbackFiling filing, @Nullable Instant created) {
+        if (filing.getRepositoryId() != null
+                && filing.getInstallationId() != null
+                && filing.getRepository() != null
                 && (filing.getState() == FilingState.HANDED_OVER
                         || (filing.getState() == FilingState.STOPPED && filing.getFirstAttemptAt() != null)))
-            return placeOf(filing);
+            return placeOf(filing, created);
+        if (!environment.matchesProfiles("erasure-recovery")) return null;
         var destination = destinations.current();
         String publicRepository = destination.getPublicRepository();
-        if (publicRepository != null) return IssuePlace.named(publicRepository, true, firstAttempt(filing));
+        if (publicRepository != null) return IssuePlace.named(publicRepository, true, searchFrom(filing, created));
         String privateRepository = destination.getPrivateRepository();
-        return privateRepository == null ? null : IssuePlace.named(privateRepository, false, firstAttempt(filing));
+        return privateRepository == null
+                ? null
+                : IssuePlace.named(privateRepository, false, searchFrom(filing, created));
     }
 
-    private void remove(UUID report, @Nullable ProductFeedbackFiling filing, List<IssueAction> known) {
+    private void remove(
+            UUID report, @Nullable ProductFeedbackFiling filing, List<IssueAction> known, @Nullable Instant created) {
         for (IssueAction action : known) {
             if (action.wanted() == Wanted.GONE) continue;
             var place = issues.place(action.place());
-            if (place == null) place = beforeItsFirstWrite(report, filing, action);
+            if (place == null) place = beforeItsFirstWrite(report, filing, action, created);
             if (place == null) {
                 actions.forget(List.of(action.id()));
                 log.warn("An erased report has an issue action without a repository: actionId={}", action.id());
@@ -118,23 +132,24 @@ public class IssueErasure {
      * written nothing yet. Null when nothing names a repository.
      */
     private @Nullable IssuePlace beforeItsFirstWrite(
-            UUID report, @Nullable ProductFeedbackFiling filing, IssueAction action) {
+            UUID report, @Nullable ProductFeedbackFiling filing, IssueAction action, @Nullable Instant created) {
         boolean publication = !ReportIssues.marker(action.key()).equals(report);
-        if (!publication && filing != null && filing.getRepository() != null) return placeOf(filing);
+        if (!publication && filing != null && filing.getRepository() != null) return placeOf(filing, created);
         boolean publicIssue = publication || (filing != null && filing.publicRoute());
         var destination = destinations.current();
         String repository = publicIssue ? destination.getPublicRepository() : destination.getPrivateRepository();
-        return repository == null ? null : IssuePlace.named(repository, publicIssue, firstAttempt(filing));
+        return repository == null ? null : IssuePlace.named(repository, publicIssue, searchFrom(filing, created));
     }
 
-    private Instant firstAttempt(@Nullable ProductFeedbackFiling filing) {
+    private Instant searchFrom(@Nullable ProductFeedbackFiling filing, @Nullable Instant created) {
+        if (created != null) return created;
         if (filing == null) return clock.instant().minus(Duration.ofHours(1));
         Instant first = filing.getFirstAttemptAt();
         return first == null ? filing.getCreatedAt().minusSeconds(60) : first;
     }
 
     /** Where the filing puts the first issue of its report. */
-    private IssuePlace placeOf(ProductFeedbackFiling filing) {
+    private IssuePlace placeOf(ProductFeedbackFiling filing, @Nullable Instant created) {
         return new IssuePlace(
                 Objects.requireNonNull(filing.getRepository()),
                 filing.getRepositoryId(),
@@ -143,6 +158,7 @@ public class IssueErasure {
                 null,
                 null,
                 filing.publicRoute(),
-                firstAttempt(filing));
+                searchFrom(filing, created),
+                null);
     }
 }

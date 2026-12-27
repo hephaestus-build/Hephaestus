@@ -5,16 +5,18 @@
             <columnExists tableName="product_feedback_filing" columnName="issue_open"/>
             <columnExists tableName="agent_action" columnName="readback_ref"/>
         </preConditions>
-        <comment>Keep the hand-over and the last open or closed observation. Delivery keeps the progress of each issue.</comment>
+        <comment>Change FILING and FILED rows in product_feedback_filing to HANDED_OVER. Keep the last open or closed observation. Treat a FILED report without an observation as open.</comment>
         <sql>
+            SET LOCAL lock_timeout = '5s';
             ALTER TABLE product_feedback_filing DROP CONSTRAINT ck_product_feedback_filing_state;
             UPDATE product_feedback_filing
                SET state = 'HANDED_OVER',
-                   issue_open = CASE WHEN state = 'FILED' THEN COALESCE(issue_open, true) END
+                   issue_open = CASE WHEN state = 'FILED' THEN COALESCE(issue_open, true) ELSE issue_open END
              WHERE state IN ('FILING', 'FILED');
             ALTER TABLE product_feedback_filing ADD CONSTRAINT ck_product_feedback_filing_state
                 CHECK (state IN ('DRAFT_QUEUED', 'DRAFTING', 'DRAFT_WAITING', 'ANSWERED', 'HELD',
                                  'QUEUED', 'HANDED_OVER', 'SAVED', 'STOPPED'));
         </sql>
+        <rollback><stop>The previous release distinguishes FILING from FILED. Restore the verified pre-upgrade database backup.</stop></rollback>
     </changeSet>
 </databaseChangeLog>
