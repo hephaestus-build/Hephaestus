@@ -649,7 +649,7 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 			const practiceSlug = Array.isArray(results) ? field(results[0], "practiceSlug") : undefined;
 			const refusals = scripts[String(practiceSlug)]?.checkRefusals ?? [];
 			capture("checked", { body: request });
-			return Response.json({ practiceSlug, correctable: refusals.length > 0, refusals });
+			return Response.json({ practiceSlug, refusals });
 		}
 		if (url.endsWith("/stage-result")) {
 			const outcomes: unknown[] = [field(request, "results"), field(request, "nonResults")].flatMap(
@@ -997,10 +997,8 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 	// first call, or for good when null. Each refusal moves the clock over the second that the runner then waits.
 	const startRefusals = parseJson(process.env.PI_HOST_START_REFUSED ?? "{}");
 	const refusedSince = new Map<string, number>();
-	const grantedCorrections = new Map<string, string>();
 	const lostChecks = new Map<string, number>();
 	const checkResult = (init?: RequestInit): Response => {
-		// A repeated check keeps its first grant.
 		assert.ok(typeof init?.body === "string");
 		const request = parseJson(init.body);
 		assert.ok(isJsonObject(request));
@@ -1008,23 +1006,14 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 		assert.ok(Array.isArray(results) && results.length === 1);
 		const practiceSlug = String(field(results[0], "practiceSlug"));
 		capture("checked", { body: request });
-		const checked = JSON.stringify(field(results[0], "candidate"));
 		const script = scripts[practiceSlug];
 		const refusals = script?.checkRefusals ?? [];
-		const refused = refusals.length > 0;
-		if (refused && !grantedCorrections.has(practiceSlug)) {
-			grantedCorrections.set(practiceSlug, checked);
-		}
 		const lost = lostChecks.get(practiceSlug) ?? 0;
 		if (lost < (script?.checkFailures ?? 0)) {
 			lostChecks.set(practiceSlug, lost + 1);
 			throw new TypeError("fetch failed", { cause: { code: "ECONNRESET" } });
 		}
-		return Response.json({
-			practiceSlug,
-			correctable: refused && grantedCorrections.get(practiceSlug) === checked,
-			refusals,
-		});
+		return Response.json({ practiceSlug, refusals });
 	};
 	mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
 		const url = input instanceof Request ? input.url : String(input);

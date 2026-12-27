@@ -1002,7 +1002,7 @@ async function runReview(): Promise<void> {
 		 * runner that the watchdog stops still names its stuck calls.
 		 */
 		open?: OpenSession[];
-		/** Each correction that a practice's sessions had, in order, as the admission refusal codes that it answered. */
+		/** The correction that a practice's session had, as the admission refusal codes that it answered. */
 		corrections?: Record<string, string[][]>;
 	} = {
 		practiceSources: {},
@@ -2125,17 +2125,19 @@ async function runReview(): Promise<void> {
 		};
 	}
 
-	/** The practices whose check the server answered. Until then, the next submission is checked. */
+	/** The practices whose one check is under way or answered. A check that fails leaves the next submission one. */
 	const checkedPractices = new Set<string>();
-	const checkingPractices = new Set<string>();
 
-	/** The server grants corrections. A failed check leaves the submitted result to staging. */
+	/**
+	 * What the session hears once per practice, so it has one correction. A failed check leaves the submitted result to
+	 * staging.
+	 */
 	async function correctionFor(slug: string, candidate: Candidate): Promise<string | null> {
 		const assigned = assignedInputs.get(slug);
-		if (checkedPractices.has(slug) || checkingPractices.has(slug) || assigned === undefined) {
+		if (checkedPractices.has(slug) || assigned === undefined) {
 			return null;
 		}
-		checkingPractices.add(slug);
+		checkedPractices.add(slug);
 		let check: ResultCheck;
 		try {
 			check = await checkPractice(
@@ -2171,21 +2173,16 @@ async function runReview(): Promise<void> {
 				SUBMIT_VERIFICATION_MS,
 			);
 		} catch (error) {
+			checkedPractices.delete(slug);
 			diagnose("practice.check_failed", { practice: practiceAt(slug), error: errorKind(error) });
 			return null;
-		} finally {
-			checkingPractices.delete(slug);
 		}
-		checkedPractices.add(slug);
-		if (!check.correctable || check.refusals.length === 0) {
+		if (check.refusals.length === 0) {
 			return null;
 		}
 		const codes = [...new Set(check.refusals.map((refused) => refused.reason))];
 		const briefOnly = questionsOf(slug) !== undefined;
-		runnerDebug.corrections = {
-			...runnerDebug.corrections,
-			[slug]: [...(runnerDebug.corrections?.[slug] ?? []), codes],
-		};
+		runnerDebug.corrections = { ...runnerDebug.corrections, [slug]: [codes] };
 		diagnose("practice.corrected_once", { practice: practiceAt(slug), refused: codes.length });
 		return correctionText(check.refusals, briefOnly);
 	}

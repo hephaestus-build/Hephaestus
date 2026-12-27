@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.mentor.proxy.dto.AdmissionResponseDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.reviews.handler.AdmissionConflictException;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
-import de.tum.cit.aet.hephaestus.reviews.handler.ResultCorrections;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptCaptureFailures;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptServerErrors;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptServerErrors.Request;
@@ -56,16 +55,13 @@ public class ResultAdmissionController {
     private final AttemptCaptureFailures captureFailures;
     private final AttemptServerErrors serverErrors;
     private final AgentRunAuthority authority;
-    private final ResultCorrections corrections;
 
     public ResultAdmissionController(
             CompositionAdmissions answers,
             AttemptCaptureFailures captureFailures,
             AttemptServerErrors serverErrors,
-            AgentRunAuthority authority,
-            ResultCorrections corrections) {
+            AgentRunAuthority authority) {
         this.answers = answers;
-        this.corrections = corrections;
         this.captureFailures = captureFailures;
         this.serverErrors = serverErrors;
         this.authority = authority;
@@ -119,7 +115,7 @@ public class ResultAdmissionController {
     public ResultCheckResponseDTO checkResult(
             @Valid @RequestBody AdmissionRequestDTO request, Authentication authentication) {
         var identity = attemptOf(authentication);
-        return checked(identity, null, () -> corrections.check(identity, request));
+        return checked(identity, null, () -> answers.check(identity, request));
     }
 
     /** {@code kind} names the request that an unexpected error records on the attempt; null records none. */

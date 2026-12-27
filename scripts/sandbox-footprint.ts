@@ -433,7 +433,7 @@ function admissionAnswer(route: string, bytes: Buffer): unknown {
 		// The stand-in finds nothing to correct, so each result is kept as the session submitted it.
 		const result: unknown = Array.isArray(request.results) ? request.results[0] : undefined;
 		const practiceSlug = asString(asRecord(result, "checked result").practiceSlug, "practice slug");
-		return { practiceSlug, correctable: false, refusals: [] };
+		return { practiceSlug, refusals: [] };
 	}
 	if (route === "start-practice") {
 		// The staged sources are the whole review, so every practice stays current.

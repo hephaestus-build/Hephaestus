@@ -1225,7 +1225,6 @@ The stored detail of a withheld result holds at most 1000 characters of its refu
 
 When a check gets no answer, the runner sends it once more.
 A check that fails leaves the result to staging, and it is no server error of the attempt.
-If the server granted the correction but neither answer arrived, the grant is spent.
 Staging then admits or withholds the original result, as it would without the check.
 
 The session then gets one correction in the same turn, with the refusal codes, their messages and what each asks.
@@ -1236,14 +1235,12 @@ A correction spends none of the runner's refusal allowance.
 
 Only a review gets the correction. A conversation answer does not use the check.
 
-In an attempt, the server grants a practice at most one correction.
+The runner lets a practice have at most one correction: it checks no result of the practice after a check that got its answer.
 If the first check gets no answer after its retry, the runner checks the next submission.
-If the lost check used the correction, only the same result gets it again.
+A restarted attempt starts a new runner. A practice that the earlier runner did not stage can then get a correction again.
 
-The server records each correction in the attempt's capture, under `corrections`, with the refusal codes and the digest of the checked result.
-A repeat of the same check gets the same answer and uses no other grant.
-So an answer that a timeout lost does not cost the correction.
-The runner also records the codes of each correction in `runner-debug.json`, under `corrections`.
+The server stores no correction.
+The runner records the codes of each correction in `runner-debug.json`, under `corrections`.
 
 A result may cite, or name as consulted, only the sources that its practice declares, and the change and the checkout.
 Every session reads the change and the checkout through Git.

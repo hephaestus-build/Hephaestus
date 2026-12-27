@@ -6,8 +6,7 @@ import org.springframework.modulith.NamedInterface;
 
 /**
  * What a read-only check of one submitted result found that a correction can answer. A check stores no result and
- * withholds nothing. {@code correctable} is true when the attempt grants this candidate a correction, or did before.
- * Staging checks the result again.
+ * withholds nothing. {@code correctable} is true when a refusal is listed. Staging checks the result again.
  */
 @NamedInterface(name = "admission", propagate = false)
 public record ResultCheckResponseDTO(

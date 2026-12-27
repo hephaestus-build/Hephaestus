@@ -216,18 +216,16 @@ export async function startPractice(
 
 const resultCheckSchema = z.object({
 	practiceSlug: z.string(),
-	correctable: z.boolean(),
 	refusals: z.array(z.object({ reason: z.string().min(1), message: z.string() })),
 });
 
-/** What admission would refuse of a result that one correction can answer, and whether this check grants it. */
+/** What admission would refuse of a result that a correction can answer. */
 export type ResultCheck = z.infer<typeof resultCheckSchema>;
 
 /**
  * Asks admission, read-only, what it would refuse of one result before the runner keeps it. A check that gets no answer,
- * from a transport failure or its timeout, is sent once more: the server answers a repeat of the same result as it
- * answered the first, so a grant that a lost answer recorded is not lost. An answer that is not ok is final. A check
- * that does not answer leaves the result to staging, which admits or withholds it as before.
+ * from a transport failure or its timeout, is sent once more. An answer that is not ok is final. A check that does not
+ * answer leaves the result to staging, which admits or withholds it.
  */
 export async function checkPractice(
 	practiceSlug: string,
