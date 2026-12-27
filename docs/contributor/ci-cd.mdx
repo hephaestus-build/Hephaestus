@@ -1556,6 +1556,12 @@ An integration branch has no merge queue.
 Thus, the suites that a pull request leaves to the merge group first run when the integration branch itself enters the queue for `main`.
 To run them earlier, add `ci:full` to a pull request.
 
+A new migration of such a pull request must sort after the migrations on the integration branch.
+Newer migrations on `main` and in its merge queue do not count.
+The pull request of the integration branch into `main` has the full rule, so its migrations get their final timestamps there.
+`Changes` reads the current base of the pull request. For the pre-push hook and `vp run db:reorder`, name it: `PR_BASE_REF=integration/<name>`.
+Without that name, they compare with `main` and its queue.
+
 If the run of such a pull request needs images, it builds all of them.
 The published images of `main` do not contain what the integration branch merged.
 Nothing deploys, publishes documentation or releases from an integration branch.

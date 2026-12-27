@@ -700,6 +700,7 @@ de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository.findPrivateIdsOf(long)
 de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository.modelDigest(java.lang.String)
 de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository.workspacesWithExpiredProof(java.time.Instant, java.time.Instant)
 de.tum.cit.aet.hephaestus.reviews.review.ReviewStagedPayloadRepository.discardUnusable(java.time.Instant, int)
+de.tum.cit.aet.hephaestus.reviews.review.live.ReviewProgressHub.heartbeat()
 de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewBatchDriver
 de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewBatchRepository.findByStatusAndPauseReasonNotOrderByUpdatedAtAscIdAsc(de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchStatus, de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchPauseReason, org.springframework.data.domain.Pageable)
 de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewBatchRepository.findByStatusOrderByUpdatedAtAscIdAsc(de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchStatus, org.springframework.data.domain.Pageable)

@@ -38,6 +38,7 @@ public class TeamReviewQueryService {
     private final TeamReviewHistoryRepository history;
     private final ReviewRepository reviews;
     private final ReviewSummaryQueryService summaries;
+    private final ReviewDetailQueryService details;
     private final ContentAudienceGuard guard;
 
     /** One page of the team's history: every review of the team, for a reader whom the guard admits to the team. */
@@ -82,7 +83,7 @@ public class TeamReviewQueryService {
 
     @Transactional(readOnly = true)
     public ReviewDetailDTO detail(long workspaceId, UUID reviewId, long accountId) {
-        return summaries.memberDetail(workspaceId, readable(workspaceId, reviewId, accountId));
+        return details.memberDetail(workspaceId, reviewId, accountId);
     }
 
     /** The team review, if the reader may read its own content; otherwise, as an unknown review. */

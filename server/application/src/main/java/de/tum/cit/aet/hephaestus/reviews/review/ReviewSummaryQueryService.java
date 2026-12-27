@@ -16,18 +16,13 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewChangeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCoverageDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDetailDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewItemCountsDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewJobDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewProgressDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewResultCountsDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRuntimeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSetupRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSummaryDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewUsageAttemptDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewUsageDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.review.report.FrozenScanReport;
@@ -442,108 +437,6 @@ public class ReviewSummaryQueryService {
                             .mapToLong(ReviewRepository.ResultCounts::getCouldNotDetermine)
                             .sum()));
         }
-    }
-
-    public ReviewDetailDTO detail(long ws, UUID id) {
-        return detail(ws, require(ws, id), false);
-    }
-
-    public ReviewDetailDTO detailForRequester(long ws, UUID id, long accountId) {
-        var review = require(ws, id);
-        if (review.isTrialOfAnother(accountId)) throw new EntityNotFoundException("Review", id.toString());
-        return detail(ws, review, false);
-    }
-
-    /** The detail of a team review on its team's member routes, as {@link #memberSummaries} reads it. */
-    public ReviewDetailDTO memberDetail(long ws, Review review) {
-        return detail(ws, review, true);
-    }
-
-    private ReviewDetailDTO detail(long ws, Review review, boolean member) {
-        var id = review.getId();
-        // A job's error text can quote the reviewed work. Load it before the summary checks attribution.
-        var snapshot = runtime.runtime(ws, id).orElse(null);
-        var s = Objects.requireNonNull(summaries(ws, List.of(review), member).get(id));
-        // The version can end after the summary read it, while a restriction lifts before the attribution check. An
-        // ended version stays ended, so the summary read again projects every field, the snapshot's error text too, as
-        // unavailable.
-        if (s.contentState() == ReviewContentState.SHOWN && !pageReferences.available(ws, review))
-            s = Objects.requireNonNull(summaries(ws, List.of(review), member).get(id));
-        boolean shown = s.contentState() == ReviewContentState.SHOWN;
-        boolean hidden = s.contentState() == ReviewContentState.HIDDEN;
-        var runtimeDTO = snapshot == null
-                ? null
-                : new ReviewRuntimeDTO(snapshot.jobs().stream()
-                        .map(j -> new ReviewJobDTO(
-                                j.id(),
-                                j.status(),
-                                j.attempt(),
-                                j.processingStatus(),
-                                hidden ? ReviewContentStates.day(j.availableAt()) : j.availableAt(),
-                                hidden ? ReviewContentStates.dayOrNull(j.startedAt()) : j.startedAt(),
-                                hidden ? ReviewContentStates.dayOrNull(j.completedAt()) : j.completedAt(),
-                                j.exitCode(),
-                                shown ? j.errorMessage() : null,
-                                j.traceId()))
-                        .toList());
-        return new ReviewDetailDTO(
-                s.id(),
-                s.contentState(),
-                s.kind(),
-                s.item(),
-                s.itemVersion(),
-                s.origin(),
-                s.status(),
-                s.createdAt(),
-                s.completedAt(),
-                s.sealedAt(),
-                s.startedBy(),
-                s.batchId(),
-                s.orderedAt(),
-                s.stopReason(),
-                s.practices(),
-                s.results(),
-                s.feedback(),
-                s.feedbackAfterReview(),
-                s.jobCount(),
-                s.activeJobCount(),
-                s.model(),
-                runtimeDTO,
-                usage(ws, id),
-                null,
-                s.progress(),
-                s.setup(),
-                s.versionKind(),
-                s.audience(),
-                s.reviewedVersion(),
-                s.coverage(),
-                s.change());
-    }
-
-    public ReviewUsageDTO usage(long ws, UUID id) {
-        require(ws, id);
-        var u = runtime.usage(ws, id);
-        return new ReviewUsageDTO(
-                u.costUsd() == null ? null : u.costUsd().toPlainString(),
-                u.priced(),
-                u.includesUpperBound(),
-                u.calls(),
-                u.inputTokens(),
-                u.outputTokens(),
-                u.attempts().stream()
-                        .map(a -> new ReviewUsageAttemptDTO(
-                                a.jobId(),
-                                a.attempt(),
-                                a.calls(),
-                                a.inputTokens(),
-                                a.outputTokens(),
-                                a.reasoningTokens(),
-                                a.cacheReadTokens(),
-                                a.cacheWriteTokens(),
-                                a.costUsd() == null ? null : a.costUsd().toPlainString(),
-                                a.pricingState(),
-                                a.includesUpperBound()))
-                        .toList());
     }
 
     private static List<ReviewPracticeDTO> practices(Review review, List<ReviewPractice> rows, SummaryReads reads) {

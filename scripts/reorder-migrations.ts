@@ -8,6 +8,9 @@
  * pull request merges first, and the merge group applies its file before this branch's. The check
  * reads the queue too; the pre-push hook reports when it cannot.
  *
+ * `PR_BASE_REF` names the branch that the pull request merges into. For an `integration/` branch, the
+ * files are compared with that branch alone (`integrationTarget`).
+ *
  * Liquibase reads `next/` in filename order, and a released file never moves
  * (`docs/contributor/database-migration.mdx` § Changelog immutability policy). So a branch file that
  * sorts at or before the newest file on the base or main must take a later name. The rename keeps
@@ -213,11 +216,42 @@ function inheritedFrom(cwd: string, revisions: readonly string[]) {
 	return (file: string, blob: string | undefined) => entries.has(`${blob ?? ""}\t${file}`);
 }
 
-/** The order problem for additions committed between the ownership base and HEAD. */
+/**
+ * The remote-tracking name of the `integration/` branch that a change merges into, or undefined when main's order
+ * applies. Such a branch reaches main through a pull request of its own, which main's order judges. A stacked layer's
+ * base is no such branch, and an unknown base leaves main's order in force.
+ */
+export function integrationTarget(
+	baseRef = process.env.PR_BASE_REF,
+	cwd = process.cwd(),
+	fetch = false,
+): string | undefined {
+	if (baseRef === undefined || !/^integration\/[\w./-]+$/u.test(baseRef)) {
+		return undefined;
+	}
+	const ref = `refs/remotes/origin/${baseRef}`;
+	if (fetch) {
+		git(cwd, "fetch", "--no-tags", "--quiet", "origin", `+refs/heads/${baseRef}:${ref}`);
+	}
+	return hasCommit(cwd, ref) ? `origin/${baseRef}` : undefined;
+}
+
+/** The line that names what the order of the migrations was compared with. */
+export const comparedWith = (target: string | undefined): string =>
+	`Migration order: compared with ${target ?? "origin/main"}.`;
+
+/**
+ * The order problem for additions committed between the ownership base and HEAD. With a `target`, only the files on
+ * that branch count; main's stay history that the change does not own.
+ */
 export function committedOrderProblem(
 	eventBase: string,
 	cwd: string,
-	{ queued = [], fetchMain = true }: { queued?: readonly string[]; fetchMain?: boolean } = {},
+	{
+		queued = [],
+		fetchMain = true,
+		target,
+	}: { queued?: readonly string[]; fetchMain?: boolean; target?: string | undefined } = {},
 ): string | undefined {
 	const base = git(cwd, "rev-parse", "--verify", "--end-of-options", `${eventBase}^{commit}`)[0];
 	if (base === undefined) {
@@ -252,24 +286,26 @@ export function committedOrderProblem(
 		mainRevision === undefined ? added : changes(mainRevision, "AMT"),
 	);
 	const revisions = mainRevision === undefined ? [base] : [mainRevision, base];
-	const inherited = inheritedFrom(cwd, revisions);
+	const inherited = inheritedFrom(cwd, target === undefined ? revisions : [...revisions, target]);
 	const pending = added.filter(
 		(file) => changedFromMain.has(file) && !inherited(file, branchBlob(cwd, file)),
 	);
 	for (const file of pending) {
 		migrationTime(file);
 	}
-	const history = revisions.flatMap((revision) =>
+	const history = (target === undefined ? revisions : [target]).flatMap((revision) =>
 		changelogsAt(cwd, revision, NEXT_CHANGELOG_DIRECTORY).filter((file) => file.endsWith(".xml")),
 	);
-	const plan = planReorder(history, pending, 0, queued);
+	const plan = planReorder(history, pending, 0, target === undefined ? queued : []);
 	if (plan === undefined) {
 		return;
 	}
 	return [
-		`New migrations must sort after ${plan.newest}, the latest migration on main or in the queue entry ahead.`,
+		`New migrations must sort after ${plan.newest}, the latest migration on ${target ?? "main or in the queue entry ahead"}.`,
 		...plan.renames.map(({ from, to }) => `git mv -- ${from} ${to}`),
-		"Commit and push the rename. Run `vp run db:reorder` to rename against the latest main and queue.",
+		target === undefined
+			? "Commit and push the rename. Run `vp run db:reorder` to rename against the latest main and queue."
+			: "Commit and push the rename.",
 	].join("\n");
 }
 
@@ -329,7 +365,12 @@ function branchBlob(cwd: string, file: string): string | undefined {
 	return committed.status === 0 ? committed.stdout.trim() : git(cwd, "hash-object", "--", file)[0];
 }
 
-function branchOrder(base: string, cwd: string, queued: readonly string[]) {
+function branchOrder(
+	base: string,
+	cwd: string,
+	queued: readonly string[],
+	target = integrationTarget(undefined, cwd),
+) {
 	const found = migrations(base, cwd);
 	const onMain =
 		base !== "origin/main" && hasCommit(cwd, "origin/main")
@@ -344,12 +385,23 @@ function branchOrder(base: string, cwd: string, queued: readonly string[]) {
 	);
 	const inherited = inheritedFrom(
 		cwd,
-		hasCommit(cwd, "origin/main") ? [base, "origin/main"] : [base],
+		[base, "origin/main", ...(target === undefined ? [] : [target])].filter((revision) =>
+			hasCommit(cwd, revision),
+		),
 	);
 	const own = found.branch.filter((file) => {
 		const blob = branchBlob(cwd, file);
 		return !inherited(file, blob) && mainBlobs.get(file) !== blob;
 	});
+	if (target !== undefined) {
+		const plan = planReorder(
+			changelogsAt(cwd, target, NEXT_CHANGELOG_DIRECTORY).filter((file) => file.endsWith(".xml")),
+			own,
+			Date.now(),
+			[],
+		);
+		return plan && { ...plan, where: `the newest on ${target}` };
+	}
 	const plan = planReorder([...found.base, ...onMain], own, Date.now(), queued);
 	if (plan === undefined) {
 		return;
@@ -410,7 +462,7 @@ export function orderProblem(
 	return [
 		`These migrations sort at or before ${newest}, ${where}:`,
 		...renames.map(({ from }) => `  ${path.posix.basename(from)}`),
-		"The merge queue rejects them. Run `vp run db:reorder`, commit the rename, and push.",
+		"CI rejects them. Run `vp run db:reorder`, commit the rename, and push.",
 	].join("\n");
 }
 
@@ -459,20 +511,24 @@ function main(): void {
 		if (values.check !== true) {
 			throw new Error("--from requires --check.");
 		}
-		const problem = committedOrderProblem(values.from, cwd);
+		const target = integrationTarget(undefined, cwd, true);
+		console.log(comparedWith(target));
+		const problem = committedOrderProblem(values.from, cwd, { target });
 		if (problem !== undefined) {
 			throw new Error(problem);
 		}
 		return;
 	}
+	const target = integrationTarget(undefined, cwd, true);
+	console.log(comparedWith(target));
 	if (values.check === true) {
-		const problem = orderProblem(base, cwd, readQueue(cwd));
+		const problem = orderProblem(base, cwd, target === undefined ? readQueue(cwd) : []);
 		if (problem !== undefined) {
 			console.error(problem);
 			process.exitCode = 1;
 			return;
 		}
-		console.log(`This branch's migrations sort after ${base} and the merge queue.`);
+		console.log(`This branch's migrations sort after ${target ?? `${base} and the merge queue`}.`);
 		return;
 	}
 	refuseFork(cwd);
@@ -485,10 +541,10 @@ function main(): void {
 	if (fetched.status !== 0) {
 		throw new Error("Could not fetch origin main and its tags. Fetch them, then run this again.");
 	}
-	const renames = reorderMigrations(base, cwd, readQueue(cwd));
+	const renames = reorderMigrations(base, cwd, target === undefined ? readQueue(cwd) : []);
 	if (renames.length === 0) {
 		console.log(
-			`This branch's migrations already sort after ${base} and the merge queue; nothing to rename.`,
+			`This branch's migrations already sort after ${target ?? `${base} and the merge queue`}; nothing to rename.`,
 		);
 		return;
 	}

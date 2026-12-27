@@ -297,6 +297,12 @@ erDiagram
         VARCHAR(8) level "NOT NULL"
     }
 
+    ReviewProgress {
+        UUID review_id PK,FK
+        BIGINT workspace_id PK,FK
+        BIGINT revision "NOT NULL"
+    }
+
     ReviewSchedule {
         UUID id PK,UK
         BIGINT version "NOT NULL"
@@ -367,6 +373,7 @@ erDiagram
     ReviewJob ||--|| ReviewCompositionBasi : reviewed
     AgentRun ||--|| ReviewJob : handed_off_run_id
     AgentRun ||--|| ReviewJob : run_id
+    Review ||--|| ReviewProgress : reviewed
     Workspace ||--|| ReviewSetting : reviewed
     Result ||--|| TeamResult : has
 

@@ -167,6 +167,7 @@ enum TableScope {
                         "review_job",
                         "review_job_script_run",
                         "review_practice",
+                        "review_progress",
                         "review_schedule",
                         "review_scope_repository",
                         "review_setup",
