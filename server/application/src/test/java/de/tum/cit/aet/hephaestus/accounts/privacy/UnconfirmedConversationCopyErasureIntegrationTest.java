@@ -1620,7 +1620,8 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
 
     /**
      * The request selected again, waited for a send and stopped at a store. The send ends without Slack's confirmation.
-     * A Resume refuses once and lists the line, also when it carries a resolution. The next Resume confirms it.
+     * A Resume refuses once and lists the line, also when it carries a resolution. Only the administrator's next Resume
+     * goes on: a recovery in between leaves the request stopped.
      */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
@@ -1631,6 +1632,8 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         assertThatThrownBy(() -> personData.requestErasure(request, administrator, false, true))
                 .isInstanceOf(ExternalCopiesFoundOnResume.class);
 
+        assertListsOnly(stopped);
+        recovery().resume(request);
         assertListsOnly(stopped);
         assertThatThrownBy(() -> personData.requestErasure(request, administrator, false, false))
                 .as("the line needs a resolution")
@@ -1661,10 +1664,9 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         assertThat(deleted).isEmpty();
     }
 
-    /** With no send since, the line that the administrator confirmed stops neither a Resume nor a recovery again. */
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldGoOnWithTheLineThatTheAdministratorConfirmed(boolean recovery) {
+    /** With no send since, the line that the administrator confirmed does not stop a recovery again. */
+    @Test
+    void shouldGoOnInARecoveryWithTheLineThatTheAdministratorConfirmed() {
         Asked earlier = ended(main, CHANNEL);
         post(earlier, Duration.ofHours(2));
         endPost(earlier, "UNCERTAIN", "WRITE_UNCONFIRMED");
@@ -1675,8 +1677,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                         + "selected_again_at=now(),listed_copies_json=NULL WHERE id=?",
                 request);
 
-        if (recovery) recovery().resume(request);
-        else personData.requestErasure(request, administrator, false, true);
+        recovery().resume(request);
         personData.run(request);
 
         assertComplete(request);

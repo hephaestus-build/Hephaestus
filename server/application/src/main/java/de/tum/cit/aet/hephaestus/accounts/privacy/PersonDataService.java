@@ -224,6 +224,9 @@ public class PersonDataService implements AccountErasure {
                 var found = rebuildStopped(r, true);
                 // A resolution that recovery replays covers a copy that the rebuild found.
                 if (!found.isEmpty() && !(caller == Caller.RECOVERY && resolved)) {
+                    // The request keeps the copies that were found, so a later rebuild does not find them new. The code
+                    // leaves them to the administrator, also in a recovery without a replayed resolution.
+                    r.setFailureCode(WAITING_FOR_ADMINISTRATOR);
                     requests.saveAndFlush(r);
                     throw new ExternalCopiesFoundOnResume(found);
                 }
@@ -824,14 +827,15 @@ public class PersonDataService implements AccountErasure {
      * <p>Before the second selection, it compares with the record of the last confirmation, not with what the frozen
      * rows say now: a selected copy that was posted since is new too, because an open page can lack it (#6793). When it
      * finds one, the record takes the copies that the rebuilt selection lists, so the next Resume can confirm them.
-     * After the second selection there is no record, and it compares with what the frozen rows say now. A line of
-     * unconfirmed answers counts on both sides only as the reply store froze it ({@link ListedCopies#asFrozen}). The
-     * request keeps the rebuilt rows, so a line that is new now is a frozen one for the next Resume.
+     * Without a record, as after the second selection, it compares with what the frozen rows say now. A line of
+     * unconfirmed answers then counts on both sides only as the reply store froze it ({@link ListedCopies#asFrozen}).
+     * The request keeps the rebuilt rows, so a line that is new now is a frozen one for the next Resume.
      *
      * @param confirming whether a Resume calls it, by an administrator or by recovery. The record then takes that list
      *     also when nothing is new, for a request that an earlier release admitted without a record
-     * @return the copies outside Hephaestus that the rebuild found and the request did not list. No confirmation covers
-     *     them, so the erasure must wait for an administrator. The request keeps the rebuilt selection, which lists them.
+     * @return the copies outside Hephaestus that the rebuild found and that do not count as shown. No confirmation
+     *     covers them, so the erasure must wait for an administrator. The request keeps the rebuilt selection, which
+     *     lists them.
      *     A reply that the rebuilt selection freezes for deletion is not among them: Hephaestus deletes it.
      */
     List<PersonDataContributor.ExternalDelivery> rebuildStopped(PersonDataRequest r, boolean confirming) {
