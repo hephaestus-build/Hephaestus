@@ -121,8 +121,7 @@ public final class FeedbackDraftBuilder {
                     .filter(id -> !byId.containsKey(id))
                     .map(id -> Objects.requireNonNull(historyById.get(id)))
                     .toList();
-            if ((!prior.isEmpty() && piece.destination() != FeedbackDestination.PRACTICE_PAGE)
-                    || (!piece.notes().isEmpty() && piece.destination() != FeedbackDestination.ON_WORK))
+            if (!prior.isEmpty() && piece.destination() != FeedbackDestination.PRACTICE_PAGE)
                 throw new AdmissionConflictException();
             Long developer = support.getFirst().candidate().developerId();
             if (developer == null
@@ -203,7 +202,6 @@ public final class FeedbackDraftBuilder {
                             .filter(copy -> copy.kind() == planned.kind() && copy.position() == planned.position())
                             .findFirst()
                             .orElseThrow(AdmissionConflictException::new);
-                    if (exact.basedOn().isEmpty()) throw new AdmissionConflictException();
                     if (planned.kind() == FeedbackCopyKind.LINE_NOTE) {
                         var note = piece.notes().get(planned.position() - (piece.summary() == null ? 0 : 1));
                         if (exact.basedOn().stream()

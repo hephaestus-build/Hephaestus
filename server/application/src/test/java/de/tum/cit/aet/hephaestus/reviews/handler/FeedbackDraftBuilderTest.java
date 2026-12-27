@@ -13,16 +13,20 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextRefusedException;
 import de.tum.cit.aet.hephaestus.mentor.handler.FeedbackDraftBuilder;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import java.util.List;
@@ -498,6 +502,8 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
 
     private static final UUID SPOKEN = UUID.fromString("30000000-0000-4000-8000-000000000001");
     private static final UUID OF_ANOTHER = UUID.fromString("30000000-0000-4000-8000-000000000004");
+    private static final UUID EARLIER = UUID.fromString("30000000-0000-4000-8000-000000000002");
+    private static final UUID QUIET = UUID.fromString("30000000-0000-4000-8000-000000000003");
 
     @Test
     void shouldRefuseOneTextAboutTwoDevelopers() {
@@ -529,6 +535,172 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
                         List.of(),
                         Map.of()))
                 .isInstanceOf(AdmissionConflictException.class);
+    }
+
+    /** A card may cite earlier results, but only of the same developer and practice. No other text may cite one. */
+    @ParameterizedTest
+    @CsvSource({
+        "PRACTICE_PAGE, 5, 31, true",
+        "PRACTICE_PAGE, 6, 31, false",
+        "PRACTICE_PAGE, 5, 32, false",
+        "CONVERSATION, 5, 31, false",
+    })
+    void shouldCiteAnEarlierResultOnlyOnACardOfTheSameDeveloperAndPractice(
+            FeedbackDestination destination, long developer, long practice, boolean accepted) {
+        var earlier = mock(ResultHistoryEntry.class);
+        lenient().when(earlier.resultId()).thenReturn(EARLIER);
+        lenient().when(earlier.developerAccountId()).thenReturn(developer);
+        lenient().when(earlier.practiceId()).thenReturn(practice);
+        boolean onPage = destination == FeedbackDestination.PRACTICE_PAGE;
+        var piece = new ComposedFeedback(
+                destination,
+                List.of(SPOKEN, EARLIER),
+                onPage ? null : "The reader stays open again.",
+                List.of(),
+                null,
+                new FeedbackCompositionTrace(
+                        List.of(new FeedbackCompositionTrace.CopySupport(
+                                onPage ? FeedbackCopyKind.SUMMARY : FeedbackCopyKind.CHAT_TURN,
+                                0,
+                                List.of(
+                                        new FeedbackCompositionTrace.Support(SPOKEN, null),
+                                        new FeedbackCompositionTrace.Support(EARLIER, null)))),
+                        List.of(),
+                        null,
+                        SPOKEN),
+                onPage ? new ComposedFeedback.Page("Close the reader", "The reader stays open.", "Close it.") : null);
+        ThrowingCallable build = () -> FeedbackDraftBuilder.build(
+                RuntimeReviewTestData.job(),
+                new FeedbackPackage(piece.resultIds(), List.of(piece), false, null, null, null),
+                List.of(new AdmittedResultSnapshot(SPOKEN, candidate(), List.of())),
+                Set.of(),
+                List.of(earlier),
+                Map.of());
+
+        if (accepted) assertThatCode(build).doesNotThrowAnyException();
+        else assertThatThrownBy(build).isInstanceOf(AdmissionConflictException.class);
+    }
+
+    @Test
+    void shouldRefuseALineNoteWhoseAnchorIsGone() {
+        UUID problemId = UUID.randomUUID();
+        var piece = new ComposedFeedback(
+                FeedbackDestination.ON_WORK,
+                List.of(SPOKEN),
+                null,
+                List.of(new ComposedFeedback.Note(problemId, 0, "Close the reader.")),
+                null,
+                new FeedbackCompositionTrace(
+                        List.of(new FeedbackCompositionTrace.CopySupport(
+                                FeedbackCopyKind.LINE_NOTE,
+                                0,
+                                List.of(new FeedbackCompositionTrace.Support(SPOKEN, problemId)))),
+                        List.of(),
+                        null,
+                        null),
+                null);
+
+        assertThatThrownBy(() -> FeedbackDraftBuilder.build(
+                        RuntimeReviewTestData.job(),
+                        new FeedbackPackage(List.of(SPOKEN), List.of(piece), true, null, null, null),
+                        List.of(new AdmittedResultSnapshot(
+                                SPOKEN,
+                                candidate(),
+                                List.of(new AdmittedProblemSnapshot(problemId, mock(ProblemCandidate.class))))),
+                        Set.of(),
+                        List.of(),
+                        Map.of()))
+                .isInstanceOf(AdmissionConflictException.class);
+    }
+
+    @Test
+    void shouldRefuseTwoReviewsOnTheSameWork() {
+        assertThatThrownBy(() -> onWork(
+                        new ComposedFeedback(
+                                FeedbackDestination.ON_WORK,
+                                List.of(SPOKEN),
+                                "Close the reader.",
+                                List.of(),
+                                null,
+                                summaryOf(SPOKEN),
+                                null),
+                        new ComposedFeedback(
+                                FeedbackDestination.ON_WORK,
+                                List.of(QUIET),
+                                "Name the timeout.",
+                                List.of(),
+                                null,
+                                summaryOf(QUIET),
+                                null)))
+                .isInstanceOf(AdmissionConflictException.class);
+    }
+
+    /** The basis follows the order of the results, not the order in which the composer closed them. */
+    @Test
+    void shouldKeepTheReasonAndTheBasisOfAReviewThatStaysQuiet() {
+        var trace = new FeedbackCompositionTrace(
+                List.of(),
+                List.of(
+                        new FeedbackCompositionTrace.QuietDecision(
+                                List.of(new FeedbackCompositionTrace.Support(QUIET, null)), "BELOW_BAR", List.of()),
+                        new FeedbackCompositionTrace.QuietDecision(
+                                List.of(new FeedbackCompositionTrace.Support(SPOKEN, null)),
+                                "ALREADY_SAID",
+                                List.of("github:review-comment:7"))),
+                null,
+                null);
+
+        var draft = onWork(quiet(trace)).getFirst();
+
+        assertThat(draft.state()).isEqualTo(FeedbackState.WITHHELD);
+        assertThat(draft.stopReason()).isEqualTo(FeedbackStopReason.COMPOSER_WITHHELD);
+        assertThat(draft.copies()).isEmpty();
+        assertThat(draft.basis()).extracting(FeedbackBasisInput::resultId).containsExactly(SPOKEN, QUIET);
+    }
+
+    @Test
+    void shouldRefuseAQuietReviewThatStillNamesACopy() {
+        var trace = new FeedbackCompositionTrace(
+                summaryOf(SPOKEN).copies(),
+                List.of(new FeedbackCompositionTrace.QuietDecision(
+                        List.of(new FeedbackCompositionTrace.Support(QUIET, null)), "BELOW_BAR", List.of())),
+                null,
+                null);
+
+        assertThatThrownBy(() -> onWork(quiet(trace))).isInstanceOf(AdmissionConflictException.class);
+    }
+
+    private static ComposedFeedback quiet(FeedbackCompositionTrace trace) {
+        return new ComposedFeedback(
+                FeedbackDestination.ON_WORK,
+                List.of(SPOKEN, QUIET),
+                null,
+                List.of(),
+                FeedbackStopReason.COMPOSER_WITHHELD,
+                trace,
+                null);
+    }
+
+    private static FeedbackCompositionTrace summaryOf(UUID resultId) {
+        return new FeedbackCompositionTrace(
+                List.of(new FeedbackCompositionTrace.CopySupport(
+                        FeedbackCopyKind.SUMMARY, 0, List.of(new FeedbackCompositionTrace.Support(resultId, null)))),
+                List.of(),
+                null,
+                null);
+    }
+
+    /** Builds a package for the work from two results of one developer. */
+    private static List<FeedbackDraft> onWork(ComposedFeedback... pieces) {
+        return FeedbackDraftBuilder.build(
+                RuntimeReviewTestData.job(),
+                new FeedbackPackage(List.of(SPOKEN, QUIET), List.of(pieces), true, null, null, null),
+                List.of(
+                        new AdmittedResultSnapshot(SPOKEN, candidate(), List.of()),
+                        new AdmittedResultSnapshot(QUIET, candidate(), List.of())),
+                Set.of(),
+                List.of(),
+                Map.of());
     }
 
     private static ResultCandidate candidate() {

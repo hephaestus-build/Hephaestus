@@ -135,11 +135,13 @@ public class FeedbackCompositionService {
                 job, request, admitted.rows(), admitted.publicResults(), context.support(), admitted.anchors());
         if (drafts.size() != 1) throw new AdmissionConflictException();
         var draft = drafts.getFirst().withCopiedPeople(context.copiedPeople());
-        Long itemId = draft.itemId();
-        if (draft.destination() != FeedbackDestination.ON_WORK || itemId == null)
-            throw new AdmissionConflictException();
+        if (draft.destination() != FeedbackDestination.ON_WORK) throw new AdmissionConflictException();
         var refusal = feedbackHistory.publicationRefusal(
-                job.getWorkspaceId(), itemId, job.getReviewId(), draft.developerId(), request.publicationContext());
+                job.getWorkspaceId(),
+                Objects.requireNonNull(draft.itemId()),
+                job.getReviewId(),
+                draft.developerId(),
+                request.publicationContext());
         if (refusal.isPresent()) throw new PublicationContextRefusedException(refusal.get());
         String draftId = request.draftId(job.getReviewId());
         if (!publish) {
@@ -175,14 +177,11 @@ public class FeedbackCompositionService {
         // An accepted package replays below by its digest; only a first acceptance is checked against current history.
         if (request.publicComposition() && !publicAlreadyAccepted)
             for (var draft : drafts) {
-                Long itemId = draft.itemId();
-                if (draft.destination() != FeedbackDestination.ON_WORK
-                        || draft.state() == FeedbackState.WITHHELD
-                        || draft.copies().isEmpty()
-                        || itemId == null) continue;
+                if (draft.destination() != FeedbackDestination.ON_WORK || draft.state() == FeedbackState.WITHHELD)
+                    continue;
                 var refusal = feedbackHistory.publicationRefusal(
                         job.getWorkspaceId(),
-                        itemId,
+                        Objects.requireNonNull(draft.itemId()),
                         job.getReviewId(),
                         draft.developerId(),
                         request.publicationContext());
