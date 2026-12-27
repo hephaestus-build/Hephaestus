@@ -82,7 +82,6 @@ hephaestus:
         research-organization: AET
     auth:
         passkeys:
-            instance-admin-required: false
             rp-id: localhost
             allowed-origins: http://localhost:4200
         rate-limit:
