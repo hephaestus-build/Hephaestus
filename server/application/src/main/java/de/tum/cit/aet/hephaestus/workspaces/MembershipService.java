@@ -20,11 +20,9 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.core.PropertyReferenceException;
 import org.springframework.data.core.TypeInformation;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
-import org.springframework.data.jpa.domain.JpaSort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,10 +30,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 @RequiredArgsConstructor
 public class MembershipService {
-    private static final String ERASING =
-            "a.status IN (de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.DELETING,"
-                    + "de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.DELETED)";
-
     private final MembershipRepository memberships;
     private final WorkspaceRepository workspaces;
     private final ConnectedProvider provider;
@@ -176,38 +170,44 @@ public class MembershipService {
                 .orElseThrow(() -> new EntityNotFoundException("Membership", accountId));
     }
 
-    @Transactional(readOnly = true)
+    /** The ids and their rows come from one snapshot, so a row that is deleted in between does not fail the page. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Page<Membership> listMembers(
             long workspaceId, @Nullable String query, @Nullable Long teamId, boolean activeOnly, Pageable pageable) {
-        Sort sort = Sort.unsorted();
-        for (var order : pageable.getSort()) {
-            sort = sort.and(
-                    switch (order.getProperty()) {
-                        // A member whose erasure runs or failed sorts as the nameless row the list shows.
-                        case "name" ->
-                            JpaSort.unsafe(
-                                    order.getDirection(),
-                                    "LOWER(CASE WHEN " + ERASING
-                                            + " THEN 'Unnamed account' ELSE COALESCE(NULLIF(TRIM(a.displayName),''),"
-                                            + "NULLIF(TRIM(u.name),''),NULLIF(TRIM(u.login),''),'Unnamed account') END)");
-                        case "username" ->
-                            JpaSort.unsafe(
-                                    order.getDirection(), "CASE WHEN " + ERASING + " THEN NULL ELSE u.login END");
-                        case "joinedAt" -> Sort.by(order);
+        var order = pageable.getSort().stream()
+                .map(key -> {
+                    var field = switch (key.getProperty()) {
+                        case "name" -> MembershipSearch.Field.NAME;
+                        case "username" -> MembershipSearch.Field.USERNAME;
+                        case "joinedAt" -> MembershipSearch.Field.JOINED;
                         // Every member reads this list, so it sorts by nothing that the list does not show them.
                         default ->
                             throw new PropertyReferenceException(
-                                    order.getProperty(), TypeInformation.of(Membership.class), List.of());
-                    });
-        }
-        var page = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort.and(Sort.by("id.accountId")));
-        return memberSearch.findMembers(
+                                    key.getProperty(), TypeInformation.of(Membership.class), List.of());
+                    };
+                    return new MembershipSearch.Order(field, key.getDirection());
+                })
+                .toList();
+        var filter = new MembershipSearch.Filter(
                 workspaceId,
                 provider.findIdentityProviderId(workspaceId).orElse(null),
+                teamId == null
+                        ? null
+                        : workspaces
+                                .findById(workspaceId)
+                                .map(Workspace::getOrganizationId)
+                                .orElse(null),
                 query == null || query.isBlank() ? null : query.strip(),
                 teamId,
-                activeOnly,
-                page);
+                activeOnly);
+        var ids = memberSearch.findMembers(filter, order, pageable);
+        var rows = new HashMap<Long, Membership>();
+        if (ids.hasContent()) {
+            for (var member : memberships.findMembersByAccountIds(workspaceId, ids.getContent())) {
+                rows.put(Objects.requireNonNull(member.getAccountId()), member);
+            }
+        }
+        return ids.map(id -> Objects.requireNonNull(rows.get(id)));
     }
 
     /**

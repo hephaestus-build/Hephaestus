@@ -34,7 +34,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
      */
     String HIDDEN_ACTORS = """
         hidden_actors AS MATERIALIZED (
-            SELECT u.id FROM membership h
+            SELECT u.id FROM member_view h
             JOIN person_view p ON p.account_id = h.account_id AND p.provider_team_id = ''
             JOIN "user" u ON u.provider_id = p.provider_id AND CAST(u.native_id AS text) = p.provider_user_key
             WHERE h.workspace_id = :#{#scope.workspaceId()} AND h.hidden
@@ -47,7 +47,8 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
      * A person with an account shows on public pages only by their own answer. An unclaimed account never answered:
      * it is hidden while it holds a membership, and otherwise reads as a contributor without an account, so an admin
      * who hides and shows a contributor again leaves them as they were. An answer that has no account
-     * counts only without a team, as GitHub and GitLab people have none.
+     * counts only without a team, as GitHub and GitLab people have none. The question is personal: a current
+     * membership in any workspace counts when the person has not answered.
      */
     String PUBLIC_PERSON = """
               AND u.type = 'USER'
@@ -58,7 +59,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
                   WHERE p.provider_id = u.provider_id AND p.provider_user_key = CAST(u.native_id AS text)
                       AND (p.account_id IS NOT NULL OR p.provider_team_id = '')
                       AND (p.public_activity = 'HIDDEN' OR (p.public_activity = 'NOT_ANSWERED' AND EXISTS (
-                          SELECT 1 FROM membership asked WHERE asked.account_id = p.account_id AND asked.left_at IS NULL))))
+                          SELECT 1 FROM member_view asked WHERE asked.account_id = p.account_id AND asked.is_current))))
               AND (:#{#scope.withoutAccount().name()} = 'SHOWN'
                   OR (:#{#scope.withoutAccount().name()} = 'HIDDEN') = EXISTS (SELECT 1 FROM person_view p
                       WHERE p.provider_id = u.provider_id AND p.provider_user_key = CAST(u.native_id AS text)
@@ -348,12 +349,12 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
         SELECT u.id, u.login, u.name, u.avatar_url, u.html_url,
             u.type = 'BOT' AS bot, a.user_id IS NOT NULL AS classified
         FROM "user" u
-        LEFT JOIN membership wm ON wm.workspace_id = :workspace AND wm.account_id IN (SELECT identity_owner.account_id FROM person_view identity_owner WHERE identity_owner.provider_id = u.provider_id AND identity_owner.provider_user_key = CAST(u.native_id AS text) AND identity_owner.provider_team_id = '')
+        LEFT JOIN member_view wm ON wm.workspace_id = :workspace AND wm.account_id IN (SELECT identity_owner.account_id FROM person_view identity_owner WHERE identity_owner.provider_id = u.provider_id AND identity_owner.provider_user_key = CAST(u.native_id AS text) AND identity_owner.provider_team_id = '')
         LEFT JOIN activity_automation a ON a.workspace_id = :workspace AND a.user_id = u.id
         WHERE u.id = :person AND u.type IN ('USER', 'BOT') AND (:own = true OR (NOT coalesce(wm.hidden, false)
-          AND NOT EXISTS (SELECT 1 FROM membership h
+          AND NOT EXISTS (SELECT 1 FROM member_view h
               WHERE h.workspace_id = :workspace AND h.hidden AND h.account_id IN (SELECT identity_owner.account_id FROM person_view identity_owner WHERE identity_owner.provider_id = u.provider_id AND identity_owner.provider_user_key = CAST(u.native_id AS text) AND identity_owner.provider_team_id = ''))))
-          AND ((:own = true AND wm.account_id IS NOT NULL AND wm.left_at IS NULL) OR EXISTS (SELECT 1 FROM activity_event e JOIN repository r ON r.id = e.repository_id
+          AND ((:own = true AND wm.account_id IS NOT NULL AND wm.is_current) OR EXISTS (SELECT 1 FROM activity_event e JOIN repository r ON r.id = e.repository_id
               WHERE e.workspace_id = :workspace AND e.actor_id = u.id AND r.provider_id = u.provider_id
                   AND""" + SHOWN + """
                   AND e.repository_id IN (:repositoryIds) AND EXISTS (
@@ -392,8 +393,8 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
 
     @Query(value = """
         SELECT u.id, u.login, u.name, u.avatar_url, u.html_url, false AS bot, false AS classified
-        FROM "user" u JOIN membership h ON h.hidden AND h.account_id IN (SELECT identity_owner.account_id FROM person_view identity_owner WHERE identity_owner.provider_id = u.provider_id AND identity_owner.provider_user_key = CAST(u.native_id AS text) AND identity_owner.provider_team_id = '')
-        WHERE h.workspace_id = :workspace AND h.left_at IS NOT NULL AND u.type = 'USER'
+        FROM "user" u JOIN member_view h ON h.hidden AND h.account_id IN (SELECT identity_owner.account_id FROM person_view identity_owner WHERE identity_owner.provider_id = u.provider_id AND identity_owner.provider_user_key = CAST(u.native_id AS text) AND identity_owner.provider_team_id = '')
+        WHERE h.workspace_id = :workspace AND NOT h.is_current AND u.type = 'USER'
         ORDER BY lower(coalesce(u.name, u.login)), u.id
         """, nativeQuery = true)
     List<ContributorRow> findHiddenContributors(@Param("workspace") long workspace);
@@ -542,7 +543,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
             value = "SELECT EXISTS (SELECT 1 FROM activity_event e"
                     + " WHERE e.workspace_id = :workspace AND e.actor_id = :person AND " + SHOWN + """
             )
-            OR EXISTS (SELECT 1 FROM membership m WHERE m.workspace_id = :workspace AND m.account_id IN (SELECT identity_owner.account_id FROM person_view identity_owner JOIN "user" member_actor ON identity_owner.provider_id = member_actor.provider_id AND identity_owner.provider_user_key = CAST(member_actor.native_id AS text) AND identity_owner.provider_team_id = '' WHERE member_actor.id = :person))
+            OR EXISTS (SELECT 1 FROM member_view m WHERE m.workspace_id = :workspace AND m.account_id IN (SELECT identity_owner.account_id FROM person_view identity_owner JOIN "user" member_actor ON identity_owner.provider_id = member_actor.provider_id AND identity_owner.provider_user_key = CAST(member_actor.native_id AS text) AND identity_owner.provider_team_id = '' WHERE member_actor.id = :person))
             OR EXISTS (SELECT 1 FROM activity_automation a WHERE a.workspace_id = :workspace AND a.user_id = :person)
             OR EXISTS (SELECT 1 FROM (
         """ + STORED_WORK

@@ -264,6 +264,8 @@ public class WorkspaceScopedTables {
                     + " entities. Tenancy enforcement would silently disable. "
                     + "Check Hibernate MappingMetamodel API compatibility.");
         }
+        // The membership view has the same boundary as membership, but no entity maps it.
+        tables.add("member_view");
         this.scopedTables = Set.copyOf(tables);
         this.manyToManyJoinTables = Set.copyOf(joinTables);
         this.primaryKeyColumns = Map.copyOf(keys);

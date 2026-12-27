@@ -2,80 +2,56 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.workspaces.Membership;
-import de.tum.cit.aet.hephaestus.workspaces.MembershipSearch;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
+import org.springframework.dao.support.DataAccessUtils;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 @WorkspaceAgnostic("SCM activity actors are selected through explicit account membership and exact identity")
-public interface ScmMemberRepository extends Repository<User, Long>, MembershipSearch {
-    /**
-     * A member whose erasure runs or failed is listed without a name, so no search matches them by one. The status is
-     * the whole suppression set for accounts here: admission moves the account to DELETING with its restrictions.
-     */
-    @Override
-    @Query("""
-        SELECT m FROM Membership m JOIN Account a ON a.id=m.id.accountId
-        LEFT JOIN User u ON u.providerId=:providerId AND u.type='USER' AND EXISTS (
-          SELECT i.id FROM Identity i WHERE i.account.id=m.id.accountId AND i.disabledAt IS NULL
-            AND i.providerTeamId='' AND i.providerId=u.providerId AND i.providerUserKey=CAST(u.nativeId AS string))
-        WHERE m.workspace.id=:workspaceId AND m.neverJoined = false
-          AND (:activeOnly = false OR (m.leftAt IS NULL
-            AND a.status = de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.ACTIVE))
-          AND (CAST(:query AS string) IS NULL OR (a.status NOT IN (
-              de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.DELETING,
-              de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.DELETED)
-            AND (LOCATE(LOWER(CAST(:query AS string)),LOWER(a.displayName))>0
-              OR LOCATE(LOWER(CAST(:query AS string)),LOWER(u.login))>0
-              OR LOCATE(LOWER(CAST(:query AS string)),LOWER(u.name))>0)))
-          AND (:teamId IS NULL OR EXISTS (SELECT tm.id FROM TeamMembership tm
-            WHERE tm.user.id=u.id AND tm.team.id=:teamId
-              AND tm.team.organization.id=m.workspace.organizationId))
-        """)
-    Page<Membership> findMembers(
+public interface ScmMemberRepository extends Repository<User, Long> {
+    String CURRENT = """
+        FROM "user" u JOIN standing_link_view i ON i.provider_id=u.provider_id AND i.provider_team_id=''
+            AND i.provider_user_key=CAST(u.native_id AS text)
+        JOIN member_view m ON m.account_id=i.account_id
+        WHERE m.workspace_id=:workspaceId AND m.is_current
+        """;
+
+    interface Member {
+        long getUserId();
+
+        boolean getHidden();
+    }
+
+    @Query(value = "SELECT u.id AS userId, bool_or(m.hidden) AS hidden " + CURRENT + """
+            AND u.type='USER' AND (CAST(:providerId AS bigint) IS NULL OR u.provider_id=:providerId)
+            AND (CAST(:login AS text) IS NULL OR lower(u.login)=lower(CAST(:login AS text)))
+            GROUP BY u.id
+            """, nativeQuery = true)
+    List<Member> currentMembers(
             @Param("workspaceId") long workspaceId,
             @Param("providerId") @Nullable Long providerId,
-            @Param("query") @Nullable String query,
-            @Param("teamId") @Nullable Long teamId,
-            @Param("activeOnly") boolean activeOnly,
-            Pageable pageable);
+            @Param("login") @Nullable String login);
 
+    @Query(value = "SELECT DISTINCT u.id " + CURRENT + " AND m.hidden", nativeQuery = true)
+    Set<Long> findHiddenUserIdsByWorkspaceId(@Param("workspaceId") long workspaceId);
+
+    @WorkspaceAgnostic(
+            "The ids come from current members in one workspace. Their teams belong to the shared provider mirror.")
     @Query("""
         SELECT DISTINCT u FROM User u LEFT JOIN FETCH u.teamMemberships tm LEFT JOIN FETCH tm.team t
-        LEFT JOIN FETCH t.organization
-        WHERE u.type = 'USER' AND EXISTS (
-            SELECT m.id.accountId FROM Membership m, Identity i WHERE m.workspace.id = :workspaceId
-            AND m.leftAt IS NULL AND i.account.id = m.id.accountId AND i.disabledAt IS NULL
-            AND i.providerTeamId = '' AND i.providerId = u.providerId
-            AND i.providerUserKey = CAST(u.nativeId AS string))
+        LEFT JOIN FETCH t.organization WHERE u.id IN :ids
         """)
-    List<User> findHumanUsersWithTeamsByWorkspaceId(@Param("workspaceId") Long workspaceId);
+    List<User> withTeams(@Param("ids") List<Long> ids);
 
-    @Query("""
-        SELECT u.id FROM User u WHERE EXISTS (
-            SELECT m.id.accountId FROM Membership m, Identity i WHERE m.workspace.id = :workspaceId
-            AND m.hidden = true AND m.leftAt IS NULL AND i.account.id = m.id.accountId
-            AND i.disabledAt IS NULL AND i.providerTeamId = '' AND i.providerId = u.providerId
-            AND i.providerUserKey = CAST(u.nativeId AS string))
-        """)
-    Set<Long> findHiddenUserIdsByWorkspaceId(@Param("workspaceId") Long workspaceId);
-
-    @Query("""
-        SELECT DISTINCT u FROM User u LEFT JOIN FETCH u.teamMemberships tm LEFT JOIN FETCH tm.team
-        WHERE u.type = 'USER' AND u.providerId = :providerId AND LOWER(u.login) = LOWER(:login)
-          AND EXISTS (
-            SELECT m.id.accountId FROM Membership m, Identity i WHERE m.workspace.id = :workspaceId
-            AND m.leftAt IS NULL AND i.account.id = m.id.accountId AND i.disabledAt IS NULL
-            AND i.providerTeamId = '' AND i.providerId = u.providerId
-            AND i.providerUserKey = CAST(u.nativeId AS string))
-        """)
-    Optional<User> findMemberByLogin(
-            @Param("workspaceId") long workspaceId, @Param("login") String login, @Param("providerId") long providerId);
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    default Optional<User> findMemberByLogin(long workspaceId, String login, long providerId) {
+        var member = DataAccessUtils.optionalResult(currentMembers(workspaceId, providerId, login));
+        return member.flatMap(row -> DataAccessUtils.optionalResult(withTeams(List.of(row.getUserId()))));
+    }
 }
