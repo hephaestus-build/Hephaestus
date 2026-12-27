@@ -18,13 +18,13 @@ import com.tngtech.archunit.core.domain.JavaConstructorCall;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
+import de.tum.cit.aet.hephaestus.delivery.contract.Messages;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyWriteFence;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyWriteResult;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkPackage;
-import de.tum.cit.aet.hephaestus.delivery.spi.ReviewCommandReplies;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryContent;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
@@ -187,7 +187,7 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
                     SummaryWriter.class.getName(),
                     Set.of("updateSummary"),
                     Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.")),
-            new Door(ReviewCommandReplies.class.getName(), Set.of("reply"), Set.of()),
+            new Door(Messages.class.getName(), Set.of("want"), Set.of()),
             new Door(ScmCommentReplySink.class.getName(), Set.of("reply"), Set.of()),
             new Door(SLACK + "conversation.SlackNoticeActions", Set.of("reply"), Set.of()),
             new Door(
@@ -260,7 +260,7 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
     static final List<StatusText> STATUS_TEXT = List.of(
             new StatusText(
                     DELIVERY + "CommandAnswers",
-                    Set.of("ReviewCommandReplies.reply"),
+                    Set.of("Messages.want"),
                     "the answer to a review command that no feedback answers"),
             new StatusText(
                     DELIVERY_ADAPTER + "ReviewCommandReplyAdapter",
