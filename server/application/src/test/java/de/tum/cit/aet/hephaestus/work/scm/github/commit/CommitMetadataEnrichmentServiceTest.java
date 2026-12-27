@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifie
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -96,7 +95,8 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
         void shouldStoreEachActorsGitHubIdWhenAuthorCommitterAndOverflowAuthorAreEnriched() {
             String sha = "c".repeat(40);
             Long commitId = 44L;
-            when(commitRepository.findShasWithoutContributorsByRepositoryId(1L)).thenReturn(List.of(sha));
+            when(commitRepository.findShasForMetadata(1L, CommitMetadataEnrichmentService.BATCH_SIZE))
+                    .thenReturn(List.of(sha));
             Commit commit = new Commit();
             commit.setId(commitId);
             when(commitRepository.findByShaAndRepositoryId(sha, 1L)).thenReturn(Optional.of(commit));
@@ -114,7 +114,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                     "committer",
                     actor("Committer", "committer@example.com", 1002L),
                     "associatedPullRequests",
-                    Map.of("nodes", List.of()));
+                    Map.of("nodes", List.of(), "pageInfo", Map.of("hasNextPage", false)));
             Map<String, Object> remainingAuthors = Map.of(
                     "nodes",
                     List.of(actor("Overflow", "overflow@example.com", 1003L)),
@@ -145,12 +145,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                             commitId, 1002L, "COMMITTER", "Committer", "committer@example.com", 0);
             verify(contributorRepository)
                     .upsertContributorByNativeUserId(
-                            commitId,
-                            1003L,
-                            "CO_AUTHOR",
-                            "Overflow",
-                            "overflow@example.com",
-                            CommitMetadataEnrichmentService.AUTHORS_PAGE_SIZE);
+                            commitId, 1003L, "CO_AUTHOR", "Overflow", "overflow@example.com", 1);
             verify(contributorRepository, never())
                     .upsertContributor(anyLong(), any(), anyString(), any(), anyString(), anyInt());
         }
@@ -193,7 +188,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                     "committer",
                     actor("Committer", "committer@example.com", 2002L),
                     "associatedPullRequests",
-                    Map.of("nodes", List.of()));
+                    Map.of("nodes", List.of(), "pageInfo", Map.of("hasNextPage", false)));
             respond(Map.of("repository.commit0", commitData));
 
             service.enrichCommitMetadata(1L, "owner/repo", 1L);
@@ -231,7 +226,8 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
         @Test
         void shouldRemoveAnErasedPersonsEmailOnceWhenSeveralCommitsNameIt() {
             List<String> shas = List.of("1".repeat(40), "2".repeat(40));
-            when(commitRepository.findShasWithoutContributorsByRepositoryId(1L)).thenReturn(shas);
+            when(commitRepository.findShasForMetadata(1L, CommitMetadataEnrichmentService.BATCH_SIZE))
+                    .thenReturn(shas);
             when(commitRepository.nativeUserErased(anyLong(), eq(2001L))).thenReturn(true);
             when(commitRepository.providerIdOfCommit(anyLong())).thenReturn(1L);
             Map<String, Map<String, Object>> answers = new HashMap<>();
@@ -272,17 +268,14 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
         void shouldKnowAnErasedPersonByTheirEmailOnlyWhenNoErrorCanBeAboutTheCommit(
                 String failed, String message, boolean known) {
             String sha = "9".repeat(40);
-            commitNeedingEnrichment(sha, 70L);
-            lenient().when(commitRepository.providerIdOfCommit(70L)).thenReturn(1L);
-            lenient().when(erasure.erasedAddress(1L, "erased@example.com")).thenReturn(true);
-            var withoutAuthor = new ArrayList<Long>();
-            lenient()
-                    .doAnswer(call -> {
-                        withoutAuthor.add(call.getArgument(0));
-                        return null;
-                    })
-                    .when(erasure)
-                    .markActors(70L, true, false, false);
+            if (known) {
+                commitNeedingEnrichment(sha, 70L);
+                when(commitRepository.providerIdOfCommit(70L)).thenReturn(1L);
+                when(erasure.erasedAddress(1L, "erased@example.com")).thenReturn(true);
+            } else {
+                when(commitRepository.findShasForMetadata(1L, CommitMetadataEnrichmentService.BATCH_SIZE))
+                        .thenReturn(List.of(sha));
+            }
             var response = respond(Map.of(
                     "repository.commit0",
                     Map.of(
@@ -295,9 +288,13 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             lenient().when(error.getMessage()).thenReturn(message);
             when(response.getErrors()).thenReturn(failed.equals("none") ? List.of() : List.of(error));
 
-            service.enrichCommitMetadata(1L, "owner/repo", 1L);
+            int stored = service.enrichCommitMetadata(1L, "owner/repo", 1L);
 
-            assertThat(withoutAuthor).isEqualTo(known ? List.of(70L) : List.of());
+            assertThat(stored).isEqualTo(known ? 1 : 0);
+            verify(erasure, times(known ? 1 : 0)).markActors(70L, true, false, false);
+            verify(contributorRepository, never())
+                    .upsertContributorByNativeUserId(anyLong(), any(), any(), any(), any(), anyInt());
+            if (!known) verify(commitRepository).recordMetadataState(1L, List.of(sha), Commit.MetadataState.FAILED);
         }
 
         @Test
@@ -326,7 +323,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                     "committer",
                     Map.of("name", "Erased", "user", Map.of("id", "U_node", "databaseId", 2102L)),
                     "associatedPullRequests",
-                    Map.of("nodes", List.of()));
+                    Map.of("nodes", List.of(), "pageInfo", Map.of("hasNextPage", false)));
             respond(Map.of("repository.commit0", commitData));
 
             service.enrichCommitMetadata(1L, "owner/repo", 1L);
@@ -363,7 +360,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                                     "pageInfo",
                                     Map.of("hasNextPage", false)),
                             "associatedPullRequests",
-                            Map.of("nodes", List.of()))));
+                            Map.of("nodes", List.of(), "pageInfo", Map.of("hasNextPage", false)))));
 
             service.enrichCommitMetadata(1L, "owner/repo", 1L);
 
@@ -431,7 +428,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                     "committer",
                     actor("Committer", "committer@example.com", 2202L),
                     "associatedPullRequests",
-                    Map.of("nodes", List.of()));
+                    Map.of("nodes", List.of(), "pageInfo", Map.of("hasNextPage", false)));
             respond(Map.of("repository.commit0", commitData));
 
             int enriched = service.enrichCommitMetadata(1L, "owner/repo", 1L);
@@ -465,12 +462,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
 
             verify(contributorRepository)
                     .upsertContributorByNativeUserId(
-                            commitId,
-                            3003L,
-                            "CO_AUTHOR",
-                            "Co-author",
-                            "co-author@example.com",
-                            CommitMetadataEnrichmentService.AUTHORS_PAGE_SIZE);
+                            commitId, 3003L, "CO_AUTHOR", "Co-author", "co-author@example.com", 1);
             verifyTextWrites(commitId, 1, null, null);
             verifyTextWrites(commitId, 1, HEADLINE, BODY);
             // The hold covers the first-page author, the committer and the later co-author.
@@ -542,10 +534,11 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                                     "pageInfo",
                                     Map.of("hasNextPage", true)),
                             "associatedPullRequests",
-                            Map.of("nodes", List.of()))));
+                            Map.of("nodes", List.of(), "pageInfo", Map.of("hasNextPage", false)))));
 
             service.enrichCommitMetadata(1L, "owner/repo", 1L);
 
+            verify(commitRepository).recordMetadataState(1L, List.of(sha), Commit.MetadataState.FAILED);
             verify(contributorRepository)
                     .upsertContributorByNativeUserId(commitId, 3002L, "AUTHOR", "Author", "author@example.com", 0);
             verifyTextWrites(commitId, 1, null, null);
@@ -569,12 +562,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
 
             verify(contributorRepository)
                     .upsertContributorByNativeUserId(
-                            commitId,
-                            3003L,
-                            "CO_AUTHOR",
-                            "Co-author",
-                            "co-author@example.com",
-                            CommitMetadataEnrichmentService.AUTHORS_PAGE_SIZE);
+                            commitId, 3003L, "CO_AUTHOR", "Co-author", "co-author@example.com", 1);
             verifyTextWrites(commitId, 1, null, null);
             verifyTextWrites(commitId, 0, HEADLINE, BODY);
         }
@@ -649,7 +637,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                     "committer",
                     actor("Committer", "committer@example.com", 3004L),
                     "associatedPullRequests",
-                    Map.of("nodes", List.of()));
+                    Map.of("nodes", List.of(), "pageInfo", Map.of("hasNextPage", false)));
         }
 
         /** Verifies how often enrichment wrote the commit's metadata with this headline and body. */
@@ -681,7 +669,8 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
         }
 
         private Commit commitNeedingEnrichment(String sha, Long commitId) {
-            when(commitRepository.findShasWithoutContributorsByRepositoryId(1L)).thenReturn(List.of(sha));
+            when(commitRepository.findShasForMetadata(1L, CommitMetadataEnrichmentService.BATCH_SIZE))
+                    .thenReturn(List.of(sha));
             Commit commit = new Commit();
             commit.setId(commitId);
             when(commitRepository.findByShaAndRepositoryId(sha, 1L)).thenReturn(Optional.of(commit));
@@ -719,12 +708,13 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             int result = service.enrichCommitMetadata(1L, "owner/repo", null);
 
             assertThat(result).isEqualTo(0);
-            verify(commitRepository, never()).findShasWithoutContributorsByRepositoryId(anyLong());
+            verify(commitRepository, never()).findShasForMetadata(anyLong(), anyInt());
         }
 
         @Test
         void shouldReturnZeroWhenNoCommitsNeedEnrichment() {
-            when(commitRepository.findShasWithoutContributorsByRepositoryId(1L)).thenReturn(List.of());
+            when(commitRepository.findShasForMetadata(1L, CommitMetadataEnrichmentService.BATCH_SIZE))
+                    .thenReturn(List.of());
 
             int result = service.enrichCommitMetadata(1L, "owner/repo", 1L);
 
@@ -733,7 +723,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
 
         @Test
         void shouldReturnZeroWhenAllShasInvalid() {
-            when(commitRepository.findShasWithoutContributorsByRepositoryId(1L))
+            when(commitRepository.findShasForMetadata(1L, CommitMetadataEnrichmentService.BATCH_SIZE))
                     .thenReturn(List.of("not-a-sha", "also-invalid", "ABC"));
 
             int result = service.enrichCommitMetadata(1L, "owner/repo", 1L);
@@ -743,7 +733,8 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
 
         @Test
         void shouldReturnZeroWhenNameWithOwnerInvalid() {
-            when(commitRepository.findShasWithoutContributorsByRepositoryId(1L)).thenReturn(List.of("a".repeat(40)));
+            when(commitRepository.findShasForMetadata(1L, CommitMetadataEnrichmentService.BATCH_SIZE))
+                    .thenReturn(List.of("a".repeat(40)));
 
             int result = service.enrichCommitMetadata(1L, "invalid-no-slash", 1L);
 
@@ -757,7 +748,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
         @Test
         void shouldFilterInvalidShas() {
             String validSha = "a".repeat(40);
-            when(commitRepository.findShasWithoutContributorsByRepositoryId(1L))
+            when(commitRepository.findShasForMetadata(1L, CommitMetadataEnrichmentService.BATCH_SIZE))
                     .thenReturn(List.of("invalid-sha", validSha, "too-short"));
 
             // GraphQL call will fail without a mocked client, returning 0 enriched
@@ -774,7 +765,8 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
         @Test
         void shouldAbortWhenRateLimitCriticalAndWaitFails() {
             String validSha = "a".repeat(40);
-            when(commitRepository.findShasWithoutContributorsByRepositoryId(1L)).thenReturn(List.of(validSha));
+            when(commitRepository.findShasForMetadata(1L, CommitMetadataEnrichmentService.BATCH_SIZE))
+                    .thenReturn(List.of(validSha));
 
             when(graphQlClientProvider.isRateLimitCritical(1L)).thenReturn(true);
             when(graphQlSyncCoordinator.waitForRateLimitIfNeeded(eq(1L), any(), any(), any(), any()))
@@ -800,7 +792,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             Long scopeId = 1L;
             Long commitId = 42L;
 
-            when(commitRepository.findShasWithoutContributorsByRepositoryId(repoId))
+            when(commitRepository.findShasForMetadata(repoId, CommitMetadataEnrichmentService.BATCH_SIZE))
                     .thenReturn(List.of(sha));
             when(graphQlClientProvider.isRateLimitCritical(scopeId)).thenReturn(false);
 
@@ -831,7 +823,9 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                                     "pageInfo",
                                     Map.of("hasNextPage", false))),
                     Map.entry("committer", Map.of("name", "Test Author", "email", "test@example.com")),
-                    Map.entry("associatedPullRequests", Map.of("nodes", List.of())));
+                    Map.entry(
+                            "associatedPullRequests",
+                            Map.of("nodes", List.of(), "pageInfo", Map.of("hasNextPage", false))));
 
             // Mock GraphQL client and response
             ClientResponseField field = mock(ClientResponseField.class);
@@ -890,7 +884,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             Long scopeId = 1L;
             Long commitId = 43L;
 
-            when(commitRepository.findShasWithoutContributorsByRepositoryId(repoId))
+            when(commitRepository.findShasForMetadata(repoId, CommitMetadataEnrichmentService.BATCH_SIZE))
                     .thenReturn(List.of(sha));
             when(graphQlClientProvider.isRateLimitCritical(scopeId)).thenReturn(false);
 
@@ -921,7 +915,8 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                             "pageInfo",
                             Map.of("hasNextPage", false)));
             commitData.put("committer", Map.of("name", "Author", "email", "author@example.com"));
-            commitData.put("associatedPullRequests", Map.of("nodes", List.of()));
+            commitData.put(
+                    "associatedPullRequests", Map.of("nodes", List.of(), "pageInfo", Map.of("hasNextPage", false)));
 
             // Mock GraphQL client and response
             ClientResponseField field = mock(ClientResponseField.class);

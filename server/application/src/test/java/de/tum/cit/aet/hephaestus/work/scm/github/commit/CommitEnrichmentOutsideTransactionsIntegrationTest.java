@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasedAddresses;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.ErasedCommitActors;
@@ -39,6 +40,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.regex.Pattern;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.framework.ProxyFactory;
@@ -60,7 +62,7 @@ import reactor.core.publisher.Mono;
 
 /**
  * Commit enrichment on PostgreSQL, with only GitHub scripted: GitHub is asked with no transaction open, and each
- * commit's rows commit together or not at all.
+ * commit's first page commits together with its metadata.
  */
 class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
     private static final long SCOPE_ID = 1L;
@@ -100,6 +102,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
     private final List<Boolean> askedInTransaction = new ArrayList<>();
     // GitHub's answer for each commit, by its SHA: the service asks for commits in the order the database returns them.
     private final Map<String, ClientResponseField> answers = new HashMap<>();
+    private final Map<String, ClientResponseField> pages = new HashMap<>();
     private String request = "";
     // An erasure keeps what recognizes the address, and the other tests share the database and the provider.
     private final String author = "author-" + UUID.randomUUID() + "@example.com";
@@ -133,8 +136,15 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
             return Mono.just(response);
         });
         when(response.isValid()).thenReturn(true);
-        when(response.field(anyString()))
-                .thenAnswer(invocation -> answers.get(requestedSha(invocation.getArgument(0))));
+        when(response.field(anyString())).thenAnswer(invocation -> {
+            String path = invocation.getArgument(0);
+            if (path.startsWith("repository.object.")) {
+                var cursor = Pattern.compile("after: \"([^\"]+)\"").matcher(request);
+                assertThat(cursor.find()).as("cursor in %s", request).isTrue();
+                return pages.get(path + "/" + cursor.group(1));
+            }
+            return answers.get(requestedSha(path));
+        });
         service = new CommitMetadataEnrichmentService(
                 commits,
                 context.getBean(CommitContributorRepository.class),
@@ -162,7 +172,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
     }
 
     /**
-     * A commit whose write fails keeps no contributor row, so the next run enriches it again. The other commit
+     * The next run retries a commit whose write failed. The other commit
      * of the same batch is stored whole.
      */
     @Test
@@ -178,10 +188,11 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         service.enrichCommitMetadata(repository.getId(), repository.getNameWithOwner(), SCOPE_ID);
 
         assertThat(authors(storedId)).isEqualTo(1);
+        assertThat(state(refusedId)).isEqualTo("FAILED");
         assertThat(authors(refusedId))
                 .as("the author row rolled back with the failed metadata update")
                 .isZero();
-        assertThat(commits.findShasWithoutContributorsByRepositoryId(repository.getId()))
+        assertThat(commits.findShasForMetadata(repository.getId(), CommitMetadataEnrichmentService.BATCH_SIZE))
                 .containsExactly(refused);
     }
 
@@ -199,9 +210,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         var answer = new HashMap<>(commitData(sha, "VALID"));
         answer.put(
                 "authors",
-                Map.of(
-                        "nodes",
-                        List.of(Map.of("name", "Gone", "email", author, "user", Map.of("databaseId", erased)))));
+                lastPage(List.of(Map.of("name", "Gone", "email", author, "user", Map.of("databaseId", erased)))));
         answer.put("committer", Map.of("name", "Committer", "email", "committer@example.com"));
         answer(sha, answer);
 
@@ -293,7 +302,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         Map<String, Object> person =
                 Map.of("name", "Gone", "email", "gone@example.com", "user", Map.of("databaseId", erased));
         var answer = new HashMap<>(commitData(sha, "VALID"));
-        answer.put("authors", Map.of("nodes", List.of(person)));
+        answer.put("authors", lastPage(List.of(person)));
         answer.put("committer", person);
         answer.put("parents", Map.of("totalCount", 0, "nodes", List.of()));
         answer(sha, answer);
@@ -306,6 +315,176 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM commit_contributor WHERE commit_id = ?", Long.class, commitId))
                 .isZero();
+    }
+
+    @Test
+    void shouldRetryFromTheStartWhenAnAuthorPageFailsAfterAnotherPageCommitted() {
+        String sha = sha();
+        long id = commit(sha);
+        var data = new HashMap<>(commitData(sha, "VALID"));
+        data.put("authors", more(Map.of("email", author), "first"));
+        answer(sha, data);
+        pages.put("repository.object.authors/first", field(more(Map.of("email", "second@example.com"), "second")));
+        pages.put("repository.object.authors/second", mock(ClientResponseField.class));
+
+        sync();
+        assertThat(state(id)).isEqualTo("FAILED");
+        assertThat(contributors(id)).containsExactly(author, "second@example.com");
+
+        pages.put("repository.object.authors/second", field(lastPage(List.of(Map.of("email", "third@example.com")))));
+        sync();
+        assertThat(state(id)).isEqualTo("COMPLETED");
+        assertThat(contributors(id)).containsExactly(author, "second@example.com", "third@example.com");
+        sync();
+        assertThat(askedInTransaction).hasSize(6).containsOnly(false);
+    }
+
+    @Test
+    void shouldRetryWhenOnlyThePullRequestPageHasNoCursor() {
+        String sha = sha();
+        long id = commit(sha);
+        var data = new HashMap<>(commitData(sha, "VALID"));
+        data.put("associatedPullRequests", more(Map.of("number", 1), "first"));
+        answer(sha, data);
+        pages.put(
+                "repository.object.associatedPullRequests/first",
+                field(Map.of("nodes", List.of(Map.of("number", 2)), "pageInfo", Map.of("hasNextPage", true))));
+        sync();
+        assertThat(state(id)).isEqualTo("FAILED");
+        pages.put("repository.object.associatedPullRequests/first", field(lastPage(List.of(Map.of("number", 2)))));
+        sync();
+        assertThat(state(id)).isEqualTo("COMPLETED");
+        assertThat(askedInTransaction).hasSize(4);
+    }
+
+    @Test
+    void shouldStopAtThePageLimitWhenMorePullRequestsRemain() {
+        String sha = sha();
+        long id = commit(sha);
+        var data = new HashMap<>(commitData(sha, "VALID"));
+        data.put("authors", lastPage(List.of()));
+        data.put("associatedPullRequests", more(Map.of("number", 1), "1"));
+        answer(sha, data);
+        for (int page = 1; page <= 10; page++) {
+            pages.put(
+                    "repository.object.associatedPullRequests/" + page,
+                    field(more(Map.of("number", page + 1), Integer.toString(page + 1))));
+        }
+        sync();
+        assertThat(state(id)).isEqualTo("PAGE_LIMIT");
+        sync();
+        assertThat(askedInTransaction).hasSize(11);
+    }
+
+    @Test
+    void shouldFinishWithoutContributorsEvenWhenALateFailureArrives() {
+        String sha = sha();
+        long id = commit(sha);
+        var data = new HashMap<>(commitData(sha, "VALID"));
+        data.put("authors", lastPage(List.of(Map.of("name", "No email"))));
+        answer(sha, data);
+        sync();
+        commits.recordMetadataState(repository.getId(), List.of(sha), Commit.MetadataState.FAILED);
+        sync();
+        new CommitEnrichmentEventListener(service).onCommitCreated(pushed(id, sha));
+        assertThat(state(id)).isEqualTo("COMPLETED");
+        assertThat(contributors(id)).isEmpty();
+        assertThat(askedInTransaction).hasSize(1);
+    }
+
+    @Test
+    void shouldLeaveCompletedMetadataAloneWhenAnErasureRemovesTheOnlyContributor() {
+        long provider = Objects.requireNonNull(repository.getProviderId());
+        long nativeId = ThreadLocalRandom.current().nextLong(1_000_000_000L, Long.MAX_VALUE);
+        long account = people.ensureHuman(new PersonIdentity(provider, Long.toString(nativeId), null), "Gone")
+                .requireAccountId();
+        jdbc.update(
+                "INSERT INTO \"user\"(native_id,provider_id,login,type) VALUES (?,?,?,'USER')",
+                nativeId,
+                provider,
+                "gone-" + nativeId);
+        String sha = sha();
+        long id = commit(sha);
+        var data = new HashMap<>(commitData(sha, "VALID"));
+        data.put("authors", lastPage(List.of(Map.of("email", author, "user", Map.of("databaseId", nativeId)))));
+        answer(sha, data);
+        sync();
+        assertThat(contributors(id)).containsExactly(author);
+        personData.eraseForAccount(account);
+        assertThat(contributors(id)).isEmpty();
+        sync();
+        assertThat(askedInTransaction).hasSize(1);
+        assertThat(state(id)).isEqualTo("COMPLETED");
+        assertThat(contributors(id)).isEmpty();
+    }
+
+    @Test
+    void shouldKeepAnErasedAddressOffARetriedAuthorPage() {
+        String sha = sha();
+        long id = commit(sha);
+        var data = new HashMap<>(commitData(sha, "VALID"));
+        data.put("authors", more(Map.of("email", author), "more"));
+        data.put("committer", Map.of("name", "Committer"));
+        answer(sha, data);
+        pages.put("repository.object.authors/more", mock(ClientResponseField.class));
+        sync();
+        assertThat(state(id)).isEqualTo("FAILED");
+
+        String erased = "gone-" + UUID.randomUUID() + "@example.com";
+        erasedAddresses.keep(Objects.requireNonNull(repository.getProviderId()), erased);
+        pages.put("repository.object.authors/more", field(lastPage(List.of(Map.of("email", erased)))));
+        sync();
+        assertThat(state(id)).isEqualTo("COMPLETED");
+        assertThat(contributors(id)).containsExactly(author);
+        assertThat(jdbc.queryForObject("SELECT message FROM git_commit WHERE id = ?", String.class, id))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldLimitOlderCommitsAndLeaveErasedRowsAloneWhenTheirProgressIsUnknown() {
+        String older = sha();
+        String newer = sha();
+        long olderId = commit(older);
+        long newerId = commit(newer);
+        long erased = commit(sha());
+        commits.markErased(erased, true, false, false);
+        context.getBean(CommitContributorRepository.class).upsertContributor(newerId, null, "AUTHOR", null, author, 0);
+        jdbc.update("UPDATE git_commit SET metadata_state = NULL WHERE repository_id = ?", repository.getId());
+        String fresh = sha();
+        long freshId = commit(fresh);
+        assertThat(state(freshId)).isEqualTo("PENDING");
+        assertThat(commits.findShasForMetadata(repository.getId(), 1)).containsExactlyInAnyOrder(newer, fresh);
+        answer(fresh, commitData(fresh, "VALID"));
+        new CommitEnrichmentEventListener(service).onCommitCreated(pushed(freshId, fresh));
+        assertThat(state(newerId)).isNull();
+        assertThat(state(olderId)).isNull();
+        answer(newer, commitData(newer, "VALID"));
+        answer(older, commitData(older, "VALID"));
+        sync();
+        assertThat(state(newerId)).isEqualTo("COMPLETED");
+        assertThat(state(olderId)).isEqualTo("COMPLETED");
+        assertThat(state(erased)).isNull();
+    }
+
+    private void sync() {
+        service.enrichCommitMetadata(repository.getId(), repository.getNameWithOwner(), SCOPE_ID);
+    }
+
+    private @Nullable String state(long id) {
+        return jdbc.queryForObject("SELECT metadata_state FROM git_commit WHERE id = ?", String.class, id);
+    }
+
+    private List<@Nullable String> contributors(long id) {
+        return jdbc.queryForList(
+                "SELECT email FROM commit_contributor WHERE commit_id = ? ORDER BY ordinal", String.class, id);
+    }
+
+    private static Map<String, Object> lastPage(List<?> nodes) {
+        return Map.of("nodes", nodes, "pageInfo", Map.of("hasNextPage", false));
+    }
+
+    private static Map<String, Object> more(Map<String, ?> node, String cursor) {
+        return Map.of("nodes", List.of(node), "pageInfo", Map.of("hasNextPage", true, "endCursor", cursor));
     }
 
     /** Applies the listener's own {@code @Transactional}, as its Spring proxy does. */
@@ -334,12 +513,16 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         return new ScmDomainEvent.CommitCreated(data, eventContext);
     }
 
-    @SuppressWarnings("unchecked")
     private void answer(String sha, Map<String, Object> commitData) {
+        answers.put(sha, field(commitData));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ClientResponseField field(Map<String, Object> commitData) {
         var field = mock(ClientResponseField.class);
         when(field.getValue()).thenReturn(commitData);
         when(field.toEntity(any(ParameterizedTypeReference.class))).thenReturn(commitData);
-        answers.put(sha, field);
+        return field;
     }
 
     /** The SHA that the request names under the alias of {@code path}, such as {@code repository.commit0}. */
@@ -358,8 +541,8 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
                 Map.entry("deletions", 5),
                 Map.entry("messageHeadline", "feat: add feature"),
                 Map.entry("signature", Map.of("isValid", true, "state", signatureState)),
-                Map.entry("authors", Map.of("nodes", List.of(Map.of("name", "Test Author", "email", author)))),
-                Map.entry("associatedPullRequests", Map.of("nodes", List.of())));
+                Map.entry("authors", lastPage(List.of(Map.of("name", "Test Author", "email", author)))),
+                Map.entry("associatedPullRequests", lastPage(List.of())));
     }
 
     private long commit(String sha) {

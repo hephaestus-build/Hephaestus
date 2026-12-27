@@ -89,6 +89,22 @@ values. An unknown note count cannot skip discussion sync.
 The commit, line and file counts are an exception. If one of them fails, the others are stored only when the row
 has known counts for the same head and target. Otherwise all of them are unknown until a read carries all four.
 
+### GitHub commit metadata
+
+A push or a sync reads the authors and pull requests of each new commit.
+The column `git_commit.metadata_state` records the result for both lists.
+
+- New commits start with `PENDING`. If a page fails or lacks its next cursor, the state becomes `FAILED`.
+  The next run reads both lists again from the first page. It can write the same contributor or link again without a duplicate.
+- When both lists are complete, the state becomes `COMPLETED`. This includes commits without a contributor.
+  An erasure can remove contributors without a change to this state.
+- If a list needs more than 10 pages after its first page, the state becomes `PAGE_LIMIT` unless a read failed.
+  The sync leaves these commits and completed commits alone.
+
+An older commit starts with `NULL` because stored contributors cannot prove that the last page arrived.
+Each repository sync checks up to 50 such commits, newest rows first. It skips older commits with an erasure mark.
+A push does not start this check.
+
 ### A sync reads all commits of a GitHub pull request
 
 A clone has only the commits that a branch or a tag reaches.

@@ -170,7 +170,7 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                     new Repair(
                             RepairKind.POLL,
                             "GitHubDataSyncScheduler runs each scope's GitHubScopeSync, whose GitHubDataSyncService enrichment selects commits"
-                                    + " still missing contributor rows.",
+                                    + " with pending or failed metadata reads.",
                             "work.scm.github.sync.GitHubDataSyncScheduler.syncDataCron",
                             true)));
 

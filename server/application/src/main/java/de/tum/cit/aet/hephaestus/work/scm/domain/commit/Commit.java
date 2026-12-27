@@ -35,6 +35,7 @@ import lombok.ToString;
 import org.hibernate.annotations.ColumnDefault;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * Entity representing a Git commit.
@@ -276,6 +277,7 @@ public class Commit {
         updatedAt = Instant.now();
     }
 
+    @NamedInterface("spi")
     public enum MetadataState {
         PENDING,
         FAILED,

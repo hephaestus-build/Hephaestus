@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798365358814-1" author="hephaestus">
+        <preConditions onFail="HALT">
+            <tableExists tableName="git_commit"/>
+            <not><columnExists tableName="git_commit" columnName="metadata_state"/></not>
+        </preConditions>
+        <comment>Older commits have no record of the last page. Leave them at NULL so a sync can check one batch at a time. Only new rows start at PENDING.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'</sql>
+        <addColumn tableName="git_commit">
+            <column name="metadata_state" type="VARCHAR(16)"/>
+        </addColumn>
+        <addDefaultValue tableName="git_commit" columnName="metadata_state" columnDataType="VARCHAR(16)" defaultValue="PENDING"/>
+        <sql>ALTER TABLE git_commit ADD CONSTRAINT ck_git_commit_metadata_state CHECK (metadata_state IN ('PENDING', 'FAILED', 'COMPLETED', 'PAGE_LIMIT')) NOT VALID</sql>
+        <rollback>
+            <dropColumn tableName="git_commit" columnName="metadata_state"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798365358814-2" author="hephaestus">
+        <comment>Check the old rows after the first transaction releases its lock on the table.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE git_commit VALIDATE CONSTRAINT ck_git_commit_metadata_state</sql>
+        <!-- The first change set removes the check with the column. -->
+        <rollback><sql>SELECT 1;</sql></rollback>
+    </changeSet>
+</databaseChangeLog>

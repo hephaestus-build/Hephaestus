@@ -374,21 +374,31 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
             @Param("changedFiles") int changedFiles,
             @Param("now") Instant now);
 
-    /**
-     * Find SHAs of commits that have no contributor rows yet.
-     * These commits need metadata enrichment (multi-author data + PR links).
-     * A commit of an erased author can stay without a row for good, so an answer that brought the parents ends its
-     * enrichment.
-     */
+    /** A sync checks one batch of older commits. A webhook leaves that work to the sync. */
     @Query(value = """
         SELECT gc.sha FROM git_commit gc
-        WHERE gc.repository_id = :repositoryId
-          AND NOT (gc.author_erased AND gc.parent_count IS NOT NULL)
-          AND NOT EXISTS (
-              SELECT 1 FROM commit_contributor cc WHERE cc.commit_id = gc.id
-          )
+        WHERE gc.repository_id = :repositoryId AND gc.metadata_state IN ('PENDING', 'FAILED')
+        UNION ALL
+        (SELECT gc.sha FROM git_commit gc
+         WHERE gc.repository_id = :repositoryId AND gc.metadata_state IS NULL
+           AND NOT gc.authored_text_erased AND NOT gc.author_erased AND NOT gc.committer_erased
+           AND gc.sha ~ '^[0-9a-f]{40}$'
+         ORDER BY gc.id DESC LIMIT :legacyLimit)
         """, nativeQuery = true)
-    List<String> findShasWithoutContributorsByRepositoryId(@Param("repositoryId") Long repositoryId);
+    List<String> findShasForMetadata(@Param("repositoryId") Long repositoryId, @Param("legacyLimit") int legacyLimit);
+
+    /** A concurrent webhook or sync that fails must not reopen a finished commit. */
+    @Modifying
+    @Transactional
+    @Query(value = """
+        UPDATE git_commit SET metadata_state = :#{#state.name()}
+        WHERE repository_id = :repositoryId AND sha IN (:shas)
+          AND (metadata_state IS NULL OR metadata_state IN ('PENDING', 'FAILED'))
+        """, nativeQuery = true)
+    void recordMetadataState(
+            @Param("repositoryId") Long repositoryId,
+            @Param("shas") List<String> shas,
+            @Param("state") Commit.MetadataState state);
 
     /** Links a commit to pull requests by PR number within the same repository. Idempotent ({@code ON CONFLICT DO NOTHING}). */
     @WorkspaceAgnostic("Commit sync resolves the stored commit and its repository before linking mirror rows")

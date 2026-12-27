@@ -15,7 +15,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
  * Triggers commit metadata enrichment when new commits arrive via webhooks.
  *
  * <p>Listens for {@link ScmDomainEvent.CommitCreated} events and calls
- * {@link CommitMetadataEnrichmentService#enrichCommitMetadata} to resolve
+ * {@link CommitMetadataEnrichmentService#enrichNewCommits} to resolve
  * multi-author contributor data, signature details, and associated PR links.
  *
  * <p>Only fires for <em>webhook</em>-originated events. Sync-originated commits
@@ -23,8 +23,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
  * cycle, so triggering enrichment again would be redundant.
  *
  * <p>It runs with no transaction, because enrichment asks GitHub. The service writes each commit in its own
- * short transaction. A lost enrichment is repaired by the next sync, which enriches every commit without
- * contributor rows.
+ * short transaction. The next sync retries unfinished commits and checks a batch of older commits.
  */
 @Slf4j
 @RequiredArgsConstructor
@@ -67,8 +66,8 @@ public class CommitEnrichmentEventListener {
         }
 
         try {
-            int enriched = commitMetadataEnrichmentService.enrichCommitMetadata(
-                    repoRef.id(), repoRef.nameWithOwner(), scopeId);
+            int enriched =
+                    commitMetadataEnrichmentService.enrichNewCommits(repoRef.id(), repoRef.nameWithOwner(), scopeId);
             log.debug(
                     "Webhook commit enrichment completed: repo={}, enrichedCount={}",
                     repoRef.nameWithOwner(),
