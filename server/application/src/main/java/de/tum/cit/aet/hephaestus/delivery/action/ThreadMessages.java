@@ -1,0 +1,133 @@
+package de.tum.cit.aet.hephaestus.delivery.action;
+
+import de.tum.cit.aet.hephaestus.delivery.contract.MessageOwner;
+import de.tum.cit.aet.hephaestus.delivery.contract.Messages;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import java.util.List;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.ObjectMapper;
+
+@Service
+@RequiredArgsConstructor
+@ConditionalOnServerRole
+@Transactional(propagation = Propagation.MANDATORY)
+public class ThreadMessages implements Messages.Threads {
+    // The lane also orders actions that were queued before the upgrade.
+    private static final String LANE = "feedback-thread:";
+    private final ThreadMessageRows rows;
+    private final AgentActions actions;
+    private final ObjectMapper mapper;
+
+    @PersistenceContext
+    private EntityManager entities;
+
+    record Payload(UUID resolutionId, int generation) {
+        // An ended action keeps only its key, including the direction after the generation.
+        static Payload from(String key) {
+            String[] parts = key.split(":");
+            return new Payload(UUID.fromString(parts[1]), Integer.parseInt(parts[2]));
+        }
+    }
+
+    @Override
+    public void holdAll(long workspaceId, List<UUID> ids) {
+        if (!ids.isEmpty()) rows.holdAll(workspaceId, ids.toArray(UUID[]::new));
+    }
+
+    @Override
+    public Change want(long workspaceId, UUID id, long accountId, boolean resolve, boolean stopped) {
+        var row = rows.lock(workspaceId, id).orElse(null);
+        boolean created = row == null;
+        if (row == null) {
+            if (!resolve) return Change.UNCHANGED;
+            row = new ThreadMessage(workspaceId, id);
+        } else if (!resolve && row.resolveWritten && !Boolean.TRUE.equals(row.reopens)) {
+            if (stopped || !row.pending() || !row.resolved()) return Change.UNCHANGED;
+            row.generation++;
+            actions.withdraw(workspaceId, LANE + id);
+            return Change.WITHDRAWN;
+        } else if (!stopped && resolve == row.resolved()) {
+            return row.pending() ? Change.WAITING : Change.UNCHANGED;
+        }
+        row.ask(resolve);
+        if (created) entities.persist(row);
+        String lane = LANE + id;
+        actions.withdraw(workspaceId, lane);
+        actions.enqueue(ActionRequest.keyedByIdempotency(
+                ActionKind.WORK_THREAD,
+                workspaceId,
+                lane,
+                lane + ":" + row.generation + ":" + (resolve ? "RESOLVE" : "REOPEN"),
+                mapper.valueToTree(new Payload(id, row.generation)),
+                new ActionRequest.Options(accountId, 8, null, null, RestoreScope.NotNeeded.INSTANCE)));
+        return Change.NEW;
+    }
+
+    @Override
+    public boolean withdrawUnstarted(long workspaceId, UUID id) {
+        var row = rows.lock(workspaceId, id).orElseThrow();
+        if (!row.pending() || !row.resolved() || row.actor != null || row.resolveWritten) return false;
+        row.wanted = null;
+        row.generation++;
+        actions.withdraw(workspaceId, LANE + id);
+        return true;
+    }
+
+    @Override
+    public Attribution attribute(long workspaceId, UUID id, boolean resolved, @Nullable String actor) {
+        var row = rows.lock(workspaceId, id).orElseThrow();
+        boolean resembles = row.actor != null && resolved == row.resolved();
+        boolean ours = resembles && actor != null && actor.equals(row.actor);
+        return new Attribution(ours, row.resolved(), resembles && !ours ? row.provider : null);
+    }
+
+    @Override
+    public boolean current(long workspaceId, UUID id, int generation) {
+        return rows.lock(workspaceId, id).filter(row -> row.current(generation)).isPresent();
+    }
+
+    @Transactional(readOnly = true)
+    public @Nullable Boolean pending(long workspaceId, Payload ask) {
+        return rows.findByWorkspaceIdAndId(workspaceId, ask.resolutionId())
+                .filter(row -> row.current(ask.generation()))
+                .map(ThreadMessage::resolved)
+                .orElse(null);
+    }
+
+    public boolean begin(
+            long workspaceId,
+            Payload ask,
+            MessageOwner.ThreadPlace place,
+            boolean reopens,
+            String actor,
+            boolean resolve,
+            MessageOwner.Threads owner) {
+        if (!owner.mayGo(workspaceId, ask.resolutionId(), place, resolve, ask.generation())) return false;
+        var row = rows.lock(workspaceId, ask.resolutionId()).orElseThrow();
+        if (!row.current(ask.generation()) || resolve != row.resolved()) return false;
+        row.begin(place.tool(), reopens, actor);
+        return true;
+    }
+
+    public void hold(long workspaceId, UUID id, MessageOwner.Threads owner) {
+        owner.hold(workspaceId, id);
+        rows.lock(workspaceId, id);
+    }
+
+    @Transactional
+    public void end(long workspaceId, Payload ask, MessageOwner.End end, MessageOwner.Threads owner) {
+        UUID id = ask.resolutionId();
+        if (!owner.hold(workspaceId, id)) return;
+        var row = rows.lock(workspaceId, id).orElse(null);
+        if (row == null || !row.current(ask.generation())) return;
+        if (end == MessageOwner.End.DONE) row.confirm();
+        owner.ended(workspaceId, id, row.resolved(), end);
+    }
+}

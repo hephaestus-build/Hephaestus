@@ -1,13 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.thread;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
-import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
-import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
-import de.tum.cit.aet.hephaestus.delivery.spi.ThreadChange;
+import de.tum.cit.aet.hephaestus.delivery.contract.MessageOwner;
+import de.tum.cit.aet.hephaestus.delivery.contract.Messages;
 import de.tum.cit.aet.hephaestus.mentor.adapter.FeedbackThreadStateRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
@@ -19,9 +14,9 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ThreadEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.time.Clock;
-import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
@@ -37,9 +32,8 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class FeedbackThreadSteps {
-    private static final Duration REREAD = Duration.ofSeconds(30);
-    private static final Duration HELD = Duration.ofMinutes(5);
-
+    private final ItemIndexService items;
+    private final Messages.Threads messages;
     private final FeedbackThreadResolutionRepository resolutions;
     private final FeedbackCopyRepository copies;
     private final FeedbackRepository feedback;
@@ -53,55 +47,34 @@ class FeedbackThreadSteps {
     private final FeedbackThreadMeters meters;
     private final Clock clock;
 
-    record Plan(Feedback feedback, CopyReceipt copy, boolean resolved) {}
+    record Plan(Feedback feedback, MessageOwner.Address address) {}
 
-    /** The account that writes a change, its provider, and whether that provider lets Hephaestus reopen a thread. */
-    record Writer(IntegrationKind provider, boolean reopens, String actor) {}
-
-    /** The feedback and copy that the current ask changes, or null when the ask stopped or another replaced it. */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public @Nullable Plan plan(long workspaceId, FeedbackThreadResolver.Payload ask) {
-        var row = resolutions.lockById(ask.resolutionId(), workspaceId).orElse(null);
-        if (row == null || !row.current(ask.generation())) return null;
+    @Transactional
+    public @Nullable Plan plan(long workspaceId, UUID id, int generation, boolean resolved, boolean check) {
+        var row = check
+                ? resolutions.findByIdAndWorkspaceId(id, workspaceId).orElse(null)
+                : resolutions.lockById(id, workspaceId).orElse(null);
+        if (row == null || row.getStopReason() != null || (!check && !messages.current(workspaceId, id, generation)))
+            return null;
         var copy = boundCopy(row);
-        if (copy == null) return stopped(row, ask, FeedbackThreadStopReason.GONE);
-        var refusal = refusal(row, copy);
-        if (refusal != null) return stopped(row, ask, refusal);
-        var owner = feedback.findByIdAndWorkspaceId(copy.getFeedbackId(), workspaceId)
-                .orElse(null);
-        if (owner == null) return stopped(row, ask, FeedbackThreadStopReason.GONE);
-        if (!permitted(workspaceId, owner, standing(workspaceId, owner, copy)))
-            return stopped(row, ask, FeedbackThreadStopReason.NOT_PERMITTED);
-        return copyPlan(row, owner, copy);
-    }
-
-    /**
-     * Reads a check's work and note without changing the ask. Null when the ask has nothing left to write: it stopped,
-     * another replaced it, or its note is gone.
-     */
-    @Transactional(readOnly = true)
-    public @Nullable Plan checkPlan(long workspaceId, FeedbackThreadResolver.Payload ask) {
-        var row = resolutions
-                .findByIdAndWorkspaceId(ask.resolutionId(), workspaceId)
-                .orElse(null);
-        if (row == null || !row.current(ask.generation())) return null;
-        var copy = boundCopy(row);
-        if (copy == null) return null;
-        return feedback.findByIdAndWorkspaceId(copy.getFeedbackId(), workspaceId)
-                .map(owner -> copyPlan(row, owner, copy))
-                .orElse(null);
-    }
-
-    /** A restore check can confirm the requested state without a new write. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void confirmed(long workspaceId, FeedbackThreadResolver.Payload ask) {
-        resolutions.lockById(ask.resolutionId(), workspaceId).ifPresent(row -> confirm(row, ask));
-    }
-
-    /** Locks the thread's row, before the outbox locks its action to end it. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void hold(long workspaceId, UUID resolutionId) {
-        resolutions.lockById(resolutionId, workspaceId);
+        var owner = copy == null
+                ? null
+                : feedback.findByIdAndWorkspaceId(copy.getFeedbackId(), workspaceId)
+                        .orElse(null);
+        if (copy == null || owner == null) {
+            if (!check) stop(row, resolved, FeedbackThreadStopReason.GONE);
+            return null;
+        }
+        if (!check) {
+            var refusal = refusal(row, copy);
+            if (refusal == null && !permitted(workspaceId, owner, standing(workspaceId, owner, copy)))
+                refusal = FeedbackThreadStopReason.NOT_PERMITTED;
+            if (refusal != null) {
+                stop(row, resolved, refusal);
+                return null;
+            }
+        }
+        return new Plan(owner, new MessageOwner.Address(copy.getId(), row.getThreadRef(), copy.getExternalRef()));
     }
 
     private @Nullable FeedbackCopy boundCopy(FeedbackThreadResolution row) {
@@ -110,121 +83,75 @@ class FeedbackThreadSteps {
                 .orElse(null);
     }
 
-    private static Plan copyPlan(FeedbackThreadResolution row, Feedback owner, FeedbackCopy copy) {
-        return new Plan(
-                owner,
-                new CopyReceipt(
-                        copy.getId(),
-                        CopyDisposition.POSTED,
-                        copy.getExternalRef(),
-                        copy.getExternalUrl(),
-                        true,
-                        null,
-                        copy.getThreadRef()),
-                row.isResolved());
-    }
-
-    /**
-     * Records the writing account and the write fence together, just before the provider call. It checks again what
-     * can change while the provider is asked who the account is: the owning copy, a person's control, withdrawal, an
-     * incorrect mark, the delivery permission of the evidence and the developer's data hold. Null lets the write go
-     * ahead.
-     */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public @Nullable ActionResult begin(
-            long workspaceId,
-            FeedbackThreadResolver.Payload ask,
-            Writer writer,
-            ActionAttempt attempt,
-            long developer) {
-        var row = resolutions.lockById(ask.resolutionId(), workspaceId).orElse(null);
-        if (row == null || !row.current(ask.generation()))
-            return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
-        var copy = copies.findById(row.getCopyId())
-                .filter(found -> found.getWorkspaceId() == workspaceId)
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean mayGo(long workspaceId, UUID id, MessageOwner.ThreadPlace place, boolean resolved, int generation) {
+        boolean allowed = removals.holdForAccount(place.accountId(), Removals.AccountWrite.CONTENT);
+        items.lock(workspaceId, place.itemId());
+        var copy = copies.findByIdAndWorkspaceId(place.address().copyId(), workspaceId)
                 .orElse(null);
         var owner = copy == null
                 ? null
-                : feedback.findByIdAndWorkspaceId(copy.getFeedbackId(), workspaceId)
+                : feedback.lockByIdAndWorkspaceId(copy.getFeedbackId(), workspaceId)
                         .orElse(null);
-        var refusal = copy == null || owner == null ? FeedbackThreadStopReason.GONE : refusal(row, copy);
-        // The permission of the evidence, and for a resolve its proof, can change while the provider is asked who the
-        // account is, or while a deferred attempt waits.
-        if (refusal == null) {
-            var standing = standing(workspaceId, Objects.requireNonNull(owner), Objects.requireNonNull(copy));
-            if (row.isResolved() && standing.verdict() != FeedbackThreadEvidence.Verdict.GONE)
-                refusal = FeedbackThreadStopReason.WITHDRAWN;
-            else if (!permitted(workspaceId, owner, standing)) refusal = FeedbackThreadStopReason.NOT_PERMITTED;
-        }
-        if (refusal == null && !removals.holdForAccount(developer, Removals.AccountWrite.CONTENT))
-            refusal = FeedbackThreadStopReason.PERSON_SUPPRESSED;
-        if (refusal != null) {
-            stopped(row, ask, refusal);
-            return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
-        }
-        if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
-        row.begin(ask.generation(), writer, clock.instant());
-        return null;
+        var row = resolutions.lockById(id, workspaceId).orElse(null);
+        if (row == null || row.getStopReason() != null || !messages.current(workspaceId, id, generation)) return false;
+        if (owner == null
+                || copy == null
+                || row.getItemId() != place.itemId()
+                || !row.getCopyId().equals(copy.getId())
+                || owner.getDeveloperId() != place.accountId()
+                || !copy.hasPostingReceipt()
+                || !row.getThreadRef().equals(copy.getThreadRef())
+                || !Objects.equals(place.address().externalRef(), copy.getExternalRef()))
+            return stop(row, resolved, FeedbackThreadStopReason.WITHDRAWN);
+        var refusal = refusal(row, copy);
+        if (refusal != null) return stop(row, resolved, refusal);
+        var standing = standing(workspaceId, owner, copy);
+        if (resolved && standing.verdict() != FeedbackThreadEvidence.Verdict.GONE)
+            return stop(row, true, FeedbackThreadStopReason.WITHDRAWN);
+        if (!permitted(workspaceId, owner, standing))
+            return stop(row, resolved, FeedbackThreadStopReason.NOT_PERMITTED);
+        if (!allowed) return stop(row, resolved, FeedbackThreadStopReason.PERSON_SUPPRESSED);
+        row.record(null, clock.instant());
+        return true;
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public ActionResult settle(long workspaceId, FeedbackThreadResolver.Payload ask, ThreadChange change) {
-        var row = resolutions.lockById(ask.resolutionId(), workspaceId).orElse(null);
-        return switch (change.outcome()) {
-            case DONE -> {
-                if (row != null) confirm(row, ask);
-                yield new ActionResult.Done(null);
-            }
-            case GONE -> {
-                if (row != null) stopped(row, ask, FeedbackThreadStopReason.GONE);
-                yield new ActionResult.Failed(ActionStopReason.ABSENT);
-            }
-            case NOT_OWNED -> {
-                if (row != null) stopped(row, ask, FeedbackThreadStopReason.UNSUPPORTED);
-                yield new ActionResult.Failed(ActionStopReason.REJECTED);
-            }
-            case WRITTEN_BY_ANOTHER_ACCOUNT -> {
-                if (row != null) stopped(row, ask, FeedbackThreadStopReason.WRITTEN_BY_ANOTHER_ACCOUNT);
-                yield new ActionResult.Failed(ActionStopReason.REJECTED);
-            }
-            case REPLIED -> {
-                if (row != null) stopped(row, ask, FeedbackThreadStopReason.REPLIED);
-                yield new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
-            }
-            case TAKEN -> {
-                // A person resolved the thread, and its event may never reach Hephaestus: hand it over here. That holds
-                // whichever ask found it, so even a superseded ask hands the thread over.
-                if (row != null) {
-                    if (row.current(ask.generation()))
-                        meters.record(row.isResolved(), FeedbackThreadStopReason.HUMAN_CONTROLLED);
-                    row.handOver(clock.instant());
-                    threadStates.protect(workspaceId, row.getItemId(), row.getThreadRef());
-                }
-                yield new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
-            }
-            case DEFERRED -> new ActionResult.NotWritten(HELD);
-            case TRANSIENT -> new ActionResult.Reread(REREAD);
-        };
-    }
-
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void stop(long workspaceId, FeedbackThreadResolver.Payload ask, FeedbackThreadStopReason reason) {
-        resolutions.lockById(ask.resolutionId(), workspaceId).ifPresent(row -> stopped(row, ask, reason));
-    }
-
-    /** Records the failure in the transaction that ended the action, which already holds the row. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void failed(long workspaceId, FeedbackThreadResolver.Payload ask) {
-        resolutions
-                .lockById(ask.resolutionId(), workspaceId)
-                .ifPresent(row -> stopped(row, ask, FeedbackThreadStopReason.FAILED));
+    public boolean hold(long workspaceId, UUID id) {
+        var row = resolutions.lockById(id, workspaceId).orElse(null);
+        return row != null && row.getStopReason() == null;
     }
 
-    private void confirm(FeedbackThreadResolution row, FeedbackThreadResolver.Payload ask) {
-        if (row.current(ask.generation())) {
-            row.done(ask.generation(), clock.instant());
-            meters.record(row.isResolved(), null);
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void ended(long workspaceId, UUID id, boolean resolved, MessageOwner.End end) {
+        var row = resolutions.lockById(id, workspaceId).orElseThrow();
+        var reason = end == MessageOwner.End.DONE ? null : FeedbackThreadStopReason.valueOf(end.name());
+        row.record(reason, clock.instant());
+        meters.record(resolved, reason);
+    }
+
+    /** Even a superseded request can discover a person's change. */
+    @Transactional
+    public void taken(long workspaceId, UUID id) {
+        var location = resolutions.location(workspaceId, id).orElse(null);
+        if (location == null) return;
+        long item = location.getItemId();
+        items.lock(workspaceId, item);
+        threadStates.hold(workspaceId, item, location.getThreadRef());
+        var row = resolutions.lockById(id, workspaceId).orElse(null);
+        if (row == null) return;
+        if (row.getStopReason() == null) {
+            var event = messages.attribute(workspaceId, id, true, null);
+            meters.record(event.resolved(), FeedbackThreadStopReason.HUMAN_CONTROLLED);
         }
+        row.record(FeedbackThreadStopReason.HUMAN_CONTROLLED, clock.instant());
+        threadStates.protect(workspaceId, item, row.getThreadRef());
+    }
+
+    private boolean stop(FeedbackThreadResolution row, boolean resolved, FeedbackThreadStopReason reason) {
+        row.record(reason, clock.instant());
+        meters.record(resolved, reason);
+        return false;
     }
 
     /** Why the thread must not change now: a person took it over, or its feedback was withdrawn, removed or marked incorrect. */
@@ -262,13 +189,5 @@ class FeedbackThreadSteps {
                                         SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)
                                 .size()
                         == support.size();
-    }
-
-    private @Nullable Plan stopped(
-            FeedbackThreadResolution row, FeedbackThreadResolver.Payload ask, FeedbackThreadStopReason reason) {
-        if (!row.current(ask.generation())) return null;
-        row.stop(ask.generation(), reason, clock.instant());
-        meters.record(row.isResolved(), reason);
-        return null;
     }
 }

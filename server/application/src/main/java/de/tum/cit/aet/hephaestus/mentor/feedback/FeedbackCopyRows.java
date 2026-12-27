@@ -463,7 +463,8 @@ interface FeedbackCopyRows extends Repository<FeedbackCopy, UUID> {
         JOIN feedback f ON f.id = c.feedback_id AND f.workspace_id = c.workspace_id
         JOIN feedback_thread_resolution t ON t.workspace_id = c.workspace_id AND t.item_id = f.item_id
           AND t.thread_ref = cp.thread_ref
-        WHERE c.workspace_id = :workspaceId AND c.id IN (:copyIds) AND t.resolve_written
+        JOIN LATERAL public.thread_receipt(t.workspace_id,t.id) m ON true
+        WHERE c.workspace_id = :workspaceId AND c.id IN (:copyIds) AND m.resolve_written
           AND t.stop_reason IS DISTINCT FROM 'HUMAN_CONTROLLED'
         """, nativeQuery = true)
     List<UUID> findResolvedByHephaestus(
@@ -480,7 +481,8 @@ interface FeedbackCopyRows extends Repository<FeedbackCopy, UUID> {
         JOIN feedback f ON f.id = c.feedback_id AND f.workspace_id = c.workspace_id
         JOIN feedback_thread_resolution t ON t.workspace_id = c.workspace_id AND t.item_id = f.item_id
           AND t.thread_ref = cp.thread_ref
-        WHERE c.workspace_id = :workspaceId AND c.id IN (:copyIds) AND t.resolve_written AND t.reopens = false
+        JOIN LATERAL public.thread_receipt(t.workspace_id,t.id) m ON true
+        WHERE c.workspace_id = :workspaceId AND c.id IN (:copyIds) AND m.resolve_written AND m.reopens = false
           AND NOT EXISTS (SELECT 1 FROM feedback_copy h JOIN LATERAL public.comment_receipts(h.workspace_id,ARRAY[h.id]) other ON other.owner_id=h.feedback_id JOIN feedback hf ON hf.id = h.feedback_id
               AND hf.workspace_id = h.workspace_id
             WHERE h.workspace_id = t.workspace_id AND other.thread_ref = t.thread_ref AND hf.item_id = t.item_id

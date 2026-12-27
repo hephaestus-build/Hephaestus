@@ -1,10 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.thread;
 
-import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
-import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
-import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
+import de.tum.cit.aet.hephaestus.delivery.contract.Messages;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemLineageRecorded;
 import de.tum.cit.aet.hephaestus.reviews.result.ThreadEvidence;
@@ -18,7 +16,6 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.ObjectMapper;
 
 /**
  * Decides which of the developer's threads on an item Hephaestus resolves or reopens, after the seal recorded problem
@@ -32,21 +29,14 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class FeedbackThreadResolver {
-    /** Each attempt reads the thread back first, so a repeated change is safe. */
-    static final int MAX_ATTEMPTS = 8;
-
-    static final String LANE = "feedback-thread:";
-
     private final FeedbackThreadResolutionRepository resolutions;
     private final FeedbackBasisRepository basis;
+    private final FeedbackRepository feedback;
     private final ThreadEvidence results;
     private final FeedbackThreadEvidence evidence;
     private final ItemIndexService itemLocks;
-    private final AgentActions actions;
-    private final ObjectMapper mapper;
+    private final Messages.Threads messages;
     private final Clock clock;
-
-    record Payload(UUID resolutionId, int generation) {}
 
     @ApplicationModuleListener
     public void recorded(ProblemLineageRecorded event) {
@@ -71,7 +61,15 @@ class FeedbackThreadResolver {
         itemLocks.lock(workspaceId, itemId);
         // A publication can wait behind a later mark or removal, also while it waits for the item.
         if (mark != null && basis.hasIncorrectResults(workspaceId, List.of(resultId)) == mark.removed()) return;
-        for (var thread : resolutions.findOwnedThreads(workspaceId, itemId, developerId)) {
+        var threads = resolutions.findOwnedThreads(workspaceId, itemId, developerId);
+        if (threads.isEmpty()) return;
+        // A decision can enqueue several actions. Hold all existing rows before touching the first lane.
+        var held = feedback.lockIds(
+                workspaceId,
+                threads.stream().map(t -> t.getFeedbackId()).distinct().toArray(UUID[]::new));
+        messages.holdAll(workspaceId, resolutions.holdItemThreads(workspaceId, itemId));
+        for (var thread : threads) {
+            if (!held.contains(thread.getFeedbackId())) continue;
             if (resolutions.humanControlled(workspaceId, itemId, thread.getThreadRef())) continue;
             var cited = evidence.cited(workspaceId, thread.getReviewId(), thread.getFeedbackId(), thread.getPosition());
             var verdict = evidence.standing(workspaceId, cited).verdict();
@@ -97,41 +95,27 @@ class FeedbackThreadResolver {
                 .orElse(null);
         if (row == null) {
             if (!resolve) return;
-            // Two decisions can find no row at once; the second sees the first's row and asks it again.
-            int created = resolutions.insertFirstResolve(
+            resolutions.insertFirstResolve(
                     UUID.randomUUID(), workspaceId, itemId, thread.getThreadRef(), thread.getCopyId(), now);
             row = resolutions
                     .lockThread(workspaceId, itemId, thread.getThreadRef())
                     .orElseThrow();
-            if (created == 0 && !row.ask(true, thread.getCopyId(), now)) return;
-        } else {
-            // After a resolve that may be in effect, no reopen is asked where the provider cannot tell it from a
-            // person's: the thread stays resolved, and a problem that came back reaches the developer through a new
-            // note. Without such a resolve the reopen is asked, and its attempt writes nothing on such a provider.
-            if (!resolve && row.isResolveWritten() && !Boolean.TRUE.equals(row.getReopens())) {
-                // A resolve that still waits, also one that began and was deferred, must not land now.
-                if (row.withdrawPending(now)) actions.withdraw(workspaceId, LANE + row.getId());
-                return;
-            }
-            if (!row.ask(resolve, thread.getCopyId(), now)) return;
         }
-        String lane = LANE + row.getId();
-        actions.withdraw(workspaceId, lane);
-        actions.enqueue(ActionRequest.keyedByIdempotency(
-                ActionKind.RESOLVE_FEEDBACK_THREAD,
-                workspaceId,
-                lane,
-                lane + ":" + row.getGeneration() + ":" + (row.isResolved() ? "RESOLVE" : "REOPEN"),
-                mapper.valueToTree(new Payload(row.getId(), row.getGeneration())),
-                new ActionRequest.Options(developerId, MAX_ATTEMPTS, null, null, RestoreScope.NotNeeded.INSTANCE)));
+        var stop = row.getStopReason();
+        if (stop != null && stop.isFinal()) return;
+        switch (messages.want(workspaceId, row.getId(), developerId, resolve, stop != null)) {
+            case NEW, WAITING -> row.follow(thread.getCopyId(), now);
+            case WITHDRAWN -> row.record(FeedbackThreadStopReason.WITHDRAWN, now);
+            case UNCHANGED -> {}
+        }
     }
 
-    /** Standing that is no longer proven withdraws a resolve that has not begun to write; a written one stays. */
     private void withdrawUnstarted(
             long workspaceId, long itemId, FeedbackThreadResolutionRepository.OwnedThread thread) {
         var row = resolutions
                 .lockThread(workspaceId, itemId, thread.getThreadRef())
                 .orElse(null);
-        if (row != null && row.withdrawUnstarted(clock.instant())) actions.withdraw(workspaceId, LANE + row.getId());
+        if (row != null && row.getStopReason() == null && messages.withdrawUnstarted(workspaceId, row.getId()))
+            row.record(null, clock.instant());
     }
 }

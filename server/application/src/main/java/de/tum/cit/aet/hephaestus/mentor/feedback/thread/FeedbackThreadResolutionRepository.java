@@ -65,11 +65,10 @@ public interface FeedbackThreadResolutionRepository extends JpaRepository<Feedba
     Optional<FeedbackThreadResolution> lockById(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
 
     /** Records a first ask to resolve the thread, unless a row for it exists. 1 when this call recorded it. */
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Modifying(flushAutomatically = true)
     @Query(value = """
-        INSERT INTO feedback_thread_resolution(id, workspace_id, item_id, thread_ref, copy_id, resolved, state,
-          generation, resolve_written, changed_at)
-        VALUES (:id, :workspaceId, :itemId, :threadRef, :copyId, true, 'PENDING', 1, false, :at)
+        INSERT INTO feedback_thread_resolution(id, workspace_id, item_id, thread_ref, copy_id, changed_at)
+        VALUES (:id, :workspaceId, :itemId, :threadRef, :copyId, :at)
         ON CONFLICT ON CONSTRAINT uk_feedback_thread_resolution_thread DO NOTHING
         """, nativeQuery = true)
     int insertFirstResolve(
@@ -79,4 +78,20 @@ public interface FeedbackThreadResolutionRepository extends JpaRepository<Feedba
             @Param("threadRef") String threadRef,
             @Param("copyId") UUID copyId,
             @Param("at") Instant at);
+
+    interface Location {
+        long getItemId();
+
+        String getThreadRef();
+    }
+
+    @Query(
+            "select r.itemId as itemId,r.threadRef as threadRef from FeedbackThreadResolution r where r.workspaceId = :workspaceId and r.id = :id")
+    Optional<Location> location(long workspaceId, UUID id);
+
+    @Query(value = """
+        SELECT id FROM feedback_thread_resolution WHERE workspace_id=:workspaceId AND item_id=:itemId
+        ORDER BY id FOR UPDATE
+        """, nativeQuery = true)
+    List<UUID> holdItemThreads(long workspaceId, long itemId);
 }
