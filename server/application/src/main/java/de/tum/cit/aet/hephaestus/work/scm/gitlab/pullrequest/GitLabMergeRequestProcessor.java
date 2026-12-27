@@ -268,15 +268,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
     @Nullable
     public PullRequest process(GitLabMergeRequestEventDTO event, ProcessingContext context) {
         Processed processed = processInternal(event, context);
-        if (processed == null) return null;
-        PullRequest pr = processed.pr();
-        boolean opening = "open".equals(context.webhookAction()) && processed.before() != null;
-        if (opening && pr.getState() == Issue.State.OPEN && pr.getDeletedAt() == null) {
-            eventPublisher.publishEvent(new ScmDomainEvent.PullRequestCreated(
-                    ScmEventPayload.PullRequestData.from(pr),
-                    EventContext.from(context).withoutReport()));
-        }
-        return pr;
+        return processed == null ? null : processed.pr();
     }
 
     /**
@@ -371,6 +363,13 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
                                 EventContext.from(context)
                                         .withSourceKey(ScmEventIdentity.push(existing.getId(), attrs.oldrev(), head))));
                     }
+                    if ("open".equals(attrs.action())
+                            && before == Issue.State.OPEN
+                            && existing.getDeletedAt() == null) {
+                        eventPublisher.publishEvent(new ScmDomainEvent.PullRequestCreated(
+                                ScmEventPayload.PullRequestData.from(existing),
+                                EventContext.from(context).withoutReport()));
+                    }
                     return new Processed(existing, before);
                 }
             }
@@ -401,11 +400,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
                 author,
                 mergedBy,
                 milestoneId,
-                Objects.requireNonNull(context.repository()),
-                context,
-                isNew,
-                previousTitle,
-                previousBody);
+                Objects.requireNonNull(context.repository()));
 
         if (pr == null) return null;
 
@@ -430,6 +425,14 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
         var prData = ScmEventPayload.PullRequestData.from(pr);
         var eventCtx = EventContext.from(context);
         Instant hookAt = parseGitLabTimestamp(attrs.updatedAt());
+        if (isNew) {
+            eventPublisher.publishEvent(new ScmDomainEvent.PullRequestCreated(prData, eventCtx));
+        } else if ("open".equals(attrs.action()) && pr.getState() == Issue.State.OPEN && pr.getDeletedAt() == null) {
+            eventPublisher.publishEvent(new ScmDomainEvent.PullRequestCreated(prData, eventCtx.withoutReport()));
+        } else {
+            eventPublisher.publishEvent(new ScmDomainEvent.PullRequestUpdated(
+                    prData, authoredChanges(previousTitle, previousBody, pr), eventCtx));
+        }
         if (pushed) {
             eventPublisher.publishEvent(new ScmDomainEvent.PullRequestSynchronized(
                     prData,
@@ -960,11 +963,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
             @Nullable User author,
             @Nullable User mergedBy,
             @Nullable Long milestoneId,
-            Repository repository,
-            ProcessingContext context,
-            boolean isNew,
-            @Nullable String previousTitle,
-            @Nullable String previousBody) {
+            Repository repository) {
         if (rawId == null || iid == null) {
             log.warn("Skipped MR processing: reason=missingIdOrIid");
             return null;
@@ -1018,18 +1017,6 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
             return null;
         }
         pr.setProviderId(repository.getProviderId());
-
-        if (isNew) {
-            eventPublisher.publishEvent(new ScmDomainEvent.PullRequestCreated(
-                    ScmEventPayload.PullRequestData.from(pr), EventContext.from(context)));
-            log.debug("Created merge request: nativeId={}, iid={}", nativeId, mrNumber);
-        } else if (!"open".equals(context.webhookAction())) {
-            eventPublisher.publishEvent(new ScmDomainEvent.PullRequestUpdated(
-                    ScmEventPayload.PullRequestData.from(pr),
-                    authoredChanges(previousTitle, previousBody, pr),
-                    EventContext.from(context)));
-            log.debug("Updated merge request: nativeId={}, iid={}", nativeId, mrNumber);
-        }
 
         return pr;
     }

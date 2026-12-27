@@ -170,9 +170,9 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
             }
         } else if (pr.getHeadRefOid() == null && !ProviderStateVersion.isOlder(prDto.updatedAt(), pr.getUpdatedAt())) {
             // A comment stored the pull request without its branches, and a review without them has no version. The
-            // first head dates an undated stub so an older opening cannot move it back.
+            // update time stays: if it is before this payload, an event or a sync with the time of the payload still
+            // completes the row.
             setReviewedWork(pr, prDto);
-            if (pr.getUpdatedAt() == null && pr.getHeadRefOid() != null) pr.setUpdatedAt(prDto.updatedAt());
             pr = prRepository.save(pr);
         }
 

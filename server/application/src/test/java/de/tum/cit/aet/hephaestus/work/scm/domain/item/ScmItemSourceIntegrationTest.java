@@ -870,11 +870,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         pull = pulls.saveAndFlush(pull);
         var context = EventContext.forSync(fixture.workspace().getId(), null, type, Instant.now());
         long pullId = pull.getId();
-        transactions.executeWithoutResult(status -> {
-            var current = pulls.findById(pullId).orElseThrow();
-            publisher.publishEvent(
-                    new ScmDomainEvent.PullRequestCreated(ScmEventPayload.PullRequestData.from(current), context));
-        });
+        var headless = new ScmDomainEvent.PullRequestCreated(ScmEventPayload.PullRequestData.from(pull), context);
+        transactions.executeWithoutResult(status -> publisher.publishEvent(headless));
+        transactions.executeWithoutResult(status -> publisher.publishEvent(headless));
         var holder = writer.upsert(new ItemRegistration(
                 fixture.workspace().getId(),
                 ScmItemEvents.REPOSITORY,

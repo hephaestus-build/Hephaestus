@@ -223,7 +223,6 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
     private IdentityProvider savedProvider;
     private Workspace savedWorkspace;
 
-    @Autowired
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
