@@ -12,7 +12,6 @@ de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn is an entity
 de.tum.cit.aet.hephaestus.mentor.conversation.TeamMessage is an entity
 de.tum.cit.aet.hephaestus.mentor.conversation.TeamMessageSource is an entity
 de.tum.cit.aet.hephaestus.mentor.conversation.TeamThread is an entity
-de.tum.cit.aet.hephaestus.operations.contributors.ContributorController is a controller
 de.tum.cit.aet.hephaestus.operations.release.ReleaseActivation is an entity
 de.tum.cit.aet.hephaestus.operations.release.ReleaseStart is an entity
 de.tum.cit.aet.hephaestus.reviews.model.Problem is an entity
