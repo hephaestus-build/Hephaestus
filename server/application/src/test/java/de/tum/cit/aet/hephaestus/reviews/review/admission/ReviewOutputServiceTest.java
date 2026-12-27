@@ -1010,8 +1010,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
 
     /** A live candidate exactly as the runner submitted it. */
     private ObjectNode live(String reviewId) {
-        try (var in =
-                Objects.requireNonNull(getClass().getResourceAsStream("/agent/live-met-on-incomplete-capture.json"))) {
+        try (var in = Objects.requireNonNull(getClass().getResourceAsStream("/agent/live-met-results.json"))) {
             return (ObjectNode)
                     mapper.readTree(in).path("candidates").path(reviewId).deepCopy();
         } catch (IOException unreadable) {

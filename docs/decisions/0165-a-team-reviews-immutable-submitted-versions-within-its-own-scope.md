@@ -298,3 +298,11 @@ The rules for team work do not change.
 - `TeamReviewResultReadersIntegrationTest.shouldCountAPrivateReviewInNoStandingTrendActivityFigureOrResearchExport` covers rule 4.
 - `ReviewModelBindingsAdapterTest` covers the model choice, and that the model choice for team reviews stays the same.
 - `CapturedWorkExpirySweeperIntegrationTest` and `EndedVersionResultSweeperIntegrationTest` cover the end by age.
+
+## Update — 2026-12-27: a partial capture holds back no claim
+
+**Status of this update:** Accepted (coordinator, 2026-12-27).
+
+Decision 6 no longer requires a source captured whole for a claim that something is absent.
+A line beside the observation says what was not read.
+[ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#update--2026-12-27-a-partial-capture-holds-back-no-claim) has the decision.

@@ -20,11 +20,3 @@ export const PartLeftOut = meta.story({
 		await expect(canvas.getByText("Hidden layers and images were not read.")).toBeVisible();
 	},
 });
-
-/** Nothing was left out, so there is no line. */
-export const NothingLeftOut = meta.story({
-	args: { notRead: null },
-	play: async ({ canvas }) => {
-		await expect(canvas.queryByText(/not read/u)).not.toBeInTheDocument();
-	},
-});

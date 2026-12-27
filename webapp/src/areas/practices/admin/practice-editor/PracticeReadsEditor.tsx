@@ -21,7 +21,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { canReadComplete, groupReadSources } from "./reads-presentation";
 import { type ReadChoice, readNeedOf, withReadNeed } from "./review-settings";
 
-// Complete adds an absence claim to Required; it is not a separate capture need.
+// Complete is Required with one more condition: a partial capture withholds the review.
 const READ_CHOICE_OPTIONS = [
 	{
 		value: "REQUIRED",
@@ -304,7 +304,7 @@ function CompleteCapture({
 				<FieldDescription id={descriptionId}>
 					{complete
 						? "A partial capture then withholds the review: an incomplete list cannot tell “it is not there” apart from “we did not fetch it”."
-						: "Lets the review say that something is missing from this source."}
+						: "A partial capture is reviewed too, and Hephaestus says beside the observation what it did not read."}
 				</FieldDescription>
 			</FieldContent>
 		</Field>

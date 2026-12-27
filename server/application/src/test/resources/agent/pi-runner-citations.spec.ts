@@ -369,11 +369,7 @@ const live = z
 	.object({
 		candidates: z.record(z.string(), z.looseObject({ citations: z.array(z.looseObject({})) })),
 	})
-	.parse(
-		JSON.parse(
-			readFileSync(new URL("live-met-on-incomplete-capture.json", import.meta.url), "utf8"),
-		),
-	);
+	.parse(JSON.parse(readFileSync(new URL("live-met-results.json", import.meta.url), "utf8")));
 
 /** A citation as the session cites it in this workspace: the live range, or only its first line. */
 function staged(citation: Record<string, unknown>, firstLine = false) {

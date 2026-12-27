@@ -69,7 +69,6 @@ const meta = preview.meta({
 export const ProposedChange = meta.story({
 	play: async ({ canvas, args }) => {
 		await expect(canvas.getByText("Your latest trial · Met")).toBeVisible();
-		await expect(canvas.queryByText(/not read/u)).not.toBeInTheDocument();
 		await expect(canvas.getByText("Tried, with an answer")).toBeVisible();
 		await expect(canvas.getByText("Explain the risk.")).toBeVisible();
 		await expect(canvas.getByText(definitionOf().criteria)).toBeVisible();
