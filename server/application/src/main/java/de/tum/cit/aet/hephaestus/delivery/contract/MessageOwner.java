@@ -56,7 +56,7 @@ public interface MessageOwner {
     interface Threads {
         Destination place(long workspaceId, UUID id, int generation, boolean resolved, boolean check);
 
-        /** Refreshes the address from stored work after the write fence, without contacting the tool. */
+        /** Refreshes the server URL and subject from stored work after the write fence, without contacting the tool. */
         Destination current(ThreadPlace pinned);
 
         /** Locks the person and the work before the owner row. REPLAN keeps the request open for a new address. */

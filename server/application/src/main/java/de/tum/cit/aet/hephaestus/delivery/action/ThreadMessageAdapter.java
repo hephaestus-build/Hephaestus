@@ -98,11 +98,9 @@ public class ThreadMessageAdapter implements ToolActionAdapter {
         });
         if (!begun) return refusal.get();
         var current = owner.current(place);
-        if (!(current instanceof MessageOwner.ThreadPlace now)
-                || now.connectionId() != place.connectionId()
-                || !now.address().equals(place.address())
-                || !now.tool().equals(place.tool())
-                || !connected(now, writer)) return new ActionResult.Reread(Duration.ofSeconds(30));
+        if (!(current instanceof MessageOwner.ThreadPlace now) || !connected(now, writer))
+            return new ActionResult.Reread(Duration.ofSeconds(30));
+        // A withdrawal after the fence cannot stop the one provider call already in flight.
         var change = writer.resolveThread(now, now.address(), resolved, actor);
         return switch (change.outcome()) {
             case DONE -> new ActionResult.Done(null);

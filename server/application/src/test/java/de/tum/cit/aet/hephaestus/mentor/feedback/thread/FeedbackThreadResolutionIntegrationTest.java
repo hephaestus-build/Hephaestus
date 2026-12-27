@@ -240,6 +240,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     private static final FeedbackTarget.Place NOW =
             new FeedbackTarget.Place("https://example.test", "octo/renamed#1", 42L, null, null);
 
+    private final ActiveConnection connection = mock(ActiveConnection.class);
     private final Threads provider = new Threads();
     private final FeedbackTargetResolver targets = mock(FeedbackTargetResolver.class);
     private FeedbackTarget target;
@@ -301,7 +302,6 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         proxy.addAdvice(new TransactionInterceptor(
                 (TransactionManager) transactionManager, new AnnotationTransactionAttributeSource()));
         var sources = mock(ActiveConnections.class);
-        var connection = mock(ActiveConnection.class);
         when(connection.connectionId()).thenReturn(1L);
         when(connection.isAt(NOW.serverUrl())).thenReturn(true);
         when(connection.providerAccountId())
@@ -521,6 +521,36 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         assertThat(run(pending)).containsInstanceOf(ActionResult.Done.class);
         assertThat(provider.writtenCopies).containsExactly(current.getCopyId());
         assertThat(provider.changes).containsExactly(thread);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"connection", "server", "account"})
+    void shouldRetryBeforeTheFenceWhenTheConnectionNoLongerMatches(String mismatch) {
+        var first = sealed("c1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        String thread = note(first, problems(first));
+        sealed("c2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        switch (mismatch) {
+            case "connection" -> when(connection.connectionId()).thenReturn(2L);
+            case "server" -> when(connection.isAt(NOW.serverUrl())).thenReturn(false);
+            case "account" -> when(connection.providerAccountId()).thenReturn("another account");
+            default -> throw new AssertionError(mismatch);
+        }
+        var pending = resolution(thread);
+        assertThat(run(pending)).containsInstanceOf(ActionResult.Retry.class);
+        assertThat(resolution(thread)).isEqualTo(pending);
+        assertThat(provider.writtenCopies).isEmpty();
+    }
+
+    @Test
+    void shouldReadAgainWithoutWritingWhenTheConnectionChangesAfterTheFence() {
+        var first = sealed("c1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        String thread = note(first, problems(first));
+        sealed("c2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        when(connection.connectionId()).thenReturn(1L, 2L);
+        assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Reread.class);
+        assertThat(resolution(thread).getActor()).isEqualTo(Threads.BOT);
+        assertThat(resolution(thread).getState()).isEqualTo(FeedbackThreadResolutionState.PENDING);
+        assertThat(provider.writtenCopies).isEmpty();
     }
 
     @Test
