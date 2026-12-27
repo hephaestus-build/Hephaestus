@@ -44,7 +44,6 @@ final class CapturedPersonDataContributor implements PersonDataCatalog.Store, Pe
         return store.store();
     }
 
-    /** A live store stays live: an erasure frozen before it existed takes an empty selection for it. */
     @Override
     public boolean selectionMustStayUnchanged() {
         return store.selectionMustStayUnchanged();

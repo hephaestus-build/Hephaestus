@@ -1573,6 +1573,50 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         assertThat(deleted).isEmpty();
     }
 
+    /**
+     * The request selected again, and waits for a send. Then an upgrade registers a store, and the send ends without
+     * Slack's confirmation. The selection for the new store also freezes the line, and must stop for it: the reply step
+     * would not find it new.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldStopForASendThatEndsUnconfirmedBeforeAPassSelectsANewStore(boolean confirmedLine) {
+        @Nullable Asked earlier = null;
+        if (confirmedLine) {
+            earlier = ended(main, CHANNEL);
+            post(earlier, Duration.ofHours(2));
+            endPost(earlier, "UNCERTAIN", "WRITE_UNCONFIRMED");
+        }
+        Asked onItsWay = ended(main, CHANNEL);
+        post(onItsWay, Duration.ZERO);
+        UUID request = previewId();
+        personData.requestErasure(request, administrator, false, confirmedLine);
+        personData.run(request);
+        assertThat(personData.get(request).request().getWaitingFor())
+                .isEqualTo(PersonDataRequest.WaitingFor.SLACK_REPLY_DELETION);
+        jdbc.update(
+                "UPDATE person_data_request SET selections_json=(selections_json::jsonb - 'agent_run')::text WHERE id=?",
+                request);
+        endPost(onItsWay, "UNCERTAIN", "WRITE_UNCONFIRMED");
+
+        personData.run(request);
+
+        var stopped = personData.get(request);
+        assertThat(stopped.request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        assertThat(stopped.request().getFailureCode()).isEqualTo("EXTERNAL_COPIES_REQUIRE_REMOVAL");
+        assertThat(stopped.copies())
+                .containsExactly(new ListedCopy(
+                        workspace.getId(),
+                        earlier == null ? unconfirmedAnswers(onItsWay, 1) : unconfirmedAnswers(earlier, 2),
+                        CopyHandler.ADMINISTRATOR));
+
+        personData.requestErasure(request, administrator, false, true);
+        personData.run(request);
+
+        assertComplete(request);
+        assertThat(deleted).isEmpty();
+    }
+
     /** #5842: a send that ended badly before the admission, found between the preview and it, needs a new preview. */
     @Test
     void shouldAskForANewPreviewWhenAnAnswerEndsUnconfirmedAfterIt() {
