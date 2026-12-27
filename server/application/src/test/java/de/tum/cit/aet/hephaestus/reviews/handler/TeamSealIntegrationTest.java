@@ -549,7 +549,8 @@ class TeamSealIntegrationTest extends BaseIntegrationTest {
                                         json.createObjectNode().put("summary", summary),
                                         List.of())),
                                 List.of(),
-                                null))
+                                null),
+                        false)
                 .correctable();
     }
 
