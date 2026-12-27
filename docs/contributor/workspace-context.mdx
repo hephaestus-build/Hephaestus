@@ -167,6 +167,15 @@ The owner function `workspace_review_scope` returns the two modes for one worksp
 It refuses a different bound workspace. A deleted workspace has no answer.
 A missing row for an existing workspace is an error. A default could include someone the admin left out.
 
+The save of a [workflow package](./practice-catalog.mdx#workflow-packages) binds its workspace.
+A reader of `workflow_version` can be bound to a person or a team, or to nothing.
+Thus `WorkflowVersionRepository` reads the table through the owner function `practice_workflows`.
+It takes the workspace and the IDs, and returns only the packages of that workspace.
+
+The purge of a personal space runs while its account is bound.
+Thus `PracticePurgeRepository` deletes the packages through the owner function `delete_practice_workflows`.
+While another workspace is bound, both functions refuse the call.
+
 ## Person-owned tables
 
 Mark a person-owned entity with `@PersonOwned`.

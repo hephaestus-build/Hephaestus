@@ -81,6 +81,19 @@ erDiagram
         VARCHAR(96) comparability_class
         TIMESTAMPTZ dismissed_at
         BIGINT meaning_key "NOT NULL"
+        BIGINT workflow_version_id FK
+        VARCHAR(64) workflow_practice_key
+    }
+
+    WorkflowVersion {
+        BIGINT id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        VARCHAR(64) workflow_key UK "NOT NULL"
+        INTEGER version UK "NOT NULL"
+        VARCHAR(64) digest UK "NOT NULL"
+        JSONB files "NOT NULL"
+        VARCHAR(64) source_commit
+        TIMESTAMPTZ created_at "NOT NULL"
     }
 
     Account["Account · Accounts"]
@@ -97,7 +110,9 @@ erDiagram
     Workspace ||--o{ PracticeGroup : has
     Account ||--o{ PracticeVersion : has
     Practice ||--o{ PracticeVersion : has
+    WorkflowVersion ||--o{ PracticeVersion : has
     Workspace ||--o{ PracticeVersion : has
+    Workspace ||--o{ WorkflowVersion : has
 
     %% Styling
     classDef primaryEntity stroke-width:2px

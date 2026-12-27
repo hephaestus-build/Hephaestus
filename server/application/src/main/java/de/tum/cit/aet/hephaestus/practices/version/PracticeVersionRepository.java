@@ -89,14 +89,18 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository$ReviewDigestRow(
-            v.id, v.practice.id, v.reviewDigest)
+            v.id, v.practice.id, v.reviewDigest, v.workflowVersionId, v.workflowPracticeKey)
         FROM PracticeVersion v
         WHERE v.workspaceId = :workspaceId AND v.practice.id IN :practiceIds
         """)
     List<ReviewDigestRow> findReviewDigests(long workspaceId, Collection<Long> practiceIds);
 
     record ReviewDigestRow(
-            long versionId, long practiceId, @Nullable String reviewDigest) {}
+            long versionId,
+            long practiceId,
+            @Nullable String reviewDigest,
+            @Nullable Long workflowVersionId,
+            @Nullable String workflowPracticeKey) {}
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository$VersionMeaning(v.id, v.meaningKey)
@@ -107,23 +111,31 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
 
     record VersionMeaning(long versionId, long meaningKey) {}
 
+    /** The versions of the practice with the same digest and the same package: only they check in the same way. */
     @Query("""
         SELECT same.id FROM PracticeVersion asked JOIN PracticeVersion same
           ON same.workspaceId = :workspaceId AND same.practice.id = asked.practice.id
         WHERE asked.workspaceId = :workspaceId AND asked.id = :versionId
-          AND (same.id = asked.id OR same.reviewDigest = asked.reviewDigest)
+          AND (same.id = asked.id OR (same.reviewDigest = asked.reviewDigest
+            AND same.workflowVersionId IS NOT DISTINCT FROM asked.workflowVersionId
+            AND same.workflowPracticeKey IS NOT DISTINCT FROM asked.workflowPracticeKey))
         """)
     List<Long> findWithSameDigest(long workspaceId, long versionId);
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository$Question(
-            v.id, v.practice.id, v.definition)
+            v.id, v.practice.id, v.definition, v.workflowVersionId, v.workflowPracticeKey)
         FROM PracticeVersion v
         WHERE v.workspaceId = :workspaceId AND v.id IN :ids
         """)
     List<Question> findQuestions(long workspaceId, Collection<Long> ids);
 
-    record Question(long versionId, long practiceId, JsonNode definition) {}
+    record Question(
+            long versionId,
+            long practiceId,
+            JsonNode definition,
+            @Nullable Long workflowVersionId,
+            @Nullable String workflowPracticeKey) {}
 
     @Modifying
     @Query(value = "DELETE FROM practice_version WHERE workspace_id = :workspaceId", nativeQuery = true)

@@ -38,7 +38,8 @@ class PracticeVersionIdentityTest extends BaseUnitTest {
                 default -> null;
             }),
             new PracticeIdentities(),
-            digests);
+            digests,
+            mock(StoredWorkflows.class));
 
     @Test
     void shouldGiveAnEditThatChangesTheJudgementANewClassUnderTheSameKey() {
