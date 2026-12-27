@@ -396,10 +396,10 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
 
     /**
      * Marks the selected copies erased, then cancels their running jobs and deletes their jobs' attempt inputs and steps.
-     * From then on, no attempt can admit or retain the copies or store a step, and only {@link #removeErasedFolders} removes the folders
-     * of their jobs, in a later reconcile pass once leases are released. The copies are erased before the jobs stop,
-     * so an attempt that a cancellation ends never finds its folder unclaimed: its release and the sweep leave the
-     * folder to erasure, which removes and counts it.
+     * From then on, no attempt can admit or retain the copies or store a step, and only {@link #removeErasedFolders}
+     * removes the folders of their jobs, in a later reconcile pass once leases are released. The copies are erased
+     * before the jobs stop, so an attempt that a cancellation ends never finds its folder unclaimed: its release and the
+     * sweep leave the folder to erasure, which removes and counts it.
      */
     private void requestRemoval(PersonDataSelection selection) {
         var jobs = new LinkedHashMap<UUID, Long>();

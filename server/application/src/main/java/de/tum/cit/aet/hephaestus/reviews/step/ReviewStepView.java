@@ -9,6 +9,9 @@ import tools.jackson.databind.JsonNode;
 /**
  * One try of a step, as a reader of the review learns of it.
  *
+ * @param path the place of the step; in the review of a person's own work, a round of a loop has a number there and in the
+ *     other paths
+ * @param outputDigest null while there is no output, and in the review of a person's own work
  * @param startedAt null in the review of a person's own work
  * @param loopKey the readable key of the round; null when the step has none, and unless {@code content} is STORED
  * @param output the stored output, only of a single step that was asked for

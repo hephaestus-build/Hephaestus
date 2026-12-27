@@ -52,7 +52,10 @@ export interface StepAt {
 	kind: StepKind;
 	/** What tells one round of a loop from the others, such as a file path. It may name work: the path holds its digest. */
 	key?: string;
-	/** The number of an independent answer to the same question. A second try of a vote keeps its number. */
+	/**
+	 * The number of an independent answer to the same question. A later attempt keeps it. A retry in the same run
+	 * belongs in `work`, because a run uses each path once.
+	 */
 	vote?: number;
 	/** Everything the work depends on besides the steps in `dependsOn`. A changed input never gets an old output. */
 	input: Json;
@@ -321,7 +324,8 @@ export function reviewSteps(gateway: StepGateway): ReviewSteps {
 					await finish(begun.stepId, {
 						status: "FAILED",
 						reason: reasonOf(error),
-						error: error instanceof Error ? error.message.slice(0, 500) : null,
+						// Redacted before the cut: half a credential at the limit would match nothing.
+						error: error instanceof Error ? gateway.redact(error.message).slice(0, 500) : null,
 					});
 				}
 				throw error;

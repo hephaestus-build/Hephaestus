@@ -137,7 +137,7 @@ void test("a name that could hold work, and a place used twice, are refused befo
 
 void test("a failed step names its reason and keeps the error of the work", async () => {
 	const failure = new StepError("READ_DENIED", "no access, sandbox-token");
-	const { steps, sent } = gateway([run, ended, run, ended, run, ended, run, ended]);
+	const { steps, sent } = gateway([run, ended, run, ended, run, ended, run, ended, run, ended]);
 
 	await assert.rejects(
 		steps.step(at({ key: "1" }), async () => {
@@ -159,10 +159,17 @@ void test("a failed step names its reason and keeps the error of the work", asyn
 	assert.equal(sent[3]?.body.reason, "PROGRAM_FAILED");
 	assert.equal(String(sent[3].body.error).length, 500);
 	await assert.rejects(
+		steps.step(at({ key: "5" }), async () => {
+			throw new Error(`${"x".repeat(495)}sandbox-token`);
+		}),
+		Error,
+	);
+	assert.equal(sent[5]?.body.error, `${"x".repeat(495)}***`);
+	await assert.rejects(
 		steps.step(at({ key: "3" }), async () => "x".repeat(STEP_LIMITS.outputBytes)),
 		(error) => error instanceof StepError && !error.stops && error.code === "LIMIT",
 	);
-	assert.equal(sent[5]?.body.reason, "LIMIT");
+	assert.equal(sent[7]?.body.reason, "LIMIT");
 	let deep: Json = null;
 	for (let level = 0; level < 5000; level += 1) {
 		deep = [deep];
@@ -171,7 +178,7 @@ void test("a failed step names its reason and keeps the error of the work", asyn
 		steps.step(at({ key: "4" }), async () => deep),
 		(error) => error instanceof StepError && error.code === "INVALID_OUTPUT",
 	);
-	assert.equal(sent[7]?.body.reason, "INVALID_OUTPUT");
+	assert.equal(sent[9]?.body.reason, "INVALID_OUTPUT");
 });
 
 void test("an output that the server cannot store ends the step as failed", async () => {

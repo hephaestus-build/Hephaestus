@@ -437,28 +437,38 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
                 audience,
                 null));
         copy(review, "COMPLETE");
-        done("read", "{\"quote\":\"text\"}");
-        var failed = steps.begin(fence(), step("judge", "read"));
+        String round = "[" + CanonicalDigest.sha256Hex("src/App.java").substring(0, 32) + "]";
+        String check = "check" + round;
+        done(check, "{\"quote\":\"text\"}");
+        var failed = steps.begin(fence(), step(check + "/judge~2", check));
         steps.fail(fence(), failed.stepId(), ReviewStepReason.MODEL_FAILED, "The model said: text");
         boolean personal = audience == ReviewAudience.PERSONAL;
         var content = personal ? ReviewStepView.Content.HIDDEN : ReviewStepView.Content.STORED;
 
-        var read = view("read");
+        String shown = personal ? "check[1]" : check;
+
+        var read = view(check);
         assertThat(read.content()).isEqualTo(content);
+        assertThat(read.path()).isEqualTo(shown);
+        assertThat(read.outputDigest() == null).isEqualTo(personal);
         assertThat(read.startedAt() == null).isEqualTo(personal);
         assertThat(read.output()).isEqualTo(personal ? null : json("{\"quote\":\"text\"}"));
-        var judge = view("judge");
+        var judge = view(check + "/judge~2");
         assertThat(judge.reason()).isEqualTo(ReviewStepReason.MODEL_FAILED);
-        assertThat(judge.dependsOn()).containsExactly("read");
+        assertThat(judge.path()).isEqualTo(shown + "/judge~2");
+        assertThat(judge.parentPath()).isEqualTo(shown);
+        assertThat(judge.dependsOn()).containsExactly(shown);
         assertThat(judge.error()).isEqualTo(personal ? null : "The model said: text");
         assertThat(query.ofReview(workspace, reviewId()))
                 .as("the list")
                 .hasSize(2)
-                .allSatisfy(each -> {
-                    assertThat(each.output()).isNull();
-                    assertThat(each.error()).isNull();
-                    assertThat(each.content()).isEqualTo(content);
-                });
+                .extracting(ReviewStepView::path)
+                .containsExactly(shown, shown + "/judge~2");
+        assertThat(query.ofReview(workspace, reviewId())).allSatisfy(each -> {
+            assertThat(each.output()).isNull();
+            assertThat(each.error()).isNull();
+            assertThat(each.content()).isEqualTo(content);
+        });
     }
 
     private ReviewAdmissionData.Pending running(ReviewIntegrationData.Scenario of) {
