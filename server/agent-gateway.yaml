@@ -1944,8 +1944,8 @@ paths:
   /internal/llm/check-result:
     post:
       description: |-
-        Checks one result before staging. A follow-up can only use a grant for an unsupported absence claim. The
-         runner keeps its result when a check fails, so a failed check is no error of the attempt.
+        Checks one result before staging. The runner keeps its result when a check fails, so a failed check is no error
+         of the attempt.
       parameters:
         - description: The run that the sandbox holds
           in: header
@@ -1961,12 +1961,6 @@ paths:
           schema:
             type: string
             pattern: ^[1-9][0-9]{0,8}$
-        - in: query
-          name: followUp
-          required: false
-          schema:
-            type: boolean
-            default: false
       requestBody:
         content:
           application/json:
@@ -3699,7 +3693,6 @@ components:
       description: |-
         What a read-only check of one submitted result found that a correction can answer. A check stores no result and
          withholds nothing. <code>correctable</code> is true when the attempt grants this candidate a correction, or did before.
-         A follow-up is the last correction of an unsupported absence claim about an introduced problem.
          Staging checks the result again.
       properties:
         correctable:

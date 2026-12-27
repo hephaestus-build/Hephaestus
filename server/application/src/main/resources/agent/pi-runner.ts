@@ -102,7 +102,6 @@ import {
 	answerOf,
 	answerToolSchema,
 	checkRefusal,
-	dutyQuoted,
 	type KeepRefusal,
 	type PracticeQuestion,
 	type QuestionAnswer,
@@ -168,14 +167,7 @@ import {
 	stopSession,
 	scheduleDeadline,
 } from "./pi-session-lifecycle.ts";
-import {
-	REPAIR_LIMIT,
-	type SessionReads,
-	insideRoot,
-	scanAbsenceQuestion,
-	uncheckedPart,
-	unreadCheckoutClaim,
-} from "./pi-session-reads.ts";
+import { REPAIR_LIMIT, type SessionReads, insideRoot } from "./pi-session-reads.ts";
 import { openRunSession } from "./pi-session.ts";
 import { SUPPORTED_SCHEMA_VERSION, taskPaths, resolveTaskPaths } from "./pi-task-paths.ts";
 import { hasText, isBlank } from "./pi-text.ts";
@@ -399,32 +391,6 @@ class UnreadEvidenceError extends RefusalError {
 	}
 }
 
-/** Refuses a problem that states a part of the work that the review did not read, not a defect that it confirmed. */
-function validateConfirmedProblems(problems: readonly Problem[], briefOnly: boolean): void {
-	for (const problem of problems) {
-		const clause = uncheckedPart(problem);
-		if (clause !== undefined) {
-			throw new Error(
-				`the problem "${problem.summary}" says "${clause}": that is a part of the work this review did not read, not a defect it confirmed. ${briefOnly ? ANSWER_ONLY_A_SHOWN_DEFECT : CONFIRM_THE_PROBLEM}`,
-			);
-		}
-	}
-}
-
-/** What a session does with a problem that states a part it did not read. */
-const CONFIRM_THE_PROBLEM = `Read that part and confirm a defect, then send the problem again with what you read; or retract the problem. What the review did not read goes in the result's evidence.openQuestions, never in a problem. If the words describe what the code does, say so, for example "the handler never verifies the signature". When this review must record its result and confirmed no other problem, submit ${NO_RESULT}.`;
-
-/** The same for a question session, which can neither read nor end without an answer. */
-const ANSWER_ONLY_A_SHOWN_DEFECT =
-	"Answer no only for a defect that the brief shows; otherwise answer open and name the part in nextStep.";
-
-/**
- * How a correction leaves out a claim about the whole checkout that no search backs. Naming another source would keep the
- * claim where no marker finds it, and nothing compares the corrected outcome with the first one.
- */
-const WITHOUT_THE_SEARCH =
-	"Without that search, also remove what only it could show, whatever source you name. Keep the outcome only if the cited lines carry it; otherwise submit COULD_NOT_DETERMINE.";
-
 /** What each admission refusal that a correction can answer asks of the corrected result. */
 const CORRECTION_ASKS: Readonly<Record<string, string>> = {
 	met_on_incomplete_capture:
@@ -433,49 +399,23 @@ const CORRECTION_ASKS: Readonly<Record<string, string>> = {
 		"Cite within one element, in every citation that the refusal names: it also names the elements that the cited lines cross. Cite one line per citation, and a claim that rests on several lines cites each line in its own citation.",
 	quote_unverified:
 		"Quote the cited lines exactly as they read, in every citation that the refusal names.",
-	duty_quote_unverified:
-		"Quote exact words of the practice's criteria where the refusal names them, as the criteria above read.",
 	basis_citation_out_of_range: "Point the basis at one of the problem's own citations.",
-	consulted_source_unread: `This session has no search of the whole checkout to the end that counts. Call the grep tool, not grep in bash, on the root of the checkout, with ignoreCase, without a glob, and with single words of what the result says is absent, joined by |. If the search is cut, raise limit or use a longer word. Then submit the result again. Or submit it without the claim about the rest of the repository, and name as consulted only the sources that you searched. ${WITHOUT_THE_SEARCH}`,
-	absence_not_searched: `Search again with single words: call the grep tool on the root of the checkout, with ignoreCase, without a glob, and with words that the claim holds, joined by |. A pattern with a space, a slash, a dot or a bracket does not count, and a claim that lists several things needs a searched word for each. For a claim that names a whole category, do not search again: reword it to say that no file in the repository contains the words that you searched for and did not find, as in "no file in the repository contains the words persisted, contract or auth". Then submit the result again; or submit it without the absence claim. ${WITHOUT_THE_SEARCH}`,
-	absence_hits_unexplained: "Say in the result what the matches of the search are.",
-	problem_unconfirmed: CONFIRM_THE_PROBLEM,
 	absence_unbounded:
 		'The capture did not read the content that the refusal names. Keep the claim only for the text that was read: name that content as the limit in evidence.search.boundary of a search that consulted the source and in the summary or the problem\'s explanation, for example "among the text on the board, without its images". Or submit COULD_NOT_DETERMINE, with an open question that names that content as a limit of this review.',
 };
 
-/** The asks that differ for a question session, which cannot search and gives an answer, not a result. */
+/** The asks that differ for a question session, which gives an answer, not a result. */
 const QUESTION_CORRECTION_ASKS: Readonly<Record<string, string>> = {
 	...CORRECTION_ASKS,
 	met_on_incomplete_capture:
 		"The capture left part of the work out or is partial, so no answer can speak for all of it or say that something is absent from it. Either remove the words that speak for the whole (every, each, all, only, no, none) and claim only what the cited lines show; or answer open, and name the left-out content in nextStep.",
-	consulted_source_unread:
-		"You cannot search the repository. Claim only what the brief shows, or answer open.",
-	absence_not_searched:
-		"You cannot search the repository. Claim only what the brief shows, or answer open.",
-	absence_hits_unexplained:
-		"You cannot search the repository. Claim only what the brief shows, or answer open.",
-	problem_unconfirmed: ANSWER_ONLY_A_SHOWN_DEFECT,
 	absence_unbounded:
 		"The capture did not read the content that the refusal names, so do not say that the work lacks something which that content could hold. Claim only what the cited lines show; or answer open, and name that content in nextStep.",
 };
 
-const ABSENCE_REASONS = new Set([
-	"absence_not_searched",
-	"consulted_source_unread",
-	"absence_hits_unexplained",
-]);
-
-function correctionText(
-	refusals: ResultCheck["refusals"],
-	briefOnly: boolean,
-	last: boolean,
-): string {
+function correctionText(refusals: ResultCheck["refusals"], briefOnly: boolean): string {
 	const askOf = briefOnly ? QUESTION_CORRECTION_ASKS : CORRECTION_ASKS;
 	const named = refusals.map((refusal) => `\`${refusal.reason}\`: ${refusal.message}`).join("; ");
-	if (last) {
-		return `admission would withhold this result — ${named}. This is the last correction. Submit the same problem with the same cited lines and the same next step. Remove the refused sentence wherever it occurs, including in evidence.search. Do not replace it with another statement about what the repository has or lacks. If the cited lines do not support the problem without that sentence, submit COULD_NOT_DETERMINE.`;
-	}
 	const asks = [...new Set(refusals.map((refusal) => askOf[refusal.reason]))]
 		.filter((ask) => ask !== undefined)
 		.join(" ");
@@ -543,13 +483,13 @@ function validateDomainBasis(
 		}
 		if (!scan && change && problem.basis.type === "state") {
 			throw new Error(
-				`state_basis_not_allowed: problems.${index}.basis.type: an ITEM change needs introduced, worsened or duty basis. Corrected field example: ${JSON.stringify({ basis: { type: "introduced", head: 0, explanation: "<how the cited NEW line introduces this problem>" } })}. This is a shape example; choose introduced only if the changed line proves introduction, worsened only with OLD and NEW witnesses, or duty with an exact criterionQuote and event index. Otherwise remove the problem.`,
+				`state_basis_not_allowed: problems.${index}.basis.type: an ITEM change needs introduced, worsened or duty basis. Corrected field example: ${JSON.stringify({ basis: { type: "introduced", head: 0, explanation: "<how the cited NEW line introduces this problem>" } })}. This is a shape example; choose introduced only if the changed line proves introduction, worsened only with OLD and NEW witnesses, or duty with a criterionQuote and event index. Otherwise remove the problem.`,
 			);
 		}
 		// The server accepts a state basis only in a scan.
 		if (!scan && assignment !== undefined && problem.basis.type === "state") {
 			throw new Error(
-				`state_basis_not_allowed: problems.${index}.basis.type: this item needs duty basis. Corrected field example: ${JSON.stringify({ basis: { type: "duty", criterionQuote: "<the criteria's exact words>", event: 0, explanation: problem.basis.explanation } })}. Use duty with an exact criterionQuote and the index of the citation that shows the event. Otherwise remove the problem.`,
+				`state_basis_not_allowed: problems.${index}.basis.type: this item needs duty basis. Corrected field example: ${JSON.stringify({ basis: { type: "duty", criterionQuote: "<the part of the criteria that the problem rests on>", event: 0, explanation: problem.basis.explanation } })}. Use duty with a criterionQuote and the index of the citation that shows the event. Otherwise remove the problem.`,
 			);
 		}
 		if (
@@ -559,31 +499,9 @@ function validateDomainBasis(
 			(problem.basis.type === "introduced" || problem.basis.type === "worsened")
 		) {
 			throw new Error(
-				`basis_revision_unsupported: problems.${index}.basis.type: ${assignment.kind} work is not a change, so nothing in it is introduced or worsened. Name what the criteria require that the work lacks, with basis type duty. Corrected field example: ${JSON.stringify({ basis: { type: "duty", criterionQuote: "<the criteria's exact words>", event: 0, explanation: "<what the criteria require that the work lacks>" } })}. Use duty with an exact criterionQuote and the index of the citation that shows the event. Otherwise remove the problem.`,
+				`basis_revision_unsupported: problems.${index}.basis.type: ${assignment.kind} work is not a change, so nothing in it is introduced or worsened. Name what the criteria require that the work lacks, with basis type duty. Corrected field example: ${JSON.stringify({ basis: { type: "duty", criterionQuote: "<the part of the criteria that the problem rests on>", event: 0, explanation: "<what the criteria require that the work lacks>" } })}. Use duty with a criterionQuote and the index of the citation that shows the event. Otherwise remove the problem.`,
 			);
 		}
-	}
-}
-
-/**
- * Refuses each duty whose quote admission would not find in the practice. One refusal names them all, so that a session
- * corrects them in one submission.
- */
-function validateDutyQuotes(
-	problems: readonly Problem[],
-	criteria: string,
-	questions: readonly PracticeQuestion[],
-): void {
-	const inexact = problems.flatMap(({ basis }, index) =>
-		basis.type === "duty" && !dutyQuoted(basis.criterionQuote, criteria, questions)
-			? [{ field: `problems.${index}.basis.criterionQuote`, basis }]
-			: [],
-	);
-	const [first] = inexact;
-	if (first !== undefined) {
-		throw new Error(
-			`duty_quote_unverified: ${inexact.map(({ field }) => field).join(", ")}: the practice's criteria do not hold this text. Copy exact words of the criteria, in their order and with their punctuation. Corrected field example: ${JSON.stringify({ basis: { ...first.basis, criterionQuote: "<the criteria's exact words>" } })}. If no words of the criteria ask for what the work lacks, remove the problem.`,
-		);
 	}
 }
 
@@ -1442,18 +1360,8 @@ async function runReview(): Promise<void> {
 	}
 
 	function validateProblemClaims(problems: readonly Problem[], slug: string): void {
-		validateConfirmedProblems(problems, questionsOf(slug) !== undefined);
 		const submission = { problems };
 		validateDomainBasis(submission, assignedInputs.get(slug));
-		const criteria = criteriaFileOf(slug);
-		// A session that was shown no criteria cannot quote them: admission decides.
-		if (criteria !== null) {
-			validateDutyQuotes(
-				problems,
-				criteria,
-				practiceIndex.find((practice) => practice.slug === slug)?.questions ?? [],
-			);
-		}
 		validateChangeBasis(
 			submission,
 			existsSync(`${CWD}/${CHANGE_ROOT}/diff.patch`)
@@ -1560,30 +1468,6 @@ async function runReview(): Promise<void> {
 			reads.proveSearches(async (root, claims) => proveSearches(root, claims, { signal })),
 		);
 		const coverage = measureCoverage(citations);
-		// A scan's search covers its assigned file, which it must read whole.
-		const unread = scan
-			? undefined
-			: unreadCheckoutClaim(submission, coverage, {
-					checkout: citationCapabilities.has(TREE_SOURCE)
-						? {
-								root: existsSync(`${INPUT_PATHS.repositoryRoot}/.git`)
-									? INPUT_PATHS.repositoryRoot
-									: undefined,
-								complete: completeSourceKinds.has(TREE_SOURCE),
-							}
-						: undefined,
-					ask: !askedAboutCheckout.has(slug),
-					askUntied: !askedAboutCheckout.has(`${slug}:untied`),
-					askHits: !askedAboutCheckout.has(`${slug}:hits`),
-				});
-		if (unread !== undefined) {
-			askedAboutCheckout.add(unread.kind === undefined ? slug : `${slug}:${unread.kind}`);
-			throw new UnreadEvidenceError(
-				briefOnly
-					? "the answer says that the repository lacks something beyond the cited lines, and you cannot search it. Claim only what the brief shows, or answer open."
-					: unread.text,
-			);
-		}
 		const parsed = parseCandidate({ ...submission, coverage });
 		if (!parsed.ok) {
 			if (parsed.reasonCode === "met_coverage_incomplete") {
@@ -2026,9 +1910,6 @@ async function runReview(): Promise<void> {
 	}
 
 	const refusals = new Map<string, number>();
-	// Practices already asked about a claim that the checkout lacks something, once for each reason. Admission withholds
-	// a repeat in an item review, and decides nothing on it in a scan.
-	const askedAboutCheckout = new Set<string>();
 	// Per practice, across its review sessions: the execution report carries these.
 	const reviewSessions = new Map<
 		string,
@@ -2248,7 +2129,7 @@ async function runReview(): Promise<void> {
 		if (previous !== null && isDeepStrictEqual(previous, candidate)) {
 			return { kind: "duplicate", slug };
 		}
-		const correction = (await correctionFor(slug, candidate)) ?? scanCorrection(slug, candidate);
+		const correction = await correctionFor(slug, candidate);
 		review.draft = candidate;
 		if (correction !== null) {
 			// The checked result stays the draft, so a session that sends nothing more is staged with it and admission
@@ -2264,36 +2145,15 @@ async function runReview(): Promise<void> {
 		};
 	}
 
-	/** Asks a scan once about a claim that its reads cannot show. The result is kept, whatever the session answers. */
-	function scanCorrection(slug: string, candidate: Candidate): string | null {
-		if (assignedInputs.get(slug)?.scope.kind !== "SCAN" || askedAboutCheckout.has(slug)) {
-			return null;
-		}
-		const question = scanAbsenceQuestion(candidate);
-		if (question === undefined) {
-			return null;
-		}
-		askedAboutCheckout.add(slug);
-		return question;
-	}
-
-	/**
-	 * Until a first check answers, the next submission gets another first check. After an absence correction,
-	 * the runner checks one more submission, even if that check gets no answer.
-	 */
-	const checkedPractices = new Map<string, "check-again" | "done">();
+	/** The practices whose check the server answered. Until then, the next submission is checked. */
+	const checkedPractices = new Set<string>();
 	const checkingPractices = new Set<string>();
 
 	/** The server grants corrections. A failed check leaves the submitted result to staging. */
 	async function correctionFor(slug: string, candidate: Candidate): Promise<string | null> {
 		const assigned = assignedInputs.get(slug);
-		const state = checkedPractices.get(slug);
-		if (state === "done" || checkingPractices.has(slug) || assigned === undefined) {
+		if (checkedPractices.has(slug) || checkingPractices.has(slug) || assigned === undefined) {
 			return null;
-		}
-		const second = state === "check-again";
-		if (second) {
-			checkedPractices.set(slug, "done");
 		}
 		checkingPractices.add(slug);
 		let check: ResultCheck;
@@ -2317,7 +2177,7 @@ async function runReview(): Promise<void> {
 					nonResults: [],
 				},
 				async (body, signal) =>
-					fetch(`${LLM_PROXY_URL}/check-result${second ? "?followUp=true" : ""}`, {
+					fetch(`${LLM_PROXY_URL}/check-result`, {
 						method: "POST",
 						signal,
 						headers: {
@@ -2336,21 +2196,18 @@ async function runReview(): Promise<void> {
 		} finally {
 			checkingPractices.delete(slug);
 		}
-		checkedPractices.set(slug, "done");
+		checkedPractices.add(slug);
 		if (!check.correctable || check.refusals.length === 0) {
 			return null;
 		}
 		const codes = [...new Set(check.refusals.map((refused) => refused.reason))];
 		const briefOnly = questionsOf(slug) !== undefined;
-		if (!second && !briefOnly && codes.some((code) => ABSENCE_REASONS.has(code))) {
-			checkedPractices.set(slug, "check-again");
-		}
 		runnerDebug.corrections = {
 			...runnerDebug.corrections,
 			[slug]: [...(runnerDebug.corrections?.[slug] ?? []), codes],
 		};
 		diagnose("practice.corrected_once", { practice: practiceAt(slug), refused: codes.length });
-		return correctionText(check.refusals, briefOnly, second);
+		return correctionText(check.refusals, briefOnly);
 	}
 
 	function persistRecordedNotes(): void {
@@ -2669,7 +2526,7 @@ ${assignmentText(assignedInputs.get(slug))}${criteriaOf([slug])}
 ## Question ${index + 1} of ${questions.length}
 ${question.text}
 ${answered.length === 0 ? "" : `\n### Answered before, and checked\n${answered.join("\n")}\n`}${correction === null ? "" : `\n### Correction\nThe host refused your last answer to this question: ${correction}\nAnswer it again from the brief alone. This is the only correction of this practice.\n`}
-Answer only this question, with ${ANSWER_TOOL}, from the lines of the brief. Quote each line you cite exactly as the brief shows it, without its [L<n>] prefix. Answer yes only when the cited lines show it. Answer no when they show the opposite, and name the one change that would make it yes. Answer open when they do not settle it, and name the evidence that would. Answer inapplicable only for the first question, when the work lacks the subject that the criteria require, and quote those words of the criteria as the prerequisite. The host derives the result from your answers.`;
+Answer only this question, with ${ANSWER_TOOL}, from the lines of the brief. Quote each line you cite exactly as the brief shows it, without its [L<n>] prefix. Answer yes only when the cited lines show it. Answer no when they show the opposite, and name the one change that would make it yes. Answer open when they do not settle it, and name the evidence that would. Answer inapplicable only for the first question, when the work lacks the subject that the criteria require, and name that subject as the prerequisite. The host derives the result from your answers.`;
 	}
 
 	function accumulateUsage(report: UsageReport): void {
@@ -3763,7 +3620,6 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 				checkDerived,
 				submitDerived,
 				citedSourceKinds,
-				criteriaTextOf: (slug) => criteriaFileOf(slug) ?? "",
 			},
 			records: {
 				reviewState,

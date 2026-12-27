@@ -227,12 +227,8 @@ These two record kinds are planned.
 
 ## Admission reasons
 
-`ABSENCE_NOT_SEARCHED` (`absence_not_searched`) marks a withheld candidate that says the repository lacks something, whose searches of the whole checkout do not name that thing.
-The refusal quotes the claim. When searches do not count, it names the first three with the reason for each. For a claim about a whole category it names no search.
-
-`CONSULTED_SOURCE_UNREAD` (`consulted_source_unread`) marks a withheld candidate that makes a claim about the whole checkout, without a search of the whole checkout to its end.
-
-`ABSENCE_HITS_UNEXPLAINED` (`absence_hits_unexplained`) marks a withheld candidate with a search for what it calls absent that found matches, and that does not say what those matches are.
+Reviews of older versions can hold these five reasons: `duty_quote_unverified`, `consulted_source_unread`, `absence_not_searched`, `absence_hits_unexplained` and `problem_unconfirmed`.
+No check gives them now.
 
 `ABSENCE_UNBOUNDED` (`absence_unbounded`) marks a withheld candidate that says something is absent from a source with unread content.
 The candidate does not name that content as its limit.
@@ -248,16 +244,8 @@ The code also marks a Not met that speaks for the whole of a source with left-ou
 The capture limitation makes no claim about the work.
 A correction can submit the result again about only the cited elements, or as Could not determine.
 
-`PROBLEM_UNCONFIRMED` (`problem_unconfirmed`) marks a withheld candidate with a problem that states a part of the work that the review did not read.
-The summary states the part, and the explanation says that the review did not read it.
-A problem is a defect that the review read and confirmed.
-What the review did not read goes in the open questions of the result.
-[The pipeline guide](./practice-review-pipeline.mdx) has the two signals.
-
 A **correction** lets a review session answer an admission refusal before the runner stages the result.
-In an attempt, each practice gets at most one first correction.
-It can get one more correction for an unsupported absence claim about a problem that the change introduced.
-A question session gets no second correction.
+In an attempt, each practice gets at most one correction.
 The read-only result check returns the refusal, and the corrected result then goes through admission again.
 [Practice review pipeline](./practice-review-pipeline.mdx) lists the refusals that a correction can answer.
 
@@ -506,7 +494,7 @@ The catalog grants no access to the underlying decision.
 | **Sandbox isolation gate** | A platform check of the installed sandbox templates against the required isolation boundary. Operators run it before enabling work. | scripts/sandbox-isolation.ts |
 | **Isolation tier** | The sandbox template's runtime class and enforced security settings. | sandbox.templates.runtimeClassName |
 | **Runtime attempt**            | One attempt of a review job or of a conversation turn, with a run lease and writes fenced on its epoch. A sandbox gateway connection wait stays inside this attempt. | agent_run.lease_epoch |
-| **Proved search**              | A search that the loop confirmed by searching the same files itself. Only a proved search can show that the work lacks something. | pi-verified-search.ts |
+| **Proved search**              | A search that the loop confirmed by searching the same files itself. A result stores only proved searches. | pi-verified-search.ts |
 | **Subject**                    | The thing that one sandbox serves: a review or a conversation. Its key, such as `review:<id>`, is the concurrency key of its runs. It is not the item that a review covers. | agent_run.concurrency_key, agent_sandbox.subject_key |
 | **Run**                        | One leased unit of agent work for a subject, such as the measurement of a review or one turn. One run of a subject runs at a time, and its sandbox is its only writer. | agent_run |
 | **Run kind**                   | What a run drives. A `REVIEW` run measures a review. A `REVIEW_COMPOSE` run composes the review's feedback after its `REVIEW` run ended, and it continues that run's epochs. | AgentRunKind |
