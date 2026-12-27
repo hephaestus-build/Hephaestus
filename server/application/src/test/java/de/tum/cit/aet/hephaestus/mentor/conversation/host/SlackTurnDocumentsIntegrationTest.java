@@ -227,7 +227,7 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
                 account);
         var copy = FeedbackIds.copy(id, FeedbackCopyKind.CHAT_TURN, 0);
         jdbc.update(
-                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_key,created_at)"
+                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,chat_state,chat_write_key,created_at)"
                         + " VALUES(?,?,?,'CHAT_TURN',0,'PLANNED',?,?)",
                 copy,
                 workspace,
