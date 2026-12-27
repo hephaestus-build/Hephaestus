@@ -182,7 +182,7 @@ Add it when a transaction takes it together with a lock that is.
 | 12 | The main conversation rows of every tree | One `lockTreesOf` call | A conversation, an erasure |
 | 13 | Basis edges, then entries | `FOR UPDATE`, or shared to cite | A conversation, an erasure |
 | 14 | The mentor rows: the owner row, sources, requests, attempts, events, effects, messages, places | A run takes the owner row and the attempt. An eraser takes the other tables, each in one pass before its first delete. | A mentor run, a mentor eraser |
-| 14a | The comments on the work (`comment_placement`) | Lock the feedback, its copies in ID order, then their placements in copy ID order, before the action. | Send, correction, restore, retention and erasure |
+| 14a | The comments on the work (`comment_placement`) | Lock the feedback, its copies in ID order, then their placements in copy ID order, before the action. | Send, correction, deletion confirmation, restore, retention and erasure |
 | 15 | The records of what Hephaestus did after a review (`review_feedback`) | Each person's record in account order, with that person's write fence before it. Then the record of the work. | The store of feedback, the end of a review or of a mentor request, an erasure |
 | 16 | Outbox actions | `FOR UPDATE`, after the row that the action serves | The start of a write, the end of an action, a change that cancels or repeats one, an erasure, a purge |
 | 17 | The instance settings row, the frozen model and its connection, the usage row, the personal budget | `FOR UPDATE`, the model and its connection `FOR SHARE` | The grant of a personal model call (`PersonalModelAdmission.grant`) |

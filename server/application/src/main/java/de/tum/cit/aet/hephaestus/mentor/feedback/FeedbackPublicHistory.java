@@ -189,7 +189,7 @@ public class FeedbackPublicHistory {
                                 copy.getExternalRef(),
                                 copy.getExternalUrl(),
                                 Objects.requireNonNull(copy.getPostedAt()),
-                                copy.getState(),
+                                copy.shownState(),
                                 closed.contains(copy.getId()),
                                 threadState(copy, support.threadStates()),
                                 cites.getOrDefault(copy.getId(), List.of())))

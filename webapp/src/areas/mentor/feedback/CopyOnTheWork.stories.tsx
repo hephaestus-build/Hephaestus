@@ -196,7 +196,7 @@ export const Removed = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("The comment is no longer on your work.")).toBeVisible();
+		await expect(canvas.getByText("This feedback is no longer on your work.")).toBeVisible();
 		await expect(canvas.queryByRole("button")).toBeNull();
 	},
 });

@@ -16,6 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+// Shared mirrors need an unbound transaction to reach every workspace. A failure rolls back the
+// deletion, so the inbox or the next GitLab check can try it again.
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor

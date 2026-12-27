@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmReviewFixtures;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -37,6 +38,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.ObjectMapper;
@@ -227,7 +229,7 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
     }
 
     @Test
-    void shouldDeleteCommentOnDeletedEvent() throws Exception {
+    void shouldDeleteCommentOnDeletedEvent(@Autowired ApplicationContext context) throws Exception {
         // Given - first create the comment
         var created = json("issue_comment.created");
         ((ObjectNode) created.path("comment").path("user")).put("type", "Bot").put("login", "hephaestus[bot]");
@@ -245,7 +247,14 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
         // Load deleted event
         GitHubIssueCommentEventDTO deleteEvent = loadPayload("issue_comment.deleted");
 
+        var shared = ScmReviewFixtures.deliveredToBoth(
+                context,
+                workspaceId,
+                testIssue,
+                gitProvider,
+                Objects.requireNonNull(deleteEvent.comment().nodeId()));
         handle(handler, deleteEvent);
+        shared.assertSeen("GONE");
         assertThat(events.inRepository(ScmDomainEvent.CommentDeleted.class, testRepository.getId()))
                 .extracting(ScmDomainEvent.CommentDeleted::providerCommentId)
                 .containsExactly(deleteEvent.comment().nodeId());

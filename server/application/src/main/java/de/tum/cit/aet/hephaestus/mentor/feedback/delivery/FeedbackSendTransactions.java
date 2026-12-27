@@ -525,6 +525,7 @@ public class FeedbackSendTransactions {
                 .anyMatch(c -> c.getState() == FeedbackCopyState.WRITE_STARTED
                         // Another attempt meets the same account, so only a new request tries that copy again.
                         || (retract
+                                && !c.deletedOnWork()
                                 && c.getReadback() == FeedbackCopyReadback.TRANSIENT
                                 && c.getStopReason() != FeedbackStopReason.WRITTEN_BY_ANOTHER_ACCOUNT));
         var reconciled = owner.payload().path("reconciles");

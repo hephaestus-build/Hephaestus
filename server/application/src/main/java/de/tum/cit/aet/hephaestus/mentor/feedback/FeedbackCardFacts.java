@@ -165,8 +165,12 @@ record FeedbackCardFacts(
         if (own.stream().anyMatch(FeedbackCopy::deletedOnWork)
                 && own.stream()
                         .allMatch(copy -> copy.deletedOnWork()
-                                || (!REACHED_WORK.contains(copy.getState()) && !copy.visibilityUnknown())))
-            return Status.of(FeedbackCardCopyState.REMOVED);
+                                || (copy.getState() == FeedbackCopyState.RETRACTED
+                                        && !copy.restoreUnconfirmed()
+                                        && incorrectCopies.contains(copy.getId()))
+                                || (copy.getState() != FeedbackCopyState.PLANNED
+                                        && !REACHED_WORK.contains(copy.getState())
+                                        && !copy.visibilityUnknown()))) return Status.of(FeedbackCardCopyState.REMOVED);
         boolean posted = !onWork(row).isEmpty();
         // A copy still on the work reads as posted until it is retracted (G2).
         if (withdrawn.contains(row.getId()) && !posted) {

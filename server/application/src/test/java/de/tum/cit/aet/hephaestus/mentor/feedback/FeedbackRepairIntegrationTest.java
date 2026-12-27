@@ -8,6 +8,9 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.AccountPurger;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.FeedbackRetentionProperties;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
@@ -1811,5 +1814,71 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 mock(SilentModeQuery.class),
                 Clock.systemUTC());
         return new Transport(sender(sender), readback);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldFinishAnEditWhenItsCommentDisappears(boolean started) {
+        prepare(false);
+        var transport = transport(false);
+        long ws = workspace.getId();
+        transport.sender().send(ws, feedbackId);
+        UUID revision = edit("lost-comment");
+        if (started) {
+            provider.updateFailure = Failure.AFTER_CREATE;
+            transport.sender().send(ws, revision);
+            assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(ws, revision)
+                            .getFirst()
+                            .getState())
+                    .isEqualTo(FeedbackCopyState.WRITE_STARTED);
+            ActionTestSupport.due(jdbc, executionLane(revision));
+            provider.updateFailure = Failure.NONE;
+        }
+
+        deletedOnWork(children().getFirst());
+        transport.sender().send(ws, revision);
+
+        var copy = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(ws, revision)
+                .getFirst();
+        if (started) assertThat(copy.getReadback()).isEqualTo(FeedbackCopyReadback.ABSENT);
+        else assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WITHHELD);
+        assertThat(sends.findById(revision).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
+        refuseRetry(revision);
+        assertThat(provider.updates).isEqualTo(started ? 1 : 0);
+        assertThat(provider.physical).isEmpty();
+    }
+
+    @Test
+    void shouldExplainWhyTheCommentCannotBeEdited() {
+        prepare(false);
+        transport(false).sender().send(workspace.getId(), feedbackId);
+        deletedOnWork(children().getFirst());
+        assertThatThrownBy(() -> edit("missing-comment")).hasMessageContaining("The comment is no longer on the work.");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldEraseTheReceiptOfADeletedComment(boolean eraseAccount) {
+        developerId = anotherMember("departing-author");
+        configureProvider();
+        prepare(false);
+        sender.send(workspace.getId(), feedbackId);
+        var original = children().getFirst();
+        String url = Objects.requireNonNull(original.getExternalUrl());
+        deletedOnWork(original);
+        assertThat(commentsToRemove()).containsExactly(url);
+
+        if (eraseAccount) {
+            context.getBean(AccountPurger.class).purge(developerId);
+            assertThat(context.getBean(AccountRepository.class)
+                            .findById(developerId)
+                            .orElseThrow()
+                            .getStatus())
+                    .isEqualTo(Account.Status.DELETED);
+        } else {
+            retentionService.purgeWorkspace(workspace.getId(), tomorrow());
+            assertThat(feedback.findById(feedbackId)).isEmpty();
+        }
+        assertThat(children()).isEmpty();
     }
 }

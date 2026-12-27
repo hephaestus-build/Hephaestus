@@ -10,6 +10,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -61,6 +62,32 @@ class PostedCopyCorrectorTest {
             null,
             proof -> proof.getAsBoolean(),
             null);
+
+    @Test
+    void shouldNotEnterTheWriteFenceForACommentKnownToBeGone() {
+        var copy = mock(FeedbackCopy.class);
+        when(copy.deletedOnWork()).thenReturn(true);
+        when(copy.getState()).thenReturn(FeedbackCopyState.POSTED);
+        var repository = mock(FeedbackCopyRepository.class);
+        var transactions = mock(CopyCorrectionTransactions.class);
+        var feedback = Feedback.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(1)
+                .developerId(2)
+                .build();
+        new PostedCopyCorrector(
+                        repository,
+                        mock(FeedbackVisibilityService.class),
+                        List.of(),
+                        List.of(),
+                        transactions,
+                        FeedbackTargetResolverMocks.unmoved())
+                .correct(
+                        new FeedbackSendTransactions.Attempt(feedback, FeedbackSendAction.RETRACT, List.of(copy), 1),
+                        mock(FeedbackTarget.class),
+                        OWNER);
+        verifyNoInteractions(repository, transactions);
+    }
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})

@@ -52,7 +52,9 @@ public class CommentRemoval {
      * provider did not confirm, and changes nothing else.
      */
     public void ask(long workspaceId, UUID feedbackId, long developerId) {
-        var asked = about(workspaceId, feedbackId, developerId);
+        var asked = about(workspaceId, feedbackId, developerId).stream()
+                .filter(copy -> !copy.deletedOnWork())
+                .toList();
         asked.stream()
                 .map(FeedbackCopy::getFeedbackId)
                 .distinct()
@@ -107,7 +109,8 @@ public class CommentRemoval {
                 .toList();
         if (asked.isEmpty()) return null;
         if (asked.stream()
-                .anyMatch(copy -> copy.getState() != FeedbackCopyState.RETRACTED || copy.restoreUnconfirmed()))
+                .anyMatch(copy -> !copy.deletedOnWork()
+                        && (copy.getState() != FeedbackCopyState.RETRACTED || copy.restoreUnconfirmed())))
             return FeedbackCardCopyState.REMOVAL_ASKED;
         return own.stream()
                         .anyMatch(copy -> copy.getRemovalAskedAt() == null

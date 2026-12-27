@@ -124,7 +124,9 @@ public class CopyCorrectionTransactions {
             boolean withdrawn = visibility.withdrawn(workspaceId, feedbackId);
             var removed = copies.copyIdsToRemove(workspaceId, feedbackId);
             for (var copy : copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, feedbackId))
-                if ((copy.getState() == FeedbackCopyState.POSTED && (withdrawn || removed.contains(copy.getId())))
+                if ((!copy.deletedOnWork()
+                                && copy.getState() == FeedbackCopyState.POSTED
+                                && (withdrawn || removed.contains(copy.getId())))
                         || copy.needsRemoval()
                         || copy.restoreUnconfirmed())
                     copies.recordError(

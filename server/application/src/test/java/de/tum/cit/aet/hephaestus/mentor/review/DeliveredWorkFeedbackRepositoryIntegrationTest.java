@@ -73,6 +73,27 @@ class DeliveredWorkFeedbackRepositoryIntegrationTest extends BaseIntegrationTest
     }
 
     @Test
+    void shouldLinkOnlyTheRemainingCommentsAndOmitTheLastOneWhenGone() {
+        var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var feedback = feedback(result, "DELIVERED");
+        copy(result, feedback, 0, true);
+        copy(result, feedback, 1, true);
+        for (int position = 0; position < 2; position++) {
+            jdbc.sql(
+                            "UPDATE comment_placement SET seen='GONE' WHERE workspace_id=:ws AND owner_id=:feedback AND external_ref=:ref")
+                    .param("ws", result.getWorkspaceId())
+                    .param("feedback", feedback)
+                    .param("ref", "comment-" + position)
+                    .update();
+            if (position == 0)
+                assertThat(read(result).getFirst().copies())
+                        .singleElement()
+                        .satisfies(copy -> assertThat(copy.externalRef()).isEqualTo("comment-1"));
+            else assertThat(read(result)).isEmpty();
+        }
+    }
+
+    @Test
     void aWriteFenceWithoutReceiptDoesNotClaimDelivery() {
         var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
         var feedback = feedback(result, "UNCONFIRMED");

@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
@@ -51,6 +53,21 @@ class FeedbackCardFactsTest {
     private final List<FeedbackDecision> newestFirst = new ArrayList<>();
     private final Set<UUID> onIncorrectResults = new HashSet<>();
     private @Nullable FeedbackSend send;
+
+    @Test
+    void shouldWaitForTheOtherCommentBeforeShowingRemoval() {
+        var row = row(FeedbackState.READY, null);
+        var gone =
+                spy(note(FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.POSTED).build());
+        when(gone.getSeen()).thenReturn("GONE");
+        copies.add(gone);
+        copy(FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.PLANNED);
+        assertThat(status(row)).isEqualTo(FeedbackCardFacts.Status.timed(FeedbackCardCopyState.POSTING, AT));
+
+        copies.removeLast();
+        onIncorrectResults.add(copy(FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.RETRACTED));
+        assertThat(status(row)).isEqualTo(FeedbackCardFacts.Status.of(FeedbackCardCopyState.REMOVED));
+    }
 
     @Test
     void shouldReadStagedWithoutADeadlineWhenTheSendHasNone() {

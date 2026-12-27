@@ -248,6 +248,11 @@ public class FeedbackCopy {
         return getState() == FeedbackCopyState.POSTED && "GONE".equals(getSeen());
     }
 
+    /** Staff and public history distinguish a removed comment from one that still carries the feedback. */
+    public FeedbackCopyState shownState() {
+        return deletedOnWork() ? FeedbackCopyState.RETRACTED : getState();
+    }
+
     public boolean hasPostingReceipt() {
         return !deletedOnWork()
                 && getState() == FeedbackCopyState.POSTED

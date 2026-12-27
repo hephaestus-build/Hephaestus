@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabWebClients;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmReviewFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -65,6 +66,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
@@ -166,12 +168,16 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     @Test
-    void shouldRemoveDeletedIssueNotesIncludingTheLastNoteWithoutTouchingAnotherParent() {
+    void shouldRemoveDeletedIssueNotesIncludingTheLastNoteWithoutTouchingAnotherParent(
+            @Autowired ApplicationContext context) {
         var deleted = comment(issue, 5001);
         var other = comment(mr, 5002);
+        var shared = ScmReviewFixtures.deliveredToBoth(
+                context, workspaceId, issue, ensureGitLabProvider(), "gid://gitlab/Note/5001");
         var service = service(request -> Mono.just(page("[]", 0, 1, "")));
         assertThat(service.reconcileParent(workspaceId, repository, issue, null).removed())
                 .isEqualTo(1);
+        shared.assertSeen("GONE");
         assertThat(comments.findById(deleted.getId())).isEmpty();
         assertThat(comments.findById(other.getId())).isPresent();
         // The live-content query used by Hephaestus and evidence reads has no deleted body left to capture.

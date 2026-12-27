@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.CopyCorrectionTransactions.CorrectionAdmission;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCardCopyState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCopySummaryDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackResponseRequestDTO;
@@ -2004,21 +2005,105 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         tx.executeWithoutResult(status -> context.publishEvent(deleted));
         assertThat(children()).extracting(FeedbackCopy::getSeen).containsExactly("PRESENT", "GONE");
         assertThat(children().getLast().getExternalUrl()).isNull();
+        var detail = staff.detail(ws, feedbackId);
+        assertThat(detail.copies())
+                .extracting(copy -> copy.state())
+                .containsExactly(FeedbackCopyState.POSTED, FeedbackCopyState.RETRACTED);
+        assertThat(detail.copyCounts().posted()).isOne();
+        assertThat(detail.copyCounts().retracted()).isOne();
         assertThat(copyOf(about).state()).isEqualTo(FeedbackCardCopyState.POSTED);
 
         tx.executeWithoutResult(status -> {
             context.publishEvent(new ScmDomainEvent.CommentDeleted(24L, local, overview, event));
             context.publishEvent(deleted);
-            copies.confirmCorrection(ws, feedbackId, note.getId(), "POSTED");
         });
+        tx.executeWithoutResult(status -> copies.confirmCorrection(ws, feedbackId, note.getId(), "POSTED"));
+        assertThat(children()).extracting(FeedbackCopy::getSeen).containsOnly("GONE");
         assertThat(copyOf(about)).isEqualTo(new FeedbackCopySummaryDTO(FeedbackCardCopyState.REMOVED, null, false));
-        assertThatThrownBy(() -> store.retry(ws, feedbackId, developerId)).isInstanceOf(ResponseStatusException.class);
+        assertThat(copies.withRemovableCopy(ws, developerId, List.of(about), List.of(itemId)))
+                .isEmpty();
+        refuseRetry(feedbackId);
         assertThatThrownBy(() -> store.recheck(ws, feedbackId, developerId))
                 .isInstanceOf(ResponseStatusException.class);
         assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(first, firstFeedback))
                 .extracting(FeedbackCopy::getSeen)
                 .containsExactly("PRESENT");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldFinishRemovingTheRemainingComment(boolean deletedFirst) {
+        prepare(true);
+        sender.send(workspace.getId(), feedbackId);
+        UUID about = card(supportingResult);
+        var summary = children().getFirst();
+        var note = children().getLast();
+        if (deletedFirst) deletedOnWork(note);
+        disagree(about, true);
+        if (!deletedFirst) deletedOnWork(note);
+        assertThat(children().getLast().getRemovalAskedAt() == null).isEqualTo(deletedFirst);
+
+        sendUntilItEnds();
+
+        assertThat(copyOf(about).state()).isEqualTo(FeedbackCardCopyState.REMOVED);
+        assertThat(provider.deleted).containsExactly(summary.getId());
+        assertThat(provider.physical).isEmpty();
+    }
+
+    @Test
+    void shouldSkipACorrectionWhenTheCommentDisappearsDuringTheWait() {
+        prepare(false);
+        long ws = workspace.getId();
+        sender.send(ws, feedbackId);
+        var copy = children().getFirst();
+        disagree(card(supportingResult), true);
+        var owner = claimSend(feedbackId);
+        deletedOnWork(copy);
+
+        assertThat(corrections.admitCorrection(ws, feedbackId, owner, copy.getId(), false))
+                .isEqualTo(CorrectionAdmission.SKIPPED);
+        transactions.error(ws, feedbackId, owner);
+        assertThat(children().getFirst().getLastError()).isNull();
+        finishSend(feedbackId, owner, false);
+        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
+    }
+
+    @Test
+    void shouldNotRetractADeletedCommentWhenItsResultIsMarked() {
+        prepare(false);
+        sender.send(workspace.getId(), feedbackId);
+        deletedOnWork(children().getFirst());
+        mark(supportingResult.getId());
+        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
+    }
+
+    @Test
+    void shouldFinishARetractionEvenIfTheLastReadBeforeDeletionWasInconclusive() {
+        prepare(false);
+        sender.send(workspace.getId(), feedbackId);
+        var copy = children().getFirst();
+        disagree(card(supportingResult), true);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update("UPDATE comment_placement SET readback='TRANSIENT' WHERE copy_id=?", copy.getId());
+        deletedOnWork(copy);
+        newSender().send(workspace.getId(), feedbackId);
+        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
+    }
+
+    @Test
+    void shouldNotRestoreACommentThatSomeoneDeleted() {
+        prepare(false);
+        sender.send(workspace.getId(), feedbackId);
+        deletedOnWork(children().getFirst());
+        withdraw();
+        sendUntilItEnds();
+        restore();
+        sendUntilItEnds();
+
+        assertThat(children().getFirst().deletedOnWork()).isTrue();
         assertThat(provider.summaryCreates).isOne();
-        assertThat(provider.noteCreates).isOne();
+        assertThat(provider.updates).isZero();
+        assertThat(provider.deleted).isEmpty();
+        assertThat(provider.physical).isEmpty();
     }
 }

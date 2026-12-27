@@ -227,7 +227,7 @@ UPDATE comment_placement SET stop_reason=NULL,
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
-UPDATE comment_placement SET seen=CASE WHEN state='POSTED' AND seen='GONE' THEN seen ELSE 'UNKNOWN' END, last_error=:error,stop_reason=:reason,readback=:readback
+UPDATE comment_placement SET seen=CASE WHEN state IN ('POSTED','WRITE_STARTED') AND seen='GONE' THEN seen ELSE 'UNKNOWN' END, last_error=:error,stop_reason=:reason,readback=:readback
         WHERE workspace_id=:workspaceId AND owner_id=:ownerId AND copy_id=:copyId
 """, nativeQuery = true)
     int recordError(
@@ -297,7 +297,7 @@ UPDATE comment_placement SET state='FAILED',readback='ABSENT',
     @Query(value = """
         UPDATE comment_placement SET seen='GONE'
         WHERE workspace_id=:workspaceId AND copy_id=ANY(CAST(:ids AS uuid[]))
-          AND wanted='PRESENT' AND state IN ('POSTED','WRITE_STARTED') AND seen <> 'GONE'
+          AND state IN ('POSTED','WRITE_STARTED') AND seen <> 'GONE'
           AND coalesce(external_ref,edited_ref) IN (:references)
         """, nativeQuery = true)
     int removed(long workspaceId, UUID[] ids, Collection<String> references);

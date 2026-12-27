@@ -84,9 +84,21 @@ public class FeedbackOwnCopyEditor {
         for (var copy : attempt.copies()) {
             if (copy.getState() != FeedbackCopyState.PLANNED && copy.getState() != FeedbackCopyState.WRITE_STARTED)
                 continue;
-            var prior = adopted ? provisional(copy) : previous(copy, owned);
-            if (prior == null) continue;
             boolean started = copy.getState() == FeedbackCopyState.WRITE_STARTED;
+            var old = adopted ? null : previous(copy, owned);
+            if ((old != null && old.deletedOnWork()) || (started && "GONE".equals(copy.getSeen()))) {
+                if (started) transactions.absent(workspace, feedbackId, owner, copy.getId(), clock.instant());
+                else
+                    transactions.withholdCopies(
+                            workspace,
+                            feedbackId,
+                            owner,
+                            List.of(copy.getId()),
+                            FeedbackStopReason.DELIVERY_UNCONFIRMED);
+                continue;
+            }
+            var prior = old == null ? provisional(copy) : receipt(old);
+            if (prior == null) continue;
             if (!started && closedToEdits(workspace, previous)) {
                 // ADR 0184 rule 5: the lineage closed, so no new write is due. Withhold for that reason before a
                 // provider read can withhold the copy as unconfirmed. Each copy checks again: the cutoff can pass
@@ -292,12 +304,14 @@ public class FeedbackOwnCopyEditor {
             String key,
             @Nullable FeedbackAnchor anchor) {}
 
-    private static @Nullable Prior previous(FeedbackCopy copy, List<FeedbackCopy> owned) {
-        var old = owned.stream()
+    private static FeedbackCopy previous(FeedbackCopy copy, List<FeedbackCopy> owned) {
+        return owned.stream()
                 .filter(part -> part.getPosition() == copy.getPosition() && part.getKind() == copy.getKind())
                 .findFirst()
                 .orElseThrow();
-        if (old.deletedOnWork()) return null;
+    }
+
+    private static @Nullable Prior receipt(FeedbackCopy old) {
         String nativeRef = old.getExternalRef();
         String marker = old.getWriteMarker();
         if (nativeRef == null || marker == null || old.getWriteKey() == null) return null;

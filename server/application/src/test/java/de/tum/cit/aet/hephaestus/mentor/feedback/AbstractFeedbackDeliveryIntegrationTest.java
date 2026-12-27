@@ -87,6 +87,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.work.spi.LookupPresence;
+import de.tum.cit.aet.hephaestus.work.spi.PostedComments;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -596,6 +597,19 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                 "UPDATE feedback SET state = 'READY', stop_reason = NULL WHERE workspace_id = ? AND id = ?",
                 workspace.getId(),
                 feedbackId);
+    }
+
+    protected void deletedOnWork(FeedbackCopy comment) {
+        provider.physical.remove(comment.getId());
+        new TransactionTemplate(transactionManager)
+                .executeWithoutResult(status -> context.getBean(PostedComments.class)
+                        .removed(workspace.getId(), itemId, List.of(Objects.requireNonNull(comment.getExternalRef()))));
+        assertThat(children().stream()
+                        .filter(copy -> copy.getId().equals(comment.getId()))
+                        .findFirst()
+                        .orElseThrow()
+                        .deletedOnWork())
+                .isTrue();
     }
 
     /**

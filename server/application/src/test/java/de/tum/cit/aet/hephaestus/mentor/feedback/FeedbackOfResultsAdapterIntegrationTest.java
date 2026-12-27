@@ -239,6 +239,10 @@ class FeedbackOfResultsAdapterIntegrationTest extends BaseIntegrationTest {
         assertThat(onWork(read(Set.of(result), result)).copies())
                 .containsExactly(new Copy(Kind.FILE_NOTE, CopyState.POSTED, AT, URL));
 
+        PostgreSQLTestContainer.ownerJdbc().update("UPDATE comment_placement SET seen='GONE' WHERE owner_id=?", id);
+        assertThat(onWork(read(Set.of(result), result)).copies())
+                .containsExactly(new Copy(Kind.FILE_NOTE, CopyState.REMOVED, AT, null));
+
         JdbcClient.create(PostgreSQLTestContainer.ownerJdbc())
                 .sql("UPDATE comment_placement SET state='RETRACTED' WHERE owner_id=:id")
                 .param("id", id)
