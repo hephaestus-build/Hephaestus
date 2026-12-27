@@ -14,7 +14,6 @@ import { ConversationTimelineSkeleton } from "@/areas/mentor/conversation/Conver
 import { Greeting } from "@/areas/mentor/conversation/Greeting";
 import { ThreadGone } from "@/areas/mentor/conversation/ThreadPanel";
 import { liveTurnOf } from "@/areas/mentor/conversation/timeline-rows";
-import { WeeklyDigestCard } from "@/areas/mentor/conversation/WeeklyDigestCard";
 import {
 	type ConversationActions,
 	useConversationActions,
@@ -225,11 +224,7 @@ export function ThreadConversation({
 								message={parent}
 								developer={developer}
 								workspaceSlug={workspaceSlug}
-							>
-								{parent.kind === "DIGEST" && !parent.deleted && (
-									<WeeklyDigestCard digest={parent.digest} workspaceSlug={workspaceSlug} />
-								)}
-							</ConversationMessage>
+							/>
 							{replies > 0 && (
 								<Marker variant="separator">
 									<MarkerContent>{replies === 1 ? "1 reply" : `${replies} replies`}</MarkerContent>

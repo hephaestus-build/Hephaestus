@@ -29,6 +29,15 @@ async function insert(text: string, values: readonly unknown[]): Promise<string>
 	return String(row?.id);
 }
 
+/** A check-in saved before the weekly schedule was retired. It still goes with the account. */
+export async function savedCheckIn(person: Person): Promise<void> {
+	await query(
+		`INSERT INTO mentor_check_in (id, account_id, goal_id, request_id, weekday, local_time, time_zone, state, revision, created_at, updated_at)
+        VALUES (gen_random_uuid(), $1, (SELECT goal_id FROM personal_goal WHERE account_id = $1), gen_random_uuid(), 'MONDAY', '09:00', 'Europe/Berlin', 'ACTIVE', 1, now(), now())`,
+		[await accountOf(person)],
+	);
+}
+
 /** The person now works in the workspace. */
 export async function join(
 	workspace: Pick<TeamWorkspace, "id">,

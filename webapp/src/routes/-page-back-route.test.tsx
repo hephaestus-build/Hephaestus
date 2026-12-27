@@ -14,7 +14,7 @@ import { loadRouteCode, renderRouteAtWithRouter, ROUTE_RENDER_WAIT } from "@/tes
 const PROFILE = "/w/acme/practice-profile";
 const ACTIVITY = "/w/acme/activity";
 const CONVERSATION = "/w/acme/conversation";
-const DIGEST = `${CONVERSATION}?entry=e0000000-0000-4000-8000-000000000001`;
+const LINKED_MESSAGE = `${CONVERSATION}?entry=e0000000-0000-4000-8000-000000000001`;
 const SETTINGS = "/w/acme/admin/settings";
 const OPERATOR_SETTINGS = "/w/tutors/admin/settings";
 const WORKSPACES = "/admin/workspaces";
@@ -27,7 +27,7 @@ const pages = [
 	{ page: "/imprint", origin: ORIGIN, parent: "Home", target: PROFILE },
 	{ page: "/about", origin: "/privacy#notice", parent: "Home", target: PROFILE },
 	{ page: "/our-work", origin: ORIGIN, parent: "Home", target: PROFILE },
-	{ page: DIGEST, origin: ORIGIN, parent: "Practice profile", target: PROFILE },
+	{ page: LINKED_MESSAGE, origin: ORIGIN, parent: "Practice profile", target: PROFILE },
 	{ page: PROFILE, origin: ORIGIN, parent: "Activity", target: ACTIVITY },
 	{ page: "/usage", origin: ORIGIN, parent: "Home", target: PROFILE },
 	{ page: "/unsubscribe?token=t0", origin: ORIGIN, parent: "Home", target: PROFILE },
@@ -82,7 +82,7 @@ let workspaceHandlers: RequestHandler[] = [];
 
 beforeEach(() => {
 	const conversation = new ConversationFake();
-	conversation.add({ kind: "ANSWER", text: "Your weekly digest" });
+	conversation.add({ kind: "ANSWER", text: "Your message" });
 	const acme = workspaceListItem("acme", { practicesEnabled: true });
 	workspaceHandlers = [
 		http.get("*/workspaces", () => HttpResponse.json([acme])),

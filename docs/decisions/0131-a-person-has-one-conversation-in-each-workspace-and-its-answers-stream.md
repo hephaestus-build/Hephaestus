@@ -231,3 +231,5 @@ This amendment keeps one history and fixes which sources each turn reads, so tha
 ## Update — 2026-12-09: the weekly digest is retired
 
 The weekly digest no longer exists. A conversation shows the digests that it already holds as read-only history, and no code writes a new one. The rules of this decision for the conversation and its answers stand.
+
+**2026-12-26.** Earlier digests are now ordinary messages. Their date range replaces the instruction to the model. The list of feedback is gone. A separate recap keeps its text.

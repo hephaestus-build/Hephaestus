@@ -132,6 +132,19 @@ beforeEach(() => {
 });
 
 describe("applyEntry", () => {
+	it("keeps a date line out of the unread marker", () => {
+		conversation();
+		applyEntry(queryClient, SLUG, entry(1, { surface: "SYSTEM" }));
+		expect(queryClient.getQueryData<Conversation>(conversationKey)?.lastAnswerAt).toBeUndefined();
+		// The first part of the recap has no receipt. Both parts still count as answers.
+		for (const seq of [2, 3]) {
+			const answer = entry(seq, { surface: "SYSTEM", turnId: "recap" });
+			applyEntry(queryClient, SLUG, answer);
+			expect(queryClient.getQueryData<Conversation>(conversationKey)?.lastAnswerAt).toStrictEqual(
+				answer.createdAt,
+			);
+		}
+	});
 	it("puts a message that arrives out of order where its seq belongs", () => {
 		queryClient.setQueryData(
 			entriesKey,
