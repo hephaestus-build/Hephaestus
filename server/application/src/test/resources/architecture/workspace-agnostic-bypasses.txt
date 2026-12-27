@@ -731,6 +731,7 @@ de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackFilingReposi
 de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackNotificationQueryService
 de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackRepository.countByAccountIdAndCreatedAtGreaterThanEqual(long, java.time.Instant)
 de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackRepository.findForAdmin(java.lang.String, org.springframework.data.domain.Pageable)
+de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackRepository.findWorkspaceOfReport(java.util.UUID)
 de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackRepository.findWorkspacesOfReports(long)
 de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackRepository.lockSubmission(long)
 de.tum.cit.aet.hephaestus.operations.productfeedback.RoutingService

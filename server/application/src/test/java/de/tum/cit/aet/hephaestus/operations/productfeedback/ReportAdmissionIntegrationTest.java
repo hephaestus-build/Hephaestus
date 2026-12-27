@@ -6,8 +6,23 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.AccountDeletionAdmission;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionRepository;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPrice;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPriceRepository;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.PricingMode;
+import de.tum.cit.aet.hephaestus.aimodels.productfeedback.drafting.ProductFeedbackDrafts;
+import de.tum.cit.aet.hephaestus.aimodels.proxy.DraftCallFixture;
+import de.tum.cit.aet.hephaestus.aimodels.proxy.drafting.ProductFeedbackDraftCalls;
+import de.tum.cit.aet.hephaestus.aimodels.proxy.drafting.ProductFeedbackDraftCalls.Admission;
+import de.tum.cit.aet.hephaestus.aimodels.usage.BudgetFixtures;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackRequestDTO;
+import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -15,28 +30,40 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
-/** What a report and a sharing choice need, and how they take turns with an erasure and a workspace purge. */
+/**
+ * What it needs to send a report, to change a sharing choice, to resolve or reopen a report and to change the
+ * destinations, and how these and the admission of a draft take turns with an erasure and a workspace purge.
+ */
 class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegrationTest {
     private static final String SEND_HOLDS_THE_QUOTA = "product-feedback-submit";
     private static final String CHOICE_READ_THE_SETTINGS = "from product_feedback_destination";
     private static final String CHOICE_READ_THE_WORKSPACES = "SELECT DISTINCT workspace_id FROM product_feedback";
     private static final String HOLDS_THE_ACCOUNT = "SELECT status = 'ACTIVE' OR";
+    private static final String ADMIN_IS_HELD = "SELECT status FROM account WHERE id =";
     private static final String ERASURE_DELETED_THE_REPORTS = "DELETE FROM identity WHERE account_id";
     private static final String REMOVAL_HOLDS_THE_FILINGS = "FROM product_feedback_filing f JOIN product_feedback p";
     private static final String HOLDS_THE_FILING = "for no key update";
+    private static final String PURGE_DELETED_THE_REPORT = "delete from product_feedback where";
     private static final Map<String, Object> NOTHING = Map.of("reports", 0L, "filings", 0L, "choices", 0L);
     private static final Map<String, Object> ONLY_THE_CHOICE = Map.of("reports", 0L, "filings", 0L, "choices", 1L);
 
@@ -47,7 +74,34 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
     private MyReportsService reports;
 
     @Autowired
+    private DestinationService destinationSettings;
+
+    @Autowired
     private FeedbackAccountErasureAdapter accountStep;
+
+    @Autowired
+    private FeedbackWorkspacePurgeAdapter workspaceStep;
+
+    @Autowired
+    private ProductFeedbackDraftCalls drafts;
+
+    @Autowired
+    private AgentRuns runs;
+
+    @Autowired
+    private LlmConnectionRepository connections;
+
+    @Autowired
+    private LlmModelRepository models;
+
+    @Autowired
+    private LlmModelPriceRepository prices;
+
+    @Autowired
+    private ApplicationContext beans;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     @Autowired
     private ProductFeedbackDestinationRepository destinations;
@@ -74,12 +128,14 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
     private JdbcTemplate jdbc;
 
     private @Nullable String previousPublic;
+    private @Nullable Long previousModel;
     private long author;
 
     @BeforeEach
     void setUp() {
         var destination = destination();
         previousPublic = destination.getPublicRepository();
+        previousModel = destination.getLlmModelId();
         destination.setPublicRepository("acme/feedback");
         destinations.save(destination);
         author = account();
@@ -91,6 +147,7 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
         jdbc.update("DELETE FROM product_feedback_consent WHERE account_id = ?", author);
         var destination = destination();
         destination.setPublicRepository(previousPublic);
+        destination.setLlmModelId(previousModel);
         destinations.save(destination);
     }
 
@@ -218,6 +275,179 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
         assertThat(met.second()).isEqualTo(HttpStatus.CONFLICT);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldNeedAnActiveAccountToTriageAReport(boolean resolved) {
+        UUID report = savedForAdmins(null);
+        long admin = account();
+        jdbc.update("UPDATE product_feedback SET resolved_at = now() WHERE id = ? AND NOT ?", report, resolved);
+        var before = triaged(report);
+
+        var met = meetings.meet(
+                Tx.stopping(() -> erase(admin), ERASURE_DELETED_THE_REPORTS),
+                Tx.running(triaging(report, resolved, admin)));
+
+        assertThat(triaged(report)).isEqualTo(before);
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(met.second()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void shouldNeedAnActiveAccountToChangeTheDestinations() {
+        long admin = account();
+        var before = destinationRow();
+
+        var met = meetings.meet(
+                Tx.stopping(() -> erase(admin), ERASURE_DELETED_THE_REPORTS),
+                Tx.running(() -> answer(() -> destinationSettings.update(
+                        new FilingDTOs.UpdateProductFeedbackDestinationsDTO(null, null, null, 7, false, false, false),
+                        admin))));
+
+        assertThat(destinationRow()).isEqualTo(before);
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(met.second()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void shouldTakeTurnsWithThePurgeOfAReportsWorkspaceWhenTheTriageComesFirst() {
+        Workspace workspace = workspaceOfAuthor();
+        UUID report = savedForAdmins(workspace);
+
+        var met = meetings.meet(
+                Tx.stopping(triaging(report, true, author), ADMIN_IS_HELD), Tx.running(() -> purge(workspace)));
+
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(met.first()).isEqualTo(HttpStatus.OK);
+        assertThat(left()).isEqualTo(NOTHING);
+    }
+
+    @Test
+    void shouldTakeTurnsWithThePurgeOfAReportsWorkspaceWhenATriageComesSecond() {
+        Workspace workspace = workspaceOfAuthor();
+        UUID report = savedForAdmins(workspace);
+
+        var met = meetings.meet(
+                Tx.stopping(() -> purge(workspace), REMOVAL_HOLDS_THE_FILINGS),
+                Tx.running(triaging(report, true, author)));
+
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(met.second()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(left()).isEqualTo(NOTHING);
+    }
+
+    /**
+     * The transaction of the purge step then takes the destinations, so the two stop each other if the waiting draft
+     * holds them. It stands for a purge that waits for an admin whose change waits for the destinations.
+     */
+    @Test
+    void shouldNotHoldTheDestinationsWhileADraftWaitsForAReportThatAPurgeHolds() {
+        Workspace workspace = workspaceOfAuthor();
+        UUID report = send(workspace, false);
+        Supplier<Boolean> purgeThenDestinations = () -> transactions.execute(status -> {
+            workspaceStep.deleteWorkspaceData(workspace.getId());
+            return destinations
+                    .findForUpdate(ProductFeedbackDestination.SINGLETON)
+                    .isPresent();
+        });
+
+        var met = meetings.meet(
+                Tx.stopping(purgeThenDestinations, REMOVAL_HOLDS_THE_FILINGS),
+                Tx.running(() -> transactions.execute(status -> drafts.admitCall(report, 1, 1))));
+
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(met.first()).isTrue();
+        assertThat(met.second()).isEqualTo(Admission.INELIGIBLE);
+    }
+
+    /**
+     * The purge settles the open call of a draft, so it holds the installation budget until its end. There it changes
+     * the account of the admin, who is a member.
+     */
+    @Test
+    void shouldTakeTurnsWithAPurgeAndAChangeOfTheDestinationsWhenADraftIsAdmitted() {
+        long model = draftingModel();
+        Workspace workspace = workspaceOfAuthor();
+        UUID purged = openCall(send(workspace, false), model).get();
+        sentAMinuteAgo();
+        var call = openCall(send(null, false), model);
+
+        var met = meetings.meet(
+                Tx.stopping(() -> purge(workspace), PURGE_DELETED_THE_REPORT),
+                Tx.running(call),
+                Tx.running(() -> answer(() -> destinationSettings.update(
+                        new FilingDTOs.UpdateProductFeedbackDestinationsDTO(null, null, model, 50, false, false, false),
+                        author))));
+
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(met.third()).isEqualTo(HttpStatus.OK);
+        assertThat(callState(purged)).isEqualTo("SETTLED");
+        assertThat(callState(met.second())).isEqualTo("OPEN");
+    }
+
+    private @Nullable String callState(UUID call) {
+        return jdbc.queryForObject("SELECT call_state FROM llm_usage_event WHERE id = ?", String.class, call);
+    }
+
+    /** The first model call of the report's draft. A sandbox already holds the run. */
+    private Supplier<UUID> openCall(UUID report, long model) {
+        var draft = new ProductFeedbackDrafts.Subject(report, 1);
+        var claim = Objects.requireNonNull(transactions.execute(status -> runs.claimSubject(
+                                AgentRunRef.INSTANCE_SCOPE, draft.key(), Set.of(AgentRunKind.DRAFT_REPORT))
+                        .orElseThrow()))
+                .fence();
+        return () -> DraftCallFixture.open(beans, draft, claim, model);
+    }
+
+    /** A person can send one report a minute. */
+    private void sentAMinuteAgo() {
+        jdbc.update(
+                "UPDATE product_feedback SET submission_minute = submission_minute - interval '1 minute'"
+                        + " WHERE account_id = ?",
+                author);
+    }
+
+    /** With a price, so an open call has a bound that the budget counts. */
+    private long draftingModel() {
+        BudgetFixtures.installation(jdbc, null);
+        var connection = connections.save(LlmCatalogTestFixtures.connection("draft-" + UUID.randomUUID()));
+        var model =
+                models.save(LlmCatalogTestFixtures.model(connection, "draft-" + UUID.randomUUID(), "draft-upstream"));
+        var price = new LlmModelPrice();
+        price.setModel(model);
+        price.setPricingMode(PricingMode.PRICED);
+        price.setPer1mInputUsd(new BigDecimal("2"));
+        price.setPer1mOutputUsd(new BigDecimal("8"));
+        price.setEffectiveFrom(Instant.now());
+        prices.save(price);
+        var destination = destination();
+        destination.setLlmModelId(model.getId());
+        destinations.save(destination);
+        return Objects.requireNonNull(model.getId());
+    }
+
+    /** An admin can triage only a report that does not go to GitHub. */
+    private UUID savedForAdmins(@Nullable Workspace workspace) {
+        UUID report = send(workspace, false);
+        assertThat(jdbc.update(
+                        "UPDATE product_feedback_filing SET state = 'SAVED', route = 'ADMINS' WHERE feedback_id = ?",
+                        report))
+                .isOne();
+        return report;
+    }
+
+    private Supplier<HttpStatus> triaging(UUID report, boolean resolved, long admin) {
+        return () -> answer(() -> feedback.triage(report, resolved, admin));
+    }
+
+    private Map<String, @Nullable Object> triaged(UUID report) {
+        return jdbc.queryForMap(
+                "SELECT resolved_at, resolved_by_account_id FROM product_feedback WHERE id = ?", report);
+    }
+
+    private Map<String, @Nullable Object> destinationRow() {
+        return jdbc.queryForMap("SELECT * FROM product_feedback_destination");
+    }
+
     /** A report with the box ticked, so it also records a choice. */
     private Supplier<HttpStatus> sending(@Nullable Workspace workspace) {
         return () -> answer(() -> send(workspace, true));
@@ -257,6 +487,8 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
         try {
             request.run();
             return HttpStatus.OK;
+        } catch (AccessForbiddenException refused) {
+            return HttpStatus.FORBIDDEN;
         } catch (EntityNotFoundException refused) {
             return HttpStatus.NOT_FOUND;
         } catch (ResponseStatusException refused) {
@@ -275,8 +507,12 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
     }
 
     private Boolean eraseAuthor() {
-        deletions.requestDeletion(author);
-        personData.eraseForAccount(author);
+        return erase(author);
+    }
+
+    private Boolean erase(long account) {
+        deletions.requestDeletion(account);
+        personData.eraseForAccount(account);
         return true;
     }
 
