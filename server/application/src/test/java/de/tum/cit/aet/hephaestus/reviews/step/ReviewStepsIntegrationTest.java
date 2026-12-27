@@ -604,6 +604,20 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         assertThat(contents()).as("the job ended").isEqualTo(1);
     }
 
+    /** A sealed job has no end while its feedback waits, so the time counts from the start of the step. */
+    @Test
+    void shouldClearTheContentsOfASealedJobThatStaysOpenLongerThanTheirTime() {
+        done("read", "1");
+        seal();
+        owner.update("UPDATE review_step SET started_at=started_at-interval '15 days' WHERE job_id=?", review.jobId());
+
+        expire(Instant.now().minus(Duration.ofDays(14)));
+
+        assertThat(contents()).isZero();
+        assertThat(rows()).containsExactly("read/1/SUCCEEDED");
+        assertThat(job().getStatus()).isEqualTo(ReviewJobStatus.RUNNING);
+    }
+
     /** The person chose no AI while the review waited for its next attempt. */
     @Test
     void shouldClearTheContentsWhenTheNextClaimCancelsTheReview() {
