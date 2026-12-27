@@ -96,10 +96,11 @@ class ConversationLedgerConcurrencyIntegrationTest extends AbstractWorkspaceInte
     @Test
     void shouldInsertOnceWhenTwoRunsAppendTheSameServerWriteAtOnce() throws Exception {
         AtomicReference<ConversationEntryService.Appended> first = new AtomicReference<>();
-        HeldTransaction holder = holdIn(() -> first.set(
-                entries.appendOnce(workspace.getId(), main.getId(), ConversationLedgerFixtures.digest("wd-race"))));
-        CompletableFuture<ConversationEntryService.Appended> second = CompletableFuture.supplyAsync(() ->
-                entries.appendOnce(workspace.getId(), main.getId(), ConversationLedgerFixtures.digest("wd-race")));
+        HeldTransaction holder = holdIn(() -> first.set(entries.appendOnce(
+                workspace.getId(), main.getId(), ConversationLedgerFixtures.serverMessage("wd-race"))));
+        CompletableFuture<ConversationEntryService.Appended> second =
+                CompletableFuture.supplyAsync(() -> entries.appendOnce(
+                        workspace.getId(), main.getId(), ConversationLedgerFixtures.serverMessage("wd-race")));
 
         holder.commitAfter(second);
 

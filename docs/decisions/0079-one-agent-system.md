@@ -862,3 +862,5 @@ A follow-up can wait for a new sandbox even when the previous turn loaded no rep
 A fenced write of an attempt compares its number on the job, so Reviews reads no row of the run for it.
 The run stays the only owner of the lease. A step that needs a live lease asks `AgentRuns` for it.
 [Agent runs](../contributor/agent-runs.mdx#reviews) owns the rule.
+
+**2026-12-26.** The upgrade converts earlier digest runs to ended conversation runs. The sandbox and the server no longer have a digest run kind.

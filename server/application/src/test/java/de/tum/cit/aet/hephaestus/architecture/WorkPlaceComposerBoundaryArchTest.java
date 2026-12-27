@@ -122,7 +122,6 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
                     BASE_PACKAGE + ".mentor.relationship..",
                     BASE_PACKAGE + ".reviews.profile..",
                     BASE_PACKAGE + ".reviews.review.admission..",
-                    BASE_PACKAGE + ".mentor.weeklydigest..",
                     BASE_PACKAGE + ".[agentruns|mentor|reviews].job..",
                     BASE_PACKAGE + ".delivery.action..")
             .or(resideInAnyPackage(INTEGRATION_CODE))

@@ -50,7 +50,7 @@ public class ConversationExportAdapter implements MentorContent {
                 .toList();
     }
 
-    /** @param author {@code USER} for the account's own words, {@code ANSWER} for a reply, {@code DIGEST} for a digest */
+    /** @param author {@code USER} for the account's own words, {@code ANSWER} for a reply */
     public record Message(
             String workspace,
             UUID conversationId,
