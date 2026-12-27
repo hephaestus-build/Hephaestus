@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.version;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -11,6 +12,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import org.assertj.core.util.Throwables;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -54,6 +56,16 @@ class WorkflowFilesTest extends BaseUnitTest {
                 .hasMessageContaining(message);
     }
 
+    @Test
+    void shouldKeepTheTextOfAWrongManifestOutOfTheException() {
+        var refusal = catchThrowable(() ->
+                packages.manifest(MANIFEST.replace("\"runsTogether\":true", "\"runsTogether\":\"planted-word\"")));
+
+        // The stack trace has the message of each cause and of each suppressed exception.
+        assertThat(refusal).isInstanceOf(InvalidInputException.class);
+        assertThat(Throwables.getStackTrace(refusal)).doesNotContain("planted-word");
+    }
+
     private static Stream<Arguments> refusedPackages() {
         return Stream.of(
                 Arguments.of("a path outside", with("lib/../a.ts", ""), "A package holds only"),
@@ -67,13 +79,12 @@ class WorkflowFilesTest extends BaseUnitTest {
                 Arguments.of("a NUL", with("lib/a.ts", "a\0b"), "control characters"),
                 Arguments.of("an escape character", with("lib/a.ts", "a\u001bb"), "control characters"),
                 Arguments.of("half a surrogate pair", with("lib/a.ts", "\ud83d"), "invalid Unicode"),
-                Arguments.of("a large file", with("lib/a.ts", "é".repeat(64 * 1024 + 1)), "Keep lib/a.ts under 128"),
                 Arguments.of(
                         "a large package",
                         with(IntStream.range(0, 2)
                                 .boxed()
-                                .collect(Collectors.toMap(i -> "lib/" + i + ".ts", i -> "a".repeat(128 * 1024)))),
-                        "Keep a package under 256"),
+                                .collect(Collectors.toMap(i -> "lib/" + i + ".ts", i -> "é".repeat(192 * 1024)))),
+                        "Keep a package within 768"),
                 Arguments.of(
                         "too many files",
                         with(IntStream.range(0, 62)

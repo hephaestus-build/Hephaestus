@@ -10,15 +10,21 @@ import de.tum.cit.aet.hephaestus.practices.contract.PracticeMeanings;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewDigests;
+import de.tum.cit.aet.hephaestus.practices.version.AppliesWhen;
+import de.tum.cit.aet.hephaestus.practices.version.AppliesWhenClause;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.FolderWorkflow;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.version.StoredWorkflows;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowPin;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowVersionService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -26,6 +32,7 @@ import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.function.Supplier;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
@@ -34,8 +41,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final PracticeDefinition DEFINITION = DefinitionTestFixtures.definition();
-    private static final String READS =
-            "{\"contract\":\"3.2.0\",\"sources\":[{\"source\":\"scm.pull-request.core\",\"need\":\"REQUIRED\"}]}";
+    private static final ItemKind KIND = new ItemKind("scm.pull_request");
+    private static final String READS = DefinitionTestFixtures.WORKFLOW_READS;
 
     @Autowired
     PracticeVersionService versions;
@@ -48,6 +55,9 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     PracticeWorkflows workflows;
+
+    @Autowired
+    StoredWorkflows stored;
 
     @Autowired
     PracticeMeanings meanings;
@@ -140,6 +150,78 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(second.getWorkflow()).isEqualTo(new WorkflowPin(corrected, "names-issue"));
     }
 
+    /** The check of the table counts the escaped text, which is twice as long for quotes. */
+    @Test
+    void shouldStoreTheLargestPackageAndExportItWithItsPractice() {
+        long workspace = workspace("largest");
+        var practice = practice(workspace, "names-issue");
+        var files = new HashMap<>(files("Read once."));
+        files.put("workflow.ts", "\"".repeat(760 * 1024));
+        long workflow = packages.save(workspace, "hand-off", files, null);
+        long version = id(named(practice, workflow, "names-issue"));
+
+        assertThat(stored.folder(workspace, version)).isEqualTo(new FolderWorkflow("hand-off", "names-issue", files));
+        assertThat(stored.folder(workspace("largest-other"), version)).isNull();
+    }
+
+    /** The same text is refused as a save, and taken from the catalog, so that a large entry stops no workspace. */
+    @Test
+    void shouldLimitASaveButNotWhatTheCatalogGives() {
+        long workspace = workspace("limit");
+        var paths =
+                IntStream.range(0, 100).mapToObj(i -> i + "/" + "p".repeat(190)).toList();
+        var clause = new AppliesWhenClause(paths, null, null, null);
+        var large = new PracticeDefinition(
+                DEFINITION.name(),
+                DEFINITION.reviewOn(),
+                new AppliesWhen(Collections.nCopies(60, clause), "Not for this work."),
+                DEFINITION.about(),
+                DEFINITION.reads(),
+                DEFINITION.reviewedBy(),
+                DEFINITION.criteria(),
+                DEFINITION.script(),
+                DEFINITION.scan(),
+                DEFINITION.lineNotes(),
+                DEFINITION.guidance(),
+                DEFINITION.questions());
+        assertThatThrownBy(() -> versions.create(
+                        new PracticeVersionService.NewPractice(workspace, "too-large", KIND, large, null, 0, null)))
+                .hasMessageContaining("within 768 KiB");
+
+        var adopted = versions.create(new PracticeVersionService.NewPractice(
+                workspace, "adopted", KIND, large, null, 0, null, PracticeState.ACTIVE, "adopted"));
+        assertThatThrownBy(() ->
+                        versions.append(adopted, DefinitionTestFixtures.withCriteria(large, "Name the issue."), null))
+                .hasMessageContaining("within 768 KiB");
+        assertThatThrownBy(() ->
+                        versions.propose(adopted, DefinitionTestFixtures.withCriteria(large, "Name the issue."), null))
+                .hasMessageContaining("within 768 KiB");
+        assertThat(versions.appendFromCatalog(adopted, large, null).getNumber()).isEqualTo(2);
+
+        // A proposal from before the limit can be proposed again and put in use.
+        long proposal = Objects.requireNonNull(jdbc.queryForObject("""
+                INSERT INTO practice_version(workspace_id, practice_id, number, definition, tried, identity_key,
+                    comparability_class)
+                SELECT workspace_id, practice_id, 3, jsonb_set(definition, '{criteria}', '"Name the issue."'), true,
+                    identity_key, comparability_class
+                FROM practice_version WHERE practice_id = ? AND number = 2 RETURNING id
+                """, Long.class, adopted.getId()));
+        var before = DefinitionTestFixtures.withCriteria(large, "Name the issue.");
+        assertThat(id(versions.propose(adopted, before, null))).isEqualTo(proposal);
+        assertThat(versions.append(adopted, before, null).getNumber()).isEqualTo(4);
+        // This release cannot read an earlier version. The refusal still names the size.
+        jdbc.update("""
+                INSERT INTO practice_version(workspace_id, practice_id, number, definition, identity_key,
+                    comparability_class)
+                SELECT workspace_id, practice_id, 5, jsonb_set(definition, '{reviewOn}', '"gone"'), identity_key,
+                    comparability_class
+                FROM practice_version WHERE practice_id = ? AND number = 2
+                """, adopted.getId());
+        assertThatThrownBy(() -> versions.append(
+                        adopted, DefinitionTestFixtures.withCriteria(large, "Name the linked issue."), null))
+                .hasMessageContaining("within 768 KiB");
+    }
+
     @Test
     void shouldRefuseAPackageOfAWorkspaceThatIsNotActive() {
         long workspace = workspace("inactive");
@@ -193,7 +275,11 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThatThrownBy(() -> named(practice, workflow, "missing")).hasMessageContaining("package names");
         assertThatThrownBy(() -> named(
                         practice,
-                        packages.save(workspace, "issues", files("Read once.", "scm.issue", READS), null),
+                        packages.save(
+                                workspace,
+                                "issues",
+                                DefinitionTestFixtures.workflowFiles("Read once.", "scm.issue", READS),
+                                null),
                         "names-issue"))
                 .hasMessageContaining("another item kind");
         assertThatThrownBy(() -> named(
@@ -201,7 +287,8 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         packages.save(
                                 workspace,
                                 "optional",
-                                files("Read once.", "scm.pull_request", READS.replace("REQUIRED", "OPTIONAL")),
+                                DefinitionTestFixtures.workflowFiles(
+                                        "Read once.", "scm.pull_request", READS.replace("REQUIRED", "OPTIONAL")),
                                 null),
                         "names-issue"))
                 .hasMessageContaining("same read sources");
@@ -309,8 +396,8 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private Practice practice(long workspace, String slug) {
-        return versions.create(new PracticeVersionService.NewPractice(
-                workspace, slug, new ItemKind("scm.pull_request"), DEFINITION, null, 0, null));
+        return versions.create(
+                new PracticeVersionService.NewPractice(workspace, slug, KIND, DEFINITION, null, 0, null));
     }
 
     private static long id(PracticeVersion version) {
@@ -318,20 +405,6 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private static Map<String, String> files(String prompt) {
-        return files(prompt, "scm.pull_request", READS);
-    }
-
-    private static Map<String, String> files(String prompt, String kind, String reads) {
-        var part = "{\"itemKind\":\"" + kind + "\",\"modelPurposes\":%s,\"reads\":" + reads + "}";
-        return Map.of(
-                "workflow.json",
-                "{\"format\":\"hephaestus.workflow/1\",\"name\":\"Hand-off\",\"runsTogether\":true,"
-                        + "\"steps\":[{\"name\":\"read-linked-issue\",\"label\":\"Reading the linked issue\"}],"
-                        + "\"practices\":{\"names-issue\":" + part.formatted("[\"check\"]") + ",\"verify\":"
-                        + part.formatted("[]") + "}}",
-                "workflow.ts",
-                "export {};\n",
-                "prompts/check.md",
-                prompt);
+        return DefinitionTestFixtures.workflowFiles(prompt, "scm.pull_request", READS);
     }
 }

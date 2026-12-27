@@ -6241,7 +6241,7 @@ export type PracticeFileCheck = {
  */
 export type PracticeFileCheckRequest = {
 	/**
-	 * File contents by path, such as practice.md, guide.md, visual.svg, script.ts and figures/<name>.svg
+	 * File contents by path, such as practice.md, guide.md, visual.svg, script.ts, figures/<name>.svg and workflow/workflow.json
 	 */
 	files: {
 		[key: string]: string;

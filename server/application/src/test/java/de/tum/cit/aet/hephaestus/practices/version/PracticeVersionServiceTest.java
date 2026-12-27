@@ -33,7 +33,8 @@ class PracticeVersionServiceTest extends BaseUnitTest {
             pins,
             mock(PracticeIdentities.class),
             digests,
-            mock(StoredWorkflows.class));
+            mock(StoredWorkflows.class),
+            mock(PracticeFiles.class));
 
     @ParameterizedTest
     @MethodSource("incompleteDefinitions")

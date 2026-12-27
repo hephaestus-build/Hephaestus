@@ -16,6 +16,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -34,6 +35,7 @@ public class PracticeVersionService {
     private final PracticeIdentities identities;
     private final PracticeReviewDigest digests;
     private final StoredWorkflows workflows;
+    private final PracticeFiles files;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
@@ -122,6 +124,7 @@ public class PracticeVersionService {
         pins.validateKeepingPin(locked.getKind(), definition);
         var workflow = workflowOf.apply(locked.getCurrentVersion());
         workflows.requireFit(locked.getCurrentVersion().getWorkspaceId(), locked.getKind(), definition, workflow);
+        if (!fromCatalog) requireSavable(locked, definition, workflow);
         int number = versions.findFirstByPracticeIdOrderByNumberDesc(locked.getId())
                 .map(version -> version.getNumber() + 1)
                 .orElse(1);
@@ -163,14 +166,14 @@ public class PracticeVersionService {
                 .findByWorkspaceIdAndPracticeIdAndProposedTrueOrderByNumberAsc(
                         locked.getWorkspace().getId(), locked.getId())
                 .stream()
-                .filter(version ->
-                        Objects.equals(version.getWorkflow(), workflow) && pins.same(definitionOf(version), definition))
+                .filter(version -> holds(version, definition, workflow))
                 .findFirst();
         if (known.isPresent()) {
             var proposal = known.orElseThrow();
             versions.bringBackProposal(proposal.getWorkspaceId(), Objects.requireNonNull(proposal.getId()));
             return proposal;
         }
+        requireSavable(locked, definition, workflow);
         int number = versions.findFirstByPracticeIdOrderByNumberDesc(locked.getId())
                 .map(version -> version.getNumber() + 1)
                 .orElse(1);
@@ -184,6 +187,37 @@ public class PracticeVersionService {
                 key,
                 identities.comparabilityClass(key, digests.of(tree)),
                 workflow));
+    }
+
+    /** A version from before the limit can be used and saved again, so only a new change is refused. */
+    private void requireSavable(Practice practice, PracticeDefinition definition, @Nullable WorkflowPin workflow) {
+        long workspaceId = practice.getCurrentVersion().getWorkspaceId();
+        var refusal = files.refusal(
+                new CatalogPracticeDocument(practice.getKind(), null, definition),
+                workflow == null ? Map.of() : workflows.files(workspaceId, workflow.workflowVersionId()));
+        if (refusal == null) return;
+        long practiceId = Objects.requireNonNull(practice.getId());
+        boolean isHeld = Stream.concat(
+                        versions
+                                .findByWorkspaceIdAndPracticeIdAndProposedTrueOrderByNumberAsc(workspaceId, practiceId)
+                                .stream(),
+                        versions
+                                .findByWorkspaceIdAndPracticeIdAndProposedFalseOrderByNumberAsc(workspaceId, practiceId)
+                                .stream())
+                .anyMatch(version -> holds(version, definition, workflow));
+        if (!isHeld) throw refusal;
+    }
+
+    /** A version whose stored definition this release cannot read holds none that somebody can save. */
+    private boolean holds(PracticeVersion version, PracticeDefinition definition, @Nullable WorkflowPin workflow) {
+        if (!Objects.equals(version.getWorkflow(), workflow)) return false;
+        PracticeDefinition held;
+        try {
+            held = definitionOf(version);
+        } catch (JacksonException | IllegalArgumentException unreadable) {
+            return false;
+        }
+        return pins.same(held, definition);
     }
 
     /**
@@ -208,8 +242,10 @@ public class PracticeVersionService {
         // match. A draft saves at the current contract.
         var definition =
                 request.state() == PracticeState.DRAFT ? pins.forNew(request.definition()) : request.definition();
-        if (request.catalogSlug() == null) pins.validate(kind, definition);
-        else pins.validateKeepingPin(kind, definition);
+        if (request.catalogSlug() == null) {
+            pins.validate(kind, definition);
+            files.requireSavable(new CatalogPracticeDocument(kind, null, definition), Map.of());
+        } else pins.validateKeepingPin(kind, definition);
         // The deferred current-version link permits reserving both identities before inserting
         // the practice and its first version.
         Long practiceId = (Long) Objects.requireNonNull(entityManager)

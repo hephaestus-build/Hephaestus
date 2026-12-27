@@ -7,6 +7,8 @@ import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeFileCheckRequest
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeFiles;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.version.WorkflowPin;
+import de.tum.cit.aet.hephaestus.practices.version.WorkflowVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeFileProblemDTO;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -34,6 +36,9 @@ class PracticeFileControllerIntegrationTest extends AbstractWorkspaceIntegration
     @Autowired
     PracticeVersionService versions;
 
+    @Autowired
+    WorkflowVersionService packages;
+
     @Test
     @WithAdminUser
     void shouldDownloadThePracticeFolderAndCheckItBackAsValid() throws IOException {
@@ -48,34 +53,46 @@ class PracticeFileControllerIntegrationTest extends AbstractWorkspaceIntegration
                 0,
                 null));
 
-        byte[] zip = Objects.requireNonNull(client.get()
-                .uri("/workspaces/{workspace}/practices/files-definition/files", workspace.getWorkspaceSlug())
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectHeader()
-                .contentType("application/zip")
-                .expectBody(byte[].class)
-                .returnResult()
-                .getResponseBody());
-        var folder = unzip(zip, "files-definition/");
+        var folder = unzip(download(workspace.getWorkspaceSlug(), "files-definition"), "files-definition/");
         assertThat(folder).containsKey(PracticeFiles.PRACTICE);
 
-        var check = Objects.requireNonNull(client.post()
-                .uri("/workspaces/{workspace}/practices/files-definition/file-check", workspace.getWorkspaceSlug())
-                .headers(TestAuthUtils.withCurrentUser())
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new PracticeFileCheckRequestDTO(folder))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(PracticeFileCheckDTO.class)
-                .returnResult()
-                .getResponseBody());
+        var check = check(workspace.getWorkspaceSlug(), folder);
         assertThat(check.valid()).isTrue();
         assertThat(check.name()).isEqualTo(DefinitionTestFixtures.definition().name());
         assertThat(check.problems()).isEmpty();
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldDownloadThePackageOfAPracticeAndCheckThatItFits() throws IOException {
+        var owner = persistUser("admin");
+        var workspace = createWorkspace("files-package", "Files", "files-package-org", AccountType.ORG, owner);
+        var practice = versions.create(new PracticeVersionService.NewPractice(
+                workspace.getId(),
+                "names-issue",
+                new ItemKind("scm.pull_request"),
+                DefinitionTestFixtures.definition(),
+                null,
+                0,
+                null));
+        var files = DefinitionTestFixtures.workflowFiles(
+                "Read once.", "scm.pull_request", DefinitionTestFixtures.WORKFLOW_READS);
+        long workflow = packages.save(Objects.requireNonNull(workspace.getId()), "hand-off", files, null);
+        versions.appendWithWorkflow(
+                practice, DefinitionTestFixtures.definition(), new WorkflowPin(workflow, "names-issue"), null);
+
+        var folder = unzip(download(workspace.getWorkspaceSlug(), "names-issue"), "names-issue/");
+        files.forEach((path, text) -> assertThat(folder).containsEntry("workflow/" + path, text));
+        assertThat(check(workspace.getWorkspaceSlug(), folder).problems()).isEmpty();
+
+        folder.computeIfPresent(
+                "workflow/workflow.json", (path, text) -> text.replace("scm.pull_request\"", "scm.issue\""));
+        assertThat(check(workspace.getWorkspaceSlug(), folder).problems())
+                .singleElement()
+                .satisfies(problem -> {
+                    assertThat(problem.file()).isEqualTo("workflow/workflow.json");
+                    assertThat(problem.message()).contains("another item kind");
+                });
     }
 
     @Test
@@ -84,17 +101,7 @@ class PracticeFileControllerIntegrationTest extends AbstractWorkspaceIntegration
         var owner = persistUser("admin");
         var workspace = createWorkspace("files-check", "Files", "files-check-org", AccountType.ORG, owner);
 
-        var check = Objects.requireNonNull(client.post()
-                .uri("/workspaces/{workspace}/practices/new-practice/file-check", workspace.getWorkspaceSlug())
-                .headers(TestAuthUtils.withCurrentUser())
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new PracticeFileCheckRequestDTO(Map.of(PracticeFiles.PRACTICE, "Criteria only.\n")))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(PracticeFileCheckDTO.class)
-                .returnResult()
-                .getResponseBody());
+        var check = check(workspace.getWorkspaceSlug(), Map.of(PracticeFiles.PRACTICE, "Criteria only.\n"));
 
         assertThat(check.valid()).isFalse();
         assertThat(check.problems())
@@ -157,6 +164,34 @@ class PracticeFileControllerIntegrationTest extends AbstractWorkspaceIntegration
                 .expectStatus()
                 .isNotFound()
                 .expectBody(Void.class);
+    }
+
+    private byte[] download(String workspace, String slug) {
+        return Objects.requireNonNull(client.get()
+                .uri("/workspaces/{workspace}/practices/{slug}/files", workspace, slug)
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectHeader()
+                .contentType("application/zip")
+                .expectBody(byte[].class)
+                .returnResult()
+                .getResponseBody());
+    }
+
+    private PracticeFileCheckDTO check(String workspace, Map<String, String> folder) {
+        return Objects.requireNonNull(client.post()
+                .uri("/workspaces/{workspace}/practices/new-practice/file-check", workspace)
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(new PracticeFileCheckRequestDTO(folder))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(PracticeFileCheckDTO.class)
+                .returnResult()
+                .getResponseBody());
     }
 
     private static Map<String, String> unzip(byte[] zip, String prefix) throws IOException {

@@ -281,4 +281,23 @@ public final class DefinitionTestFixtures {
                 original.guidance(),
                 questions);
     }
+
+    /** What the package of {@link #workflowFiles} reads, equal to the sources of {@link #definition()}. */
+    public static final String WORKFLOW_READS =
+            "{\"contract\":\"3.2.0\",\"sources\":[{\"source\":\"scm.pull-request.core\",\"need\":\"REQUIRED\"}]}";
+
+    /** A package that checks the practices {@code names-issue} and {@code verify}. */
+    public static Map<String, String> workflowFiles(String prompt, String kind, String reads) {
+        var part = "{\"itemKind\":\"" + kind + "\",\"modelPurposes\":%s,\"reads\":" + reads + "}";
+        return Map.of(
+                "workflow.json",
+                "{\"format\":\"hephaestus.workflow/1\",\"name\":\"Hand-off\",\"runsTogether\":true,"
+                        + "\"steps\":[{\"name\":\"read-linked-issue\",\"label\":\"Reading the linked issue\"}],"
+                        + "\"practices\":{\"names-issue\":" + part.formatted("[\"check\"]") + ",\"verify\":"
+                        + part.formatted("[]") + "}}",
+                "workflow.ts",
+                "export {};\n",
+                "prompts/check.md",
+                prompt);
+    }
 }

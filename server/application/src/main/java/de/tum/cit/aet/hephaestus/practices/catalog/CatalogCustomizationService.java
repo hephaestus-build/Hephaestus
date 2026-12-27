@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.practices.practice.GroupDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionField;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionMerge;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeFiles;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReleaseChoice;
 import de.tum.cit.aet.hephaestus.practices.version.SourceContractPins;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -40,6 +41,7 @@ public class CatalogCustomizationService {
     private final CatalogService catalogService;
     private final CatalogEntryRepository entries;
     private final SourceContractPins pins;
+    private final PracticeFiles files;
     private final CatalogLock lock;
     private final JsonMapper mapper;
     private final AuditLog audit;
@@ -86,6 +88,7 @@ public class CatalogCustomizationService {
                 .orElseGet(() -> pins.forNew(requested.definition()));
         var document = new CatalogPracticeDocument(kind, requested.groupSlug(), definition);
         pins.validateKeepingPin(kind, definition);
+        files.requireSavable(document, Map.of());
         if (document.groupSlug() != null) group(catalog, document.groupSlug());
         var entry = authoredEntry(catalog, CatalogEntryType.PRACTICE, slug, position, document.groupSlug());
         entry.setKind(kind);
