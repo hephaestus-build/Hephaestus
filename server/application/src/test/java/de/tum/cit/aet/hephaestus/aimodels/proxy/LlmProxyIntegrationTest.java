@@ -100,6 +100,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -248,6 +250,9 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private MeetingTransactions meetings;
 
     @Autowired
     private LlmCallPoolRepository callPools;
@@ -1951,6 +1956,39 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isZero();
     }
 
+    /** The call holds its run and then writes a row below the review. The other holds the review and then changes the run. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldOpenACallWhileItsReviewGoesBackToTheQueue(boolean lockedByRun) {
+        var reviewRuns = beans.getBean(ReviewRunKind.class);
+        var ledger = ledger(new ProxyBudgetGate(uncapped()), CallOwnerFixtures.owners(beans));
+        var current = new AtomicReference<ReviewJob>();
+        var routing = new AtomicReference<ProxyRouting>();
+        meetings.meetInBothOrders(
+                () -> {
+                    current.set(reviewJob("http://127.0.0.1:9/v1"));
+                    routing.set(routingOf(current.get()));
+                },
+                Tx.stopping(
+                        () -> ledger.open(routing.get(), new ProxyCallLedger.Bound(10, 10L), "chat-upstream", null),
+                        "SELECT 1 FROM agent_run"),
+                Tx.stopping(
+                        () -> transactionTemplate.execute(status -> {
+                            var job = current.get();
+                            var fence = RuntimeJobTestData.fence(jdbc, job);
+                            if (lockedByRun) reviewRuns.lock(fence.run());
+                            return reviewRuns.requeue(job.getId(), fence, AgentRuns.Charge.FREE, Duration.ZERO, null);
+                        }),
+                        "UPDATE OF r"));
+
+        var job = current.get();
+        assertThat(jobRepository.findById(job.getId()).orElseThrow().getStatus())
+                .isEqualTo(ReviewJobStatus.QUEUED);
+        assertThat(calls(job))
+                .singleElement()
+                .satisfies(call -> assertThat(call.state()).isEqualTo("ENDED"));
+    }
+
     private Map<String, @Nullable Object> instanceBalance() {
         return jdbc.queryForMap(
                 "SELECT monthly_usd, confirmed_usd, upper_bound_usd, open_usd, unmeasured_calls, unknown_calls"
@@ -2307,6 +2345,14 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 Objects.requireNonNull(job.getRunId()),
                 work,
                 work.plus(Duration.ofMinutes(10)));
+    }
+
+    private ProxyRouting routingOf(ReviewJob job) {
+        try {
+            return routingOf(authenticate(tokenFor(job)));
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private ProxyRouting routingOf(AuthenticationResult result) {
