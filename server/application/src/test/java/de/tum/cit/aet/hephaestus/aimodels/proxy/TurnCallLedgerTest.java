@@ -75,7 +75,7 @@ class TurnCallLedgerTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         var transactions = mock(PlatformTransactionManager.class);
-        when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        lenient().when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         ledger = new ProxyCallLedger(
                 mock(LlmAdmissionService.class),
                 mock(ProductFeedbackDraftCalls.class),
@@ -118,7 +118,8 @@ class TurnCallLedgerTest extends BaseUnitTest {
 
     /** A turn on the workspace's own provider, with the given admission. */
     private ProxyRouting routing(JsonNode admission) {
-        when(turns.find(WORKSPACE_ID, turnId))
+        lenient()
+                .when(turns.find(WORKSPACE_ID, turnId))
                 .thenReturn(Optional.of(new ConversationTurnAccess.TurnState(
                         turnId,
                         UUID.randomUUID(),

@@ -1867,7 +1867,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     agentRuns,
                     reviewSnapshots,
                     mock(ScanBudget.class),
-                    mock(GatewayLimits.class),
+                    new GatewayLimits(10_000, 120, 1000),
                     new PracticeReviewProperties(5, null, 1, 48_000, 342_000, Duration.ofMinutes(10)),
                     beans.getBean(RunModelUsage.class),
                     new AtomicReference<>());
