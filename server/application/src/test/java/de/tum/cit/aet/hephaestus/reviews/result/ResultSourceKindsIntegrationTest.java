@@ -70,7 +70,8 @@ class ResultSourceKindsIntegrationTest extends BaseIntegrationTest {
                                 pending.review(),
                                 admissions.candidate(pending, ResultOutcome.NOT_MET),
                                 Instant.now(),
-                                CapturedTextProbe.NONE)
+                                CapturedTextProbe.NONE,
+                                null)
                         .getId()));
         var recorded = queries.findById(id).orElseThrow();
         assertThat(recorded.getItemKind()).isEqualTo(scenario.item().getKind().value());

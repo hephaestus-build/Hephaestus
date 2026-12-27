@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewScanStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanExcludedItem;
@@ -195,6 +196,9 @@ public class ReviewScanStoreService implements ReviewScanStore {
             throw new IllegalArgumentException("A listing contains duplicate files.");
         if (!practice.checksMembers()) throw new IllegalArgumentException("Only a member practice lists files.");
         var kind = snapshots.scanItemKind(workspaceId, practice);
+        // A practice that planning withheld still lists its files, each with its reason. A listing without them would
+        // read as a practice that has no file to review.
+        var withheld = practice.getStatus() == ReviewPracticeStatus.WITHHELD ? practice.getReason() : null;
         var indexed = writer.findAll(
                 workspaceId, members.stream().map(m -> m.item().itemId()).toList());
         for (var member : members.stream()
@@ -221,13 +225,15 @@ public class ReviewScanStoreService implements ReviewScanStore {
                     .itemKind(member.item().kind().value())
                     .itemPath(member.item().path())
                     .itemVersion(member.version().value())
+                    .state(withheld == null ? ReviewItemState.LISTED : ReviewItemState.WITHHELD)
+                    .reason(withheld)
                     .detail(JsonNodeFactory.instance.objectNode().putNull("developerId"))
                     .build());
         }
         practice.setItemsListed(
                 Math.toIntExact(items.countByWorkspaceIdAndReviewIdAndPracticeId(workspaceId, reviewId, practiceId)));
         practice.setListingComplete(complete);
-        if (complete && Integer.valueOf(0).equals(practice.getItemsListed())) practice.finish();
+        if (withheld == null && complete && Integer.valueOf(0).equals(practice.getItemsListed())) practice.finish();
     }
 
     @Override

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab;
 
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
+import de.tum.cit.aet.hephaestus.connections.connection.RepositorySelection;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import org.jspecify.annotations.NonNull;

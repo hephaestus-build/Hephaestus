@@ -209,8 +209,10 @@ public class ReviewJobClaimService {
                         case WAITS -> runs.defer(fence, AgentRuns.Deferral.LOCKED);
                         case TEAM_CHECK_FAILED ->
                             runs.requeue(fence, AgentRuns.Charge.SPEND, TEAM_CHECK_RETRY_INTERVAL, null);
-                        case SOURCE_HELD ->
+                        case SOURCE_HELD -> {
+                            jobRepository.deleteCapturedWork(job.getWorkspaceId(), job.getId());
                             runs.requeue(fence, AgentRuns.Charge.FREE, ReviewSourceHold.INTERVAL, AgentRunHold.SOURCE);
+                        }
                         case SOURCE_PAUSED ->
                             runs.requeue(
                                     fence,
@@ -457,7 +459,7 @@ public class ReviewJobClaimService {
         try {
             var admitted = models.readmit(route, job.getConfigSnapshot()).orElse(null);
             if (admitted == null) return null;
-            methods.require(assigned.getFirst().practice().method(), "review", route);
+            methods.requireReviewModel(assigned, route);
             return admitted;
         } catch (LlmModelUnavailableException | ReviewJobStateConflictException failure) {
             return null;

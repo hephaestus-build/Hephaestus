@@ -189,6 +189,7 @@ public enum WorkReason {
     VERSION_UNAVAILABLE(Conclusion.WITHHELD),
     SOURCE_CONTRACT_UNSUPPORTED(Conclusion.WITHHELD),
     ITEM_CAPABILITY_UNSUPPORTED(Conclusion.WITHHELD),
+    MODEL_PURPOSE_UNKNOWN(Conclusion.WITHHELD),
     COPY_AUTHORITY_UNAVAILABLE(Conclusion.FAILED),
 
     // Result admission

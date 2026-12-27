@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Duration;
@@ -78,7 +77,6 @@ class McpTokenRestRefusalIntegrationTest extends RealAuthIntegrationTest {
         workspace.setDisplayName("MCP audience overlap");
         workspace.setAccountLogin("mcp-audience-overlap-org");
         workspace.setAccountType(AccountType.ORG);
-        workspace.setRepositorySelection(RepositorySelection.ALL);
         workspace = WorkspaceTestFixtures.saveWithSettings(workspaceRepository, jdbc, workspace);
         Membership membership = new Membership();
         membership.setWorkspace(workspace);

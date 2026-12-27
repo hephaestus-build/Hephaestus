@@ -80,7 +80,7 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
     @Modifying
     @Transactional
     @Query("UPDATE RepositoryToMonitor m SET m.unavailableRetryAt = :reservedUntil WHERE"
-            + " m.workspace.id = :workspaceId AND m.id = :id AND m.unavailableSince IS NOT NULL"
+            + " m.workspaceId = :workspaceId AND m.id = :id AND m.unavailableSince IS NOT NULL"
             + " AND (m.unavailableRetryAt IS NULL OR m.unavailableRetryAt <= :now)")
     int reserveUnavailableRecheck(Long workspaceId, Long id, Instant now, Instant reservedUntil);
 
@@ -102,14 +102,14 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
     @Modifying
     @Transactional
     @Query("UPDATE RepositoryToMonitor m SET m.unavailableRetryAt = NULL "
-            + "WHERE m.workspace.id = :workspaceId AND m.id = :id")
+            + "WHERE m.workspaceId = :workspaceId AND m.id = :id")
     int retryUnavailable(Long workspaceId, Long id);
 
     boolean existsByWorkspaceIdAndIdAndUnavailableSinceIsNotNull(Long workspaceId, Long id);
 
     @WorkspaceAgnostic("The receiver fans out a verified event to each workspace that monitors its repository")
-    @Query("SELECT m.workspace.id FROM RepositoryToMonitor m WHERE m.nameWithOwner = :nameWithOwner"
-            + " ORDER BY m.workspace.id")
+    @Query("SELECT m.workspaceId FROM RepositoryToMonitor m WHERE m.nameWithOwner = :nameWithOwner"
+            + " ORDER BY m.workspaceId")
     List<Long> findWorkspaceIdsByNameWithOwner(@Param("nameWithOwner") String nameWithOwner);
 
     /** Resolve monitors by provider-stable id across workspaces; a renamed path cannot serve as the lookup key. */
@@ -218,7 +218,7 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
 
     /** Every workspace with a monitor of this id, at any provider: a monitor of a disconnected workspace names none. */
     @WorkspaceAgnostic("An instance-wide exclusion finds the workspaces to ask again, each under its own lock")
-    @Query("SELECT m.workspace.id FROM RepositoryToMonitor m WHERE m.nativeId = :nativeId ORDER BY m.workspace.id")
+    @Query("SELECT m.workspaceId FROM RepositoryToMonitor m WHERE m.nativeId = :nativeId ORDER BY m.workspaceId")
     List<Long> findWorkspaceIdsByNativeId(@Param("nativeId") long nativeId);
 
     /** One workspace's monitors of the repository with the given provider-stable id. */

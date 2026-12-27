@@ -730,7 +730,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         RepositoryToMonitor monitor = new RepositoryToMonitor();
         monitor.setNameWithOwner(repository.getNameWithOwner());
         monitor.setNativeId(repository.getNativeId());
-        monitor.setWorkspace(workspace);
+        monitor.setWorkspaceId(workspace.getId());
         repositoryToMonitorRepository.save(monitor);
     }
 

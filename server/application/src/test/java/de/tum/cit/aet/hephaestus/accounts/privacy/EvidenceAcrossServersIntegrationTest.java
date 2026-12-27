@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
@@ -18,6 +19,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
@@ -27,10 +29,12 @@ import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptInputs;
+import de.tum.cit.aet.hephaestus.reviews.context.CapturedInputs;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptInputRepository;
+import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.reviews.handler.PracticeResultStaging;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
@@ -56,8 +60,14 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
+import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessReport;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceCapture;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CheckoutKey;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.work.fabric.EvidenceSpool;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewRepositoryPreparer;
@@ -73,6 +83,7 @@ import de.tum.cit.aet.hephaestus.work.spi.CapturedCheckouts;
 import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
 import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.DataInputStream;
@@ -87,9 +98,11 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
@@ -109,6 +122,10 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.AdditionalAnswers;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
@@ -116,11 +133,13 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
  * Two servers that share only PostgreSQL: server A captures a review attempt, and server B, with its own disk, serves
@@ -269,6 +288,291 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
             assertThat(admitting.builds).isEmpty();
             assertThat(admitting.server.folder(recorded)).doesNotExist();
         }
+    }
+
+    /** The server that captured is gone: the next attempt runs on another one, which has only its own mirror. */
+    @Test
+    void shouldGiveTheCopyOfALostServerToTheNextAttemptOnAnotherServer() throws Exception {
+        var job = runningJob("kept-copy");
+        var a = new Server(temporary.resolve("a"), job);
+        var b = new Server(temporary.resolve("b"), job);
+        a.captureKept(job).close();
+        var first = jobs.findById(job.getId()).orElseThrow();
+        UUID copy = Objects.requireNonNull(first.getEvidenceCopyId());
+        RuntimeJobTestData.reclaim(jdbc, job);
+        var next = jobs.findById(job.getId()).orElseThrow();
+        assertThat(next.getAttempt()).isEqualTo(first.getAttempt() + 1);
+
+        var kept = b.evidenceReceipts.currentCopy(next).orElseThrow();
+        assertThat(kept.id()).isEqualTo(copy);
+        assertThat(b.inputs.captured(next)).contains(CAPTURED);
+        try (var reused = b.files
+                .reuse(next, kept, Map.of(TASK, bytes("attempt 1"), "practices/open.json", bytes("{}")), REPORT, null)
+                .orElseThrow()) {
+            assertThat(b.folder(next).resolve("repos/reviewed/src/App.java")).hasContent(SOURCE);
+            assertThat(b.folder(next).resolve("context/item.json")).hasContent(RECORD);
+            assertThat(b.folder(next).resolve(TASK)).hasContent("attempt 1");
+            assertThat(b.folder(next).resolve("practices/ended.json"))
+                    .as("the files of the earlier attempt's practices are not carried over")
+                    .doesNotExist();
+            assertThat(reused.directories())
+                    .singleElement()
+                    .satisfies(directory -> assertThat(directory.target()).isEqualTo("repos/reviewed/"));
+            assertThat(reused.filesOnDisk().keySet())
+                    .containsExactlyInAnyOrderElementsOf(b.inputs.list(next).stream()
+                            .map(AttemptInputs.RecordedFile::path)
+                            .toList());
+        }
+
+        assertThat(jdbc.queryForList(
+                        "SELECT id || ' ' || state || ' ' || (payload->>'attempt') FROM person_evidence_copy WHERE job_id=?",
+                        String.class,
+                        job.getId()))
+                .as("the same copy, which the new attempt holds now")
+                .containsExactly(copy + " READY " + next.getAttempt());
+        assertThat(jobs.findById(job.getId()).orElseThrow().getEvidenceCopyId()).isEqualTo(copy);
+        assertThat(b.evidenceReceipts.vouchesForLiveAttempt(job.getId(), job.getWorkspaceId(), next.getAttempt()))
+                .isTrue();
+        assertThat(b.evidenceReceipts.vouchesForOriginalCopy(
+                        copy, job.getId(), job.getWorkspaceId(), first.getAttempt()))
+                .as("what the earlier attempt staged from the copy still counts")
+                .isTrue();
+    }
+
+    /** The attempt lost its lease after it read the work, so only the publication can refuse it. */
+    @ParameterizedTest
+    @EnumSource(LostLease.class)
+    void shouldPublishNothingWhenTheAttemptLostItsLeaseDuringItsCapture(LostLease lost) throws Exception {
+        var job =
+                runningJob("lost-writer-" + lost.name().toLowerCase(Locale.ROOT).replace('_', '-'));
+        var earlier = runningJob(workspaces.findById(job.getWorkspaceId()).orElseThrow(), "copied-history");
+        var a = new Server(temporary.resolve("a"), job);
+        a.captureKept(earlier, () -> a.recorder.recordWriter(person("quoted-in-history")))
+                .close();
+
+        assertThatThrownBy(() -> a.captureKept(job, () -> {
+                    a.recorder.recordWriter(person("writer"));
+                    a.recorder.recordCopiedJob(earlier.getId());
+                    lose(lost, job.getId());
+                }))
+                .hasRootCauseInstanceOf(StaleRunException.class);
+
+        var after = jobs.findById(job.getId()).orElseThrow();
+        assertThat(after.getEvidenceCopyId()).isNull();
+        assertThat(a.evidenceReceipts.currentCopy(after)).isEmpty();
+        assertThat(rows(job)).isZero();
+        assertThat(jdbc.queryForList("""
+                        SELECT concat_ws(' ', state, payload->>'abortedAttempt', payload->>'attempt', payload->>'copy',
+                            (SELECT string_agg(person->>'subject', ',' ORDER BY person->>'subject')
+                             FROM jsonb_array_elements(payload->'identities') person))
+                        FROM person_evidence_copy WHERE job_id=?
+                        """, String.class, job.getId()))
+                .as("the receipt has its end, vouches for no attempt, and names everybody whom the capture copied")
+                .containsExactly("READY 0 quoted-in-history,writer");
+
+        if (lost == LostLease.EXPIRED) RuntimeJobTestData.reclaim(jdbc, job);
+        var next = jobs.findById(job.getId()).orElseThrow();
+        a.captureKept(next).close();
+        assertThat(a.evidenceReceipts.currentCopy(jobs.findById(job.getId()).orElseThrow()))
+                .isPresent();
+        assertThat(a.evidenceReceipts
+                        .custody(job.getWorkspaceId(), List.of(job.getId()), null)
+                        .complete())
+                .as("the results of the next attempt can be admitted")
+                .isTrue();
+    }
+
+    private static PersonCopyIdentity person(String subject) {
+        return new PersonCopyIdentity("GITLAB", "https://lost-writer.example", subject, null);
+    }
+
+    private enum LostLease {
+        CLAIMED_AGAIN,
+        EXPIRED
+    }
+
+    /** Reads the job itself: a new claim writes its attempt into the job that it gets, and the loser keeps its own. */
+    private void lose(LostLease lost, UUID jobId) {
+        var current = jobs.findById(jobId).orElseThrow();
+        switch (lost) {
+            case CLAIMED_AGAIN -> RuntimeJobTestData.reclaim(jdbc, current);
+            case EXPIRED ->
+                RuntimeJobTestData.leaseUntil(jdbc, current, Instant.now().minusSeconds(60));
+        }
+    }
+
+    /** The copy fence, with a step of another writer just before it admits a capture or a takeover. */
+    private PersonDataCopyFence beforeAdmission(Runnable step) {
+        var admitting = mock(PersonDataCopyFence.class, AdditionalAnswers.delegatesTo(fence));
+        doAnswer(call -> {
+                    step.run();
+                    return fence.capture();
+                })
+                .when(admitting)
+                .capture();
+        return admitting;
+    }
+
+    private List<@Nullable String> receipts(ReviewJob job) {
+        return jdbc.queryForList(
+                "SELECT id || state || payload::text FROM person_evidence_copy WHERE job_id=? ORDER BY id",
+                String.class,
+                job.getId());
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "DELETE FROM review_attempt_input WHERE path='context/item.json' AND job_id=?",
+                "UPDATE review_attempt_input SET sha256=repeat('0',64) WHERE path='context/item.json' AND job_id=?",
+                "UPDATE review_attempt_input SET content='changed' WHERE path='context/item.json' AND job_id=?"
+            })
+    void shouldNotBuildAnAttemptFromACopyWhoseFilesAreNotTheRecordedOnes(String damage) throws Exception {
+        var job = runningJob("damaged-copy-" + Integer.toHexString(damage.hashCode()));
+        var a = new Server(temporary.resolve("a"), job);
+        var b = new Server(temporary.resolve("b"), job);
+        a.captureKept(job).close();
+        RuntimeJobTestData.reclaim(jdbc, job);
+        var next = jobs.findById(job.getId()).orElseThrow();
+        var kept = b.evidenceReceipts.currentCopy(next).orElseThrow();
+        assertThat(jdbc.update(damage, job.getId())).isOne();
+
+        assertThat(b.files.reuse(next, kept, Map.of(TASK, bytes("attempt 1")), REPORT, null))
+                .as("the attempt captures the work again")
+                .isEmpty();
+
+        assertThat(b.folder(next)).doesNotExist();
+    }
+
+    /** The files go after the attempt built its folder from them and before it takes the copy over. */
+    @Test
+    void shouldCaptureAgainWhenTheRecordedFilesWentBeforeTheAttemptTookTheCopyOver() throws Exception {
+        var job = runningJob("files-gone-before-takeover");
+        new Server(temporary.resolve("a"), job).captureKept(job).close();
+        RuntimeJobTestData.reclaim(jdbc, job);
+        var next = jobs.findById(job.getId()).orElseThrow();
+        var b = new Server(
+                temporary.resolve("b"),
+                job,
+                UnaryOperator.identity(),
+                beforeAdmission(() -> jdbc.update("DELETE FROM review_attempt_input WHERE job_id=?", job.getId())));
+        var kept = b.evidenceReceipts.currentCopy(next).orElseThrow();
+        var receipt = receipts(job);
+
+        assertThat(b.files.reuse(next, kept, Map.of(TASK, bytes("attempt 1")), REPORT, null))
+                .as("the attempt captures the work again")
+                .isEmpty();
+
+        assertThat(b.folder(next)).doesNotExist();
+        assertThat(rows(job)).as("no list of attempt files alone").isZero();
+        assertThat(receipts(job)).isEqualTo(receipt);
+    }
+
+    @ParameterizedTest
+    @EnumSource(LostLease.class)
+    void shouldTakeNothingOverWhenTheAttemptLostItsLeaseBeforeTheTakeover(LostLease lost) throws Exception {
+        var job = runningJob(
+                "lost-takeover-" + lost.name().toLowerCase(Locale.ROOT).replace('_', '-'));
+        new Server(temporary.resolve("a"), job).captureKept(job).close();
+        RuntimeJobTestData.reclaim(jdbc, job);
+        var next = jobs.findById(job.getId()).orElseThrow();
+        var b = new Server(
+                temporary.resolve("b"), job, UnaryOperator.identity(), beforeAdmission(() -> lose(lost, job.getId())));
+        var kept = b.evidenceReceipts.currentCopy(next).orElseThrow();
+        var receipt = receipts(job);
+        var files = b.inputs.list(next);
+
+        assertThatThrownBy(() -> b.files.reuse(next, kept, Map.of(TASK, bytes("attempt 1")), REPORT, null))
+                .isInstanceOf(StaleRunException.class);
+
+        assertThat(receipts(job))
+                .as("the receipt still names the earlier attempt")
+                .isEqualTo(receipt);
+        assertThat(b.inputs.list(next)).isEqualTo(files);
+        assertThat(b.folder(next)).doesNotExist();
+    }
+
+    /** The erasure marks the receipt after the attempt read the copy and before it takes the copy over. */
+    @Test
+    void shouldRefuseTheCopyWhenAnErasureTookItWhileTheNextAttemptBuildsItsFolder() throws Exception {
+        var job = runningJob("erased-between-attempts");
+        var a = new Server(temporary.resolve("a"), job);
+        var b = new Server(temporary.resolve("b"), job, checkouts -> (workspaceId, key, target, verified) -> {
+            checkouts.copy(workspaceId, key, target, verified);
+            jdbc.update("UPDATE person_evidence_copy SET state='ERASED' WHERE job_id=?", job.getId());
+        });
+        a.captureKept(job).close();
+        RuntimeJobTestData.reclaim(jdbc, job);
+        var next = jobs.findById(job.getId()).orElseThrow();
+        var kept = b.evidenceReceipts.currentCopy(next).orElseThrow();
+
+        assertThatThrownBy(() -> b.files.reuse(next, kept, Map.of(TASK, bytes("attempt 1")), REPORT, null))
+                .isInstanceOf(EvidenceReceipts.CopyUnavailableException.class);
+
+        assertThat(b.folder(next)).doesNotExist();
+        assertThat(b.evidenceReceipts.currentCopy(next)).isEmpty();
+    }
+
+    /**
+     * The erased person wrote in the captured work and is not the person whose work is reviewed. The erasure removes the
+     * job with its copy, and the review ends as any cancelled one, whether it runs or waits: nothing it keeps says for
+     * whom.
+     */
+    @ParameterizedTest
+    @EnumSource(
+            value = ReviewJobStatus.class,
+            names = {"RUNNING", "QUEUED"})
+    void shouldEndAnOpenReviewAndItsCopyWhenAPersonInTheCopyIsErased(ReviewJobStatus status) throws Exception {
+        var job = runningJob("erased-writer-" + status.name().toLowerCase(Locale.ROOT));
+        String origin = "https://erased-writer-" + job.getId() + ".example";
+        var provider = context.getBean(IdentityProviderRepository.class)
+                .saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, origin));
+        var administrator = new Account("Erasure administrator");
+        administrator.setAppRole(AppRole.APP_ADMIN);
+        long administratorId = Objects.requireNonNull(context.getBean(AccountRepository.class)
+                .saveAndFlush(administrator)
+                .getId());
+        var a = new Server(temporary.resolve("a"), job);
+        a.captureKept(job, () -> a.recorder.recordWriter(new PersonCopyIdentity("GITLAB", origin, "42", null)))
+                .close();
+        if (status == ReviewJobStatus.QUEUED)
+            RuntimeJobTestData.updateJobs(jdbc, "UPDATE review_job SET status='QUEUED' WHERE id=?", job.getId());
+        assertThat(rows(job)).isPositive();
+
+        var personData = context.getBean(PersonDataService.class);
+        var preview = personData.preview(
+                administratorId,
+                null,
+                List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "42", null)));
+        personData.requestErasure(preview.request().getId(), administratorId, true, false);
+        personData.run(preview.request().getId());
+
+        assertThat(rows(job)).isZero();
+        assertThat(jobs.findById(job.getId())).isEmpty();
+        assertThat(jdbc.queryForList(
+                        "SELECT state FROM person_evidence_copy WHERE job_id=?", String.class, job.getId()))
+                .doesNotContain("CAPTURING", "READY");
+        assertThat(jdbc.queryForList(
+                        "SELECT status || '/' || stop_reason FROM review WHERE id=?", String.class, job.getReviewId()))
+                .as("the same end for a review that waits as for one that runs")
+                .containsExactly("CANCELLED/CANCELLED");
+        a.catalog.retireReceiptsOfDeletedJobs(500);
+        assertThat(receipts(job)).as("the receipt goes after its files").isEmpty();
+    }
+
+    private static final String TASK = "task.json";
+
+    private static final AutomatedReviewReadinessReport REPORT =
+            RuntimeJobTestData.readyReport("chat.thread", Instant.parse("2026-10-14T10:00:00Z"));
+
+    private static final CapturedInputs CAPTURED = new CapturedInputs(
+            JsonNodeFactory.instance.objectNode().put("title", "Captured"),
+            Map.of(31L, List.of("context/item.json")),
+            Instant.parse("2026-10-14T10:00:00Z"),
+            REPORT);
+
+    private static byte[] bytes(String text) {
+        return text.getBytes(StandardCharsets.UTF_8);
     }
 
     private static final String BUILT_WITHOUT_LOCKS = "transaction=false, locks free=true";
@@ -737,7 +1041,9 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                     recorder,
                     copyFence,
                     new EvidenceReceipts(layout, jdbc, objectMapper, copyFence),
-                    new DefaultListableBeanFactory().getBeanProvider(AgentSandboxes.class));
+                    new DefaultListableBeanFactory().getBeanProvider(AgentSandboxes.class),
+                    new TransactionTemplate(new DataSourceTransactionManager(source)),
+                    mock(AgentRuns.class));
             captures.beginCapture(job);
             recorder.recordIdentity(new PersonCopyIdentity("GITLAB", args[4], "42", null));
             var copy = layout.spool().directory(workspace);
@@ -808,7 +1114,10 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
     }
 
     private ReviewJob runningJob(String name) {
-        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(name));
+        return runningJob(workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(name)), name);
+    }
+
+    private ReviewJob runningJob(Workspace workspace, String name) {
         var work = modelFixtures.work(workspace, name, "chat.thread", sourceIds.incrementAndGet());
         var job = work.job();
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
@@ -823,6 +1132,8 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
         final JobEvidenceFiles files;
         final EvidenceFileReads reads;
         final AttemptCopyReceipts receipts;
+        final EvidenceReceipts evidenceReceipts;
+        final AttemptInputs inputs;
         final RepositoryKey key;
         final ExactPersonDataCopyRecorder recorder = new ExactPersonDataCopyRecorder();
         private final Path root;
@@ -832,6 +1143,11 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
         }
 
         Server(Path root, ReviewJob job, UnaryOperator<CapturedCheckouts> checkouts) {
+            this(root, job, checkouts, fence);
+        }
+
+        /** @param admission the copy fence as the captures and the takeovers of this server meet it */
+        Server(Path root, ReviewJob job, UnaryOperator<CapturedCheckouts> checkouts, PersonDataCopyFence admission) {
             this.root = root;
             key = new RepositoryKey(job.getWorkspaceId(), 4242L);
             var properties = new GitRepositoryProperties(true, 2, 1L << 30, 1L << 40);
@@ -842,15 +1158,17 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
             snapshots = new GitTreeSnapshots(git, properties, locks, layout, transports, fence);
             // The server's sync has mirrored the monitored repository.
             git.ensureRepository(key, upstream.toUri().toString(), null);
-            var evidenceReceipts = new EvidenceReceipts(layout, jdbc, mapper, fence);
+            evidenceReceipts = new EvidenceReceipts(layout, jdbc, mapper, fence);
             var captures = new EvidenceCaptures(
                     layout,
                     jdbc,
                     mapper,
                     recorder,
-                    fence,
+                    admission,
                     evidenceReceipts,
-                    new DefaultListableBeanFactory().getBeanProvider(AgentSandboxes.class));
+                    new DefaultListableBeanFactory().getBeanProvider(AgentSandboxes.class),
+                    new TransactionTemplate(transactions),
+                    context.getBean(AgentRuns.class));
             catalog = new EvidenceFolderPersonDataCatalog(
                     new FabricLayout(root.toString()),
                     jdbc,
@@ -862,6 +1180,15 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                     new DefaultListableBeanFactory().getBeanProvider(SandboxGatewaySessions.class),
                     lifecycles,
                     new DefaultListableBeanFactory().getBeanProvider(UnattributedResults.class));
+            inputs = new AttemptInputs(
+                    inputRows,
+                    checkouts.apply(new ScmCapturedCheckouts(
+                            git,
+                            snapshots,
+                            mock(ReviewRepositoryPreparer.class),
+                            mock(GitCredentials.class),
+                            new SimpleMeterRegistry())),
+                    transactions);
             files = new JobEvidenceFiles(
                     new FabricLayout(root.toString()),
                     jobs,
@@ -869,15 +1196,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                     catalog,
                     evidenceReceipts,
                     captures,
-                    new AttemptInputs(
-                            inputRows,
-                            checkouts.apply(new ScmCapturedCheckouts(
-                                    git,
-                                    snapshots,
-                                    mock(ReviewRepositoryPreparer.class),
-                                    mock(GitCredentials.class),
-                                    new SimpleMeterRegistry())),
-                            transactions));
+                    inputs);
             reads = new EvidenceFileReads(files, new FabricLayout(root.toString()), jobs);
             receipts = new AttemptCopyReceipts(
                     evidenceReceipts,
@@ -897,6 +1216,49 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
         }
 
         PreparedJobInputs capture(ReviewJob job, Map<String, Path> filesOnDisk) {
+            return capture(job, filesOnDisk, Map.of(), null, () -> {});
+        }
+
+        /** Captures the attempt with what a later attempt of the job needs to go on from the copy. */
+        PreparedJobInputs captureKept(ReviewJob job) {
+            return captureKept(job, () -> {});
+        }
+
+        PreparedJobInputs captureKept(ReviewJob job, Runnable meanwhile) {
+            var kind = new SourceKind("docs.document.core");
+            var index = new JobFolderIndex(
+                    REPORT.contractVersion(),
+                    REPORT.catalogDigest(),
+                    REPORT.itemKind(),
+                    REPORT.manifestCapturedAt(),
+                    List.of(new SourceCapture(
+                            kind,
+                            new SourceCaptureState.NotCollected(SourceAbsenceReason.GOVERNANCE_NOT_EFFECTIVE),
+                            EvidenceSnapshotFixtures.citation(kind),
+                            List.of())),
+                    List.of(),
+                    List.of(),
+                    List.of());
+            return capture(
+                    job,
+                    Map.of(),
+                    Map.of(
+                            SandboxLayout.MANIFEST_PATH,
+                            mapper.writeValueAsBytes(index),
+                            TASK,
+                            bytes("attempt 0"),
+                            "practices/ended.json",
+                            bytes("{}")),
+                    new JobEvidenceFiles.Captured(CAPTURED, Set.of(TASK, "practices/ended.json")),
+                    meanwhile);
+        }
+
+        private PreparedJobInputs capture(
+                ReviewJob job,
+                Map<String, Path> filesOnDisk,
+                Map<String, byte[]> more,
+                JobEvidenceFiles.@Nullable Captured kept,
+                Runnable meanwhile) {
             files.beginPersonCapture(job);
             try (var snapshot = snapshots.readTreeSnapshot(key, head, head)) {
                 var directory = new EvidenceDirectory(
@@ -908,13 +1270,11 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                 staged.put(
                         "repos/reviewed/.git/" + GitRepositoryManager.CAPTURED_REFS,
                         snapshot.stagingDir().resolve(".git/" + GitRepositoryManager.CAPTURED_REFS));
-                var evidence = new PreparedEvidence(
-                        Map.of("context/item.json", RECORD.getBytes(StandardCharsets.UTF_8)),
-                        staged,
-                        List.of(),
-                        null,
-                        List.of(directory));
-                return files.prepare(job, evidence, null);
+                var written = new LinkedHashMap<>(more);
+                written.put("context/item.json", RECORD.getBytes(StandardCharsets.UTF_8));
+                meanwhile.run();
+                var evidence = new PreparedEvidence(written, staged, List.of(), null, List.of(directory));
+                return files.prepare(job, evidence, null, kept, null);
             } finally {
                 files.abortPersonCapture(job);
             }

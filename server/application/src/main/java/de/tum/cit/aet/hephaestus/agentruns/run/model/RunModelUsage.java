@@ -24,10 +24,10 @@ public interface RunModelUsage {
     }
 
     /**
-     * The outage shown by the last call of a mentor claim. Only a provider status, a stalled response or a failed
-     * upstream connection can show one. Returns {@code null} for all other cases, including a local deadline, a
-     * capacity pause and a claim without a call. A mentor attempt has no run, so its calls are read by the attempt
-     * and the number of its claim.
+     * The outage shown by the last call of a mentor claim. Only a provider status, a stalled response, a failed
+     * upstream connection or a paused provider can show one. Returns {@code null} for all other cases, including a local
+     * deadline, the end of our own capacity lease and a claim without a call. A mentor attempt has no run, so its calls
+     * are read by the attempt and the number of its claim.
      */
     @Nullable
     ProviderOutage latestMentorAttemptOutage(long workspaceId, UUID attemptId, int attempt);

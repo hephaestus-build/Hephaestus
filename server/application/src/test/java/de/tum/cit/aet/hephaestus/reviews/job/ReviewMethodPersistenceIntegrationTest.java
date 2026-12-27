@@ -242,7 +242,53 @@ class ReviewMethodPersistenceIntegrationTest extends BaseIntegrationTest {
                 .isZero();
     }
 
+    @Test
+    void shouldQueueAPracticeWithoutAModelBesideOneThatNamesTheReviewModel() {
+        var job = prepareReview(true).job();
+
+        assertThat(job.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
+        assertThat(assignments.load(job))
+                .extracting(
+                        assignment -> assignment.practice().method().models().size())
+                .containsExactly(0, 5);
+        assertThat(job.getConfigSnapshot().path("model").path("upstreamModelId").asString())
+                .as("the job freezes the review model for both")
+                .isNotBlank();
+    }
+
     private PreparedReview prepareReview() {
+        return prepareReview(false);
+    }
+
+    /** Adds to the fixture's review a practice whose method has no model. */
+    private void addPracticeWithoutModel() {
+        transactions.executeWithoutResult(status -> {
+            jdbc.update("""
+                INSERT INTO practice(id,workspace_id,slug,kind,current_version_id,feedback_mode)
+                VALUES(978014,978001,'without-model','scm.pull_request',978015,'AUTOMATIC')
+                """);
+            jdbc.update("""
+                INSERT INTO practice_version(id,workspace_id,practice_id,number,definition)
+                SELECT 978015,workspace_id,978014,1,definition FROM practice_version WHERE id=978005
+                """);
+            jdbc.update("""
+                UPDATE practice_version SET identity_key='local/978001/978014', comparability_class=review_digest
+                WHERE id=978015
+                """);
+            jdbc.update("""
+                INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level,method)
+                VALUES('00000000-0000-0000-0000-000000978011',978001,978014,978015,'READY','ITEM',
+                       jsonb_build_object('epoch',1,'modelDigest',review_model_digest('[]'::jsonb),'models','[]'::jsonb))
+                """);
+            jdbc.update("""
+                INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_version,detail)
+                VALUES('00000000-0000-0000-0000-000000978011',978001,978014,978006,'scm.pull_request','native-v1',
+                       jsonb_build_object('developerId',978003))
+                """);
+        });
+    }
+
+    private PreparedReview prepareReview(boolean besideOneWithoutModel) {
         databaseTestUtils.cleanDatabase();
         new ResourceDatabasePopulator(new ClassPathResource("db/practice-native/result-parent.sql"))
                 .execute(Objects.requireNonNull(jdbc.getDataSource()));
@@ -297,6 +343,7 @@ class ReviewMethodPersistenceIntegrationTest extends BaseIntegrationTest {
                         978004L)),
                 ReviewMethod.class);
         assertThat(stored).isEqualTo(method);
+        if (besideOneWithoutModel) addPracticeWithoutModel();
         var policy = mock(ReviewMemberAiPolicy.class);
         when(policy.route(any()))
                 .thenReturn(Optional.of(
@@ -305,7 +352,13 @@ class ReviewMethodPersistenceIntegrationTest extends BaseIntegrationTest {
                 new ReviewJobService(jobs, guard, assignments, assignmentStore, policy, runModels, methods, agentRuns);
         UUID jobId = Objects.requireNonNull(transactions.execute(status -> {
             var review = snapshots.find(workspace.getId(), reviewId).orElseThrow();
-            return queue.enqueue(review, 978006L, List.of(new ReviewAssignmentId(reviewId, 978004L, 978006L)));
+            var named = new ReviewAssignmentId(reviewId, 978004L, 978006L);
+            return queue.enqueue(
+                    review,
+                    978006L,
+                    besideOneWithoutModel
+                            ? List.of(new ReviewAssignmentId(reviewId, 978014L, 978006L), named)
+                            : List.of(named));
         }));
         return new PreparedReview(
                 jobs.findByIdAndWorkspaceId(jobId, workspace.getId()).orElseThrow(), queue);

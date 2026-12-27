@@ -63,7 +63,7 @@ public class ScanBudget {
         var assignmentIds = selected.stream().map(ReviewAssignmentSnapshot::id).toList();
         var route = policy.route(workspaceId, reviewId, assignmentIds)
                 .orElseThrow(() -> new ScanModelUnavailableException("The frozen scan model is unavailable"));
-        methods.require(selected.getFirst().practice().method(), "review", route);
+        methods.requireReviewModel(selected, route);
         var review = admission.admit(route);
         if (!permitsMonthlySpend(scan, route.admittedAs(review))) return false;
         var calls = callCap(selected.size());

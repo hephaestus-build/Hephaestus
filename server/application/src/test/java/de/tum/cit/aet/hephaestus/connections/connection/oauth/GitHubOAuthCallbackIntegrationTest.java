@@ -151,7 +151,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
         var connected = workspaceRepository.findById(workspace.getId()).orElseThrow();
         assertThat(connected.getOrganizationId()).isNotNull().isEqualTo(organizationId());
         assertThat(connected.getAccountLogin()).isEqualTo(login);
-        assertThat(connected.getRepositorySelection())
+        assertThat(WorkspaceTestFixtures.selectionOf(connected.getId()))
                 .as("GitHub keeps the choice")
                 .isNull();
         assertThat(recordedWorkspace()).containsExactly(workspace.getId());

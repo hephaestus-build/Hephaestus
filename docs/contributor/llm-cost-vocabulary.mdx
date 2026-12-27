@@ -246,6 +246,14 @@ The runner's own usage report is not a billing source.
   So is a call cut off before an answer, and a call that the end of its claim settled.
   They are never billed as zero.
 - A call that its provider answered with an error status costs nothing: it is `VERIFIED` with no tokens.
+- A review call or a mentor review call that the pause of its connection refused never leaves the server.
+  Its row has the failure `upstream_paused`, no tokens and a cost of $0.
+  It holds nothing against a budget.
+  Thus, the row also opens if the budget would refuse the hold of a sent call.
+  A call that the check of the budget refuses before the pause has no row.
+  The row of a review call also opens with an unknown price.
+  In usage reports and in the call limit of the attempt it is one call.
+  Other kinds of paused calls have no row, unless an earlier try of the same call opened one.
 - A practice script call names its practice (`practice_id`). Its chat calls bill as the review's own calls (`REVIEW_JOB`).
 
 If a stream stops after the final usage report, the proxy uses that report.

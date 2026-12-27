@@ -12,9 +12,10 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope.SyncedPart;
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetFactory;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -26,7 +27,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The sync targets of the monitored repositories: the sync scope that Workspaces stores, with the active connection of
+ * The sync targets of the monitored repositories: the sync scope of the workspace, with the active connection of
  * the workspace. Each read resolves the connection in the caller's transaction.
  */
 @Component
@@ -49,7 +50,7 @@ public class RepositorySyncTargets implements SyncTargetProvider {
                 .map(ws -> {
                     List<RepositoryToMonitor> monitors = scope.monitorsForSync(scopeId);
                     List<SyncTarget> targets = monitors.stream()
-                            .flatMap(rtm -> SyncTargetFactory.create(ws, rtm, sources).stream())
+                            .flatMap(rtm -> SyncTargetFactory.create(rtm, sources).stream())
                             .toList();
                     if (targets.isEmpty() && !monitors.isEmpty()) {
                         log.info(
@@ -125,7 +126,7 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     @Override
     @Transactional(readOnly = true)
     public Optional<SyncMetadata> getSyncMetadata(Long scopeId) {
-        return scope.workspace(scopeId).map(RepositorySyncTargets::toSyncMetadata);
+        return scope.workspace(scopeId).map(workspace -> toSyncMetadata(workspace, scope.scopeTimes(scopeId)));
     }
 
     @Override
@@ -133,26 +134,21 @@ public class RepositorySyncTargets implements SyncTargetProvider {
         scope.recordScopeSynced(scopeId, SyncedPart.valueOf(syncType.name()), syncedAt);
     }
 
-    private static SyncMetadata toSyncMetadata(Workspace workspace) {
+    private static SyncMetadata toSyncMetadata(SyncedWorkspace workspace, WorkspaceSyncStates.Times times) {
         // The organization login is the workspace's accountLogin, with no lookup of a linked organization.
         // The accountLogin is always the GitHub account (org or user) that owns the repositories,
         // so it's safe to use for organization-level operations like team sync.
         // For user accounts, the team sync will simply find no teams (which is expected).
-        String orgLogin = workspace.getAccountLogin();
+        String orgLogin = workspace.accountLogin();
 
         return new SyncMetadata(
-                workspace.getId(),
-                workspace.getDisplayName(),
+                workspace.id(),
+                workspace.displayName(),
                 orgLogin,
-                workspace.getOrganizationId(),
-                workspace.getIssueTypesSyncedAt(),
-                workspace.getIssueDependenciesSyncedAt(),
-                workspace.getSubIssuesSyncedAt());
-    }
-
-    @Override
-    public void updateUsersSyncTimestamp(Long scopeId, Instant syncedAt) {
-        scope.recordUsersSynced(scopeId, syncedAt);
+                workspace.organizationId(),
+                times.issueTypes(),
+                times.issueDependencies(),
+                times.subIssues());
     }
 
     @Override
@@ -167,10 +163,7 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     }
 
     private Optional<SyncTarget> loadSyncTarget(Long syncTargetId) {
-        return scope.monitor(syncTargetId).flatMap(rtm -> {
-            var workspace = rtm.getWorkspace();
-            return workspace == null ? Optional.empty() : SyncTargetFactory.create(workspace, rtm, sources);
-        });
+        return scope.monitor(syncTargetId).flatMap(rtm -> SyncTargetFactory.create(rtm, sources));
     }
 
     @Override
@@ -253,7 +246,7 @@ public class RepositorySyncTargets implements SyncTargetProvider {
                         log.error(
                                 "Skipping workspace from sync enumeration: reason=credentialUnreadable,"
                                         + " workspaceId={}, connectionId={}, kind={}",
-                                ws.getId(),
+                                ws.id(),
                                 e.connectionId(),
                                 e.kind());
                     }
@@ -267,24 +260,24 @@ public class RepositorySyncTargets implements SyncTargetProvider {
         return scope.syncScope(scopeId, kind).map(this::toSyncSession);
     }
 
-    private SyncSession toSyncSession(Workspace workspace) {
+    private SyncSession toSyncSession(SyncedWorkspace workspace) {
         List<SyncTarget> syncTargets = scope.allowedMonitors(workspace).stream()
-                .flatMap(rtm -> SyncTargetFactory.create(workspace, rtm, sources).stream())
+                .flatMap(rtm -> SyncTargetFactory.create(rtm, sources).stream())
                 .toList();
 
-        long workspaceId = workspace.getId();
+        long workspaceId = workspace.id();
         var source = sources.findActive(workspaceId);
         Long installationId = source.flatMap(InstallationFacts::installationOf).orElse(null);
         String serverUrl = source.map(ActiveConnection::serverUrl).orElse(null);
 
         SyncContextProvider.SyncContext syncContext = new SyncContextProvider.SyncContext(
-                workspaceId, workspace.getWorkspaceSlug(), workspace.getDisplayName(), installationId);
+                workspaceId, workspace.slug(), workspace.displayName(), installationId);
 
         return new SyncSession(
                 workspaceId,
-                workspace.getWorkspaceSlug(),
-                workspace.getDisplayName(),
-                workspace.getAccountLogin(),
+                workspace.slug(),
+                workspace.displayName(),
+                workspace.accountLogin(),
                 installationId,
                 serverUrl,
                 syncTargets,

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.aimodels.proxy;
 
+import static de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure.CAPACITY_LEASE_ENDED;
 import static de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure.GATEWAY_ERROR;
 import static de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure.UPSTREAM_PAUSED;
 import static de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure.UPSTREAM_STALLED;
@@ -107,6 +108,8 @@ class LlmProxyService {
      * ({@code pi-provider-usage.spec.ts} pins it); a conversation host stops the turn on the code instead.
      */
     static final String FIRST_BYTE_STALLED = "the model provider timed out: it sent no first byte within %d seconds";
+
+    private static final String CAPACITY_LEASE_ENDED_MESSAGE = "The model capacity lease ended.";
 
     static final String STREAM_STALLED = "the model provider's stream timed out: it sent nothing for %d seconds";
 
@@ -351,6 +354,14 @@ class LlmProxyService {
             unmeasured = null;
         }
 
+        /**
+         * The connection's breaker refused the call. When an earlier try of a busy call opened the row already, the row
+         * ends with the pause as its failure.
+         */
+        void paused(String upstreamModel) {
+            if (id == null) accounting.calls().recordPaused(routing, upstreamModel, practiceId);
+        }
+
         /** The provider answered the last request with an error status. */
         void answeredWithError() {
             unmeasured = LlmUsageRecorder.CallUsage.NONE;
@@ -438,7 +449,8 @@ class LlmProxyService {
                     .body("This attempt already has its most model calls in flight.");
         }
         // A scan call may wait for its attempt's previous call, at most until the work deadline.
-        var lease = attemptCalls.acquire(routing, body);
+        Long practiceId = ProxyCallLedger.namedPractice(incomingHeaders);
+        var lease = attemptCalls.acquire(routing, body, practiceId);
         CallRow row = null;
         try {
             Long outputBound;
@@ -454,7 +466,7 @@ class LlmProxyService {
             } catch (JacksonException unreadable) {
                 return ResponseEntity.badRequest().body("Request body must be valid JSON");
             }
-            row = new CallRow(routing, body.length, outputBound, call, ProxyCallLedger.namedPractice(incomingHeaders));
+            row = new CallRow(routing, body.length, outputBound, call, practiceId);
             if (workTimeOver(routing)) return refusals.of(HttpStatus.FORBIDDEN, ProxyRefusal.WORK_TIME, WORK_TIME_OVER);
             // A provider's limit should slow a call, not fail it. It must still be heard: past this, or when the
             // provider
@@ -578,6 +590,7 @@ class LlmProxyService {
             if (permit == null) {
                 accounting.recordError(routing.apiProtocol());
                 call.failed(new ModelCallFailure(UPSTREAM_PAUSED, null));
+                row.paused(credential.upstreamModelId());
                 return errors.providerError(
                         HttpStatus.SERVICE_UNAVAILABLE,
                         UPSTREAM_PAUSED,
@@ -607,8 +620,7 @@ class LlmProxyService {
             }
             if (poolPermit.isRevoked()) {
                 permit.released();
-                return errors.providerError(
-                        HttpStatus.SERVICE_UNAVAILABLE, UPSTREAM_PAUSED, "The model capacity lease ended.");
+                return capacityLeaseEnded(call);
             }
             try {
                 // The rechecks, after every wait.
@@ -666,8 +678,7 @@ class LlmProxyService {
                 if (poolPermit.isRevoked()) {
                     permit.released();
                     row.notSent();
-                    return errors.providerError(
-                            HttpStatus.SERVICE_UNAVAILABLE, UPSTREAM_PAUSED, "The model capacity lease ended.");
+                    return capacityLeaseEnded(call);
                 }
                 upstream =
                         callUpstream(exchange, prepared.body(), span, response, tap, capture, deadline, reviewStream);
@@ -791,11 +802,14 @@ class LlmProxyService {
             }
 
             if (upstream == null) {
-                // The turn's end cancelled the call before the provider answered.
+                // The call lost its place in the pool, also at its attempt's end, before the provider answered.
                 poolPermit.outcome("cancelled");
                 permit.released();
                 accounting.recordError(routing.apiProtocol());
-                return ProxyStallErrors.unanswered(ResponseEntity.status(502).body("Upstream provider unavailable"));
+                call.failed(new ModelCallFailure(CAPACITY_LEASE_ENDED, null));
+                // Without the code, which would end a conversation turn: the provider sent nothing, so the client may
+                // ask again.
+                return ProxyStallErrors.unanswered(ResponseEntity.status(502).body(CAPACITY_LEASE_ENDED_MESSAGE));
             }
             poolPermit.outcome(outcome(upstream, tap, protocol));
             resolver.answered(model, credential, upstream.status());
@@ -843,8 +857,8 @@ class LlmProxyService {
             }
             // Report revocation in the stream; buffered responses still settle health and usage below.
             if (capacityLeaseEnded && ended != null && response != null) {
-                call.failed(new ModelCallFailure(UPSTREAM_PAUSED, null));
-                errors.writeErrorFrame(response, protocol, UPSTREAM_PAUSED, "The model capacity lease ended.");
+                call.failed(new ModelCallFailure(CAPACITY_LEASE_ENDED, null));
+                errors.writeErrorFrame(response, protocol, CAPACITY_LEASE_ENDED, CAPACITY_LEASE_ENDED_MESSAGE);
             }
             if (attempt.sourceType() == UsageSourceType.PROBE) {
                 // Capability probes have their own deadline and may exercise unsupported model features.
@@ -902,6 +916,12 @@ class LlmProxyService {
         } finally {
             transports.releaseWhenClosed(poolPermit::close);
         }
+    }
+
+    /** The call lost its place in the pool before it was sent. */
+    private ResponseEntity<String> capacityLeaseEnded(ProxyCallsInFlight.Call call) {
+        call.failed(new ModelCallFailure(CAPACITY_LEASE_ENDED, null));
+        return errors.providerError(HttpStatus.SERVICE_UNAVAILABLE, CAPACITY_LEASE_ENDED, CAPACITY_LEASE_ENDED_MESSAGE);
     }
 
     /**

@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueue;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
@@ -74,15 +73,10 @@ public class ReviewJobService implements ReviewQueue {
                         null)
                 .id());
         var pinned = assignments.load(job);
-        ReviewMethod method = pinned.getFirst().practice().method();
-        if (pinned.stream()
-                .anyMatch(assignment -> !assignment.practice().method().equals(method))) {
-            throw new IllegalArgumentException("One invocation must use one frozen review method");
-        }
         var route = policy.route(job)
                 .orElseThrow(() -> new ReviewJobStateConflictException("No permitted model serves these assignments"));
         var frozen = models.freeze(route);
-        methods.require(method, "review", route);
+        methods.requireReviewModel(pinned, route);
         job.setConfigSnapshot(frozen.json());
         jobs.saveAndFlush(job);
         assignmentStore.bind(review.workspaceId(), review.id(), job.getId(), selected);
