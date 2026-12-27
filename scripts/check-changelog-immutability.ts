@@ -196,7 +196,7 @@ function ownerPolicyProblems(before: ChangelogSnapshot, after: ChangelogSnapshot
 		);
 }
 
-/** With `ordered: false`, a new migration can sort before the history: `before` is not the branch that it merges into. */
+/** With `ordered: false`, a new migration can sort before the history: another check or a later run compares the order. */
 export function violations(
 	before: ChangelogSnapshot,
 	after: ChangelogSnapshot,

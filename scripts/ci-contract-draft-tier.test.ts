@@ -914,16 +914,21 @@ void describe("ci-contract: draft tier", () => {
 			);
 			await add("01-released");
 			git("switch", "-qc", "integration/one");
-			const before = await add("03-planted");
+			await add("03-planted");
 			git("switch", "-q", "main");
 			const main = await add("05-main");
 			git("switch", "-q", "integration/one");
 			git("merge", "-q", "--no-edit", "main");
 
 			/** Runs the steps that the event selects, and returns whether they pass and what they say. */
-			const verdict = (event: string, order: string, pushBefore = before) => {
+			const verdict = (event: string, order: string) => {
 				const expressions = {
-					github: { event_name: event, event: { before: pushBefore } },
+					github: {
+						event_name: event,
+						event: {
+							pull_request: { head: { sha: git("rev-parse", "HEAD") }, base: { sha: main } },
+						},
+					},
 					steps: { opt_in: { outputs: { "migration-order": order } } },
 					needs: { "detect-changes": { outputs: { "migration-order": order } } },
 				};
@@ -931,10 +936,20 @@ void describe("ci-contract: draft tier", () => {
 					(item) => expandExpressions(`\${{ ${String(item.get("if"))} }}`, expressions) === "true",
 				);
 				assert.equal(selected.length, 1, "exactly one of the two steps runs");
-				const skipOrder = expandExpressions(
-					cicd.getIn(["jobs", "Security", "with", "skip-migration-order"]),
-					expressions,
-				);
+				const within = {
+					...expressions,
+					inputs: {
+						"skip-migration-order": expandExpressions(
+							cicd.getIn(["jobs", "Security", "with", "skip-migration-order"]),
+							expressions,
+						),
+					},
+					steps: {
+						...expressions.steps,
+						group_base: { outputs: { sha: main } },
+						baseline: { outputs: { base: main } },
+					},
+				};
 				const runs = [...selected, guard].map((item) =>
 					spawnSync(
 						"bash",
@@ -950,10 +965,11 @@ void describe("ci-contract: draft tier", () => {
 							encoding: "utf8",
 							env: {
 								...env,
-								EVENT_BASE: main,
-								BASE: main,
-								PUSH_BEFORE: pushBefore,
-								SKIP_ORDER: skipOrder,
+								...Object.fromEntries(
+									Object.entries(asRecord(asRecord(item.toJSON(), "step").env, "env")).map(
+										([name, value]) => [name, expandExpressions(value, within)],
+									),
+								),
 							},
 						},
 					),
@@ -976,17 +992,31 @@ void describe("ci-contract: draft tier", () => {
 			}
 			// The merge group checks also when the output says otherwise.
 			assert.ok(verdict("merge_group", "later").every(({ passed }) => !passed));
-			// Without an earlier state, the draft says that the order inside the branch is unknown too.
-			assert.match(verdict("pull_request", "later", "")[0]?.said ?? "", /inside the branch/u);
 
-			await add("04-inside");
-			const [later] = verdict("pull_request", "later");
-			assert.equal(later?.passed, true, later?.said);
-			git("reset", "-q", "--hard", "HEAD^");
-			await add("02-inside");
-			const [inside] = verdict("pull_request", "later");
-			assert.equal(inside?.passed, false, "a file before the branch's own is refused in a draft");
-			assert.match(inside.said, /02-inside/u);
+			const inside = () => verdict("pull_request", "later")[0];
+			await add("06-later");
+			assert.equal(inside()?.passed, true, inside()?.said);
+			// A later push does not hide a wrong order, and a rename repairs it.
+			await add("02-early");
+			git("commit", "--allow-empty", "-qm", "a push without a migration");
+			assert.equal(inside()?.passed, false, "a file before the branch's own is refused in a draft");
+			assert.match(
+				inside()?.said ?? "",
+				/02-early\.xml came in with .* must sort after \S*06-later/u,
+			);
+			git("mv", migrationFile("02-early"), migrationFile("07-early"));
+			git("commit", "-qm", "rename");
+			assert.equal(inside()?.passed, true, inside()?.said);
+			// Two pull requests that were each in order merge the wrong way round: the branch has no merge queue.
+			git("switch", "-qc", "first");
+			await add("08-first");
+			git("switch", "-qc", "second", "integration/one");
+			await add("09-second");
+			git("switch", "-q", "integration/one");
+			git("merge", "-q", "--no-ff", "--no-edit", "second");
+			assert.equal(inside()?.passed, true, inside()?.said);
+			git("merge", "-q", "--no-ff", "--no-edit", "first");
+			assert.match(inside()?.said ?? "", /08-first\.xml came in with/u);
 			git("reset", "-q", "--hard", "HEAD^");
 
 			await add("01-released", "edited");

@@ -1565,7 +1565,7 @@ The pull request of the integration branch into `main` has the full rule when it
 Its migrations get their final timestamps then.
 While it is a draft, `Changes` and the changelog guard do not compare the order with `main`.
 Each writes a warning that says so.
-`Changes` still checks that the last push added its migrations after those that the branch had.
+`Changes` still checks the order inside the branch: each migration sorts after those that the branch had when it came in.
 The rule that released migrations do not change stays.
 
 If the run of such a pull request needs images, it builds all of them.
