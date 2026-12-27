@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.connections.provider.github;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
+import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
-import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.function.Consumer;

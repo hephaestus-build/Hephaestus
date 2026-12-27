@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.trace;
 
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventState;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import java.time.Instant;
@@ -9,21 +8,17 @@ import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 public interface ItemTraceRepository extends Repository<Review, UUID> {
-    String EVENT_COLUMNS = "id,item_id AS itemId,name,item_version AS itemVersion,occurred_at AS occurredAt,"
-            + "found_by AS foundBy,state,reason,decided_at AS decidedAt,"
-            + "(SELECT r.id FROM review r WHERE r.workspace_id=item_event.workspace_id"
-            + " AND r.event_id=item_event.id) AS reviewId";
-
-    @Query(
-            value = "SELECT " + EVENT_COLUMNS + " FROM item_event WHERE workspace_id=:ws AND id IN (:ids)",
-            nativeQuery = true)
-    List<EventRow> events(long ws, Collection<UUID> ids);
+    @Query(value = """
+        SELECT q.id,q.item_id AS itemId,q.state,q.reason,q.decided_at AS decidedAt,q.retry_at AS retryAt,
+            q.wake_retry_at AS wakeRetryAt,q.source_unavailable AS unavailable,r.id AS reviewId
+        FROM review_occasion q LEFT JOIN review r ON r.workspace_id=q.workspace_id AND r.event_id=q.id AND r.item_id=q.item_id
+        WHERE q.workspace_id=:ws AND q.id IN (:ids) AND q.event_id IS NOT NULL
+        """, nativeQuery = true)
+    List<EventRow> decisions(long ws, Collection<UUID> ids);
 
     @Query(value = """
         SELECT q.* FROM review q WHERE q.workspace_id=:ws AND q.id IN (
@@ -36,27 +31,12 @@ public interface ItemTraceRepository extends Repository<Review, UUID> {
         """, nativeQuery = true)
     List<Review> reviewsForItem(long ws, long item, long reader);
 
-    @Query(
-            value = "SELECT " + EVENT_COLUMNS
-                    + " FROM item_event WHERE workspace_id=:ws AND item_id=:item ORDER BY occurred_at"
-                    + " DESC,id::text DESC",
-            countQuery = "SELECT count(*) FROM item_event WHERE workspace_id=:ws AND item_id=:item",
-            nativeQuery = true)
-    Page<EventRow> events(long ws, long item, Pageable page);
-
     interface EventRow {
         UUID getId();
 
         long getItemId();
 
-        String getName();
-
-        @Nullable
-        String getItemVersion();
-
-        Instant getOccurredAt();
-
-        FoundBy getFoundBy();
+        boolean getUnavailable();
 
         ItemEventState getState();
 
@@ -68,5 +48,11 @@ public interface ItemTraceRepository extends Repository<Review, UUID> {
 
         @Nullable
         UUID getReviewId();
+
+        @Nullable
+        Instant getRetryAt();
+
+        @Nullable
+        Instant getWakeRetryAt();
     }
 }

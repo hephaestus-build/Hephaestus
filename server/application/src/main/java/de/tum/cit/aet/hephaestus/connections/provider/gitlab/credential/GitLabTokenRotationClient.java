@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential;
 
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
+import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabClient;
 import de.tum.cit.aet.hephaestus.platform.provider.EgressExempt;
 import de.tum.cit.aet.hephaestus.platform.provider.EgressExemption;

@@ -422,7 +422,7 @@ export const ReplyNotDeleted = meta.story({
 	},
 });
 
-/** Slack never confirmed some answers in the person's direct messages: one line for each of these. */
+/** Each direct message with possible unconfirmed posts has one line. */
 export const UnconfirmedAnswers = meta.story({
 	args: {
 		state: {
@@ -450,8 +450,12 @@ export const UnconfirmedAnswers = meta.story({
 	play: async ({ canvas }) => {
 		const lines = canvas.getAllByText(/may still be in Slack/u);
 		await expect(lines).toHaveLength(2);
-		await expect(lines[0]).toHaveTextContent(/^3 answers in the direct message D123 may still/u);
-		await expect(lines[1]).toHaveTextContent(/^An answer in the direct message D456 may still/u);
+		await expect(lines[0]).toHaveTextContent(
+			"3 answers in the direct message D123 may still be in Slack in posts that Slack never confirmed.",
+		);
+		await expect(lines[1]).toHaveTextContent(
+			"An answer in the direct message D456 may still be in Slack in a post that Slack never confirmed.",
+		);
 		await userEvent.click(canvas.getByRole("button", { name: "Resume erasure…" }));
 		const dialog = within(await screen.findByRole("alertdialog"));
 		await expect(

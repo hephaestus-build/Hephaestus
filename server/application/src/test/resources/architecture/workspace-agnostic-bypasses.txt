@@ -1,6 +1,9 @@
 # Every @WorkspaceAgnostic bypass, one per line, sorted: a type by its name, a method by its full name (WorkspaceAgnosticRatchetTest).
 de.tum.cit.aet.hephaestus.accounts.AccountPreferencesService
+de.tum.cit.aet.hephaestus.accounts.operator.OperatorStatementRepository
 de.tum.cit.aet.hephaestus.accounts.privacy.ErasedAddressHashes
+de.tum.cit.aet.hephaestus.accounts.restore.DatabaseRestoreRepository
+de.tum.cit.aet.hephaestus.accounts.restore.RestoreNoticeController
 de.tum.cit.aet.hephaestus.aimodels.config.PersonalAiSettingsService
 de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository.backfillCommitActors(java.lang.Long, java.util.List)
 de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository.deleteTargetEvents(java.lang.String, long)
@@ -312,10 +315,7 @@ de.tum.cit.aet.hephaestus.platform.security.SystemKeyRotation.rotate()
 de.tum.cit.aet.hephaestus.delivery.silentmode.SilentModeRepository
 de.tum.cit.aet.hephaestus.delivery.silentmode.SilentModeService
 de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsRepository
-de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsService
-de.tum.cit.aet.hephaestus.operations.settings.OperatorStatementService
 de.tum.cit.aet.hephaestus.operations.settings.PublicUsagePolicyService
-de.tum.cit.aet.hephaestus.operations.settings.RestoreNoticeController
 de.tum.cit.aet.hephaestus.operations.webvitals.WebVitalsController
 de.tum.cit.aet.hephaestus.work.api.ItemIndexService.workspacesHoldingSources(java.lang.String, java.util.Collection)
 de.tum.cit.aet.hephaestus.work.api.ItemIndexService.workspacesWithSources(java.util.Collection, java.util.Collection)
@@ -398,13 +398,14 @@ de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges.sample()
 de.tum.cit.aet.hephaestus.work.item.SourceItemsAdapter.find(java.util.List, java.util.List, java.util.List)
 de.tum.cit.aet.hephaestus.work.item.ItemRepository.findWorkspaceIdsHoldingSources(java.lang.String, [Ljava.lang.Long;)
 de.tum.cit.aet.hephaestus.work.item.ItemRepository.findWorkspaceIdsWithSources(java.util.Collection, [Ljava.lang.Long;)
-de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository.claimDue(java.time.Instant, int)
+de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasionRepository.oldestWake()
+de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasionRepository.due(java.time.Instant, int)
+de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasionRepository.claimDue(java.time.Instant, java.time.Instant, java.time.Instant, boolean, int, int)
+de.tum.cit.aet.hephaestus.work.itemevent.ItemEventMaintenance.sweep()
 de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository.deleteUnreferenced(java.time.Instant, int)
-de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository.expire(java.time.Instant, java.time.Instant, de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason)
-de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository.findClosedWindows(java.time.Instant, int)
+de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasionRepository.stored([Ljava.util.UUID;)
+de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository.requestPins(java.time.Instant, java.time.Instant, java.time.Instant, int)
 de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository.forgetExpiredEvidence(java.time.Instant, int)
-de.tum.cit.aet.hephaestus.work.itemevent.PendingItemEventReaper
-de.tum.cit.aet.hephaestus.work.itemevent.QuietWindowCloser
 de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceCleanupJob.cleanupExpired()
 de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceRepository.deleteByIssuedAtBefore(java.time.Instant)
 de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceRepository.existsById(java.lang.String)
@@ -587,6 +588,7 @@ de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipReposito
 de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitMirrorRetention
 de.tum.cit.aet.hephaestus.work.scm.github.installation.InstallationRepositoryListing
 de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubClosedWorkspaceErasure
+de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabApprovalRepository
 de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabTokenValidationService
 de.tum.cit.aet.hephaestus.work.scm.privacy.ScmRestrictedIdentitySweep
 de.tum.cit.aet.hephaestus.work.scm.sync.backfill.HistoricalBackfillScheduler
@@ -780,3 +782,5 @@ de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositoryMonitorQueryAdapter.w
 de.tum.cit.aet.hephaestus.workspaces.instance.PublicActivityChoiceRepository
 de.tum.cit.aet.hephaestus.workspaces.onboarding.PublicActivityOnboardingService
 de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository
+de.tum.cit.aet.hephaestus.work.item.WorkItemReads.attributedKeys(long, [Ljava.lang.Long;)
+de.tum.cit.aet.hephaestus.work.item.WorkItemReads.keyPage(java.time.Instant, java.util.UUID, java.time.Instant, int)

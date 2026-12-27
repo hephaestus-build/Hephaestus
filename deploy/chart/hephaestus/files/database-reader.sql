@@ -197,6 +197,19 @@ AS $function$
       AND e.started_at >= since
 $function$;
 
+-- Expose decisions and times only. The reader has no direct access to review_occasion.
+CREATE OR REPLACE FUNCTION diagnosis.review_occasions()
+    RETURNS TABLE (workspace_id bigint, event_id uuid, state varchar, reason varchar, decided_at timestamptz,
+                   last_attempted_at timestamptz, retry_at timestamptz)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $function$
+    SELECT q.workspace_id, q.event_id, q.state,
+           CASE WHEN q.source_unavailable AND q.state IN ('RECORDED', 'WAITING')
+                THEN 'SOURCE_UNAVAILABLE'::varchar ELSE q.reason END,
+           q.decided_at, q.last_attempted_at, coalesce(q.wake_retry_at, q.retry_at)
+    FROM public.review_occasion q WHERE q.event_id IS NOT NULL
+$function$;
+
 -- The review and job times used to be readable columns. The owner now reads them for the diagnostic role.
 -- The reader has no grant on the protected table. A job with only a digest contributes no row.
 CREATE OR REPLACE FUNCTION diagnosis.review_composition_times()
@@ -276,6 +289,7 @@ ALTER FUNCTION diagnosis.review_job_runner_timing(timestamptz) OWNER TO hephaest
 ALTER FUNCTION diagnosis.review_job_limits(timestamptz) OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.review_job_script_run_calls(timestamptz) OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.review_job_llm_calls(timestamptz) OWNER TO hephaestus_owner;
+ALTER FUNCTION diagnosis.review_occasions() OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.review_composition_times() OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.review_composition_basis_sizes() OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.model_connection_hosts() OWNER TO hephaestus_owner;
@@ -283,7 +297,7 @@ ALTER FUNCTION diagnosis.feedback_sending() OWNER TO hephaestus_owner;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA diagnosis FROM PUBLIC, hephaestus_reader;
 GRANT EXECUTE ON FUNCTION diagnosis.review_job_runner_timing(timestamptz), diagnosis.review_job_limits(timestamptz),
     diagnosis.review_job_script_run_calls(timestamptz), diagnosis.review_job_llm_calls(timestamptz),
-    diagnosis.review_composition_times(), diagnosis.review_composition_basis_sizes(),
+    diagnosis.review_occasions(), diagnosis.review_composition_times(), diagnosis.review_composition_basis_sizes(),
     diagnosis.model_connection_hosts(), diagnosis.feedback_sending(), diagnosis.review_settings() TO hephaestus_reader;
 
 DO $$
@@ -323,8 +337,8 @@ DECLARE
         "result": ["id", "workspace_id", "practice_id", "outcome", "recorded_at"],
         "practice_version": ["id", "workspace_id", "practice_id", "number", "review_digest", "meaning_key", "tried",
             "source_commit", "identity_key", "comparability_class", "created_at"],
-        "item_event": ["id", "workspace_id", "item_id", "name", "item_version", "found_by", "requested_by_id", "state",
-            "reason", "occurred_at", "decided_at", "last_attempted_at", "retry_at"],
+        "item_event": ["id", "workspace_id", "item_id", "name", "item_version", "found_by", "requested_by_id",
+            "stop_reason", "occurred_at", "pin_due_at"],
         "item": ["id", "workspace_id", "kind", "parent_id", "source_id", "created_at", "removed_at"],
         "issue": ["id", "issue_type", "repository_id", "state", "is_draft", "is_merged", "head_ref_oid", "closed_at",
             "merged_at", "deleted_at", "last_sync_at"],
@@ -401,6 +415,7 @@ BEGIN
                             'diagnosis.review_job_limits(timestamptz)'::regprocedure,
                             'diagnosis.review_job_script_run_calls(timestamptz)'::regprocedure,
                             'diagnosis.review_job_llm_calls(timestamptz)'::regprocedure,
+                            'diagnosis.review_occasions()'::regprocedure,
                             'diagnosis.review_composition_times()'::regprocedure,
                             'diagnosis.review_composition_basis_sizes()'::regprocedure,
                             'diagnosis.model_connection_hosts()'::regprocedure,

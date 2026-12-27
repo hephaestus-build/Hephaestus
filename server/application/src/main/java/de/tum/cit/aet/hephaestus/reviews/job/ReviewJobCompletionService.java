@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasionPass;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCancellationRequested;
@@ -46,6 +47,7 @@ public class ReviewJobCompletionService {
     /** A pass starts no settlement after this, so it ends well before its scheduler lock. */
     private static final Duration PASS = Duration.ofMinutes(1);
 
+    private final ReviewOccasionPass occasions;
     private final ReviewJobRepository jobs;
     private final AgentRuns runs;
     private final ReviewWriteGuard writeGuard;
@@ -66,6 +68,14 @@ public class ReviewJobCompletionService {
     @SchedulerLock(name = "practice-job-completion", lockAtMostFor = "PT2M", lockAtLeastFor = "PT1S")
     @WorkspaceAgnostic("Enumerates bounded terminal job identities; each settlement carries its workspace")
     public void tick() {
+        try {
+            occasions.tick();
+        } catch (RuntimeException failure) {
+            telemetry.occasionFailed();
+            log.warn(
+                    "Could not check pending review occasions, failure={}",
+                    failure.getClass().getSimpleName());
+        }
         var stop = clock.instant().plus(PASS);
         int skipped = resumeOffset;
         while (true) {

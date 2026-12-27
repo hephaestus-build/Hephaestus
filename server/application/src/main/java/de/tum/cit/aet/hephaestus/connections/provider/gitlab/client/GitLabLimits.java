@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab.client;
 
+import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderLimits;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import java.nio.charset.StandardCharsets;

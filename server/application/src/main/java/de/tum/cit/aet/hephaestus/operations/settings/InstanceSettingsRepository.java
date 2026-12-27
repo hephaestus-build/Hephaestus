@@ -54,14 +54,6 @@ interface InstanceSettingsRepository extends JpaRepository<InstanceSettings, Lon
             nativeQuery = true)
     Optional<PublicUsageSwitch> readPublicUsageSwitchForShare();
 
-    /** The last restore of the database, or empty when the instance was never restored. */
-    @Query("""
-            SELECT new de.tum.cit.aet.hephaestus.operations.settings.LastRestore(s.restoredAt, s.restorePoint)
-            FROM InstanceSettings s
-            WHERE s.id = 1 AND s.restoredAt IS NOT NULL
-            """)
-    Optional<LastRestore> findLastRestore();
-
     @Modifying
     @Query(
             value = "INSERT INTO instance_settings (id, version) VALUES (1, 0) ON CONFLICT (id) DO NOTHING",

@@ -31,6 +31,10 @@ import {
 	updatePublicUsagePolicyMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { PublicAddress, RestoreBarrier, SilentMode } from "@/api/types.gen";
+import {
+	InstanceOperatorStatementCard,
+	type InstanceOperatorStatementState,
+} from "@/areas/accounts/admin/instance/InstanceOperatorStatementCard";
 import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import { PasskeySettings } from "@/areas/accounts/settings/PasskeySettings";
 import {
@@ -39,22 +43,18 @@ import {
 	type PublicAddressChange,
 	type PublicAddressChangeOutcome,
 } from "@/areas/connections/admin/instance/PublicAddressCard";
-import { SilentModeCard } from "@/areas/delivery/admin/instance/SilentModeCard";
-import { InstanceEmailCard } from "@/areas/operations/admin/instance/InstanceEmailCard";
-import {
-	InstanceOperatorStatementCard,
-	type InstanceOperatorStatementState,
-} from "@/areas/operations/admin/instance/InstanceOperatorStatementCard";
-import {
-	InstancePublicUsageCard,
-	type InstancePublicUsageState,
-} from "@/areas/operations/admin/instance/InstancePublicUsageCard";
 import {
 	RestoreBarrierCard,
 	type RestoreBarrierView,
 	type RestoreChange,
 	type RestoreChangeOutcome,
-} from "@/areas/operations/admin/instance/RestoreBarrierCard";
+} from "@/areas/delivery/admin/instance/RestoreBarrierCard";
+import { SilentModeCard } from "@/areas/delivery/admin/instance/SilentModeCard";
+import { InstanceEmailCard } from "@/areas/operations/admin/instance/InstanceEmailCard";
+import {
+	InstancePublicUsageCard,
+	type InstancePublicUsageState,
+} from "@/areas/operations/admin/instance/InstancePublicUsageCard";
 import { setPublicUsagePublished } from "@/areas/operations/hooks/use-public-usage-published";
 import {
 	InstancePublicActivityCard,

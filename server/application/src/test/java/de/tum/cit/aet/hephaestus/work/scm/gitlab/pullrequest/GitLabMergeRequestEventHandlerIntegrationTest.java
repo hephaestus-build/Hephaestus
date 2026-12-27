@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteEventH
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -92,6 +93,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.data.domain.Pageable;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -533,8 +535,9 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
         }
 
         private List<Map<String, @Nullable Object>> submittedReviews() {
-            return jdbcTemplate.queryForList(
-                    "SELECT item_version, state, reason FROM item_event WHERE name = 'scm.pull_request_review.submitted'");
+            return PostgreSQLTestContainer.ownerJdbc()
+                    .queryForList(
+                            "SELECT item_version, state, reason FROM review_occasion WHERE name = 'scm.pull_request_review.submitted'");
         }
 
         @Test
@@ -1721,6 +1724,72 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
         private static final String FIRST_HEAD = "d".repeat(40);
 
         @Test
+        void shouldKeepBothApprovalsWhenMergeRequestIdsDifferByTwoToThePowerOf31() {
+            syncPage(page(FIRST_HEAD, "2026-01-31T18:10:00Z", null, "mergeable", List.of(tutorNode())), List.of());
+            var second = page(NEXT_HEAD, "2026-01-31T18:20:00Z", null, "mergeable", List.of(tutorNode()));
+            second.put("id", "gid://gitlab/MergeRequest/" + (NATIVE_MR2_ID + (1L << 31)));
+            second.put("iid", "7");
+            syncPage(second, List.of());
+            syncPage(second, List.of());
+
+            var first = reviewsOf(MR2_IID);
+            var other = reviewsOf(7);
+            assertThat(first).singleElement().satisfies(review -> assertApproval(review, NATIVE_TUTOR_ID));
+            assertThat(other).singleElement().satisfies(review -> assertApproval(review, NATIVE_TUTOR_ID));
+            assertThat(other.getFirst().getNativeId())
+                    .isPositive()
+                    .isNotEqualTo(first.getFirst().getNativeId());
+        }
+
+        @Test
+        void shouldWithdrawAndRenewOnlyTheNamedApprovalWhenReviewerIdsShareTheirLowBits() {
+            long otherId = NATIVE_TUTOR_ID + (1L << 32);
+            var other = userNode(otherId, "another-tutor");
+            syncPage(page(FIRST_HEAD, "2026-01-31T18:10:00Z", null, "mergeable", List.of(tutorNode())), List.of());
+            var original = reviewsOf(MR2_IID).getFirst();
+
+            syncPage(page(FIRST_HEAD, "2026-01-31T18:20:00Z", null, "mergeable", List.of(other)), List.of());
+            var after = reviewsOf(MR2_IID);
+            assertThat(after).hasSize(2);
+            assertThat(after).filteredOn(original::equals).singleElement().satisfies(review -> {
+                assertThat(review.getState()).isEqualTo(PullRequestReview.State.DISMISSED);
+                assertThat(review.isDismissed()).isTrue();
+            });
+            assertThat(after)
+                    .filteredOn(review -> !original.equals(review))
+                    .singleElement()
+                    .satisfies(review -> assertApproval(review, otherId));
+
+            syncPage(
+                    page(FIRST_HEAD, "2026-01-31T18:30:00Z", null, "mergeable", List.of(tutorNode(), other)),
+                    List.of());
+            var renewed = reviewsOf(MR2_IID);
+            assertThat(renewed).containsExactlyInAnyOrderElementsOf(after);
+            assertThat(renewed)
+                    .filteredOn(original::equals)
+                    .singleElement()
+                    .satisfies(review -> assertApproval(review, NATIVE_TUTOR_ID));
+            assertThat(renewed)
+                    .filteredOn(review -> !original.equals(review))
+                    .singleElement()
+                    .satisfies(review -> assertApproval(review, otherId));
+        }
+
+        private List<PullRequestReview> reviewsOf(int iid) {
+            var pr = pullRequestRepository
+                    .findByRepositoryIdAndNumber(savedRepo.getId(), iid)
+                    .orElseThrow();
+            return reviewRepository.findRecentByPullRequestIdWithAuthor(
+                    pr.getId(), true, List.of(PullRequestReview.State.PENDING), Pageable.unpaged());
+        }
+
+        private static void assertApproval(PullRequestReview review, long authorId) {
+            assertThat(Objects.requireNonNull(review.getAuthor()).getNativeId()).isEqualTo(authorId);
+            assertThat(review.getState()).isEqualTo(PullRequestReview.State.APPROVED);
+            assertThat(review.isDismissed()).isFalse();
+        }
+
+        @Test
         void shouldRecordNoPipelineNoApprovalAndNoReadinessOnTheStoredHeadWhenThePageLostItsHead() {
             syncPage(
                     page(
@@ -1993,14 +2062,15 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
                 else service.syncMergeRequests(savedWorkspace.getId(), savedRepo, null);
             });
 
-            assertThat(jdbcTemplate.queryForList(
-                            "SELECT e.state = 'EXPIRED' FROM item_event e"
-                                    + " JOIN item i ON i.workspace_id = e.workspace_id AND i.id = e.item_id"
-                                    + " JOIN issue w ON w.id = i.source_id"
-                                    + " WHERE e.workspace_id = ? AND w.number = ? AND e.name = 'scm.pull_request.opened'",
-                            Boolean.class,
-                            savedWorkspace.getId(),
-                            MR2_IID + 500))
+            assertThat(PostgreSQLTestContainer.ownerJdbc()
+                            .queryForList(
+                                    "SELECT e.state = 'EXPIRED' FROM review_occasion e"
+                                            + " JOIN item i ON i.workspace_id = e.workspace_id AND i.id = e.item_id"
+                                            + " JOIN issue w ON w.id = i.source_id"
+                                            + " WHERE e.workspace_id = ? AND w.number = ? AND e.name = 'scm.pull_request.opened'",
+                                    Boolean.class,
+                                    savedWorkspace.getId(),
+                                    MR2_IID + 500))
                     .containsExactly(old);
         }
 

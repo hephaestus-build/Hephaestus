@@ -10,6 +10,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -40,9 +41,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitFetchFailures;
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.CommitAuthorEnrichmentService;
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.CommitMetadataEnrichmentService;
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.GitHubCommitBackfillService;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.ExponentialBackoff;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.Category;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.ClassificationResult;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentSyncService;
@@ -82,6 +82,7 @@ import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.BackfillProperties;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.FilterProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -98,6 +99,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.stubbing.Answer;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.TransientDataAccessResourceException;
 
 /**
@@ -190,8 +192,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
     @Mock
     private CommitMetadataEnrichmentService commitMetadataEnrichmentService;
 
-    @Mock
-    private GitHubExceptionClassifier exceptionClassifier;
+    private final SimpleMeterRegistry metrics = new SimpleMeterRegistry();
 
     @Mock
     private GitHubTokenAccounts tokenAccounts;
@@ -234,7 +235,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 commitBackfillService,
                 commitAuthorEnrichmentService,
                 commitMetadataEnrichmentService,
-                exceptionClassifier,
+                new GitHubExceptionClassifier(metrics),
                 tokenAccounts,
                 graphQlClientProvider,
                 activityLedgerRepair,
@@ -327,8 +328,6 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         organizationSyncReadsAccount(4242L);
         var failure = new TransientDataAccessResourceException("The connection changed");
         doThrow(failure).when(tokenAccounts).recordAccount(SCOPE_ID, 4242L);
-        when(exceptionClassifier.classifyWithDetails(failure))
-                .thenReturn(ClassificationResult.of(Category.UNKNOWN, "The connection changed"));
 
         service.syncAllRepositories(SCOPE_ID, mock(SyncExecutionHandle.class));
 
@@ -817,6 +816,30 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
 
         assertThat(service.syncSyncTarget(target)).isFalse();
         verify(syncTargetProvider).updateSyncError(SYNC_TARGET_ID, SyncPass.RECENT, "Issue sync: ABORTED_ERROR");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldCountOnlyTheLastFailureWhenTeamWritesConflict(boolean recovers) {
+        when(syncTargetProvider.getSyncTargetsForScope(SCOPE_ID)).thenReturn(List.of(syncTarget(null, null)));
+        when(syncTargetProvider.getSyncMetadata(SCOPE_ID))
+                .thenReturn(Optional.of(new SyncMetadata(SCOPE_ID, "Workspace", "acme", null, null, null, null)));
+        var writes = when(teamSyncService.syncTeamsForOrganization(SCOPE_ID, "acme"))
+                .thenThrow(new CannotAcquireLockException("Concurrent team write"));
+        if (recovers) writes.thenReturn(OptionalInt.of(1));
+
+        try (var backoff = mockStatic(ExponentialBackoff.class)) {
+            service.syncAllRepositories(SCOPE_ID);
+            backoff.verify(() -> ExponentialBackoff.sleep(0));
+        }
+
+        verify(teamSyncService, times(recovers ? 2 : 3)).syncTeamsForOrganization(SCOPE_ID, "acme");
+        verify(syncTargetProvider, times(recovers ? 1 : 0)).updateTeamsSyncTimestamp(eq(SCOPE_ID), any());
+        assertThat(metrics.get("github.sync.errors.total")
+                        .tag("category", "retryable")
+                        .counter()
+                        .count())
+                .isEqualTo(recovers ? 0 : 1);
     }
 
     /** A list that is not whole can miss the teams of the workspace, so the sync does not count as finished. */

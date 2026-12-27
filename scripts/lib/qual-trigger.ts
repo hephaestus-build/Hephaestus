@@ -180,7 +180,7 @@ export async function startReviews(
 		while (Date.now() < deadline && pushed.some((entry) => !entry.started)) {
 			for (const entry of pushed.filter((candidate) => !candidate.started)) {
 				const events = await cluster.sql(
-					`SELECT state FROM item_event WHERE workspace_id = ${workspace} AND item_version LIKE '%:${entry.commit}:%';`,
+					`SELECT state FROM review_occasion WHERE workspace_id = ${workspace} AND item_version LIKE '%:${entry.commit}:%';`,
 				);
 				entry.started = events.some((event) => event[0] === "STARTED");
 			}

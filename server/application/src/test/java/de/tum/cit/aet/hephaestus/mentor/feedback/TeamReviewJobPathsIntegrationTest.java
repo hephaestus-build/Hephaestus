@@ -104,7 +104,7 @@ class TeamReviewJobPathsIntegrationTest extends AbstractFeedbackDeliveryIntegrat
         store.prepareAll(workspace.getId(), reviewId, List.of(proposal));
         var rows = new TeamReviewRows(client);
         rows.readBy(reviewId, rows.team(workspace.getId(), developerId));
-        assertThat(feedback.findShown(proposal.id(), workspace.getId()))
+        assertThat(feedback.findShownIds(workspace.getId(), List.of(proposal.id())))
                 .as("control: today's readers call this id unknown")
                 .isEmpty();
 

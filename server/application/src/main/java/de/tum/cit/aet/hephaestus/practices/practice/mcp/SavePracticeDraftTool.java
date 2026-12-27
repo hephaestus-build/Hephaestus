@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.practices.practice.PracticeDraftService;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeDraftDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeFileCheckRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeFolderInvalidException;
-import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeFileProblemDTO;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import io.modelcontextprotocol.spec.McpSchema;
@@ -115,7 +114,7 @@ class SavePracticeDraftTool implements McpTool {
                     HttpStatus.UNPROCESSABLE_CONTENT,
                     "The practice folder is not valid. Nothing was saved. " + problems(invalid),
                     invalid);
-            refused.getBody().setProperties(invalid.getBody().getProperties());
+            refused.getBody().setProperty("problems", invalid.problems());
             throw refused;
         }
     }
@@ -163,11 +162,7 @@ class SavePracticeDraftTool implements McpTool {
 
     /** Each problem as a line of {@code file:line:column code message}, as check_practice_files reports it. */
     private static String problems(PracticeFolderInvalidException invalid) {
-        var properties = invalid.getBody().getProperties();
-        if (properties == null || !(properties.get("problems") instanceof List<?> problems)) return "";
-        return problems.stream()
-                .filter(PracticeFileProblemDTO.class::isInstance)
-                .map(PracticeFileProblemDTO.class::cast)
+        return invalid.problems().stream()
                 .map(problem -> problem.file()
                         + (problem.line() == null ? "" : ":" + problem.line())
                         + (problem.column() == null ? "" : ":" + problem.column())
