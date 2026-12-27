@@ -5,7 +5,8 @@ import java.util.Collection;
 import java.util.Optional;
 
 /**
- * The tenant root, locked until the caller's transaction ends. Every method joins that transaction. Only {@link WorkspaceRoots} changes it.
+ * The tenant root, locked until the caller's transaction ends. Each method joins that transaction without
+ * changing the workspace row.
  */
 public interface WorkspaceLocks {
     /** The workspace, locked. */

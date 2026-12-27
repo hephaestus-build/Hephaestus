@@ -723,7 +723,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         jdbcTemplate.update(
                 """
                 WITH t AS (
-                    INSERT INTO team(provider_id, native_id, name) VALUES (?, ?, 'team') RETURNING id
+                    INSERT INTO team(provider_id, native_id, name, organization_missing_since)
+                    VALUES (?, ?, 'team', now()) RETURNING id
                 ), r AS (
                     INSERT INTO repository(provider_id, native_id, name_with_owner, is_archived, is_disabled, is_private)
                     VALUES (?, ?, ?, false, false, false) RETURNING id
