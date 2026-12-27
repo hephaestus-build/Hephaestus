@@ -296,12 +296,14 @@ public class ProviderResourceRegistrations {
     }
 
     /**
-     * Deletes the stored webhooks of a connection that disconnects, or that starts to work again and registers new ones.
-     * The caller holds the lifecycle lock and has requested their removal, which needs no stored webhook.
+     * Deletes the stored webhooks of a connection that disconnects, or that starts to work again and registers new ones,
+     * and the wait until a check asks about them again. The caller holds the lifecycle lock and has requested the removal
+     * of the webhooks, which needs no stored webhook.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void forgetHooks(Connection owner) {
         store(owner, webhooks.of(owner), WebhookSet.NONE);
+        webhooks.endWait(owner.getWorkspaceId(), owner.getId());
     }
 
     /** Asked after the wait for the locks, so a hold that commits meanwhile stops the change. */

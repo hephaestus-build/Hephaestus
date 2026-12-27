@@ -61,8 +61,7 @@ class SharedStoreKeyArchTest extends HephaestusArchitectureTest {
                     "JobEvidenceFiles.rebuilds",
                     "SyncJobOutcomes.unsettled",
                     "SyncJobService.activeHandles",
-                    "TokenRenewer.seen",
-                    "WebhookRegistrar.unconfirmed"),
+                    "TokenRenewer.seen"),
             INSTANCE,
             List.of(
                     "ActionExecutor.adapters",

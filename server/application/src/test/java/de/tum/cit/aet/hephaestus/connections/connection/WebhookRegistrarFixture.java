@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.rules.Upkeep.Waiting;
 import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLocks;
@@ -82,6 +83,9 @@ public final class WebhookRegistrarFixture {
     public long credentialsGeneration = 7L;
     public @Nullable Instant rotationFailedAt;
 
+    /** When to ask again, as the connection stores it. */
+    private @Nullable Waiting wait;
+
     /** Each open registration, with the state that it started from. */
     private final Map<UUID, State> open = new HashMap<>();
 
@@ -96,6 +100,7 @@ public final class WebhookRegistrarFixture {
     private final WorkspaceProviderAccounts accounts = mock();
     private final WorkspaceSummaryQuery workspaces = mock();
     private final ConnectedRepositories repositories = mock();
+    private final ConnectionWebhooks webhooks = mock();
     private final ConnectionProblemService recorder = mock();
     private final Clock clock = mock();
     private long version;
@@ -119,6 +124,8 @@ public final class WebhookRegistrarFixture {
         lenient().when(repositories.followedIds(ref.workspaceId())).thenAnswer(call -> Set.copyOf(monitored));
         lenient().when(clock.instant()).thenAnswer(call -> time);
         recordProblems();
+        lenient().doAnswer(call -> wait = call.getArgument(1)).when(webhooks).storeWait(any(), any());
+        lenient().doAnswer(call -> wait = null).when(webhooks).endWait(ref.workspaceId(), ref.connectionId());
     }
 
     public ConnectionFencingToken token() {
@@ -157,7 +164,7 @@ public final class WebhookRegistrarFixture {
         time = time.plus(duration);
     }
 
-    /** No server remembers which webhooks are not confirmed. */
+    /** Another server goes on with what the connection stores. */
     public void restart() {
         registrar = null;
     }
@@ -169,7 +176,16 @@ public final class WebhookRegistrarFixture {
     public WebhookRegistrar registrar() {
         if (registrar == null) {
             registrar = new WebhookRegistrar(
-                    connections, named, registrations, accounts, workspaces, repositories, recorder, locks, clock);
+                    connections,
+                    named,
+                    registrations,
+                    webhooks,
+                    accounts,
+                    workspaces,
+                    repositories,
+                    recorder,
+                    locks,
+                    clock);
         }
         return registrar;
     }
@@ -205,6 +221,7 @@ public final class WebhookRegistrarFixture {
                 .when(row.hasReported(any()))
                 .thenAnswer(call -> reported.contains(call.<ConnectionProblemType>getArgument(0)));
         lenient().when(row.projectsWithoutWebhook()).thenReturn(projects);
+        lenient().when(row.webhookWait()).thenReturn(wait);
         return row;
     }
 
