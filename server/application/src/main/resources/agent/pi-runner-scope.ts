@@ -383,6 +383,8 @@ export interface WorkflowReview {
 	options: ReviewOptions;
 	/** Ends with the step of the program. */
 	signal: AbortSignal;
+	/** The open try of the step. */
+	stepId: string;
 }
 
 export async function runScope(
@@ -612,7 +614,7 @@ export async function runScope(
 			}
 			if (stoppedBy() !== null || pastSafety() || signal.aborted || trace.modelError) {
 				throw new UnratedError(
-					noResultReason(slug, signal),
+					review.refusedCall ?? noResultReason(slug, signal),
 					`the questions of ${slug} ended early`,
 				);
 			}
@@ -863,6 +865,7 @@ export async function runScope(
 			),
 			reader,
 			domainReads,
+			stepId: workflow?.stepId,
 		};
 		sessionState().activeReview = review;
 		const resultTools = buildReviewResultTools(review);
@@ -1025,7 +1028,7 @@ export async function runScope(
 			return review.draft;
 		}
 		throw new UnratedError(
-			noResultReason(slug, signal),
+			review.refusedCall ?? noResultReason(slug, signal),
 			`the review session of ${slug} ended without a result`,
 		);
 	}

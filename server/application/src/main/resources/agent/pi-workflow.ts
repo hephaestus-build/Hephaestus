@@ -264,7 +264,7 @@ export async function runWorkflowRun(
 		parent: StepPath,
 		step: WorkflowStep,
 		at: Pick<StepAt, "kind" | "input">,
-		work: () => Promise<Json>,
+		work: (stepId: string) => Promise<Json>,
 	): Promise<StepDone<Json>> {
 		const key = step.assignment?.key ?? null;
 		if (!run.steps.includes(step.name)) {
@@ -281,9 +281,9 @@ export async function runWorkflowRun(
 					...(step.assignment === null ? {} : { key: step.assignment.practice }),
 					dependsOn: visibleTo(ended, key).map(({ path }) => path),
 				},
-				async () => {
+				async (_signal, _path, stepId) => {
 					try {
-						return await work();
+						return await work(stepId);
 					} catch (error) {
 						throw new StepError(stepReasonOf(at.kind, error), messageOf(error), { cause: error });
 					}
@@ -361,7 +361,7 @@ export async function runWorkflowRun(
 	}
 
 	/** Runs today's review of this one practice, without its staging. */
-	async function reviewed(slug: string, { options, signal }: WorkflowReview) {
+	async function reviewed(slug: string, { options, signal, stepId }: WorkflowReview) {
 		records.executions.delete(slug);
 		records.sessionFiles.delete(slug);
 		records.questionAnswers.delete(slug);
@@ -369,7 +369,7 @@ export async function runWorkflowRun(
 		const { label, heading } = turnOf(slug);
 		try {
 			calls.set(slug, (calls.get(slug) ?? 0) + 1);
-			lastStop = await runScope(context, label, heading, [slug], { options, signal });
+			lastStop = await runScope(context, label, heading, [slug], { options, signal, stepId });
 		} catch (error) {
 			fatal ??= { error };
 			throw new WorkflowStopError("error", messageOf(error), { cause: error });
@@ -412,9 +412,9 @@ export async function runWorkflowRun(
 				// Two practices can name one check of the package, and then their steps have one place. The assignment keeps
 				// the answer to one from the other.
 				{ kind: "AGENT", input: jsonOf({ assignment: key, options }) },
-				async () => {
+				async (stepId) => {
 					attempt.ran = true;
-					return reviewed(slug, { options, signal });
+					return reviewed(slug, { options, signal, stepId });
 				},
 			);
 			const output = reviewOutputSchema.parse(done.output);

@@ -682,6 +682,17 @@ Each model call of a run has one row in `llm_usage_event`. The row names the run
 A review session names its practice on each call with the `X-Agent-Practice` header.
 The sandbox is not trusted, so the gateway keeps that id in `practice_id` only when the call's job measures that practice.
 Any other value leaves `practice_id` empty.
+When a workflow package asked for the session, each call also names the open try of its step with the `X-Agent-Step` header. The gateway does not read that header yet.
+
+When the gateway refuses a call with `403`, the runner reads its rule from the `Hephaestus-Proxy-Refusal` header:
+
+| Rule | What ends |
+| --- | --- |
+| `PRACTICE_BUDGET` | The review of this practice, for good, with the reason `BUDGET` |
+| `STEP_REFUSED` | The step. Its practice stays open for a later attempt |
+| Another rule, or none | The call, as a failure of the model |
+
+The gateway does not send the first two rules yet. The runner logs each rule in `gateway.call_refused`.
 
 The row keeps the first call failure in `call_failure`, with only its kind and optional HTTP status.
 `failed_at` uses the database clock when that failure is recorded.

@@ -222,6 +222,10 @@ export const sessionScriptSchema = z.strictObject({
 	calls: z
 		.array(z.union([z.literal("hang"), scriptedToolSchema, z.array(scriptedToolSchema)]))
 		.optional(),
+	/** On the real SDK: how the model proxy refuses each call of the practice, with the rule that it names, if any. */
+	refusedCalls: z
+		.object({ status: z.number(), rule: z.string().optional(), text: z.string() })
+		.optional(),
 	/** What admission would refuse of a checked result. */
 	checkRefusals: z.array(z.object({ reason: z.string(), message: z.string() })).optional(),
 	/** How many checks the server answers but the runner never receives. */
@@ -729,7 +733,18 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 		}
 		capture("model-asked", true);
 		const asked = seenByProvider(request);
-		capture("model-requests", asked);
+		const step = new Headers(init?.headers).get("x-agent-step");
+		capture("model-requests", { ...asked, step });
+		const refused = scripts[asked.slug]?.refusedCalls;
+		if (refused !== undefined) {
+			return Response.json(
+				{ error: { message: refused.text } },
+				{
+					status: refused.status,
+					headers: refused.rule === undefined ? {} : { "Hephaestus-Proxy-Refusal": refused.rule },
+				},
+			);
+		}
 		if (process.env.PI_HOST_MODEL === "refuses") {
 			return Response.json({ error: { message: "refused" } }, { status: 400 });
 		}

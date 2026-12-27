@@ -505,7 +505,7 @@ void describe("a later attempt", () => {
 	});
 });
 
-void test("a review by questions gets what the program prepared", async () => {
+void test("a review by questions gets what the program prepared, and each model call names its step", async () => {
 	const answers = [
 		{
 			answer: "no",
@@ -522,6 +522,7 @@ void test("a review by questions gets what the program prepared", async () => {
 				questions: [{ key: "names-target", text: "Does the record name a draft change?" }],
 				session: { answers },
 			},
+			{ slug: "alone" },
 		],
 		runs: [[A]],
 		realSdk: true,
@@ -530,6 +531,59 @@ void test("a review by questions gets what the program prepared", async () => {
 	assert.equal(outcomeOf(A), "NOT_MET");
 	const [asked] = requests.filter((request) => field(request, "slug") === A);
 	assert.match(String(field(asked, "turn")), /- Title: `"[^`]+"`/u);
+	assert.equal(field(asked, "step"), stepsOf("AGENT")[0]?.id);
+	const alone = requests.filter((request) => field(request, "slug") === "alone");
+	assert.ok(alone.length > 0);
+	assert.ok(alone.every((request) => field(request, "step") === null));
+});
+
+void describe("a model call that the proxy refuses", () => {
+	/** The SDK sends a failure again whose text names a rate limit. */
+	const refusedIn = async (rule?: string, text = "rate limit", slugs = [A, B]) =>
+		attempt({
+			program: REVIEW_ONLY,
+			practices: slugs.map((slug) => ({
+				slug,
+				session: slug === A ? { refusedCalls: { status: 403, rule, text } } : {},
+			})),
+			runs: [slugs],
+			realSdk: true,
+		});
+	const callsOfA = (requests: readonly unknown[]) =>
+		requests.filter((request) => field(request, "slug") === A).length;
+
+	void test("for the limit of its practice ends that practice for good", async () => {
+		const { exit, outcomeOf, requests } = await refusedIn("PRACTICE_BUDGET");
+		assert.equal(exit.status, 0, exit.stderr);
+		assert.deepEqual([outcomeOf(A), outcomeOf(B)], ["BUDGET", "NOT_MET"]);
+		assert.equal(callsOfA(requests), 1);
+		assert.equal(stepsOf("AGENT")[0]?.reason, "LIMIT");
+
+		// Also a review of that practice alone ends, and does not look like a provider that is away.
+		steps = [];
+		const alone = await refusedIn("PRACTICE_BUDGET", "", [A]);
+		assert.equal(alone.exit.status, 0, alone.exit.stderr);
+		assert.equal(alone.outcomeOf(A), "BUDGET");
+	});
+
+	void test("for its step ends that step alone, and its practice stays open", async () => {
+		const { exit, staged, outcomeOf, requests } = await refusedIn("STEP_REFUSED");
+		assert.equal(exit.status, 78, exit.stderr);
+		assert.deepEqual([...staged.keys()], [B]);
+		assert.equal(outcomeOf(B), "NOT_MET");
+		assert.equal(callsOfA(requests), 1);
+		assert.equal(stepsOf("AGENT")[0]?.reason, "PROGRAM_FAILED");
+	});
+
+	for (const rule of [undefined, "ANOTHER_RULE"]) {
+		void test(`with ${rule ?? "no rule"} is a failure of the model`, async () => {
+			const { staged, outcomeOf, exit } = await refusedIn(rule, "refused");
+			assert.deepEqual([...staged.keys()], [B], exit.stderr);
+			assert.equal(outcomeOf(B), "NOT_MET");
+			assert.equal(stepsOf("AGENT")[0]?.reason, "MODEL_FAILED");
+			assert.equal(exit.stderr.includes("refusal=ANOTHER_RULE"), rule !== undefined);
+		});
+	}
 });
 
 void test("the receipts of a stored review stay with the host", async () => {

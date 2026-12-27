@@ -654,7 +654,20 @@ export interface ActiveReview {
 	/** The tool that every call of this review's session must use; a question session answers only with its tool. */
 	forcedTool?: string;
 	scopeRefused?: boolean;
+	/** The open try of the step that asked for this review; a practice without a package has none. */
+	stepId?: string;
+	/** Why this review has no result when the proxy refused a call for good: the provider did not fail. */
+	refusedCall?: UnratedReason;
 }
+
+/**
+ * The rules of the model proxy that end one review and leave the others alone. A practice that used its own limit is at
+ * its end. A step that the proxy does not accept ends alone, and its practice stays open for a later attempt.
+ */
+const REVIEW_REFUSALS: ReadonlyMap<string, UnratedReason> = new Map([
+	["PRACTICE_BUDGET", "budget"],
+	["STEP_REFUSED", "error"],
+]);
 
 interface SubmitResultDetails {
 	inserted: number;
@@ -1295,13 +1308,19 @@ async function runReview(): Promise<void> {
 		writeFileSync(REVIEW_STATE_PATH, JSON.stringify(admissionRequest(), null, 2));
 	}
 
-	// The server can seal a run with only deliberate withholdings, even when no practice returned a result.
+	// The server can seal a run with only deliberate withholdings, even when no practice returned a result. The staged
+	// end of a practice that a package checks is final too.
 	function everyPracticeWithheld(): boolean {
 		return (
 			practiceIndex.length > 0 &&
 			practiceIndex.every(
 				({ slug }) =>
-					skippedPractices.has(slug) || executions.get(slug)?.stopReason === "too-large",
+					skippedPractices.has(slug) ||
+					executions.get(slug)?.stopReason === "too-large" ||
+					(stagedPractices.has(slug) &&
+						workflowRuns.some((workflow) =>
+							workflow.assignments.some((assignment) => assignment.slug === slug),
+						)),
 			)
 		);
 	}
@@ -3498,7 +3517,7 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 						const types = listOrEmpty(event.message.content).map((c) => c.type);
 						const toolCalls = types.filter((t) => t === "toolCall").length;
 						// An error can leave a review unanswered even when the SDK does not retry it.
-						if (stopReason === "error") {
+						if (stopReason === "error" && scope.activeReview?.refusedCall === undefined) {
 							providerFailures += 1;
 						}
 						diagnose("assistant.message", {
@@ -3632,7 +3651,9 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 					}
 					return review?.requireSubmission === true ? "submit_result" : null;
 				}),
-				...(practiceId === undefined ? [] : [practiceHeaderExtension(practiceId)]),
+				...(practiceId === undefined
+					? []
+					: [practiceHeaderExtension(practiceId, scope.activeReview?.stepId)]),
 			];
 		}
 
@@ -3691,6 +3712,15 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 					scope.servedTurn ??= scope.modelWait.call();
 				},
 				unavailable: gatewayUnavailable,
+				refused: (rule) => {
+					diagnose("gateway.call_refused", { refusal: rule });
+					const reason = REVIEW_REFUSALS.get(rule);
+					if (reason === undefined || scope.activeReview === null) {
+						return false;
+					}
+					scope.activeReview.refusedCall = reason;
+					return true;
+				},
 			});
 			if (scope.currentTurn?.practiceSlug !== undefined) {
 				const stream = fresh.agent.streamFunction;
