@@ -1013,7 +1013,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
-          description: The review stored too many steps, or the path had too many tries (STEP_LIMIT), or the step has a wrong form (STEP_REFUSED). The program ends
+          description: The review stored too many steps, or the path had too many tries (STEP_LIMIT), or no run of the review can have this step (STEP_REFUSED). The program ends
         "429":
           content:
             application/problem+json:
