@@ -3119,6 +3119,17 @@ export type FirstLoginConsent = {
 	termsAccepted: boolean;
 };
 
+/**
+ * The {@link OwnItemTraceDTO OwnItemTraceDTO} of the one read with a stream beside it, and what that stream follows.
+ */
+export type FollowedItemTrace = {
+	events: Array<OwnItemEvent>;
+	item: ItemRef;
+	live: ReviewLive;
+	results: Array<ResultList>;
+	review: ReviewRef;
+};
+
 export type FoundBy = "WEBHOOK" | "SYNC" | "REQUEST" | "BACKFILL" | "SCHEDULE";
 
 /**
@@ -5812,7 +5823,6 @@ export type OwnItemEvent = {
 export type OwnItemTrace = {
 	events: Array<OwnItemEvent>;
 	item: ItemRef;
-	live: ReviewLive;
 	results: Array<ResultList>;
 	review: ReviewRef;
 };
@@ -8518,7 +8528,7 @@ export type ReviewListOrder = "NEWEST" | "OLDEST";
 export type ReviewListSort = "NEWEST" | "OLDEST";
 
 /**
- * What a page shows of a review while it runs, for this reader only. To follow it, open the event stream at the address of this read followed by /events, with cursor in the after parameter. Each changed event says to read again. A client without a stream repeats this read. Feedback that is written after the review ended does not change this part, so read again to find it.
+ * What a page shows of a review while it runs, for this reader only. To follow it, open the event stream beside the read, with cursor in the after parameter: /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/events, /workspaces/{workspaceSlug}/reviews/{reviewId}/events or /workspaces/{workspaceSlug}/practices/items/{itemId}/own-trace/events?reviewId={reviewId}. Each changed event says to read again. A client without a stream repeats the read. Feedback that is written after the review ended does not change this part, so read again to find it.
  */
 export type ReviewLive = {
 	/**
@@ -8673,10 +8683,7 @@ export type ReviewPracticeCounts = {
 	resultsMarkedIncorrect: null | number;
 };
 
-/**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
-export type ReviewPracticeStatus = string;
+export type ReviewPracticeStatus = "QUEUED" | "READY" | "RUNNING" | "DONE" | "WITHHELD" | "FAILED";
 
 export type ReviewProblem = {
 	acceptedAt: string | null;
@@ -27485,7 +27492,7 @@ export type GetOwnItemTraceResponses = {
 	/**
 	 * OK
 	 */
-	200: OwnItemTrace;
+	200: FollowedItemTrace;
 };
 
 export type GetOwnItemTraceResponse = GetOwnItemTraceResponses[keyof GetOwnItemTraceResponses];

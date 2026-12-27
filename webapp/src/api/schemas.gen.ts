@@ -6048,6 +6048,36 @@ export const FirstLoginConsentSchema = {
 	required: ["noticeVersion", "termsAccepted"],
 } as const;
 
+export const FollowedItemTraceSchema = {
+	type: "object",
+	description:
+		"The {@link OwnItemTraceDTO OwnItemTraceDTO} of the one read with a stream beside it, and what that stream follows.",
+	properties: {
+		events: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/OwnItemEvent",
+			},
+		},
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+		live: {
+			$ref: "#/components/schemas/ReviewLive",
+		},
+		results: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ResultList",
+			},
+		},
+		review: {
+			$ref: "#/components/schemas/ReviewRef",
+		},
+	},
+	required: ["events", "item", "live", "results", "review"],
+} as const;
+
 export const FoundBySchema = {
 	type: "string",
 	enum: ["WEBHOOK", "SYNC", "REQUEST", "BACKFILL", "SCHEDULE"],
@@ -10872,9 +10902,6 @@ export const OwnItemTraceSchema = {
 		item: {
 			$ref: "#/components/schemas/ItemRef",
 		},
-		live: {
-			$ref: "#/components/schemas/ReviewLive",
-		},
 		results: {
 			type: "array",
 			items: {
@@ -10885,7 +10912,7 @@ export const OwnItemTraceSchema = {
 			$ref: "#/components/schemas/ReviewRef",
 		},
 	},
-	required: ["events", "item", "live", "results", "review"],
+	required: ["events", "item", "results", "review"],
 } as const;
 
 export const OwnMentoringPlanSchema = {
@@ -17983,7 +18010,7 @@ export const ReviewListSortSchema = {
 export const ReviewLiveSchema = {
 	type: "object",
 	description:
-		"What a page shows of a review while it runs, for this reader only. To follow it, open the event stream at the address of this read followed by /events, with cursor in the after parameter. Each changed event says to read again. A client without a stream repeats this read. Feedback that is written after the review ended does not change this part, so read again to find it.",
+		"What a page shows of a review while it runs, for this reader only. To follow it, open the event stream beside the read, with cursor in the after parameter: /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/events, /workspaces/{workspaceSlug}/reviews/{reviewId}/events or /workspaces/{workspaceSlug}/practices/items/{itemId}/own-trace/events?reviewId={reviewId}. Each changed event says to read again. A client without a stream repeats the read. Feedback that is written after the review ended does not change this part, so read again to find it.",
 	properties: {
 		cursor: {
 			type: "string",
@@ -18401,8 +18428,7 @@ export const ReviewPracticeCountsSchema = {
 
 export const ReviewPracticeStatusSchema = {
 	type: "string",
-	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: ["QUEUED", "READY", "RUNNING", "DONE", "WITHHELD", "FAILED"],
+	enum: ["QUEUED", "READY", "RUNNING", "DONE", "WITHHELD", "FAILED"],
 } as const;
 
 export const ReviewProblemSchema = {

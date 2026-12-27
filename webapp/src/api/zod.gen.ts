@@ -5609,10 +5609,14 @@ export const zReviewPracticeCounts = z.object({
 		.nullable(),
 });
 
-/**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
-export const zReviewPracticeStatus = z.string();
+export const zReviewPracticeStatus = z.enum([
+	"QUEUED",
+	"READY",
+	"RUNNING",
+	"DONE",
+	"WITHHELD",
+	"FAILED",
+]);
 
 /**
  * Where one practice stands in a review, as far as the reader may see it.
@@ -5938,7 +5942,7 @@ export const zReviewStatusCounts = z.object({
 export const zReviewStopReason = z.string();
 
 /**
- * What a page shows of a review while it runs, for this reader only. To follow it, open the event stream at the address of this read followed by /events, with cursor in the after parameter. Each changed event says to read again. A client without a stream repeats this read. Feedback that is written after the review ended does not change this part, so read again to find it.
+ * What a page shows of a review while it runs, for this reader only. To follow it, open the event stream beside the read, with cursor in the after parameter: /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/events, /workspaces/{workspaceSlug}/reviews/{reviewId}/events or /workspaces/{workspaceSlug}/practices/items/{itemId}/own-trace/events?reviewId={reviewId}. Each changed event says to read again. A client without a stream repeats the read. Feedback that is written after the review ended does not change this part, so read again to find it.
  */
 export const zReviewLive = z.object({
 	cursor: z.string(),
@@ -7876,6 +7880,17 @@ export const zResultList = z.object({
 	unverifiableReasonLabel: zLabel.optional(),
 });
 
+/**
+ * The {@link OwnItemTraceDTO OwnItemTraceDTO} of the one read with a stream beside it, and what that stream follows.
+ */
+export const zFollowedItemTrace = z.object({
+	events: z.array(zOwnItemEvent),
+	item: zItemRef,
+	live: zReviewLive,
+	results: z.array(zResultList),
+	review: zReviewRef,
+});
+
 export const zListedScanReportItem = z.object({
 	item: zItemRef,
 	itemVersion: z.string(),
@@ -7919,7 +7934,6 @@ export const zOffsetPageDtoResultList = z.object({
 export const zOwnItemTrace = z.object({
 	events: z.array(zOwnItemEvent),
 	item: zItemRef,
-	live: zReviewLive,
 	results: z.array(zResultList),
 	review: zReviewRef,
 });
