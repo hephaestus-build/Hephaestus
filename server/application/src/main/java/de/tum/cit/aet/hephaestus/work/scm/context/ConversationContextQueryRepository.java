@@ -162,6 +162,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
         """ + NOT_HIDDEN
             + "t.pullRequest.repository)" + """
                   AND t.pullRequest.state = de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State.OPEN
+                  AND t.comments IS NOT EMPTY
                   AND t.state = de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread.State.UNRESOLVED), 0L)
         )
         FROM Workspace scope

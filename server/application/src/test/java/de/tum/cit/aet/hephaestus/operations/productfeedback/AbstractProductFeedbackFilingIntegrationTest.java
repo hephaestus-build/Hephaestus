@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
-import de.tum.cit.aet.hephaestus.aimodels.productfeedback.DraftReportRunFixture;
-import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingMailTestConfiguration;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssueUpdates;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -9,20 +7,17 @@ import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-/** Report filing with the real draft run, captured email and a test-controlled GitHub destination. */
-@Import({CapturingMailTestConfiguration.class, DraftReportRunFixture.class})
-@TestPropertySource(properties = "hephaestus.email.from=noreply@hephaestus.test")
+/** Report filing with the real draft run and a test-controlled GitHub destination. */
 abstract class AbstractProductFeedbackFilingIntegrationTest extends BaseIntegrationTest {
-    // One adapter implements both interfaces. Replace both so no call can reach the provider.
-    @MockitoBean
+    @Autowired
+    private FilingTestConfiguration filing;
+
+    @Autowired
     protected ProductFeedbackIssues issues;
 
-    @MockitoBean
+    @Autowired
     protected ProductFeedbackIssueUpdates updates;
 
     @Autowired
@@ -30,8 +25,14 @@ abstract class AbstractProductFeedbackFilingIntegrationTest extends BaseIntegrat
 
     /** Another class in the database may leave Silent Mode on, which holds every email and every report. */
     @BeforeEach
+    void startFiling() {
+        filing.capture(true);
+        setSilentMode(false);
+    }
+
     @AfterEach
-    void turnOffSilentMode() {
+    void stopFiling() {
+        filing.capture(false);
         setSilentMode(false);
     }
 

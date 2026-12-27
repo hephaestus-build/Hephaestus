@@ -1,13 +1,10 @@
-package de.tum.cit.aet.hephaestus.connections.provider;
-
-import org.springframework.modulith.NamedInterface;
+package de.tum.cit.aet.hephaestus.connections.contract;
 
 /**
  * Why a caller needs the credential of a connection. A workspace that is not active reaches a provider only for a purpose
- * that {@link ConnectionConfig#purposesWhileInactive()} of the tool names. {@code InactiveWorkspaceArchTest} lists every
+ * that {@code ConnectionConfig.purposesWhileInactive()} of the tool names. {@code InactiveWorkspaceArchTest} lists every
  * caller of such a purpose.
  */
-@NamedInterface(name = "provider", propagate = false)
 public enum ConnectionPurpose {
     /** Everything else. It ends with the activity of the workspace. */
     WORK,

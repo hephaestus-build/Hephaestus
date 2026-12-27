@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
 import java.util.List;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -32,6 +33,48 @@ public interface PullRequestReviewThreadRepository extends JpaRepository<PullReq
     boolean existsEmptyByParentId(@Param("parentId") long parentId);
 
     Optional<PullRequestReviewThread> findByNativeIdAndProviderId(Long nativeId, Long providerId);
+
+    /**
+     * GitHub can list a different first comment after a deletion. A surviving comment identifies its thread even
+     * when the webhook stored no node id or an earlier sync gave the same node id to an empty copy.
+     * Return a scalar so the resolution writer can lock the row before it loads the entity.
+     */
+    default Optional<Long> findNativeIdByNodeOrComments(
+            long providerId, long pullRequestId, @Nullable String nodeId, List<Long> commentIds, long firstId) {
+        return findThreadOfComments(providerId, pullRequestId, commentIds)
+                .or(() -> nodeId == null ? Optional.empty() : findThreadByNode(providerId, pullRequestId, nodeId))
+                .or(() -> findThreadByRoot(providerId, pullRequestId, firstId));
+    }
+
+    @Query("""
+            SELECT t.nativeId FROM PullRequestReviewThread t JOIN t.comments c
+            WHERE t.providerId = :providerId AND t.pullRequest.id = :pullRequestId
+              AND c.providerId = :providerId AND c.nativeId IN :commentIds
+            ORDER BY t.id LIMIT 1
+            """)
+    Optional<Long> findThreadOfComments(
+            @Param("providerId") long providerId,
+            @Param("pullRequestId") long pullRequestId,
+            @Param("commentIds") List<Long> commentIds);
+
+    @Query("""
+            SELECT t.nativeId FROM PullRequestReviewThread t
+            WHERE t.providerId = :providerId AND t.pullRequest.id = :pullRequestId AND t.nodeId = :nodeId
+            ORDER BY CASE WHEN t.comments IS EMPTY THEN 1 ELSE 0 END, t.id LIMIT 1
+            """)
+    Optional<Long> findThreadByNode(
+            @Param("providerId") long providerId,
+            @Param("pullRequestId") long pullRequestId,
+            @Param("nodeId") String nodeId);
+
+    @Query("""
+            SELECT t.nativeId FROM PullRequestReviewThread t
+            WHERE t.providerId = :providerId AND t.pullRequest.id = :pullRequestId AND t.nativeId = :firstId
+            """)
+    Optional<Long> findThreadByRoot(
+            @Param("providerId") long providerId,
+            @Param("pullRequestId") long pullRequestId,
+            @Param("firstId") long firstId);
 
     /**
      * Records the thread's node id when it has none. It writes only that column, so a resolution that a webhook
