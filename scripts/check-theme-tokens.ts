@@ -188,6 +188,31 @@ export interface Measurement {
 /** `oklch(… / 25%)` and `transparent` depend on what is under them. */
 const HAS_ALPHA = /\/\s*[\d.]+%?\s*\)$|^transparent$/u;
 
+/** Foreground, ground and minimum of every pair whose ground is one token without a tint. */
+function plainPairs(tokens: ReadonlyMap<string, string>): [string, string, number][] {
+	const wanted: [string, string, number][] = [];
+	for (const name of tokens.keys()) {
+		if (tokens.has(`${name}-foreground`)) {
+			wanted.push([`${name}-foreground`, name, TEXT]);
+		}
+	}
+	for (const [fill, foreground] of Object.entries(BUTTON_FILLS)) {
+		if (tokens.has(fill)) {
+			wanted.push([foreground, fill, TEXT]);
+		}
+	}
+	for (const ground of GROUNDS) {
+		wanted.push(
+			...TEXT_TONES.map((tone): [string, string, number] => [tone, ground, TEXT]),
+			...GRAPHICS.map((mark): [string, string, number] => [mark, ground, NON_TEXT]),
+		);
+	}
+	for (const fill of FILLS) {
+		wanted.push(...FILL_TONES.map((tone): [string, string, number] => [tone, fill, TEXT]));
+	}
+	return wanted;
+}
+
 export function measure(css: string): Measurement {
 	const light = declarations(blockOf(css, ":root"));
 	const dark = declarations(blockOf(css, ".dark {"));
@@ -198,27 +223,7 @@ export function measure(css: string): Measurement {
 		["dark", dark],
 	] as const) {
 		const tokens = new Map([...light, ...themeTokens]);
-		const wanted: [string, string, number][] = [];
-		for (const name of tokens.keys()) {
-			if (tokens.has(`${name}-foreground`)) {
-				wanted.push([`${name}-foreground`, name, TEXT]);
-			}
-		}
-		for (const [fill, foreground] of Object.entries(BUTTON_FILLS)) {
-			if (tokens.has(fill)) {
-				wanted.push([foreground, fill, TEXT]);
-			}
-		}
-		for (const ground of GROUNDS) {
-			wanted.push(
-				...TEXT_TONES.map((tone): [string, string, number] => [tone, ground, TEXT]),
-				...GRAPHICS.map((mark): [string, string, number] => [mark, ground, NON_TEXT]),
-			);
-		}
-		for (const fill of FILLS) {
-			wanted.push(...FILL_TONES.map((tone): [string, string, number] => [tone, fill, TEXT]));
-		}
-		for (const [foreground, ground, minimum] of wanted) {
+		for (const [foreground, ground, minimum] of plainPairs(tokens)) {
 			const front = resolve(tokens, foreground);
 			const back = resolve(tokens, ground);
 			if ([front, back].some((value) => value !== undefined && HAS_ALPHA.test(value))) {
