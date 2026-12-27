@@ -252,6 +252,7 @@ This stays:
 - The workspace, its members, its practices, and all other messages in conversations with Hephaestus
 - The practice results and feedback about work in other tools
 - The record that a review ran, and the history of the connection
+- For GitHub, GitLab and Outline, a receipt for each unfinished event, without its content, until the receipt expires
 - For GitHub and GitLab, synced work that another workspace also uses
 - For Slack, each person's choice about their channel messages, and the record of who activated or removed a channel
 
@@ -356,8 +357,8 @@ For those, replay the event:
 3. When the cause is fixed, select **Replay**.
 
 If the event fails again, the page marks it as **Failed again**.
-Hephaestus deletes a failed event 30 days after it failed, unless your instance operator changed this time.
-The warning stays until you replay the event or Hephaestus deletes it, also after a sync.
+By default, Hephaestus keeps failed events for up to 30 days.
+A sync leaves the warning in place. It goes away when you replay the event or Hephaestus deletes the event or its content.
 If the page says "We could not check for failed events", select **Retry**.
 
 ### GitLab shows "New work shows only after a sync"

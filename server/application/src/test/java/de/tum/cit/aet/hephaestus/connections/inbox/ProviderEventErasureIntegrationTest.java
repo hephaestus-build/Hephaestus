@@ -16,8 +16,14 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRecorder;
@@ -50,6 +56,21 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private ConnectionErasures erasures;
+
+    @Autowired
+    private ConnectionLifecycle lifecycle;
+
+    @Autowired
+    private ConnectionStrategies strategies;
+
+    @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private MeetingTransactions meetings;
+
     @Autowired
     private AccountRepository accounts;
 
@@ -233,6 +254,53 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(exists(byAuthor.id())).isFalse();
         assertThat(exists(ofAnother.id())).isTrue();
         assertThat(exists(ofAnotherTeam.id())).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRefuseALateWriteAndSettlementWhenTheConnectionErasureCommitsDuringHandling(boolean namedStep) {
+        var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("late-" + UUID.randomUUID()));
+        WorkspaceTestFixtures.connectGitLab(connections, workspace, "https://gitlab.example.com");
+        long id = workspace.getId();
+        var kind = IntegrationKind.GITLAB;
+        var connection = connections.findActive(id, kind).orElseThrow();
+        long held = StoredEventHandling.leased(store, jdbc, id, "gitlab.?connection." + connection.getId() + ".issue");
+        lifecycle.disconnect(
+                connection,
+                new ConnectionLifecycle.Cause(
+                        "DISCONNECT", "SYSTEM", "test", UUID.randomUUID().toString(), null),
+                strategies.require(kind));
+
+        var race = meetings.meet(
+                Tx.stopping(() -> finishWrite(workspace, held, namedStep), "SELECT payload FROM provider_event"),
+                Tx.running(() -> erasures.eraseDue(id, connection.getId())));
+
+        assertThat(race.secondWaited()).isFalse();
+        assertThat(race.second()).isEqualTo(ConnectionErasures.Outcome.DONE);
+        assertThat(race.first()).isFalse();
+        assertThat(monitors.findByWorkspaceId(id)).isEmpty();
+    }
+
+    private boolean finishWrite(Workspace workspace, long held, boolean namedStep) {
+        assertThatThrownBy(() -> StoredEventHandling.dispatch(
+                        inbox,
+                        held,
+                        1,
+                        Instant.now(),
+                        attempt -> transactions.executeWithoutResult(status -> {
+                            assertThat(jdbc.queryForObject(
+                                            "SELECT payload FROM provider_event WHERE id = ?", byte[].class, held))
+                                    .isNotEmpty();
+                            if (namedStep) {
+                                attempt.claim("persist");
+                                throw new AssertionError("The handler reached its write");
+                            }
+                            monitors.saveAndFlush(
+                                    WorkspaceTestFixtures.repositoryMonitor(workspace, "late/project", 42));
+                        })))
+                .isInstanceOf(ProviderEventFenceException.class)
+                .hasMessage("lease-lost");
+        return store.complete(held, 1);
     }
 
     @Test
