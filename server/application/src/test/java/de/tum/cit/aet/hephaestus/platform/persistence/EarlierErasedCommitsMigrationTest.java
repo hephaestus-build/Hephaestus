@@ -282,6 +282,58 @@ class EarlierErasedCommitsMigrationTest {
         }
     }
 
+    @Test
+    void shouldKeepAnEarlierCommitWithoutAMessageEmptyAndLetANewOneTakeItsMessage() throws Exception {
+        String changelog = "-fix-commits-without-a-message.xml";
+        TestDatabase owner = database();
+        PracticeMigrationFixture.upgradeBefore(owner, "prod", changelog);
+        PracticeMigrationFixture.execute(owner, """
+            INSERT INTO identity_provider(id, type, server_url)
+            VALUES (984001, 'GITHUB', 'https://github.no-message.example.test');
+            INSERT INTO repository(id, native_id, provider_id, name, name_with_owner, is_archived, is_disabled,
+                                   is_private, visibility)
+            VALUES (984001, 1, 984001, 'repo', 'course/repo', false, false, false, 'PUBLIC');
+            INSERT INTO git_commit(id, repository_id, sha, message, message_body, author_email, committer_email,
+                                   git_details_captured_at, created_at, authored_at, committed_at, additions, deletions,
+                                   changed_files)
+            SELECT 984100 + n, 984001, lpad(n::text, 40, '0'), message, body, 'live@x', 'live@x',
+                   CASE WHEN captured THEN now() END, now() - age, now(), now(), 0, 0, 0
+            FROM (VALUES
+                (1, '', NULL, false, interval '2 days'),
+                (2, '', NULL, true, interval '2 days'),
+                (3, '', NULL, false, NULL),
+                (4, '', NULL, false, interval '2 days'),
+                (5, '', 'Body', false, interval '2 days'),
+                (6, 'Headline', NULL, false, interval '2 days'),
+                (7, '', NULL, false, interval '-1 minute')
+            ) AS kind(n, message, body, captured, age);
+            INSERT INTO commit_file_change(commit_id, filename, change_type, additions, deletions, changes)
+            VALUES (984104, 'file', 'MODIFIED', 1, 0, 1)
+            """);
+
+        try (var connection = DriverManager.getConnection(owner.jdbcUrl(), owner.username(), owner.password());
+                var liquibase = liquibase(connection)) {
+            PracticeMigrationFixture.upgradeOnly(liquibase, "prod", changelog);
+
+            // A file list, a body or a message each says that no erasure emptied the commit. The last one came after
+            // the
+            // marks, and its message can still be on its way.
+            assertThat(PracticeMigrationFixture.column(
+                            owner, "SELECT id - 984100 FROM git_commit WHERE authored_text_erased ORDER BY id"))
+                    .containsExactly("1", "2", "3");
+            PracticeMigrationFixture.execute(
+                    owner,
+                    "UPDATE git_commit SET message = 'Again', message_body = 'Again' WHERE id IN (984101, 984107)");
+            assertThat(PracticeMigrationFixture.column(
+                            owner,
+                            "SELECT concat_ws(' ', id - 984100, message, message_body) FROM git_commit"
+                                    + " WHERE id IN (984101, 984107) ORDER BY id"))
+                    .containsExactly("1 ", "7 Again Again");
+            assertThatThrownBy(() -> PracticeMigrationFixture.rollbackOnly(liquibase, "prod", changelog))
+                    .hasStackTraceContaining("restore the verified pre-upgrade database backup");
+        }
+    }
+
     private static TestDatabase database() {
         String name = "earlier_erased_" + UUID.randomUUID().toString().replace("-", "");
         var database = PostgreSQLTestContainer.createDatabase(name);
