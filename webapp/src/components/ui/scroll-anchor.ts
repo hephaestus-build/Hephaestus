@@ -278,12 +278,9 @@ export function createScrollAnchor(
 		}
 	}
 
-	function resized() {
-		resizeFrame = 0;
-		if (!hasHeight()) {
-			return;
-		}
-		if (!flushJump()) {
+	/** Places or keeps the view: a view without height has no place to read or to keep. */
+	function settle() {
+		if (hasHeight() && !flushJump()) {
 			if (!placed) {
 				open(rows());
 			} else if (anchored !== null && anchored.isConnected) {
@@ -292,6 +289,11 @@ export function createScrollAnchor(
 				trim();
 			}
 		}
+	}
+
+	function resized() {
+		resizeFrame = 0;
+		settle();
 		reachStart();
 	}
 

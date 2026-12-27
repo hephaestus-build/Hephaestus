@@ -124,6 +124,7 @@ describe("messageLog", () => {
 				observed.push(onResize);
 			}
 		}
+		const shared = globalThis.ResizeObserver;
 		vi.stubGlobal("ResizeObserver", Observer);
 		const { view, viewport, size } = mountLog();
 		try {
@@ -138,7 +139,8 @@ describe("messageLog", () => {
 			await vi.waitFor(() => expect(scrolls).toStrictEqual([{ top: 300, behavior: "instant" }]));
 		} finally {
 			view.unmount();
-			vi.unstubAllGlobals();
+			// Not `unstubAllGlobals`, which would also remove the setup's stubs for the tests after this one.
+			vi.stubGlobal("ResizeObserver", shared);
 		}
 	});
 
