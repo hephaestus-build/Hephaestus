@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
+import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackAudience;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
 import jakarta.persistence.criteria.CriteriaQuery;
@@ -12,7 +14,7 @@ import org.springframework.data.repository.NoRepositoryBean;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
- * One read of each form that {@link TeamAudienceReadersArchTest} must see, and one guarded query that it must accept.
+ * One read of each form that {@link TeamAudienceReadersArchTest} must see, and the guarded queries that it must accept.
  * Nothing here runs: no repository bean is created, and no class is a bean.
  */
 final class TeamAudienceReaderFixtures {
@@ -36,6 +38,16 @@ final class TeamAudienceReaderFixtures {
 
         @Query(value = "SELECT r.* FROM result r WHERE " + TeamAudience.RESULT, nativeQuery = true)
         List<Result> guarded();
+    }
+
+    @NoRepositoryBean
+    interface Pieces extends CrudRepository<Feedback, UUID> {
+        /** {@link FeedbackAudience#SHOWN} with another audience: the two differ only in the literal. */
+        @Query(value = "SELECT f.* FROM feedback f WHERE (f.audience = 'TEAM')", nativeQuery = true)
+        List<Feedback> ofATeam();
+
+        @Query(value = "SELECT f.* FROM feedback f WHERE " + FeedbackAudience.SHOWN, nativeQuery = true)
+        List<Feedback> guarded();
     }
 
     /** A repository that a caller holds through an interface of its own. */

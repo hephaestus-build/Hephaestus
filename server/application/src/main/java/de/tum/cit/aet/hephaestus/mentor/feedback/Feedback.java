@@ -24,7 +24,9 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.ColumnDefault;
+import org.hibernate.annotations.Generated;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.generator.EventType;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
@@ -71,6 +73,21 @@ public class Feedback {
 
     @Column(name = "item_tool", length = 32, updatable = false)
     private @Nullable String itemTool;
+
+    /** The trigger {@code feedback_review_facts} copies this and the two values below from the review. */
+    @Enumerated(EnumType.STRING)
+    @Generated(event = EventType.INSERT)
+    @Column(name = "audience", length = 16, nullable = false, insertable = false, updatable = false)
+    private FeedbackAudience audience;
+
+    @Generated(event = EventType.INSERT)
+    @Column(name = "audience_team_id", insertable = false, updatable = false)
+    private @Nullable UUID audienceTeamId;
+
+    /** The work that the review is about. Feedback on the practice page has it too, where {@link #itemId} is empty. */
+    @Generated(event = EventType.INSERT)
+    @Column(name = "reviewed_item_id", nullable = false, insertable = false, updatable = false)
+    private Long reviewedItemId;
 
     @Column(name = "person_account_id", nullable = false)
     private long developerId;
