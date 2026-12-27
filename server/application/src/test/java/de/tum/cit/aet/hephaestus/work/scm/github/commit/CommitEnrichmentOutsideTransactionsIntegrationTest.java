@@ -12,10 +12,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasedAddresses;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
@@ -142,7 +142,8 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
                 clients,
                 context.getBean(GitHubGraphQlSyncCoordinator.class),
                 context.getBean(GitHubExceptionClassifier.class),
-                SourceWritesFixture.over(new TransactionTemplate(transactionManager),
+                SourceWritesFixture.over(
+                        new TransactionTemplate(transactionManager),
                         () -> new ConnectionFencingToken(1L, IntegrationKind.GITHUB, 0L, credentialGeneration)),
                 context.getBean(ErasedCommitActors.class));
     }
@@ -502,7 +503,9 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         context.getBean(CommitContributorRepository.class).upsertContributor(newerId, null, "AUTHOR", null, author, 0);
         long empty = commit(sha());
         long uncaptured = commit(sha());
-        jdbc.update("UPDATE git_commit SET metadata_state = NULL, git_details_captured_at = now() WHERE repository_id = ?", repository.getId());
+        jdbc.update(
+                "UPDATE git_commit SET metadata_state = NULL, git_details_captured_at = now() WHERE repository_id = ?",
+                repository.getId());
         jdbc.update("UPDATE git_commit SET git_details_captured_at = NULL WHERE id = ?", uncaptured);
         jdbc.update("UPDATE git_commit SET message = '' WHERE id = ?", empty);
         var before = jdbc.queryForList("SELECT * FROM git_commit WHERE id IN (?, ?) ORDER BY id", empty, uncaptured);

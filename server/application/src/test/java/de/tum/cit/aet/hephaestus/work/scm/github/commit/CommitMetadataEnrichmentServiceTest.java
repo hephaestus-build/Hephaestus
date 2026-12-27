@@ -298,11 +298,21 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
         void shouldStoreBothListsAndRetryOnlyWhenAListHasAnError(String field, Commit.MetadataState expected) {
             String sha = "a".repeat(40);
             commitNeedingEnrichment(sha, 71L);
-            var response = respond(Map.of("repository.commit0", Map.of(
-                    "authors", Map.of("nodes", List.of(actor("Author", "author@example.com", 3002L)),
-                            "pageInfo", Map.of("hasNextPage", false)),
-                    "associatedPullRequests", Map.of("nodes", List.of(Map.of("number", 7)),
-                            "pageInfo", Map.of("hasNextPage", false)))));
+            var response = respond(Map.of(
+                    "repository.commit0",
+                    Map.of(
+                            "authors",
+                                    Map.of(
+                                            "nodes",
+                                            List.of(actor("Author", "author@example.com", 3002L)),
+                                            "pageInfo",
+                                            Map.of("hasNextPage", false)),
+                            "associatedPullRequests",
+                                    Map.of(
+                                            "nodes",
+                                            List.of(Map.of("number", 7)),
+                                            "pageInfo",
+                                            Map.of("hasNextPage", false)))));
             var error = mock(ResponseError.class);
             when(error.getParsedPath()).thenReturn(List.of("repository", "commit0", field));
             when(error.getMessage()).thenReturn("Field refused");
@@ -310,7 +320,8 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
 
             assertThat(service.enrichCommitMetadata(1L, "owner/repo", 1L)).isOne();
 
-            verify(contributorRepository).upsertContributorByNativeUserId(71L, 3002L, "AUTHOR", "Author", "author@example.com", 0);
+            verify(contributorRepository)
+                    .upsertContributorByNativeUserId(71L, 3002L, "AUTHOR", "Author", "author@example.com", 0);
             verify(commitRepository).linkCommitToPullRequests(71L, 1L, List.of(7));
             verify(commitRepository).recordMetadataState(1L, List.of(sha), expected);
         }
