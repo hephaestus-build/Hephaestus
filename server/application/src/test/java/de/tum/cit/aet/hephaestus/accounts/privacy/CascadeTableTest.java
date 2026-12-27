@@ -677,6 +677,7 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL recovery facts",
             "PostgreSQL repository readers",
             "PostgreSQL review feedback",
+            "PostgreSQL review steps",
             "PostgreSQL runtime",
             "PostgreSQL sign-in rate limits",
             "PostgreSQL silent mode",
