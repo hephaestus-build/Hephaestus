@@ -76,6 +76,7 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentSnapshot;
 import de.tum.cit.aet.hephaestus.work.outline.item.OutlineDocumentEventRecorder;
 import de.tum.cit.aet.hephaestus.work.outline.webhook.OutlineMirrorChanges;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
+import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
@@ -116,6 +117,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.task.support.TaskExecutorAdapter;
+import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.context.TestPropertySource;
@@ -1437,6 +1439,12 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         assertThat(collection.getExportsSkippedForBudget()).isZero();
     }
 
+    private List<SyncJob> jobs() {
+        return syncJobRepository
+                .findByConnectionIdAndWorkspaceId(connectionId, workspaceId, Pageable.unpaged())
+                .getContent();
+    }
+
     /** The first server stops between two collections. */
     @Test
     void shouldContinueTheJobOfAStoppedServerWithTheCollectionsThatItDidNotRead() {
@@ -1460,7 +1468,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                         List.of(runner),
                         new SimpleMeterRegistry())
                 .request(fullSync(), null);
-        assertThat(syncJobRepository.findAll())
+        assertThat(jobs())
                 .singleElement()
                 .satisfies(job -> assertThat(job.getStatus()).isEqualTo(SyncJobStatus.PENDING));
         String readBefore = Objects.requireNonNull(stopped.get());
@@ -1468,7 +1476,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
         syncRuns.tick();
 
-        assertThat(syncJobRepository.findAll())
+        assertThat(jobs())
                 .singleElement()
                 .satisfies(job -> assertThat(job.getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED));
         assertThat(collectionRepository.findByWorkspaceIdOrderByCreatedAtAsc(workspaceId))
@@ -1481,7 +1489,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     void shouldStoreNoDocumentForAServerThatLostItsJob() {
         stubCollection(List.of(DOC_ONE), T1, T1);
         when(outlineApiClient.exportDocument(any(), eq(DOC_ONE))).thenAnswer(call -> {
-            eventJdbc.update("UPDATE sync_job SET held_by = gen_random_uuid()");
+            eventJdbc.update("UPDATE sync_job SET held_by = gen_random_uuid() WHERE workspace_id = ?", workspaceId);
             return "# Late";
         });
 
@@ -1489,7 +1497,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
         assertThat(mirroredRows()).isEmpty();
         assertThat(onlyCollection().getSyncStatus()).isEqualTo(SyncStatus.PENDING);
-        assertThat(syncJobRepository.findAll())
+        assertThat(jobs())
                 .singleElement()
                 .satisfies(job -> assertThat(job.getStatus()).isEqualTo(SyncJobStatus.RUNNING));
     }

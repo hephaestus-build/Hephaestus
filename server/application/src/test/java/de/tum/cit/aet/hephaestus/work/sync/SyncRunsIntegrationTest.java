@@ -42,6 +42,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.task.TaskRejectedException;
 import org.springframework.core.task.support.TaskExecutorAdapter;
+import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -191,7 +192,9 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private List<SyncJob> jobs() {
-        return jobRows.findAll().stream()
+        return jobRows
+                .findByConnectionIdAndWorkspaceId(connection.getId(), workspace.getId(), Pageable.unpaged())
+                .stream()
                 .sorted((a, b) -> Objects.requireNonNull(a.getId()).compareTo(Objects.requireNonNull(b.getId())))
                 .toList();
     }
@@ -208,14 +211,17 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private void missHeartbeats() {
-        jdbc.update("UPDATE sync_job SET heartbeat_at = now() - interval '4 minutes'");
+        jdbc.update(
+                "UPDATE sync_job SET heartbeat_at = now() - interval '4 minutes' WHERE workspace_id = ?",
+                workspace.getId());
     }
 
     private void finishedAgo(String interval) {
         jdbc.update(
-                "UPDATE sync_job SET created_at = now() - ?::interval, finished_at = now() - ?::interval",
+                "UPDATE sync_job SET created_at = now() - ?::interval, finished_at = now() - ?::interval WHERE workspace_id = ?",
                 interval,
-                interval);
+                interval,
+                workspace.getId());
     }
 
     @Test
@@ -384,7 +390,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var stopped = new Server[1];
         stopped[0] = new Server(handle -> {
             stopped[0].jobs.stop();
-            jdbc.update("UPDATE sync_job SET cancel_requested = true");
+            jdbc.update("UPDATE sync_job SET cancel_requested = true WHERE workspace_id = ?", workspace.getId());
             endWhenStopped(handle);
         });
 
@@ -432,7 +438,9 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         });
         server[0].runs.request(request(SyncJobTrigger.MANUAL), null);
         assertThat(onlyJob().getStatus()).isEqualTo(SyncJobStatus.PENDING);
-        jdbc.update("UPDATE sync_job SET heartbeat_at = now() - interval '1 hour'");
+        jdbc.update(
+                "UPDATE sync_job SET heartbeat_at = now() - interval '1 hour' WHERE workspace_id = ?",
+                workspace.getId());
 
         server[0].runs.tick();
         assertThat(server[0].reads).hasSize(1);
@@ -467,10 +475,10 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         busy.runs.request(request(SyncJobTrigger.MANUAL), null);
 
         // The other tools start a waiting job without a look at the workspace, so it blocks the purge as one that runs.
-        jdbc.update("UPDATE sync_job SET kind = 'GITHUB'");
+        jdbc.update("UPDATE sync_job SET kind = 'GITHUB' WHERE workspace_id = ?", workspace.getId());
         assertThatThrownBy(() -> workspaceLifecycle.purgeWorkspace(workspace.getWorkspaceSlug()))
                 .isInstanceOf(WorkspacePurgeBlockedException.class);
-        jdbc.update("UPDATE sync_job SET kind = 'OUTLINE'");
+        jdbc.update("UPDATE sync_job SET kind = 'OUTLINE' WHERE workspace_id = ?", workspace.getId());
 
         workspaceLifecycle.purgeWorkspace(workspace.getWorkspaceSlug());
 
@@ -486,7 +494,9 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         busy.runs.request(request(SyncJobTrigger.MANUAL), null);
         busy.busy = true;
         busy.runs.request(request(SyncJobTrigger.MANUAL), null);
-        jdbc.update("UPDATE sync_job SET created_at = now() - interval '1 day' WHERE status = 'PENDING'");
+        jdbc.update(
+                "UPDATE sync_job SET created_at = now() - interval '1 day' WHERE status = 'PENDING' AND workspace_id = ?",
+                workspace.getId());
 
         transactions.executeWithoutResult(
                 status -> assertThat(jobRows.pruneOldJobs(workspace.getId(), connection.getId(), 1))
@@ -537,7 +547,11 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
             SyncJobStatus last, String interval, boolean expected) {
         var server = server();
         server.runs.request(request(SyncJobTrigger.MANUAL), null);
-        jdbc.update("UPDATE sync_job SET status = ?, finished_at = now() - ?::interval", last.name(), interval);
+        jdbc.update(
+                "UPDATE sync_job SET status = ?, finished_at = now() - ?::interval WHERE workspace_id = ?",
+                last.name(),
+                interval,
+                workspace.getId());
         server.sourcesWait = true;
 
         server.runs.tick();
@@ -550,7 +564,9 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var server = server();
         server.busy = true;
         server.runs.request(request(SyncJobTrigger.MANUAL), null);
-        jdbc.update("UPDATE sync_job SET created_at = now() - interval '10 minutes'");
+        jdbc.update(
+                "UPDATE sync_job SET created_at = now() - interval '10 minutes' WHERE workspace_id = ?",
+                workspace.getId());
 
         server.runs.tick();
         assertThat(server.oldestWaitingSeconds()).isBetween(600.0, 660.0);
