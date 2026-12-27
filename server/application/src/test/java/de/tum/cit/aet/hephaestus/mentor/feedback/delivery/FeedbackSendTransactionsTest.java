@@ -108,7 +108,7 @@ class FeedbackSendTransactionsTest {
         return new ActionAttempt(
                 UUID.randomUUID(),
                 1L,
-                ActionKind.DELIVER_FEEDBACK,
+                ActionKind.WORK_COMMENT,
                 "feedback:" + id + ":1:POST",
                 "v0:key",
                 JsonNodeFactory.instance.objectNode(),

@@ -170,7 +170,11 @@ export function sendWords(
 	send: FeedbackSend,
 ): SendWords | undefined {
 	const check = deliveryCheck(feedback);
-	const action = FEEDBACK_SEND_ACTION_LABELS[send.action];
+	const action = definitionFor(
+		FEEDBACK_SEND_ACTION_LABELS,
+		send.action,
+		"Another action on the copies",
+	);
 	// A post claimed while a write is unknown only reads it back. One already being sent may
 	// instead be making its first write, and the record does not say which.
 	if (send.action === "POST" && check === "checking") {
