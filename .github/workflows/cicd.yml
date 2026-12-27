@@ -69,7 +69,6 @@ jobs:
       light-tier: ${{ steps.opt_in.outputs.light == 'true' }}
       # `later` when this run leaves the migration order against main to the ready run and the merge group.
       migration-order: ${{ steps.opt_in.outputs.migration-order }}
-      # The pull request's base when the run read it. A re-run replays the event, whose base may be old.
       tooling: ${{ steps.filter.outputs.tooling }}
       # False for a pull request whose only paths of that scope are added or edited pending changesets.
       tooling-tests: ${{ github.event_name != 'pull_request' || !steps.filter.outputs.tooling_count || steps.filter.outputs.tooling_count != steps.filter.outputs.pending-changesets_count }}

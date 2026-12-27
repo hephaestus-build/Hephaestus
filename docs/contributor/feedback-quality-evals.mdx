@@ -373,7 +373,7 @@ The cases are synthetic and public, and prompts are developed against them. A cl
 No workflow runs the decision.
 `scripts/feedback-eval/ichnaea-compose.ts`, `scripts/feedback-eval-configuration.ts` and `scripts/feedback-eval-decision.ts` give their usage in their headers.
 
-A change to `scripts/feedback-eval/compositions.json` gets no decision.
+Do not decide a change to `scripts/feedback-eval/compositions.json` with this comparison. No script refuses it.
 Each arm reads the cases from its own commit, so the arms would compose different cases under the same IDs.
 Change the cases in a pull request of their own, as a new suite version with its own noise plan.
 
@@ -456,7 +456,7 @@ Thus the decision is **not ready** until a new noise plan runs on the current mo
 - The noise plan, its runs with their seeds and results, and its deviations.
 - The scope of ready: trial design, base model, endpoint, concurrency, measure digests and arm order.
 - When the record goes stale. A new noise plan restores ready. After a change to the measures only, a replay with equal values also restores it.
-- The card lines on each summary that holds Ichnaea's report. They say what ready rules out, and what P4 can detect.
+- The card lines on each printed summary that holds Ichnaea's report. They say what ready rules out, and what P4 can detect.
 
 A test fails when the suite's trial design or a measure digest no longer matches the record.
 
@@ -477,7 +477,7 @@ The [release feedback eval](#release-feedback-eval) labels the wording, and rema
 
 ### Records
 
-When the arms were compared, the summary holds Ichnaea's report.
+The decision script prints its summary to stdout. When the arms were compared, the summary holds Ichnaea's report.
 It gives each measure's rates, difference, bound and margin, the flips, the power statement and the limitations.
 
 The compositions, the records and the report hold the reviews and the model name, never the endpoint or the key.

@@ -1,26 +1,9 @@
-# Figma recordings
+# Figma fixtures
 
-Each JSON file here is a recording of one selection in real FigJam, named `<fixture ID>.json`.
-A recording holds the selected nodes as the plugin API gives them, and the capture that the plugin made of them.
+The fixtures are selections in real FigJam that a person uses to check the plugin.
 
-All content is synthetic. A recording contains no names of people and no personal data.
-Do not record a real team board.
-
-## The recording format
-
-`src/recording.ts` defines the format, and `parseRecording` refuses a file with any other shape or with a field that the format does not name.
-A recording is one JSON object with these fields:
-
-| Field | Value |
-|---|---|
-| `format` | `hephaestus-figma-recording/1` |
-| `editorType` | `figjam` |
-| `selection` | Each selected node with its subtree, as the plugin API gave it. A node has `id` and `type`, and each other member that the fakes model and that Figma gave: for example `characters`, `cells` of a table, `absoluteBoundingBox` and `connectorStart`. Mixed fills are the string `MIXED`. A selected table cell has no id: it is `{ "type": "TABLE_CELL", "parentId", "rowIndex", "columnIndex" }`. |
-| `surfaces` | For each node type in the selection: the probed members that its first node has, and for each member read once, the type of its value or Figma's error |
-| `errors` | Figma's message for each misuse that the fakes copy, for example a table method called without its table |
-| `capture` | The plugin's capture of the selection (`figma-selection/1`), as the plugin sends it |
-
-The recorder of the plugin's development build writes this format. A recording reads no plugin data and no author.
+All content is synthetic. A fixture contains no names of people and no personal data.
+Do not use a real team board.
 
 ## The fixture file
 
@@ -115,8 +98,6 @@ Select only the cell at row 1, column 2 (`Six`): click the cell once, so that Fi
 Figma gives this selection as one node of type `TABLE_CELL`, and its parent is the table.
 
 The plugin reads a selected cell as its whole table, so the capture holds the whole table.
-Record this fixture only with a plugin that includes that behaviour (#6840).
-An older plugin captures nothing for a selected cell.
 
 ### `sections-nested`
 

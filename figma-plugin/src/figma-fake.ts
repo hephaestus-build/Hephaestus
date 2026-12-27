@@ -3,7 +3,7 @@
  * A plain object literal does not: its methods run with any `this`, and it can hold members that Figma never gives.
  *
  * Sources: the official typings (`@figma/plugin-typings` 1.143.0, `plugin-api.d.ts`, cited by interface name), and
- * Figma's own errors. The recordings in `../test-fixtures` pin each behaviour to real FigJam.
+ * Figma's own errors.
  */
 
 interface Rect {
