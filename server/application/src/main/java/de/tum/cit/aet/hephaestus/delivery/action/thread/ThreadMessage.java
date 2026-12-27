@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.delivery.action;
+package de.tum.cit.aet.hephaestus.delivery.action.thread;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

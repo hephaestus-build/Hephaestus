@@ -29,9 +29,34 @@
 		},
 		{
 			"module": "Delivery",
+			"contract": "MessageOwner.Threads",
+			"kind": "port",
+			"calls": [
+				"current(pinned: MessageOwner.ThreadPlace): MessageOwner.Destination",
+				"ended(workspaceId: long, id: UUID, resolved: boolean, end: MessageOwner.End): void",
+				"hold(workspaceId: long, id: UUID): boolean",
+				"mayGo(workspaceId: long, id: UUID, place: MessageOwner.ThreadPlace, resolved: boolean, generation: int): MessageOwner.Permission",
+				"place(workspaceId: long, id: UUID, generation: int, resolved: boolean, check: boolean): MessageOwner.Destination",
+				"taken(workspaceId: long, id: UUID): void"
+			]
+		},
+		{
+			"module": "Delivery",
 			"contract": "Messages",
 			"kind": "call",
 			"calls": ["want(message: Message): void"]
+		},
+		{
+			"module": "Delivery",
+			"contract": "Messages.Threads",
+			"kind": "call",
+			"calls": [
+				"attribute(workspaceId: long, id: UUID, resolved: boolean, actor: String?): Messages.Threads.Attribution",
+				"current(workspaceId: long, id: UUID, generation: int): boolean",
+				"holdAll(workspaceId: long, ids: List<UUID>): void",
+				"want(workspaceId: long, id: UUID, accountId: long, resolve: boolean, stopped: boolean): Messages.Threads.Change",
+				"withdrawUnstarted(workspaceId: long, id: UUID): boolean"
+			]
 		},
 		{
 			"module": "Mentor",
@@ -262,6 +287,67 @@
 			"module": "Delivery",
 			"value": "Message.Place",
 			"parts": ["tool: String", "itemId: long", "address: String", "repliesTo: String"]
+		},
+		{
+			"module": "Delivery",
+			"value": "MessageOwner.Address",
+			"parts": ["copyId: UUID", "threadRef: String", "externalRef: String?"]
+		},
+		{
+			"module": "Delivery",
+			"value": "MessageOwner.Destination",
+			"parts": ["MessageOwner.ThreadPlace", "MessageOwner.Missing"]
+		},
+		{
+			"module": "Delivery",
+			"value": "MessageOwner.End",
+			"parts": [
+				"DONE",
+				"GONE",
+				"UNAVAILABLE",
+				"UNSUPPORTED",
+				"WITHDRAWN",
+				"WRITTEN_BY_ANOTHER_ACCOUNT",
+				"REPLIED",
+				"FAILED"
+			]
+		},
+		{
+			"module": "Delivery",
+			"value": "MessageOwner.Missing",
+			"parts": ["OBSOLETE", "GONE", "UNAVAILABLE"]
+		},
+		{
+			"module": "Delivery",
+			"value": "MessageOwner.Permission",
+			"parts": ["GO", "REPLAN", "STOP"]
+		},
+		{
+			"module": "Delivery",
+			"value": "MessageOwner.ThreadPlace",
+			"parts": [
+				"workspaceId: long",
+				"itemId: long",
+				"accountId: long",
+				"tool: String",
+				"connectionId: long",
+				"providerAccountId: String?",
+				"serverUrl: String",
+				"subject: String",
+				"address: MessageOwner.Address",
+				"version: String",
+				"baseVersion: String?"
+			]
+		},
+		{
+			"module": "Delivery",
+			"value": "Messages.Threads.Attribution",
+			"parts": ["ours: boolean", "resolved: boolean", "mismatchProvider: String?"]
+		},
+		{
+			"module": "Delivery",
+			"value": "Messages.Threads.Change",
+			"parts": ["NEW", "WAITING", "UNCHANGED", "WITHDRAWN"]
 		},
 		{
 			"module": "Mentor",

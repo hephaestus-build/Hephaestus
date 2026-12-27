@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.delivery.action;
+package de.tum.cit.aet.hephaestus.delivery.action.thread;
 
 import jakarta.persistence.LockModeType;
 import java.util.List;

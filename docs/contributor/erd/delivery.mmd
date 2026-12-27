@@ -98,6 +98,18 @@ erDiagram
         UUID revision "NOT NULL"
     }
 
+    ThreadMessage {
+        BIGINT workspace_id PK,FK
+        UUID id PK
+        INTEGER generation "NOT NULL"
+        BOOLEAN wanted
+        BOOLEAN seen
+        TEXT actor
+        VARCHAR(16) provider
+        BOOLEAN reopens
+        BOOLEAN resolve_written "NOT NULL"
+    }
+
     Account["Account · Accounts"]
     Workspace["Workspace · Workspaces"]
 
@@ -108,6 +120,7 @@ erDiagram
     Workspace ||--o{ CommentPlacement : commented_on
     Account ||--o{ NotificationSubscription : has
     Account ||--o{ SilentMode : has
+    Workspace ||--o{ ThreadMessage : has
 
     %% Styling
     classDef primaryEntity stroke-width:2px

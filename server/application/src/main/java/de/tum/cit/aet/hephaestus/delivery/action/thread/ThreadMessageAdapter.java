@@ -1,6 +1,18 @@
-package de.tum.cit.aet.hephaestus.delivery.action;
+package de.tum.cit.aet.hephaestus.delivery.action.thread;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionRef;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
+import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
+import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
+import de.tum.cit.aet.hephaestus.delivery.action.ToolActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.contract.MessageOwner;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadChange;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadResolutionWriter;
@@ -88,7 +100,7 @@ public class ThreadMessageAdapter implements ToolActionAdapter {
         // A short lease rolls the proof back too. Only a committed owner decision can end the action.
         var refusal = new AtomicReference<ActionResult>(new ActionResult.Abandoned());
         boolean begun = attempt.fence().beginWrite(() -> {
-            var permission = messages.begin(workspace, ask, place, writer.reopensThreads(), actor, resolved, owner);
+            var permission = messages.begin(ask, place, writer.reopensThreads(), actor, resolved, owner);
             if (permission == MessageOwner.Permission.GO) return true;
             TransactionCallbacks.afterCommit(() -> refusal.set(
                     permission == MessageOwner.Permission.REPLAN

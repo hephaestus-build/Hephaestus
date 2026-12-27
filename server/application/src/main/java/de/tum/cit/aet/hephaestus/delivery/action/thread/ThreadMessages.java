@@ -1,5 +1,9 @@
-package de.tum.cit.aet.hephaestus.delivery.action;
+package de.tum.cit.aet.hephaestus.delivery.action.thread;
 
+import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
+import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
+import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.delivery.contract.MessageOwner;
 import de.tum.cit.aet.hephaestus.delivery.contract.Messages;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -104,13 +108,13 @@ public class ThreadMessages implements Messages.Threads {
     }
 
     public MessageOwner.Permission begin(
-            long workspaceId,
             Payload ask,
             MessageOwner.ThreadPlace place,
             boolean reopens,
             String actor,
             boolean resolve,
             MessageOwner.Threads owner) {
+        long workspaceId = place.workspaceId();
         var permission = owner.mayGo(workspaceId, ask.resolutionId(), place, resolve, ask.generation());
         if (permission != MessageOwner.Permission.GO) return permission;
         var row = rows.lock(workspaceId, ask.resolutionId()).orElseThrow();
