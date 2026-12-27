@@ -48,7 +48,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackVisibilityService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.TextSource;
-import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolverMocks;
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -86,6 +86,7 @@ import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewHistoryStartRows;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -240,6 +241,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
             new FeedbackTarget.Place("https://example.test", "octo/renamed#1", 42L, null, null);
 
     private final Threads provider = new Threads();
+    private final FeedbackTargetResolver targets = mock(FeedbackTargetResolver.class);
     private FeedbackTarget target;
     private ReviewIntegrationData.Scenario scenario;
     private long developer;
@@ -258,7 +260,6 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 .thenAnswer(call -> call.<Collection<ResultFacts>>getArgument(1).stream()
                         .map(facts -> facts.id())
                         .collect(Collectors.toSet()));
-        var targets = FeedbackTargetResolverMocks.unmoved();
         target = new FeedbackTarget(
                 new ItemRef(
                         scenario.workspace().getId(),
@@ -270,9 +271,16 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 new WorkspaceConnectionRef(
                         IntegrationKind.GITHUB, scenario.workspace().getId(), "https://example.test", 1L),
                 new ItemVersion("v1", null));
-        when(targets.resolveExisting(any())).thenAnswer(call -> target);
-        when(targets.current(any()))
-                .thenAnswer(call -> call.<FeedbackTarget>getArgument(0).at(NOW));
+        when(targets.resolveExisting(any())).thenAnswer(call -> target.at(NOW));
+        var work = mock(Evidence.class);
+        when(work.place(scenario.workspace().getId(), scenario.item().getId(), "v1", null))
+                .thenAnswer(call -> Optional.of(new Evidence.Place(
+                        target.integration().kind().name(),
+                        NOW.serverUrl(),
+                        NOW.subject(),
+                        NOW.nativeId(),
+                        null,
+                        null)));
         // A proxy applies the steps' own transaction boundaries, as the bean's proxy does.
         var proxy = new ProxyFactory(new FeedbackThreadSteps(
                 items,
@@ -301,7 +309,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         when(sources.findActive(anyLong(), any())).thenReturn(Optional.of(connection));
         adapter = new ThreadMessageAdapter(
                 messages,
-                new FeedbackThreadResolutionService((FeedbackThreadSteps) proxy.getProxy(), targets),
+                new FeedbackThreadResolutionService((FeedbackThreadSteps) proxy.getProxy(), targets, work),
                 List.of(provider),
                 sources,
                 mapper);
@@ -483,6 +491,20 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         });
         assertThat(resolution(thread).getGeneration()).isEqualTo(old.getGeneration() + 1);
         assertThat(resolution(thread).isResolved()).isEqualTo(!resolved);
+    }
+
+    @Test
+    void shouldRefreshThePlaceWithoutPinningTheWorkAgainAfterTheFence() {
+        var first = sealed("f1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        String thread = note(first, problems(first));
+        sealed("f2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        when(targets.resolveExisting(any()))
+                .thenReturn(
+                        target.at(new FeedbackTarget.Place(NOW.serverUrl(), "octo/old#1", NOW.nativeId(), null, null)))
+                .thenThrow(new IllegalStateException("The source cannot pin the work again"));
+        assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Done.class);
+        assertThat(provider.place).isEqualTo(NOW.subject());
+        assertThat(provider.changes).containsExactly(thread);
     }
 
     @Test

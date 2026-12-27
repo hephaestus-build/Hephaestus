@@ -87,7 +87,7 @@ public class ThreadMessageAdapter implements ToolActionAdapter {
                 .beginWrite(
                         () -> messages.begin(workspace, ask, place, writer.reopensThreads(), actor, resolved, owner)))
             return cancelled;
-        var current = owner.place(workspace, ask.resolutionId(), ask.generation(), resolved, true);
+        var current = owner.current(place);
         if (!(current instanceof MessageOwner.ThreadPlace now)
                 || now.connectionId() != place.connectionId()
                 || !now.address().equals(place.address())

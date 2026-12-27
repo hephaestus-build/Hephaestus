@@ -33,7 +33,7 @@ class ThreadRestoreCheckTest {
         var id = UUID.randomUUID();
         var address = new MessageOwner.Address(id, "thread", "comment");
         var place = new MessageOwner.ThreadPlace(
-                1L, 2L, 3L, kind.name(), 4L, null, "https://example.test", "work", address);
+                1L, 2L, 3L, kind.name(), 4L, null, "https://example.test", "work", address, "v1", null);
         var owner = mock(MessageOwner.Threads.class);
         var messages = mock(ThreadMessages.class);
         var sources = mock(ActiveConnections.class);

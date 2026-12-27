@@ -33,7 +33,7 @@ class GitLabThreadResolutionTest extends BaseUnitTest {
     private static final String PATH = "/api/v4/projects/group%2Fproject/merge_requests/42/discussions/" + DISCUSSION;
     private static final long BOT = 1;
     private static final MessageOwner.ThreadPlace TARGET = new MessageOwner.ThreadPlace(
-            1L, 2L, 3L, "GITLAB", 1L, null, "https://example.test", "group/project!42", copy());
+            1L, 2L, 3L, "GITLAB", 1L, null, "https://example.test", "group/project!42", copy(), "v1", null);
 
     @Mock
     private OutboundEgressGuard egressGuard;

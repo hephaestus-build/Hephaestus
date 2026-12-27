@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.delivery.contract.MessageOwner;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -15,6 +16,7 @@ import org.springframework.stereotype.Service;
 class FeedbackThreadResolutionService implements MessageOwner.Threads {
     private final FeedbackThreadSteps steps;
     private final FeedbackTargetResolver targets;
+    private final Evidence work;
 
     @Override
     public boolean mayGo(long workspaceId, UUID id, MessageOwner.ThreadPlace place, boolean resolved, int generation) {
@@ -41,7 +43,7 @@ class FeedbackThreadResolutionService implements MessageOwner.Threads {
         var plan = steps.plan(workspaceId, id, generation, resolved, check);
         if (plan == null) return MessageOwner.Missing.OBSOLETE;
         try {
-            var target = targets.current(targets.resolveExisting(plan.feedback()));
+            var target = targets.resolveExisting(plan.feedback());
             var location = target.place();
             var connection = target.integration();
             if (location == null
@@ -56,11 +58,32 @@ class FeedbackThreadResolutionService implements MessageOwner.Threads {
                     connection.providerAccountId(),
                     location.serverUrl(),
                     location.subject(),
-                    plan.address());
+                    plan.address(),
+                    target.version().value(),
+                    target.version().baseVersion());
         } catch (FeedbackTargetResolver.TargetUnavailable unavailable) {
             return unavailable.reason() == FeedbackStopReason.ITEM_GONE
                     ? MessageOwner.Missing.GONE
                     : MessageOwner.Missing.UNAVAILABLE;
         }
+    }
+
+    @Override
+    public MessageOwner.Destination current(MessageOwner.ThreadPlace pinned) {
+        var location = work.place(pinned.workspaceId(), pinned.itemId(), pinned.version(), pinned.baseVersion())
+                .orElse(null);
+        if (location == null || !location.provider().equals(pinned.tool())) return MessageOwner.Missing.UNAVAILABLE;
+        return new MessageOwner.ThreadPlace(
+                pinned.workspaceId(),
+                pinned.itemId(),
+                pinned.accountId(),
+                pinned.tool(),
+                pinned.connectionId(),
+                pinned.providerAccountId(),
+                location.serverUrl(),
+                location.subject(),
+                pinned.address(),
+                pinned.version(),
+                pinned.baseVersion());
     }
 }

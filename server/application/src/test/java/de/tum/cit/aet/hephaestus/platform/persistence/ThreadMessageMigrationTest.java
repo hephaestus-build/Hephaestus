@@ -76,9 +76,11 @@ class ThreadMessageMigrationTest {
         assertThat(actor.export(frozen, scope)).isEqualTo(before);
         assertThat(((StillMatchingErasure) actor).eraseStillMatching(frozen, scope))
                 .isOne();
-        assertThat(PracticeMigrationFixture.column(
-                        database, "SELECT count(actor) FROM thread_message WHERE workspace_id=984100"))
-                .containsExactly("0");
+        assertThat(
+                        PracticeMigrationFixture.column(
+                                database,
+                                "SELECT actor FROM thread_message WHERE workspace_id=984100 AND actor IS NOT NULL ORDER BY generation"))
+                .containsExactly("53", "64");
     }
 
     @Test

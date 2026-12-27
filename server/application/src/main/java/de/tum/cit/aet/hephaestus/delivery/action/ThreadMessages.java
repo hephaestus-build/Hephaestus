@@ -19,6 +19,9 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @Transactional(propagation = Propagation.MANDATORY)
 public class ThreadMessages implements Messages.Threads {
+    /** Each attempt reads the thread back first, so a repeated change is safe. */
+    private static final int MAX_ATTEMPTS = 8;
+
     // The lane also orders actions that were queued before the upgrade.
     private static final String LANE = "feedback-thread:";
     private final ThreadMessageRows rows;
@@ -66,7 +69,7 @@ public class ThreadMessages implements Messages.Threads {
                 lane,
                 lane + ":" + row.generation + ":" + (resolve ? "RESOLVE" : "REOPEN"),
                 mapper.valueToTree(new Payload(id, row.generation)),
-                new ActionRequest.Options(accountId, 8, null, null, RestoreScope.NotNeeded.INSTANCE)));
+                new ActionRequest.Options(accountId, MAX_ATTEMPTS, null, null, RestoreScope.NotNeeded.INSTANCE)));
         return Change.NEW;
     }
 

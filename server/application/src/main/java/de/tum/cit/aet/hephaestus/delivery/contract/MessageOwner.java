@@ -31,7 +31,9 @@ public interface MessageOwner {
             @Nullable String providerAccountId,
             String serverUrl,
             String subject,
-            Address address)
+            Address address,
+            String version,
+            @Nullable String baseVersion)
             implements Destination {}
 
     enum End {
@@ -47,6 +49,9 @@ public interface MessageOwner {
 
     interface Threads {
         Destination place(long workspaceId, UUID id, int generation, boolean resolved, boolean check);
+
+        /** Refreshes the address from stored work after the write fence, without contacting the tool. */
+        Destination current(ThreadPlace pinned);
 
         /** Locks the person and the work before the owner row. */
         boolean mayGo(long workspaceId, UUID id, ThreadPlace place, boolean resolved, int generation);

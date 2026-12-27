@@ -43,7 +43,7 @@ class GitHubThreadResolutionTest extends BaseUnitTest {
     private static final String NOTE = "PRRC_1";
     private static final String BOT = "41898282";
     private static final MessageOwner.ThreadPlace TARGET = new MessageOwner.ThreadPlace(
-            1L, 2L, 3L, "GITHUB", 1L, null, "https://example.test", "owner/repo#42", copy());
+            1L, 2L, 3L, "GITHUB", 1L, null, "https://example.test", "owner/repo#42", copy(), "v1", null);
 
     private final GitHubCalls gitHub = mock(GitHubCalls.class);
     private final GitHubCalls.Access access = mock(GitHubCalls.Access.class);
