@@ -66,7 +66,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.IntroducedBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
@@ -93,6 +92,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewThreadChangedEvent;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
@@ -219,7 +219,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     ActionPersonDataCatalog personData;
 
     @Autowired
-    FeedbackErasure purge;
+    WorkspaceLifecycleService lifecycle;
 
     @Autowired
     ThreadMessages messages;
@@ -455,7 +455,8 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         sealed("w2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
         var pending = resolution(thread);
         long workspace = scenario.workspace().getId();
-        transactions.executeWithoutResult(status -> purge.deleteWorkspaceFeedback(workspace));
+        // A restore can bring back a workspace with a pending action. Run the entire workspace purge.
+        assertThat(lifecycle.purgeAgain(workspace)).isTrue();
         for (String table : List.of("thread_message", "feedback_thread_resolution")) {
             assertThat(jdbc.queryForObject(
                             "SELECT count(*) FROM " + table + " WHERE workspace_id=? AND id=?",

@@ -29,7 +29,11 @@ import tools.jackson.databind.ObjectMapper;
 @Tag("database")
 class ThreadMessageMigrationTest {
     private static final String CHANGELOG = "-feat-threads-are-messages.xml";
-    private static final String KEPT = "SELECT (to_jsonb(a)-'kind')::text FROM agent_action a ORDER BY id";
+    private static final String EXPECTED = """
+            SELECT (to_jsonb(a) || jsonb_build_object('kind',
+                CASE WHEN kind='RESOLVE_FEEDBACK_THREAD' THEN 'WORK_THREAD' ELSE kind END))::text
+            FROM agent_action a ORDER BY id
+            """;
     private static final String TRIGGER = "SELECT tgenabled FROM pg_trigger WHERE tgname='agent_action_lifecycle'";
 
     @Test
@@ -59,11 +63,13 @@ class ThreadMessageMigrationTest {
         var frozen = old.select(scope);
         var before = PersonDataBundles.records(old, frozen, scope);
         assertThat(before).hasSize(1);
-        var actions = PracticeMigrationFixture.column(database, KEPT);
+        var actions = PracticeMigrationFixture.column(database, EXPECTED);
 
         upgrade(database);
 
-        assertThat(PracticeMigrationFixture.column(database, KEPT)).isEqualTo(actions);
+        assertThat(PracticeMigrationFixture.column(
+                        database, "SELECT to_jsonb(a)::text FROM agent_action a ORDER BY id"))
+                .isEqualTo(actions);
         assertThat(PracticeMigrationFixture.column(
                         database, "SELECT count(*) FROM agent_action WHERE kind='WORK_THREAD'"))
                 .containsExactly("11");
@@ -92,6 +98,15 @@ class ThreadMessageMigrationTest {
         assertThat(PracticeMigrationFixture.column(database, """
                 SELECT generation FROM thread_message WHERE workspace_id=984100 ORDER BY generation
                 """)).containsExactly("1", "2", "3", "4", "6", "7", "8");
+
+        assertThat(PracticeMigrationFixture.column(PostgreSQLTestContainer.asApplication(database), """
+                DELETE FROM feedback_copy WHERE workspace_id=984100 AND id='00000000-0000-0000-0000-000000984111'
+                RETURNING id::text
+                """))
+                .containsExactly("00000000-0000-0000-0000-000000984111");
+        assertThat(PracticeMigrationFixture.column(database, """
+                SELECT generation FROM thread_message WHERE workspace_id=984100 ORDER BY generation
+                """)).containsExactly("2", "3", "4", "6", "7", "8");
     }
 
     @Test
