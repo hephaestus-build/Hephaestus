@@ -23,10 +23,11 @@
         <rollback><sql>SELECT 1;</sql></rollback>
     </changeSet>
     <changeSet id="1798365358814-3" author="hephaestus" runInTransaction="false">
-        <comment>Find pending, failed and older commits by repository without reading the finished commits.</comment>
+        <comment>Index the states that sync reads by repository. Older commits with an erased author and a known parent count need no entry.</comment>
         <sql>DROP INDEX CONCURRENTLY IF EXISTS idx_git_commit_metadata_due;
-            CREATE INDEX CONCURRENTLY idx_git_commit_metadata_due ON git_commit (repository_id, metadata_state, id DESC)
-            WHERE metadata_state IS NULL OR metadata_state IN ('PENDING', 'FAILED')</sql>
+            CREATE INDEX CONCURRENTLY idx_git_commit_metadata_due ON git_commit (repository_id, metadata_state)
+            WHERE metadata_state IN ('PENDING', 'FAILED')
+               OR (metadata_state IS NULL AND NOT (author_erased AND parent_count IS NOT NULL))</sql>
         <rollback><sql>DROP INDEX CONCURRENTLY IF EXISTS idx_git_commit_metadata_due</sql></rollback>
     </changeSet>
 </databaseChangeLog>
