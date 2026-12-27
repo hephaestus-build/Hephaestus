@@ -66,8 +66,8 @@ public class CommitEnrichmentEventListener {
         }
 
         try {
-            int enriched =
-                    commitMetadataEnrichmentService.enrichCommitMetadata(repoRef.id(), repoRef.nameWithOwner(), scopeId);
+            int enriched = commitMetadataEnrichmentService.enrichCommitMetadata(
+                    repoRef.id(), repoRef.nameWithOwner(), scopeId);
             log.debug(
                     "Webhook commit enrichment completed: repo={}, enrichedCount={}",
                     repoRef.nameWithOwner(),

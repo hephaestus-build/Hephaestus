@@ -49,6 +49,7 @@ import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.graphql.ResponseError;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.ClientResponseField;
 import org.springframework.graphql.client.GraphQlClient.RequestSpec;
@@ -219,8 +220,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         assertThat(authors(refusedId))
                 .as("the author row rolled back with the failed metadata update")
                 .isZero();
-        assertThat(commits.findShasForMetadata(repository.getId()))
-                .containsExactly(refused);
+        assertThat(commits.findShasForMetadata(repository.getId())).containsExactly(refused);
     }
 
     /** GitHub names an erased author on a commit without a link: their part goes, and the committer's row is stored. */
@@ -364,6 +364,38 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         assertThat(contributors(id)).containsExactly(author, "second@example.com", "third@example.com");
         sync();
         assertThat(askedInTransaction).hasSize(6).containsOnly(false);
+    }
+
+    @Test
+    void shouldSkipAnUnansweredCoAuthorAndKeepTheNextOrdinalUntilACleanRead() {
+        String sha = sha();
+        long id = commit(sha);
+        var data = new HashMap<>(commitData(sha, "VALID"));
+        data.put("authors", more(Map.of("email", author), "more"));
+        answer(sha, data);
+        Map<String, Object> second = new HashMap<>();
+        second.put("email", "second@example.com");
+        second.put("user", null);
+        pages.put(
+                "repository.object.authors/more",
+                field(lastPage(List.of(second, Map.of("email", "third@example.com")))));
+        var error = mock(ResponseError.class);
+        when(error.getParsedPath()).thenReturn(List.of("repository", "object", "authors", "nodes", 0, "user"));
+        when(response.getErrors()).thenReturn(List.of(error));
+
+        sync();
+        assertThat(state(id)).isEqualTo("FAILED");
+        assertThat(contributors(id)).containsExactly(author, "third@example.com");
+        assertThat(jdbc.queryForList(
+                        "SELECT ordinal FROM commit_contributor WHERE commit_id = ? ORDER BY ordinal",
+                        Integer.class,
+                        id))
+                .containsExactly(0, 2);
+
+        when(response.getErrors()).thenReturn(List.of());
+        sync();
+        assertThat(state(id)).isEqualTo("COMPLETED");
+        assertThat(contributors(id)).containsExactly(author, "second@example.com", "third@example.com");
     }
 
     @Test
@@ -516,7 +548,8 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         assertThat(state(missingId)).isEqualTo("COMPLETED");
         assertThat(state(stored)).isNull();
         assertThat(state(erased)).isNull();
-        assertThat(jdbc.queryForList("SELECT * FROM commit_contributor WHERE commit_id = ?", stored)).isEqualTo(before);
+        assertThat(jdbc.queryForList("SELECT * FROM commit_contributor WHERE commit_id = ?", stored))
+                .isEqualTo(before);
         assertThat(commits.findShasForMetadata(repository.getId())).isEmpty();
     }
 

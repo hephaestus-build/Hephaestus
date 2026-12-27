@@ -37,7 +37,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.springframework.core.ParameterizedTypeReference;
@@ -95,8 +97,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
         void shouldStoreEachActorsGitHubIdWhenAuthorCommitterAndOverflowAuthorAreEnriched() {
             String sha = "c".repeat(40);
             Long commitId = 44L;
-            when(commitRepository.findShasForMetadata(1L))
-                    .thenReturn(List.of(sha));
+            when(commitRepository.findShasForMetadata(1L)).thenReturn(List.of(sha));
             Commit commit = new Commit();
             commit.setId(commitId);
             when(commitRepository.findByShaAndRepositoryId(sha, 1L)).thenReturn(Optional.of(commit));
@@ -226,8 +227,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
         @Test
         void shouldRemoveAnErasedPersonsEmailOnceWhenSeveralCommitsNameIt() {
             List<String> shas = List.of("1".repeat(40), "2".repeat(40));
-            when(commitRepository.findShasForMetadata(1L))
-                    .thenReturn(shas);
+            when(commitRepository.findShasForMetadata(1L)).thenReturn(shas);
             when(commitRepository.nativeUserErased(anyLong(), eq(2001L))).thenReturn(true);
             when(commitRepository.providerIdOfCommit(anyLong())).thenReturn(1L);
             Map<String, Map<String, Object>> answers = new HashMap<>();
@@ -256,57 +256,75 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             verify(erasure).removeEmail(1L, "erased@example.com");
         }
 
-        /** Beside an error, an author without a user can be somebody whose account GitHub could not read. */
+        static List<Arguments> actorErrors() {
+            return List.of(
+                    Arguments.of(List.of("repository", "commit1"), true),
+                    Arguments.of(List.of("repository", "commit0", "statusCheckRollup"), true),
+                    Arguments.of(List.of("repository", "commit0", "associatedPullRequests"), true),
+                    Arguments.of(List.of("repository", "commit0", "authors", "nodes", 1, "user"), true),
+                    Arguments.of(List.of("repository", "commit0", "authors", "nodes", 0, "user"), false),
+                    Arguments.of(List.of("repository", "commit0", "authors", "nodes"), false),
+                    Arguments.of(List.of("repository", "commit0", "authors"), false),
+                    Arguments.of(List.of("repository", "commit0"), false),
+                    Arguments.of(List.of(), false));
+        }
+
         @ParameterizedTest
-        @CsvSource({
-            "none, '', true",
-            "commit1, Could not resolve, true",
-            "commit1, API rate limit exceeded, false",
-            "commit0, Could not resolve, false",
-            "viewer, Could not resolve, false"
-        })
-        void shouldKnowAnErasedPersonByTheirEmailOnlyWhenNoErrorCanBeAboutTheCommit(
-                String failed, String message, boolean known) {
+        @MethodSource("actorErrors")
+        void shouldCheckAnAddressOnlyWhenTheAnswerForThatAuthorIsComplete(List<Object> path, boolean answered) {
             String sha = "9".repeat(40);
             commitNeedingEnrichment(sha, 70L);
-            if (known) {
+            if (answered) {
                 when(commitRepository.providerIdOfCommit(70L)).thenReturn(1L);
                 when(erasure.erasedAddress(1L, "erased@example.com")).thenReturn(true);
             }
             var response = respond(Map.of(
                     "repository.commit0",
                     Map.of(
-                            "oid",
-                            sha,
                             "authors",
-                            Map.of("nodes", List.of(Map.of("name", "Erased", "email", "erased@example.com"))))));
+                                    Map.of(
+                                            "nodes",
+                                            List.of(
+                                                    withoutAccount("Erased", "erased@example.com"),
+                                                    actor("Other", "other@example.com", 72L)),
+                                            "pageInfo",
+                                            Map.of("hasNextPage", false)),
+                            "associatedPullRequests",
+                                    Map.of("nodes", List.of(), "pageInfo", Map.of("hasNextPage", false)))));
             var error = mock(ResponseError.class);
-            lenient().when(error.getParsedPath()).thenReturn(List.of("repository", failed));
-            lenient().when(error.getMessage()).thenReturn(message);
-            when(response.getErrors()).thenReturn(failed.equals("none") ? List.of() : List.of(error));
+            when(error.getParsedPath()).thenReturn(path);
+            lenient().when(error.getMessage()).thenReturn("API rate limit exceeded");
+            when(response.getErrors()).thenReturn(List.of(error));
 
-            int stored = service.enrichCommitMetadata(1L, "owner/repo", 1L);
+            assertThat(service.enrichCommitMetadata(1L, "owner/repo", 1L)).isOne();
 
-            assertThat(stored).isOne();
-            verify(erasure, times(known ? 1 : 0)).markActors(70L, true, false, false);
-            verify(contributorRepository, times(known ? 0 : 1))
+            verify(erasure, times(answered ? 1 : 0)).erasedAddress(anyLong(), eq("erased@example.com"));
+            verify(erasure, times(answered ? 1 : 0)).markActors(70L, true, false, false);
+            verify(contributorRepository, never())
                     .upsertContributorByNativeUserId(70L, null, "AUTHOR", "Erased", "erased@example.com", 0);
         }
 
         @ParameterizedTest
-        @CsvSource({"statusCheckRollup, COMPLETED", "authors, FAILED", "associatedPullRequests, FAILED"})
-        void shouldStoreBothListsAndRetryOnlyWhenAListHasAnError(String field, Commit.MetadataState expected) {
+        @CsvSource({
+            "statusCheckRollup, COMPLETED",
+            "authors, FAILED",
+            "committer, FAILED",
+            "associatedPullRequests, FAILED"
+        })
+        void shouldStoreAnsweredActorsAndLinksAndRetryIncompleteReads(String field, Commit.MetadataState expected) {
             String sha = "a".repeat(40);
             commitNeedingEnrichment(sha, 71L);
+            when(commitRepository.providerIdOfCommit(71L)).thenReturn(1L);
             var response = respond(Map.of(
                     "repository.commit0",
                     Map.of(
                             "authors",
                                     Map.of(
                                             "nodes",
-                                            List.of(actor("Author", "author@example.com", 3002L)),
+                                            List.of(withoutAccount("Author", "author@example.com")),
                                             "pageInfo",
                                             Map.of("hasNextPage", false)),
+                            "committer", withoutAccount("Committer", "committer@example.com"),
                             "associatedPullRequests",
                                     Map.of(
                                             "nodes",
@@ -315,15 +333,25 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                                             Map.of("hasNextPage", false)))));
             var error = mock(ResponseError.class);
             when(error.getParsedPath()).thenReturn(List.of("repository", "commit0", field));
-            when(error.getMessage()).thenReturn("Field refused");
             when(response.getErrors()).thenReturn(List.of(error));
 
             assertThat(service.enrichCommitMetadata(1L, "owner/repo", 1L)).isOne();
 
-            verify(contributorRepository)
-                    .upsertContributorByNativeUserId(71L, 3002L, "AUTHOR", "Author", "author@example.com", 0);
+            verify(contributorRepository, times(field.equals("authors") ? 0 : 1))
+                    .upsertContributorByNativeUserId(71L, null, "AUTHOR", "Author", "author@example.com", 0);
+            verify(erasure, times(field.equals("committer") ? 0 : 1)).erasedAddress(1L, "committer@example.com");
+            verify(contributorRepository, times(field.equals("committer") ? 0 : 1))
+                    .upsertContributorByNativeUserId(71L, null, "COMMITTER", "Committer", "committer@example.com", 0);
             verify(commitRepository).linkCommitToPullRequests(71L, 1L, List.of(7));
             verify(commitRepository).recordMetadataState(1L, List.of(sha), expected);
+        }
+
+        private static Map<String, Object> withoutAccount(String name, String email) {
+            Map<String, Object> actor = new HashMap<>();
+            actor.put("name", name);
+            actor.put("email", email);
+            actor.put("user", null);
+            return actor;
         }
 
         @Test
@@ -698,8 +726,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
         }
 
         private Commit commitNeedingEnrichment(String sha, Long commitId) {
-            when(commitRepository.findShasForMetadata(1L))
-                    .thenReturn(List.of(sha));
+            when(commitRepository.findShasForMetadata(1L)).thenReturn(List.of(sha));
             Commit commit = new Commit();
             commit.setId(commitId);
             when(commitRepository.findByShaAndRepositoryId(sha, 1L)).thenReturn(Optional.of(commit));
@@ -742,8 +769,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
 
         @Test
         void shouldReturnZeroWhenNoCommitsNeedEnrichment() {
-            when(commitRepository.findShasForMetadata(1L))
-                    .thenReturn(List.of());
+            when(commitRepository.findShasForMetadata(1L)).thenReturn(List.of());
 
             int result = service.enrichCommitMetadata(1L, "owner/repo", 1L);
 
@@ -752,8 +778,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
 
         @Test
         void shouldReturnZeroWhenAllShasInvalid() {
-            when(commitRepository.findShasForMetadata(1L))
-                    .thenReturn(List.of("not-a-sha", "also-invalid", "ABC"));
+            when(commitRepository.findShasForMetadata(1L)).thenReturn(List.of("not-a-sha", "also-invalid", "ABC"));
 
             int result = service.enrichCommitMetadata(1L, "owner/repo", 1L);
 
@@ -762,8 +787,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
 
         @Test
         void shouldReturnZeroWhenNameWithOwnerInvalid() {
-            when(commitRepository.findShasForMetadata(1L))
-                    .thenReturn(List.of("a".repeat(40)));
+            when(commitRepository.findShasForMetadata(1L)).thenReturn(List.of("a".repeat(40)));
 
             int result = service.enrichCommitMetadata(1L, "invalid-no-slash", 1L);
 
@@ -777,8 +801,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
         @Test
         void shouldFilterInvalidShas() {
             String validSha = "a".repeat(40);
-            when(commitRepository.findShasForMetadata(1L))
-                    .thenReturn(List.of("invalid-sha", validSha, "too-short"));
+            when(commitRepository.findShasForMetadata(1L)).thenReturn(List.of("invalid-sha", validSha, "too-short"));
 
             // GraphQL call will fail without a mocked client, returning 0 enriched
             // but the service should not crash
@@ -794,8 +817,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
         @Test
         void shouldAbortWhenRateLimitCriticalAndWaitFails() {
             String validSha = "a".repeat(40);
-            when(commitRepository.findShasForMetadata(1L))
-                    .thenReturn(List.of(validSha));
+            when(commitRepository.findShasForMetadata(1L)).thenReturn(List.of(validSha));
 
             when(graphQlClientProvider.isRateLimitCritical(1L)).thenReturn(true);
             when(graphQlSyncCoordinator.waitForRateLimitIfNeeded(eq(1L), any(), any(), any(), any()))
@@ -821,8 +843,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             Long scopeId = 1L;
             Long commitId = 42L;
 
-            when(commitRepository.findShasForMetadata(repoId))
-                    .thenReturn(List.of(sha));
+            when(commitRepository.findShasForMetadata(repoId)).thenReturn(List.of(sha));
             when(graphQlClientProvider.isRateLimitCritical(scopeId)).thenReturn(false);
 
             Commit commit = new Commit();
@@ -913,8 +934,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             Long scopeId = 1L;
             Long commitId = 43L;
 
-            when(commitRepository.findShasForMetadata(repoId))
-                    .thenReturn(List.of(sha));
+            when(commitRepository.findShasForMetadata(repoId)).thenReturn(List.of(sha));
             when(graphQlClientProvider.isRateLimitCritical(scopeId)).thenReturn(false);
 
             Commit commit = new Commit();

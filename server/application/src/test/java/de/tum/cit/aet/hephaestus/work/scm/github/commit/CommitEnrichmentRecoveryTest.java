@@ -98,8 +98,7 @@ class CommitEnrichmentRecoveryTest extends BaseUnitTest {
     @Test
     void shouldRecoverAfterRefusedMetadataBatches() {
         var service = metadataService();
-        when(commitRepository.findShasForMetadata(REPO_ID))
-                .thenReturn(List.of(SHA));
+        when(commitRepository.findShasForMetadata(REPO_ID)).thenReturn(List.of(SHA));
         Commit commit = new Commit();
         commit.setId(42L);
         when(commitRepository.findByShaAndRepositoryId(SHA, REPO_ID)).thenReturn(Optional.of(commit));
@@ -133,8 +132,7 @@ class CommitEnrichmentRecoveryTest extends BaseUnitTest {
     @Test
     void shouldRecoverAfterARefusedAuthorFollowUp() {
         var service = metadataService();
-        when(commitRepository.findShasForMetadata(REPO_ID))
-                .thenReturn(List.of(SHA));
+        when(commitRepository.findShasForMetadata(REPO_ID)).thenReturn(List.of(SHA));
         Commit commit = new Commit();
         commit.setId(42L);
         when(commitRepository.findByShaAndRepositoryId(SHA, REPO_ID)).thenReturn(Optional.of(commit));
@@ -239,8 +237,7 @@ class CommitEnrichmentRecoveryTest extends BaseUnitTest {
     }
 
     private CommitMetadataEnrichmentService metadataServiceWithCommit() {
-        when(commitRepository.findShasForMetadata(REPO_ID))
-                .thenReturn(List.of(SHA));
+        when(commitRepository.findShasForMetadata(REPO_ID)).thenReturn(List.of(SHA));
         Commit commit = new Commit();
         commit.setId(42L);
         when(commitRepository.findByShaAndRepositoryId(SHA, REPO_ID)).thenReturn(Optional.of(commit));
