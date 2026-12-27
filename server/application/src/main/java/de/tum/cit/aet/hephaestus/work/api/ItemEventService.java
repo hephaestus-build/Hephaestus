@@ -229,12 +229,6 @@ public class ItemEventService {
                         input.workspaceId(), input.itemId(), input.name().value(), sourceKey);
     }
 
-    /** The source key of the newest occasion of this name. Null if there is none, or if it has no key. */
-    @Transactional(readOnly = true)
-    public @Nullable String newestSourceKey(long workspaceId, long itemId, ItemEventName name) {
-        return repository.findNewestSourceKey(workspaceId, itemId, name.value());
-    }
-
     /** Open occasions on the item that still have no pinned version, oldest first. Reads no retained record. */
     @Transactional(readOnly = true)
     public List<Unresolved> unresolved(long workspaceId, long itemId) {

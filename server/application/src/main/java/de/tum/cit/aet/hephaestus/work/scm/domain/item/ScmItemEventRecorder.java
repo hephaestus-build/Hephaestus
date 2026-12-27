@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.api.OccasionSettlement;
+import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -51,6 +52,7 @@ public class ScmItemEventRecorder {
     private final IssueRepository issues;
     private final IssueEvidenceVersion issueVersions;
     private final ItemEventService events;
+    private final ItemEventRepository ledger;
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void onPullRequest(ScmDomainEvent.PullRequestEvent event) {
@@ -244,7 +246,8 @@ public class ScmItemEventRecorder {
             // Serializes every event write on the item: an unresolved occasion has no unique key to settle a race.
             writer.lock(workspace, item.itemId());
             // Under the item lock, so a webhook and a sync that run at once decide one after the other.
-            if (ScmEventIdentity.covers(events.newestSourceKey(workspace, item.itemId(), name), event)) continue;
+            if (ScmEventIdentity.covers(ledger.findNewestSourceKey(workspace, item.itemId(), name.value()), event))
+                continue;
             ItemVersion version;
             FoundBy foundBy = context.isWebhook() ? FoundBy.WEBHOOK : FoundBy.SYNC;
             // The inbox knows how late the event is that a webhook reports. For any other, the time of the act at the
