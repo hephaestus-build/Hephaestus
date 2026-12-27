@@ -126,7 +126,7 @@ class ReportIssuesIntegrationTest extends AbstractProductFeedbackFilingIntegrati
     @Test
     void shouldExportAnIssueOfAReportWhoseActionNamesNoAccount() {
         UUID report = report();
-        rows.filed(report, ReportIssues.key(report), place().at(issue(12)), null);
+        rows.filed(report, IssueActionKeys.key(report), place().at(issue(12)), null);
 
         var filing = export("product_feedback_filing");
 
@@ -143,7 +143,7 @@ class ReportIssuesIntegrationTest extends AbstractProductFeedbackFilingIntegrati
     @Test
     void shouldRemoveTheIssuesWhenAnErasureGoesOnAfterItsFirstStore() {
         UUID report = report();
-        UUID issue = rows.filed(report, ReportIssues.key(report), place().at(issue(12)), reporter);
+        UUID issue = rows.filed(report, IssueActionKeys.key(report), place().at(issue(12)), reporter);
         var before = rows.get(report, issue);
 
         erase("agent_action");
@@ -232,7 +232,7 @@ class ReportIssuesIntegrationTest extends AbstractProductFeedbackFilingIntegrati
     @Test
     void shouldRemoveTheIssueThatARestoreCheckFound() {
         UUID report = report();
-        String key = ReportIssues.key(UUID.randomUUID());
+        String key = IssueActionKeys.key(UUID.randomUUID());
         UUID located = rows.heldByRestore(report, key, place().at(issue(12)), reporter);
         jdbc.update("UPDATE agent_action SET restore_outcome = 'LOCATED' WHERE id = ?", located);
 
@@ -262,7 +262,7 @@ class ReportIssuesIntegrationTest extends AbstractProductFeedbackFilingIntegrati
     }
 
     private UUID endedAfterARestoreCheckFoundIt(UUID report, @Nullable IssuePlace place) {
-        UUID id = rows.heldByRestore(report, ReportIssues.key(UUID.randomUUID()), place, reporter);
+        UUID id = rows.heldByRestore(report, IssueActionKeys.key(UUID.randomUUID()), place, reporter);
         jdbc.update("UPDATE agent_action SET restore_outcome = 'LOCATED' WHERE id = ?", id);
         jdbc.update("""
                 UPDATE agent_action SET state = 'CANCELLED', stop_reason = 'WITHDRAWN', payload = NULL, ended_at = now()
@@ -286,7 +286,7 @@ class ReportIssuesIntegrationTest extends AbstractProductFeedbackFilingIntegrati
                 .containsEntry("wish", "MOVE")
                 .containsEntry("seen", "UNKNOWN")
                 .containsEntry("attempts", 0)
-                .containsEntry("lane_key", ReportIssues.lane(report))
+                .containsEntry("lane_key", IssueActionKeys.lane(report))
                 .containsEntry("subject_account_id", reporter);
         assertThat(replaced.get("next_attempt_at"))
                 .asInstanceOf(InstanceOfAssertFactories.type(Timestamp.class))
@@ -303,12 +303,12 @@ class ReportIssuesIntegrationTest extends AbstractProductFeedbackFilingIntegrati
     void shouldStartANewWishAtOnceWhenNothingRuns() {
         UUID report = report();
         enqueue(report);
-        UUID id = rows.id(ReportIssues.key(report));
+        UUID id = rows.id(IssueActionKeys.key(report));
 
         assertThat(replace(report, id)).isTrue();
 
         assertThat(stored(id)).containsEntry("wish", "MOVE").containsEntry("seen", "NOTHING");
-        assertThat(ActionTestSupport.claimLane(jdbc, mapper, ReportIssues.lane(report), context))
+        assertThat(ActionTestSupport.claimLane(jdbc, mapper, IssueActionKeys.lane(report), context))
                 .isPresent();
     }
 
@@ -317,7 +317,7 @@ class ReportIssuesIntegrationTest extends AbstractProductFeedbackFilingIntegrati
     void shouldKeepTheWishOfAnActionThatIsHeldOrEndedOrRemovesItsIssue() {
         UUID report = report();
         UUID held = rows.heldByRestore(report, "issue:" + UUID.randomUUID(), place(), reporter);
-        UUID done = rows.filed(report, ReportIssues.key(report), place().at(issue(12)), reporter);
+        UUID done = rows.filed(report, IssueActionKeys.key(report), place().at(issue(12)), reporter);
         UUID removal = rows.removal(report, UUID.randomUUID(), place());
 
         for (UUID id : List.of(held, done, removal)) {
@@ -382,7 +382,7 @@ class ReportIssuesIntegrationTest extends AbstractProductFeedbackFilingIntegrati
     /** An attempt that files the report's first issue and wrote nothing yet. */
     private ActionAttempt attempt(UUID report) {
         enqueue(report);
-        return ActionTestSupport.claimLane(jdbc, mapper, ReportIssues.lane(report), context)
+        return ActionTestSupport.claimLane(jdbc, mapper, IssueActionKeys.lane(report), context)
                 .orElseThrow();
     }
 
@@ -420,7 +420,7 @@ class ReportIssuesIntegrationTest extends AbstractProductFeedbackFilingIntegrati
     /** An issue row that ended 31 days ago. */
     private UUID ended(UUID report, String state, String reason, Wanted wanted) {
         UUID id = UUID.randomUUID();
-        String key = ReportIssues.key(id);
+        String key = IssueActionKeys.key(id);
         jdbc.update(
                 """
                 INSERT INTO agent_action (id, kind, lane_key, idempotency_key, delivery_key, readback_ref, attempts,
@@ -429,7 +429,7 @@ class ReportIssuesIntegrationTest extends AbstractProductFeedbackFilingIntegrati
                   FROM (SELECT now() - interval '31 days' AS old) AS age
                 """,
                 id,
-                ReportIssues.removalLane(report, key),
+                IssueActionKeys.removalLane(report, key),
                 key,
                 "v0:" + key,
                 reportIssues.stored(place().at(issue(12))),

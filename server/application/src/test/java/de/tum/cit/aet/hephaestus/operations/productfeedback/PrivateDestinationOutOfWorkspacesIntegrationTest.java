@@ -682,7 +682,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         var place = IssuePlace.in(new ProductFeedbackIssues.Repository(1, "node", PRIVATE, 7, true), Instant.now());
         var issue = new ProductFeedbackIssues.Issue(91, "I_91", "https://github.com/" + PRIVATE + "/issues/91");
         new IssueRows(jdbc, actions, reportIssues, transactions)
-                .filed(report, ReportIssues.key(report), place.at(issue), reporter);
+                .filed(report, IssueActionKeys.key(report), place.at(issue), reporter);
         heldIn(workspace, PRIVATE_ID, 91L);
         when(updates.states(any()))
                 .thenReturn(List.of(new ProductFeedbackIssues.IssueState("I_91", false, "completed", List.of(), null)));

@@ -120,7 +120,7 @@ public class IssueErasure {
             // no issue has that marker, the search leaves a step.
             if (!place.publicIssue()
                     && place.repositoryId() != null
-                    && known.stream().noneMatch(each -> each.key().equals(ReportIssues.key(report))))
+                    && known.stream().noneMatch(each -> each.key().equals(IssueActionKeys.key(report))))
                 issues.search(report, report, IssuePlace.in(place.home(), place.since()));
         }
     }
@@ -131,7 +131,7 @@ public class IssueErasure {
      */
     private @Nullable IssuePlace beforeItsFirstWrite(
             UUID report, @Nullable ProductFeedbackFiling filing, IssueAction action, @Nullable Instant created) {
-        boolean publication = !ReportIssues.marker(action.key()).equals(report);
+        boolean publication = !IssueActionKeys.marker(action.key()).equals(report);
         if (!publication && filing != null && filing.getRepository() != null) return placeOf(filing, created);
         boolean publicIssue = publication || (filing != null && filing.publicRoute());
         var destination = destinations.current();

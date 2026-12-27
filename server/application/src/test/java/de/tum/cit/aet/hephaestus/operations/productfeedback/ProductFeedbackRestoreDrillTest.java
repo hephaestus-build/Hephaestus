@@ -183,7 +183,7 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
         filed(report, PRIVATE, PRIVATE_ISSUE);
         transactions.executeWithoutResult(status ->
                 queue.publish(report.getId(), PRIVATE_ISSUE.nodeId(), requested, report.getAccountId(), since));
-        String publication = ReportIssues.key(IssueRenderer.promotionMarker(report.getId(), PRIVATE_ISSUE.nodeId()));
+        String publication = IssueActionKeys.key(IssueRenderer.promotionMarker(report.getId(), PRIVATE_ISSUE.nodeId()));
 
         UUID id = restore(rows.id(publication), "ADMITTED", "LOCATED");
 
@@ -199,7 +199,7 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
         filing.setIssueOpen(true);
         filings.save(filing);
         filed(report, PUBLIC, PUBLIC_ISSUE);
-        String key = ReportIssues.key(report.getId());
+        String key = IssueActionKeys.key(report.getId());
         transactions.executeWithoutResult(status -> queue.move(
                 key, new FileIssueAdapter.Move(report.getId(), PRIVATE, since), report.getAccountId(), since));
 
@@ -264,7 +264,7 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
         ScheduledLocks.free(jdbc, FollowService.class, "followDue");
         follow.followDue();
 
-        UUID id = rows.id(ReportIssues.key(IssueRenderer.promotionMarker(report.getId(), PRIVATE_ISSUE.nodeId())));
+        UUID id = rows.id(IssueActionKeys.key(IssueRenderer.promotionMarker(report.getId(), PRIVATE_ISSUE.nodeId())));
         assertThat(action(id)).containsEntry("restore_outcome", "PENDING");
         assertThat(executor.runNow(id)).isEmpty();
         checks.runDue();
@@ -306,7 +306,7 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
 
         erasure.eraseAccount(report.getAccountId());
 
-        UUID search = rows.id(ReportIssues.key(report.getId()));
+        UUID search = rows.id(IssueActionKeys.key(report.getId()));
         assertThat(search).isNotEqualTo(filing);
         restore(search, "ADMITTED", "LOCATED");
         runOnce(search);
@@ -327,7 +327,7 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
 
         erasure.eraseAccount(report.getAccountId());
 
-        UUID search = rows.id(ReportIssues.key(report.getId()));
+        UUID search = rows.id(IssueActionKeys.key(report.getId()));
         runOnce(search);
         assertScrubbed(search);
     }
@@ -465,7 +465,7 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
     private void filed(ProductFeedback report, Repository repository, ProductFeedbackIssues.Issue issue) {
         rows.filed(
                 report.getId(),
-                ReportIssues.key(report.getId()),
+                IssueActionKeys.key(report.getId()),
                 IssuePlace.in(repository, since).at(issue),
                 report.getAccountId());
     }
@@ -477,7 +477,7 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
                 report.getMessage(), "<!-- " + IssueRenderer.markerText(report.getId()) + " -->", null);
         var file = new FileIssueAdapter.File(report.getId(), filing.getAttempt(), repository, since, text);
         transactions.executeWithoutResult(status -> queue.enqueue(file, report.getAccountId(), since));
-        return rows.id(ReportIssues.key(report.getId()));
+        return rows.id(IssueActionKeys.key(report.getId()));
     }
 
     /** The removal of an erased report's issue. The report's id is the marker. */

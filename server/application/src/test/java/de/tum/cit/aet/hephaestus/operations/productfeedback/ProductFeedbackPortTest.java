@@ -77,13 +77,13 @@ class ProductFeedbackPortTest extends BaseUnitTest {
         var place = IssuePlace.in(new ProductFeedbackIssues.Repository(1L, "R_1", "example/repo", 2L, true), NOW);
         var numbered = actions.add(
                 marker,
-                ReportIssues.key(marker),
+                IssueActionKeys.key(marker),
                 Wanted.GONE,
                 ActionState.DONE,
                 issues.stored(place.at(new ProductFeedbackIssues.Issue(3, "I_3", ""))),
                 NOW);
         var unknown =
-                actions.add(id, ReportIssues.key(id), Wanted.GONE, ActionState.CANCELLED, issues.stored(place), NOW);
+                actions.add(id, IssueActionKeys.key(id), Wanted.GONE, ActionState.CANCELLED, issues.stored(place), NOW);
         var ids = List.of(unknown.id(), numbered.id());
         when(reports.existsById(id)).thenReturn(true, false);
         ProductFeedbackNotificationQuery notifications =

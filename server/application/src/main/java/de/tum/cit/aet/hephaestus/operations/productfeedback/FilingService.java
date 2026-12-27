@@ -9,17 +9,14 @@ import de.tum.cit.aet.hephaestus.delivery.notification.reports.ProductFeedbackSu
 import de.tum.cit.aet.hephaestus.delivery.notification.reports.ProductFeedbackUpdatedEvent;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -224,7 +221,7 @@ class FilingService {
                 routing.version());
         filing.setIssueTitle(rendered.title());
         filing.setIssueText(rendered.shown());
-        filing.setPayloadHash(sha256(rendered.title() + "\n" + rendered.body()));
+        filing.setPayloadHash(CanonicalDigest.sha256Hex(rendered.title() + "\n" + rendered.body()));
         if (filing.getFirstAttemptAt() == null) filing.setFirstAttemptAt(now.minusSeconds(60));
         filing.apply(FilingLifecycle.Event.FILING_CLAIMED);
         handOver(
@@ -573,15 +570,6 @@ class FilingService {
                     "Could not read the private repository before a retry: errorType={}",
                     failed.getClass().getSimpleName());
             return Optional.empty();
-        }
-    }
-
-    static String sha256(String text) {
-        try {
-            return HexFormat.of()
-                    .formatHex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
         }
     }
 

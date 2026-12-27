@@ -1311,15 +1311,15 @@ class ProductFeedbackRestoreCheckTest {
     // Actions
 
     private String firstKey() {
-        return ReportIssues.key(reportId);
+        return IssueActionKeys.key(reportId);
     }
 
     private String publicationKey(Issue from) {
-        return ReportIssues.key(IssueRenderer.promotionMarker(reportId, from.nodeId()));
+        return IssueActionKeys.key(IssueRenderer.promotionMarker(reportId, from.nodeId()));
     }
 
     private String earlierKey() {
-        return ReportIssues.key(IssueRenderer.earlierPromotionMarker(reportId));
+        return IssueActionKeys.key(IssueRenderer.earlierPromotionMarker(reportId));
     }
 
     private String promotionMarker(Issue from) {

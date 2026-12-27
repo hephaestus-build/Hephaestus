@@ -35,38 +35,10 @@ public class ReportIssues {
     /** How long a removal tries before an instance admin takes over. */
     static final Duration REMOVED_WITHIN = Duration.ofDays(30);
 
-    private static final String KEY_PREFIX = "issue:";
-    private static final String LANE_PREFIX = "file_issue:";
-
-    /**
-     * Separates the issue number in the key of a private issue from before 1.0, whose own marker is not known. The key
-     * then holds the report's id.
-     */
-    private static final char NUMBER = '#';
-
     private final IssueActions actions;
     private final IssueRemovals removals;
     private final DestinationSettings destinations;
     private final ObjectMapper mapper;
-
-    static String key(UUID marker) {
-        return KEY_PREFIX + marker;
-    }
-
-    static UUID marker(String key) {
-        int number = key.indexOf(NUMBER);
-        return UUID.fromString(key.substring(KEY_PREFIX.length(), number < 0 ? key.length() : number));
-    }
-
-    /** The lane of every GitHub write about one report that still exists. */
-    static String lane(UUID report) {
-        return LANE_PREFIX + report;
-    }
-
-    /** Each removal has its own lane, so an issue that GitHub does not let go holds back no other one. */
-    static String removalLane(UUID report, String key) {
-        return lane(report) + ":" + key.substring(KEY_PREFIX.length());
-    }
 
     @Nullable
     IssuePlace place(@Nullable String stored) {
@@ -127,7 +99,10 @@ public class ReportIssues {
             last.put(
                     action.report(),
                     new Latest(
-                            place, !marker(action.key()).equals(action.report()), action.endedAt() == null, confirmed));
+                            place,
+                            !IssueActionKeys.marker(action.key()).equals(action.report()),
+                            action.endedAt() == null,
+                            confirmed));
         }
         return last;
     }
@@ -234,10 +209,10 @@ public class ReportIssues {
 
     /** Adds the removal of an issue that may exist under this marker. A marker that has an action keeps it. */
     void search(UUID report, UUID marker, IssuePlace place) {
-        String key = key(marker);
+        String key = IssueActionKeys.key(marker);
         removals.addRemoval(
                 key,
-                removalLane(report, key),
+                IssueActionKeys.removalLane(report, key),
                 FileIssueAdapter.payload(mapper, new FileIssueAdapter.Remove(report)),
                 stored(place),
                 REMOVED_WITHIN);
@@ -253,7 +228,7 @@ public class ReportIssues {
     void remove(IssueAction action, IssuePlace fallback) {
         removals.remove(
                 action,
-                removalLane(action.report(), action.key()),
+                IssueActionKeys.removalLane(action.report(), action.key()),
                 FileIssueAdapter.payload(mapper, new FileIssueAdapter.Remove(action.report())),
                 stored(fallback),
                 REMOVED_WITHIN);

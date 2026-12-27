@@ -510,7 +510,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         return Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT count(*) FROM agent_action WHERE lane_key=? AND kind='FILE_ISSUE'",
                 Long.class,
-                ReportIssues.lane(id)));
+                IssueActionKeys.lane(id)));
     }
 
     private static void competingWriter(Runnable writer) throws Exception {
@@ -1594,7 +1594,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         UUID id = report();
         heldForPublic(id);
         jdbc.update("UPDATE product_feedback_filing SET state = 'HANDED_OVER' WHERE feedback_id = ?", id);
-        rows.heldByRestore(id, ReportIssues.key(id), null, reporterOf(id));
+        rows.heldByRestore(id, IssueActionKeys.key(id), null, reporterOf(id));
         assertThat(adminItem(id).visibility()).isEqualTo(FilingDTOs.ReportVisibility.UNKNOWN);
         assertThat(reports.mine(reporterOf(id), false).getFirst().visibility())
                 .isEqualTo(FilingDTOs.ReportVisibility.UNKNOWN);
@@ -1605,7 +1605,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         UUID id = publishable();
         long reporter = reporterOf(id);
         UUID action =
-                rows.heldByRestore(id, ReportIssues.key(IssueRenderer.promotionMarker(id, "I_92")), null, reporter);
+                rows.heldByRestore(id, IssueActionKeys.key(IssueRenderer.promotionMarker(id, "I_92")), null, reporter);
 
         var shown = reports.mine(reporter, false).getFirst();
         assertThat(shown.visibility()).isEqualTo(FilingDTOs.ReportVisibility.UNKNOWN);
@@ -1631,7 +1631,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     void shouldKeepTheReportPrivateWhenGitHubDidNotConfirmTheRefusalComment() {
         UUID id = publishable();
         long reporter = reporterOf(id);
-        rows.unclearComment(id, ReportIssues.key(IssueRenderer.promotionMarker(id, "I_92")), reporter);
+        rows.unclearComment(id, IssueActionKeys.key(IssueRenderer.promotionMarker(id, "I_92")), reporter);
 
         assertThat(reports.mine(reporter, false).getFirst().visibility())
                 .isEqualTo(FilingDTOs.ReportVisibility.PRIVATE);
@@ -1752,8 +1752,8 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         assertThatThrownBy(() -> reports.makePrivate(reporter, id)).isInstanceOf(ResponseStatusException.class);
         jdbc.update(
                 "UPDATE agent_action SET attempts = max_attempts - 1 WHERE lane_key = ? AND state = 'EXECUTING'",
-                ReportIssues.lane(id));
-        ActionTestSupport.due(jdbc, ReportIssues.lane(id));
+                IssueActionKeys.lane(id));
+        ActionTestSupport.due(jdbc, IssueActionKeys.lane(id));
         ActionTestSupport.drain(executor, jdbc);
 
         var moved = reports.mine(reporter, false).getFirst();
@@ -1792,7 +1792,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 .isInstanceOf(ActionResult.Done.class);
 
         assertThat(filings.findById(id)).isEmpty();
-        var first = rows.get(id, rows.id(ReportIssues.key(id)));
+        var first = rows.get(id, rows.id(IssueActionKeys.key(id)));
         assertThat(first.wanted()).isEqualTo(Wanted.GONE);
         assertThat(rows.place(first).number()).isEqualTo(92L);
         // Erased before its number was recorded, the public issue is found by the marker of its publication.
@@ -1861,7 +1861,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         assertThat(source.queryForObject(
                         "SELECT count(*) FROM agent_action WHERE lane_key = ?",
                         Long.class,
-                        ReportIssues.lane(published)))
+                        IssueActionKeys.lane(published)))
                 .isZero();
         PostgreSQLTestContainer.migrateDatabase(old, "prod");
 
@@ -2067,7 +2067,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
 
     /** The key of the publication of the private issue #92. */
     private static String publication(UUID id) {
-        return ReportIssues.key(IssueRenderer.promotionMarker(id, "I_92"));
+        return IssueActionKeys.key(IssueRenderer.promotionMarker(id, "I_92"));
     }
 
     /** A private issue, filed for a report whose reporter kept it private. */
@@ -2530,7 +2530,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         var issue = new ProductFeedbackIssues.Issue(12, "I_12", "https://github.com/acme/feedback-private/issues/12");
         rows.filed(
                 id,
-                ReportIssues.key(id),
+                IssueActionKeys.key(id),
                 IssuePlace.in(PRIVATE_REPOSITORY, Instant.now()).at(issue),
                 null);
     }

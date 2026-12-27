@@ -220,7 +220,8 @@ class FollowService {
     }
 
     private Command command(String key, @Nullable String place, FileIssueAdapter.Publish publish) {
-        return new Command(publish.feedbackId(), ReportIssues.marker(key), publish.requestedAt(), reports.place(place));
+        return new Command(
+                publish.feedbackId(), IssueActionKeys.marker(key), publish.requestedAt(), reports.place(place));
     }
 
     /**

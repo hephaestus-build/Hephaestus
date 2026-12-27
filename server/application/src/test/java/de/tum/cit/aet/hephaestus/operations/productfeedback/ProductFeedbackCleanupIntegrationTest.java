@@ -219,7 +219,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
 
     /** Runs the next attempt of a removal whose last answer was unclear. A drain does not count such an action. */
     private void runAgain(UUID report, UUID marker) {
-        ActionTestSupport.due(jdbc, ReportIssues.removalLane(report, ReportIssues.key(marker)));
+        ActionTestSupport.due(jdbc, IssueActionKeys.removalLane(report, IssueActionKeys.key(marker)));
         executor.runDue();
         executor.awaitIdle(ActionExecutor.LEASE);
     }
@@ -461,11 +461,11 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
     void shouldLeaveNoStepForTheSearchWhenTheKnownIssueIsTheFirstOne(boolean scrubFirst) {
         Account reporter = account(Account.AppRole.USER);
         UUID report = publishedBeforeTheUpgrade(reporter, 1);
-        String search = ReportIssues.key(report);
+        String search = IssueActionKeys.key(report);
         erasure.eraseAccount(Objects.requireNonNull(reporter.getId()));
 
         ActionTestSupport.runLane(
-                executor, jdbc, ReportIssues.removalLane(report, scrubFirst ? search + "#101" : search));
+                executor, jdbc, IssueActionKeys.removalLane(report, scrubFirst ? search + "#101" : search));
         sweep();
 
         assertEveryIssueScrubbedOnce(report, 1, 301);
@@ -488,7 +488,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
     void shouldKeepTheFoundIssueWhenTheAttemptEndsBeforeItsFirstWrite() {
         UUID report = removalOf(false, null);
         onGitHub(report, 101);
-        UUID id = rows.id(ReportIssues.key(report));
+        UUID id = rows.id(IssueActionKeys.key(report));
 
         assertThat(removal.remove(withoutWrite(claim(report)), report)).isEqualTo(new ActionResult.Abandoned());
 
@@ -508,7 +508,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
     void shouldWriteNothingWhenAnotherAttemptTookOverDuringTheSearch() {
         destinations(PUBLIC_REPOSITORY.fullName(), null);
         UUID report = removalOf(false, null);
-        UUID id = rows.id(ReportIssues.key(report));
+        UUID id = rows.id(IssueActionKeys.key(report));
         when(issues.findByMarker(eq(PRIVATE_REPOSITORY), eq(report.toString()), any()))
                 .thenAnswer(read -> {
                     endLease(id);
@@ -603,7 +603,8 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
             assertThat(action.state()).isEqualTo(ActionState.CANCELLED);
             assertThat(action.reason()).isEqualTo(ActionStopReason.ABSENT);
         });
-        assertThat(removal.needsAction()).noneMatch(step -> step.id().equals(rows.id(ReportIssues.key(publication))));
+        assertThat(removal.needsAction())
+                .noneMatch(step -> step.id().equals(rows.id(IssueActionKeys.key(publication))));
         verify(updates, never()).edit(any(), anyLong(), anyString(), anyString());
         assertThat(sentTo(admin)).isEmpty();
     }
@@ -674,12 +675,12 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         Account reporter = account(Account.AppRole.USER);
         long account = Objects.requireNonNull(reporter.getId());
         UUID report = makePrivateSetUp(reporter);
-        var lane = ReportIssues.lane(report);
+        var lane = IssueActionKeys.lane(report);
         var queue = context.getBean(FileIssueQueue.class);
         var move = new FileIssueAdapter.Move(
                 report, PRIVATE_REPOSITORY, Instant.now().minusSeconds(60));
         transactions.executeWithoutResult(
-                status -> assertThat(queue.move(ReportIssues.key(report), move, account, Instant.now()))
+                status -> assertThat(queue.move(IssueActionKeys.key(report), move, account, Instant.now()))
                         .isPresent());
         // An older filing can still name a publication even though only its move remains.
         jdbc.update(
@@ -861,7 +862,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         sweep();
         UUID step = onlyStep(waiting, ManualStep.EDIT_HISTORY).id();
         UUID automatic = removalOf(false, 6L);
-        UUID running = rows.id(ReportIssues.key(automatic));
+        UUID running = rows.id(IssueActionKeys.key(automatic));
         Account member = account(Account.AppRole.USER);
 
         confirm(step, member).expectStatus().isForbidden().expectBody(Void.class);
@@ -922,8 +923,8 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         assertThat(rows.running(report))
                 .extracting(IssueAction::key)
                 .containsExactlyInAnyOrder(
-                        ReportIssues.key(report), ReportIssues.key(promotion), ReportIssues.key(earlier));
-        assertThat(rows.place(rows.get(report, rows.id(ReportIssues.key(promotion)))))
+                        IssueActionKeys.key(report), IssueActionKeys.key(promotion), IssueActionKeys.key(earlier));
+        assertThat(rows.place(rows.get(report, rows.id(IssueActionKeys.key(promotion)))))
                 .satisfies(place -> {
                     assertThat(place.repository()).isEqualTo(PUBLIC_REPOSITORY.fullName());
                     assertThat(place.repositoryId()).isNull();
@@ -978,7 +979,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
 
         // Without the repository, no read can prove the issue absent, so the removal goes on.
         verify(issues, never()).findByMarker(any(), eq(promotion.toString()), any());
-        assertThat(rows.running(report)).extracting(IssueAction::key).contains(ReportIssues.key(promotion));
+        assertThat(rows.running(report)).extracting(IssueAction::key).contains(IssueActionKeys.key(promotion));
 
         expire(report);
         sweep();
@@ -1056,7 +1057,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
 
         verifyNoInteractions(issues, updates);
         assertThat(rows.running(report)).singleElement().satisfies(action -> {
-            assertThat(action.key()).isEqualTo(ReportIssues.key(report));
+            assertThat(action.key()).isEqualTo(IssueActionKeys.key(report));
             assertThat(rows.place(action).repository())
                     .isEqualTo((publicDestination ? PUBLIC_REPOSITORY : PRIVATE_REPOSITORY).fullName());
             assertThat(rows.place(action).since()).isEqualTo(sent);
@@ -1085,7 +1086,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         var pending = filings.findById(report).orElseThrow();
         pending.setIssueOpen(null);
         filings.save(pending);
-        rows.heldByRestore(report, ReportIssues.key(report), null, reporter.getId());
+        rows.heldByRestore(report, IssueActionKeys.key(report), null, reporter.getId());
         UUID promotion = promotionOf(report, 12);
         // After the backup, filing created the private issue #12, and /publish created the public issue #301 from it.
         bothDestinations();
@@ -1178,7 +1179,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
 
     private void filed(
             UUID report, UUID marker, ProductFeedbackIssues.Repository repository, long number, Account reporter) {
-        filed(report, ReportIssues.key(marker), repository, number, reporter);
+        filed(report, IssueActionKeys.key(marker), repository, number, reporter);
     }
 
     private void filed(
@@ -1207,7 +1208,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         UUID report = report(reporter, null, FilingRoute.PUBLIC, PUBLIC_REPOSITORY);
         privateIssuesOf(report, publications);
         long last = 100L + publications;
-        filed(report, ReportIssues.key(report) + "#" + last, PRIVATE_REPOSITORY, last, reporter);
+        filed(report, IssueActionKeys.key(report) + "#" + last, PRIVATE_REPOSITORY, last, reporter);
         filed(report, promotionOf(report, last), PUBLIC_REPOSITORY, 200L + publications, reporter);
         bothDestinations();
         when(updates.transfer(publicIssue(200L + publications), PRIVATE_REPOSITORY))
@@ -1263,7 +1264,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
     }
 
     private void runMoveAgain(UUID report) {
-        ActionTestSupport.due(jdbc, ReportIssues.lane(report));
+        ActionTestSupport.due(jdbc, IssueActionKeys.lane(report));
         executor.runDue();
         executor.awaitIdle(ActionExecutor.LEASE);
     }
@@ -1333,7 +1334,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
 
     private IssueAction step(UUID report, UUID marker) {
         return steps(report).stream()
-                .filter(action -> action.key().equals(ReportIssues.key(marker)))
+                .filter(action -> action.key().equals(IssueActionKeys.key(marker)))
                 .findFirst()
                 .orElseThrow();
     }
@@ -1377,7 +1378,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
 
     private ActionAttempt claim(UUID report) {
         return ActionTestSupport.claimLane(
-                        jdbc, mapper, ReportIssues.removalLane(report, ReportIssues.key(report)), context)
+                        jdbc, mapper, IssueActionKeys.removalLane(report, IssueActionKeys.key(report)), context)
                 .orElseThrow();
     }
 

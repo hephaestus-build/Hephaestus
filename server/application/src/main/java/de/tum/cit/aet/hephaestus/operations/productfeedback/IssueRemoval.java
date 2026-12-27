@@ -72,7 +72,7 @@ class IssueRemoval {
     ActionResult remove(ActionAttempt attempt, UUID report) {
         boolean fenced = false;
         try {
-            var search = new Search(report, attempt.id(), ReportIssues.marker(attempt.idempotencyKey()));
+            var search = new Search(report, attempt.id(), IssueActionKeys.marker(attempt.idempotencyKey()));
             var place = Objects.requireNonNull(reports.place(attempt.readbackRef()), "A removal has a place");
             if (place.repositoryId() == null || place.installationId() == null) {
                 var reached = reach(place).orElse(null);
@@ -181,7 +181,7 @@ class IssueRemoval {
      * too, because no read can tell the two apart.
      */
     CheckResult check(ActionCheck check, UUID report) {
-        var search = new Search(report, check.id(), ReportIssues.marker(check.idempotencyKey()));
+        var search = new Search(report, check.id(), IssueActionKeys.marker(check.idempotencyKey()));
         var place = Objects.requireNonNull(reports.place(check.readbackRef()), "A removal has a place");
         if (place.repositoryId() == null || place.installationId() == null) {
             var reached = reach(place).orElse(null);
@@ -215,7 +215,7 @@ class IssueRemoval {
     private void endSearchForThis(Search search, IssuePlace place) {
         if (!search.marker().equals(search.report())) return;
         reports.others(search.report(), search.actionId()).stream()
-                .filter(action -> action.key().equals(ReportIssues.key(search.report())) && action.endedAt() == null)
+                .filter(action -> action.key().equals(IssueActionKeys.key(search.report())) && action.endedAt() == null)
                 .findFirst()
                 .filter(waiting -> byMarker(place.home(), search.report(), place)
                         .filter(first -> Objects.equals(first.number(), place.number()))
@@ -331,7 +331,7 @@ class IssueRemoval {
                 place.repository(),
                 place.number(),
                 place.url(),
-                IssueRenderer.markerText(ReportIssues.marker(action.key())),
+                IssueRenderer.markerText(IssueActionKeys.marker(action.key())),
                 action.createdAt(),
                 Objects.requireNonNull(action.endedAt()));
     }

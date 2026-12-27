@@ -222,7 +222,7 @@ class FileIssueAdapter implements ActionAdapter, RestoreFollowUp {
     }
 
     private Optional<IssuePlace> findMoved(String key, Move move) {
-        return issues.findByMarker(move.to(), ReportIssues.marker(key).toString(), move.since())
+        return issues.findByMarker(move.to(), IssueActionKeys.marker(key).toString(), move.since())
                 .map(IssuePlace.in(move.to(), move.since())::at);
     }
 
@@ -308,7 +308,7 @@ class FileIssueAdapter implements ActionAdapter, RestoreFollowUp {
         var moved = findMoved(check.idempotencyKey(), move);
         if (moved.isPresent()) return found(moved.get());
         String shared = IssueRenderer.earlierPromotionMarker(move.feedbackId()).toString();
-        return !ReportIssues.marker(check.idempotencyKey()).equals(move.feedbackId())
+        return !IssueActionKeys.marker(check.idempotencyKey()).equals(move.feedbackId())
                         && issues.findByMarker(move.to(), shared, move.since()).isPresent()
                 ? new CheckResult.Unprovable(ActionStopReason.WRITE_UNCONFIRMED.name())
                 : new CheckResult.Absent();
@@ -350,7 +350,7 @@ class FileIssueAdapter implements ActionAdapter, RestoreFollowUp {
         }
         UUID report = reports.reportOf(ended.id()).orElseThrow();
         var place = ended.state() == ActionState.DONE ? reports.place(ended.readbackRef()) : null;
-        boolean first = ReportIssues.marker(ended.idempotencyKey()).equals(report);
+        boolean first = IssueActionKeys.marker(ended.idempotencyKey()).equals(report);
         if (first && filing.ended(report, ended, place)) return;
         // A move ends with a private place. A publication that turned out to be made private does too, and its command
         // goes on with that issue.

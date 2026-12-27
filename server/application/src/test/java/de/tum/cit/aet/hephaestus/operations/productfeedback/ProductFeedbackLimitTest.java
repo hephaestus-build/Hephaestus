@@ -158,7 +158,7 @@ class ProductFeedbackLimitTest extends BaseUnitTest {
         when(filings.lock(reportId)).thenReturn(Optional.of(filing));
         actions.add(
                 reportId,
-                ReportIssues.key(reportId),
+                IssueActionKeys.key(reportId),
                 Wanted.PRESENT,
                 ActionState.DONE,
                 reports.stored(PRIVATE_ISSUE),
@@ -207,7 +207,7 @@ class ProductFeedbackLimitTest extends BaseUnitTest {
                 UUID.randomUUID(),
                 null,
                 ActionKind.FILE_ISSUE,
-                ReportIssues.key(
+                IssueActionKeys.key(
                         wish instanceof FileIssueAdapter.Publish
                                 ? IssueRenderer.promotionMarker(reportId, "I_4")
                                 : reportId),
