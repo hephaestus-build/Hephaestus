@@ -203,22 +203,29 @@ class ProductFeedbackLimitTest extends BaseUnitTest {
 
     /** @param lookFirst an earlier attempt may have written, so this one reads before it writes */
     private ActionAttempt attempt(FileIssueAdapter.Wish wish, @Nullable IssuePlace place, boolean lookFirst) {
+        var marker =
+                wish instanceof FileIssueAdapter.Publish ? IssueRenderer.promotionMarker(reportId, "I_4") : reportId;
+        var action = actions.add(
+                reportId,
+                IssueActionKeys.key(marker),
+                wish instanceof FileIssueAdapter.Remove ? Wanted.GONE : Wanted.PRESENT,
+                ActionState.EXECUTING,
+                place == null ? null : reports.stored(place),
+                SINCE);
         return new ActionAttempt(
-                UUID.randomUUID(),
+                action.id(),
                 null,
                 ActionKind.FILE_ISSUE,
-                IssueActionKeys.key(
-                        wish instanceof FileIssueAdapter.Publish
-                                ? IssueRenderer.promotionMarker(reportId, "I_4")
-                                : reportId),
-                "key",
+                action.key(),
+                action.key(),
                 FileIssueAdapter.payload(mapper, wish),
                 1,
                 1,
                 false,
                 lookFirst,
-                place == null ? null : reports.stored(place),
+                action.place(),
                 proof -> {
+                    if (!proof.getAsBoolean()) return false;
                     writes.incrementAndGet();
                     return true;
                 },
