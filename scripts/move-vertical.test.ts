@@ -769,7 +769,7 @@ void test("the move updates external files and rejects names with no single safe
 void test("the usage counts move from each previous home", () => {
 	for (const pkg of ["practices/usage", "operations/practices/usage", "operations/usage"]) {
 		assert.equal(home(`${pkg}/UsageReleaseRepository`), "reviews/adapter");
-		assert.equal(home(`${pkg}/UsageCount`), "operations/usage/spi");
+		assert.equal(home(`${pkg}/UsageCount`), "operations/usage");
 		assert.equal(home(`${pkg}/UsageReleaser`), "operations/usage");
 	}
 	assert.equal(home("reviews/spi/ResultOutcome"), "reviews/spi");

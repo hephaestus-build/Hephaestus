@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.contributors.github;
+package de.tum.cit.aet.hephaestus.operations.contributors.github;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -7,10 +7,11 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Expiry;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
+import de.tum.cit.aet.hephaestus.operations.contributors.ContributorDTO;
+import de.tum.cit.aet.hephaestus.operations.contributors.ProjectContributors;
 import de.tum.cit.aet.hephaestus.platform.cache.CacheLoads;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.work.contributors.ContributorDTO;
-import de.tum.cit.aet.hephaestus.work.contributors.ProjectContributors;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -35,6 +36,7 @@ import org.springframework.web.server.ResponseStatusException;
  * <p>Workspace-agnostic: This service fetches contributors to the Hephaestus project
  * itself (meta information about the application), not tenant-specific data.
  */
+@ConditionalOnServerRole
 @Service
 @WorkspaceAgnostic("Fetches Hephaestus project contributors - meta info, not tenant data")
 public class ContributorService implements ProjectContributors {

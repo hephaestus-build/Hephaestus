@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -12,16 +11,16 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.mentor.contract.MentorFigures.ForResearch;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
-import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows;
-import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchWindow;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
@@ -30,18 +29,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 /**
- * The feedback part reads candidates in pages of keys and counts only what the audience rule admits, so a window is
- * refused at the first admitted row over the limit and never because of the candidates that the rule drops. What only
+ * The feedback part reads candidates in pages of keys and counts only what the audience rule admits, so it
+ * answers nothing at the first admitted row over the limit and never because of the candidates that the rule drops. What only
  * the person may know leaves the Mentor in a form that does not tell it.
  */
-class ResearchFeedbackAdapterTest extends BaseUnitTest {
-    private static final ResearchWindow WINDOW = new ResearchWindow(
-            7L, List.of(1L), Instant.parse("2026-01-01T00:00:00Z"), Instant.parse("2026-02-01T00:00:00Z"));
-
+class MentorFiguresAdapterTest extends BaseUnitTest {
     private final ResearchFeedbackRepository rows = mock(ResearchFeedbackRepository.class);
     private final FeedbackRepository feedback = mock(FeedbackRepository.class);
 
@@ -80,9 +74,7 @@ class ResearchFeedbackAdapterTest extends BaseUnitTest {
         serve(all, 3);
         admit(admitted);
         when(rows.feedback(anyLong(), any())).thenReturn(List.of());
-        var adapter = new ResearchFeedbackAdapter(rows, feedback, 3, 100);
-
-        adapter.read(WINDOW, ResearchRows.NONE);
+        read(3, 100);
 
         var read = ArgumentCaptor.forClass(UUID[].class);
         verify(rows).feedback(eq(7L), read.capture());
@@ -103,7 +95,7 @@ class ResearchFeedbackAdapterTest extends BaseUnitTest {
         admit(Set.of(all.get(2), all.get(9)));
         when(rows.feedback(anyLong(), any())).thenReturn(List.of());
 
-        new ResearchFeedbackAdapter(rows, feedback, 4, 3).read(WINDOW, ResearchRows.NONE);
+        read(4, 3);
 
         var read = ArgumentCaptor.forClass(UUID[].class);
         verify(rows).feedback(eq(7L), read.capture());
@@ -118,7 +110,7 @@ class ResearchFeedbackAdapterTest extends BaseUnitTest {
         admit(new HashSet<>(all.subList(0, 3)));
         when(rows.feedback(anyLong(), any())).thenReturn(List.of());
 
-        new ResearchFeedbackAdapter(rows, feedback, 3, 3).read(WINDOW, ResearchRows.NONE);
+        read(3, 3);
 
         var read = ArgumentCaptor.forClass(UUID[].class);
         verify(rows).feedback(eq(7L), read.capture());
@@ -127,18 +119,12 @@ class ResearchFeedbackAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRefuseTheWindowAtTheFirstAdmittedRowOverTheLimit() {
+    void shouldAnswerNothingAtTheFirstAdmittedRowOverTheLimit() {
         // Every candidate is admitted, the limit is five and a page holds three: the second page holds the sixth row.
         var all = keys(30);
         serve(all, 3);
         admit(new HashSet<>(all));
-        var adapter = new ResearchFeedbackAdapter(rows, feedback, 3, 5);
-
-        assertThatThrownBy(() -> adapter.read(WINDOW, ResearchRows.NONE))
-                .isInstanceOfSatisfying(
-                        ResponseStatusException.class,
-                        refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT))
-                .hasMessageContaining("too many records");
+        assertThat(read(3, 5)).isEmpty();
 
         // The pages after the one that crossed the limit are never read, and no row is materialized.
         verify(rows).firstCandidates(anyLong(), any(), any(), any(), eq(3));
@@ -152,7 +138,7 @@ class ResearchFeedbackAdapterTest extends BaseUnitTest {
         serve(new ArrayList<>(), 3);
         when(rows.feedback(anyLong(), any())).thenReturn(List.of());
 
-        new ResearchFeedbackAdapter(rows, feedback, 3, 5).read(WINDOW, ResearchRows.NONE);
+        read(3, 5);
 
         verify(rows).firstCandidates(anyLong(), any(), any(), any(), eq(3));
         verify(rows, never()).candidatesAfter(anyLong(), any(), any(), any(), any(), eq(3));
@@ -210,7 +196,17 @@ class ResearchFeedbackAdapterTest extends BaseUnitTest {
         return readAll().responses().getFirst().resolution();
     }
 
-    private ResearchRows readAll() {
-        return new ResearchFeedbackAdapter(rows, feedback, 3, 5).read(WINDOW, ResearchRows.NONE);
+    private ForResearch readAll() {
+        return read(3, 5).orElseThrow();
+    }
+
+    private Optional<ForResearch> read(int page, int limit) {
+        return new MentorFiguresAdapter(rows, feedback, mock(DeliveredFeedbackRepository.class), page)
+                .forResearch(
+                        7L,
+                        Set.of(1L),
+                        Instant.parse("2026-01-01T00:00:00Z"),
+                        Instant.parse("2026-02-01T00:00:00Z"),
+                        limit);
     }
 }
