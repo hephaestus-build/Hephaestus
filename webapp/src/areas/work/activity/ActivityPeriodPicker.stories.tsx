@@ -24,7 +24,7 @@ const meta = preview.meta({
 const SLACK_PX = 1;
 
 /** Matches the name of a day in the calendar. Browsers write the weekday before it in different ways. */
-const dayName = (day: Date) => new RegExp(`\\b${format(day, "d MMMM yyyy")}`, "u");
+const dayName = (day: Date) => new RegExp(`\\b${format(day, "d MMMM yyyy")}$`, "u");
 
 async function openCalendar() {
 	const popup = await screen.findByRole("dialog", { name: "Choose the days to count" });
