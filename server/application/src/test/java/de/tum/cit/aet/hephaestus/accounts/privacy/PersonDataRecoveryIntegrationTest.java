@@ -277,7 +277,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[]}
                 """));
 
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM database_restore", Long.class))
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM database_restore WHERE id = 1", Long.class))
                 .isZero();
     }
 
@@ -3423,7 +3423,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     private void clearRestore() {
-        jdbc.update("DELETE FROM database_restore");
+        jdbc.update("DELETE FROM database_restore WHERE id = 1");
     }
 
     private Timestamp restoredAt() {

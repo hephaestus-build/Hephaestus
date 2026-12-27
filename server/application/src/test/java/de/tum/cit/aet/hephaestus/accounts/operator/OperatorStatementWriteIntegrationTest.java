@@ -68,7 +68,7 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
                     .expectBody(Void.class);
         }
 
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM operator_statement", Long.class))
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM operator_statement WHERE id = 1", Long.class))
                 .isZero();
     }
 
@@ -85,7 +85,7 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(saved.notEmployer()).isTrue();
         assertThat(saved.etag()).isNotEqualTo(initial.etag());
         assertThat(SilentModeRows.exists(jdbc)).isFalse();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM instance_settings", Long.class))
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM instance_settings WHERE id = 1", Long.class))
                 .isZero();
     }
 

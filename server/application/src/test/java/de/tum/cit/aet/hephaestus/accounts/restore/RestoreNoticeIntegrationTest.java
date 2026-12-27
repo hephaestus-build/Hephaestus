@@ -52,7 +52,7 @@ class RestoreNoticeIntegrationTest extends RealAuthIntegrationTest {
     @BeforeEach
     @AfterEach
     void clearRestore() {
-        jdbc.update("DELETE FROM database_restore");
+        jdbc.update("DELETE FROM database_restore WHERE id = 1");
     }
 
     @Test

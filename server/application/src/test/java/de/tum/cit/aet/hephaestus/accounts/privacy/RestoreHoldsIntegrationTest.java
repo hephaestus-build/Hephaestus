@@ -87,7 +87,7 @@ class RestoreHoldsIntegrationTest extends BaseIntegrationTest {
     void clearRestore() {
         jdbc.update("DELETE FROM agent_action WHERE id IN (?, ?)", first, second);
         jdbc.update("DELETE FROM restore_barrier");
-        jdbc.update("DELETE FROM database_restore");
+        jdbc.update("DELETE FROM database_restore WHERE id = 1");
         SilentModeRows.turnOn(jdbc);
     }
 
