@@ -231,7 +231,10 @@ export function InstancePersonDataPage({
 												required
 												disabled={busy}
 												onValueChange={(value) =>
-													updateIdentity(index, { providerId: value, providerTeamId: "" })
+													updateIdentity(index, {
+														providerId: value ?? undefined,
+														providerTeamId: "",
+													})
 												}
 											>
 												<SelectTrigger className="w-full">

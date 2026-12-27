@@ -1,5 +1,5 @@
 import { expect, fn, screen, userEvent, waitFor } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import { catalogOrigin, mockGroups } from "@/areas/practices/admin/practices/fixtures";
 import { expectSettledVisible } from "@/stories/overlay";
@@ -14,7 +14,7 @@ if (!reviewReadyGroup) {
 
 const meta = preview.meta({
 	component: WorkspaceGroupDetailsDialog,
-	parameters: { layout: "centered" },
+	parameters: { docs: modalDocs, layout: "centered" },
 	args: {
 		group: null,
 		open: true,

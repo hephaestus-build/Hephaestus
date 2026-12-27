@@ -1,11 +1,12 @@
 import { expect, fn, screen, userEvent } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import { EMPTY_TEAM, WAYFINDING } from "./fixtures";
 import { RemoveTeamProjectDialog } from "./RemoveTeamProjectDialog";
 
 const meta = preview.meta({
 	component: RemoveTeamProjectDialog,
+	parameters: { docs: modalDocs },
 	tags: ["autodocs"],
 	args: { team: WAYFINDING, onConfirm: fn(), onClose: fn() },
 });

@@ -1,10 +1,13 @@
-import { expect, waitFor } from "storybook/test";
+import type { ComponentProps } from "react";
+import { expect, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
 import { expectNoPageOverflow } from "@/stories/reflow";
+import { RepositoryTable } from "@/stories/RepositoryTable";
 
 import {
+	TableFooter,
 	Table,
 	TableBody,
 	TableCaption,
@@ -16,17 +19,48 @@ import {
 
 const meta = preview.meta({
 	component: Table,
+	subcomponents: {
+		TableBody,
+		TableCaption,
+		TableCell,
+		TableFooter,
+		TableHead,
+		TableHeader,
+		TableRow,
+	},
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	decorators: [
 		(Story) => (
-			<div className="grid min-w-0 justify-items-start gap-2">
-				<Button>Before the table</Button>
+			<div className="mx-auto max-w-2xl">
 				<Story />
-				<Button>After the table</Button>
 			</div>
 		),
 	],
+});
+
+/** Sort by project, reviews or merged pull requests. The total stays below the data. */
+export const Sortable = meta.story({
+	args: { "aria-label": "Repository activity", bordered: true },
+	render: (args) => <RepositoryTable {...args} />,
+	play: async ({ canvas, userEvent }) => {
+		const table = within(canvas.getByRole("table", { name: "Repository activity" }));
+		const merged = table.getByRole("columnheader", { name: "Merged" });
+		const first = () => table.getAllByRole("rowheader")[0];
+		await expect(first()).toHaveTextContent("atlas");
+		await userEvent.click(within(merged).getByRole("button"));
+		await expect(merged).toHaveAttribute("aria-sort", "descending");
+		await expect(first()).toHaveTextContent("api");
+		await userEvent.keyboard("{Enter}");
+		await expect(merged).toHaveAttribute("aria-sort", "ascending");
+		await expect(first()).toHaveTextContent("mobile");
+		await expect(table.getAllByRole("rowheader").at(-1)).toHaveTextContent("Total");
+		await expectNoPageOverflow();
+	},
+});
+
+/** A short comparison needs only scoped headers and a caption. */
+export const Compact = meta.story({
 	args: {
 		children: (
 			<>
@@ -34,13 +68,27 @@ const meta = preview.meta({
 				<TableHeader>
 					<TableRow variant="static">
 						<TableHead scope="col">Work</TableHead>
-						<TableHead scope="col">Reviews</TableHead>
+						<TableHead scope="col" numeric className="text-end">
+							Reviews
+						</TableHead>
 					</TableRow>
 				</TableHeader>
 				<TableBody>
 					<TableRow variant="static">
-						<TableCell>Pull requests</TableCell>
-						<TableCell numeric>12</TableCell>
+						<TableHead scope="row" variant="body">
+							Pull requests
+						</TableHead>
+						<TableCell numeric className="text-end">
+							12
+						</TableCell>
+					</TableRow>
+					<TableRow variant="static">
+						<TableHead scope="row" variant="body">
+							Issues
+						</TableHead>
+						<TableCell numeric className="text-end">
+							4
+						</TableCell>
 					</TableRow>
 				</TableBody>
 			</>
@@ -48,7 +96,20 @@ const meta = preview.meta({
 	},
 });
 
+function TabStops(props: ComponentProps<typeof Table>) {
+	return (
+		<div className="grid min-w-0 justify-items-start gap-2">
+			<Button>Before the table</Button>
+			<Table {...props} />
+			<Button>After the table</Button>
+		</div>
+	);
+}
+
 export const FitsWithoutATabStop = meta.story({
+	args: Compact.input.args,
+	tags: ["!dev", "!autodocs"],
+	render: TabStops,
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas, userEvent }) => {
 		const table = canvas.getByRole("table", { name: "Review counts" });
@@ -62,6 +123,8 @@ export const FitsWithoutATabStop = meta.story({
 });
 
 export const UnnamedOverflowIsAPlainTabStop = meta.story({
+	tags: ["!dev", "!autodocs"],
+	render: TabStops,
 	globals: { viewport: { value: "reflow" } },
 	args: {
 		className: "min-w-lg",
@@ -89,6 +152,8 @@ export const UnnamedOverflowIsAPlainTabStop = meta.story({
 });
 
 export const ControlsInsideKeepTheirOwnTabStops = meta.story({
+	tags: ["!dev", "!autodocs"],
+	render: TabStops,
 	globals: { viewport: { value: "reflow" } },
 	args: {
 		className: "min-w-lg",
@@ -121,8 +186,10 @@ export const ControlsInsideKeepTheirOwnTabStops = meta.story({
 });
 
 export const FocusStaysWhenOverflowEnds = meta.story({
+	tags: ["!dev", "!autodocs"],
+	render: TabStops,
 	globals: { viewport: { value: "reflow" } },
-	args: { className: "min-w-lg" },
+	args: { ...Compact.input.args, className: "min-w-lg" },
 	play: async ({ canvas, userEvent }) => {
 		const scroller = await canvas.findByRole("group", { name: "Review counts" });
 		await userEvent.tab();
@@ -143,8 +210,10 @@ export const FocusStaysWhenOverflowEnds = meta.story({
 });
 
 export const OverflowAddsANamedTabStop = meta.story({
+	tags: ["!dev", "!autodocs"],
+	render: TabStops,
 	globals: { viewport: { value: "reflow" } },
-	args: { className: "min-w-lg" },
+	args: { ...Compact.input.args, className: "min-w-lg" },
 	play: async ({ canvas, userEvent }) => {
 		const scroller = await canvas.findByRole("group", { name: "Review counts" });
 		await expect(scroller).toHaveAttribute("data-overflowing");
@@ -168,4 +237,10 @@ export const OverflowAddsANamedTabStop = meta.story({
 		await userEvent.tab();
 		await expect(canvas.getByRole("button", { name: "After the table" })).toHaveFocus();
 	},
+});
+
+export const DarkMode = meta.story({
+	...Sortable.input,
+	tags: ["!dev", "!autodocs"],
+	globals: { theme: "dark", viewport: { value: "reflow" } },
 });

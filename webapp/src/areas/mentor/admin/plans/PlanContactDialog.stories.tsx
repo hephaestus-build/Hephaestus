@@ -1,5 +1,5 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import { DRAFT_PLAN, MEMBERS, PUBLISHED_PLAN } from "./fixtures";
 import { PlanContactDialog } from "./PlanContactDialog";
@@ -7,6 +7,7 @@ import { PlanContactDialog } from "./PlanContactDialog";
 const WITH_CONTACT = { ...PUBLISHED_PLAN, contact: { accountId: "3", name: "Grace Hopper" } };
 
 const meta = preview.meta({
+	parameters: { docs: modalDocs },
 	component: PlanContactDialog,
 	tags: ["autodocs"],
 	args: {

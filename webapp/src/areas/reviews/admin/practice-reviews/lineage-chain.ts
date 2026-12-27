@@ -41,7 +41,7 @@ export function isSlowGap(seconds: number): boolean {
 
 /** A dot in the tone of a status, where an icon would be too large. */
 const TONE_BG: Record<BadgeVariant, string> = {
-	default: "bg-primary",
+	default: "bg-foreground",
 	secondary: "bg-muted-foreground/60",
 	destructive: "bg-destructive",
 	outline: "bg-muted-foreground/60",
@@ -54,7 +54,7 @@ export function toneBg(variant: BadgeVariant): string {
 }
 
 const TONE_BORDER: Record<BadgeVariant, string> = {
-	default: "border-primary",
+	default: "border-foreground",
 	secondary: "border-border",
 	destructive: "border-destructive",
 	outline: "border-border",
@@ -68,7 +68,7 @@ export function toneBorder(variant: BadgeVariant): string {
 
 /** A tinted chip in the tone of a status: readable in both themes, where a filled dot would not be. */
 const TONE_CHIP: Record<BadgeVariant, string> = {
-	default: "border-primary/50 bg-primary/10 text-primary",
+	default: "border-foreground/50 bg-foreground/10 text-foreground",
 	secondary: "border-muted-foreground/40 bg-muted text-muted-foreground",
 	destructive: "border-destructive/50 bg-destructive/10 text-destructive",
 	outline: "border-muted-foreground/40 bg-muted text-muted-foreground",

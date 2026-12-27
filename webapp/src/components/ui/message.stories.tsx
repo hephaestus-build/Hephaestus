@@ -1,8 +1,17 @@
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import alicePhoto from "@/assets/alice_developer.jpg";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
-import { Message, MessageAvatar, MessageContent, MessageHeader } from "@/components/ui/message";
+import {
+	MessageGroup,
+	MessageFooter,
+	Message,
+	MessageAvatar,
+	MessageContent,
+	MessageHeader,
+} from "@/components/ui/message";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 const message =
@@ -10,7 +19,15 @@ const message =
 
 const meta = preview.meta({
 	component: Message,
+	subcomponents: { MessageGroup, MessageAvatar, MessageContent, MessageFooter, MessageHeader },
 	parameters: { layout: "padded" },
+	decorators: [
+		(Story) => (
+			<div className="mx-auto max-w-lg">
+				<Story />
+			</div>
+		),
+	],
 	globals: { viewport: { value: "reflow" } },
 	tags: ["autodocs"],
 	args: {
@@ -20,10 +37,16 @@ const meta = preview.meta({
 	},
 	render: ({ children, ...args }) => (
 		<Message {...args}>
-			<MessageAvatar aria-hidden>AD</MessageAvatar>
+			<MessageAvatar aria-hidden>
+				<Avatar>
+					<AvatarImage alt="" src={alicePhoto} />
+					<AvatarFallback>AD</AvatarFallback>
+				</Avatar>
+			</MessageAvatar>
 			<MessageContent>
-				<MessageHeader id="message-author">
-					<bdi>Alice Developer</bdi>
+				<MessageHeader>
+					<bdi id={args["aria-labelledby"]}>Alice Developer</bdi>
+					<time dateTime="2026-11-10T14:31">2:31 pm</time>
 				</MessageHeader>
 				<Bubble variant="muted">
 					<BubbleContent dir="auto" render={<p />}>
@@ -40,6 +63,13 @@ export const LongMessage = meta.story({
 		const article = canvas.getByRole("article", { name: "Alice Developer" });
 		const author = within(article).getByText("Alice Developer");
 		const content = within(article).getByText(message);
+		const photo = await within(article).findByAltText("");
+		const avatar = photo.getBoundingClientRect();
+		const name = author.getBoundingClientRect();
+		await expect(
+			Math.abs(name.top + name.height / 2 - avatar.top - avatar.height / 2),
+		).toBeLessThan(2);
+		await expect(name.left).toBeCloseTo(content.getBoundingClientRect().left, 0);
 		const text = document.createRange();
 		text.selectNodeContents(content);
 
@@ -55,20 +85,60 @@ export const LongMessage = meta.story({
 const reply = "نقلت الإعداد المشترك إلى مكان واحد كي يركّز الاختبار التالي على قرار المراجعة.";
 
 export const RightToLeft = meta.story({
-	args: { align: "start", dir: "rtl", lang: "ar", children: reply },
+	args: {
+		align: "start",
+		"aria-labelledby": "reply-author",
+		dir: "rtl",
+		lang: "ar",
+		children: reply,
+	},
 	play: async ({ canvas }) => {
 		const article = canvas.getByRole("article", { name: "Alice Developer" });
-		const avatar = within(article).getByText("AD");
+		const photo = await within(article).findByAltText("");
+		const avatar = photo.closest("[data-slot=message-avatar]");
 		const author = within(article).getByText("Alice Developer");
 		const content = within(article).getByText(reply);
 
 		await expect(article).toHaveAttribute("data-align", "start");
 		await expect(avatar).toHaveAttribute("aria-hidden", "true");
 		await expect(getComputedStyle(content).direction).toBe("rtl");
-		await expect(avatar.getBoundingClientRect().left).toBeGreaterThanOrEqual(
+		await expect(avatar?.getBoundingClientRect().left).toBeGreaterThanOrEqual(
 			content.getBoundingClientRect().right,
 		);
 		await expect(content.compareDocumentPosition(author)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
 		await expectNoPageOverflow();
 	},
+});
+
+/** Keep the timestamp with the outgoing message as it wraps. */
+export const Exchange = meta.story({
+	render: () => (
+		<MessageGroup>
+			<Message>
+				<MessageAvatar aria-hidden>AD</MessageAvatar>
+				<MessageContent>
+					<MessageHeader>Alice Developer</MessageHeader>
+					<Bubble variant="muted">
+						<BubbleContent>Could you add an example to the guide?</BubbleContent>
+					</Bubble>
+				</MessageContent>
+			</Message>
+			<Message align="end">
+				<MessageContent>
+					<Bubble>
+						<BubbleContent>I updated the example.</BubbleContent>
+					</Bubble>
+					<MessageFooter>
+						<time dateTime="2026-11-10T14:32">2:32 pm</time>
+					</MessageFooter>
+				</MessageContent>
+			</Message>
+		</MessageGroup>
+	),
+});
+
+export const DarkMode = meta.story({
+	...Exchange.input,
+	tags: ["!dev", "!autodocs"],
+	globals: { theme: "dark", viewport: { value: "reflow" } },
 });

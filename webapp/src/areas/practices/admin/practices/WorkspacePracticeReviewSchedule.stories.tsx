@@ -183,6 +183,23 @@ export const PausedBeforeItEverRan = meta.story({
 	},
 });
 
+/** Cancel restores the trigger and discards edits before the next visit. */
+export const CancelEdit = meta.story({
+	args: { schedules: [schedule({ enabled: false })] },
+	play: async ({ canvas, userEvent, args }) => {
+		const edit = canvas.getByRole("button", { name: /^Edit the recurring check/u });
+		await userEvent.click(edit);
+		await expect(edit).toHaveAttribute("aria-expanded", "true");
+		await userEvent.click(canvas.getByRole("switch", { name: "Keep checking" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Cancel" }));
+		await expect(edit).toHaveFocus();
+		await expect(edit).toHaveAttribute("aria-expanded", "false");
+		await expect(args.onReplace).not.toHaveBeenCalled();
+		await userEvent.keyboard("{Enter}");
+		await expect(canvas.getByRole("switch", { name: "Keep checking" })).not.toBeChecked();
+	},
+});
+
 export const EditAndResume = meta.story({
 	args: { schedules: [schedule({ enabled: false })] },
 	play: async ({ args, canvas, userEvent }) => {

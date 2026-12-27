@@ -33,8 +33,8 @@ export const Default = meta.story({
 		await expect(canvas.getByRole("spinbutton", { name: "month" })).toHaveValue("11");
 		await expect(canvas.getByRole("spinbutton", { name: "day" })).toHaveValue("02");
 		await expect(canvas.getByRole("spinbutton", { name: "year" })).toHaveValue("2026");
-		await expect(getComputedStyle(group).borderTopColor).toBe(
-			themeColor(group, "control-edge", "border-top-color"),
+		await expect(getComputedStyle(group).borderBottomColor).toBe(
+			themeColor(group, "input", "border-top-color"),
 		);
 		await userEvent.tab();
 		await expect(canvas.getByRole("spinbutton", { name: "month" })).toHaveFocus();
@@ -51,6 +51,7 @@ export const Default = meta.story({
 
 export const DarkMode = meta.story({
 	...Default.input,
+	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 
@@ -73,6 +74,7 @@ export const InAField = meta.story({
 
 /** Arrows move between the parts and step them, digits fill a part and move on, and Backspace empties a part. */
 export const Keyboard = meta.story({
+	tags: ["!dev", "!autodocs"],
 	args: { defaultValue: "2026-11-02" },
 	play: async ({ args, canvas, userEvent }) => {
 		const month = canvas.getByRole("spinbutton", { name: "month" });
@@ -106,6 +108,7 @@ export const Keyboard = meta.story({
 
 /** Typing a whole day into an empty field reports it once, whole. */
 export const TypeADay = meta.story({
+	tags: ["!dev", "!autodocs"],
 	args: { defaultValue: null },
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByText("First day (UTC)"));
@@ -213,5 +216,24 @@ export const Reflow = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("group", { name: "First day (UTC)" })).toBeVisible();
 		await expectNoPageOverflow();
+	},
+});
+
+/** The locale gives the order even when the surrounding page runs right to left. */
+export const RightToLeft = meta.story({
+	decorators: [
+		(Story) => (
+			<div dir="rtl">
+				<Story />
+			</div>
+		),
+	],
+	play: async ({ canvas, userEvent }) => {
+		const month = canvas.getByRole("spinbutton", { name: "month" });
+		const day = canvas.getByRole("spinbutton", { name: "day" });
+		await expect(month.getBoundingClientRect().left).toBeLessThan(day.getBoundingClientRect().left);
+		await userEvent.tab();
+		await expect(month).toHaveFocus();
+		await expect(getComputedStyle(month).backgroundColor).toBe(themeColor(month, "primary"));
 	},
 });

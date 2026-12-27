@@ -22,17 +22,18 @@
 }
 @custom-variant no-hover (@media not ((hover: hover) and (pointer: fine)));
 
+@theme {
+	--font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+	--font-mono:
+		ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+}
+
 body {
-	@apply m-0;
-	font-family:
-		-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, "Fira Sans",
-		"Droid Sans", "Helvetica Neue", sans-serif;
-	-webkit-font-smoothing: antialiased;
-	-moz-osx-font-smoothing: grayscale;
+	@apply m-0 font-sans antialiased;
 }
 
 code {
-	font-family: source-code-pro, Menlo, Monaco, Consolas, "Courier New", monospace;
+	@apply font-mono;
 }
 
 @theme inline {
@@ -62,7 +63,7 @@ code {
 	--background: var(--popover);
 	--card: var(--popover);
 
-	&[data-nested-drawer-open] {
+	&[data-covered] {
 		--background: var(--popover-covered);
 		--card: var(--popover-covered);
 	}

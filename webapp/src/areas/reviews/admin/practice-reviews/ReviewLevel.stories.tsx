@@ -1,5 +1,5 @@
 import { expect, fn, screen, waitFor, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import type { ReviewDetail, ReviewFileCoverage, ReviewJob } from "@/api/types.gen";
 import { eventLabel } from "@/areas/reviews/practice-trace/fixtures";
@@ -82,7 +82,7 @@ const factValue = (panel: HTMLElement, label: string) =>
 
 const meta = preview.meta({
 	component: ReviewLevel,
-	parameters: { layout: "fullscreen" },
+	parameters: { docs: modalDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
 	tags: ["autodocs"],
 	args: {

@@ -148,7 +148,7 @@ function ReasonSections({ reasons }: { reasons: ResultReasons }) {
 						problems={reasons.problems}
 						evidence={(problem) => <CitationBlocks citations={problem.citations} />}
 						numbered
-						raised
+						emphasized
 					/>
 				</DetailSection>
 			)}

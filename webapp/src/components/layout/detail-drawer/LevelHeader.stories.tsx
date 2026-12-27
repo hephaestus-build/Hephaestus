@@ -1,6 +1,6 @@
 import { CircleAlertIcon, TrendingUpIcon } from "lucide-react";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import type { StatusDef } from "@/components/common/status-def";
 import { StatusBadge } from "@/components/common/StatusBadge";
@@ -68,7 +68,7 @@ const summary = (
  */
 const meta = preview.meta({
 	component: LevelHeader,
-	parameters: { layout: "fullscreen" },
+	parameters: { docs: modalDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
 	tags: ["autodocs"],
 	args: {

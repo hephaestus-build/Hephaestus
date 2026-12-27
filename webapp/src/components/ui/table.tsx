@@ -12,6 +12,17 @@ import { firstNonBlank, hasText } from "@/lib/text";
 const FOCUSABLE =
 	'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
 
+/**
+ * **Use it** to compare records by column, with a caption or a short accessible name.
+ * **Not for** a list of independent summaries. Use Item.
+ *
+ * Use scoped headers. Mark quantities as numeric for aligned digits. A scrolling table with no controls
+ * gets a keyboard stop while it overflows. Interactive cells keep their own stops.
+ * For sorting, use TanStack Table with `dataTableFeatures` and `DataTableHeader`.
+ * Keep the same table markup for static data.
+ *
+ * [WAI tables](https://www.w3.org/WAI/tutorials/tables/)
+ */
 function Table({
 	"aria-label": label,
 	"aria-labelledby": labelledBy,
@@ -21,6 +32,7 @@ function Table({
 	id,
 	...props
 }: ComponentProps<"table"> & {
+	/** Classes for the scrolling wrapper around the native table. */
 	containerClassName?: string;
 	/** Draws the rounded edge a data table standing on its own gets; off for a table inside a card. */
 	bordered?: boolean;
@@ -68,8 +80,9 @@ function Table({
 			data-slot="table-container"
 			data-overflowing={overflowing ? "" : undefined}
 			className={cn(
-				"relative w-full overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-				bordered && "rounded-md border",
+				"relative w-full min-w-0 overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+				bordered &&
+					"rounded-lg border bg-card text-card-foreground [&>table>thead:not(.sticky)]:bg-muted/50",
 				containerClassName,
 			)}
 			role={named ? "group" : undefined}
@@ -95,6 +108,7 @@ function Table({
 	);
 }
 
+/** Contains the rows that identify each column. */
 function TableHeader({
 	className,
 	sticky = false,
@@ -109,6 +123,7 @@ function TableHeader({
 	);
 }
 
+/** A row group. Use a separate body for each named section. */
 function TableBody({ className, ...props }: ComponentProps<"tbody">) {
 	return (
 		<tbody
@@ -119,6 +134,7 @@ function TableBody({ className, ...props }: ComponentProps<"tbody">) {
 	);
 }
 
+/** A summary row group, such as a total. */
 function TableFooter({
 	className,
 	sticky = false,
@@ -137,13 +153,16 @@ function TableFooter({
 	);
 }
 
+/** A static row suppresses hover emphasis. A highlighted row marks the current record. */
 function TableRow({
 	className,
 	variant = "default",
 	divider = "after",
 	...props
 }: ComponentProps<"tr"> & {
+	/** Choose static for noninteractive data and highlighted for the current row. */
 	variant?: "default" | "static" | "highlighted";
+	/** Which row edges separate adjacent records. */
 	divider?: "after" | "before" | "both" | "none";
 }) {
 	return (
@@ -152,9 +171,9 @@ function TableRow({
 			data-variant={variant}
 			data-divider={divider}
 			className={cn(
-				"transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted",
+				"data-[state=selected]:bg-muted data-[variant=default]:hover:bg-muted/50 motion-safe:transition-colors motion-safe:duration-100",
 				"data-[divider=after]:border-b data-[divider=before]:border-t data-[divider=both]:border-y",
-				"data-[variant=highlighted]:bg-accent data-[variant=static]:hover:bg-transparent dark:data-[variant=highlighted]:bg-accent/30 dark:data-[variant=highlighted]:hover:bg-accent/50",
+				"data-[variant=highlighted]:bg-highlight-wash",
 				className,
 			)}
 			{...props}
@@ -164,9 +183,11 @@ function TableRow({
 
 /** Tabular figures, so a column lines up and a changing value does not shift its neighbours; alignment stays the caller's layout. */
 interface NumericCell {
+	/** Align digits without changing the horizontal placement of the cell. */
 	numeric?: boolean;
 }
 
+/** Use column or row scope to associate the heading with its cells. */
 function TableHead({
 	className,
 	numeric,
@@ -177,9 +198,9 @@ function TableHead({
 		<th
 			data-slot="table-head"
 			className={cn(
-				"h-10 px-2 text-left align-middle font-medium whitespace-nowrap text-muted-foreground [&:has([role=checkbox])]:pr-0",
+				"h-10 px-2 text-start align-middle font-medium whitespace-nowrap text-muted-foreground sm:px-3 [&:has([role=checkbox])]:pe-0",
 				numeric === true && "tabular-nums",
-				variant === "body" && "h-auto py-2 align-top whitespace-normal",
+				variant === "body" && "h-auto py-2.5 align-top whitespace-normal text-foreground",
 				className,
 			)}
 			{...props}
@@ -187,12 +208,13 @@ function TableHead({
 	);
 }
 
+/** One data value. Use numeric for aligned digits in a column. */
 function TableCell({ className, numeric, ...props }: ComponentProps<"td"> & NumericCell) {
 	return (
 		<td
 			data-slot="table-cell"
 			className={cn(
-				"p-2 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0",
+				"px-2 py-2.5 align-middle whitespace-nowrap sm:px-3 [&:has([role=checkbox])]:pe-0",
 				numeric === true && "tabular-nums",
 				className,
 			)}
@@ -201,11 +223,12 @@ function TableCell({ className, numeric, ...props }: ComponentProps<"td"> & Nume
 	);
 }
 
+/** A short visible name for the table and, when needed, its scrolling group. */
 function TableCaption({ className, ...props }: ComponentProps<"caption">) {
 	return (
 		<caption
 			data-slot="table-caption"
-			className={cn("mt-4 text-sm text-muted-foreground", className)}
+			className={cn("px-2 py-2.5 text-start text-xs text-muted-foreground sm:px-3", className)}
 			{...props}
 		/>
 	);

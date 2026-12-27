@@ -1,5 +1,5 @@
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
@@ -25,10 +25,7 @@ const editSubmit = fn();
 
 const meta = preview.meta({
 	component: WorkspacePracticeForm,
-	parameters: {
-		layout: "fullscreen",
-		chromatic: { viewports: [1440] },
-	},
+	parameters: { docs: modalDocs, layout: "fullscreen", chromatic: { viewports: [1440] } },
 	tags: ["autodocs"],
 	decorators: [withPageBehind],
 	args: {

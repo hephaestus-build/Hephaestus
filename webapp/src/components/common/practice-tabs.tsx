@@ -7,25 +7,12 @@ import type { ElementProps } from "@/components/ui/element-props";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TabsList, TabsTrigger } from "@/components/ui/tabs";
 
-/**
- * What a practice line tab changes about the primitive's line tab — its size, its padding and the
- * bar's offset onto the rail — shared by the trigger and the link so the two cannot come apart. The
- * offset is spelled twice: bare for the link, which sits in no tabs root, and under the primitive's
- * own orientation variant for the trigger, where it replaces the primitive's offset.
- */
-const LINE_TAB_SHAPE = cn(
-	"h-auto flex-none gap-1.5 px-0 pt-0 pb-2 text-sm",
-	"after:bottom-[-0.5px] group-data-[orientation=horizontal]/tabs:after:bottom-[-0.5px]",
-);
+const LINE_TAB_SHAPE = "h-auto flex-none gap-1.5 px-0 pt-0 pb-2 text-sm";
 
-/**
- * The primitive's line-variant look (`ui/tabs.tsx`, which exports no class to reuse), restated for
- * an element that is not a `TabsTrigger`: muted at rest, the current one strong with a 2 px bar
- * over the rail, current by the router's `aria-current="page"` rather than the tab's `data-selected`.
- */
+/** Router links use aria-current and draw their own marker. Tabs share the SDK indicator. */
 const LINE_TAB_LINK = cn(
-	"relative inline-flex items-center rounded-sm font-medium whitespace-nowrap text-foreground/60 transition-colors hover:text-foreground dark:text-muted-foreground dark:hover:text-foreground",
-	"after:absolute after:inset-x-0 after:h-0.5 after:bg-foreground after:opacity-0 after:transition-opacity",
+	"relative inline-flex items-center rounded-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground",
+	"after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:bg-highlight after:opacity-0 after:transition-opacity",
 	"aria-[current=page]:font-semibold aria-[current=page]:text-foreground aria-[current=page]:after:opacity-100",
 );
 
@@ -51,10 +38,10 @@ export function PracticeTabsList({ className, ...props }: ComponentProps<typeof 
 	return (
 		<TabsList
 			variant="line"
-			// `h-auto` restated under the orientation variant, which otherwise wins with its `h-8` and
-			// lets a wrapped second row of tabs spill over the content.
 			className={cn(
-				"relative z-[1] h-auto flex-wrap justify-start gap-x-4 gap-y-1 p-0 group-data-[orientation=horizontal]/tabs:h-auto",
+				"relative z-[1] h-auto flex-wrap justify-start gap-x-4 gap-y-1 p-0 group-data-[orientation=horizontal]/tabs:min-h-0",
+				// The list has no padding between its tabs and the rail.
+				"[&>[data-slot=tabs-indicator]]:after:bottom-0",
 				className,
 			)}
 			{...props}

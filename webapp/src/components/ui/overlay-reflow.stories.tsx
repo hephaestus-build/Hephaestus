@@ -32,9 +32,7 @@ import { expectNoPageOverflow, expectOverlayFollowsTrigger } from "@/stories/ref
 
 /**
  * A cross-cutting regression suite, not a component's own stories: six primitives in this kit place
- * a popup beside its trigger, and all six share one reflow hazard. It lives under `Tests/` rather than
- * beside the design-system entries because there is no `overlay-reflow` component to document — the
- * subject is the hazard, and the six primitives are its cases.
+ * a popup beside its trigger, and all six share one reflow hazard. The suite checks all six at the same width.
  *
  * A popup that grows past the viewport and is laid out in the document drags the whole page
  * sideways: a few pixels of `scrollWidth` over `clientWidth` is enough to fail WCAG 2.2 SC 1.4.10
@@ -49,7 +47,8 @@ import { expectNoPageOverflow, expectOverlayFollowsTrigger } from "@/stories/ref
  * measuring: the closed state never overflowed, which is exactly why this shipped.
  */
 const meta = preview.meta({
-	tags: ["autodocs"],
+	tags: ["!dev"],
+
 	parameters: {
 		layout: "fullscreen",
 		chromatic: { disableSnapshot: true },

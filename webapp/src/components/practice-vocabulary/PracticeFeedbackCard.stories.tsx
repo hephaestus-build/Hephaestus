@@ -406,12 +406,17 @@ export const TwoOfThreeClean = meta.story({
 			true,
 		]);
 		for (const marker of markers) {
-			await expect(marker.closest(".rounded-full")).toBeNull();
+			const wrapper = marker.closest('[data-slot="timeline-marker"]');
+			if (!wrapper) {
+				throw new Error("Missing timeline marker");
+			}
+			await expect(getComputedStyle(wrapper).backgroundColor).toBe("rgba(0, 0, 0, 0)");
 		}
-		// The card's own edge is the one strong line, with a faint shadow; the rules inside are lighter.
+		// The rules inside the card are lighter than its edge.
 		const article = canvas.getByRole("article");
 		const edge = getComputedStyle(article);
-		await expect(edge.boxShadow).not.toBe("none");
+		await expect(edge.borderTopWidth).toBe("1px");
+		await expect(edge.boxShadow).toBe("none");
 		const footer = canvas.getByRole("group", { name: "Rate this feedback" }).parentElement;
 		if (!footer) {
 			throw new Error("Expected the card's footer.");

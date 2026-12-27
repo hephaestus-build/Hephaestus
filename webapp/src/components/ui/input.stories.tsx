@@ -3,22 +3,34 @@ import { type ComponentProps, useState } from "react";
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { expectFocusRing } from "@/stories/focus";
 import { themeColor } from "@/stories/theme-color";
 
 const meta = preview.meta({
 	component: Input,
+	tags: ["autodocs"],
 	parameters: { layout: "padded" },
-	args: { "aria-label": "First day", onValueChange: fn() },
+	args: { onValueChange: fn() },
+	render: (args) => (
+		<Field className="max-w-sm">
+			<FieldLabel>Project name</FieldLabel>
+			<Input {...args} />
+		</Field>
+	),
 });
 
 export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
-		const field = canvas.getByRole("textbox", { name: "First day" });
+		const field = canvas.getByRole("textbox", { name: "Project name" });
 		await expect(getComputedStyle(field).borderTopColor).toBe(
-			themeColor(field, "control-edge", "border-top-color"),
+			themeColor(field, "input", "border-top-color"),
 		);
+		await expect(getComputedStyle(field).borderBottomColor).toBe(
+			getComputedStyle(field).borderTopColor,
+		);
+		await expect(getComputedStyle(field).boxShadow).not.toContain("inset");
 		await userEvent.tab();
 		await expectFocusRing(field);
 		await userEvent.keyboard("M");
@@ -29,6 +41,7 @@ export const Default = meta.story({
 
 export const DarkMode = meta.story({
 	...Default.input,
+	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 
@@ -38,6 +51,7 @@ function DateField(args: ComponentProps<typeof Input>) {
 	return (
 		<>
 			<Input
+				aria-label="First day"
 				{...args}
 				type="date"
 				controller={controller}
@@ -67,8 +81,9 @@ function DateField(args: ComponentProps<typeof Input>) {
 	);
 }
 
-/** A date field refuses text that is not a day, as the browser would empty it; a day it takes. */
+/** The controller rejects an invalid date before the browser can erase the value. */
 export const DateRefusesText = meta.story({
+	tags: ["!dev", "!autodocs"],
 	render: (args) => <DateField {...args} />,
 	play: async ({ args, canvas, userEvent }) => {
 		const field = canvas.getByLabelText("First day");
@@ -78,5 +93,26 @@ export const DateRefusesText = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Ask for a day" }));
 		await expect(args.onValueChange).toHaveBeenCalledOnce();
 		await expect(field).toHaveValue("2026-03-01");
+	},
+});
+
+/** A read-only value can still receive focus for copying. */
+export const ReadOnly = meta.story({
+	args: { readOnly: true, defaultValue: "Atlas" },
+	play: async ({ args, canvas, userEvent }) => {
+		const input = canvas.getByRole("textbox");
+		await userEvent.tab();
+		await expect(input).toHaveFocus();
+		await userEvent.keyboard("x");
+		await expect(input).toHaveValue("Atlas");
+		await expect(args.onValueChange).not.toHaveBeenCalled();
+	},
+});
+
+/** A disabled field leaves the tab order. Use readOnly when people still need to copy the value. */
+export const Disabled = meta.story({
+	args: { disabled: true, defaultValue: "Atlas" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("textbox")).toBeDisabled();
 	},
 });

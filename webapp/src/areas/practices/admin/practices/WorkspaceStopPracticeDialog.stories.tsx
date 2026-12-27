@@ -1,5 +1,5 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import { expectSettledVisible } from "@/stories/overlay";
 
@@ -11,6 +11,7 @@ const { name } = currentDefinition(mockPractice);
 
 const meta = preview.meta({
 	component: WorkspaceStopPracticeDialog,
+	parameters: { docs: modalDocs },
 	tags: ["autodocs"],
 	args: { practice: mockPractice, pending: false, onOpenChange: fn(), onConfirm: fn() },
 });

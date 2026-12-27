@@ -3,14 +3,14 @@ import { checkDirection } from "@ui-sdk/core/testing";
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { Calendar, calendarDefaults, CalendarMonth, CalendarNavigation } from "./calendar";
+import { Calendar, CalendarMonth, CalendarNavigation } from "./calendar";
 
 const meta = preview.meta({
 	component: Calendar,
+	subcomponents: { CalendarNavigation, CalendarMonth },
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
 	args: {
-		...calendarDefaults,
 		mode: "range",
 		today: "2026-07-15",
 		onAnchorChange: fn(),
@@ -111,5 +111,38 @@ export const RightToLeft = meta.story({
 		await expect(canvas.getByRole("gridcell", { name: /\b23 July 2026/u })).toHaveFocus();
 		await userEvent.keyboard("{ArrowRight}{ArrowUp}");
 		await expect(today).toHaveFocus();
+	},
+});
+
+/** An unavailable day keeps its place in keyboard navigation, but Enter cannot start a range. */
+export const Unavailable = meta.story({
+	args: { unavailable: ["2026-07-16"] },
+	play: async ({ canvas, userEvent, args }) => {
+		const today = canvas.getByRole("gridcell", { name: /\b15 July 2026/u });
+		today.focus();
+		await userEvent.keyboard("{ArrowRight}");
+		const day = canvas.getByRole("gridcell", { name: /\b16 July 2026/u });
+		await expect(day).toHaveFocus();
+		await expect(day).toHaveAttribute("aria-disabled", "true");
+		await expect(getComputedStyle(day).textDecorationLine).toContain("line-through");
+		await userEvent.keyboard("{Enter}");
+		await expect(args.onAnchorChange).not.toHaveBeenCalled();
+		await expect(args.onValueChange).not.toHaveBeenCalled();
+	},
+});
+
+/** A completed range keeps a visible focus outline on the selected endpoint. */
+export const DarkMode = meta.story({
+	tags: ["!dev", "!autodocs"],
+	args: { defaultValue: ["2026-07-13", "2026-07-17"] },
+	globals: { theme: "dark", viewport: { value: "reflow" } },
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.tab();
+		const first = canvas.getByRole("gridcell", { name: /\b13 July 2026/u });
+		first.focus();
+		await expect(first).toHaveAttribute("aria-selected", "true");
+		await expect(getComputedStyle(first).outlineColor).not.toBe(
+			getComputedStyle(first).backgroundColor,
+		);
 	},
 });

@@ -126,6 +126,8 @@ export const RowDetail = meta.story({
 		detail.getByText("Workspace");
 
 		await userEvent.tab();
+		await expect(detail.getByRole("region", { name: "Event details" })).toHaveFocus();
+		await userEvent.tab();
 		await expect(detail.getByRole("button", { name: "Copy raw data" })).toHaveFocus();
 		await userEvent.keyboard("{Escape}");
 		await waitFor(async () => {

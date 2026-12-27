@@ -2,13 +2,6 @@ import { cva, type VariantProps } from "class-variance-authority";
 
 import { cn } from "cn";
 
-/**
- * ⚠️ Diverges from the shadcn registry — `shadcn add empty` drops the following; re-apply it.
- *
- * `Empty` takes a `variant`. Upstream's base sets `border-dashed` with no border width, so its
- * dashed edge never renders; `outlined` owns both, and `plain` (default) is for an empty state inside
- * a card or panel that already draws the boundary.
- */
 const emptyVariants = cva(
 	"flex w-full min-w-0 flex-1 flex-col items-center justify-center gap-4 rounded-lg p-6 text-center text-balance",
 	{
@@ -24,6 +17,13 @@ const emptyVariants = cva(
 	},
 );
 
+/**
+ * **Use it** when a successful request returns no items or no results match a filter.
+ * **Not for** a request that is still running or failed. Use Skeleton or Alert.
+ *
+ * Say what is missing and offer one useful next step. Use the plain variant inside a panel
+ * that already has an edge.
+ */
 function Empty({
 	className,
 	variant = "plain",
@@ -39,11 +39,12 @@ function Empty({
 	);
 }
 
+/** Groups an illustration, title and explanation. */
 function EmptyHeader({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
 			data-slot="empty-header"
-			className={cn("flex max-w-sm flex-col items-center gap-2", className)}
+			className={cn("flex w-full max-w-sm min-w-0 flex-col items-center gap-2", className)}
 			{...props}
 		/>
 	);
@@ -64,6 +65,7 @@ const emptyMediaVariants = cva(
 	},
 );
 
+/** An optional illustration. Use the icon variant for a small decorative symbol. */
 function EmptyMedia({
 	className,
 	variant = "default",
@@ -79,22 +81,13 @@ function EmptyMedia({
 	);
 }
 
+/** Name the missing content or describe the empty result. */
 function EmptyTitle({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
 			data-slot="empty-title"
-			className={cn("text-sm font-medium tracking-tight", className)}
-			{...props}
-		/>
-	);
-}
-
-function EmptyDescription({ className, ...props }: React.ComponentProps<"p">) {
-	return (
-		<div
-			data-slot="empty-description"
 			className={cn(
-				"text-sm/relaxed text-muted-foreground [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary",
+				"max-w-full text-base leading-snug font-semibold tracking-tight wrap-anywhere",
 				className,
 			)}
 			{...props}
@@ -102,6 +95,21 @@ function EmptyDescription({ className, ...props }: React.ComponentProps<"p">) {
 	);
 }
 
+/** Explain how this view fills or what the reader can try. */
+function EmptyDescription({ className, ...props }: React.ComponentProps<"div">) {
+	return (
+		<div
+			data-slot="empty-description"
+			className={cn(
+				"max-w-full text-sm/relaxed wrap-anywhere text-muted-foreground [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary",
+				className,
+			)}
+			{...props}
+		/>
+	);
+}
+
+/** An optional next step, such as a button to clear filters. */
 function EmptyContent({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div

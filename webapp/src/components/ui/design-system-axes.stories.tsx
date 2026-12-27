@@ -24,6 +24,7 @@ import { paintedLayers } from "@/stories/focus";
  * page already asserts on, or whose loss is a type error, is not repeated here.
  */
 const meta = preview.meta({
+	tags: ["!dev"],
 	parameters: { layout: "padded", controls: { disable: true } },
 });
 
@@ -256,7 +257,7 @@ export const BandedHeaderIsFlush = meta.story({
 			throw new Error("No card");
 		}
 		await expect(header.getBoundingClientRect().top).toBeCloseTo(
-			card.getBoundingClientRect().top,
+			card.getBoundingClientRect().top + card.clientTop,
 			0,
 		);
 	},

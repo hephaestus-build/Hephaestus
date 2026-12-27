@@ -7,22 +7,6 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { expectFocusRing, expectSolidFocusLine } from "@/stories/focus";
 import { themeColor } from "@/stories/theme-color";
 
-/**
- * A toggle carries four states at once, and each one owns a different channel so that no two of them
- * can look alike: **hover** paints the background, **selection** sets the border colour and the type
- * weight, **focus-visible** draws the ring and its solid outline, **disabled** drops the opacity.
- *
- * Selection stays off the background on purpose. `--muted`, `--accent` and `--secondary` are one and
- * the same colour in this theme, so any pressed background is also the hover background — which is
- * how a chosen filter came to look exactly like the filter the pointer happened to be resting on, on
- * every segmented picker in the app at once.
- *
- * The weight is not decoration. WCAG 2.2 SC 1.4.1 does not accept a hue as the only visual sign of
- * which item is chosen, and a border colour is still a hue, so the selected segment is also the bold
- * one.
- *
- * @see https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html
- */
 const meta = preview.meta({
 	component: Toggle,
 	parameters: { layout: "padded" },
@@ -37,12 +21,16 @@ export const Default = meta.story({
 		await expect(toggle).not.toHaveAttribute("data-pressed");
 		await expect(toggle).toHaveAttribute("aria-pressed", "false");
 		await expect(getComputedStyle(toggle).borderTopColor).toBe(
-			themeColor(toggle, "input", "border-top-color"),
+			themeColor(toggle, "button-outline-edge", "border-top-color"),
 		);
 	},
 });
 
-export const DefaultDark = meta.story({ ...Default.input, globals: { theme: "dark" } });
+export const DefaultDark = meta.story({
+	...Default.input,
+	tags: ["!dev", "!autodocs"],
+	globals: { theme: "dark" },
+});
 
 /** The same toggle holding the chosen value. */
 export const Pressed = meta.story({
@@ -57,7 +45,11 @@ export const Pressed = meta.story({
 	},
 });
 
-export const PressedDark = meta.story({ ...Pressed.input, globals: { theme: "dark" } });
+export const PressedDark = meta.story({
+	...Pressed.input,
+	tags: ["!dev", "!autodocs"],
+	globals: { theme: "dark" },
+});
 
 /** `quiet` takes the quiet button's look, for a toggle in a row of quiet actions, such as a vote. */
 export const QuietPressed = meta.story({
@@ -105,6 +97,7 @@ export const FocusedWhilePressed = meta.story({
 
 export const FocusedWhilePressedDark = meta.story({
 	...FocusedWhilePressed.input,
+	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 
@@ -143,7 +136,7 @@ function StateBoard() {
 	);
 }
 
-async function expectOneChannelPerState(canvas: StoryContext["canvas"]) {
+async function expectDistinctStates(canvas: StoryContext["canvas"]) {
 	const toggleNamed = (name: string) => canvas.getByRole("button", { name });
 
 	const selected = getComputedStyle(toggleNamed("Selected"));
@@ -155,7 +148,9 @@ async function expectOneChannelPerState(canvas: StoryContext["canvas"]) {
 	await expect(selected.borderTopColor).not.toBe(plain.borderTopColor);
 	await expect(Number(selected.fontWeight)).toBeGreaterThan(Number(plain.fontWeight));
 
-	await expect(selected.backgroundColor).toBe(plain.backgroundColor);
+	await expect(selected.backgroundColor).toBe(
+		themeColor(toggleNamed("Selected"), "highlight-wash"),
+	);
 	await expect(selected.backgroundColor).not.toBe(hovered.backgroundColor);
 	await expect(hovered.borderTopColor).toBe(plain.borderTopColor);
 	await expect(hovered.fontWeight).toBe(plain.fontWeight);
@@ -205,17 +200,18 @@ export const States = meta.story({
 	parameters: { controls: { disable: true } },
 	render: () => <StateBoard />,
 	play: async ({ canvas }) => {
-		await expectOneChannelPerState(canvas);
+		await expectDistinctStates(canvas);
 		await expectSegmentsJoinOnce(canvas);
 	},
 });
 
 /**
- * The same board on the dark palette, where `--primary` inverts from near-black to white. The class
+ * The same board with the brighter ember used on dark surfaces. The class
  * sits on a wrapper rather than on the theme global so that the Docs page can show both palettes at
  * once instead of repainting itself.
  */
 export const StatesOnDark = meta.story({
+	tags: ["!dev", "!autodocs"],
 	parameters: { controls: { disable: true } },
 	render: () => (
 		<div className="dark rounded-lg border border-border bg-background p-4 text-foreground">
@@ -223,7 +219,7 @@ export const StatesOnDark = meta.story({
 		</div>
 	),
 	play: async ({ canvas }) => {
-		await expectOneChannelPerState(canvas);
+		await expectDistinctStates(canvas);
 		await expectSegmentsJoinOnce(canvas);
 	},
 });

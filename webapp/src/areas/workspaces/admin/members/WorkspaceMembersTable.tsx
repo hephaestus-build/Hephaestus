@@ -159,7 +159,7 @@ function MemberRoleSelect({ member, items, onRoleChange }: MemberRoleSelectProps
 			items={items}
 			disabled={pending}
 			onValueChange={(next) => {
-				if (next !== role && trigger.current !== null) {
+				if (next !== null && next !== role && trigger.current !== null) {
 					onRoleChange(member, next, trigger.current);
 				}
 			}}
@@ -730,7 +730,9 @@ export function WorkspaceMembersTable({
 						<Select
 							value={`${table.state.pagination.pageSize}`}
 							onValueChange={(value) => {
-								table.setPageSize(Number(value));
+								if (value !== null) {
+									table.setPageSize(Number(value));
+								}
 							}}
 							items={pageSizeItems}
 						>

@@ -13,9 +13,10 @@ import {
 	Router,
 	RouterProvider,
 } from "@tanstack/react-router";
+import isChromatic from "chromatic/isChromatic";
 import { isCommonAssetRequest } from "msw";
 import { initialize, mswLoader } from "msw-storybook-addon";
-import { createContext, type ReactNode, useContext } from "react";
+import { createContext, lazy, type ReactNode, useContext } from "react";
 import { flushSync } from "react-dom";
 import { clearAllMocks, configure, type MockInstance, sb, spyOn } from "storybook/test";
 
@@ -149,25 +150,14 @@ function StorybookThemeProvider({ theme, children }: { theme: string; children: 
 	);
 }
 
-/*
- * The page setup every runner shares: the Storybook UI, Chromatic and the story tests open a story on
- * the same page, so a play function that passes in one passes in the others.
- *
- * Every animation and transition ends the moment it starts. A zero-duration animation applies its end
- * state when the style resolves, so an overlay never shows the opacity-0 first frame of its fade, in
- * which `toBeVisible()` reads it as hidden and fails by chance. The emulated reduced motion keeps fades,
- * so it does not prevent that frame. UI SDK's mount and unmount waits on `getAnimations()` resolve at
- * once. Two kinds of story still need time:
- * - one that tests a transition itself opts out with `withAnimationTime`;
- * - one that tests an overlay's arrival through UI SDK's `data-starting-style` frame, a lifecycle marker
- *   rather than a duration, waits with `expectSettledVisible`.
- * A popup holds that frame's styles until the next one, whatever the duration, so here the frame
- * starts opaque. Reduced motion leaves only the fade, and `translate` also centres a dialog.
- */
+// Automated plays need stable frames for focus and visibility assertions. Release the clock
+// for people exploring a story after its play and for standalone docs such as the library.
+const automated = import.meta.env.MODE === "test" || isChromatic();
+document.documentElement.toggleAttribute("data-story-testing", automated);
 if (document.head.querySelector("style[data-story-no-animation-time]") === null) {
 	const style = document.createElement("style");
 	style.dataset.storyNoAnimationTime = "";
-	const scope = `:root:not([${ANIMATION_TIME_ATTRIBUTE}])`;
+	const scope = `:root[data-story-testing]:not([${ANIMATION_TIME_ATTRIBUTE}])`;
 	style.textContent = `${scope} *, ${scope} *::before, ${scope} *::after {
 	animation-duration: 0s !important;
 	animation-delay: 0s !important;
@@ -195,7 +185,10 @@ function animateWithoutTime(
 	keyframes: Keyframe[] | PropertyIndexedKeyframes | null,
 	options?: number | KeyframeAnimationOptions,
 ): Animation {
-	if (document.documentElement.hasAttribute(ANIMATION_TIME_ATTRIBUTE)) {
+	if (
+		document.documentElement.dataset.storyTesting === undefined ||
+		document.documentElement.hasAttribute(ANIMATION_TIME_ATTRIBUTE)
+	) {
 		return timedAnimate.call(this, keyframes, options);
 	}
 	const timing = typeof options === "object" ? options : {};
@@ -220,6 +213,7 @@ const KEY_ERRORS = [
 let consoleErrors: MockInstance<typeof console.error> | undefined;
 
 const beforeEachStory = () => {
+	document.documentElement.dataset.storyTesting = "";
 	clearAllMocks();
 	consoleErrors = spyOn(console, "error");
 	// The UI SDK keeps its live regions on the document, outside any story's canvas, and makes a new one
@@ -231,11 +225,13 @@ const beforeEachStory = () => {
 	// An error stays until the reader closes it, and every story shares the toast queue. Left open, it adds
 	// its button and its list item to the stories that follow.
 	return () => {
+		document.documentElement.toggleAttribute("data-story-testing", automated);
 		toast.dismiss();
 	};
 };
 
 const afterEachStory = () => {
+	document.documentElement.toggleAttribute("data-story-testing", automated);
 	const keyErrors = (consoleErrors?.mock.calls ?? [])
 		.map((args) => args.map(String).join(" "))
 		.filter((text) => KEY_ERRORS.some((pattern) => pattern.test(text)));
@@ -309,6 +305,9 @@ const mountSettled: NonNullable<Preview["mount"]> = (context) => async (ui) => {
 	return context.canvas;
 };
 
+/** Use on a meta when any example opens a modal on mount. Inline examples share one focus scope. */
+export const modalDocs = { page: lazy(async () => import("./ModalDocs")) };
+
 export default definePreview({
 	// A story test plays at the width that Chromatic snapshots, 1440 px, unless the story names another
 	// viewport. Before each story the test resizes the page to this global, or to 1200 px without it.
@@ -346,6 +345,7 @@ export default definePreview({
 			},
 		},
 		docs: {
+			page: lazy(async () => import("./ComponentDocs")),
 			story: {
 				inline: true,
 			},

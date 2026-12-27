@@ -1,5 +1,5 @@
 import { Trash2Icon, UploadIcon } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 
 import { cn } from "cn";
 import type { PracticeVisual as PracticeVisualValue } from "@/api/types.gen";
@@ -21,8 +21,8 @@ import {
 	MAX_SVG_SIZE,
 	MAX_VISUAL_ALT_LENGTH,
 	NO_VISUAL,
-	readSvgFile,
 } from "./practice-guidance-draft";
+import { SvgFileInput } from "./SvgFileInput";
 
 export interface PracticeVisualEditorProps {
 	/** The visual being written. An empty `svg` means the practice has no visual. */
@@ -45,19 +45,8 @@ export function PracticeVisualEditor({
 	svgError,
 	altError,
 }: PracticeVisualEditorProps) {
-	const fileInput = useRef<HTMLInputElement>(null);
 	const [uploadError, setUploadError] = useState<string>();
 	const present = hasVisual(value);
-
-	const upload = async (file: File) => {
-		const read = await readSvgFile(file);
-		if ("problem" in read) {
-			setUploadError(read.problem);
-			return;
-		}
-		setUploadError(undefined);
-		onChange({ ...value, svg: read.svg });
-	};
 
 	return (
 		<FieldSet>
@@ -68,16 +57,15 @@ export function PracticeVisualEditor({
 			</FieldDescription>
 
 			<div className="flex flex-wrap items-center gap-2">
-				<Button
-					type="button"
-					variant="outline"
-					size="sm"
+				<SvgFileInput
+					draft={value}
+					onRead={(svg) => onChange({ ...value, svg })}
+					onError={setUploadError}
 					aria-describedby={hasText(uploadError) ? "practice-visual-upload-error" : undefined}
-					onClick={() => fileInput.current?.click()}
 				>
 					<UploadIcon data-icon="inline-start" aria-hidden />
 					Upload SVG
-				</Button>
+				</SvgFileInput>
 				{present && (
 					<Button
 						type="button"
@@ -93,21 +81,6 @@ export function PracticeVisualEditor({
 						Remove
 					</Button>
 				)}
-				<input
-					ref={fileInput}
-					type="file"
-					accept=".svg,image/svg+xml"
-					aria-label="SVG file for the visual"
-					className="hidden"
-					onChange={(event) => {
-						const file = event.target.files?.[0];
-						// Cleared so choosing the same file again still reports a change.
-						event.target.value = "";
-						if (file) {
-							void upload(file);
-						}
-					}}
-				/>
 			</div>
 			{hasText(uploadError) && (
 				<div

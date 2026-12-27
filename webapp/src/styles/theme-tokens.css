@@ -12,8 +12,8 @@
 }
 
 /*
- * White ground, warm paper and warm ink, and ember as the one accent. The neutrals lean to the hue of
- * the figure (50) with almost no chroma, so nothing beside the figure reads as brown.
+ * Keep text and surfaces neutral. Reserve warm hues for the flame, actions, selections and focus.
+ * Hover on a row uses a neutral fill.
  *
  * `.light` scopes the light tokens to a subtree of a dark page, as `.dark` does on a light one.
  * Only the tokens: the `dark:` variant still follows the page.
@@ -21,77 +21,87 @@
 :root,
 .light {
 	--background: oklch(1 0 0);
-	--foreground: oklch(0.17 0.008 50);
+	--foreground: oklch(0.17 0 0);
 	--card: oklch(1 0 0);
-	--card-foreground: oklch(0.17 0.008 50);
+	--card-foreground: oklch(0.17 0 0);
 	--popover: oklch(1 0 0);
-	--popover-foreground: oklch(0.17 0.008 50);
+	--popover-foreground: oklch(0.17 0 0);
 	/* A drawer level another level covers. Light mode recedes it with the drawer's brightness filter. */
 	--popover-covered: oklch(1 0 0);
 	/* What a modal drawer lays over the page behind it. */
-	--scrim: oklch(0.17 0.008 50 / 28%);
-	--primary: oklch(0.2 0.008 50);
-	--primary-foreground: oklch(0.99 0 0);
-	--secondary: oklch(0.965 0.004 60);
-	--secondary-foreground: oklch(0.2 0.008 50);
-	--muted: oklch(0.965 0.004 60);
-	--muted-foreground: oklch(0.505 0.013 50);
-	--accent: oklch(0.965 0.004 60);
-	--accent-foreground: oklch(0.2 0.008 50);
-	/* Each status tone has a hue and a lightness of its own beside ember. For a reader who does not see
-	   red and green alike they come close, so a status always has its icon and its words. */
-	--destructive: oklch(0.45 0.18 14);
-	--destructive-foreground: oklch(0.99 0 0);
-	--success: oklch(0.49 0.112 158);
+	--scrim: oklch(0.17 0 0 / 28%);
+	/* Ember deep enough for white words. Hover deepens it: a translucent fill loses their contrast. */
+	--primary: oklch(0.585 0.2 36);
+	--primary-hover: oklch(0.54 0.189 35);
+	--primary-foreground: oklch(1 0 0);
+	--secondary: oklch(0.949 0.003 260);
+	--secondary-hover: oklch(0.91 0.005 260);
+	--secondary-foreground: oklch(0.2 0 0);
+	--muted: oklch(0.965 0 0);
+	--muted-foreground: oklch(0.505 0.004 265);
+	--accent: oklch(0.965 0 0);
+	--accent-foreground: oklch(0.2 0 0);
+	/* A red label on a tinted row needs a deeper red than a button with white text. */
+	--destructive: oklch(0.525 0.204 25);
+	--destructive-fill: oklch(0.585 0.222 25);
+	--destructive-hover: var(--destructive);
+	--destructive-foreground: oklch(1 0 0);
+	--success: oklch(0.49 0.125 152);
 	--success-foreground: oklch(0.99 0 0);
-	--warning: oklch(0.41 0.087 82);
+	--warning: oklch(0.505 0.107 72);
+	--warning-tint: oklch(0.815 0.16 81);
 	--warning-foreground: oklch(0.99 0 0);
-	--border: oklch(0.912 0.005 60);
-	--input: oklch(0.88 0.007 60);
-	--control-edge: oklch(0.62 0.013 50);
-	/* Ink, not ember: focus must stay visible on a surface that ember already marks as selected, and
-	   must not read as an error or a warning on a field. */
-	--ring: oklch(0.32 0.012 50);
+	--border: oklch(0.922 0 0);
+	--input: oklch(0.91 0 0);
+	/* The lightest edge that keeps 3:1 on the page, the sidebar and `muted`. */
+	--control-edge: oklch(0.64 0.004 265);
+	/* One focus color for every control, also a destructive or an invalid one. The edge of a field says
+	   what is wrong, and the halo says where the reader is. */
+	--ring: oklch(0.56 0.19 36);
 	/* The halo alone shows focus on a control without an edge, so it has the contrast of an edge. */
-	--focus-halo: color-mix(in oklab, var(--ring) 60%, transparent);
-	--chart-1: oklch(0.665 0.195 43);
-	--chart-2: oklch(0.52 0.09 195);
-	--chart-3: oklch(0.36 0.02 50);
-	--chart-4: oklch(0.76 0.13 85);
-	--chart-5: oklch(0.55 0.12 330);
-	--radius: 0.75rem;
-	--sidebar: oklch(0.982 0.003 60);
-	--sidebar-foreground: oklch(0.17 0.008 50);
-	--sidebar-primary: oklch(0.2 0.008 50);
+	--focus-halo: color-mix(in oklab, var(--ring) 75%, transparent);
+	--chart-1: oklch(0.67 0.21 40);
+	--chart-2: oklch(0.555 0.094 192);
+	--chart-3: oklch(0.54 0.184 260);
+	--chart-4: oklch(0.66 0.132 82);
+	--chart-5: oklch(0.555 0.175 310);
+	--radius: 0.625rem;
+	--sidebar: oklch(0.982 0 0);
+	--sidebar-foreground: oklch(0.17 0 0);
+	/* Ink: the sidebar uses it for the tile of a workspace, which is an identity and not an action. */
+	--sidebar-primary: oklch(0.2 0 0);
 	--sidebar-primary-foreground: oklch(0.99 0 0);
-	--sidebar-accent: oklch(0.945 0.006 60);
-	--sidebar-accent-foreground: oklch(0.2 0.008 50);
-	--sidebar-border: oklch(0.92 0.005 60);
-	--sidebar-ring: oklch(0.32 0.012 50);
-	--code: oklch(0.98 0.003 60);
-	--code-header: oklch(0.955 0.005 60);
+	--sidebar-accent: oklch(0.945 0 0);
+	--sidebar-accent-foreground: oklch(0.2 0 0);
+	--sidebar-border: oklch(0.92 0 0);
+	--sidebar-ring: oklch(0.56 0.19 36);
+	--code: oklch(0.98 0 0);
+	--code-header: oklch(0.955 0 0);
 
 	/* Ember for a mark without words: an edge, a dot, a bar. Words on it are ink in both modes. */
-	--brand: oklch(0.67 0.195 43);
-	--brand-foreground: oklch(0.17 0.008 50);
+	--brand: oklch(0.67 0.21 40);
+	--brand-foreground: oklch(0.17 0 0);
 	/* Ember for words and small icons, deep enough to read on white and on its own wash. */
-	--highlight: oklch(0.55 0.17 41);
+	--highlight: oklch(0.56 0.19 36);
 	--highlight-foreground: oklch(0.99 0 0);
 	/* The one warm surface of a page, and the words or the row that Hephaestus points at. */
-	--warm: oklch(0.944 0.039 66);
-	--warm-foreground: oklch(0.17 0.008 50);
-	--marked: oklch(0.894 0.077 67.2);
-	--marked-foreground: oklch(0.17 0.008 50);
-	/* A sheet of paper that lies on the page: a card, a menu, a panel. */
-	--paper: 0 1px 1px rgb(48 34 26 / 0.04), 0 10px 20px -14px rgb(48 34 26 / 0.18);
-	--raised: 0 2px 4px rgb(48 34 26 / 0.06), 0 18px 36px -16px rgb(48 34 26 / 0.28);
+	--warm: oklch(0.96 0.029 52);
+	--warm-foreground: oklch(0.17 0 0);
+	--marked: oklch(0.913 0.059 54);
+	--marked-foreground: oklch(0.17 0 0);
+	/* Low elevation for a movable control or a floating panel. */
+	--paper: 0 1px 1px rgb(0 0 0 / 0.04), 0 10px 20px -14px rgb(0 0 0 / 0.18);
+	--raised: 0 2px 4px rgb(0 0 0 / 0.06), 0 18px 36px -16px rgb(0 0 0 / 0.28);
 
 	--button-outline: var(--background);
 	--button-outline-hover: var(--muted);
-	--button-outline-edge: var(--input);
+	--button-outline-edge: var(--border);
 	--button-ghost-hover: var(--muted);
 	--highlight-wash: color-mix(in oklab, var(--warm) 55%, transparent);
 	--success-wash: color-mix(in oklab, var(--success) 9%, transparent);
+	--badge-destructive: color-mix(in oklab, var(--destructive) 10%, transparent);
+	--badge-success: color-mix(in oklab, var(--success) 10%, transparent);
+	--badge-warning: color-mix(in oklab, var(--warning-tint) 18%, transparent);
 	--success-pressed: color-mix(in oklab, var(--success) 10%, transparent);
 	--success-pressed-hover: color-mix(in oklab, var(--success) 13%, transparent);
 	--destructive-pressed: color-mix(in oklab, var(--destructive) 6%, transparent);
@@ -148,58 +158,63 @@
 	 * changes a near-black surface. Page 0.15 < card 0.187 < overlay 0.218; a covered drawer level
 	 * recedes to 0.172, below the level in front of it.
 	 */
-	--background: oklch(0.15 0.002 50);
-	--foreground: oklch(0.97 0.004 70);
-	--card: oklch(0.187 0.0025 50);
-	--card-foreground: oklch(0.97 0.004 70);
-	--popover: oklch(0.218 0.003 50);
-	--popover-foreground: oklch(0.97 0.004 70);
-	--popover-covered: oklch(0.172 0.0025 50);
+	--background: oklch(0.15 0 0);
+	--foreground: oklch(0.97 0 0);
+	--card: oklch(0.187 0 0);
+	--card-foreground: oklch(0.97 0 0);
+	--popover: oklch(0.218 0 0);
+	--popover-foreground: oklch(0.97 0 0);
+	--popover-covered: oklch(0.172 0 0);
 	--scrim: oklch(0 0 0 / 55%);
-	--primary: oklch(0.97 0.004 70);
-	--primary-foreground: oklch(0.2 0.008 50);
-	--secondary: oklch(0.275 0.004 50);
-	--secondary-foreground: oklch(0.97 0.004 70);
-	--muted: oklch(0.275 0.004 50);
-	--muted-foreground: oklch(0.72 0.012 60);
-	--accent: oklch(0.275 0.004 50);
-	--accent-foreground: oklch(0.97 0.004 70);
-	--destructive: oklch(0.71 0.175 15);
-	--destructive-foreground: oklch(0.17 0.008 50);
-	--success: oklch(0.78 0.14 165);
-	--success-foreground: oklch(0.17 0.008 50);
-	--warning: oklch(0.88 0.13 95);
-	--warning-foreground: oklch(0.17 0.008 50);
-	--border: oklch(0.31 0.004 50);
-	--input: oklch(0.34 0.005 50);
-	--control-edge: oklch(0.56 0.013 50);
-	--ring: oklch(0.87 0.008 60);
-	--focus-halo: color-mix(in oklab, var(--ring) 45%, transparent);
+	--primary: oklch(0.7 0.2 43);
+	--primary-hover: oklch(0.755 0.166 51);
+	--primary-foreground: oklch(0.17 0 0);
+	--secondary: oklch(0.293 0.004 260);
+	--secondary-hover: oklch(0.35 0.006 260);
+	--secondary-foreground: oklch(0.97 0 0);
+	--muted: oklch(0.275 0 0);
+	--muted-foreground: oklch(0.72 0.004 265);
+	--accent: oklch(0.275 0 0);
+	--accent-foreground: oklch(0.97 0 0);
+	--destructive: oklch(0.715 0.175 24);
+	--destructive-fill: var(--destructive);
+	--destructive-hover: oklch(0.76 0.14 24);
+	--destructive-foreground: oklch(0.17 0 0);
+	--success: oklch(0.78 0.16 153);
+	--success-foreground: oklch(0.17 0 0);
+	--warning: oklch(0.84 0.155 83);
+	--warning-tint: var(--warning);
+	--warning-foreground: oklch(0.17 0 0);
+	--border: oklch(0.31 0 0);
+	--input: oklch(0.355 0 0);
+	--control-edge: oklch(0.54 0.004 265);
+	--ring: oklch(0.755 0.16 50);
+	--focus-halo: color-mix(in oklab, var(--ring) 55%, transparent);
 	--chart-1: oklch(0.72 0.17 47);
-	--chart-2: oklch(0.72 0.1 195);
-	--chart-3: oklch(0.82 0.015 60);
-	--chart-4: oklch(0.82 0.13 88);
-	--chart-5: oklch(0.7 0.13 330);
-	--sidebar: oklch(0.178 0.0025 50);
-	--sidebar-foreground: oklch(0.97 0.004 70);
-	--sidebar-primary: oklch(0.97 0.004 70);
-	--sidebar-primary-foreground: oklch(0.2 0.008 50);
-	--sidebar-accent: oklch(0.255 0.004 50);
-	--sidebar-accent-foreground: oklch(0.97 0.004 70);
-	--sidebar-border: oklch(0.27 0.004 50);
-	--sidebar-ring: oklch(0.87 0.008 60);
-	--code: oklch(0.168 0.0025 50);
-	--code-header: oklch(0.218 0.003 50);
+	--chart-2: oklch(0.755 0.12 190);
+	--chart-3: oklch(0.72 0.14 260);
+	--chart-4: oklch(0.83 0.148 85);
+	--chart-5: oklch(0.735 0.156 310);
+	--sidebar: oklch(0.178 0 0);
+	--sidebar-foreground: oklch(0.97 0 0);
+	--sidebar-primary: oklch(0.97 0 0);
+	--sidebar-primary-foreground: oklch(0.2 0 0);
+	--sidebar-accent: oklch(0.255 0 0);
+	--sidebar-accent-foreground: oklch(0.97 0 0);
+	--sidebar-border: oklch(0.27 0 0);
+	--sidebar-ring: oklch(0.755 0.16 50);
+	--code: oklch(0.168 0 0);
+	--code-header: oklch(0.218 0 0);
 
-	--brand: oklch(0.71 0.18 45);
-	--brand-foreground: oklch(0.17 0.008 50);
-	--highlight: oklch(0.77 0.145 54);
-	--highlight-foreground: oklch(0.17 0.008 50);
-	--warm: oklch(0.287 0.033 52.4);
-	--warm-foreground: oklch(0.97 0.004 70);
-	--marked: oklch(0.434 0.086 56.7);
-	--marked-foreground: oklch(0.97 0.004 70);
-	--paper: 0 0 #0000;
+	--brand: oklch(0.7 0.2 43);
+	--brand-foreground: oklch(0.17 0 0);
+	--highlight: oklch(0.755 0.16 50);
+	--highlight-foreground: oklch(0.17 0 0);
+	--warm: oklch(0.287 0.043 39);
+	--warm-foreground: oklch(0.97 0 0);
+	--marked: oklch(0.417 0.101 40);
+	--marked-foreground: oklch(0.97 0 0);
+	--paper: inset 0 1px rgb(255 255 255 / 0.035), 0 2px 6px rgb(0 0 0 / 0.15);
 	--raised: 0 18px 36px -12px rgb(0 0 0 / 0.6);
 
 	--button-outline: color-mix(in oklab, var(--input) 30%, transparent);
@@ -208,6 +223,9 @@
 	--button-ghost-hover: color-mix(in oklab, var(--muted) 60%, transparent);
 	--highlight-wash: color-mix(in oklab, var(--warm) 60%, transparent);
 	--success-wash: color-mix(in oklab, var(--success) 13%, transparent);
+	--badge-destructive: color-mix(in oklab, var(--destructive) 10%, transparent);
+	--badge-success: color-mix(in oklab, var(--success) 20%, transparent);
+	--badge-warning: color-mix(in oklab, var(--warning-tint) 20%, transparent);
 	--success-pressed: color-mix(in oklab, var(--success) 18%, transparent);
 	--success-pressed-hover: color-mix(in oklab, var(--success) 23%, transparent);
 	--destructive-pressed: color-mix(in oklab, var(--destructive) 13%, transparent);
@@ -266,8 +284,10 @@
 	--color-popover-foreground: var(--popover-foreground);
 	--color-scrim: var(--scrim);
 	--color-primary: var(--primary);
+	--color-primary-hover: var(--primary-hover);
 	--color-primary-foreground: var(--primary-foreground);
 	--color-secondary: var(--secondary);
+	--color-secondary-hover: var(--secondary-hover);
 	--color-secondary-foreground: var(--secondary-foreground);
 	--color-muted: var(--muted);
 	--color-muted-foreground: var(--muted-foreground);
@@ -280,6 +300,8 @@
 	--color-marked: var(--marked);
 	--color-marked-foreground: var(--marked-foreground);
 	--color-destructive: var(--destructive);
+	--color-destructive-fill: var(--destructive-fill);
+	--color-destructive-hover: var(--destructive-hover);
 	--color-destructive-foreground: var(--destructive-foreground);
 	--color-success: var(--success);
 	--color-success-foreground: var(--success-foreground);
@@ -298,15 +320,15 @@
 	/* Overrides Tailwind's flat 2px so the step below `sm` tracks `--radius` like the rest of the scale. */
 	--radius-xs: calc(var(--radius) / 3);
 	--radius-sm: calc(var(--radius) / 2);
-	--radius-md: calc(var(--radius) * 0.75);
+	--radius-md: calc(var(--radius) - 0.125rem);
 	--radius-lg: var(--radius);
-	--radius-xl: calc(var(--radius) * 4 / 3);
+	--radius-xl: calc(var(--radius) + 0.25rem);
 	/* Tailwind's scale stops at `xs` (12px); counters, meta lines and shortcut hints need one step below it. */
 	--text-2xs: 0.6875rem;
 	--text-2xs--line-height: calc(1 / 0.6875);
 	/* Two depths, a sheet and what opens over it, and a hairline for a thumb. No other step exists. */
 	--shadow-*: initial;
-	--shadow-xs: 0 1px 2px rgb(48 34 26 / 0.08);
+	--shadow-xs: 0 1px 2px rgb(0 0 0 / 0.05);
 	--shadow-sm: var(--paper);
 	--shadow-lg: var(--raised);
 	--font-display: "Funnel Display", ui-sans-serif, system-ui, sans-serif;
@@ -329,6 +351,9 @@
 	--color-button-outline-edge: var(--button-outline-edge);
 	--color-button-ghost-hover: var(--button-ghost-hover);
 	--color-highlight-wash: var(--highlight-wash);
+	--color-badge-destructive: var(--badge-destructive);
+	--color-badge-success: var(--badge-success);
+	--color-badge-warning: var(--badge-warning);
 	--color-success-wash: var(--success-wash);
 	--color-success-pressed: var(--success-pressed);
 	--color-success-pressed-hover: var(--success-pressed-hover);

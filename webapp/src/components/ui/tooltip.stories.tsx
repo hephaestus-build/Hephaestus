@@ -1,14 +1,14 @@
-import { CopyIcon } from "lucide-react";
+import { CopyIcon, PanelLeftIcon } from "lucide-react";
 import { expect, fn, screen, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { expectNoPageOverflow } from "@/stories/reflow";
+import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from "@/components/ui/tooltip";
+import { expectNoPageOverflow, expectWithinViewport } from "@/stories/reflow";
 
 const meta = preview.meta({
 	component: Tooltip,
-	subcomponents: { TooltipTrigger, TooltipContent },
+	subcomponents: { TooltipTrigger, TooltipContent, TooltipShortcut },
 	tags: ["autodocs"],
 	parameters: { layout: "centered" },
 	args: { onOpenChange: fn() },
@@ -76,6 +76,37 @@ export const IconLabel = meta.story({
 	},
 });
 
+/**
+ * One `shortcut` draws the key cap and sets `aria-keyshortcuts`. The cap stays out of the button's
+ * name, so a screen reader hears the keys once.
+ */
+export const Shortcut = meta.story({
+	args: { type: "label", shortcut: "mod+b" },
+	render: (args) => (
+		<Tooltip {...args}>
+			<TooltipTrigger render={<Button variant="outline" size="icon" />}>
+				<PanelLeftIcon aria-hidden="true" />
+			</TooltipTrigger>
+			<TooltipContent side="bottom">
+				Toggle sidebar
+				<TooltipShortcut />
+			</TooltipContent>
+		</Tooltip>
+	),
+	play: async ({ canvas, userEvent }) => {
+		const trigger = await canvas.findByRole("button", { name: "Toggle sidebar" });
+		await expect(trigger).toHaveAttribute(
+			"aria-keyshortcuts",
+			expect.stringMatching(/^(?:Control|Meta)\+B$/u),
+		);
+		await userEvent.tab();
+		const hint = await screen.findByRole("tooltip");
+		const key = hint.querySelector<HTMLElement>("kbd");
+		await expect(key).toHaveAttribute("aria-hidden", "true");
+		await expect(key).toHaveTextContent(/^\W*(?:⌘|Ctrl\+)B\W*$/u);
+	},
+});
+
 /** Disabling the hint leaves the control in the tab order. */
 export const Disabled = meta.story({
 	args: { disabled: true },
@@ -105,15 +136,29 @@ export const ToggleOnPress = meta.story({
 	},
 });
 
-/** The hint remains visible against a dark background. */
-export const DarkMode = meta.story({ ...Hover.input, globals: { theme: "dark" } });
+/** The hint and its key cap stay legible when the surface inverts. */
+export const DarkMode = meta.story({
+	...Shortcut.input,
+	tags: ["!dev", "!autodocs"],
+	globals: { theme: "dark" },
+});
 
 /** The description wraps inside a narrow viewport. */
 export const Reflow = meta.story({
+	render: (args) => (
+		<Tooltip {...args}>
+			<TooltipTrigger render={<Button variant="outline" />}>Repository</TooltipTrigger>
+			<TooltipContent>
+				workspace-invitation-and-membership-notification-delivery-service
+			</TooltipContent>
+		</Tooltip>
+	),
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ userEvent }) => {
 		await userEvent.tab();
-		await expect(await screen.findByRole("tooltip")).toBeVisible();
+		const hint = await screen.findByRole("tooltip");
+		await expectWithinViewport(hint);
+		await expect(hint.scrollWidth).toBeLessThanOrEqual(hint.clientWidth + 1);
 		await expectNoPageOverflow();
 	},
 });

@@ -9,7 +9,8 @@ Storybook builds that page from two sources, so each fact has one home:
 - **The story file** `ui/<name>.stories.tsx` holds the proof: the parts, the props, each variant and state, and the plays.
 
 `gate:stories` runs `scripts/check-primitive-stories.ts`. It fails a primitive whose story file or JSDoc misses a part that this page marks **checked**.
-`WITHOUT_DOCS` in that script lists the primitives that do not meet this page yet. It only shrinks.
+Add the primitive to the live gallery in `webapp/src/stories/primitive-groups.ts` and its example in `webapp/src/stories/PrimitivePreviews.tsx`.
+Keep overlays closed until the reader opens them. Check the example at 320 px in both reading directions.
 
 ## The JSDoc
 
@@ -24,14 +25,14 @@ Put it on the component that `meta.component` names: the root part.
  *
  * Do: label each item with a word or two. Don't: put it in a toolbar, where its arrow keys change.
  *
- * [APG radio group](https://www.w3.org/WAI/ARIA/apg/patterns/radio/) · [UI SDK](https://ui-sdk.dev/docs/components/segmented-control)
+ * [APG radio group](https://www.w3.org/WAI/ARIA/apg/patterns/radio/) · [UI SDK](https://ui-sdk.dev/docs/react/components/segmented-control)
  */
 function SegmentedControl(…)
 ```
 
 - **Checked:** a line that starts with `**Use it**` and a line that starts with `**Not for**`.
   The **Not for** line names the alternative. A reader who has the wrong component needs the right one, not a refusal.
-- **Checked:** a link to `https://ui-sdk.dev/docs/components/<entry>` when the primitive renders a UI SDK component.
+- **Checked:** a link to `https://ui-sdk.dev/docs/react/components/<entry>` when the primitive renders a UI SDK component.
   An owned primitive (ADR 0171 decision 3, such as `card` or `table`) names the pattern it follows instead, if one exists.
 - The APG link names the pattern that the plays check. Use the [APG pattern index](https://www.w3.org/WAI/ARIA/apg/patterns/).
 - Do and don't go in the JSDoc as one line each, in words. Never render a "don't" as a story: every story runs the accessibility suite, and a rendered misuse is an example that someone copies.
@@ -52,7 +53,7 @@ const meta = preview.meta({
 - **Checked:** `tags: ["autodocs"]` on the meta. The preview does not turn on autodocs for every file, and a primitive without a docs page has no page for the manifest.
 - **Checked:** `subcomponents` names every other part that the primitive file exports. It is the anatomy: the docs page shows a props table for each part.
 - `meta.component` is the root part. Never name a wrapper or a harness there (DESIGN.md § Component contract).
-- **Checked:** a story with `globals: { theme: "dark" }`. Name it `DarkMode`.
+- **Checked:** a story with `globals: { theme: "dark" }`. Name it `DarkMode`. If it repeats a light example, set `tags: ["!dev", "!autodocs"]` to keep the visual test out of the sidebar and docs.
 - **Checked:** for a primitive that renders a UI SDK component that a person operates, a play that drives the keyboard: `checkPattern` from `@ui-sdk/core/testing`, `userEvent.keyboard` or `userEvent.tab`.
   `NOT_OPERATED` in the script names the components that take no input, such as `progress` and `separator`.
   Use `checkPattern(root, "<pattern>")` in `Default` where the SDK knows the pattern. It checks the roles, names, the single tab stop and every key of the pattern.
@@ -72,5 +73,5 @@ If not, the JSDoc is not done.
 ## Sources
 
 - Storybook: [Autodocs](https://storybook.js.org/docs/writing-docs/autodocs), [Description block](https://storybook.js.org/docs/api/doc-blocks/doc-block-description) (the JSDoc of the component becomes the description).
-- UI SDK: `node_modules/@ui-sdk/react/docs/components/<entry>.md`, published at `https://ui-sdk.dev/docs/components/<entry>`. `checkPattern` is documented in `@ui-sdk/core/testing`.
+- UI SDK: `node_modules/@ui-sdk/react/docs/components/<entry>.md`, published at `https://ui-sdk.dev/docs/react/components/<entry>`. `checkPattern` is documented in `@ui-sdk/core/testing`.
 - [WAI-ARIA Authoring Practices patterns](https://www.w3.org/WAI/ARIA/apg/patterns/).

@@ -8,6 +8,7 @@ import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/componen
 import { Input } from "@/components/ui/input";
 import { NumberInput, NumberInputControl } from "@/components/ui/number-input";
 import {
+	requireSelection,
 	Select,
 	SelectContent,
 	SelectItem,
@@ -221,7 +222,7 @@ function AroundMilestoneFields({
 					id={`${id}.milestone`}
 					items={options}
 					value={chosen ? moment.milestone : null}
-					onValueChange={(milestone) => onChange({ ...moment, milestone })}
+					onValueChange={requireSelection((milestone) => onChange({ ...moment, milestone }))}
 				>
 					{/* oxlint-disable-next-line jsx-a11y/no-autofocus -- The reader just added this row to fill it in. */}
 					<SelectTrigger className="w-full min-w-0" autoFocus={focusOnMount}>
@@ -245,7 +246,7 @@ function AroundMilestoneFields({
 					id={`${id}.side`}
 					items={SIDE_OPTIONS}
 					value={moment.side}
-					onValueChange={(side) => onChange({ ...moment, side })}
+					onValueChange={requireSelection((side) => onChange({ ...moment, side }))}
 				>
 					<SelectTrigger className="w-full">
 						<SelectValue />
