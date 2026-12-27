@@ -331,7 +331,7 @@ public class ReviewAttemptPreparation {
     /**
      * The sessions that the attempt's claim reserved (ReviewJobClaimService). A claim that found no open practice
      * reserved none and asked no pool. If a practice is open after all, the run goes back without a spent retry, and
-     * its next dispatch asks the pool.
+     * its next claim asks the pool.
      */
     private int sessionLimit(ReviewJob job) {
         int reserved = models.sessionLimit(job.getConfigSnapshot());

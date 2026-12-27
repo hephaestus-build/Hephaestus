@@ -285,6 +285,21 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
         }
     }
 
+    /** The claim of a review without an open practice reserves no session, so a refusal here would repeat for ever. */
+    @Test
+    void shouldSealAReviewWithoutOpenPracticesWhoseClaimReservedNoSession() {
+        job.setConfigSnapshot(mapper.valueToTree(snapshot()));
+        when(handler.endedEveryPractice(job)).thenReturn(true);
+        when(admission.sealUnmeasured(any(), any())).thenReturn(true);
+
+        var prepared = prepare(first);
+
+        assertThat(prepared.spec()).isNull();
+        assertThat(prepared.sealedStaged()).isTrue();
+        assertThat(captures).hasValue(0);
+        assertThat(tokenDeadlines).isEmpty();
+    }
+
     @Test
     void shouldGiveBackAnOpenReviewWhoseClaimReservedNoSessionWithoutCaptureOrCredential() {
         job.setConfigSnapshot(mapper.valueToTree(snapshot()));
