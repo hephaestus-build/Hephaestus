@@ -213,8 +213,11 @@ A write that stores the item shares it, and a deletion takes it exclusively.
 A GitLab note webhook, and a read of the threads of a merge request, also hold the row of the parent when they ask for a note.
 
 The monitors of a workspace (`repository_to_monitor`) come after the connection row and before the reviews and the sandboxes.
-A transaction takes them in the order of the native ID and then the ID.
 `RepositoryProofCleanup` is the first listener of a change of the connection, so it takes them in that place.
+It takes them in the order of the native ID and then the ID.
+An edit of generated paths, a recheck and a removal of a reader take them in the same order.
+The erasure of a connection's data is an exception. It erases the practice results before the monitors, and it deletes the monitors in no fixed order.
+It holds the context fence exclusively (`ConnectionErasures.erase`).
 A store of a repository answer that needs the connection row shares it before it takes a monitor.
 No store locks the connection row after a monitor.
 A listing of readers that did not finish, and an event that names no workspace, do not lock the connection row.
