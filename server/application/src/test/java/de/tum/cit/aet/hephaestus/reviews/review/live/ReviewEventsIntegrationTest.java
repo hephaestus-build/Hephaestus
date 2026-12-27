@@ -165,10 +165,13 @@ class ReviewEventsIntegrationTest extends BaseIntegrationTest {
         assertThat(own.path("status").asString()).isEqualTo("QUEUED");
         assertThat(own.path("practices").get(0).has("listed")).isFalse();
         assertThat(slugs(readLive(ownPath(), second))).hasSize(1).doesNotContainAnyElementsOf(slugs(own));
-        assertThat(slugs(readLive(staffPath(), admin))).hasSize(2);
-        assertThat(readLive(staffPath(), admin).toString())
-                .as("a count or a person of a personal review")
-                .doesNotContain(Long.toString(first), Long.toString(second), "listed");
+        var staff = readLive(staffPath(), admin);
+        assertThat(slugs(staff)).hasSize(2);
+        assertThat(staff.propertyNames()).containsExactlyInAnyOrder("cursor", "status", "stopping", "practices");
+        assertThat(staff.path("practices"))
+                .as("no count and no person of a personal review")
+                .allSatisfy(practice ->
+                        assertThat(practice.propertyNames()).containsExactlyInAnyOrder("slug", "name", "status"));
 
         // Feedback mode Off gives the person nothing, so also no sign of a review that has no other practice for them.
         jdbc.update("UPDATE practice SET feedback_mode='OFF' WHERE id=?", practiceOfFirst);
