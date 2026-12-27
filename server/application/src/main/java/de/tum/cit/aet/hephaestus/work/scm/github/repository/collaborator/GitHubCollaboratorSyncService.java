@@ -401,14 +401,14 @@ public class GitHubCollaboratorSyncService {
     public int storeCollaborators(Long repositoryId, CollaboratorListing listing) {
         if (listing.outcome() != CollaboratorListing.Outcome.COMPLETE
                 && listing.outcome() != CollaboratorListing.Outcome.NOT_LISTABLE) {
-            sourceWrites.writeWithRetry(listing.grant(), () -> {
+            sourceWrites.write(listing.grant(), () -> {
                 observations.readersUnlisted(repositoryId);
                 return null;
             });
             return 0;
         }
         Instant listedFrom = Objects.requireNonNull(listing.listedFrom());
-        CollaboratorWrite written = sourceWrites.writeWithRetry(
+        CollaboratorWrite written = sourceWrites.write(
                 listing.grant(),
                 () -> writeCollaborators(repositoryId, listing.collaborators(), listedFrom, listing.generation()));
         log.info(

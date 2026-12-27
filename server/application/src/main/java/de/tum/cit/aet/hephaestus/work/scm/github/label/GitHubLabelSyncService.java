@@ -207,7 +207,7 @@ public class GitHubLabelSyncService {
         Set<String> syncedNames = new HashSet<>();
         int synced = 0;
         for (GitHubLabelDTO dto : fetched) {
-            Label label = sourceWrites.writeWithRetry(grant, () -> labelProcessor.process(dto, repository, context));
+            Label label = sourceWrites.write(grant, () -> labelProcessor.process(dto, repository, context));
             if (label != null) {
                 synced++;
                 syncedNames.add(label.getName());
@@ -239,7 +239,7 @@ public class GitHubLabelSyncService {
             // If label name was not in the sync results, it's stale
             if (!syncedNames.contains(existingLabel.getName())) {
                 // Use processor.delete() to properly clear issue relationships before deletion
-                sourceWrites.writeWithRetry(grant, () -> {
+                sourceWrites.write(grant, () -> {
                     labelProcessor.delete(existingLabel.getId(), context);
                     return null;
                 });

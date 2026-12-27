@@ -292,11 +292,11 @@ public class GitHubTeamSyncService {
         // GitHub has answered for every team. Each team's members and repositories take their own transaction: a
         // disconnect waits for the write that holds the connection, and one write of a large organization outlasts
         // its lock bound.
-        List<StoredTeam> stored = sourceWrites.writeWithRetry(
-                grant, () -> storeTeams(organizationId, scopeId, fetched, complete, logScopeId));
+        List<StoredTeam> stored =
+                sourceWrites.write(grant, () -> storeTeams(organizationId, scopeId, fetched, complete, logScopeId));
         int permissions = 0;
         for (StoredTeam team : stored) {
-            permissions += sourceWrites.writeWithRetry(grant, () -> storeAccess(team));
+            permissions += sourceWrites.write(grant, () -> storeAccess(team));
         }
         log.info(
                 "Completed team sync: scopeId={}, teamCount={}, permissionCount={}, complete={}",

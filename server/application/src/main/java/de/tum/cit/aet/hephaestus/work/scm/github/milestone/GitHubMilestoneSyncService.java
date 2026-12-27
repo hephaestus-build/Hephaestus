@@ -243,7 +243,7 @@ public class GitHubMilestoneSyncService {
                     safeNameWithOwner,
                     pagesProcessed);
         }
-        int totalSynced = sourceWrites.writeWithRetry(
+        int totalSynced = sourceWrites.write(
                 grant, () -> writeMilestones(scopeId, repositoryId, fetched, complete, readStartedAt));
 
         log.info(

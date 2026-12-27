@@ -99,6 +99,11 @@ jobs:
       - name: Run the unit tests
         if: env.TEST_TIER == 'unit'
         run: vp run test:server:unit --max-workers=4
+      - name: Check the repeat of GitHub writes
+        if: env.TEST_TIER == 'unit' && !cancelled()
+        run: >-
+          node scripts/run-gradlew.ts :application:integrationTest
+          --tests '*GitHubSyncOutsideTransactionsIntegrationTest.shouldAskGitHubOnceWithNoTransactionOpenAndStore*'
       - name: Record server architecture counts
         if: env.TEST_TIER == 'architecture' && success()
         run: node scripts/check-architecture-debt.ts --snapshot > server/application/build/spring-modulith-docs/architecture.json

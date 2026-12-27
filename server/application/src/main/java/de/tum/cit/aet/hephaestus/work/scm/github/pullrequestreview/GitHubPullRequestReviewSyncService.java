@@ -335,8 +335,7 @@ public class GitHubPullRequestReviewSyncService {
             String safeNameWithOwner,
             int prNumber) {
         try {
-            return sourceWrites.writeWithRetry(
-                    grant, () -> processReviewPage(reviews, pullRequestId, scopeId, repository));
+            return sourceWrites.write(grant, () -> processReviewPage(reviews, pullRequestId, scopeId, repository));
         } catch (ConnectionEndedException e) {
             throw e;
         } catch (Exception e) {
