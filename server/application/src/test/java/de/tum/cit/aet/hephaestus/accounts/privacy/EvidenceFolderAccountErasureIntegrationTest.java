@@ -1204,6 +1204,11 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         return new HistoryCopy(custody.complete(), identities, custody.repositoryIds(), custody.sourceJobIds());
     }
 
+    private UUID copyOf(ReviewJob job) {
+        return Objects.requireNonNull(
+                jdbc.queryForObject("SELECT id FROM person_evidence_copy WHERE job_id=?", UUID.class, job.getId()));
+    }
+
     private ReviewJob job(String name) {
         return jobIn(workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(name)));
     }
@@ -1796,6 +1801,8 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         var other = job("folder-workspace-keep");
         copy(mounted, owner, recorder, erased, identity).close();
         copy(mounted, owner, recorder, other, identity).close();
+        for (var job : List.of(erased, other))
+            CapturedCopies.storeFile(jdbc, job.getWorkspaceId(), job.getId(), copyOf(job));
         RuntimeJobTestData.updateJobs(
                 jdbc,
                 "UPDATE review_job SET status='COMPLETED',processing_status='DONE',completed_at=now() WHERE id=?",
@@ -1826,6 +1833,15 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject(
                         "SELECT state FROM person_evidence_copy WHERE job_id=?", String.class, other.getId()))
                 .isEqualTo("READY");
+        assertThat(CapturedCopies.withFiles(jdbc, erased.getId(), other.getId()))
+                .containsExactly(copyOf(other));
+        restarted.catalog().retireReceiptsOfDeletedJobs(500);
+        assertThat(jdbc.queryForList(
+                        "SELECT job_id FROM person_evidence_copy WHERE job_id IN (?,?)",
+                        UUID.class,
+                        erased.getId(),
+                        other.getId()))
+                .containsExactly(other.getId());
     }
 
     @Test

@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackRetentionPurger;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.reviews.context.CapturedCopies;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeQueryAdapter;
@@ -633,8 +634,8 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
     void shouldForgetTheCapturedWorkOfAnOpenReviewWhenItsToolDeletedTheDocument() {
         var deleted = running("docs.document");
         var kept = running("docs.document");
-        capture(deleted);
-        capture(kept);
+        CapturedCopies.store(jdbc, workspace, deleted.jobId());
+        var keptCopy = CapturedCopies.store(jdbc, workspace, kept.jobId());
 
         transactions.executeWithoutResult(status -> modules.forEach(module -> module.erase(
                 workspace,
@@ -642,34 +643,8 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
                 List.of(source(deleted)),
                 ItemErasure.Reason.DELETED_AT_TOOL)));
 
-        assertThat(capturedFiles(deleted)).isZero();
-        assertThat(capturedFiles(kept)).isOne();
-    }
-
-    /** The work that an attempt of the review's job recorded for the next one. */
-    private void capture(ReviewAdmissionData.Pending pending) {
-        var copy = UUID.randomUUID();
-        sql.sql("INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload)"
-                        + " VALUES(:copy,:ws,:job,'READY','{\"identities\":[]}'::jsonb)")
-                .param("copy", copy)
-                .param("ws", workspace)
-                .param("job", pending.jobId())
-                .update();
-        sql.sql("INSERT INTO review_attempt_input(id,workspace_id,job_id,copy_id,path,sha256,permissions,content)"
-                        + " VALUES(:id,:ws,:job,:copy,'context/item.json',:sha,'r--------','work'::bytea)")
-                .param("id", UUID.randomUUID())
-                .param("ws", workspace)
-                .param("job", pending.jobId())
-                .param("copy", copy)
-                .param("sha", "a".repeat(64))
-                .update();
-    }
-
-    private int capturedFiles(ReviewAdmissionData.Pending pending) {
-        return sql.sql("SELECT COUNT(*) FROM review_attempt_input WHERE job_id=:id")
-                .param("id", pending.jobId())
-                .query(Integer.class)
-                .single();
+        assertThat(CapturedCopies.withFiles(jdbc, deleted.jobId(), kept.jobId()))
+                .containsExactly(keptCopy);
     }
 
     private void settle() {

@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts;
+import de.tum.cit.aet.hephaestus.reviews.context.CapturedCopies;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
@@ -63,6 +64,8 @@ class EvidenceReceiptRetentionIntegrationTest extends AbstractWorkspaceIntegrati
         UUID capturing = receipt(workspace, deleted, "CAPTURING", PEOPLE);
         UUID erased = receipt(workspace, deleted, "ERASED", "{}");
         UUID erasing = receipt(workspace, deleted, "ERASED", PEOPLE);
+        CapturedCopies.storeFile(jdbc, workspace.getId(), live, liveReady);
+        CapturedCopies.storeFile(jdbc, workspace.getId(), deleted, ready);
         jdbc.update("DELETE FROM review_job WHERE id = ?", deleted);
 
         // No server needs to confirm: each removes the folders of a job without its row in its next pass.
@@ -70,6 +73,7 @@ class EvidenceReceiptRetentionIntegrationTest extends AbstractWorkspaceIntegrati
 
         assertThat(states(liveReady, liveErased, ready, capturing, erased, erasing))
                 .containsExactlyInAnyOrderEntriesOf(Map.of(liveReady, "READY:people", liveErased, "ERASED:cleared"));
+        assertThat(CapturedCopies.withFiles(jdbc, live, deleted)).containsExactly(liveReady);
     }
 
     @Test

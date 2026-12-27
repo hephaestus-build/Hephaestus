@@ -524,6 +524,8 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                         "SELECT status || '/' || stop_reason FROM review WHERE id=?", String.class, job.getReviewId()))
                 .as("the same end for a review that waits as for one that runs")
                 .containsExactly("CANCELLED/CANCELLED");
+        a.catalog.retireReceiptsOfDeletedJobs(500);
+        assertThat(receipts(job)).as("the receipt goes after its files").isEmpty();
     }
 
     private static final String TASK = "task.json";
