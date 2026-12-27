@@ -66,7 +66,8 @@ public final class TeamReviewRows {
 
     /**
      * Gives {@code review} an audience and a kind of version. The audience guard is a trigger, so the rewrite turns
-     * triggers off for its own statement only; the checks on the row still hold.
+     * triggers off for its own statement only; the checks on the row still hold. Feedback written earlier keeps its old
+     * audience, so give the review its audience first.
      */
     public void audience(UUID review, String versionKind, ReviewAudience audience, @Nullable UUID team) {
         // The driver sends the three statements as one implicit transaction outside a test's transaction; inside one,
