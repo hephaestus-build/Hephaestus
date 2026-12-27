@@ -189,7 +189,8 @@ public class FeedbackPublicHistory {
                                 copy.getExternalRef(),
                                 copy.getExternalUrl(),
                                 Objects.requireNonNull(copy.getPostedAt()),
-                                copy.shownState(),
+                                // A later review must still recognize advice that somebody deleted.
+                                copy.getState(),
                                 closed.contains(copy.getId()),
                                 threadState(copy, support.threadStates()),
                                 cites.getOrDefault(copy.getId(), List.of())))

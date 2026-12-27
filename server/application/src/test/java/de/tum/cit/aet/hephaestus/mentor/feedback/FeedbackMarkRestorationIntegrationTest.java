@@ -2077,15 +2077,53 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldSettleAFailedRemovalWhenSomeoneDeletesTheComment(boolean marked) {
+        prepare(false);
+        long ws = workspace.getId();
+        sender.send(ws, feedbackId);
+        UUID about = card(supportingResult);
+        UUID markId = marked ? mark(supportingResult.getId()) : null;
+        if (marked) sendUntilItEnds();
+        disagree(about, true);
+        provider.otherAccount = true;
+        sendUntilItEnds();
+        var failed = children().getFirst();
+        assertThat(failed.getState()).isEqualTo(marked ? FeedbackCopyState.RETRACTED : FeedbackCopyState.POSTED);
+        assertThat(failed.getStopReason()).isEqualTo(FeedbackStopReason.WRITTEN_BY_ANOTHER_ACCOUNT);
+        assertThat(failed.getLastError()).isNotBlank();
+        if (marked) assertThat(failed.getReadback()).isEqualTo(FeedbackCopyReadback.TRANSIENT);
+        assertThat(copyOf(about).state()).isEqualTo(FeedbackCardCopyState.REMOVAL_ASKED);
+        int writes = provider.updates;
+
+        deletedOnWork(failed);
+
+        var gone = children().getFirst();
+        assertThat(gone.getReadback()).isNull();
+        assertThat(gone.getLastError()).isNull();
+        assertThat(gone.getStopReason()).isNull();
+        assertThat(copyOf(about)).isEqualTo(new FeedbackCopySummaryDTO(FeedbackCardCopyState.REMOVED, null, false));
+        provider.otherAccount = false;
+        if (markId != null) remove(markId);
+        sendUntilItEnds();
+        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
+        assertThat(provider.updates).isEqualTo(writes);
+        assertThat(provider.summaryCreates).isOne();
+        assertThat(provider.physical).isEmpty();
+    }
+
     @Test
-    void shouldFinishARetractionEvenIfTheLastReadBeforeDeletionWasInconclusive() {
+    void shouldFinishARetractionEvenIfAnInconclusiveReadArrivesAfterDeletion() {
         prepare(false);
         sender.send(workspace.getId(), feedbackId);
         var copy = children().getFirst();
         disagree(card(supportingResult), true);
-        PostgreSQLTestContainer.ownerJdbc()
-                .update("UPDATE comment_placement SET readback='TRANSIENT' WHERE copy_id=?", copy.getId());
         deletedOnWork(copy);
+        new TransactionTemplate(transactionManager)
+                .executeWithoutResult(status -> copies.recordError(
+                        workspace.getId(), feedbackId, copy.getId(), null, "TRANSIENT", "Late read"));
+        assertThat(children().getFirst().getSeen()).isEqualTo("GONE");
         newSender().send(workspace.getId(), feedbackId);
         assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
     }

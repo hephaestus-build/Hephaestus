@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackRepairStatus;
 import de.tum.cit.aet.hephaestus.delivery.spi.NoteThreadState;
+import de.tum.cit.aet.hephaestus.mentor.composer.ReviewOnWorkRepeatsTest;
 import de.tum.cit.aet.hephaestus.mentor.context.providers.conversation.DeliveredFeedbackContentSource;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLinkDTO;
@@ -1024,6 +1025,25 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
     }
 
     @Test
+    void shouldWarnTheNextReviewAboutRepeatingADeletedNoteWithoutASummary() {
+        var row = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        var proof = negativeResult();
+        authorize(proof);
+        jdbc.update(
+                "UPDATE problem SET identity='key:missing-test' WHERE workspace_id=? AND result_id=?",
+                workspace.getId(),
+                proof.getId());
+        var note = postedNote(row, proof, "https://github.com/acme/app/pull/7#discussion_r1", AT);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update("UPDATE comment_placement SET seen='GONE' WHERE copy_id=?", note.getId());
+
+        var prior = Objects.requireNonNull(onWork(1).getFirst().publicHistory());
+        assertThat(prior.path("body").isNull()).isTrue();
+        assertThat(prior.path("copies").get(0).path("externalUrl").isNull()).isTrue();
+        ReviewOnWorkRepeatsTest.assertRepeatedNote(prior, slug(proof), "key:missing-test");
+    }
+
+    @Test
     void shouldGiveEachNoteThePracticeAndIdentityOfTheProblemsItCites() {
         var row = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
         var identified = negativeResult();
@@ -1595,7 +1615,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 .path("copies")
                 .get(0);
         assertThat(removed.path("body").asString()).isEqualTo(row.getBody());
-        assertThat(removed.path("state").asString()).isEqualTo("RETRACTED");
+        assertThat(removed.path("state").asString()).isEqualTo("POSTED");
         verify(permission, never())
                 .find(workspace.getId(), proof.getId(), developerId, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
         when(publicPermission.authorized(any(), any(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))

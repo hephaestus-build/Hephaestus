@@ -295,9 +295,13 @@ UPDATE comment_placement SET state='FAILED',readback='ABSENT',
 
     @Modifying
     @Query(value = """
-        UPDATE comment_placement SET seen='GONE'
+        UPDATE comment_placement SET seen='GONE',
+          readback=CASE WHEN state='WRITE_STARTED' THEN readback END,
+          last_error=CASE WHEN state='WRITE_STARTED' THEN last_error END,
+          stop_reason=CASE WHEN state='WRITE_STARTED' THEN stop_reason END
         WHERE workspace_id=:workspaceId AND copy_id=ANY(CAST(:ids AS uuid[]))
-          AND state IN ('POSTED','WRITE_STARTED') AND seen <> 'GONE'
+          AND (state IN ('POSTED','WRITE_STARTED') OR (state='RETRACTED' AND readback='TRANSIENT' AND wanted='GONE'))
+          AND seen <> 'GONE'
           AND coalesce(external_ref,edited_ref) IN (:references)
         """, nativeQuery = true)
     int removed(long workspaceId, UUID[] ids, Collection<String> references);

@@ -2484,7 +2484,9 @@ Withdrawals and restores are decisions that an earlier release stored. Nothing r
    Rule 3 comes first for an edit that is not confirmed on each comment.
    The comments of such an edit are on the work.
    Rule 3 or 4 also decides when a comment was posted and no read found another one.
-3. Any posted copy is `POSTED`. This includes a partial post.
+3. A posted copy that remains on the work is `POSTED`. This includes a partial post.
+   When the provider confirms a deletion, that comment no longer counts as posted on the card.
+   The card shows `REMOVED` when the last comment is gone and no other copy can still reach the work.
    While an edit of that copy is not on each of its comments, the card's `edit` field says so.
    It is `RUNNING` until the send of the edit ends.
    After that it is `PARTIAL` if the edit is on some of the comments.

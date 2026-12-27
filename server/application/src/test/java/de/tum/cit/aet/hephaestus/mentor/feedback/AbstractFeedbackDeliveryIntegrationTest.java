@@ -608,8 +608,8 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                         .filter(copy -> copy.getId().equals(comment.getId()))
                         .findFirst()
                         .orElseThrow()
-                        .deletedOnWork())
-                .isTrue();
+                        .getSeen())
+                .isEqualTo("GONE");
     }
 
     /**
