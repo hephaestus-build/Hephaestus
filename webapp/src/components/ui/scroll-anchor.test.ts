@@ -54,6 +54,8 @@ function mountLog(options: Partial<Parameters<typeof mount<typeof messageLog>>[1
 	// jsdom's views have no height, and a view without one places nothing. Lower than a stubbed row.
 	const size = { height: 40 };
 	Object.defineProperty(viewport, "clientHeight", { get: () => size.height });
+	// The rows take no height of their own here, so what scrolls is the view and the room below it.
+	Object.defineProperty(viewport, "scrollHeight", { get: () => size.height + view.state.room });
 	return { view, viewport, size };
 }
 
