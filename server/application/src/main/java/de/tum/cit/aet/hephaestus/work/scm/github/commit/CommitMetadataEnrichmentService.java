@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvi
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator.GraphQlClassificationContext;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlFragments;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -298,7 +299,7 @@ public class CommitMetadataEnrichmentService {
                     if (stored == null) continue;
                     enriched++;
                     if (stored.needsFollowUp()) remaining.add(stored);
-                } catch (ConnectionEndedException e) {
+                } catch (ConnectionEndedException | SyncRunLostException e) {
                     throw e;
                 } catch (RuntimeException e) {
                     log.warn(
@@ -321,7 +322,7 @@ public class CommitMetadataEnrichmentService {
                     var prs = fetchRemainingPullRequests(
                             batchGrant, owner, repoName, scopeId, stored, repositoryId, nameWithOwner);
                     state = stored.result(authors, prs);
-                } catch (ConnectionEndedException e) {
+                } catch (ConnectionEndedException | SyncRunLostException e) {
                     throw e;
                 } catch (RuntimeException e) {
                     log.warn(
@@ -392,7 +393,7 @@ public class CommitMetadataEnrichmentService {
                 }
 
                 return response;
-            } catch (ConnectionEndedException e) {
+            } catch (ConnectionEndedException | SyncRunLostException e) {
                 throw e;
             } catch (Exception e) {
                 ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
@@ -956,7 +957,7 @@ public class CommitMetadataEnrichmentService {
                 return null;
             });
             return true;
-        } catch (ConnectionEndedException e) {
+        } catch (ConnectionEndedException | SyncRunLostException e) {
             throw e;
         } catch (RuntimeException e) {
             log.warn(

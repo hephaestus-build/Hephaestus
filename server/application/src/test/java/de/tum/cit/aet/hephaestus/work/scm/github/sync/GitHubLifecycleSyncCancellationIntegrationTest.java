@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -168,6 +169,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     private GitHubExceptionClassifier exceptionClassifier;
 
     private final GitHubRepositorySyncService metadata = mock(GitHubRepositorySyncService.class);
+    private final CommitRepository commits = mock(CommitRepository.class);
     private final ActivityLedgerRepair ledger = mock(ActivityLedgerRepair.class);
     private final GitHubIssueSyncService issues = mock(GitHubIssueSyncService.class);
     private final GitHubPullRequestSyncService pullRequests = mock(GitHubPullRequestSyncService.class);
@@ -201,6 +203,47 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 .thenReturn(new RecentSyncResult(SyncResult.completed(1), null));
     }
 
+    private void loseJob(Run run) {
+        var job = rows.findFirstByWorkspaceIdAndConnectionIdOrderByCreatedAtDescIdDesc(
+                        workspace.getId(), run.connection().getId())
+                .orElseThrow();
+        long id = Objects.requireNonNull(job.getId());
+        jdbc.update("UPDATE sync_job SET heartbeat_at = now() - interval '4 minutes' WHERE id = ?", id);
+        transactions.executeWithoutResult(
+                status -> assertThat(rows.takeFromLostServer(id, "lost")).contains(id));
+    }
+
+    @Test
+    void shouldStopBeforeLedgerRepairWhenTheJobIsLostDuringACommitRead() {
+        var old = new SyncJobService(jobRepository, rows, connections, requests, events, transactions);
+        Run run = connect(false, old, 0);
+        String sha = "a".repeat(40);
+        when(commits.findShasWithoutContributorsByRepositoryId(first.getId())).thenReturn(List.of(sha));
+        var client = mock(HttpGraphQlClient.class);
+        var page = mock(RequestSpec.class);
+        when(graphQlClients.forScope(eq(workspace.getId()), any())).thenReturn(client);
+        when(client.document(anyString())).thenReturn(page);
+        var response = GitHubGraphQlTestResponses.decode("""
+                {"data":{"repository":{"commit0":{"oid":"%s","authors":{"nodes":[],"pageInfo":{"hasNextPage":false}}}}}}
+                """.formatted(sha));
+        when(page.execute()).thenAnswer(invocation -> {
+            loseJob(run);
+            old.stop();
+            return Mono.just(response);
+        });
+
+        run.initial();
+
+        verify(page).execute();
+        verifyNoInteractions(ledger);
+        verify(commits, never()).findByShaAndRepositoryId(sha, first.getId());
+        var waiting = rows.findFirstByWorkspaceIdAndConnectionIdOrderByCreatedAtDescIdDesc(
+                        workspace.getId(), run.connection().getId())
+                .orElseThrow();
+        assertThat(waiting.getStatus()).isEqualTo(SyncJobStatus.PENDING);
+        assertThat(waiting.getLost()).isOne();
+    }
+
     @Test
     void shouldDiscardThePageOfALostJobAndContinueAtItsCursorOnTheNextServer() {
         var old = new SyncJobService(jobRepository, rows, connections, requests, events, transactions);
@@ -225,13 +268,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         var firstRead = new AtomicBoolean(true);
         when(page.execute()).thenAnswer(invocation -> {
             if (firstRead.getAndSet(false)) {
-                var job = rows.findFirstByWorkspaceIdAndConnectionIdOrderByCreatedAtDescIdDesc(
-                                workspace.getId(), run.connection().getId())
-                        .orElseThrow();
-                long id = Objects.requireNonNull(job.getId());
-                jdbc.update("UPDATE sync_job SET heartbeat_at = now() - interval '4 minutes' WHERE id = ?", id);
-                transactions.executeWithoutResult(status ->
-                        assertThat(rows.takeFromLostServer(id, "lost")).contains(id));
+                loseJob(run);
                 assertThatThrownBy(() -> syncTargets.updateRecentWindow(targetId, SyncCursorKind.ISSUE, null))
                         .isInstanceOf(SyncRunLostException.class);
                 old.stop();
@@ -516,7 +553,14 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 collaboratorsThatListNoOne(),
                 mock(GitHubCommitBackfillService.class),
                 mock(CommitAuthorEnrichmentService.class),
-                mock(CommitMetadataEnrichmentService.class),
+                new CommitMetadataEnrichmentService(
+                        commits,
+                        mock(CommitContributorRepository.class),
+                        graphQlClients,
+                        new GitHubGraphQlSyncCoordinator(graphQlClients, exceptionClassifier),
+                        exceptionClassifier,
+                        sourceWrites,
+                        mock(ErasedCommitActors.class)),
                 exceptionClassifier,
                 mock(GitHubTokenAccounts.class),
                 graphQlClients,

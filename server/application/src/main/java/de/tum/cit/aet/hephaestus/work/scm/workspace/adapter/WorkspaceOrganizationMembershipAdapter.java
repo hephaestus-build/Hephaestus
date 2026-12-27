@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMember
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderMembers;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
@@ -48,6 +49,7 @@ public class WorkspaceOrganizationMembershipAdapter {
     private final ActiveConnections sources;
     private final GitProviderRegistry providers;
     private final OtherLinks otherLinks;
+    private final SyncRunFence fence;
 
     public WorkspaceOrganizationMembershipAdapter(
             WorkspaceLookup workspaceLookup,
@@ -61,7 +63,8 @@ public class WorkspaceOrganizationMembershipAdapter {
             ConnectionLocks locks,
             ActiveConnections sources,
             GitProviderRegistry providers,
-            OtherLinks otherLinks) {
+            OtherLinks otherLinks,
+            SyncRunFence fence) {
         this.workspaceLookup = workspaceLookup;
         this.states = states;
         this.providerMembers = providerMembers;
@@ -74,6 +77,7 @@ public class WorkspaceOrganizationMembershipAdapter {
         this.sources = sources;
         this.providers = providers;
         this.otherLinks = otherLinks;
+        this.fence = fence;
     }
 
     /**
@@ -176,6 +180,7 @@ public class WorkspaceOrganizationMembershipAdapter {
             return;
         }
 
+        fence.check();
         try {
             int synced = event.rosterComplete()
                     ? reconcileWorkspaceMembers(sync.get(), event.organizationId())

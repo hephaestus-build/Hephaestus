@@ -419,6 +419,8 @@ public class GitHubHistoricalBackfillService {
                     repositoriesProcessed.incrementAndGet();
                     clearFailureState(target.id());
                 }
+            } catch (SyncRunLostException e) {
+                throw e;
             } catch (ConnectionEndedException e) {
                 log.info("Stopped backfill for scope: reason=connectionEnded, scopeId={}", scopeId);
                 return;
