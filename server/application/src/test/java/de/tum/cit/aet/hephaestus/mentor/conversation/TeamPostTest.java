@@ -15,26 +15,21 @@ import org.junit.jupiter.api.Test;
 class TeamPostTest extends BaseUnitTest {
 
     private static final TeamPost.Source CITED = source(0, TeamMessageSourceKind.RESULT, true);
-    private static final TeamPost.Source QUESTION = source(1, TeamMessageSourceKind.MESSAGE, true);
     private static final TeamPost.NotComposed SILENT = new TeamPost.NotComposed();
 
     @Test
     void shouldBuildFeedbackAndTheLineWithoutContent() {
         var feedback = text("Look at the label");
-        post(TeamMessageKind.REVIEW_FEEDBACK, feedback, CITED);
-        post(TeamMessageKind.REVIEW_FEEDBACK, SILENT);
+        post(feedback, CITED);
+        post(SILENT);
     }
 
     @Test
     void shouldNotBuildAPostThatNoDiscussionMayHold() {
-        refused(TeamMessageKind.MEMBER, text("We keep it"), CITED);
-        refused(TeamMessageKind.ANSWER, SILENT);
-        refused(TeamMessageKind.REVIEW_FEEDBACK, SILENT, CITED);
-        refused(TeamMessageKind.REVIEW_FEEDBACK, text("Look"));
-        refused(TeamMessageKind.REVIEW_FEEDBACK, text("Look"), source(0, TeamMessageSourceKind.RESULT, false));
-        refused(TeamMessageKind.REVIEW_FEEDBACK, text("Look"), CITED, source(0, TeamMessageSourceKind.VERSION, false));
-        refused(TeamMessageKind.ANSWER, text("It does"), CITED);
-        refused(TeamMessageKind.ANSWER, text("It does"), CITED, QUESTION);
+        refused(SILENT, CITED);
+        refused(text("Look"));
+        refused(text("Look"), source(0, TeamMessageSourceKind.RESULT, false));
+        refused(text("Look"), CITED, source(0, TeamMessageSourceKind.VERSION, false));
     }
 
     @Test
@@ -45,13 +40,19 @@ class TeamPostTest extends BaseUnitTest {
         assertThat(text("whole 😀 pair").body()).isNotEmpty();
     }
 
-    private static void refused(TeamMessageKind kind, TeamPost.Content content, TeamPost.Source... sources) {
-        assertThatThrownBy(() -> post(kind, content, sources)).isInstanceOf(IllegalArgumentException.class);
+    private static void refused(TeamPost.Content content, TeamPost.Source... sources) {
+        assertThatThrownBy(() -> post(content, sources)).isInstanceOf(IllegalArgumentException.class);
     }
 
-    private static TeamPost post(TeamMessageKind kind, TeamPost.Content content, TeamPost.Source... sources) {
+    private static TeamPost post(TeamPost.Content content, TeamPost.Source... sources) {
         return new TeamPost(
-                1, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), kind, content, List.of(sources));
+                1,
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                TeamMessageKind.REVIEW_FEEDBACK,
+                content,
+                List.of(sources));
     }
 
     private static TeamPost.Composed text(String body) {

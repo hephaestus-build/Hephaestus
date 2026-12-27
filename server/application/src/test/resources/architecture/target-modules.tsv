@@ -133,9 +133,6 @@ workspaces	Workspaces
 workspaces.ProviderSync	Workspaces
 workspaces.ProviderSyncLocks	Workspaces
 workspaces.authority.spi.PersonalContextGrants	Mentor
-workspaces.project.TeamDecision	Mentor
-workspaces.project.TeamDecisionRepository	Mentor
-workspaces.project.TeamDecisionState	Mentor
 workspaces.resource	Work
 workspaces.review	Reviews
 workspaces.settings	Reviews

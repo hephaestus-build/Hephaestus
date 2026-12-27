@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamMessageSourceKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamPlacePosts;
-import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamPost;
+import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealPacket;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealPost;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply;
@@ -27,10 +27,10 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
+import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKeyLock;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedTeamReviewHandoff;
@@ -769,8 +769,7 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
         var packet = packet(dropped);
         var reply = new TeamSealReply.Accepted("The route still has no fallback.", List.of(result));
         var post = TeamSealPost.of(team, review, request(), packet, reply);
-        return new Outcome.TeamReviewed(
-                new ReviewDecision(ReviewOutcome.NOT_RUN, ReviewOutcome.WRITTEN), post);
+        return new Outcome.TeamReviewed(new ReviewDecision(ReviewOutcome.NOT_RUN, ReviewOutcome.WRITTEN), post);
     }
 
     /** The packet over the review's rows, as far as the call read it: the budget dropped the items of {@code dropped}. */
@@ -780,7 +779,15 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
         Instant sealedAt = reads.sealedAt(workspace, team.teamId(), review).orElseThrow();
         var previous = reads.previousForTeam(workspace, team.teamId(), review).orElse(null);
         var built = TeamSealPacket.of(
-                mapper, new TeamSealPacket.Input(workspace, team.teamId(), review, sealedAt, rows, previous, new TeamSealReply.MemberNames(Set.of(), Set.of())));
+                mapper,
+                new TeamSealPacket.Input(
+                        workspace,
+                        team.teamId(),
+                        review,
+                        sealedAt,
+                        rows,
+                        previous,
+                        new TeamSealReply.MemberNames(Set.of(), Set.of())));
         return built.read(new ContextPacket.Ready(
                 "{}",
                 built.items().stream()

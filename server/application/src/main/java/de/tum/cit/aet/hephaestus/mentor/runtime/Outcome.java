@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamPost;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisRef;
 import de.tum.cit.aet.hephaestus.platform.persistence.StorableText;
-import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**

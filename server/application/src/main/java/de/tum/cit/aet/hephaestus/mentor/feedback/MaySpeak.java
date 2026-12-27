@@ -130,8 +130,7 @@ final class MaySpeak {
                 switch (reason) {
                     case WORKSPACE_GONE, SWITCHED_OFF -> FeedbackStopReason.WORKSPACE_DISABLED;
                     case PERSON_GONE, NOT_ACTIVE -> FeedbackStopReason.RECIPIENT_UNAVAILABLE;
-                    case NOT_A_MEMBER, NOT_IN_THE_TEAM, LEFT_SINCE, NOT_REVIEWED ->
-                        FeedbackStopReason.OUTSIDE_CURRENT_SCOPE;
+                    case NOT_A_MEMBER, LEFT_SINCE, NOT_REVIEWED -> FeedbackStopReason.OUTSIDE_CURRENT_SCOPE;
                     case TEAM_AI_OFF -> FeedbackStopReason.NO_AI;
                 };
             case ServingAnswer.PrivateEnd end ->

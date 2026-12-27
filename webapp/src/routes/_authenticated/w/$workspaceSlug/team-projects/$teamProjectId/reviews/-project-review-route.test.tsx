@@ -547,12 +547,7 @@ describe("the project review page", () => {
 
 		await findTitle("Version 2");
 		screen.getByText(REVIEW_GONE);
-		for (const name of [
-			"Observations",
-			"What changed since the last review",
-			"Team decisions",
-			"Discussion",
-		]) {
+		for (const name of ["Observations", "What changed since the last review", "Discussion"]) {
 			expect(screen.queryByRole("heading", { name })).toBeNull();
 		}
 		expect(screen.queryByRole("button", { name: /^Record|^Withdraw/u })).toBeNull();
@@ -732,8 +727,6 @@ describe("the review's discussion", () => {
 			/Skipped|Former member|Words that must not show|A cited label/u,
 		);
 		expect(within(region).queryByRole("textbox")).toBeNull();
-		expect(screen.queryByText("Team decisions")).toBeNull();
-		expect(screen.queryByRole("button", { name: /record a team decision/iu })).toBeNull();
 
 		page.discussion.answer = ok({ entries: { content: [] } });
 		await reread(queryClient, KEYS.discussion);

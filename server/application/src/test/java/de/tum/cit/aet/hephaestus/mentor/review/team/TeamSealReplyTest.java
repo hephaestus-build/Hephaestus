@@ -265,6 +265,14 @@ class TeamSealReplyTest {
     private TeamSealPacket packet() {
         var row = result(observation, 3, ResultOutcome.NOT_MET, "The route has no fallback", version, SEALED);
         return TeamSealPacket.of(
-                mapper, new TeamSealPacket.Input(41, UUID.randomUUID(), UUID.randomUUID(), SEALED, List.of(row), null, new TeamSealReply.MemberNames(Set.of(), Set.of())));
+                mapper,
+                new TeamSealPacket.Input(
+                        41,
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        SEALED,
+                        List.of(row),
+                        null,
+                        new TeamSealReply.MemberNames(Set.of(), Set.of())));
     }
 }

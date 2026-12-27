@@ -77,12 +77,9 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
                 .containsEntry("kind", "REVIEW_FEEDBACK")
                 .containsEntry("status", "COMPOSED")
                 .containsEntry("request_id", post.requestId())
-                .containsEntry("author_account_id", null)
                 .containsEntry("body", "Look at the label")
                 // SHA-256 of the body.
-                .containsEntry("body_digest", "dcedc49870255efa92e914adae54411d891139732036e5e17a141bbb7da2e54e")
-                .containsEntry("choice", null)
-                .containsEntry("revisits", null);
+                .containsEntry("body_digest", "dcedc49870255efa92e914adae54411d891139732036e5e17a141bbb7da2e54e");
         assertThat(jdbc.queryForList(
                         "SELECT concat_ws(' ', ordinal, kind, ref_id, ref_revision, cited, anchor_element_id)"
                                 + " FROM team_message_source WHERE message_id = ? ORDER BY ordinal",
@@ -199,7 +196,7 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
         var problem = post(
                 otherReview,
                 TeamMessageKind.REVIEW_FEEDBACK,
-                new TeamPost.Composed("Check the label", null, List.of()),
+                new TeamPost.Composed("Check the label"),
                 source(0, TeamMessageSourceKind.PROBLEM, seen.problem(), true, null),
                 source(1, TeamMessageSourceKind.VERSION, seen.version(), false, null));
         jdbc.update(
@@ -254,28 +251,6 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
         var failure = catchThrowable(refused::join);
         assertThat(failure).hasCauseInstanceOf(TeamPlacePosts.SourceNotStanding.class);
         assertThat(failure.getCause()).hasCauseInstanceOf(DataIntegrityViolationException.class);
-        assertThat(threadsOf(review)).isZero();
-    }
-
-    /**
-     * Only a target that does not stand fails as one: every other refusal of a source stays the database's own. A kind
-     * without an admission rule is a defect, so the writer's check leaves it to the insert, which refuses it loudly.
-     */
-    @Test
-    void shouldKeepEveryOtherRefusalOfASource() {
-        var seen = teamProblem(place, team, author);
-        UUID review = teamReview(place, team);
-        var unruled = post(
-                review,
-                TeamMessageKind.REVIEW_FEEDBACK,
-                new TeamPost.Composed("Look at the label"),
-                source(0, TeamMessageSourceKind.RESULT, seen.result(), true, null),
-                source(1, TeamMessageSourceKind.VERSION, seen.version(), false, null),
-                source(2, TeamMessageSourceKind.SUMMARY, UUID.randomUUID(), false, null));
-
-        assertThatThrownBy(() -> post(unruled))
-                .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("has no admission rule");
         assertThat(threadsOf(review)).isZero();
     }
 

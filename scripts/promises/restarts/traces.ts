@@ -8,14 +8,7 @@ import { exportOf } from "../own-data.ts";
 import { boardTexts, reviewed, reviewedBoard } from "../reviewed-workspace.ts";
 import { eventually, marker, type Person } from "../server.ts";
 import { addProject } from "../stand-in.ts";
-import {
-	accountOf,
-	openMergeRequest,
-	places,
-	savedCheckIn,
-	savedTeamDecision,
-	savedTeamQuestion,
-} from "../state.ts";
+import { accountOf, openMergeRequest, places, savedCheckIn } from "../state.ts";
 
 type Workspace = Awaited<ReturnType<typeof everyRecord>>;
 
@@ -31,13 +24,10 @@ async function sameSteps(
 	{ place, workspace, values }: Workspace,
 	person: Person,
 	review: Reviewed,
-	decision: string,
-): Promise<{ traces: Traces; decision: string }> {
+): Promise<Traces> {
 	const texts = {
 		report: marker("report"),
 		answer: marker("answer"),
-		note: marker("note"),
-		teamQuestion: marker("teamquestion"),
 	};
 	const [onPage = ""] = review.privateIds;
 	await person.json("PUT", "/product-feedback/sharing", { allowPublic: true, mention: true });
@@ -46,13 +36,6 @@ async function sameSteps(
 		usefulness: "HELPFUL",
 		comment: texts.answer,
 	});
-	const decided = await savedTeamDecision(
-		person,
-		asString(values.teamProblem, "team problem"),
-		decision,
-		texts.note,
-	);
-	await savedTeamQuestion(person, asString(values.teamReview, "team review"), texts.teamQuestion);
 	await savedCheckIn(person);
 	await person.json(
 		"PUT",
@@ -62,13 +45,10 @@ async function sameSteps(
 	await person.json("POST", "/user/passkeys/registration-options");
 	const known = workspace.people.find(({ username }) => username === person.name);
 	return {
-		traces: {
-			...texts,
-			name: person.name,
-			email: person.email,
-			number: asString(known?.id, "the number at GitLab"),
-		},
-		decision: decided,
+		...texts,
+		name: person.name,
+		email: person.email,
+		number: asString(known?.id, "the number at GitLab"),
 	};
 }
 
@@ -110,13 +90,8 @@ export async function twoPeople(
 		`${place}/admin/team-projects/${asString(base.values.team, "team")}/members/${await accountOf(colleague)}`,
 	);
 
-	const first = await sameSteps(
-		base,
-		developer,
-		base.review,
-		asString(base.values.decision, "decision"),
-	);
-	const second = await sameSteps(base, colleague, review, first.decision);
+	const first = await sameSteps(base, developer, base.review);
+	const second = await sameSteps(base, colleague, review);
 
 	// What GitLab says about both.
 	const team = {
@@ -168,7 +143,7 @@ export async function twoPeople(
 	};
 	return {
 		sendAgain,
-		removed: { ...secrets, onWork, title: titles.first, ...first.traces },
-		other: { ...theirs, title: titles.second, ...second.traces },
+		removed: { ...secrets, onWork, title: titles.first, ...first },
+		other: { ...theirs, title: titles.second, ...second },
 	};
 }

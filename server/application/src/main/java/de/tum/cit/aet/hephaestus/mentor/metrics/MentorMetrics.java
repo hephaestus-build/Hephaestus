@@ -43,7 +43,6 @@ public final class MentorMetrics {
      */
     public static final String TEAM_POST = "mentor.review.team.post";
 
-
     /** A team post's reply that its check refused, by {@code reason}; {@code NO_CALL} when it did not call the tool. */
     public static final String TEAM_REPLY_REFUSED = "mentor.review.team.reply.refused";
 

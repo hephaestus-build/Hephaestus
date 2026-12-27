@@ -455,8 +455,7 @@ class TeamSealHandlerTest {
         verify(attempts)
                 .commit(
                         lease,
-                        new Outcome.Reviewed(
-                                new ReviewDecision(ReviewOutcome.NOT_RUN, ReviewOutcome.OUTPUT_LIMIT)));
+                        new Outcome.Reviewed(new ReviewDecision(ReviewOutcome.NOT_RUN, ReviewOutcome.OUTPUT_LIMIT)));
         assertThat(meters.get(MentorMetrics.TEAM_POST)
                         .tag("outcome", "OUTPUT_LIMIT")
                         .counter()
@@ -477,8 +476,7 @@ class TeamSealHandlerTest {
         verify(attempts)
                 .commit(
                         lease,
-                        new Outcome.Reviewed(
-                                new ReviewDecision(ReviewOutcome.NOT_RUN, ReviewOutcome.ANSWER_INVALID)));
+                        new Outcome.Reviewed(new ReviewDecision(ReviewOutcome.NOT_RUN, ReviewOutcome.ANSWER_INVALID)));
     }
 
     /** A slow call can outlast the lease: it is renewed after each call, before the retry and before the commit. */
@@ -551,7 +549,14 @@ class TeamSealHandlerTest {
     private void packet() {
         var packet = TeamSealPacket.of(
                 mapper,
-                new TeamSealPacket.Input(41, lease.team().teamId(), review, SEALED, List.of(route), null, new TeamSealReply.MemberNames(Set.of(), Set.of())));
+                new TeamSealPacket.Input(
+                        41,
+                        lease.team().teamId(),
+                        review,
+                        SEALED,
+                        List.of(route),
+                        null,
+                        new TeamSealReply.MemberNames(Set.of(), Set.of())));
         var assembled = ContextPacket.assemble(
                 mapper, packet.items(), ContextPacket.MAX_TOKENS, ContextPacket::estimatedTokens);
         assertThat(assembled).isInstanceOf(ContextPacket.Ready.class);

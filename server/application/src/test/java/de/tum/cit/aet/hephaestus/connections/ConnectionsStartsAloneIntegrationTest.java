@@ -44,7 +44,6 @@ import de.tum.cit.aet.hephaestus.workspaces.MembershipSearch;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.instance.PublicUsageLink;
 import de.tum.cit.aet.hephaestus.workspaces.instance.WebAppRelease;
-import de.tum.cit.aet.hephaestus.workspaces.project.spi.CitedTeamVersions;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.TeamStandingItems;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.TeamWorkReads;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ContentAudienceGuard;
@@ -122,7 +121,6 @@ class ConnectionsStartsAloneIntegrationTest {
             SilentModeQuery.class);
 
     private static final List<Class<?>> ASKED_BY_WORKSPACES = List.of(
-            CitedTeamVersions.class,
             ContentAudienceGuard.class,
             MemberAiReadiness.class,
             MembershipSearch.class,

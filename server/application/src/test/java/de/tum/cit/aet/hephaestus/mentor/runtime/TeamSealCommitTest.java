@@ -56,14 +56,11 @@ class TeamSealCommitTest {
     private final UUID previous = UUID.randomUUID();
     private final UUID current = UUID.randomUUID();
     private final UUID earlier = UUID.randomUUID();
-    private final Map<UUID, Results.Held> held =
-            Map.of(current, new Results.Held.Stands(), earlier, new Results.Held.Stands());
     private final UUID requestId = UUID.randomUUID();
     private final MentorRequest request = mock(MentorRequest.class);
     private final MentorAttempt attempt = mock(MentorAttempt.class);
 
     TeamSealCommitTest() {
-        when(holds.holdForTeam(eq(WORKSPACE), eq(team), any(), any(), any())).thenReturn(held);
         when(feedbackModes.effectivePlaces(anyLong(), any())).thenAnswer(call -> {
             Collection<Long> practices = call.getArgument(1);
             return practices.stream()
@@ -159,19 +156,6 @@ class TeamSealCommitTest {
         assertThat(commit.basisCurrent(attempt, reviewed(requestId))).isFalse();
     }
 
-    @Test
-    void shouldRefuseAReviewThatStillDependsOnAnEarlierTeamConversation() {
-        when(reads.forTeam(WORKSPACE, team, review)).thenReturn(List.of(row(current)));
-        when(reads.previousForTeam(WORKSPACE, team, review))
-                .thenReturn(Optional.of(new PreviousTeamReview(previous, SEALED, List.of(row(earlier)))));
-        assertThat(commit.basisCurrent(attempt, reviewed(requestId))).isTrue();
-        for (var kind :
-                List.of(TeamMessageSourceKind.ADVICE, TeamMessageSourceKind.DECISION, TeamMessageSourceKind.MESSAGE)) {
-            assertThat(commit.basisCurrent(attempt, reviewed(requestId, source(4, kind, UUID.randomUUID(), false))))
-                    .isFalse();
-        }
-    }
-
     /**
      * Sonnet 3: a practice that the post cites, turned to ON_REQUEST or OFF during the call, ends the attempt with a
      * changed basis, so the post never shows what a message of Hephaestus may not.
@@ -227,8 +211,7 @@ class TeamSealCommitTest {
                 TeamMessageKind.REVIEW_FEEDBACK,
                 new TeamPost.Composed("The route has no fallback."),
                 sources);
-        return new Outcome.TeamReviewed(
-                new ReviewDecision(ReviewOutcome.NOT_RUN, ReviewOutcome.NOTHING_TO_SAY), post);
+        return new Outcome.TeamReviewed(new ReviewDecision(ReviewOutcome.NOT_RUN, ReviewOutcome.NOTHING_TO_SAY), post);
     }
 
     private static TeamPost.Source source(int ordinal, TeamMessageSourceKind kind, UUID id, boolean cited) {

@@ -47,7 +47,6 @@ export const WITHOUT_A_ROW: Reasons = {
 		"review_composition_basis",
 		"review_item_copied_identity",
 		"review_job",
-		"team_advice_revision",
 		"team_context",
 		"work_copy_generation",
 	],
@@ -144,8 +143,5 @@ export const KEPT: Reasons = {
 	"The server reads it to keep out what the provider sends about the person later.": [
 		"number: public.identity_restriction.provider_user_key",
 		'number: public."user".native_id',
-	],
-	"The note belongs to the team, and no longer says who wrote it.": [
-		"note: public.team_decision.note",
 	],
 };

@@ -115,9 +115,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "team_thread",
             // The ids and times of what a team message rests on, no account and no text. A row goes with its message.
             "team_message_source",
-            // A team's guidance entry and the references behind its revisions: ids and state, no text and no person.
-            // The revision text is in the team_advice_revision store.
-            "team_advice",
+            // Hephaestus's feedback on the work of a team, written from its reviews: no account. A row goes with its
+            // review.
+            "team_message",
             // When the Mentor accepted a review's public composition, the digest of its package and when it prepared
             // the private pieces: ids, a hash and times, no account and no text. The digest and private times go
             // with the job. Only the time of acceptance stays with the review.
@@ -127,8 +127,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // The people beside a plan are in the mentoring_plan_person store.
             "mentoring_plan",
             "mentoring_plan_version",
-            "team_advice_source",
-            "team_advice_decision_source",
             // A project team's mentor ordering lock: workspace and team IDs. Its team's or workspace's deletion removes
             // it.
             "mentor_team_owner",

@@ -38,44 +38,6 @@ export async function savedCheckIn(person: Person): Promise<void> {
 	);
 }
 
-/** A decision that the team saved before the upgrade. Each later note keeps the same chain. */
-export async function savedTeamDecision(
-	person: Person,
-	problemId: string,
-	previous: string | null,
-	note: string | null,
-): Promise<string> {
-	const id = randomUUID();
-	await query(
-		`INSERT INTO team_decision (id, workspace_id, team_id, root_id, supersedes_id, version_id, practice_id,
-                problem_identity, state, note, decided_by, decided_at)
-            SELECT $1, p.workspace_id, t.team_id, coalesce(d.root_id, $1), d.id, r.item_version::uuid,
-                r.practice_id, p.identity, 'ACTED_ON', $4, $5, now()
-            FROM problem p JOIN result r ON (r.id, r.workspace_id) = (p.result_id, p.workspace_id)
-            JOIN team_result t ON (t.result_id, t.workspace_id) = (r.id, r.workspace_id)
-            LEFT JOIN team_decision d ON d.id = $3 AND d.team_id = t.team_id AND d.workspace_id = t.workspace_id
-            WHERE p.id = $2`,
-		[id, problemId, previous, note, await accountOf(person)],
-	);
-	return id;
-}
-
-/** A member's own message in an earlier review. */
-export async function savedTeamQuestion(
-	person: Person,
-	review: string,
-	text: string,
-): Promise<void> {
-	await query(
-		`WITH thread AS (
-            UPDATE team_thread SET last_seq = last_seq + 1 WHERE review_id = $1 RETURNING *
-        )
-        INSERT INTO team_message (id, workspace_id, team_id, thread_id, seq, kind, author_account_id, body, created_at)
-        SELECT gen_random_uuid(), workspace_id, team_id, id, last_seq, 'MEMBER', $2, $3, now() FROM thread`,
-		[review, await accountOf(person), text],
-	);
-}
-
 /** The person now works in the workspace. */
 export async function join(
 	workspace: Pick<TeamWorkspace, "id">,
@@ -485,12 +447,11 @@ export async function finishBoardReview(
 	await endReview(reviewId, { person: null, source, summary });
 }
 
-/** Ends the queued review of a team's work with a result about the work, and with a question of `member` about it. */
+/** Ends the queued review of a team's work with a result about the work, and with feedback on it. */
 export async function finishTeamReview(
 	reviewId: string,
-	member: Person,
 	source: string,
-): Promise<{ resultId: string; problemId: string; questionId: string }> {
+): Promise<{ resultId: string; problemId: string }> {
 	const ended = await endReview(reviewId, {
 		person: null,
 		source,
@@ -501,18 +462,18 @@ export async function finishTeamReview(
 		SELECT $1, audience_team_id, workspace_id FROM review WHERE id = $2`,
 		[ended.resultId, reviewId],
 	);
-	const questionId = randomUUID();
 	await query(
 		`INSERT INTO team_thread (id, workspace_id, team_id, kind, review_id, last_seq, created_at)
 		SELECT $1, workspace_id, audience_team_id, 'REVIEW', id, 1, now() FROM review WHERE id = $2`,
 		[randomUUID(), reviewId],
 	);
 	await query(
-		`INSERT INTO team_message (id, workspace_id, team_id, thread_id, seq, kind, author_account_id, body, created_at)
-		SELECT $1, workspace_id, team_id, id, 1, 'MEMBER', $2, 'Why?', now() FROM team_thread WHERE review_id = $3`,
-		[questionId, await accountOf(member), reviewId],
+		`INSERT INTO team_message (id, workspace_id, team_id, thread_id, seq, kind, request_id, status, body, body_digest, created_at)
+		SELECT gen_random_uuid(), workspace_id, team_id, id, 1, 'REVIEW_FEEDBACK', gen_random_uuid(), 'COMPOSED',
+			'Name an owner.', encode(sha256('Name an owner.'), 'hex'), now() FROM team_thread WHERE review_id = $1`,
+		[reviewId],
 	);
-	return { ...ended, questionId };
+	return ended;
 }
 
 /** A team at the provider with `member`, with one label and the workspace's repository. */

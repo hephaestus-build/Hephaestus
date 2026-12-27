@@ -46,8 +46,7 @@ class MentorAttemptsGuardsTest {
                 new Outcome.Answered(null, "Use a guard clause."),
                 new Outcome.Reviewed(new ReviewDecision(ReviewOutcome.NOT_RUN, ReviewOutcome.NOTHING_TO_SAY)),
                 new Outcome.Reviewed(new ReviewDecision(ReviewOutcome.NOT_RUN, ReviewOutcome.ANSWER_INVALID)),
-                new Outcome.TeamReviewed(
-                        new ReviewDecision(ReviewOutcome.NOT_RUN, ReviewOutcome.WRITTEN), post));
+                new Outcome.TeamReviewed(new ReviewDecision(ReviewOutcome.NOT_RUN, ReviewOutcome.WRITTEN), post));
     }
 
     @ParameterizedTest

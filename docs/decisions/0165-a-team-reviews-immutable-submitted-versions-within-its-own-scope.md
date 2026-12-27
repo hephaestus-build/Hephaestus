@@ -143,7 +143,7 @@ Decisions 1 to 10 and 13 stay.
 
 - A `TEAM` seal writes one `REVIEW_SEALED` event under the team's key. Retries, delivery keys and readback follow ADR 0160 and [ADR 0151](0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md).
 - Practice Review still owns applicability, coverage, observations and the seal. The composer creates no evidence and changes no result.
-- The composer reads the sealed observations. It uses no earlier questions, decisions or team guidance.
+- The composer reads the sealed observations. It uses no earlier team feedback.
 - It writes feedback to the team review. It sends no work comment, contact or Slack message.
 - Only current members can read the feedback. They can read reviews from before they joined.
 - A member cannot read feedback that depends on unavailable work.
@@ -153,10 +153,9 @@ Decisions 1 to 10 and 13 stay.
 
 - Each team project has one mentoring place in the app, with one thread for each of its reviews.
 - The team threads, messages and their SPI live in the `conversation` module, beside the personal conversation. `TeamThreadSequence` is part of that SPI.
-- `project` keeps membership and `team_decision`. The mentor writes through the port of the `conversation` module.
+- `project` keeps membership. The mentor writes through the port of the `conversation` module.
 - A member can ask about a review in their own conversation. Their AI choice applies.
-- The upgrade closes pending team questions and keeps a notice with each question in its author's export.
-- Earlier questions, decisions and guidance remain subject to export and erasure.
+- The upgrade deletes earlier questions, answers, decisions and guidance, and the team feedback that rests on one of them ([#7601](https://github.com/hephaestus-build/Hephaestus/issues/7601)).
 - The place gives no grade or score and assigns no person. It never claims that the group agreed because one person acted.
 - A person can bring authorized team evidence into their personal conversation by reference. The server checks access at each load.
 - Nothing personal moves into the team place.
@@ -165,18 +164,15 @@ These rows now apply in the table of decision 13:
 
 | Context | Module | Owns | Never owns |
 | --- | --- | --- | --- |
-| Conversation | `conversation` | the team threads, messages and their SPI, beside the personal conversation | evidence, observations, membership, team decisions, composition |
-| Project | `project` | teams, membership, `team_decision`, the receiving-team authority | capture, observations, team threads and messages |
+| Conversation | `conversation` | the team threads, messages and their SPI, beside the personal conversation | evidence, observations, membership, composition |
+| Project | `project` | teams, membership, the receiving-team authority | capture, observations, team threads and messages |
 | Mentor | `mentor` | composition over sealed observations under the permitted scope, or silence. It writes through the port of the `conversation` module | evidence, observations, membership, team threads and messages |
 
 ### Withdrawal and erasure
 
-- Withdrawal of a version also hides the guidance and replies that cite it, and marks them stale. No later composition reads them.
-- Erasure of a member empties their messages and removes their name from them. Each empty message keeps its place in the thread.
-- The versions that the member submitted stay with the team, without their name or notes. The mentor's replies and guidance that quote the member's messages are redacted.
-- A message that another member wrote stays, also if it quotes the erased member.
-- A decision that an erased member recorded stays without their name.
-- A member who leaves a team loses access at once. Their messages stay under their name until an erasure empties them. The versions that they submitted stay with the team.
+- Withdrawal of a version also hides the feedback that cites it, and marks it stale. No later composition reads them.
+- The versions that the member submitted stay with the team, without their name or notes.
+- A member who leaves a team loses access at once. The versions that they submitted stay with the team.
 - Each new store ships in three releases: tables and deleters, then erasure registration, then the first writer.
 
 ### Open until the maintainer and the course owner decide
@@ -205,11 +201,10 @@ Not enforced yet. Before the team mentor is enabled, tests must add these checks
 - A canary personal goal and message reach neither the team place nor a team composer request.
 - After a member leaves, their next personal load returns no team evidence.
 - A retried seal gives one team revision.
-- Withdrawal hides the guidance and replies that cite the version.
 - In a workspace without the course rule, a requested team review ends with `TEAM_AI_NOT_PERMITTED` and reaches no model.
 - After an erasure, the team reads the member's submitted versions without the member's name or notes.
 - After a member leaves, the team still reads the versions that the member submitted.
-- Another current member withdraws a version. The version and its feedback are hidden at once, and the cleanup deletes them. The decision stays.
+- Another current member withdraws a version. The version and its feedback are hidden at once, and the cleanup deletes them.
 - No team step writes to Slack.
 
 ## Amendment of 2026-12-07: only current team members read team work

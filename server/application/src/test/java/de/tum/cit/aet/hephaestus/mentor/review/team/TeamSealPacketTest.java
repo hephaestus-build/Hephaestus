@@ -130,7 +130,6 @@ class TeamSealPacketTest {
         assertThat(read.idsOf(BasisKind.VERSION)).containsExactly(v2);
         assertThat(read.idsOf(BasisKind.PROBLEM))
                 .containsExactly(now.result().problems().getFirst().id());
-        assertThat(read.idsOf(BasisKind.DECISION)).isEmpty();
         assertThat(read.citable()).containsExactly(now.result().id());
         assertThat(read.idsOf(BasisKind.ADVICE)).isEmpty();
     }
@@ -212,7 +211,7 @@ class TeamSealPacketTest {
                 "Wider impact × Use: (empty)");
         var met = citing(result(4, ResultOutcome.MET, "The cost is named", v2, sealed), connector);
 
-        var packet = TeamSealPacket.of(mapper, input(List.of(notMet, met), null, List.of()));
+        var packet = TeamSealPacket.of(mapper, input(List.of(notMet, met), null));
 
         assertThat(quoted(packet, notMet, "/problems/0/places"))
                 .containsExactly("Sticky note: Kiosk staff refill cups", "Wider impact × Use: (empty)");
@@ -226,19 +225,17 @@ class TeamSealPacketTest {
         var row = citing(current(), "Owner: Alice", "Score per lead", "ask alice42", cutToAGrade, "fewer calls");
         var names = new TeamSealReply.MemberNames(Set.of("Alice Smith"), Set.of("alice42"));
 
-        var packet = TeamSealPacket.of(
-                mapper,
-                new Input(WORKSPACE, TEAM, review, sealed, List.of(row), null, List.of(), Set.of(), List.of(), names));
+        var packet = TeamSealPacket.of(mapper, new Input(WORKSPACE, TEAM, review, sealed, List.of(row), null, names));
 
         assertThat(quoted(packet, row, "/problems/0/places")).containsExactly("fewer calls");
     }
 
-    /** The model writes the name; a change of the guidance needs the number, so both stand beside each other. */
+    /** The model writes the name; the number still tells two practices with one name apart. */
     @Test
     void shouldNameThePracticeOfAnObservationBesideItsNumber() {
         var row = named(current(), "Plan a fallback");
 
-        var packet = TeamSealPacket.of(mapper, input(List.of(row), null, List.of()));
+        var packet = TeamSealPacket.of(mapper, input(List.of(row), null));
 
         var observation = observation(packet, row);
         assertThat(observation.path("practice").asLong()).isEqualTo(3);
@@ -250,7 +247,7 @@ class TeamSealPacketTest {
     void shouldLeaveOutAPracticeNameThatTheReplyCheckWouldRefuse() {
         var row = named(current(), "Rank your risks");
 
-        var packet = TeamSealPacket.of(mapper, input(List.of(row), null, List.of()));
+        var packet = TeamSealPacket.of(mapper, input(List.of(row), null));
 
         var observation = observation(packet, row);
         assertThat(observation.path("practice").asLong()).isEqualTo(3);
@@ -265,7 +262,7 @@ class TeamSealPacketTest {
             rows.add(named(TeamPacketFixtures.wordy(practice, v2, sealed), "n".repeat(128)));
         }
 
-        var fit = TeamSealPacket.fit(mapper, input(rows, null, List.of()), List.of());
+        var fit = TeamSealPacket.fit(mapper, input(rows, null));
 
         assertThat(fit).isInstanceOfSatisfying(TeamSealPacket.Fitted.class, fitted -> {
             var cause = mapper.readTree(mapper.readTree(fitted.ready().payload())
@@ -290,7 +287,7 @@ class TeamSealPacketTest {
             rows.add(citing(TeamPacketFixtures.wordy(practice, v2, sealed), quotes));
         }
 
-        var fit = TeamSealPacket.fit(mapper, input(rows, null, List.of()), List.of());
+        var fit = TeamSealPacket.fit(mapper, input(rows, null));
 
         assertThat(fit).isInstanceOfSatisfying(TeamSealPacket.Fitted.class, fitted -> {
             assertThat(fitted.packet().citable()).hasSize(rows.size());
@@ -313,7 +310,16 @@ class TeamSealPacketTest {
     void shouldAssembleAReviewOfTwoRealSizedResults() {
         var first = TeamPacketFixtures.wordy(3, v2, sealed);
         var second = TeamPacketFixtures.wordy(4, v2, sealed);
-        var packet = TeamSealPacket.of(mapper, new Input(WORKSPACE, TEAM, review, sealed, List.of(first, second), null, new TeamSealReply.MemberNames(Set.of(), Set.of())));
+        var packet = TeamSealPacket.of(
+                mapper,
+                new Input(
+                        WORKSPACE,
+                        TEAM,
+                        review,
+                        sealed,
+                        List.of(first, second),
+                        null,
+                        new TeamSealReply.MemberNames(Set.of(), Set.of())));
 
         assertThat(ContextPacket.assemble(
                         mapper, packet.items(), ContextPacket.MAX_TOKENS, ContextPacket::estimatedTokens))
@@ -357,6 +363,7 @@ class TeamSealPacketTest {
     }
 
     private Input input(List<SealedTeamResult> results, @Nullable PreviousTeamReview previous) {
-        return new Input(WORKSPACE, TEAM, review, sealed, results, previous, new TeamSealReply.MemberNames(Set.of(), Set.of()));
+        return new Input(
+                WORKSPACE, TEAM, review, sealed, results, previous, new TeamSealReply.MemberNames(Set.of(), Set.of()));
     }
 }

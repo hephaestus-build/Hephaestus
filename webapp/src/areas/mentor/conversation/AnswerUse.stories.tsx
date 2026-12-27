@@ -100,7 +100,7 @@ export const SourcesNoLongerAvailable = meta.story({
 			refs: [
 				{ kind: "GOAL", available: false },
 				{ kind: "OBSERVATION", available: false },
-				{ kind: "DECISION", available: true },
+				{ kind: "PROBLEM", available: true },
 			],
 			read: [],
 			couldNotCheck: [],
@@ -113,7 +113,7 @@ export const SourcesNoLongerAvailable = meta.story({
 		await expect(
 			within(sources).getByText("An observation of your work, no longer available"),
 		).toBeVisible();
-		await expect(within(sources).getByText("A team decision")).toBeVisible();
+		await expect(within(sources).getByText("A problem in your work")).toBeVisible();
 		await expect(within(sources).queryByRole("link")).toBeNull();
 		// The answer used sources, so the closing line does not claim that it opened nothing.
 		await expect(canvas.queryByText(/opened nothing beyond/u)).toBeNull();

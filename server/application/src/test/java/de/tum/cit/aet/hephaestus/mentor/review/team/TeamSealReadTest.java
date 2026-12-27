@@ -206,7 +206,14 @@ class TeamSealReadTest {
         var row = result(SHOWN, ResultOutcome.NOT_MET, "The route has no fallback", version, AT);
         var packet = TeamSealPacket.of(
                 new ObjectMapper(),
-                new TeamSealPacket.Input(41, UUID.randomUUID(), UUID.randomUUID(), AT, List.of(row), null, new TeamSealReply.MemberNames(Set.of(), Set.of())));
+                new TeamSealPacket.Input(
+                        41,
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        AT,
+                        List.of(row),
+                        null,
+                        new TeamSealReply.MemberNames(Set.of(), Set.of())));
         var reply = "{\"body\":\"asmith42's section skips the threat model.\",\"citations\":[\""
                 + row.result().id() + "\"]}";
         assertThat(TeamSealReply.check(new ObjectMapper(), reply, packet, names))

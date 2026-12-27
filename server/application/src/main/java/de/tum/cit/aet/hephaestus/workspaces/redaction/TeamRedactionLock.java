@@ -16,9 +16,9 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The team redaction lock, {@code lock_team_redaction()}: one instance-wide lock that orders every redaction of team
  * text. Its function comment in the database states the rule that every taker follows. A Java taker takes it here,
- * after its version and result locks and right before its first team message or revision lock. Every taker waits
+ * after its version and result locks and right before its first team message lock. Every taker waits
  * within the pool's lock bound and then gets a retryable {@code CannotAcquireLockException}: a request answers with a
- * conflict, and a person-data erasure leaves the step for a later pass. No taker waits without a bound, so a new taker
+ * conflict. No taker waits without a bound, so a new taker
  * needs no check for a cycle that PostgreSQL cannot see. The wait is timed by taker, also when it gives up, and a long
  * one is logged.
  */
@@ -29,17 +29,7 @@ public class TeamRedactionLock {
     /** Who waits for the lock: a closed set, so the timer's tag stays bounded. */
     public enum Taker {
         /** A workspace deletion. */
-        WORKSPACE_PURGE,
-        /** The person-data erasure step of team guidance. */
-        TEAM_GUIDANCE_ERASURE,
-        /** The person-data erasure step of team messages. */
-        TEAM_MESSAGE_ERASURE,
-        /** Recovery of a recorded withdrawal of a member’s question. */
-        TEAM_QUESTION_WITHDRAWAL,
-        /** A practice deletion, which cascades into the team guidance of the practice. */
-        PRACTICE_DELETE,
-        /** A writer of a team message that rests on another message, in shared mode. */
-        TEAM_MESSAGE_WRITER
+        WORKSPACE_PURGE
     }
 
     private static final Duration LOGGED_WAIT = Duration.ofSeconds(1);
@@ -68,15 +58,6 @@ public class TeamRedactionLock {
     @Transactional(propagation = Propagation.MANDATORY)
     public void take(Taker taker) {
         timed(taker, statement::takeWithinTheBound);
-    }
-
-    /**
-     * Takes the lock in shared mode until the caller's transaction ends, within the pool's lock bound. Writers do not
-     * block each other. The caller takes no redaction afterwards in the same transaction.
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void share(Taker taker) {
-        timed(taker, statement::takeSharedWithinTheBound);
     }
 
     private void timed(Taker taker, Runnable take) {

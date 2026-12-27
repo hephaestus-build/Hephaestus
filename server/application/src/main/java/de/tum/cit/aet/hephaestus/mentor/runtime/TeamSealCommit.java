@@ -105,9 +105,6 @@ class TeamSealCommit {
                 practices.add(row.result().candidate().practiceId());
         }
         if (!readable.containsAll(cited)) return false;
-        if (sources.containsKey(TeamMessageSourceKind.DECISION)
-                || sources.containsKey(TeamMessageSourceKind.ADVICE)
-                || sources.containsKey(TeamMessageSourceKind.MESSAGE)) return false;
         // A resume opens the places again, but not for a review that was asked for before the stop.
         if (stoppedPractices.ofReview(workspace, reviewId).stream().anyMatch(practices::contains)) return false;
         var places = feedbackModes.effectivePlaces(workspace, List.copyOf(practices));

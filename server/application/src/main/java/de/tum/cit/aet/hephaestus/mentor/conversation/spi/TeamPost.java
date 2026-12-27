@@ -27,12 +27,8 @@ public record TeamPost(
         sources = List.copyOf(sources);
         var ordinals = sources.stream().map(Source::ordinal).collect(Collectors.toSet());
         require(ordinals.size() == sources.size(), "two sources share an ordinal");
-        require(kind == TeamMessageKind.REVIEW_FEEDBACK, "only review feedback can be posted");
         switch (content) {
-            case NotComposed() ->
-                require(
-                        kind == TeamMessageKind.REVIEW_FEEDBACK && sources.isEmpty(),
-                        "only review feedback is posted without content, and it rests on nothing");
+            case NotComposed() -> require(sources.isEmpty(), "a message without content rests on nothing");
             case Composed composed -> {
                 // Redaction finds a message through its sources, so content without one would outlive what it quotes.
                 require(sources.stream().anyMatch(Source::cited), "a composed message cites a source");

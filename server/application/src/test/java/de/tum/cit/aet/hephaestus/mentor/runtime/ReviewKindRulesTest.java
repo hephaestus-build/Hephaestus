@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-/** How a review request's commit submits the feedback of its practice page, and which owner may carry which outcome. */
+/** Which owner a review request serves, and which outcome it may carry. */
 @Tag("unit")
 class ReviewKindRulesTest {
     private final ReviewKindRules rules = new ReviewKindRules(
