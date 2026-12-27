@@ -7,6 +7,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiffVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiffVersionSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -46,7 +47,7 @@ class GitLabDiffVersionSource implements ScmDiffVersionSource {
             @JsonProperty("head_commit_sha") @Nullable String head) {}
 
     @Override
-    public Version capture(long workspaceId, String projectPath, int number, String base, String head) {
+    public ScmDiffVersion capture(long workspaceId, String projectPath, int number, String base, String head) {
         try {
             var access = gitlab.ofWorkspace(workspaceId);
             for (int page = 1; page <= MAX_PAGES; page++) {
@@ -74,7 +75,7 @@ class GitLabDiffVersionSource implements ScmDiffVersionSource {
                     if (start == null || !start.matches("[0-9a-f]{40}|[0-9a-f]{64}"))
                         throw new ItemCaptureException(
                                 ItemCaptureCode.SOURCE_NOT_READY, "A GitLab diff version has no valid start SHA");
-                    return new Version(version.id(), base, start, head);
+                    return new ScmDiffVersion(version.id(), base, start, head);
                 }
                 if (versions.size() < PAGE_SIZE) {
                     log.warn(

@@ -1483,8 +1483,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
             stubGit();
             var context = request(sampleMetadata());
             if (providerName.equals("gitlab")) {
-                context.preparation()
-                        .fetchDiffVersion(() -> new ScmDiffVersionSource.Version(71, BASE, "c".repeat(40), HEAD));
+                context.preparation().fetchDiffVersion(() -> new ScmDiffVersion(71, BASE, "c".repeat(40), HEAD));
             }
             var capture = provider.capture(context, Set.of(DIFF));
             var golden = new ClassPathResource("feedback/revisions/" + providerName + ".json");
@@ -1497,8 +1496,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
         void shouldNeverAttachADiffVersionToADifferentRange() {
             stubGit();
             var context = request(sampleMetadata());
-            context.preparation()
-                    .fetchDiffVersion(() -> new ScmDiffVersionSource.Version(71, BASE, "c".repeat(40), "d".repeat(40)));
+            context.preparation().fetchDiffVersion(() -> new ScmDiffVersion(71, BASE, "c".repeat(40), "d".repeat(40)));
             assertThatThrownBy(() -> provider.capture(context, Set.of(DIFF))).isInstanceOf(ItemCaptureException.class);
         }
 
