@@ -5,6 +5,7 @@ import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblem
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
@@ -27,6 +28,7 @@ import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspaces.PersonalSpaceFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import java.time.Duration;
@@ -37,6 +39,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -84,6 +88,15 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private MeetingTransactions meetings;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private OwnerScope owners;
+
+    @Autowired
+    private ApplicationEventPublisher events;
 
     private Workspace workspace;
     private Connection slack;
@@ -189,7 +202,7 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 opened.openedAt());
         transactions.executeWithoutResult(tx -> notices.deleteBoundRows(workspace.getId()));
         assertThat(list()).isEmpty();
-        updates.refresh(workspace.getId());
+        transactions.executeWithoutResult(tx -> events.publishEvent(new NoticeUpdates.CheckDue()));
         assertThat(list()).containsExactly(opened);
         report(slack, CREDENTIAL_REFUSED, true);
         // The old server ended the problem, but left the notice open.
@@ -231,9 +244,22 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(list()).isEmpty();
         report(replacement, CREDENTIAL_REFUSED, false);
         var current = list().getFirst();
+        transactions.executeWithoutResult(tx -> {
+            var source = problems.holdAnnounced(workspace.getId()).orElseThrow().getFirst();
+            assertThat(source.connectionId()).isEqualTo(replacement.getId());
+            assertThat(current.openedAt()).isEqualTo(source.reports().getFirst().since());
+            owners.ofWorkspaceJob(workspace.getId());
+            assertThat(rows.hold(workspace.getId()))
+                    .extracting(Notice::connectionId)
+                    .containsExactly(replacement.getId());
+        });
         report(slack, CREDENTIAL_REFUSED, true);
         assertThat(list()).containsExactly(current);
-        ConnectionFixtures.end(lifecycle, replacement);
+        var race = meetings.meet(refreshWithLocks(), Tx.running(() -> {
+            ConnectionFixtures.end(lifecycle, replacement);
+            return true;
+        }));
+        assertThat(race.secondWaited()).isTrue();
         assertThat(list()).isEmpty();
     }
 
@@ -265,9 +291,42 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         report(slack, PROVIDER_SUSPENDED, true);
         report(slack, CREDENTIAL_REFUSED, false);
         assertThat(list()).hasSize(2);
-        workspaces.purgeWorkspace(workspace.getWorkspaceSlug());
+        var race = meetings.meet(
+                refreshWithLocks(), Tx.running(() -> workspaces.purgeWorkspace(workspace.getWorkspaceSlug())));
+        assertThat(race.secondWaited()).isTrue();
         updates.refresh(workspace.getId());
         assertThat(list()).isEmpty();
+    }
+
+    @Test
+    void shouldOpenOneNoticeWhenTwoRefreshesSeeTheSameMissingRow() {
+        report(slack, CREDENTIAL_REFUSED, false);
+        var original = list().getFirst();
+        transactions.executeWithoutResult(tx -> notices.deleteBoundRows(workspace.getId()));
+        var race = meetings.meet(refreshWithLocks(), refreshWithLocks());
+        assertThat(race.secondWaited()).isFalse();
+        assertThat(list()).containsExactly(original);
+    }
+
+    @Test
+    void shouldSkipPersonalSpacesForEventsAndTheRegularCheck() {
+        long space = PersonalSpaceFixtures.insert(jdbc, accountId(persistUser("notice-person")));
+        var connection = new Connection(space, IntegrationKind.SLACK, new SlackConfig("TP", "Personal", null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        var stored = connections.save(connection);
+        problems.report(stored.getId(), space, CREDENTIAL_REFUSED, false);
+        assertThat(notices.list(space)).isEmpty();
+        updates.refresh(space);
+        assertThat(notices.list(space)).isEmpty();
+    }
+
+    private Tx<Boolean> refreshWithLocks() {
+        return Tx.stopping(
+                () -> {
+                    updates.refresh(workspace.getId());
+                    return true;
+                },
+                "from notice ");
     }
 
     private Connection connectSlack(String team) {

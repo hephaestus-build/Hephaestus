@@ -9,9 +9,12 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Component
 @ConditionalOnServerRole
@@ -20,6 +23,7 @@ import org.springframework.stereotype.Component;
 class NoticeUpdates {
     private final ConnectionNotices notices;
     private final ActiveWorkspaceIds workspaces;
+    private final ApplicationEventPublisher events;
 
     @ApplicationModuleListener
     public void onProblem(ConnectionProblemChangedEvent event) {
@@ -36,20 +40,32 @@ class NoticeUpdates {
         if (event.initial()) notices.refresh(event.workspaceId());
     }
 
+    record CheckDue() {}
+
     /** A server of the previous release can change a problem without a publication for these listeners. */
     @Scheduled(fixedDelayString = "PT1H", initialDelayString = "PT1M")
     @SchedulerLock(name = "workspace-notices", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
-    @WorkspaceAgnostic("Each active team workspace gets its own transaction and owner binding")
-    public void reconcile() {
+    @WorkspaceAgnostic("Requests a check of all active team workspaces")
+    @Transactional
+    public void requestCheck() {
+        events.publishEvent(new CheckDue());
+    }
+
+    /** One publication per pass gives a failed check the same retries and alerts as a missed update. */
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    public void reconcile(CheckDue event) {
+        int failed = 0;
         for (long workspaceId : workspaces.activeTeamWorkspaceIds()) {
             try {
                 notices.refresh(workspaceId);
             } catch (RuntimeException failure) {
+                failed++;
                 log.warn(
                         "Could not update workspace notices: workspaceId={}, errorType={}",
                         workspaceId,
                         failure.getClass().getName());
             }
         }
+        if (failed > 0) throw new IllegalStateException("Workspaces whose notices could not be updated: " + failed);
     }
 }
