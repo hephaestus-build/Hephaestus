@@ -82,6 +82,16 @@ class ThreadMessageMigrationTest {
                                 database,
                                 "SELECT actor FROM thread_message WHERE workspace_id=984100 AND actor IS NOT NULL ORDER BY generation"))
                 .containsExactly("53", "64");
+
+        // Delete as the application, then check outside its row policies so they cannot hide an orphan.
+        assertThat(PracticeMigrationFixture.column(PostgreSQLTestContainer.asApplication(database), """
+                DELETE FROM feedback_thread_resolution WHERE workspace_id=984100 AND thread_ref='thread-5'
+                RETURNING id::text
+                """))
+                .containsExactly("00000000-0000-0000-0000-000000984125");
+        assertThat(PracticeMigrationFixture.column(database, """
+                SELECT generation FROM thread_message WHERE workspace_id=984100 ORDER BY generation
+                """)).containsExactly("1", "2", "3", "4", "6");
     }
 
     @Test
@@ -104,13 +114,15 @@ class ThreadMessageMigrationTest {
     }
 
     private static TestDatabase before() throws Exception {
-        var database = PostgreSQLTestContainer.createDatabase(
-                "thread_message_" + UUID.randomUUID().toString().replace("-", ""));
-        PracticeMigrationFixture.upgradeBefore(database, "prod", CHANGELOG);
+        String name = "thread_message_" + UUID.randomUUID().toString().replace("-", "");
+        var database = PostgreSQLTestContainer.createDatabase(name);
+        PostgreSQLTestContainer.applyDatabaseRoles(name);
+        PracticeMigrationFixture.upgradeBefore(PostgreSQLTestContainer.asOwner(database), "prod", CHANGELOG);
         return database;
     }
 
-    private static void upgrade(TestDatabase database) throws Exception {
+    private static void upgrade(TestDatabase administrator) throws Exception {
+        var database = PostgreSQLTestContainer.asOwner(administrator);
         try (var connection =
                         DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
                 var liquibase = liquibase(connection)) {
