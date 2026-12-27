@@ -1683,6 +1683,14 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         }
 
         assertThat(deletions(asked)).containsExactly(locator(asked, ts));
+        var inSlack = new ArrayList<>(List.of(ts));
+        deleteFromSlack(inSlack, new ActionResult.Done(null));
+
+        assertThat(inSlack).isEmpty();
+        assertThat(jdbc.queryForMap("SELECT state, wanted, seen FROM agent_action WHERE idempotency_key=?", key(asked)))
+                .containsEntry("state", "DONE")
+                .containsEntry("wanted", "GONE")
+                .containsEntry("seen", "GONE");
     }
 
     @Test

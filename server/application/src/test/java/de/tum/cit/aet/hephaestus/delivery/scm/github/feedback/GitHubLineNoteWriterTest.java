@@ -287,6 +287,10 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
 
         assertThat(writer.postPackage(target, publication, (ids, done) -> true).receipts())
                 .allMatch(CopyReceipt::unconfirmed);
+        // A withdrawal can reach the retry before the lost receipt does.
+        assertThat(writer.postPackage(target, publication, (ids, done) -> false).receipts())
+                .extracting(CopyReceipt::notSentReason)
+                .containsOnly(CopyNotSentReason.FENCE_REFUSED);
         assertThat(writer.findPosted(target, publication)).hasSize(3).allMatch(CopyReceipt::acknowledged);
         assertThat(writer.postPackage(target, publication, (ids, done) -> true).receipts())
                 .allMatch(CopyReceipt::acknowledged);

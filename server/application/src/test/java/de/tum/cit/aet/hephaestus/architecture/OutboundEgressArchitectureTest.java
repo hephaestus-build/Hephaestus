@@ -184,7 +184,10 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
     void shouldRejectASecondMailSenderEvenInADeclaredGateway() {
         var imported = new ClassFileImporter().importClasses(OtherMailGateway.class);
 
-        assertThat(ONLY_EMAIL_ADAPTER_SENDS.evaluate(imported).getFailureReport().getDetails())
+        assertThat(ONLY_EMAIL_ADAPTER_SENDS
+                        .evaluate(imported)
+                        .getFailureReport()
+                        .getDetails())
                 .singleElement()
                 .asString()
                 .contains(OtherMailGateway.class.getSimpleName());

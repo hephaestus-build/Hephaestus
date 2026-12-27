@@ -492,12 +492,21 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
         assertThat(writer.postPackage(TARGET, publication(), (ids, done) -> true)
                         .receipts())
                 .noneMatch(CopyReceipt::acknowledged);
+        // A withdrawal can reach the retry before the lost receipt does.
+        assertThat(writer.postPackage(TARGET, publication(), (ids, done) -> false)
+                        .receipts())
+                .extracting(CopyReceipt::notSentReason)
+                .containsOnly(CopyNotSentReason.FENCE_REFUSED);
         assertThat(writer.findPosted(TARGET, publication())).hasSize(3).allMatch(CopyReceipt::acknowledged);
         assertThat(writer.postPackage(TARGET, publication(), (ids, done) -> true)
                         .receipts())
                 .hasSize(3)
                 .allMatch(CopyReceipt::acknowledged);
         assertThat(provider.bulkPublications()).isEqualTo(1);
+        assertThat(provider.threads().on(ScriptedGitLabNotes.mergeRequest(42)))
+                .extracting(ScriptedCommentThreads.Comment::id)
+                .hasSize(3)
+                .doesNotHaveDuplicates();
     }
 
     @Test

@@ -15,6 +15,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.AccountPurger;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
@@ -123,6 +124,9 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
 
     @Autowired
     private AccountRepository accounts;
+
+    @Autowired
+    private AccountPurger purger;
 
     @Autowired
     private NotificationSubscriptionService subscriptions;
@@ -758,7 +762,9 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         long reporterId = Objects.requireNonNull(reporter.getId());
         UUID report = filedPublicReport(reporter);
 
-        erasure.eraseAccount(reporterId);
+        purger.purge(reporterId);
+
+        assertThat(accounts.findById(reporterId).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETED);
 
         assertThat(filings.findById(report)).isEmpty();
         IssueAction kept = rows.of(report).getFirst();
@@ -774,7 +780,12 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
                         kept.id()))
                 .containsEntry("subject_account_id", null)
                 .containsEntry("text", false);
-        subscribed(reporter, false);
+
+        sweep();
+
+        assertThat(onlyStep(report, ManualStep.EDIT_HISTORY).id()).isEqualTo(kept.id());
+        confirm(kept.id(), admin).expectStatus().isNoContent().expectBody(Void.class);
+        assertThat(rows.of(report)).isEmpty();
     }
 
     @Test
