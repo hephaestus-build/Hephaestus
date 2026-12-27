@@ -1,9 +1,12 @@
 package de.tum.cit.aet.hephaestus.reviews.scan;
 
+import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
+
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
@@ -87,6 +90,7 @@ public class ScanReportTestData {
     private final IdentityProviderRepository providers;
     private final RepositoryRepository repositories;
     private final RepositoryToMonitorRepository monitors;
+    private final ConnectionRepository connections;
 
     public record Scenario(ReviewIntegrationData.Scenario owner, Item repository, Item file) {}
 
@@ -119,11 +123,15 @@ public class ScanReportTestData {
      */
     private void confirmPublic(Scenario scenario, Repository repository) {
         var workspace = scenario.owner().workspace();
+        // Only an active connection can give a proof.
+        WorkspaceTestFixtures.connectGitHubApp(
+                connections, workspace, ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
+        connections.flush();
         var monitor = monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                 workspace, repository.getNameWithOwner(), repository.getNativeId()));
         jdbc.sql(
-                        "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now()"
-                                + " WHERE id=:id")
+                        "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                                + WITH_CURRENT_ACCESS + " WHERE id=:id")
                 .param("id", monitor.getId())
                 .update();
     }
@@ -333,6 +341,39 @@ public class ScanReportTestData {
         members.saveAndFlush(member);
         reports.freeze(review.getWorkspaceId(), review.getId());
         return result;
+    }
+
+    /**
+     * Adds to {@code review} another practice that reviews its files, with the method that the scan's first practice has:
+     * done without a file, or withheld for {@code reason} and not listed yet, as planning leaves it.
+     */
+    @Transactional
+    public Practice filePractice(Scenario scenario, Review review, @Nullable String reason) {
+        var like = scenario.owner().practice();
+        var practice = versions.create(new PracticeVersionService.NewPractice(
+                review.getWorkspaceId(),
+                "files-" + UUID.randomUUID().toString().substring(0, 8),
+                like.getKind(),
+                versions.definitionOf(like.getCurrentVersion()),
+                null,
+                0,
+                null));
+        assignments.saveAndFlush(ReviewPractice.builder()
+                .reviewId(review.getId())
+                .workspaceId(review.getWorkspaceId())
+                .practiceId(practice.getId())
+                .practiceVersionId(practice.getCurrentVersion().getId())
+                .level(PracticeLevel.MEMBER)
+                .status(reason == null ? ReviewPracticeStatus.DONE : ReviewPracticeStatus.WITHHELD)
+                .reason(reason)
+                .itemsListed(reason == null ? 0 : null)
+                .listingComplete(reason == null ? true : null)
+                .method(assignments
+                        .findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(review.getWorkspaceId(), review.getId())
+                        .getFirst()
+                        .getMethod())
+                .build());
+        return practice;
     }
 
     /**

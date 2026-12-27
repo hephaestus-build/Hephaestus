@@ -209,8 +209,10 @@ public class ReviewJobClaimService {
                         case WAITS -> runs.defer(fence, AgentRuns.Deferral.LOCKED);
                         case TEAM_CHECK_FAILED ->
                             runs.requeue(fence, AgentRuns.Charge.SPEND, TEAM_CHECK_RETRY_INTERVAL, null);
-                        case SOURCE_HELD ->
+                        case SOURCE_HELD -> {
+                            jobRepository.deleteCapturedWork(job.getWorkspaceId(), job.getId());
                             runs.requeue(fence, AgentRuns.Charge.FREE, ReviewSourceHold.INTERVAL, AgentRunHold.SOURCE);
+                        }
                         case SOURCE_PAUSED ->
                             runs.requeue(
                                     fence,
@@ -369,7 +371,8 @@ public class ReviewJobClaimService {
         String itemKind = assigned.getFirst().item().kind().value();
         JsonNode config = model.json();
         ReviewPoolAdmission.Claim pool = null;
-        if (!composing) {
+        // An attempt without an open practice only seals, so it waits for no place in the pool.
+        if (!composing && !assignments.nothingOpen(job, assigned)) {
             // The dispatch already held this review until its pool had room (ReviewPoolAdmission); the pool's lock
             // makes the check exact when two servers dispatched reviews of one pool at once.
             pool = poolAdmission.claim(model.target(), job, fence);
@@ -386,6 +389,11 @@ public class ReviewJobClaimService {
         if (pool != null) {
             admitToPool(job, pool.poolId());
             config = models.withSessionLimit(config, pool.sessionLimit());
+        } else if (!composing) {
+            // An earlier attempt can have held a place. Preparation measures nothing without a reserved session, also
+            // if a practice opens after this claim.
+            job.setCallPoolId(null);
+            config = models.withSessionLimit(config, 0);
         }
         job.start(Instant.now());
         job.setConfigSnapshot(config);
@@ -435,8 +443,11 @@ public class ReviewJobClaimService {
                 ? reviewStart.compose(job.getWorkspaceId(), job.getReviewId())
                 : reviewStart.start(job.getWorkspaceId(), job.getReviewId()))) return cancelWithParent(job);
         job.start(Instant.now());
-        // An attempt that only withholds makes no model call, so it holds no place in its pool.
+        // It holds no place in its pool. A review that still has an open practice prepares it, with a session for each.
         job.setCallPoolId(null);
+        if (!ResultAdmissionService.isContinuation(job))
+            job.setConfigSnapshot(models.withSessionLimit(
+                    job.getConfigSnapshot(), assignments.nothingOpen(job, assigned) ? 0 : assigned.size()));
         jobRepository.save(job);
         return new ClaimResult(job, fence, models.read(job.getConfigSnapshot()), itemKind, cause);
     }
@@ -448,7 +459,7 @@ public class ReviewJobClaimService {
         try {
             var admitted = models.readmit(route, job.getConfigSnapshot()).orElse(null);
             if (admitted == null) return null;
-            methods.require(assigned.getFirst().practice().method(), "review", route);
+            methods.requireReviewModel(assigned, route);
             return admitted;
         } catch (LlmModelUnavailableException | ReviewJobStateConflictException failure) {
             return null;

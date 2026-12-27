@@ -32,10 +32,7 @@ import de.tum.cit.aet.hephaestus.mentor.relationship.MentoringLogEvent;
 import de.tum.cit.aet.hephaestus.mentor.relationship.MentoringLogField;
 import de.tum.cit.aet.hephaestus.mentor.relationship.MentoringTrace;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEvent;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape;
-import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewOutcome;
-import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.tracing.Tracer;
@@ -402,20 +399,9 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
         checkEmitterInputs(classes.get(MentoringLog.class));
         checkEmitterInputs(classes.get(MentoringTrace.class));
         checkEmitterInputs(classes.get(MentoringEventMetrics.class));
-        checkEmitterInputs(
-                classes.get(MentorCounts.class),
-                MentorCount.class,
-                WorkPlaceCompositions.CheckRefusal.class,
-                ReplyShape.class);
+        checkEmitterInputs(classes.get(MentorCounts.class), MentorCount.class, ReplyShape.class);
         checkEmitterInputs(classes.get(GuardrailCounts.class), GuardrailRefusal.Check.class);
-        checkEmitterInputs(
-                classes.get(MentorReviewCounts.class),
-                MentorReviewCounts.Stage.class,
-                MentorEvent.Reason.class,
-                MentorRequest.State.class,
-                MentorRequest.EndReason.class,
-                ReviewOutcome.class,
-                double.class);
+        checkEmitterInputs(classes.get(MentorReviewCounts.class), MentorEvent.Reason.class);
     }
 
     private static void checkEmitterInputs(JavaClass emitter, Class<?>... codes) {

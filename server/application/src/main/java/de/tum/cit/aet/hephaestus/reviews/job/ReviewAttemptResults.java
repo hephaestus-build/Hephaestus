@@ -186,8 +186,9 @@ public class ReviewAttemptResults {
                 return null;
             }
         } else {
-            // The server was unreachable, or the provider answered every call with an error. A bounded retry keeps
-            // staged practices and makes no claim about the reviewed work. Past the cap, the attempt ends here.
+            // The server was unreachable, the provider answered every call with an error, or our own capacity lease
+            // ended. A bounded retry keeps staged practices and makes no claim about the reviewed work. Past the cap,
+            // the attempt ends here.
             RequeueCause unreachable = unreachableReason(result.exitCode());
             if (unreachable != null && requeueForAnotherAttempt(job, fence, unreachable)) {
                 log.warn(
@@ -490,7 +491,10 @@ public class ReviewAttemptResults {
         SANDBOX,
         /** The sandbox could not reach the server's gateway. */
         SERVER_UNREACHABLE,
-        /** The provider answered every model call of the run with an error: a retry is spent, unlike an outage. */
+        /**
+         * No model call of the run got an answer. A retry is spent when the last recorded failure is no outage: an error
+         * that the provider answered, or the end of our own capacity lease.
+         */
         PROVIDER_UNREACHABLE;
 
         String tag() {

@@ -89,7 +89,8 @@ public final class ScmEventPayload {
             @Nullable Instant updatedAt,
             @Nullable Instant closedAt,
             @Nullable Instant mergedAt,
-            @Nullable Long mergedById) {
+            @Nullable Long mergedById,
+            @Nullable String headRefOid) {
         public static PullRequestData from(PullRequest pr) {
             return new PullRequestData(
                     pr.getId(),
@@ -109,7 +110,8 @@ public final class ScmEventPayload {
                     pr.getUpdatedAt(),
                     pr.getClosedAt(),
                     pr.getMergedAt(),
-                    pr.getMergedBy() != null ? pr.getMergedBy().getId() : null);
+                    pr.getMergedBy() != null ? pr.getMergedBy().getId() : null,
+                    pr.getHeadRefOid());
         }
     }
 

@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
+import de.tum.cit.aet.hephaestus.delivery.action.SlackRefusal;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
@@ -227,15 +228,14 @@ final class MentorSlackRetraction {
                         ? new ActionResult.NotWritten(SILENCED_WAIT)
                         : new ActionResult.Cancelled(ActionStopReason.SILENCED);
             }
-            // A rate limit did nothing, so it spends no attempt: an erasure may wait out many of them.
-            if (failure.isRateLimited()) {
-                Duration after = MentorSlackWire.retryDelay(failure);
+            // Slack did nothing, so the wait spends no attempt: an erasure may wait out many of them.
+            if (failure.isRefusedForNow()) {
+                Duration after = MentorSlackWire.waitAfter(failure);
                 return wire.canWait(deadline, after)
                         ? new ActionResult.NotWritten(after)
                         : new ActionResult.Cancelled(ActionStopReason.EXPIRED);
             }
-            // Slack can also throttle without an HTTP 429.
-            if (failure.isOutcomeUnknown() || "ratelimited".equals(code) || "rate_limited".equals(code)) {
+            if (failure.isOutcomeUnknown()) {
                 if (!wire.canWait(deadline, MentorSlackWire.RETRY_DELAY)) {
                     return fence.admitted
                             ? MentorSlackWire.unconfirmed()
@@ -245,6 +245,8 @@ final class MentorSlackRetraction {
                         ? new ActionResult.Reread(MentorSlackWire.RETRY_DELAY)
                         : new ActionResult.Retry(MentorSlackWire.RETRY_DELAY);
             }
+            // An ended connection is no answer of Slack.
+            if (!failure.isNotConnected()) new SlackRefusal(code).recordFor(fence.attempt);
             return kept(DeleteRefusal.of(code));
         }
     }

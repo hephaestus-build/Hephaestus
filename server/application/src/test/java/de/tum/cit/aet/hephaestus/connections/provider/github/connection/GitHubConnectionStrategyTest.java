@@ -29,7 +29,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHub
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.VerifiedInstallation;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts.ProviderAccount;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
@@ -95,7 +94,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
     @Test
     void shouldBindTheVerifiedInstallationWhenTheConnectionCompletes() {
         var verified = new VerifiedInstallation(
-                live(77L, "acme", GitHubAccountType.ORGANIZATION).data(), RepositorySelection.ALL);
+                live(77L, "acme", GitHubAccountType.ORGANIZATION).data());
         Supplier<String> connection = () -> "stored";
         when(binding.connect(verified, 7L, connection)).thenReturn("bound");
 
@@ -134,7 +133,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
 
     @Test
     void shouldAskWhetherATokenReadsTheAccountOfTheWorkspaceForEachDisconnectedTokenConnection() {
-        when(accounts.providerAccount(7L)).thenReturn(Optional.of(new ProviderAccount("acme", null)));
+        when(accounts.providerAccount(7L)).thenReturn(Optional.of(new ProviderAccount("acme")));
         when(connections.findAll(7L, IntegrationKind.GITHUB))
                 .thenReturn(List.of(
                         row(12L, false, new GitHubAppConfig(4242L, null, null)),
@@ -154,7 +153,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
     /** The login of the workspace can belong to somebody else since the disconnect. The ID of the account does not. */
     @Test
     void shouldAskForTheStoredAccountOfADisconnectedTokenConnection() {
-        when(accounts.providerAccount(7L)).thenReturn(Optional.of(new ProviderAccount("acme", null)));
+        when(accounts.providerAccount(7L)).thenReturn(Optional.of(new ProviderAccount("acme")));
         when(connections.findAll(7L, IntegrationKind.GITHUB))
                 .thenReturn(List.of(row(11L, false, new GitHubPatConfig(null, 42L))));
 
@@ -176,7 +175,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseATokenWithoutADisconnectedTokenConnection() {
-        when(accounts.providerAccount(7L)).thenReturn(Optional.of(new ProviderAccount("acme", null)));
+        when(accounts.providerAccount(7L)).thenReturn(Optional.of(new ProviderAccount("acme")));
         when(connections.findAll(7L, IntegrationKind.GITHUB))
                 .thenReturn(List.of(
                         row(13L, true, new GitHubPatConfig(null)),
@@ -241,7 +240,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
                         null,
                         "acme",
                         new GitHubAppConfig(4242L, 123L, null),
-                        new VerifiedInstallation(live.data(), RepositorySelection.ALL)));
+                        new VerifiedInstallation(live.data())));
     }
 
     @Test
@@ -401,7 +400,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
     }
 
     private static GitHubInstallationReader.Installation live(long accountId, String login, GitHubAccountType kind) {
-        return new GitHubInstallationReader.Installation(4242L, accountId, login, kind, null, RepositorySelection.ALL);
+        return new GitHubInstallationReader.Installation(4242L, accountId, login, kind, null);
     }
 
     private static UserInstallation organizationInstallation(long id, String login) {

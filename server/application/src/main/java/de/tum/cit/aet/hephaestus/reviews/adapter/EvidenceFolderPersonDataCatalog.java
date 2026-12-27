@@ -161,7 +161,8 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
                         return -299;
                     }
 
-                    // The recorded inputs of the jobs whose copies name the person: the same copies, as rows of a job.
+                    // The captured work of the open jobs whose copies name the person: the same copies, as rows of a
+                    // job.
                     @Override
                     public PersonDataSelection select(PersonScope person) {
                         var copies = selectCopies(person).rows().stream()
@@ -185,7 +186,7 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
                                     ObjectNode row = mapper.createObjectNode();
                                     row.put("jobId", key.columns().get("job_id"));
                                     row.put("workspaceId", key.columns().get("workspace_id"));
-                                    row.put("kind", "running-review-attempt-input");
+                                    row.put("kind", "captured-work-of-an-open-review");
                                     return (JsonNode) row;
                                 })
                                 .toList();
@@ -395,11 +396,11 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
     }
 
     /**
-     * Marks the selected copies erased, then cancels their running jobs and deletes their jobs' attempt inputs and steps.
-     * From then on, no attempt can admit or retain the copies or store a step, and only {@link #removeErasedFolders}
-     * removes the folders of their jobs, in a later reconcile pass once leases are released. The copies are erased
-     * before the jobs stop, so an attempt that a cancellation ends never finds its folder unclaimed: its release and the
-     * sweep leave the folder to erasure, which removes and counts it.
+     * Marks the selected copies erased, then cancels their open jobs and deletes their captured work and their steps. From
+     * then on, no attempt can admit or retain the copies or store a step, and only {@link #removeErasedFolders} removes
+     * the folders of their jobs, in a later reconcile pass once leases are released. The copies are erased before the
+     * jobs stop, so an attempt that a cancellation ends never finds its folder unclaimed: its release and the sweep leave
+     * the folder to erasure, which removes and counts it.
      */
     private void requestRemoval(PersonDataSelection selection) {
         var jobs = new LinkedHashMap<UUID, Long>();

@@ -227,7 +227,7 @@ Its question stays in the path with a marker ([The path](#the-path)), and the de
 | After a claim, the server cannot start the attempt, for example it cannot issue the attempt's token. | The server (`ConversationTurns.begin`). | "Hephaestus could not start. Try again in a moment." |
 | The deadline passes. | The loop, with the reason `DEADLINE`. If the loop does not end it within `STOP_GRACE`, the next lease call. | "Hephaestus took too long to reply and stopped. Try again." |
 | The model requests a tool on its last call. | The loop, with the reason `ERROR` and the detail `call_limit`. | "Hephaestus could not finish this reply. Try again." |
-| The provider of a model call sends no response headers within `hephaestus.conversation.turn.model-first-byte-timeout`, or its stream sends no byte for `model-idle-timeout`, or its breaker refuses the call. The proxy answers with the code `upstream_stalled` or `upstream_paused`. | The loop, with the reason `STALLED`. | "Hephaestus's AI model stopped responding, so Hephaestus could not finish this reply. Try again in a moment." |
+| The provider of a model call sends no response headers within `hephaestus.conversation.turn.model-first-byte-timeout`, or its stream sends no byte for `model-idle-timeout`, or its breaker refuses the call. The proxy answers with the code `upstream_stalled` or `upstream_paused`. The call can also lose its place in the model call pool. The code is then `capacity_lease_ended`. | The loop, with the reason `STALLED`. | "Hephaestus's AI model stopped responding, so Hephaestus could not finish this reply. Try again in a moment." |
 | The provider breaker of the admitted model's connection is open ([Server runtime](/admin/runtime-roles#provider-breaker)). | The server, before the loop runs the turn (`ConversationTurnStarter`). | "Hephaestus's AI model is not responding right now, so Hephaestus did not start this reply. Try again in a few minutes." |
 | Pi writes no answer, or the model call fails. | The loop, with the reason `ERROR` and a `detail`. | "Hephaestus could not finish this reply. Try again." |
 | The conversation stays too long after compaction. | The loop, with the reason `ERROR` and a `detail`. | "Hephaestus could not finish this reply. Try again." |
@@ -294,6 +294,8 @@ A Slack reply quotes nothing of an unavailable link, and does not count it as sh
 
 Prepared conversation feedback is `READY` feedback with the destination `CONVERSATION`.
 `prepared_conversation_feedback.json` lists at most three pieces for the conversation of the turn.
+It lists and counts only pieces that pass the delivery policy now, with the check that `show_feedback` makes.
+The read records no answer.
 The system prompt tells Hephaestus to raise at most one piece in each turn.
 The code sets no limit for each turn.
 
@@ -901,7 +903,11 @@ A situation is never stored, so the next turn gets only the current words.
 A Slack turn gets no goal.
 
 The documents archive can hold mirrored Outline documents.
+`outline_docs.json` holds a document while the document is live, also when its body is not stored.
 The handoff of `GET …/context` binds each one to the basis in `text_source`, with the name of the archive file that holds its words.
+`review_attempts.json` gives the title of a reviewed document while the document is live, and the handoff then binds that document with this file too.
+A document that is not live has the title `document` there, and no binding.
+
 The server sees only the calls.
 So an attempt read a file if it called `read` with a path that names the file, called `read` without a path, or ran `bash`.
 

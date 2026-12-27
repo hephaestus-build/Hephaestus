@@ -13,6 +13,7 @@ import io.fabric8.kubernetes.client.dsl.NonNamespaceOperation;
 import io.fabric8.kubernetes.client.dsl.Resource;
 import io.fabric8.kubernetes.client.dsl.base.ResourceDefinitionContext;
 import java.net.HttpURLConnection;
+import java.time.Duration;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
@@ -44,6 +45,12 @@ public final class KubernetesSandboxClaims implements SandboxClaims {
     /** The label of the claims this owner creates. Other claims in the namespace, such as the isolation gate's, are not its. */
     static final String SANDBOX_LABEL = "hephaestus.build/sandbox-id";
 
+    /**
+     * How long a delete waits until the claim, its Sandbox and its Pod are gone. It is longer than the grace of each
+     * sandbox template, so a sandbox that ignores the stop signal is killed within the wait (ShutdownFitsGraceTest).
+     */
+    public static final Duration DELETE_WAIT = Duration.ofSeconds(30);
+
     private final KubernetesClient client;
     private final String namespace;
     private final AgentSandboxProperties.WarmPools warmPools;
@@ -69,7 +76,7 @@ public final class KubernetesSandboxClaims implements SandboxClaims {
         // Foreground deletion keeps the claim until its sandbox and Pod are gone. Erasure cannot acknowledge sooner.
         var claim = claims().withName(name);
         claim.withPropagationPolicy(DeletionPropagation.FOREGROUND).delete();
-        claim.waitUntilCondition(Objects::isNull, 30, TimeUnit.SECONDS);
+        claim.waitUntilCondition(Objects::isNull, DELETE_WAIT.toSeconds(), TimeUnit.SECONDS);
     }
 
     @Override

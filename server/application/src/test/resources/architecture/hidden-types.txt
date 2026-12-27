@@ -67,7 +67,7 @@ de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts -> de.tum.cit.aet.
 de.tum.cit.aet.hephaestus.reviews.context.AttemptFolderSweep -> de.tum.cit.aet.hephaestus.work.fabric.FabricLayout x12
 de.tum.cit.aet.hephaestus.reviews.context.AttemptTranscripts -> de.tum.cit.aet.hephaestus.work.fabric.FabricLayout x4
 de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads -> de.tum.cit.aet.hephaestus.work.fabric.FabricLayout x6
-de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles -> de.tum.cit.aet.hephaestus.work.fabric.FabricLayout x10
+de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles -> de.tum.cit.aet.hephaestus.work.fabric.FabricLayout x5
 
 # Work has no interface with work.outline.domain.OutlineDocumentRepository yet.
 de.tum.cit.aet.hephaestus.mentor.outline.adapter.OutlineDocumentStatesAdapter -> de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository x3
@@ -212,14 +212,12 @@ de.tum.cit.aet.hephaestus.reviews.review.setup.SetupReviewRequests -> de.tum.cit
 de.tum.cit.aet.hephaestus.reviews.review.setup.SetupReviewRequests$Setup -> de.tum.cit.aet.hephaestus.workspaces.review.setup.ReviewSetupRepository$SetupForRequest x3
 
 # Reviews has no interface with reviews.agent.job.ReviewCompositionBasis yet.
-de.tum.cit.aet.hephaestus.mentor.handler.WorkPlaceHandoffEnrolment -> de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasis x2
 de.tum.cit.aet.hephaestus.mentor.handler.composition.PinnedInlineAnchorQuery -> de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasis x1
 de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation -> de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasis x8
 de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation$Custody -> de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasis x8
 de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionResume -> de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasis x1
 
 # Reviews has no interface with reviews.agent.job.ReviewCompositionBasisRepository yet.
-de.tum.cit.aet.hephaestus.mentor.handler.WorkPlaceHandoffEnrolment -> de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasisRepository x3
 de.tum.cit.aet.hephaestus.mentor.handler.composition.PinnedInlineAnchorQuery -> de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasisRepository x3
 de.tum.cit.aet.hephaestus.mentor.job.CompositionToolTrace -> de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasisRepository x4
 de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation -> de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasisRepository x8
@@ -232,25 +230,20 @@ de.tum.cit.aet.hephaestus.mentor.composer.CompositionClosing -> de.tum.cit.aet.h
 de.tum.cit.aet.hephaestus.mentor.composer.CompositionPlans -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x8
 de.tum.cit.aet.hephaestus.mentor.composer.CompositionSessions -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x39
 de.tum.cit.aet.hephaestus.mentor.composer.ReviewComposeSandboxKind -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x1
-de.tum.cit.aet.hephaestus.mentor.composer.WorkPlaceCompositionsAdapter -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x21
-de.tum.cit.aet.hephaestus.mentor.composer.WorkPlaceDrafts -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x4
 de.tum.cit.aet.hephaestus.mentor.context.providers.PublicHistoryContentSource -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x6
 de.tum.cit.aet.hephaestus.mentor.handler.AdmittedResultProjectionService -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x6
 de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x37
 de.tum.cit.aet.hephaestus.mentor.handler.FeedbackCompositionService -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x46
 de.tum.cit.aet.hephaestus.mentor.handler.FeedbackDraftBuilder -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x5
 de.tum.cit.aet.hephaestus.mentor.handler.PublicHistoryReads -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x2
-de.tum.cit.aet.hephaestus.mentor.handler.WorkPlaceHandoffEnrolment -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x16
 de.tum.cit.aet.hephaestus.mentor.handler.composition.PinnedInlineAnchorQuery -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x3
 de.tum.cit.aet.hephaestus.mentor.job.CompositionInputsRelease -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x1
 de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionClaim -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x10
 de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x37
 
 # Reviews has no interface with reviews.agent.job.ReviewJobRepository yet.
-de.tum.cit.aet.hephaestus.mentor.composer.WorkPlaceCompositionsAdapter -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository x5
 de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository x4
 de.tum.cit.aet.hephaestus.mentor.handler.MentorReviewSeals -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository x3
-de.tum.cit.aet.hephaestus.mentor.handler.WorkPlaceHandoffEnrolment -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository x3
 de.tum.cit.aet.hephaestus.mentor.job.CompositionInputsRelease -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository x3
 de.tum.cit.aet.hephaestus.mentor.job.ReviewComposeRunKind -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository x3
 de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionClaim -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository x5
@@ -263,6 +256,6 @@ de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionClaim -> de.tum.cit.aet.he
 de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionResume -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository$Resumable x2
 
 # Reviews has no interface with reviews.practices.review.model.Review yet.
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPreparationStore -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x23
+de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPreparationStore -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x17
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepairService -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSupersession -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1

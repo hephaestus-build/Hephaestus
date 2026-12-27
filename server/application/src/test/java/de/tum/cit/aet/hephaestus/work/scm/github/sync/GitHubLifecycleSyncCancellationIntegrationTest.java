@@ -403,7 +403,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         repository.setPushedAt(Instant.now());
         repository = repositoryRepository.saveAndFlush(repository);
         RepositoryToMonitor monitor = new RepositoryToMonitor();
-        monitor.setWorkspace(workspace);
+        monitor.setWorkspaceId(workspace.getId());
         monitor.setNativeId(nativeId);
         monitor.setNameWithOwner(name);
         assertThat(monitorRepository.saveAndFlush(monitor).getId()).isNotNull();

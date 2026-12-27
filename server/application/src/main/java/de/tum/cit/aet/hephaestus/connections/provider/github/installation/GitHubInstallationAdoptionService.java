@@ -94,7 +94,7 @@ public class GitHubInstallationAdoptionService {
                         HttpStatus.CONFLICT,
                         "This installation is now on another GitHub account. Ask the account owner to install the app again.");
             }
-            Long adopted = binding.adopt(live.data(), live.repositorySelection(), adminAccountId)
+            Long adopted = binding.adopt(live.data(), adminAccountId)
                     .orElseThrow(
                             () -> new ResponseStatusException(
                                     HttpStatus.CONFLICT,

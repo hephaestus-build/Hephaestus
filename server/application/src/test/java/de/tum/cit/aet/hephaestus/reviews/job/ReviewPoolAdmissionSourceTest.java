@@ -50,6 +50,7 @@ class ReviewPoolAdmissionSourceTest extends BaseUnitTest {
             pools,
             models,
             progress,
+            mock(ReviewJobAssignments.class),
             runs,
             mock(ActiveWorkspaceIds.class),
             new ReviewSourceHold(jobs, starts, runs),
@@ -78,11 +79,13 @@ class ReviewPoolAdmissionSourceTest extends BaseUnitTest {
             value = AgentRunKind.class,
             names = {"REVIEW", "REVIEW_COMPOSE"})
     void shouldHoldTheRunForItsSourceAndStartNoSandbox(AgentRunKind kind) {
+        when(runs.hold(run, AgentRunHold.SOURCE, Duration.ofHours(1))).thenReturn(true);
         var pass = admission.pass(EnumSet.of(kind));
 
         assertThat(pass.admits(new AgentRuns.DueRun(run, kind, "review"))).isFalse();
 
         verify(runs).hold(run, AgentRunHold.SOURCE, Duration.ofHours(1));
+        verify(jobs).deleteCapturedWork(refused.getWorkspaceId(), refused.getId());
     }
 
     @Test
@@ -100,28 +103,33 @@ class ReviewPoolAdmissionSourceTest extends BaseUnitTest {
         assertThat(due.stream().map(pass::admits)).containsExactly(false, true);
     }
 
-    /** The pool admits a review without open practices when it is full, and that says nothing about the next one. */
     @Test
-    void shouldAskTheFullPoolAgainAfterAHeldReviewWithoutOpenPractices() {
+    void shouldAdmitAReviewWithoutOpenPracticesToAFullPoolUnlessItsSourceHoldsIt() {
         var next = new AgentRunRef(UUID.randomUUID(), refused.getWorkspaceId());
+        var sealing = new AgentRunRef(UUID.randomUUID(), refused.getWorkspaceId());
+        when(jobs.findByRunIdAndWorkspaceId(sealing.id(), sealing.workspaceId()))
+                .thenReturn(Optional.empty());
         var measured = queued(run);
         UUID measuredJob = measured.getJobId();
+        var staged = queued(sealing);
+        UUID stagedJob = staged.getJobId();
         var open = queued(next);
-        when(jobs.findQueuedModels(any())).thenReturn(List.of(measured, open));
+        when(jobs.findQueuedModels(any())).thenReturn(List.of(measured, staged, open));
         var running = mock(ReviewJobRepository.PoolLoad.class);
         when(running.getJobId()).thenReturn(UUID.randomUUID());
         when(running.getPractices()).thenReturn(1);
         when(running.getSessionLimit()).thenReturn(null);
         when(jobs.poolLoad(POOL)).thenReturn(List.of(running));
         when(pools.measurementRoom(anyInt(), anyInt())).thenReturn(1);
-        when(progress.endedPracticeCounts(any())).thenReturn(Map.of(measuredJob, 1));
+        when(progress.endedPracticeCounts(any())).thenReturn(Map.of(measuredJob, 1, stagedJob, 1));
         var pass = admission.pass(EnumSet.of(AgentRunKind.REVIEW));
         var due = List.of(
                 new AgentRuns.DueRun(run, AgentRunKind.REVIEW, "first"),
-                new AgentRuns.DueRun(next, AgentRunKind.REVIEW, "second"));
+                new AgentRuns.DueRun(sealing, AgentRunKind.REVIEW, "second"),
+                new AgentRuns.DueRun(next, AgentRunKind.REVIEW, "third"));
         pass.read(due);
 
-        assertThat(due.stream().map(pass::admits)).containsExactly(false, false);
+        assertThat(due.stream().map(pass::admits)).containsExactly(false, true, false);
         verify(runs).hold(run, AgentRunHold.SOURCE, Duration.ofHours(1));
     }
 
@@ -152,7 +160,7 @@ class ReviewPoolAdmissionSourceTest extends BaseUnitTest {
         var model = mock(ReviewJobRepository.QueuedModel.class);
         when(model.getRunId()).thenReturn(run.id());
         when(model.getJobId()).thenReturn(UUID.randomUUID());
-        when(model.getSchemaVersion()).thenReturn(1);
+        lenient().when(model.getSchemaVersion()).thenReturn(1);
         lenient().when(model.getConnectionId()).thenReturn(1L);
         lenient().when(model.getModelId()).thenReturn(1L);
         when(model.getPractices()).thenReturn(1);

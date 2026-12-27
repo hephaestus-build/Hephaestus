@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.practice.PracticeSandboxSpec;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxTestLimits;
@@ -30,6 +31,7 @@ import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceCaptures;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptInputs;
+import de.tum.cit.aet.hephaestus.reviews.context.CopyContents;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.context.JobFolderIndexBuilder;
 import de.tum.cit.aet.hephaestus.reviews.handler.DefaultReviewExecutionHandler;
@@ -72,6 +74,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.eclipse.jgit.api.Git;
@@ -166,10 +169,10 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
         doAnswer(invocation -> {
                     Map<String, Path> paths = invocation.getArgument(3);
                     for (var entry : paths.entrySet()) frozen.put(entry.getKey(), Files.readAllBytes(entry.getValue()));
-                    return null;
+                    return "d".repeat(64);
                 })
                 .when(inputs)
-                .record(any(), anyLong(), anyInt(), anyMap());
+                .record(anyLong(), any(), any(), anyMap(), any());
         when(inputs.list(any()))
                 .thenAnswer(_ -> frozen.entrySet().stream()
                         .map(entry -> new AttemptInputs.RecordedFile(
@@ -202,11 +205,13 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
                     }
                     default -> Answers.RETURNS_DEFAULTS.answer(invocation);
                 });
-        var captures = mock(
-                EvidenceCaptures.class,
-                invocation -> invocation.getMethod().getName().equals("finishCapture")
-                        ? (AutoCloseable) () -> {}
-                        : Answers.RETURNS_DEFAULTS.answer(invocation));
+        var captures = mock(EvidenceCaptures.class, invocation -> {
+            if (!invocation.getMethod().getName().equals("finishCapture"))
+                return Answers.RETURNS_DEFAULTS.answer(invocation);
+            Function<UUID, CopyContents> record = invocation.getArgument(1);
+            var _ = record.apply(UUID.randomUUID());
+            return (AutoCloseable) () -> {};
+        });
         return new JobEvidenceFiles(
                 new FabricLayout(root.resolve(replica).toString()),
                 jobs,
@@ -276,7 +281,6 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
     void shouldPassTheClaimedSessionLimitToTheRunner() {
         job.setConfigSnapshot(RunModelPortFixtures.frozenModels(mapper)
                 .withSessionLimit(snapshot().toJson(mapper), 3));
-        job.setCallPoolId(1L);
 
         var prepared = prepare(first);
         try (var staged = prepared.stagedInputs()) {
@@ -285,14 +289,31 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
         }
     }
 
+    /** The claim of a review without an open practice reserves no session, so a refusal here would repeat for ever. */
     @Test
-    void shouldRefuseAPooledReviewWhoseClaimReservedNoSessionLimit() {
+    void shouldSealAReviewWithoutOpenPracticesWhoseClaimReservedNoSession() {
         job.setConfigSnapshot(mapper.valueToTree(snapshot()));
-        job.setCallPoolId(1L);
+        when(handler.endedEveryPractice(job)).thenReturn(true);
+        when(admission.sealUnmeasured(any(), any())).thenReturn(true);
+
+        var prepared = prepare(first);
+
+        assertThat(prepared.spec()).isNull();
+        assertThat(prepared.sealedStaged()).isTrue();
+        assertThat(captures).hasValue(0);
+        assertThat(tokenDeadlines).isEmpty();
+    }
+
+    @Test
+    void shouldGiveBackAnOpenReviewWhoseClaimReservedNoSessionWithoutCaptureOrCredential() {
+        job.setConfigSnapshot(mapper.valueToTree(snapshot()));
 
         assertThatThrownBy(() -> prepare(first))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("joined its call pool without a session limit");
+                .isInstanceOfSatisfying(
+                        ReviewAttemptPreparation.FreshEpochRequired.class,
+                        fresh -> assertThat(fresh.charge()).isEqualTo(AgentRuns.Charge.FREE));
+        assertThat(captures).hasValue(0);
+        assertThat(tokenDeadlines).isEmpty();
         verify(adapter, never()).buildSandboxSpec(any());
     }
 

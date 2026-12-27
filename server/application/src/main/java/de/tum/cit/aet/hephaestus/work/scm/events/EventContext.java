@@ -103,6 +103,20 @@ public record EventContext(
                 sourceKey);
     }
 
+    /**
+     * This context for a change that the payload shows but does not name. The sender of the webhook did not
+     * make it, and it can be much older than the webhook, so it has no action and no actor.
+     */
+    public EventContext withoutReport() {
+        return new EventContext(
+                eventId, occurredAt, scopeId, repository, source, null, correlationId, providerType, null, null);
+    }
+
+    /** Whether a webhook reports this event as its own action. If not, only the provider's dates tell its age. */
+    public boolean isReported() {
+        return isWebhook() && webhookAction != null;
+    }
+
     public boolean isWebhook() {
         return source == DataSource.WEBHOOK;
     }

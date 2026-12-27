@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
+import de.tum.cit.aet.hephaestus.delivery.action.SlackRefusal;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies.Removal;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
@@ -80,9 +81,7 @@ class SlackReplyRemoval {
         } catch (SlackSendException unreadable) {
             if (unreadable.isNotConnected()) return new ActionResult.Cancelled(ActionStopReason.RECIPIENT_UNAVAILABLE);
             // Under a strict limit no attempt reads the whole history, so here a wait spends an attempt.
-            var backoff = ActionExecutor.backoff(attempt.attempt());
-            var limit = Duration.ofMillis(unreadable.isRateLimited() ? unreadable.retryAfterMillis() : 0);
-            return new ActionResult.Retry(limit.compareTo(backoff) > 0 ? limit : backoff);
+            return new ActionResult.Retry(unreadable.retryAfter(ActionExecutor.backoff(attempt.attempt())));
         } catch (CredentialUnreadableException | MissingCredentialKeyException unreadable) {
             return notNow(attempt, null);
         }
@@ -113,7 +112,7 @@ class SlackReplyRemoval {
                     case "no_active_slack_connection" ->
                         new ActionResult.Cancelled(ActionStopReason.RECIPIENT_UNAVAILABLE);
                     case "credential_unreadable" -> notNow(attempt, null);
-                    default -> new ActionResult.Failed(ActionStopReason.REJECTED);
+                    default -> new SlackRefusal(refused.code()).end(attempt);
                 };
             // The fence refused: another holder owns the action now, or the outbox withdraws it.
             case SlackReplyDeletion.Outcome.Transient refused
@@ -163,7 +162,7 @@ class SlackReplyRemoval {
                                 attempt,
                                 "not_deletable",
                                 refused.code(),
-                                new ActionResult.Failed(ActionStopReason.REJECTED));
+                                new SlackRefusal(refused.code()).end(attempt));
                 };
             // The fence refused: another holder owns the action now, or its last time passed.
             case SlackReplyDeletion.Outcome.Transient refused

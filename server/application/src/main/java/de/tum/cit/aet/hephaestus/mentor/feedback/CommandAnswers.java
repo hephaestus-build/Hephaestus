@@ -2,7 +2,8 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.delivery.spi.ReviewCommandReplies;
+import de.tum.cit.aet.hephaestus.delivery.contract.Message;
+import de.tum.cit.aet.hephaestus.delivery.contract.Messages;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
@@ -41,7 +42,7 @@ public class CommandAnswers {
     private final FeedbackReviews reviews;
     private final ReviewFeedbackRepository records;
     private final FeedbackRepository feedback;
-    private final ReviewCommandReplies replies;
+    private final Messages messages;
     private final OwnerScope owners;
     private final ApplicationEventPublisher events;
 
@@ -56,7 +57,6 @@ public class CommandAnswers {
                 .isPresent()) events.publishEvent(new CommentedReviewDecided(reviewId, workspaceId));
     }
 
-    /** The reply's key keeps it to one answer for each comment. */
     @ApplicationModuleListener
     public void on(CommentedReviewDecided decided) {
         long workspace = decided.workspaceId();
@@ -139,10 +139,17 @@ public class CommandAnswers {
         };
     }
 
+    /** The key keeps it to one answer for each comment. */
     private void reply(long workspaceId, long itemId, ReviewRequest.CommentAnswer command, String text) {
         String address = command.address();
         if (address == null) return;
-        replies.reply(command.kind(), Long.toString(command.commentId()), workspaceId, itemId, address, text);
+        String tool = command.kind().name();
+        String comment = Long.toString(command.commentId());
+        messages.want(new Message(
+                "review-command:" + workspaceId + ":" + tool + ":" + comment,
+                workspaceId,
+                new Message.Place(tool, itemId, address, comment),
+                text));
     }
 
     /** The provider's own word for the work that a command comment is on. */

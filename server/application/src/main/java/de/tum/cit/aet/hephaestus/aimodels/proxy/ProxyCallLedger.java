@@ -150,7 +150,10 @@ class ProxyCallLedger {
      * @param inputBytes the bytes of the call's request, which bound its input tokens
      * @param outputTokens the output tokens that the call may write; {@code null} when nothing bounds them
      */
-    record Bound(long inputBytes, @Nullable Long outputTokens) {}
+    record Bound(long inputBytes, @Nullable Long outputTokens) {
+        /** A call that never leaves: it costs nothing at any price, so its row asks no purse for room. */
+        static final Bound NOT_SENT = new Bound(0, 0L);
+    }
 
     /**
      * Opens the call's row with the model and rates that the call's claim froze for its model kind, while the claim
@@ -178,14 +181,57 @@ class ProxyCallLedger {
             call = Objects.requireNonNull(ownTransaction.execute(status -> {
                 runs.requireCurrent(new AgentRunFence(runId, attempt.workspaceId(), billed.epoch()));
                 var open = runCall(billed, attempt, runId, bound, bill(attempt, practiceId));
-                hold(routing, open);
-                return recorder.open(open);
+                return write(routing, bound, open);
             }));
         } catch (StaleRunException lost) {
             throw new ClaimLost(lost);
         }
         budgetGate.spent(attempt.workspaceId());
         opened(attempt);
+        return call;
+    }
+
+    /**
+     * Writes the ended row of a call that its connection's breaker refused, at no cost. The end of a review attempt or a
+     * mentor claim reads its failed calls from the ledger, so without the row one that met only the pause looks as if it
+     * had made no call.
+     *
+     * <p>No other call gets a row. A conversation turn ends on the pause and has no retry to save, and its row would say
+     * that the turn does work. A probe, a report draft and a personal call have no reader of the failure either, and
+     * their rows would use a daily draft or a personal grant.
+     *
+     * <p>Never throws: the call is refused either way.
+     */
+    void recordPaused(ProxyRouting routing, String upstreamModel, @Nullable Long practiceId) {
+        var attempt = routing.ownedAttempt();
+        if (attempt == null || attempt.source() == CallSource.TURN) return;
+        try {
+            open(routing, Bound.NOT_SENT, upstreamModel, practiceId);
+        } catch (ClaimLost ended) {
+            // Another claim answers for the work now, and it reads only its own calls.
+            log.debug("A paused model call has no row, its claim ended: principal={}", routing.principalDescription());
+        } catch (RuntimeException e) {
+            log.warn("Lost the record of a paused model call: principal={}", routing.principalDescription(), e);
+            meterRegistry
+                    .counter(AgentMetrics.LLM_PROXY_USAGE_ACCUMULATE_FAILURE)
+                    .increment();
+        }
+    }
+
+    /**
+     * Writes the call's row, last in its transaction. The purse holds the bound of a call that may leave. A call that
+     * never leaves ends here, so no reader sees its row open.
+     */
+    private UUID write(ProxyRouting routing, Bound bound, OpenCall open) {
+        boolean leaves = !bound.equals(Bound.NOT_SENT);
+        if (leaves) hold(routing, open);
+        UUID call = recorder.open(open);
+        if (!leaves)
+            recorder.complete(
+                    call,
+                    open.workspaceId(),
+                    CallUsage.NONE,
+                    new ModelCallFailure(ModelCallFailure.UPSTREAM_PAUSED, null));
         return call;
     }
 
@@ -217,17 +263,20 @@ class ProxyCallLedger {
         long modelId = Objects.requireNonNull(routing.modelId());
         try {
             return Objects.requireNonNull(ownTransaction.execute(status -> {
-                // The destination and filing precede the run lock, as in a claim and its end.
-                var admitted = drafts.admitCall(attempt.sourceId(), attempt.number(), modelId);
-                if (admitted != Admission.ADMITTED)
-                    throw new BudgetHeld(
-                            admitted == Admission.QUOTA_EXHAUSTED ? ProxyRefusal.DRAFT_QUOTA : ProxyRefusal.BUDGET,
-                            null);
+                // The filing precedes the run lock, as in a claim and its end.
+                drafts.lockForUsage(attempt.sourceId());
                 runs.requireCurrent(new AgentRunFence(runId, AgentRunRef.INSTANCE_SCOPE, attempt.epoch()));
                 if (recorder.hasReportDraftCall(runId, attempt.epoch()))
                     throw new BudgetHeld(ProxyRefusal.BUDGET, null);
                 var choice = recorder.lockInstallationBudget();
                 var charge = admission.admitInstance(modelId);
+                // Last, because it locks the destinations: a purge can hold the budget and wait for an admin who
+                // changes the destinations.
+                var admitted = drafts.admitCall(attempt.sourceId(), attempt.number(), modelId);
+                if (admitted != Admission.ADMITTED)
+                    throw new BudgetHeld(
+                            admitted == Admission.QUOTA_EXHAUSTED ? ProxyRefusal.DRAFT_QUOTA : ProxyRefusal.BUDGET,
+                            null);
                 var open = new OpenCall(
                         null,
                         runId,
@@ -383,8 +432,7 @@ class ProxyCallLedger {
                     recorder.recoveryDeadline(
                             Duration.between(Instant.now(), until).plus(MENTOR_SETTLE_GRACE)),
                     routing.connectionScope() == UsageFundingSource.INSTANCE ? routing.modelId() : null);
-            hold(routing, open);
-            return recorder.open(open);
+            return write(routing, bound, open);
         }));
         budgetGate.spent(workspaceId);
         opened(attempt);

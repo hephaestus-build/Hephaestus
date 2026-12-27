@@ -189,7 +189,7 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
         long unavailable = publicMonitor("stored-private-unavailable");
         var lostMonitor = monitors.findById(unavailable).orElseThrow();
         syncTargets.recordRepositoryLoss(syncTargets.beginReadersProof(
-                Objects.requireNonNull(lostMonitor.getWorkspace()).getId(),
+                lostMonitor.getWorkspaceId(),
                 unavailable,
                 OLD_ID,
                 Objects.requireNonNull(ensureGitHubProvider().getId())));
@@ -414,14 +414,13 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     private long monitorScope(long monitorId) {
-        return Objects.requireNonNull(monitors.findById(monitorId).orElseThrow().getWorkspace())
-                .getId();
+        return monitors.findById(monitorId).orElseThrow().getWorkspaceId();
     }
 
     private String proof(long monitorId) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT visibility_class || ' ' || proof_state || ' ' || proof_reason FROM repository_to_monitor"
-                        + " WHERE id = ?",
+                "SELECT visibility_class || ' ' || proof_state || ' ' || proof_reason FROM repository_proof"
+                        + " WHERE monitor_id = ?",
                 String.class,
                 monitorId));
     }

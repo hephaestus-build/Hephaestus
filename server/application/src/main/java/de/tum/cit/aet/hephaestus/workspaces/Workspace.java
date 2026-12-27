@@ -64,26 +64,8 @@ public class Workspace {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    // Sync Timestamps - Track last successful sync for each data domain
-    // Used by sync services to determine incremental fetch windows
-
-    /** Last sync time for organization users (collaborators with repo access) */
-    private @Nullable Instant usersSyncedAt;
-
-    /** Last sync time for organization teams structure */
-    private @Nullable Instant teamsSyncedAt;
-
     /** Last completed provider roster import */
     private @Nullable Instant membersSyncedAt;
-
-    /** Last sync time for sub-issue relationships (parent-child) via GraphQL */
-    private @Nullable Instant subIssuesSyncedAt;
-
-    /** Last sync time for organization issue types via GraphQL */
-    private @Nullable Instant issueTypesSyncedAt;
-
-    /** Last sync time for issue dependencies (blocked_by/blocking) via GraphQL */
-    private @Nullable Instant issueDependenciesSyncedAt;
 
     // Identity & Display
 
@@ -203,11 +185,6 @@ public class Workspace {
     @Column(name = "account_type", nullable = false, length = 10)
     @NotNull(message = "Account type is required")
     private AccountType accountType;
-
-    /** Repository selection mode: ALL repositories or SELECTED subset */
-    @Enumerated(EnumType.STRING)
-    @Column(name = "repository_selection")
-    private RepositorySelection repositorySelection;
 
     @Column(name = "organization_id", unique = true)
     private @Nullable Long organizationId;

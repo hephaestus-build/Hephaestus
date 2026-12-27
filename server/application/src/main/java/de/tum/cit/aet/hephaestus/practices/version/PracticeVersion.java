@@ -10,6 +10,7 @@ import jakarta.persistence.ForeignKey;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
@@ -23,9 +24,11 @@ import lombok.NoArgsConstructor;
 import lombok.ToString;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.Generated;
 import org.hibernate.annotations.GeneratedColumn;
 import org.hibernate.annotations.Immutable;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.generator.EventType;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
@@ -44,7 +47,8 @@ import tools.jackson.databind.JsonNode;
             @UniqueConstraint(
                     name = "uk_practice_version_number",
                     columnNames = {"practice_id", "number"})
-        })
+        },
+        indexes = @Index(name = "idx_practice_version_workflow", columnList = "workflow_version_id, workspace_id"))
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @ToString
@@ -139,6 +143,35 @@ public class PracticeVersion {
     @Column(name = "comparability_class", length = 96, updatable = false)
     private @Nullable String comparabilityClass;
 
+    /**
+     * What this version expects: versions of one practice with the same key expect the same. The value is the id of the
+     * first of them, which can be gone by now. The database gives a new version the key of the earlier versions with its
+     * review digest, and its own id if there are none.
+     */
+    @Generated(event = EventType.INSERT)
+    @Column(name = "meaning_key", nullable = false, insertable = false, updatable = false)
+    @Getter(AccessLevel.NONE)
+    private @Nullable Long meaningKey;
+
+    /** The workflow package that checks this version, and the practice inside it. Both are null, or neither. */
+    @Column(name = "workflow_version_id", updatable = false)
+    @Getter(AccessLevel.NONE)
+    private @Nullable Long workflowVersionId;
+
+    @Column(name = "workflow_practice_key", length = 64, updatable = false)
+    @Getter(AccessLevel.NONE)
+    private @Nullable String workflowPracticeKey;
+
+    public @Nullable WorkflowPin getWorkflow() {
+        return workflowVersionId == null
+                ? null
+                : new WorkflowPin(workflowVersionId, Objects.requireNonNull(workflowPracticeKey));
+    }
+
+    public long getMeaningKey() {
+        return Objects.requireNonNull(meaningKey, "Persist the practice version before reading its meaning key.");
+    }
+
     public String getReviewDigest() {
         return Objects.requireNonNull(
                 reviewDigest, "Persist the practice version before reading its generated digest.");
@@ -154,11 +187,28 @@ public class PracticeVersion {
                 number,
                 name,
                 getReviewDigest(),
+                getMeaningKey(),
                 definition);
     }
 
     public JsonNode getDefinition() {
         return definition.deepCopy();
+    }
+
+    public PracticeVersion(
+            Practice practice,
+            int number,
+            JsonNode definition,
+            @Nullable Long createdByAccountId,
+            boolean proposed,
+            String identityKey,
+            String comparabilityClass,
+            @Nullable WorkflowPin workflow) {
+        this(practice, number, definition, createdByAccountId, proposed, identityKey, comparabilityClass);
+        if (workflow != null) {
+            this.workflowVersionId = workflow.workflowVersionId();
+            this.workflowPracticeKey = workflow.practiceKey();
+        }
     }
 
     public PracticeVersion(

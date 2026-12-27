@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 
 import { parse as parseYaml } from "yaml";
 
+import { expandExpressions } from "./ci-contract-support.ts";
 import { asRecord, asString, asStringArray } from "./lib/json.ts";
 import { RETIRED_NAME } from "./lib/retired-name.ts";
 import {
@@ -213,6 +214,25 @@ void describe("pull request policy", () => {
 			assert.match(String(resolve.if), /workflow_run\.conclusion == 'success'/u);
 			for (const name of ["validate-pr", "approve", "assign-author"]) {
 				assert.equal(asRecord(trustedJobs[name], name).needs, "resolve", name);
+			}
+		});
+
+		void it("judges a ready pull request into main or an integration branch, and no stacked layer", () => {
+			const condition = asString(asRecord(trustedJobs["validate-pr"], "validate-pr").if, "if");
+			for (const [base, draft, judged] of [
+				["main", "false", "true"],
+				["main", "true", "false"],
+				["integration/practice-workflows", "false", "true"],
+				["integration/practice-workflows", "true", "false"],
+				["integration-notes", "false", "false"],
+				["feat/layer", "false", "false"],
+			] as const) {
+				const needs = { resolve: { outputs: { number: "7", draft, base } } };
+				assert.equal(
+					expandExpressions(`\${{ ${condition} }}`, { needs }),
+					judged,
+					`${base} ${draft}`,
+				);
 			}
 		});
 

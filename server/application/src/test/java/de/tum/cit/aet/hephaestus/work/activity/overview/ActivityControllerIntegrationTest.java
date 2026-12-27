@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
 import static de.tum.cit.aet.hephaestus.testconfig.RepositoryObservationTestFixtures.confirm;
+import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -322,7 +323,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             monitored.setPrivate(false);
             repositoryRepository.save(monitored);
             jdbc.update(
-                    "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now() WHERE workspace_id=?",
+                    "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                            + WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
                     workspace.getId());
             jdbc.update("INSERT INTO public_activity_policy (id, allowed, version) VALUES (1,true,0)"
                     + " ON CONFLICT (id) DO UPDATE SET allowed=true");
@@ -397,6 +399,28 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             workspaceMembershipRepository.save(membership);
             // A former member nobody asks is an outside contributor again, as before they joined.
             assertThat(page().people()).extracting(p -> p.login()).contains(roster.getLogin());
+        }
+
+        @Test
+        void shouldRespectAnUnansweredMembershipInAnotherWorkspaceAndTheLocalVisibilityChoice() {
+            var contributor = persistUser("other-roster");
+            record(contributor, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -1, DAY);
+            assertThat(page().people()).extracting(person -> person.login()).containsExactly(contributor.getLogin());
+            var other = createWorkspace(
+                    "second-roster", "Other", "other-roster-org", AccountType.ORG, persistUser("second-owner"));
+            var member = ensureMembership(other, contributor, WorkspaceRole.MEMBER);
+            assertThat(page().people()).extracting(person -> person.login()).doesNotContain(contributor.getLogin());
+            member.setLeftAt(member.getJoinedAt());
+            workspaceMembershipRepository.saveAndFlush(member);
+            assertThat(page().people()).extracting(person -> person.login()).containsExactly(contributor.getLogin());
+            publicObjections.hide(workspace.getId(), contributor.getId(), true);
+            assertThat(page().people()).isEmpty();
+            assertThat(publicObjections.hiddenContributors(workspace.getId()))
+                    .extracting(person -> person.login())
+                    .containsExactly(contributor.getLogin());
+            assertThat(publicObjections.hiddenContributors(other.getId())).isEmpty();
+            publicObjections.hide(workspace.getId(), contributor.getId(), false);
+            assertThat(page().people()).extracting(person -> person.login()).containsExactly(contributor.getLogin());
         }
 
         private void answerNotice(Consumer<HttpHeaders> caller, boolean visible) {
@@ -524,7 +548,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     "private-observer", "Private observer", "observer-group", AccountType.ORG, persistUser("observer"));
             connectActivitySource(observer, provider);
             var observerMonitor = new RepositoryToMonitor();
-            observerMonitor.setWorkspace(observer);
+            observerMonitor.setWorkspaceId(observer.getId());
             observerMonitor.setNameWithOwner(monitored.getNameWithOwner());
             observerMonitor.setNativeId(monitored.getNativeId());
             long monitorId =
@@ -569,7 +593,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             Workspace b = createWorkspace("gitlab-b", "GitLab B", "gitlab-b", AccountType.ORG, persistUser("owner-b"));
             connectActivitySource(b, source);
             var otherMonitor = new RepositoryToMonitor();
-            otherMonitor.setWorkspace(b);
+            otherMonitor.setWorkspaceId(b.getId());
             otherMonitor.setNameWithOwner(monitored.getNameWithOwner());
             otherMonitor.setNativeId(monitored.getNativeId());
             long otherId =
@@ -703,7 +727,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             other.setPrivate(false);
             repositoryRepository.save(other);
             jdbc.update(
-                    "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now() WHERE workspace_id=?",
+                    "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                            + WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
                     workspace.getId());
             record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -1, DAY);
             record(zoe, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -2, DAY, other);
@@ -762,7 +787,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             var other =
                     createWorkspace("other-public", "Other", "other-org", AccountType.ORG, persistUser("other-owner"));
             var sharedMonitor = new RepositoryToMonitor();
-            sharedMonitor.setWorkspace(other);
+            sharedMonitor.setWorkspaceId(other.getId());
             sharedMonitor.setNameWithOwner(monitored.getNameWithOwner());
             sharedMonitor.setNativeId(monitored.getNativeId());
             sharedMonitor = repositoryToMonitorRepository.save(sharedMonitor);
@@ -1561,12 +1586,13 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             unmonitored.setPrivate(false);
             repositoryRepository.save(unmonitored);
             var monitor = new RepositoryToMonitor();
-            monitor.setWorkspace(workspace);
+            monitor.setWorkspaceId(workspace.getId());
             monitor.setNativeId(unmonitored.getNativeId());
             monitor.setNameWithOwner(unmonitored.getNameWithOwner());
             repositoryToMonitorRepository.save(monitor);
             jdbc.update(
-                    "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now() WHERE workspace_id=?",
+                    "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                            + WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
                     workspace.getId());
             record(guest, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -1, DAY);
             record(elsewhere, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -2, DAY, unmonitored);
@@ -1789,7 +1815,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(9303L, null)));
             ConnectionFixtures.connect(connectionLifecycle, connection);
             var sharedMonitor = new RepositoryToMonitor();
-            sharedMonitor.setWorkspace(workspace);
+            sharedMonitor.setWorkspaceId(workspace.getId());
             sharedMonitor.setNameWithOwner(monitored.getNameWithOwner());
             sharedMonitor.setNativeId(monitored.getNativeId());
             repositoryToMonitorRepository.save(sharedMonitor);
@@ -2125,8 +2151,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             ConnectionFixtures.connect(connectionLifecycle, connection);
             jdbc.update(
                     "UPDATE repository_to_monitor SET repository_visibility_confirmed_at = statement_timestamp(),"
-                            + " public_observation_at = statement_timestamp()"
-                            + " WHERE workspace_id = ?",
+                            + " public_observation_at = statement_timestamp(), "
+                            + WITH_CURRENT_ACCESS + " WHERE workspace_id = ?",
                     workspace.getId());
         }
 
@@ -2386,7 +2412,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             repositoryRepository.save(monitored);
             jdbc.update(
                     "UPDATE repository_to_monitor SET repository_visibility_confirmed_at = now(),"
-                            + " public_observation_at = now() WHERE id = ?",
+                            + " public_observation_at = now(), " + WITH_CURRENT_ACCESS + " WHERE id = ?",
                     monitorId(monitored));
             record(owner, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -994L, DAY, monitored);
             Long shown =
@@ -4360,7 +4386,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             repositoryRepository.save(onGitLab);
             RepositoryToMonitor notSynced = new RepositoryToMonitor();
             notSynced.setNativeId(987654321L);
-            notSynced.setWorkspace(workspace);
+            notSynced.setWorkspaceId(workspace.getId());
             notSynced.setNameWithOwner("activity-org/not-synced");
             repositoryToMonitorRepository.save(notSynced);
 
@@ -5260,7 +5286,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         if (monitor) {
             RepositoryToMonitor monitorRow = new RepositoryToMonitor();
             monitorRow.setNativeId(repository.getNativeId());
-            monitorRow.setWorkspace(workspace);
+            monitorRow.setWorkspaceId(workspace.getId());
             monitorRow.setNameWithOwner(nameWithOwner);
             repositoryToMonitorRepository.save(monitorRow);
         }

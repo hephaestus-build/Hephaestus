@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptSigningKey;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenVerifier;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.GatewayLimits;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayConnector;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunArgumentResolver;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
@@ -29,6 +30,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
+import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
@@ -90,6 +92,9 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobInput;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
+import de.tum.cit.aet.hephaestus.reviews.job.SandboxReviewClaims;
+import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
+import de.tum.cit.aet.hephaestus.reviews.scan.ScanBudget;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
@@ -155,6 +160,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.netty.DisposableServer;
@@ -695,14 +701,15 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
             long connection = Objects.requireNonNull(ref.connectionId());
             var sources = mock(MentorCallSources.class);
             when(sources.source(attempt, 2))
-                    .thenReturn(Optional.of(new MentorCallSources.Source.Personal(7L, workspace.getId(), review)));
+                    .thenReturn(
+                            Optional.of(new MentorCallSources.Source(workspace.getId(), UUID.randomUUID(), review)));
             when(sources.holdForCall(attempt, 2)).thenReturn(true, true, false);
             var fence = mock(MentorDispatchFence.class);
             when(fence.send(
                             eq(attempt),
                             eq(2L),
                             eq(FrozenRoute.workspace(workspace.getId(), ModelCatalog.WORKSPACE, model, connection)),
-                            eq(ReviewModelCalls.Session.WORK_PLACE),
+                            eq(ReviewModelCalls.Session.TEAM),
                             any()))
                     .thenAnswer(call -> {
                         call.<Runnable>getArgument(4).run();
@@ -718,7 +725,8 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                             LlmCallPermitsTestFixtures.admitting(),
                             new ConversationCallProperties(Duration.ofMinutes(5), Duration.ofMinutes(2)),
                             policy,
-                            new LlmConnectionHealth(CircuitBreakerRegistry.ofDefaults())),
+                            new LlmConnectionHealth(CircuitBreakerRegistry.ofDefaults()),
+                            mock(AttemptCallGuard.class)),
                     sources,
                     fence);
             var routing = new ProxyRouting(
@@ -732,7 +740,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     new ProxyRouting.BilledAttempt(UsageSourceType.MENTOR_ATTEMPT, attempt, 2, null, workspace.getId()),
                     Instant.now().plusSeconds(60),
                     64L,
-                    ReviewModelCalls.Session.WORK_PLACE.name());
+                    ReviewModelCalls.Session.TEAM.name());
             byte[] body = "{\"model\":\"any\",\"messages\":[{\"role\":\"user\",\"content\":\"Review.\"}]}"
                     .getBytes(StandardCharsets.UTF_8);
 
@@ -1759,17 +1767,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         job.setInput(new ReviewJobInput(
                 1, List.of(new ReviewAssignmentId(review, 7, 1), new ReviewAssignmentId(review, 3, 1))));
         jobRepository.saveAndFlush(job);
-        var ledger = new ProxyCallLedger(
-                modelAdmission,
-                draftCalls,
-                usageRecorder,
-                agentRuns,
-                CallOwnerFixtures.owners(beans),
-                new ProxyBudgetGate(uncapped()),
-                objectMapper,
-                meterRegistry,
-                mock(PersonalCallChecks.class),
-                transactionManager);
+        var ledger = ledger(new ProxyBudgetGate(uncapped()), CallOwnerFixtures.owners(beans));
         var routing = new ProxyRouting(
                 "job",
                 "openai-completions",
@@ -1846,6 +1844,118 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     .isEqualTo(200);
             assertThat(upstream.getRequestCount()).isEqualTo(1);
         }
+    }
+
+    /**
+     * The breaker is open, so no call leaves. The end of the attempt reads the pause from the ledger, also when paused
+     * calls alone reached the attempt's call limit and the limit refused the last call.
+     */
+    @Test
+    void shouldSpendNoRetryWhenPausedCallsAloneReachTheCallLimitOfAReview() throws Exception {
+        try (MockWebServer upstream = new MockWebServer()) {
+            upstream.start();
+            ReviewJob job = reviewJob(upstream.url("/v1").toString());
+            var health = new LlmConnectionHealth(CircuitBreakerRegistry.ofDefaults());
+            var model = ConfigSnapshot.fromJson(job.getConfigSnapshot(), objectMapper)
+                    .model();
+            for (int failure = 0; failure < 3; failure++)
+                Objects.requireNonNull(health.acquire(UsageFundingSource.INSTANCE, model.connectionId()))
+                        .failed(new IllegalStateException("The provider is down"));
+            ProxyRequestPolicy policy = mock(ProxyRequestPolicy.class);
+            when(policy.refusal(any())).thenReturn(null);
+            var limits = ReviewCallFixtures.limits(
+                    jobRepository,
+                    agentRuns,
+                    reviewSnapshots,
+                    mock(ScanBudget.class),
+                    new GatewayLimits(10_000, 120, 1000),
+                    new PracticeReviewProperties(5, null, 1, 48_000, 342_000, Duration.ofMinutes(10)),
+                    beans.getBean(RunModelUsage.class),
+                    new AtomicReference<>());
+            var service = proxyService(
+                    guardedClient(),
+                    liveBudgetService,
+                    new ProxyParts(
+                            LlmCallPermitsTestFixtures.admitting(),
+                            new ConversationCallProperties(Duration.ofMinutes(5), Duration.ofMinutes(2)),
+                            policy,
+                            health,
+                            new AttemptCallGuard(CallOwnerFixtures.owners(beans, limits), objectMapper)),
+                    mock(MentorCallSources.class),
+                    mock(MentorDispatchFence.class));
+            var fence = RuntimeJobTestData.fence(jdbc, job);
+
+            int paused = 0;
+            ResponseStatusException refused = null;
+            while (refused == null && paused < 100) {
+                try {
+                    assertThat(callChat(service, job)).isEqualTo(503);
+                    paused++;
+                } catch (ResponseStatusException limit) {
+                    refused = limit;
+                }
+            }
+
+            assertThat(refused).isNotNull();
+            assertThat(refused.getReason()).isEqualTo(AttemptCallGuard.ATTEMPT_WORK_SPENT);
+            assertThat(upstream.getRequestCount()).isZero();
+            assertThat(calls(job)).hasSize(paused).isNotEmpty().allSatisfy(call -> {
+                assertThat(call.state()).isEqualTo("ENDED");
+                assertThat(call.unreported()).isZero();
+            });
+
+            SandboxReviewClaims.endWithoutResult(beans, job.getId(), fence, SandboxLayout.EXIT_PROVIDER_UNREACHABLE);
+
+            var waiting = jobRepository.findById(job.getId()).orElseThrow();
+            assertThat(waiting.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
+            assertThat(RuntimeJobTestData.spent(jdbc, waiting)).isZero();
+        }
+    }
+
+    /** The row of a paused call asks the budget for no room, so no state of the budget or of the price can refuse it. */
+    @ParameterizedTest
+    @CsvSource({
+        "monthly_usd = 10, true",
+        "monthly_usd = NULL, true",
+        "'monthly_usd = 1, confirmed_usd = 2', true",
+        "monthly_usd = 10, false"
+    })
+    void shouldRecordAPausedCallAtNoCostInEveryStateOfTheBudget(String budget, boolean priced) throws Exception {
+        ReviewJob job = priced ? reviewJob("http://127.0.0.1:9/v1") : runningJob(true);
+        WorkspaceTestFixtures.inWorkspace(
+                jdbc,
+                workspace.getId(),
+                bound -> assertThat(bound.update(
+                                "UPDATE llm_budget SET origin = NULL, " + budget
+                                        + " WHERE workspace_id = ? AND purse = 'INSTANCE'",
+                                workspace.getId()))
+                        .isOne());
+        var before = instanceBalance();
+
+        ledger(new ProxyBudgetGate(liveBudgetService), CallOwnerFixtures.owners(beans))
+                .recordPaused(routingOf(authenticate(tokenFor(job))), "catalog-model", null);
+
+        assertThat(jdbc.queryForMap(
+                        "SELECT call_state, cost_usd, unreported_calls, call_failure ->> 'kind' AS failure"
+                                + " FROM llm_usage_event WHERE source_id = ?",
+                        job.getId()))
+                .containsEntry("call_state", "ENDED")
+                .containsEntry("failure", "upstream_paused")
+                .containsEntry("unreported_calls", 0)
+                .hasEntrySatisfying(
+                        "cost_usd", cost -> assertThat((BigDecimal) cost).isZero());
+        assertThat(instanceBalance()).isEqualTo(before);
+        assertThat(meterRegistry
+                        .counter(AgentMetrics.LLM_PROXY_USAGE_ACCUMULATE_FAILURE)
+                        .count())
+                .isZero();
+    }
+
+    private Map<String, @Nullable Object> instanceBalance() {
+        return jdbc.queryForMap(
+                "SELECT monthly_usd, confirmed_usd, upper_bound_usd, open_usd, unmeasured_calls, unknown_calls"
+                        + " FROM public.llm_workspace_budgets(?, NULL) WHERE purse = 'INSTANCE'",
+                workspace.getId());
     }
 
     // The worker role is off here; supply the ledger's production transaction boundary explicitly.
@@ -2068,7 +2178,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         return proxyService(
                 client,
                 budgetService,
-                new ProxyParts(capacity, silence, policy, health),
+                new ProxyParts(capacity, silence, policy, health, mock(AttemptCallGuard.class)),
                 mock(MentorCallSources.class),
                 mock(MentorDispatchFence.class));
     }
@@ -2078,7 +2188,8 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
             LlmCallPermits capacity,
             ConversationCallProperties silence,
             ProxyRequestPolicy policy,
-            LlmConnectionHealth health) {}
+            LlmConnectionHealth health,
+            AttemptCallGuard guard) {}
 
     private LlmProxyService proxyService(
             WebClient client,
@@ -2101,17 +2212,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         mock(TeamAiReviewCheck.class),
                         reviewSnapshots,
                         mock(RunModelUsage.class)));
-        var ledger = new ProxyCallLedger(
-                modelAdmission,
-                draftCalls,
-                usageRecorder,
-                agentRuns,
-                owners,
-                gate,
-                objectMapper,
-                meterRegistry,
-                mock(PersonalCallChecks.class),
-                transactionManager);
+        var ledger = ledger(gate, owners);
         return new LlmProxyService(
                 Tracer.NOOP,
                 client,
@@ -2119,7 +2220,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 objectMapper,
                 new ProxyAccounting(gate, ledger, meterRegistry, objectMapper),
                 policy,
-                mock(AttemptCallGuard.class),
+                parts.guard(),
                 new ProxyRoutingService(
                         owners,
                         objectMapper,
@@ -2132,6 +2233,20 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 health,
                 capacity,
                 silence);
+    }
+
+    private ProxyCallLedger ledger(ProxyBudgetGate gate, AttemptCallOwners owners) {
+        return new ProxyCallLedger(
+                modelAdmission,
+                draftCalls,
+                usageRecorder,
+                agentRuns,
+                owners,
+                gate,
+                objectMapper,
+                meterRegistry,
+                mock(PersonalCallChecks.class),
+                transactionManager);
     }
 
     /** Each call row of the job's first attempt. */

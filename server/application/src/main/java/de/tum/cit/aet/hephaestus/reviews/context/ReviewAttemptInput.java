@@ -14,23 +14,24 @@ import lombok.Setter;
 import org.hibernate.annotations.ColumnDefault;
 
 /**
- * One file of a running attempt's folder as its capture staged it, except the checkouts: those a server builds again
- * from the recorded commit and tree. Any server rebuilds the attempt's folder from these rows, so any server can serve
- * the attempt's sandbox and admit its results ({@link JobEvidenceFiles#ensureAttemptFolder}).
+ * One file of a job's copy of the work, except the checkouts: those a server builds again from the recorded commit and
+ * tree. The copy is named by its receipt ({@link PersonEvidenceCopy}), and a job has at most one current copy. Any server
+ * builds the folder of the job's attempt from these rows ({@link JobEvidenceFiles#ensureAttemptFolder}), and a later
+ * attempt goes on with the same copy ({@link JobEvidenceFiles#reuse}).
  *
- * <p>The rows live only while their attempt runs: the reconcile deletes those of an attempt that is not its job's
- * running one, and erasure deletes those of an erased capture. They are scoped to the job's workspace and removed with
- * the job. Written and read with SQL only.
+ * <p>The rows live no longer than their copy is of use: the seal of a review deletes them, the reconcile deletes those
+ * of an ended job and of an expired copy, and erasure deletes those of an erased copy. They are scoped to the job's
+ * workspace and removed with the job. Written and read with SQL only.
  */
 @Entity
 @RawObservationAccess
 @Table(
         name = "review_attempt_input",
-        indexes = @Index(name = "idx_review_attempt_input_job", columnList = "workspace_id,job_id,attempt"),
+        indexes = @Index(name = "idx_review_attempt_input_copy", columnList = "copy_id,workspace_id"),
         uniqueConstraints =
                 @UniqueConstraint(
                         name = "uk_review_attempt_input_path",
-                        columnNames = {"job_id", "attempt", "run_id", "path"}))
+                        columnNames = {"workspace_id", "job_id", "copy_id", "path"}))
 @Getter
 @Setter
 public class ReviewAttemptInput {
@@ -43,11 +44,8 @@ public class ReviewAttemptInput {
     @Column(name = "job_id", nullable = false)
     private UUID jobId;
 
-    @Column(nullable = false)
-    private int attempt;
-
-    @Column(name = "run_id", nullable = false)
-    private UUID runId;
+    @Column(name = "copy_id", nullable = false)
+    private UUID copyId;
 
     /** The file's path in the attempt's folder. */
     @Column(nullable = false, length = 1024)

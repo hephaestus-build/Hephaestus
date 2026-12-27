@@ -91,7 +91,7 @@ public class DocumentCaptureSource implements ContentSource {
             }
             node.put("body", excerptBody(doc));
             String full = doc.bodyMarkdown();
-            if (!doc.deleted() && full != null && full.length() > CONVERSATION_BODY_CHARS) {
+            if (full != null && full.length() > CONVERSATION_BODY_CHARS) {
                 node.put("bodyTruncated", true);
                 node.put("bodyChars", full.length());
             }
@@ -142,12 +142,15 @@ public class DocumentCaptureSource implements ContentSource {
             throw new IllegalStateException("Failed to serialize Outline documents context", e);
         }
         for (ProjectedDocument doc : documents.subList(0, emitted)) {
-            // A tombstoned document carries no body here, so only a live one is a source. An evicted one still is.
-            if (!doc.deleted()) request.sources().outlineDocument(doc.mirrorId(), OUTPUT_KEY);
+            // Each document in the file is a source, also one without a stored body: the file holds its title.
+            request.sources().outlineDocument(doc.mirrorId(), OUTPUT_KEY);
         }
     }
 
-    // Fall back to recency when no query matches; documentation enrichment must not require a matching user message.
+    /**
+     * Live documents only: the handoff refuses a context that names a deleted one. Without a match for the question the
+     * newest documents are used, because documentation enrichment must not require a matching user message.
+     */
     private List<ProjectedDocument> rankedConversationDocuments(ConversationContextRequest request) {
         String query = deriveQueryText(null, currentUserMessageText(request));
         if (!query.isBlank()) {
@@ -157,7 +160,9 @@ public class DocumentCaptureSource implements ContentSource {
                 return ranked;
             }
         }
-        return projection.documentsForWorkspace(request.workspaceId());
+        return projection.documentsForWorkspace(request.workspaceId()).stream()
+                .filter(doc -> !doc.deleted())
+                .toList();
     }
 
     @Nullable
@@ -193,10 +198,10 @@ public class DocumentCaptureSource implements ContentSource {
     }
 
     private static String excerptBody(ProjectedDocument doc) {
-        if (doc.deleted() || doc.bodyMarkdown() == null) {
-            return "(document removed upstream or evicted from the local mirror)";
-        }
         String body = doc.bodyMarkdown();
+        if (body == null) {
+            return "(the body of this document is not stored)";
+        }
         if (body.length() <= CONVERSATION_BODY_CHARS) {
             return body;
         }

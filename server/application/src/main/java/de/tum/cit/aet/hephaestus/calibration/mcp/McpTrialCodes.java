@@ -53,6 +53,9 @@ final class McpTrialCodes {
                 "The practice waits for the item's checks. Start the trial again when the checks have finished"),
         UNSUPPORTED_ITEM("The practice reads a source, or names a review event or role, that Hephaestus cannot use"
                 + " for this kind of item. Change the practice, or try another kind of item"),
+        UNKNOWN_MODEL_PURPOSE(
+                "The practice names a model purpose that this version of Hephaestus does not know. This says"
+                        + " nothing about the work. Change the practice"),
         VERSION_GONE("The submitted version that the trial read is no longer available, or its item was removed. Try"
                 + " a version that is still available"),
         RESULT_REFUSED("The model's answer did not pass the checks of Hephaestus against the evidence, so no outcome"
@@ -171,6 +174,7 @@ final class McpTrialCodes {
             case ReviewWithholdings.SOURCE_CONTRACT_UNSUPPORTED, ReviewWithholdings.ITEM_CAPABILITY_UNSUPPORTED ->
                 Step.UNSUPPORTED_ITEM;
             case ReviewWithholdings.PRACTICE_STOPPED -> Step.PRACTICE_STOPPED;
+            case ReviewWithholdings.MODEL_PURPOSE_UNKNOWN -> Step.UNKNOWN_MODEL_PURPOSE;
             case ReviewWithholdings.VERSION_UNAVAILABLE -> Step.VERSION_GONE;
             case ReviewWithholdings.COPY_AUTHORITY_UNAVAILABLE -> Step.TRY_AGAIN;
             default -> Step.OTHER;

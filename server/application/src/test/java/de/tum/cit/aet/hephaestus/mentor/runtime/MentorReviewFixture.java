@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
-import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -188,7 +187,7 @@ record MentorReviewFixture(JdbcTemplate owner, long account, long workspace) {
     }
 
     /** The event that the seal writes into the work place's inbox, and that work place: the review's item. */
-    ReviewScope.WorkPlace placeEvent(Sealed review) {
+    void placeEvent(Sealed review) {
         long item = Objects.requireNonNull(
                 owner.queryForObject("SELECT item_id FROM review WHERE id = ?", Long.class, review.review()));
         owner.update("""
@@ -196,7 +195,6 @@ record MentorReviewFixture(JdbcTemplate owner, long account, long workspace) {
                     admission_digest, occurred_at, received_at)
                 VALUES (?, 'WORK_PLACE', ?, 'REVIEW_SEALED', 'PENDING', ?, ?, ?, ?, now(), now())
                 """, UUID.randomUUID(), item, workspace, review.review(), review.job(), DIGEST);
-        return new ReviewScope.WorkPlace(workspace, item);
     }
 
     /** An account with a linked GitHub identity, which the person-data write fence admits. */

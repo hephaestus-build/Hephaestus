@@ -366,6 +366,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         assigned = issueRepository.save(assigned);
         // Monitored only by another workspace on the same instance.
         Workspace other = createWorkspace("other-context", "Other", "other-context", AccountType.ORG, tutor);
+        WorkspaceTestFixtures.connectGitLab(connectionRepository, other, INSTANCE);
         Repository foreign = repository(instance, "context/foreign");
         monitor(other, foreign);
         listed(foreign, student);
@@ -762,7 +763,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
 
     private void monitor(Workspace target, Repository repository) {
         RepositoryToMonitor monitor = new RepositoryToMonitor();
-        monitor.setWorkspace(target);
+        monitor.setWorkspaceId(target.getId());
         monitor.setNameWithOwner(repository.getNameWithOwner());
         monitor.setNativeId(repository.getNativeId());
         monitorRepository.save(monitor);

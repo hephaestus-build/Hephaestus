@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798334092182-1" author="hephaestus">
+        <preConditions onFail="HALT">
+            <columnExists tableName="review_attempt_input" columnName="job_id"/>
+            <columnExists tableName="review_attempt_input" columnName="attempt"/>
+            <columnExists tableName="review_attempt_input" columnName="run_id"/>
+            <columnExists tableName="review_attempt_input" columnName="path"/>
+            <columnExists tableName="review_attempt_input" columnName="sha256"/>
+            <columnExists tableName="person_evidence_copy" columnName="id"/>
+            <columnExists tableName="person_evidence_copy" columnName="workspace_id"/>
+            <columnExists tableName="review_job" columnName="id"/>
+            <columnExists tableName="review_item" columnName="review_id"/>
+            <columnExists tableName="result" columnName="id"/>
+        </preConditions>
+        <comment>A captured copy of the work belongs to its job, and each assignment and result names its copy. The files of earlier attempts go: an open review captures its work again.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+
+DELETE FROM public.review_attempt_input;
+
+ALTER TABLE public.review_attempt_input
+  DROP CONSTRAINT ck_review_attempt_input_shape,
+  DROP CONSTRAINT uk_review_attempt_input_path;
+DROP INDEX public.idx_review_attempt_input_job;
+ALTER TABLE public.review_attempt_input
+  DROP COLUMN attempt,
+  DROP COLUMN run_id,
+  ADD COLUMN copy_id uuid NOT NULL;
+ALTER TABLE public.review_attempt_input
+  ADD CONSTRAINT ck_review_attempt_input_shape
+    CHECK (length((path)::text) > 0 AND (sha256)::text ~ '^[0-9a-f]{64}$'),
+  ADD CONSTRAINT uk_review_attempt_input_path UNIQUE (workspace_id, job_id, copy_id, path);
+CREATE INDEX idx_review_attempt_input_copy ON public.review_attempt_input (copy_id, workspace_id);
+ALTER TABLE public.review_attempt_input
+  ADD CONSTRAINT sfk_review_attempt_input_copy FOREIGN KEY (copy_id, workspace_id)
+    REFERENCES public.person_evidence_copy (id, workspace_id);
+
+ALTER TABLE public.review_job ADD COLUMN evidence_copy_id uuid;
+ALTER TABLE public.review_item ADD COLUMN evidence_copy_id uuid;
+ALTER TABLE public.result ADD COLUMN evidence_copy_id uuid;
+        ]]></sql>
+        <rollback><stop>This step deleted the stored files of open reviews and dropped the columns that named their attempt, so it cannot be reversed. To roll back further, restore the verified pre-upgrade database backup.</stop></rollback>
+    </changeSet>
+</databaseChangeLog>

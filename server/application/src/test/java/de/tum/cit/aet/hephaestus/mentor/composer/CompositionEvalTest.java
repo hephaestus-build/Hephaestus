@@ -51,7 +51,7 @@ class CompositionEvalTest {
                     var item = occurrence.path("item");
                     assertThat(scenario.turn())
                             .contains(
-                                    item.path("title").asString(),
+                                    item.path("label").asString(),
                                     item.path("url").asString());
                 }
             }

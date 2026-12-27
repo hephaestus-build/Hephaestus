@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
+import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
@@ -324,15 +325,15 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
         repository.setDefaultBranch("main");
         repository = repositories.save(repository);
         RepositoryToMonitor monitor = new RepositoryToMonitor();
-        monitor.setWorkspace(workspace);
+        monitor.setWorkspaceId(workspace.getId());
         monitor.setNameWithOwner(repository.getNameWithOwner());
         monitor.setNativeId(repository.getNativeId());
         monitor = monitoredRepositories.save(monitor);
         // The provider confirmed the repository public, so every member may read it in Activity.
         jdbc.update("UPDATE repository SET visibility = 'PUBLIC', is_private = false WHERE id = ?", repository.getId());
         jdbc.update(
-                "UPDATE repository_to_monitor SET repository_visibility_confirmed_at = now(), public_observation_at = now()"
-                        + " WHERE id = ?",
+                "UPDATE repository_to_monitor SET repository_visibility_confirmed_at = now(), public_observation_at = now(), "
+                        + WITH_CURRENT_ACCESS + " WHERE id = ?",
                 monitor.getId());
         activityEvents.insertIfAbsent(
                 id,

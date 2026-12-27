@@ -22,16 +22,13 @@ import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultValidity;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
@@ -114,34 +111,6 @@ public class FeedbackGate {
                 new Members.People(Set.of(feedback.getDeveloperId())),
                 ServingUse.STARTED_REVIEW,
                 feedback.getDestination() == FeedbackDestination.ON_WORK ? review.requestedAt() : now);
-    }
-
-    /**
-     * What stops the feedback for its developer, or null when it may go on. Feedback that only its developer sees stays
-     * with them until they choose No AI: it needs no choice, because no model reads it again.
-     */
-    private static @Nullable FeedbackStopReason stopReason(ServingAnswer answer, FeedbackDestination destination) {
-        return switch (answer) {
-            case ServingAnswer.Go _ -> null;
-            case ServingAnswer.Wait(var reason) ->
-                switch (reason) {
-                    case PAUSED, CLOSING -> FeedbackStopReason.WORKSPACE_DISABLED;
-                    // Only a held question answers this, and its caller asks again.
-                    case BUSY -> null;
-                };
-            case ServingAnswer.Ended(var reason) ->
-                switch (reason) {
-                    case WORKSPACE_GONE, SWITCHED_OFF -> FeedbackStopReason.WORKSPACE_DISABLED;
-                    case PERSON_GONE, NOT_ACTIVE -> FeedbackStopReason.RECIPIENT_UNAVAILABLE;
-                    case NOT_A_MEMBER, NOT_IN_THE_TEAM, LEFT_SINCE, NOT_REVIEWED ->
-                        FeedbackStopReason.OUTSIDE_CURRENT_SCOPE;
-                    case TEAM_AI_OFF -> FeedbackStopReason.NO_AI;
-                };
-            case ServingAnswer.PrivateEnd end ->
-                end.reason() == ServingAnswer.PrivateReason.NO_AI || destination == FeedbackDestination.ON_WORK
-                        ? FeedbackStopReason.NO_AI
-                        : null;
-        };
     }
 
     @Transactional(readOnly = true)
@@ -255,7 +224,7 @@ public class FeedbackGate {
         var review = reads.review(feedback.getReviewId());
         var policy = reads.policy(feedback.getDeveloperId());
         var answer = review.isEmpty() ? null : reads.answer(feedback, review.get());
-        var stop = answer == null ? null : stopReason(answer, feedback.getDestination());
+        var stop = answer == null ? null : MaySpeak.answerRefusal(answer, feedback.getDestination());
         // The answer names only the strongest reason, so the facts also read what a stronger one hides.
         boolean inScope = policy.isPresent()
                 && policy.get().getLeftAt() == null
@@ -270,8 +239,7 @@ public class FeedbackGate {
                         .allMatch(result -> Objects.equals(result.getDeveloperId(), feedback.getDeveloperId()))
                 && support.stream().map(Result::getId).distinct().count() == expectedResults
                 && reads.deliverable(support);
-        var versionRefusal = reads.versionRefusal(support, sourceStates);
-        boolean current = versionRefusal == null;
+        var basis = reads.basis(support, sourceStates);
         boolean modelAllowed = policy.isPresent() && !policy.get().getRefusesAi() && stop != FeedbackStopReason.NO_AI;
         // Comments on your work stops only the copy on the work. The practice page and the conversation reach the
         // developer alone, so they arrive whatever the toggle says.
@@ -291,49 +259,52 @@ public class FeedbackGate {
                 modelAllowed,
                 deliveryEnabled,
                 incorrect,
-                current,
+                basis.current(),
                 true,
                 hasWriteFence);
-        var workState = workStateRefusal(feedback, support, reads);
-        var unreadableWork = unreadableWork(feedback, reads);
-        FeedbackStopReason refusal = null;
-        if (review.isEmpty() || review.get().status() == ReviewStatus.CANCELLED)
-            refusal = FeedbackStopReason.REVIEW_CANCELLED;
-        else if (review.get().origin() == ReviewOrigin.BACKFILL) refusal = FeedbackStopReason.BACKFILL_QUIET;
-        // First, so that a workspace that delivers nothing gives one reason for everybody.
-        else if (policy.isEmpty() || (!(answer instanceof ServingAnswer.Go) && reads.workspaceDisabled()))
-            refusal = FeedbackStopReason.WORKSPACE_DISABLED;
-        else if (admitted != evaluated) refusal = FeedbackStopReason.WORKSPACE_DELIVERY_PAUSED;
-        else if (!inScope) refusal = FeedbackStopReason.OUTSIDE_CURRENT_SCOPE;
-        else if (reads.accountSuppressed(feedback.getDeveloperId())) refusal = FeedbackStopReason.PERSON_SUPPRESSED;
-        else if (stop != null) refusal = stop;
-        else if (!deliveryEnabled) refusal = FeedbackStopReason.DELIVERY_OFF;
-        // Before the mode, which a stopped practice keeps: its resume opens the same places again.
-        else if (reads.stopped(feedback, reads.practiceIds(support))) refusal = FeedbackStopReason.PRACTICE_STOPPED;
-        else if (reads.places(support).stream().anyMatch(place -> place.mode() == FeedbackMode.OFF))
-            refusal = FeedbackStopReason.FEEDBACK_OFF;
-        // Every supporting practice must allow the destination, also after Request review (ADR 0137 decision 9).
-        else if (!reads.places(support).stream()
-                .allMatch(places -> FeedbackPlaces.of(places.mode()).allowsUnasked(feedback.getDestination())))
-            refusal = FeedbackStopReason.FEEDBACK_ON_REQUEST;
-        // A turned-off work copy is its own reason, so it is never read as missing evidence or as On request.
-        else if (!reads.places(support).stream().allMatch(places -> places.allowsUnasked(feedback.getDestination())))
-            refusal = FeedbackStopReason.WORK_COPY_OFF;
-        else if (incorrect) refusal = FeedbackStopReason.RESULT_MARKED_INCORRECT;
-        // Work that cannot be read cannot prove its sources either: say why, never that it changed or lacks evidence.
-        else if (unreadableWork != null) refusal = unreadableWork;
-        else if (versionRefusal != null)
-            refusal = versionRefusal == FeedbackStopReason.UNCORROBORATED
-                            && support.stream().anyMatch(result -> reads.refusedForNow(result.getItemId()))
-                    ? FeedbackStopReason.ITEM_NOT_VISIBLE
-                    : versionRefusal;
-        else if (workState != null) refusal = workState;
-        else if (!authorized) refusal = FeedbackStopReason.EVIDENCE_NOT_PERMITTED;
-        else if (policy.get().getDeliveryStatus() == PracticeDeliveryStatus.PAUSED)
-            refusal = FeedbackStopReason.WORKSPACE_DELIVERY_PAUSED;
-        else if (feedback.getDestination() == FeedbackDestination.ON_WORK && silentMode.isSilentModeEngaged())
-            refusal = FeedbackStopReason.INSTANCE_SILENCED;
+        var work = work(feedback, reads);
+        var refusal = MaySpeak.refusal(
+                new MaySpeak.Facts(
+                        feedback.getDestination(),
+                        review.isEmpty() || answer == null
+                                ? null
+                                : new MaySpeak.Review(
+                                        review.get().status(), review.get().origin(), answer),
+                        policy.isPresent(),
+                        admitted != evaluated,
+                        inScope,
+                        deliveryEnabled,
+                        incorrect,
+                        basis,
+                        work,
+                        authorized,
+                        policy.isPresent() && policy.get().getDeliveryStatus() == PracticeDeliveryStatus.PAUSED),
+                fact -> isTrue(fact, feedback, support, work, reads));
         return new FeedbackCheck(stage, refusal == null, refusal, clock.instant(), facts);
+    }
+
+    private boolean isTrue(
+            MaySpeak.LateFact fact,
+            Feedback feedback,
+            List<Result> support,
+            MaySpeak.@Nullable Work work,
+            GateReads reads) {
+        var destination = feedback.getDestination();
+        return switch (fact) {
+            case WORKSPACE_OFF -> reads.workspaceDisabled();
+            case PERSON_REMOVED -> reads.accountSuppressed(feedback.getDeveloperId());
+            case PRACTICE_STOPPED -> reads.stopped(feedback, reads.practiceIds(support));
+            case PRACTICE_OFF -> reads.places(support).stream().anyMatch(places -> places.mode() == FeedbackMode.OFF);
+            // Every supporting practice must allow the destination, also after Request review (ADR 0137 decision 9).
+            case PRACTICE_ON_REQUEST ->
+                !reads.places(support).stream()
+                        .allMatch(places -> FeedbackPlaces.of(places.mode()).allowsUnasked(destination));
+            case WORK_COPY_OFF -> !reads.places(support).stream().allMatch(places -> places.allowsUnasked(destination));
+            case WORK_REFUSED_FOR_NOW -> support.stream().anyMatch(result -> reads.refusedForNow(result.getItemId()));
+            case WORK_STATE_NOT_ACCEPTED ->
+                work instanceof MaySpeak.Work.Read(var state) && !acceptedState(support, state, reads);
+            case SILENT_MODE -> silentMode.isSilentModeEngaged();
+        };
     }
 
     public boolean off(Feedback feedback) {
@@ -376,23 +347,23 @@ public class FeedbackGate {
     }
 
     /** The work as it is now, or why it cannot be read: removed, no longer visible, or without consent. */
-    private CurrentWork currentWork(long workspaceId, long itemId) {
+    private MaySpeak.Work currentWork(long workspaceId, long itemId) {
         var rows = work.items(workspaceId, Set.of(itemId));
         if (rows.size() != 1 || rows.getFirst().removedAt() != null)
-            return new CurrentWork.Unavailable(FeedbackStopReason.ITEM_GONE);
+            return new MaySpeak.Work.Unavailable(FeedbackStopReason.ITEM_GONE);
         var ref = ref(workspaceId, rows.getFirst());
         var matching = sources.stream().filter(source -> source.supports(ref)).toList();
-        if (matching.size() != 1) return new CurrentWork.Unavailable(FeedbackStopReason.ITEM_NOT_VISIBLE);
+        if (matching.size() != 1) return new MaySpeak.Work.Unavailable(FeedbackStopReason.ITEM_NOT_VISIBLE);
         try {
-            return new CurrentWork.Read(matching.getFirst().pin(ref, null));
+            return new MaySpeak.Work.Read(matching.getFirst().pin(ref, null).state());
         } catch (ItemCaptureException unavailable) {
             return switch (unavailable.code()) {
-                case ITEM_REMOVED -> new CurrentWork.Unavailable(FeedbackStopReason.ITEM_GONE);
+                case ITEM_REMOVED -> new MaySpeak.Work.Unavailable(FeedbackStopReason.ITEM_GONE);
                 // Work whose source is not ready, such as a Slack thread whose words are not stored yet, cannot be
                 // seen now. Only this piece is held, so the other pieces of a batch still get their checks.
                 case ITEM_NOT_VISIBLE, SOURCE_NOT_READY ->
-                    new CurrentWork.Unavailable(FeedbackStopReason.ITEM_NOT_VISIBLE);
-                case CONSENT_WITHHELD -> new CurrentWork.Unavailable(FeedbackStopReason.CONSENT_WITHHELD);
+                    new MaySpeak.Work.Unavailable(FeedbackStopReason.ITEM_NOT_VISIBLE);
+                case CONSENT_WITHHELD -> new MaySpeak.Work.Unavailable(FeedbackStopReason.CONSENT_WITHHELD);
                 default -> throw unavailable;
             };
         }
@@ -410,45 +381,13 @@ public class FeedbackGate {
         return new ItemRef(workspaceId, row.id(), new ItemKind(row.kind()), row.sourceId(), row.parentId(), row.path());
     }
 
-    private sealed interface CurrentWork {
-        record Read(ItemSnapshot snapshot) implements CurrentWork {}
-
-        record Unavailable(FeedbackStopReason reason) implements CurrentWork {}
-    }
-
-    /** Why the work that feedback on the work names cannot be read now, or null when it can be or is not named. */
-    private static @Nullable FeedbackStopReason unreadableWork(Feedback feedback, GateReads reads) {
+    /** The work that feedback on the work names, or null for feedback that names none or that only its developer sees. */
+    private static MaySpeak.@Nullable Work work(Feedback feedback, GateReads reads) {
         Long itemId = feedback.getItemId();
-        if (feedback.getDestination() != FeedbackDestination.ON_WORK || itemId == null) return null;
-        return reads.work(itemId) instanceof CurrentWork.Unavailable(FeedbackStopReason reason) ? reason : null;
+        return feedback.getDestination() != FeedbackDestination.ON_WORK || itemId == null ? null : reads.work(itemId);
     }
 
-    /**
-     * Why the work, as it is now, takes no feedback on it, or null when it does. Only feedback on the work is held:
-     * the practice page and the conversation reach the developer alone, so they stay open on merged and draft work.
-     * Merged or closed work takes none, because a note there can no longer change it. A draft takes none: review bots
-     * wait for the work to be marked ready, and the ready event starts a review of every practice again.
-     */
-    private static @Nullable FeedbackStopReason workStateRefusal(
-            Feedback feedback, List<Result> support, GateReads reads) {
-        Long itemId = feedback.getItemId();
-        if (feedback.getDestination() != FeedbackDestination.ON_WORK || itemId == null) return null;
-        return switch (reads.work(itemId)) {
-            case CurrentWork.Unavailable(FeedbackStopReason reason) -> reason;
-            case CurrentWork.Read(ItemSnapshot snapshot) -> stateRefusal(support, snapshot, reads);
-        };
-    }
-
-    private static @Nullable FeedbackStopReason stateRefusal(
-            List<Result> support, ItemSnapshot snapshot, GateReads reads) {
-        var state = snapshot.state();
-        if ("MERGED".equals(state.get("state"))) return FeedbackStopReason.ITEM_MERGED;
-        if ("CLOSED".equals(state.get("state"))) return FeedbackStopReason.ITEM_CLOSED;
-        if ("DRAFT".equals(state.get("draftStatus"))) return FeedbackStopReason.ITEM_STATE_INELIGIBLE;
-        return eligibleState(support, snapshot, reads) ? null : FeedbackStopReason.ITEM_STATE_INELIGIBLE;
-    }
-
-    private static boolean eligibleState(List<Result> support, ItemSnapshot snapshot, GateReads reads) {
+    private static boolean acceptedState(List<Result> support, Map<String, String> state, GateReads reads) {
         for (var result : support) {
             if (result.getPracticeVersionId() == null) return false;
             var version = reads.version(result.getPracticeVersionId());
@@ -456,7 +395,7 @@ public class FeedbackGate {
             var required = version.get().requiredState();
             if (required == null) return false;
             for (var condition : required.entrySet()) {
-                String value = snapshot.state().get(condition.getKey());
+                String value = state.get(condition.getKey());
                 if (value == null || !condition.getValue().contains(value)) return false;
             }
         }
@@ -477,7 +416,7 @@ public class FeedbackGate {
         private final Map<Long, Boolean> suppressed = new HashMap<>();
         private final Map<Long, Optional<FeedbackContext>> versionsById = new HashMap<>();
         private final Map<Long, Optional<PresentPractice>> practicesById = new HashMap<>();
-        private final Map<Long, CurrentWork> works = new HashMap<>();
+        private final Map<Long, MaySpeak.Work> works = new HashMap<>();
         private final Map<Long, Boolean> refusals = new HashMap<>();
         private final Map<UUID, Set<Long>> stoppedByReview = new HashMap<>();
         private final Map<UUID, Boolean> scoped = new HashMap<>();
@@ -559,7 +498,7 @@ public class FeedbackGate {
                             practices.feedbackContext(workspaceId, Set.of(key)).get(key)));
         }
 
-        CurrentWork work(long itemId) {
+        MaySpeak.Work work(long itemId) {
             return works.computeIfAbsent(itemId, key -> currentWork(workspaceId, key));
         }
 
@@ -571,7 +510,7 @@ public class FeedbackGate {
             return scoped.computeIfAbsent(reviewId, key -> reviews.admitsWork(workspaceId, key));
         }
 
-        private @Nullable FeedbackStopReason versionRefusal(List<Result> support, Map<UUID, ResultValidity> sources) {
+        private MaySpeak.Basis basis(List<Result> support, Map<UUID, ResultValidity> sources) {
             boolean stale = false;
             boolean unverifiable = false;
             boolean workChanged = false;
@@ -594,8 +533,8 @@ public class FeedbackGate {
                 }
                 var validity = ResultValidity.decide(
                         Objects.requireNonNull(sources.get(result.getId())),
-                        version.get().reviewDigest(),
-                        practice.get().current().reviewDigest());
+                        version.get().meaningKey(),
+                        practice.get().current().meaningKey());
                 switch (validity) {
                     case ResultValidity.Current _ -> {}
                     case ResultValidity.Unverifiable _ -> unverifiable = true;
@@ -606,8 +545,7 @@ public class FeedbackGate {
                     }
                 }
             }
-            if (stale) return FeedbackStopReason.versionChange(workChanged, practiceChanged);
-            return unverifiable ? FeedbackStopReason.UNCORROBORATED : null;
+            return new MaySpeak.Basis(stale, workChanged, practiceChanged, unverifiable);
         }
 
         /**

@@ -205,7 +205,7 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
             var created = new ReviewJob();
             RuntimeJobTestData.initialize(created, workspace.getId());
             ReviewJobFixtures.withStatus(created, ReviewJobStatus.QUEUED);
-            created.setConfigSnapshot(configuration());
+            created.setConfigSnapshot(beans.getBean(RunModelAdmission.class).withSessionLimit(configuration(), 1));
             created.prePersist();
             var saved = jobs.saveAndFlush(RuntimeJobTestData.persistParent(jdbc, created, List.of(practice)));
             jdbc.update(
@@ -455,7 +455,9 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                 beans.getBean(PersonDataCopyRecorder.class),
                 copyFence,
                 evidenceReceipts,
-                beans.getBeanProvider(AgentSandboxes.class));
+                beans.getBeanProvider(AgentSandboxes.class),
+                transactions,
+                runs);
         var catalog = new EvidenceFolderPersonDataCatalog(
                 layout,
                 jdbc,

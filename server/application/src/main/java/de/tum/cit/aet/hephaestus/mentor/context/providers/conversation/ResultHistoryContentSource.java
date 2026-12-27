@@ -72,7 +72,7 @@ public class ResultHistoryContentSource implements ContentSource {
         });
     }
 
-    /** The title of the reviewed work needs no name of its own: the review read it, so the result holds it too. */
+    /** The result is the only source of its row: the row names the reviewed work by reference and not by its title. */
     private static void name(JsonNode row, ConversationContextRequest.Sources sources, String file) {
         sources.result(UUID.fromString(row.path("resultId").asString()), file);
     }
@@ -204,7 +204,7 @@ public class ResultHistoryContentSource implements ContentSource {
         ResultEndReason endReason = entry.endReason();
         if (endReason != null) row.put("endReason", endReason.name());
         var work = entry.work();
-        if (work != null) putWork(row, work.title(), work.number(), work.url());
+        if (work != null) putWork(row, work.name(), work.number(), work.url());
         row.set("activeMarks", objectMapper.valueToTree(entry.activeMarks()));
         Instant capturedAt = entry.capturedAt();
         if (capturedAt != null) row.put("capturedAt", capturedAt.toString());

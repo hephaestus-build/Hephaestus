@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
 import java.math.BigDecimal;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -100,7 +99,12 @@ public class ReviewServiceImpl implements ReviewService {
                                             workspace,
                                             pinned,
                                             planner.plan(
-                                                    request, workspace, locked.item(), pinned, unlocked.currentness()),
+                                                    request,
+                                                    workspace,
+                                                    locked.item(),
+                                                    pinned,
+                                                    unlocked.currentness(),
+                                                    ReviewPlanner::namedPurposes),
                                             unlocked);
                                     settleRecorded(request);
                                     yield reviewId;
@@ -284,7 +288,7 @@ public class ReviewServiceImpl implements ReviewService {
         var currentness = readinessEdge.currentness(request, pinned);
         var kinds = transactions.read(() -> sourceReads.readKinds(
                 pinned,
-                planner.plan(request, workspace(request), ref, pinned, currentness)
+                planner.plan(request, workspace(request), ref, pinned, currentness, ReviewPlanner::namedPurposes)
                         .gatedVersions()));
         var submittedVersion = pinned.item().kind().isSubmittedWork() ? pinned.version() : null;
         return new ReviewSourceReads.UnlockedRead(
@@ -314,12 +318,6 @@ public class ReviewServiceImpl implements ReviewService {
     @Transactional(readOnly = true)
     public Map<UUID, List<PinnedPractice>> findPinned(long workspaceId, Collection<UUID> reviewIds) {
         return snapshots.findPinned(workspaceId, reviewIds);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Optional<Instant> requestedAt(long workspaceId, UUID reviewId) {
-        return snapshots.requestedAt(workspaceId, reviewId);
     }
 
     @Override

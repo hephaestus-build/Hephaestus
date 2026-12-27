@@ -106,7 +106,8 @@ class PersonDataCopyFenceSecondConnectionIntegrationTest extends BaseIntegration
                     ours.add(backend(jdbc));
                     receipts.holdCopyAdmission();
                     erasureWaits.run();
-                    assertThat(receipts.custody(1L, List.of(UUID.randomUUID()))).isNotNull();
+                    assertThat(receipts.custody(1L, List.of(UUID.randomUUID()), null))
+                            .isNotNull();
                 }));
     }
 
@@ -182,7 +183,8 @@ class PersonDataCopyFenceSecondConnectionIntegrationTest extends BaseIntegration
             try (var lease = copyFence.capture()) {
                 ours.add(backend(lease.jdbc()));
                 erasureWaits.run();
-                assertThat(receipts.custody(1L, List.of(UUID.randomUUID()))).isNotNull();
+                assertThat(receipts.custody(1L, List.of(UUID.randomUUID()), null))
+                        .isNotNull();
                 lease.jdbc().queryForObject("SELECT 1", Integer.class);
             }
         });

@@ -548,6 +548,8 @@ erDiagram
         TIMESTAMPTZ public_observation_at
         TIMESTAMPTZ proof_generation_at "NOT NULL"
         TIMESTAMPTZ proof_changed_at "NOT NULL"
+        BIGINT proof_connection_id
+        BIGINT proof_access_generation
     }
 
     ResourceReader {
@@ -709,6 +711,15 @@ erDiagram
         BIGINT provider_id FK,UK "NOT NULL"
     }
 
+    WorkspaceSyncState {
+        BIGINT workspace_id PK,FK
+        VARCHAR(16) repository_selection
+        TIMESTAMPTZ teams_synced_at
+        TIMESTAMPTZ sub_issues_synced_at
+        TIMESTAMPTZ issue_types_synced_at
+        TIMESTAMPTZ issue_dependencies_synced_at
+    }
+
     WorkspaceTeamLabelFilter {
         BIGINT workspace_id PK,FK
         BIGINT team_id PK,FK
@@ -740,6 +751,7 @@ erDiagram
     TeamItemVersion ||--|| TeamContext : has
     ProjectTeam ||--|| TeamProjectWorkEnd : has
     Workspace ||--|| TeamWorkRetention : has
+    Workspace ||--|| WorkspaceSyncState : has
 
     %% One-to-Many relationships
     User ||--o{ ActivityEvent : references

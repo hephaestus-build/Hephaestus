@@ -12,6 +12,18 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatcher;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.ScriptedGitLabNotes;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.tenancy.TenancyViolations;
@@ -22,6 +34,7 @@ import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeService;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
+import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.AppliesWhen;
 import de.tum.cit.aet.hephaestus.practices.version.AppliesWhenClause;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
@@ -45,6 +58,9 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
+import de.tum.cit.aet.hephaestus.testconfig.ScriptedCommentThreads;
+import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
+import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -266,6 +282,21 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private AgentRunReaper reaper;
 
+    @Autowired
+    private ActionExecutor executor;
+
+    @Autowired
+    private ScriptedGitHub github;
+
+    @Autowired
+    private ScriptedGitLabNotes gitlab;
+
+    @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private CredentialBundleConverter credentials;
+
     @AfterEach
     void clearContext() {
         WorkspaceContextHolder.clearContext();
@@ -282,6 +313,76 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
             List<Currentness> currentness,
             int modelRequests,
             String calls) {}
+
+    /**
+     * The whole way of a requested review, up to its comment on the work. The outbox starts only after the text is
+     * stored, as after a restart, and it runs twice. A writer that is lost after its text was accepted starts again.
+     */
+    @ParameterizedTest
+    @CsvSource({"GITHUB, false", "GITLAB, false", "GITHUB, true"})
+    void shouldPostOneCommentOfARequestedReview(IdentityProviderType type, boolean writerLost) {
+        boolean silent = SilentModeRows.isOn(jdbc);
+        SilentModeRows.turnOff(jdbc);
+        try {
+            var onWork = delivering(type);
+            // What a title lacks shows in the record alone. The mirror did not read the whole discussion, so a practice
+            // that also reads the discussion could not say that something is missing.
+            var practice = practice(
+                    onWork.work().workspace(),
+                    "names-its-change",
+                    AboutRole.AUTHOR,
+                    List.of(read("scm.pull-request.core")));
+            practice.setFeedbackMode(FeedbackMode.AUTOMATIC);
+            practices.saveAndFlush(practice);
+            sandbox.prepare(() -> {});
+            sandbox.pointOutTitle("The title does not name what changed.", "The title names what changes.");
+            String comment = "Name the part of the project that changed in the title.";
+
+            runtime.settleWithComment(requested(onWork.work(), practice), comment, writerLost);
+
+            assertThat(onWork.posted()).isEmpty();
+            ActionTestSupport.drain(executor, jdbc);
+            ActionTestSupport.drain(executor, jdbc);
+            assertThat(onWork.posted())
+                    .singleElement()
+                    .satisfies(post -> assertThat(post.body()).contains(comment));
+        } finally {
+            SilentModeRows.set(jdbc, silent);
+        }
+    }
+
+    /** A pull request whose comments a scripted provider keeps. */
+    private record OnWork(Work work, ScriptedCommentThreads threads, String thread) {
+        List<ScriptedCommentThreads.Comment> posted() {
+            return threads.on(thread);
+        }
+    }
+
+    /** A pull request in a workspace that posts automatic feedback on the work, at a scripted provider. */
+    private OnWork delivering(IdentityProviderType type) {
+        if (type == IdentityProviderType.GITHUB) {
+            var work = work(ensureGitHubProvider(), true);
+            var pull = work.pull();
+            var repository = Objects.requireNonNull(pull.getRepository()).getNameWithOwner();
+            github.head(repository, pull.getNumber(), pull.getHeadRefOid());
+            return new OnWork(work, github.threads(), ScriptedGitHub.pullRequest(repository, pull.getNumber()));
+        }
+        var provider = gitProviderRepository
+                .findByTypeAndServerUrl(type, ScriptedGitLabNotes.SERVER)
+                .orElseGet(() -> gitProviderRepository.save(new IdentityProvider(type, ScriptedGitLabNotes.SERVER)));
+        var work = work(provider, true);
+        var pull = work.pull();
+        var base = Objects.requireNonNull(pull.getBaseRefOid());
+        gitlab.mergeRequestId(pull.getNumber(), pull.getNativeId());
+        gitlab.diffVersion(
+                pull.getNumber(),
+                base,
+                base,
+                Objects.requireNonNull(pull.getHeadRefOid()),
+                "README.md",
+                "@@ -1 +1 @@\n-Before\n+After");
+        return new OnWork(work, gitlab.threads(), ScriptedGitLabNotes.mergeRequest(pull.getNumber()));
+    }
 
     @Test
     void shouldMeasureThePracticeWhenTheWorkDidNotChange() {
@@ -1551,8 +1652,50 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     /**
-     * As above, but one practice was still open after the crash, and the next capture finds it not ready: the staged
-     * result is still composed, and the other practice keeps its readiness reason.
+     * As above, but one practice was still open after the crash. A new capture would find it not ready, but the next
+     * attempt measures it on the copy that the lost attempt captured: both results name that copy.
+     */
+    @Test
+    void shouldMeasureTheOpenPracticeOnTheKeptCopyWhenTheAttemptThatCapturedItWasLost() {
+        var work = work(IdentityProviderType.GITHUB);
+        discussionReadWhole(work, true);
+        var first = wholeDiscussion(work, "reads-the-whole-discussion");
+        var second = wholeDiscussion(work, "reads-the-whole-discussion-too");
+        sandbox.prepare(() -> {});
+        sandbox.crashAfterNextStage(runId -> {
+            discussionReadWhole(work, false);
+            // As a server that died during a capture of this job leaves it.
+            jdbc.update("""
+                    INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload)
+                    SELECT gen_random_uuid(),workspace_id,id,'CAPTURING',jsonb_build_object('attempt',attempt,
+                        'identities','[]'::jsonb,'writers','[]'::jsonb,'repositories','[]'::jsonb)
+                    FROM review_job WHERE run_id=?::uuid
+                    """, runId);
+            expireLease(runId);
+        });
+        int providerRequests = runtime.modelRequests();
+
+        UUID reviewId = requested(work, first, second);
+        runtime.settle(reviewId);
+
+        assertThat(List.of(membership(reviewId, first), membership(reviewId, second)))
+                .as(sandbox.calls.toString())
+                .extracting(member -> member.get("state"))
+                .containsExactly("JUDGED", "JUDGED");
+        assertThat(reviewRow(reviewId)).containsEntry("status", "COMPLETE").containsEntry("stop_reason", null);
+        assertThat(jdbc.queryForList("SELECT evidence_copy_id FROM result WHERE review_id = ?", UUID.class, reviewId))
+                .hasSize(2)
+                .doesNotContainNull()
+                .satisfies(copies -> assertThat(copies.getFirst()).isEqualTo(copies.getLast()));
+        assertThat(runtime.modelRequests() - providerRequests)
+                .as("no practice is measured twice")
+                .isEqualTo(2);
+    }
+
+    /**
+     * As above, but a remark moved the discussion on, so the next attempt captures the work again, and that capture
+     * finds the open practice not ready: the staged result is still composed, and the other practice keeps its readiness
+     * reason.
      */
     @Test
     void shouldComposeWhatALostAttemptStagedWhenCaptureReadinessWithholdsTheRest() {
@@ -1562,6 +1705,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var second = wholeDiscussion(work, "reads-the-whole-discussion-too");
         sandbox.prepare(() -> {});
         sandbox.crashAfterNextStage(runId -> {
+            remark(work.pull(), work.developer(), "A later remark", "2026-10-01T12:00:00Z");
             discussionReadWhole(work, false);
             expireLease(runId);
         });
@@ -1840,10 +1984,14 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private Work work(IdentityProviderType type) {
         var provider = type == IdentityProviderType.GITHUB ? ensureGitHubProvider() : ensureGitLabProvider();
+        return work(provider, false);
+    }
+
+    private Work work(IdentityProvider provider, boolean deliver) {
         User persisted = persistUser("review-end-to-end-" + UUID.randomUUID());
         persisted.setProviderId(Objects.requireNonNull(provider.getId()));
         User developer = users.saveAndFlush(persisted);
-        Workspace workspace = workspace(developer, provider);
+        Workspace workspace = workspace(developer, provider, deliver);
         Repository repository = repository(workspace, provider);
         PullRequest pull = pullRequest(repository, developer);
         ItemRef holder = itemWriter.upsert(new ItemRegistration(
@@ -1998,7 +2146,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
     }
 
-    private Workspace workspace(User developer, IdentityProvider provider) {
+    private Workspace workspace(User developer, IdentityProvider provider, boolean deliver) {
         String slug = "review-end-to-end-" + System.nanoTime();
         Workspace workspace = createWorkspace(
                 slug, "Review end to end", slug + "-org", AccountType.ORG, persistUser(slug + "-owner"));
@@ -2006,7 +2154,19 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         workspace = workspaces.saveAndFlush(workspace);
         ensureAdminMembership(workspace);
         ensureMembership(workspace, developer, Membership.WorkspaceRole.MEMBER);
-        connectActivitySource(workspace, provider);
+        if (deliver) {
+            boolean onGitHub = provider.getType() == IdentityProviderType.GITHUB;
+            ConnectionConfig config =
+                    onGitHub ? new GitHubPatConfig(null) : new GitLabConfig(provider.getServerUrl(), 42L, null);
+            var connection = new Connection(
+                    workspace.getId(), onGitHub ? IntegrationKind.GITHUB : IntegrationKind.GITLAB, config);
+            connection.setCredentials(new BearerToken("test-review-post-" + slug, null), credentials);
+            ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+            connections.saveAndFlush(connection);
+            PracticeSettingsFixtures.automaticWithWorkCopy(workspace.getId());
+        } else {
+            connectActivitySource(workspace, provider);
+        }
         runtime.bindReviewModel(workspace);
         return workspace;
     }

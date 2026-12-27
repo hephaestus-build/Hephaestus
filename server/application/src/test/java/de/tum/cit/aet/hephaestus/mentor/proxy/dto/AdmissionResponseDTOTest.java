@@ -105,7 +105,7 @@ class AdmissionResponseDTOTest {
                                 null,
                                 IntegrationKind.GITHUB,
                                 "#7",
-                                "Handle fetch failures",
+                                null,
                                 "https://github.com/acme/app/pull/7",
                                 "acme/app",
                                 null,

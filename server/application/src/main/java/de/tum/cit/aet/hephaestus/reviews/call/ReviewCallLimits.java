@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallLimits;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.CallAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.CallSource;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.PracticeModelPurpose;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
@@ -15,6 +16,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanBudget;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import java.time.Duration;
 import java.time.Instant;
@@ -56,6 +58,7 @@ class ReviewCallLimits implements AttemptCallLimits {
         long workspace = attempt.workspaceId();
         var job = jobs.findCall(attempt.id(), workspace).orElseThrow(ReviewCallLimits::refused);
         var review = reviews.find(workspace, job.reviewId()).orElseThrow(ReviewCallLimits::refused);
+        if (call.practiceId() != null && namesNoModel(review, call.practiceId())) throw new Refused(Reason.NO_MODEL);
         if (review.kind() != ReviewKind.SCAN) {
             requireWithinAttemptWork(
                     job, attempt, ReviewPasses.most(review.item().kind()));
@@ -85,12 +88,11 @@ class ReviewCallLimits implements AttemptCallLimits {
             // counts at its upper bound.
             var spent = budget.spent(workspace, job.reviewId());
             var assigned = job.input().assignments();
-            var pinned = review.practices().stream()
+            // A practice that names no model pins no options; the job's other practices pin those of its one model.
+            var options = review.practices().stream()
                     .filter(practice -> assigned.stream().anyMatch(id -> id.practiceId() == practice.practiceId()))
-                    .findFirst()
-                    .orElseThrow(ReviewCallLimits::refused);
-            var options = pinned.method().models().stream()
-                    .filter(bound -> bound.slot().equals("review"))
+                    .flatMap(practice -> practice.method().models().stream())
+                    .filter(bound -> bound.slot().equals(PracticeModelPurpose.REVIEW_AGENT.slot()))
                     .map(bound -> bound.model())
                     .filter(Objects::nonNull)
                     .findFirst()
@@ -112,6 +114,13 @@ class ReviewCallLimits implements AttemptCallLimits {
             leases.release(attempt.id(), workspace, lease);
             throw failure;
         }
+    }
+
+    /** False for a practice that the review does not have: the caller names it, so it says nothing about the call. */
+    private static boolean namesNoModel(ReviewSnapshot review, long practiceId) {
+        return review.practices().stream()
+                .anyMatch(practice -> practice.practiceId() == practiceId
+                        && practice.method().models().isEmpty());
     }
 
     /**

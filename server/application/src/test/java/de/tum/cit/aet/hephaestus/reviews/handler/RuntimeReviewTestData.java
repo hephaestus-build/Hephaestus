@@ -1,5 +1,12 @@
 package de.tum.cit.aet.hephaestus.reviews.handler;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.agentruns.run.model.FrozenRunModel;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
@@ -97,6 +104,24 @@ public final class RuntimeReviewTestData {
                 REVIEW, 1, ITEM, kind, assignment.version(), ReviewOrigin.REQUEST, 1, List.of(assignment.practice()));
     }
 
+    /** AI Models' answer for a run whose attempts may work for {@code timeoutSeconds}. */
+    static RunModelAdmission models(int timeoutSeconds) {
+        var models = mock(RunModelAdmission.class);
+        when(models.read(any()))
+                .thenReturn(new FrozenRunModel(
+                        new JsonMapper().createObjectNode(),
+                        ModelTarget.NONE,
+                        null,
+                        "openai-completions",
+                        "model",
+                        null,
+                        null,
+                        null,
+                        false,
+                        timeoutSeconds));
+        return models;
+    }
+
     /** A job that its first attempt took. */
     public static ReviewJob job() {
         var job = new ReviewJob();
@@ -105,7 +130,8 @@ public final class RuntimeReviewTestData {
         job.setWorkspaceId(1);
         job.setRunId(UUID.randomUUID());
         job.setInput(new ReviewJobInput(2, List.of(new ReviewAssignmentId(REVIEW, 31, 2))));
-        job.setConfigSnapshot(new JsonMapper().createObjectNode());
+        // As a claim that asked the model pool leaves it.
+        job.setConfigSnapshot(new JsonMapper().createObjectNode().put("reviewSessionLimit", 1));
         job.prePersist();
         return RuntimeJobTestData.attempt(job, 0);
     }

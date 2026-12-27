@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
@@ -12,7 +13,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceStatusFixture;
@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
@@ -174,16 +175,26 @@ public final class WorkspaceTestFixtures {
     }
 
     /**
+     * The part of an {@code UPDATE repository_to_monitor SET} that gives a proof the access that the workspace has now.
+     * Without it, the proof that the statement writes does not count.
+     */
+    public static final String WITH_CURRENT_ACCESS = """
+            (proof_connection_id, proof_access_generation) = (
+                SELECT source.connection_id, source.repository_access_generation FROM workspace_source_provider source
+                WHERE source.workspace_id = repository_to_monitor.workspace_id)\
+            """;
+
+    /**
      * The listing of one repository stopped before its end: the stored collaborators stay and prove nothing, and the
      * monitors drop their readers and wait.
      */
     public static void stoppedListing(JdbcTemplate jdbc, long repositoryId) {
         jdbc.update("UPDATE repository SET readers_listed_at = NULL WHERE id = ?", repositoryId);
         jdbc.update("""
-                UPDATE repository_to_monitor m SET visibility_class = 'RESTRICTED', proof_state = 'PENDING',
-                    proof_reason = 'LISTING_INCOMPLETE'
-                FROM repository r WHERE r.id = ? AND r.native_id = m.native_id
-                """, repositoryId);
+                UPDATE repository_to_monitor SET visibility_class = 'RESTRICTED', proof_state = 'PENDING',
+                    proof_reason = 'LISTING_INCOMPLETE', %s
+                WHERE native_id = (SELECT native_id FROM repository WHERE id = ?)
+                """.formatted(WITH_CURRENT_ACCESS), repositoryId);
     }
 
     /**
@@ -201,9 +212,9 @@ public final class WorkspaceTestFixtures {
                 jdbc.update("""
                         UPDATE repository_to_monitor SET visibility_class = 'RESTRICTED', proof_state = 'PROVEN',
                             proof_reason = 'READERS_LISTED',
-                            readers_synced_at = statement_timestamp() - make_interval(secs => ?)
+                            readers_synced_at = statement_timestamp() - make_interval(secs => ?), %s
                         WHERE id = ?
-                        """, (double) age.toSeconds(), monitor.get("id"));
+                        """.formatted(WITH_CURRENT_ACCESS), (double) age.toSeconds(), monitor.get("id"));
                 inWorkspace(jdbc, Objects.requireNonNull(monitor.get("workspace_id")), bound -> {
                     bound.update("DELETE FROM resource_reader WHERE repository_to_monitor_id = ?", monitor.get("id"));
                     bound.update("""
@@ -245,12 +256,33 @@ public final class WorkspaceTestFixtures {
         });
     }
 
+    /** Stores which repositories a committed workspace follows. */
+    public static void selectRepositories(Workspace workspace, RepositorySelection selection) {
+        PostgreSQLTestContainer.ownerJdbc().update("""
+                INSERT INTO workspace_sync_state (workspace_id, repository_selection) VALUES (?, ?)
+                ON CONFLICT (workspace_id) DO UPDATE SET repository_selection = EXCLUDED.repository_selection
+                """, workspace.getId(), selection.name());
+    }
+
+    /** The committed selection of the workspace, or null if it stored none. */
+    public static @Nullable RepositorySelection selectionOf(long workspaceId) {
+        return PostgreSQLTestContainer.ownerJdbc()
+                .queryForList(
+                        "SELECT repository_selection FROM workspace_sync_state"
+                                + " WHERE workspace_id = ? AND repository_selection IS NOT NULL",
+                        RepositorySelection.class,
+                        workspaceId)
+                .stream()
+                .findFirst()
+                .orElse(null);
+    }
+
     /**
      * Creates an unsaved repository monitor.
      */
     public static RepositoryToMonitor repositoryMonitor(Workspace workspace, String nameWithOwner, long nativeId) {
         RepositoryToMonitor monitor = new RepositoryToMonitor();
-        monitor.setWorkspace(workspace);
+        monitor.setWorkspaceId(workspace.getId());
         monitor.setNameWithOwner(nameWithOwner);
         monitor.setNativeId(nativeId);
         return monitor;
@@ -288,11 +320,6 @@ public final class WorkspaceTestFixtures {
 
         public WorkspaceBuilder withAccountType(AccountType type) {
             workspace.setAccountType(type);
-            return this;
-        }
-
-        public WorkspaceBuilder withRepositorySelection(RepositorySelection selection) {
-            workspace.setRepositorySelection(selection);
             return this;
         }
 

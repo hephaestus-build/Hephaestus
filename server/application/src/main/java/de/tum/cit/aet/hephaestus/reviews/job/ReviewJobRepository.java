@@ -76,6 +76,16 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
     @Query("SELECT j FROM ReviewJob j  WHERE j.id = :id AND j.workspaceId = :workspaceId")
     Optional<ReviewJob> findByIdAndWorkspaceId(@Param("id") UUID id, @Param("workspaceId") Long workspaceId);
 
+    /**
+     * Deletes the recorded files of the job's captured work, because its results are final or its source may no longer be
+     * read. A later attempt captures again.
+     */
+    @Modifying
+    @Query(
+            value = "DELETE FROM review_attempt_input WHERE workspace_id = :workspaceId AND job_id = :id",
+            nativeQuery = true)
+    int deleteCapturedWork(@Param("workspaceId") long workspaceId, @Param("id") UUID id);
+
     /** Whether this job of the review still holds the admission that its seal recorded. */
     @Query("SELECT count(j) > 0 FROM ReviewJob j WHERE j.id = :id AND j.workspaceId = :workspaceId"
             + " AND j.reviewId = :reviewId AND j.admissionDigest = :digest")
@@ -314,9 +324,14 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
         Long getWorkspaceId();
 
         int getPractices();
+
+        /** Whether the job's last capture found a practice that does not apply. No model decides such a practice. */
+        boolean getInapplicable();
     }
 
     String QUEUED_COLUMNS = PRACTICES + " AS practices," + """
+               COALESCE(jsonb_path_query_array(j.capture, '$.readiness.applicability.*.absent') @> 'true', false)
+                   AS inapplicable,
                j.id AS "jobId",
                j.run_id AS "runId", (j.config_snapshot->>'schemaVersion')::int AS "schemaVersion",
                j.config_snapshot->'model'->>'connectionScope' AS "connectionScope",

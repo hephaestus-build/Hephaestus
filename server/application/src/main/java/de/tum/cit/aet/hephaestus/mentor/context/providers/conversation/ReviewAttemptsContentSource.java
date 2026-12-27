@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.context.providers.conversation;
 
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.OutlineDocumentStates;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewAttemptHistory;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
@@ -45,6 +46,8 @@ public class ReviewAttemptsContentSource implements ContentSource {
     private static final Pattern ITEM_KEY =
             Pattern.compile("inputs/context/review_attempts/(pull_request|issue)/([1-9][0-9]{0,18})\\.json");
 
+    private static final ItemKind DOCUMENT = new ItemKind("docs.document");
+
     static final int LOOKBACK_DAYS = 90;
     static final int MAX_ATTEMPTS = 20;
     private final ReviewAttemptHistory jobs;
@@ -53,6 +56,7 @@ public class ReviewAttemptsContentSource implements ContentSource {
     private final List<ItemSourceAccess> sources;
     private final RegisteredItemLabels labels;
     private final ItemIndexService items;
+    private final OutlineDocumentStates documents;
     private final ObjectMapper objectMapper;
 
     @Override
@@ -63,7 +67,8 @@ public class ReviewAttemptsContentSource implements ContentSource {
     @Override
     @Transactional(readOnly = true)
     public void contribute(ConversationContextRequest request, Map<String, byte[]> files) {
-        var payload = overview(request.workspaceId(), request.developerId());
+        var payload =
+                render(request.workspaceId(), request.developerId(), Optional.empty(), request.sources(), OUTPUT_KEY);
         name(request.workspaceId(), payload, request.sources(), OUTPUT_KEY);
         files.put(OUTPUT_KEY, objectMapper.writeValueAsBytes(payload));
     }
@@ -74,13 +79,13 @@ public class ReviewAttemptsContentSource implements ContentSource {
     public Optional<JsonNode> read(
             long workspaceId, long accountId, String path, ConversationContextRequest.Sources sources) {
         return selectionOf(path).map(selection -> {
-            var document = render(workspaceId, accountId, Optional.of(selection));
+            var document = render(workspaceId, accountId, Optional.of(selection), sources, path);
             name(workspaceId, document, sources, path);
             return document;
         });
     }
 
-    /** Names the reviewed work, whose title each attempt shows, and its parent: a review has the title of its pull request. */
+    /** Names the reviewed issues and pull requests, and the parent of each: a review has the title of its pull request. */
     private void name(long workspaceId, JsonNode document, ConversationContextRequest.Sources sources, String file) {
         var reviewed = items.findAll(
                         workspaceId,
@@ -99,7 +104,6 @@ public class ReviewAttemptsContentSource implements ContentSource {
                 .values();
         Stream.concat(reviewed.stream(), parents.stream()).forEach(item -> {
             Long sourceId = item.sourceId();
-            // The label of any other kind has no other person's words: a document is the developer's own.
             if (sourceId != null && segmentOf(item.kind()).isPresent()) sources.scmItem(sourceId, file);
         });
     }
@@ -133,10 +137,15 @@ public class ReviewAttemptsContentSource implements ContentSource {
     }
 
     ObjectNode overview(long workspaceId, long developerId) {
-        return render(workspaceId, developerId, Optional.empty());
+        return render(workspaceId, developerId, Optional.empty(), ConversationContextRequest.Sources.NONE, OUTPUT_KEY);
     }
 
-    private ObjectNode render(long workspaceId, long developerId, Optional<ItemSelection> selection) {
+    private ObjectNode render(
+            long workspaceId,
+            long developerId,
+            Optional<ItemSelection> selection,
+            ConversationContextRequest.Sources sources,
+            String file) {
         var now = Instant.now();
         var root = objectMapper.createObjectNode().put("readAt", now.toString());
         root.put(
@@ -216,8 +225,7 @@ public class ReviewAttemptsContentSource implements ContentSource {
                             + " this list may be missing runs about the developer.");
         Map<Long, ItemLabel> named = listed.isEmpty()
                 ? Map.of()
-                : labels.modelLabels(
-                        workspaceId, listed.stream().map(Listed::item).toList());
+                : labels(workspaceId, listed.stream().map(Listed::item).toList(), sources, file);
         listed.forEach(entry -> ResultHistoryContentSource.putWork(
                 entry.row(), named.get(entry.item().itemId())));
         // Asked only for reviewed work the source still permits, once per review and item however many runs it had.
@@ -232,6 +240,32 @@ public class ReviewAttemptsContentSource implements ContentSource {
         if (selection.isPresent() && rows.isEmpty())
             root.put("status", attributionComplete && candidates.size() <= 200 ? "NOT_FOUND" : "UNAVAILABLE");
         return root;
+    }
+
+    /**
+     * The label of each listed item. One read of the live documents decides both the title and the source, so the file
+     * holds the title of a document exactly when the document is named for it. The handoff refuses a document that is
+     * deleted.
+     */
+    private Map<Long, ItemLabel> labels(
+            long workspaceId, List<ItemRef> listed, ConversationContextRequest.Sources sources, String file) {
+        Map<Long, ItemLabel> named = new HashMap<>(labels.modelLabels(workspaceId, listed));
+        var reviewed = listed.stream()
+                .filter(item -> item.kind().equals(DOCUMENT) && named.containsKey(item.itemId()))
+                .distinct()
+                .toList();
+        var live = documents.live(
+                workspaceId,
+                reviewed.stream()
+                        .map(ItemRef::sourceId)
+                        .filter(Objects::nonNull)
+                        .toList());
+        for (var document : reviewed) {
+            Long sourceId = document.sourceId();
+            if (sourceId != null && live.contains(sourceId)) sources.outlineDocument(sourceId, file);
+            else named.computeIfPresent(document.itemId(), (id, label) -> label.withoutTitle());
+        }
+        return named;
     }
 
     private boolean permitsConversation(ItemRef item) {

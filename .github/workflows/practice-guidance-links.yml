@@ -5,7 +5,7 @@ name: Docs / Practice guidance links
 on:
   pull_request:
     paths:
-      - "server/application/src/main/resources/practices/guidance/**"
+      - "server/application/src/main/resources/practices/**"
       - ".github/workflows/practice-guidance-links.yml"
   schedule:
     - cron: "41 5 * * 1"
@@ -31,6 +31,7 @@ jobs:
       # Only web links. A figure that does not exist already fails the catalog load.
       # ACM's digital library answers every automated request with 403, so its DOIs cannot be checked.
       # www.chiark.greenend.org.uk does not answer requests from GitHub's runners, so its pages cannot be checked here.
+      # research.tudelft.nl answers every automated request with 403, so its pages cannot be checked.
       # A timeout or a gateway error (502 to 504) does not show that a link is broken: the host answers on a later run.
       # The job summary still lists each timeout. A missing page, any other server error, a dead domain or a TLS
       # failure still fails the run. --accept replaces lychee's default, so it repeats 100..=103 and 200..=299.
@@ -41,4 +42,5 @@ jobs:
             --no-progress --scheme https --scheme http
             --accept-timeouts --accept '100..=103,200..=299,502..=504'
             --exclude '^https://doi\.org/10\.1145/' --exclude '^https://www\.chiark\.greenend\.org\.uk/'
-            'server/application/src/main/resources/practices/guidance/**/*.md'
+            --exclude '^https://research\.tudelft\.nl/'
+            'server/application/src/main/resources/practices/*/*/guide.md'

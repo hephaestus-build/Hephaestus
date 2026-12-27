@@ -48,7 +48,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
-import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
+import de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewPrompt;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
@@ -117,6 +117,7 @@ import org.reactivestreams.Publisher;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.core.io.buffer.DefaultDataBufferFactory;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -124,6 +125,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.publisher.Sinks;
@@ -155,9 +157,13 @@ class LlmProxyServiceTest extends BaseUnitTest {
     /** The ledger row of the call under test. */
     private static final UUID CALL = UUID.fromString("0f6b9e3a-6c2d-4f43-9b7d-2f5d1a4c8e01");
 
+    private static final ModelCallFailure LEASE_ENDED =
+            new ModelCallFailure(ModelCallFailure.CAPACITY_LEASE_ENDED, null);
+
     @Mock
     private ProxyRoutingService routingService;
 
+    private final AttemptCallGuard attemptCalls = mock(AttemptCallGuard.class);
     private LlmProxyService controller;
     private SimpleMeterRegistry meterRegistry;
 
@@ -199,7 +205,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                 OBJECT_MAPPER,
                 new ProxyAccounting(budgetGate, callLedger, meterRegistry, OBJECT_MAPPER),
                 requestPolicy,
-                mock(AttemptCallGuard.class),
+                attemptCalls,
                 routingService,
                 new ProxyCallsInFlight(12),
                 new LlmConnectionHealth(CircuitBreakerRegistry.ofDefaults()),
@@ -219,6 +225,26 @@ class LlmProxyServiceTest extends BaseUnitTest {
                 jsonBody());
         assertThat(Objects.requireNonNull(result).getStatusCode().value()).isEqualTo(409);
         verifyNoInteractions(resolver, budgetGate, callLedger);
+    }
+
+    @Test
+    void shouldAskForRoomInTheNameOfThePracticeThatTheCallNames() {
+        var routing = routing("openai-completions");
+        authenticate(routing);
+        var headers = new HttpHeaders();
+        headers.add("X-Agent-Practice", "31");
+        when(attemptCalls.acquire(eq(routing), any(), eq(31L)))
+                .thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, AttemptCallGuard.PRACTICE_WITHOUT_MODEL));
+
+        assertThatThrownBy(() -> controller.proxy(
+                        request("POST", "/internal/llm/chat/completions"),
+                        new MockHttpServletResponse(),
+                        headers,
+                        jsonBody()))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
+        verifyNoInteractions(resolver, callLedger);
     }
 
     @Test
@@ -1715,7 +1741,8 @@ class LlmProxyServiceTest extends BaseUnitTest {
             Answer answer = proxyPooledStream(upstream.url("/v1").toString(), permit, response);
 
             assertThat(answer.status()).isEqualTo(200);
-            assertThat(answer.body()).doesNotContain("[DONE]").contains("upstream_paused");
+            assertThat(answer.body()).doesNotContain("[DONE]").contains("capacity_lease_ended");
+            verify(callLedger).complete(any(), eq(CALL), any(), eq(LEASE_ENDED));
             await().atMost(Duration.ofSeconds(2))
                     .untilAsserted(() -> verify(permit).close());
         }
@@ -1736,8 +1763,27 @@ class LlmProxyServiceTest extends BaseUnitTest {
             Answer answer = proxyPooledStream(upstream.url("/v1").toString(), permit);
 
             assertThat(answer.status()).isEqualTo(503);
-            assertThat(answer.body()).contains("upstream_paused");
+            assertThat(answer.body()).contains("capacity_lease_ended");
             verify(permit).close();
+        }
+
+        /** The answer has no code of ours, so the client may ask again. The row names our lease, not the provider. */
+        @Test
+        void shouldRecordTheEndOfOurLeaseWhenItEndsBeforeTheProvidersHead() throws Exception {
+            LlmCallPermits.Permit permit = mock(LlmCallPermits.Permit.class);
+            when(permit.revoked()).thenReturn(Mono.delay(Duration.ofMillis(200)).then());
+            upstream.enqueue(new MockResponse.Builder()
+                    .code(200)
+                    .addHeader("Content-Type", "text/event-stream")
+                    .headersDelay(5, TimeUnit.SECONDS)
+                    .body("data: [DONE]\n\n")
+                    .build());
+
+            Answer answer = proxyPooledStream(upstream.url("/v1").toString(), permit);
+
+            assertThat(answer.status()).isEqualTo(502);
+            assertThat(answer.body()).isEqualTo("The model capacity lease ended.");
+            verify(callLedger).complete(any(), eq(CALL), any(), eq(LEASE_ENDED));
         }
 
         @Test
@@ -1755,9 +1801,9 @@ class LlmProxyServiceTest extends BaseUnitTest {
             Answer answer = proxyPooledStream(upstream.url("/v1").toString(), permit);
 
             assertThat(answer.status()).isEqualTo(503);
-            assertThat(answer.body()).contains("upstream_paused");
+            assertThat(answer.body()).contains("capacity_lease_ended");
             assertThat(upstream.getRequestCount()).isZero();
-            verify(callLedger).complete(any(), eq(CALL), eq(LlmUsageRecorder.CallUsage.NONE), any());
+            verify(callLedger).complete(any(), eq(CALL), eq(LlmUsageRecorder.CallUsage.NONE), eq(LEASE_ENDED));
         }
 
         @Test
@@ -1998,6 +2044,38 @@ class LlmProxyServiceTest extends BaseUnitTest {
                             .asString())
                     .isEqualTo("upstream_paused");
             assertThat(upstream.getRequestCount()).isZero();
+            verify(callLedger).recordPaused(any(), eq("catalog-model"), isNull());
+            verify(callLedger, never()).open(any(), any(), any(), any());
+        }
+
+        /** The provider refused the first try as busy, and the breaker opened before the second. */
+        @Test
+        void shouldEndTheOpenRowWithThePauseWhenTheBreakerOpensBeforeALaterTry() throws Exception {
+            ProxyRouting routing = streamingRouting();
+            LlmCallPermits.Permit permit = mock(LlmCallPermits.Permit.class);
+            when(permit.revoked()).thenReturn(Mono.never());
+            when(streamingPermits.learning().throttled(eq(permit), anyInt(), any(), anyBoolean()))
+                    .thenAnswer(_ -> {
+                        for (int failure = 0; failure < 3; failure++)
+                            Objects.requireNonNull(
+                                            streamingHealth.acquire(routing.connectionScope(), routing.connectionId()))
+                                    .failed(new IllegalStateException("upstream stalled"));
+                        return Duration.ofMillis(1);
+                    });
+            upstream.enqueue(refused(429, "{\"error\":{\"message\":\"busy\"}}"));
+
+            Answer answer = proxyPooledStream(upstream.url("/v1").toString(), permit);
+
+            assertThat(answer.status()).isEqualTo(503);
+            assertThat(answer.body()).contains("upstream_paused");
+            assertThat(upstream.getRequestCount()).isOne();
+            verify(callLedger)
+                    .complete(
+                            any(),
+                            eq(CALL),
+                            eq(LlmUsageRecorder.CallUsage.NONE),
+                            eq(new ModelCallFailure(ModelCallFailure.UPSTREAM_PAUSED, null)));
+            verify(callLedger, never()).recordPaused(any(), any(), any());
         }
 
         @Test
@@ -2072,8 +2150,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                     .body("{}")
                     .build());
             fenceOfEachSend(Runnable::run);
-            var prompt = new WorkPlaceCompositions.Prompt(
-                    "System.", "Input.", "tool", "A tool.", "{}", "digest", "[]", null, null, Instant.EPOCH);
+            var prompt = new TeamReviewPrompt("System.", "Input.", "tool", "A tool.", "{}");
 
             var answer = MentorCallFixtures.reviewCalls(
                             new RunModelCallsAdapter(streamingController, routes, OBJECT_MAPPER))

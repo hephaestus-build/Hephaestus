@@ -4,6 +4,7 @@ import com.slack.api.model.Message;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.delivery.action.SlackRefusal;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackLiveMessage;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
@@ -229,7 +230,7 @@ public class SlackChannelHistorySyncService {
 
     /** A Slack error code, or the exception's type: never Slack's free text. */
     static String reasonOf(RuntimeException e) {
-        return e instanceof SlackSendException slack && slack.slackError().matches("[a-z_]{1,64}")
+        return e instanceof SlackSendException slack && SlackRefusal.isCode(slack.slackError())
                 ? slack.slackError()
                 : e.getClass().getSimpleName();
     }

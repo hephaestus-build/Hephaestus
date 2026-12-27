@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ReviewSilences;
 import de.tum.cit.aet.hephaestus.mentor.spi.SilenceReason;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.reviews.handler.FeedbackProducerSelection;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewProducerPin;
@@ -87,47 +86,16 @@ public class ReviewFeedbackRecords implements ReviewEnded, ReviewSilences, TeamF
             else toTeam(workspace, review, silence(end, producer));
             return;
         }
-        boolean completed = end.status() == ReviewStatus.COMPLETE || end.status() == ReviewStatus.PARTIAL;
-        // A person's mentor writes nothing on an issue or on somebody's review, so a failure there is private.
-        boolean personOnly = completed
-                && producer == FeedbackProducer.MENTOR
-                && end.itemKind() != null
-                && !FeedbackProducerSelection.PULL_REQUEST.equals(end.itemKind());
-        boolean writesOnWork = completed
-                && !personOnly
-                && (producer == FeedbackProducer.MENTOR || producer == FeedbackProducer.WORK_PLACE);
-        boolean unavailable = false;
         for (long person : end.people()) {
-            // An erased person, or an account that is gone, gets no record and does not stop the end of the review.
-            if (!removals.holdForAccount(person, Removals.AccountWrite.CONTENT)) {
-                unavailable = true;
-                continue;
-            }
-            if (completed && producer == FeedbackProducer.MENTOR)
-                write(workspace, review, ReviewFeedbackAudience.PERSON, person, ReviewFeedbackState.OPEN, null);
-            else
-                silent(
-                        workspace,
-                        review,
-                        ReviewFeedbackAudience.PERSON,
-                        person,
-                        completed && producer == FeedbackProducer.WORK_PLACE
-                                ? SilenceReason.WORK_ONLY
-                                : end.notMet().contains(person) ? unwritten(end, producer) : silence(end, producer));
-        }
-        // An erasure can take the request of the one person that this review's mentor writes for. Nothing else would
-        // then end the record of the work.
-        if (writesOnWork && !(producer == FeedbackProducer.MENTOR && unavailable))
-            write(workspace, review, ReviewFeedbackAudience.WORK, null, ReviewFeedbackState.OPEN, null);
-        else
+            if (!removals.holdForAccount(person, Removals.AccountWrite.CONTENT)) continue;
             silent(
                     workspace,
                     review,
-                    ReviewFeedbackAudience.WORK,
-                    null,
-                    personOnly
-                            ? SilenceReason.PERSON_ONLY
-                            : writesOnWork ? SilenceReason.NO_FEEDBACK : silence(end, producer));
+                    ReviewFeedbackAudience.PERSON,
+                    person,
+                    end.notMet().contains(person) ? unwritten(end, producer) : silence(end, producer));
+        }
+        silent(workspace, review, ReviewFeedbackAudience.WORK, null, silence(end, producer));
     }
 
     /** Why a person with a practice that was not met has no text from a producer that writes while the review runs. */

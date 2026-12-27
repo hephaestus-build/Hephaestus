@@ -219,7 +219,10 @@ public class ReviewJob {
     @Column(name = "cancellation_reason", length = 32)
     private @Nullable ReviewJobCancellationReason cancellationReason;
 
-    /** The job's current copy of the work, by its receipt. */
+    /**
+     * The job's current copy of the work, by its receipt. A new attempt of the job goes on with it while it may. {@link
+     * de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceCaptures} writes it, in the transaction that publishes the copy.
+     */
     @Setter(AccessLevel.NONE)
     @Column(name = "evidence_copy_id", insertable = false, updatable = false)
     private @Nullable UUID evidenceCopyId;

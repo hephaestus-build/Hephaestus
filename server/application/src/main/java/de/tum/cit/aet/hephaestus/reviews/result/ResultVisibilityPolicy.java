@@ -55,7 +55,7 @@ public class ResultVisibilityPolicy {
                 .toList();
         if (owned.isEmpty()) return Set.of();
         var pinned = pinnedVersions(workspaceId, owned);
-        var current = practices.reviewDigestsAt(
+        var current = practices.meaningKeysAt(
                 workspaceId, owned.stream().map(ResultFacts::practiceId).collect(Collectors.toSet()), at);
         var incorrect = incorrectAt(workspaceId, owned, at);
         return sources.permitsHumanStanding(
@@ -67,7 +67,7 @@ public class ResultVisibilityPolicy {
                             if (r.migratedHistory()) return r.practiceVersionId() == null || version != null;
                             return version != null
                                     && r.carriesCapturedProof()
-                                    && version.reviewDigest().equals(current.get(r.practiceId()));
+                                    && Objects.equals(version.meaningKey(), current.get(r.practiceId()));
                         })
                         .toList());
     }
@@ -136,7 +136,7 @@ public class ResultVisibilityPolicy {
         var ended = result.endReason();
         if (pinned == null || !matches(result, pinned) || !result.carriesCapturedProof())
             return ended == null ? Freshness.recordMissing() : Freshness.ended(ended, source.capturedAt());
-        return source.checked(ended, pinned.reviewDigest(), current.reviewDigest());
+        return source.checked(ended, pinned.meaningKey(), current.meaningKey());
     }
 
     private static boolean matches(ResultFacts result, PracticeVersionFacts version) {
@@ -158,7 +158,7 @@ public class ResultVisibilityPolicy {
                         && (r.endedAt() == null || r.endedAt().isAfter(at)))
                 .toList();
         var pinned = pinnedVersions(workspaceId, owned);
-        var current = practices.reviewDigestsAt(
+        var current = practices.meaningKeysAt(
                 workspaceId, owned.stream().map(ResultFacts::practiceId).collect(Collectors.toSet()), at);
         var incorrect = incorrectAt(workspaceId, owned, at);
         return evidenceAuthorization.permitsAll(
@@ -169,7 +169,7 @@ public class ResultVisibilityPolicy {
                             return !incorrect.contains(r.id())
                                     && version != null
                                     && r.carriesCapturedProof()
-                                    && version.reviewDigest().equals(current.get(r.practiceId()));
+                                    && Objects.equals(version.meaningKey(), current.get(r.practiceId()));
                         })
                         .toList(),
                 purpose);

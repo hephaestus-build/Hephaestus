@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationA
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import java.io.UncheckedIOException;
 import java.time.Instant;
 import java.util.Collections;
@@ -124,7 +123,6 @@ public class GitHubInstallationEventHandler implements ProviderEventHandler<GitH
             return;
         }
 
-        String repositorySelection = installation.repositorySelection();
         String avatarUrl = account != null ? account.avatarUrl() : null;
         Long accountId = account != null ? account.id() : null;
         GitHubAccountType accountType = account != null && "Organization".equalsIgnoreCase(account.type())
@@ -148,7 +146,7 @@ public class GitHubInstallationEventHandler implements ProviderEventHandler<GitH
                 new InstallationData(installationId, accountId, accountLogin, accountType, avatarUrl, repositories);
 
         if (action == GitHubInstallationAction.Installation.UNSUSPEND) {
-            unsuspended(installationData, repositorySelection);
+            unsuspended(installationData);
             return;
         }
 
@@ -165,13 +163,13 @@ public class GitHubInstallationEventHandler implements ProviderEventHandler<GitH
                     installationId);
             // It gets no workspace. The connection that it already has pauses.
             binding.reportSuspended(installationData);
-            binding.reportSelection(installationData, repositorySelection);
+            binding.reportAccount(installationData);
             binding.reportSuspension(installationId, true);
             return;
         }
 
-        binding.report(installationData, RepositorySelection.SELECTED);
-        binding.reportSelection(installationData, repositorySelection);
+        binding.report(installationData);
+        binding.reportAccount(installationData);
 
         // A failed status read must not end a suspension.
         if (action == GitHubInstallationAction.Installation.CREATED && status == ProviderStatus.ACTIVE) {
@@ -183,13 +181,13 @@ public class GitHubInstallationEventHandler implements ProviderEventHandler<GitH
      * An installation that GitHub created while it was suspended got no workspace, so this event binds it. Work starts
      * the sync, of a connection that was suspended and of one that the event binds.
      */
-    private void unsuspended(InstallationData installation, String repositorySelection) {
+    private void unsuspended(InstallationData installation) {
         long installationId = installation.installationId();
         log.info("Verified installation status via API: installationId={}, status=ACTIVE", installationId);
         // The report holds the installation before the workspace.
-        binding.report(installation, null);
+        binding.report(installation);
         binding.reportSuspension(installationId, false);
-        binding.reportSelection(installation, repositorySelection);
+        binding.reportAccount(installation);
     }
 
     /** Updates the workspace to GitHub's verified status; a status that could not be read changes nothing. */

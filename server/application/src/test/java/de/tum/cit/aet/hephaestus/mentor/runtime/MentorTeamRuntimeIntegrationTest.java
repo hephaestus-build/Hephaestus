@@ -53,6 +53,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import org.awaitility.Awaitility;
@@ -266,27 +267,89 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    /** One call of the team attempt's last claim through the real gateway. The route and the send fence let it pass. */
+    /**
+     * A provider that accepts no connection bills nothing, so none of its calls keeps a cost bound that the workspace's
+     * monthly budget would count. After three failures the connection pauses, so the call of the next request never
+     * leaves. Its row still names the provider when that was the request's last claim.
+     */
+    @Test
+    void shouldHoldNoBudgetAndNameTheProviderWhenItsPauseRefusedTheLastClaim() throws Exception {
+        String unreachable;
+        try (var upstream = new MockWebServer()) {
+            upstream.start();
+            unreachable = upstream.url("/").toString();
+        }
+        var routed = MentorModelProxy.model(context, owner, workspace, unreachable);
+        var calls = calls(routed);
+        var failing = request(team, "now() + interval '1 hour'");
+        UUID failed = attempt(failing, WorkClass.CALLBACK, "now() + interval '1 hour'");
+        for (int claim = 1; claim <= MentorAttempt.MAX_CLAIMS; claim++) {
+            lease(failed, "now() + interval '1 minute'", claim);
+            assertThat(calls.ask(call(routed, failing, failed, claim)))
+                    .isNotInstanceOf(ReviewModelCalls.Answer.Called.class);
+        }
+        var review = request(team, "now() + interval '1 hour'");
+        UUID attempt = attempt(review, WorkClass.BACKGROUND, "now() + interval '1 hour'");
+        lease(attempt, "now() + interval '1 minute'", MentorAttempt.MAX_CLAIMS);
+
+        assertThat(calls.ask(call(routed, review, attempt, MentorAttempt.MAX_CLAIMS)))
+                .isNotInstanceOf(ReviewModelCalls.Answer.Called.class);
+
+        assertThat(ledger(failed))
+                .hasSize(MentorAttempt.MAX_CLAIMS)
+                .allSatisfy(call -> assertThat(call).doesNotContainEntry("failure", "upstream_paused"));
+        assertThat(ledger(attempt))
+                .singleElement()
+                .satisfies(call -> assertThat(call).containsEntry("failure", "upstream_paused"));
+        assertThat(Stream.concat(ledger(failed).stream(), ledger(attempt).stream()))
+                .allSatisfy(call -> {
+                    assertThat(call).containsEntry("call_state", "ENDED").containsEntry("pricing_state", "PRICED");
+                    assertThat((BigDecimal) call.get("cost_usd")).isZero();
+                });
+        owner.update("UPDATE mentor_attempt SET leased_until = now() - interval '1 second' WHERE id = ?", attempt);
+        assertThat(attempts.control(team, MentorRequest.Kind.REVIEW, LIMIT)).isOne();
+        assertThat(row("mentor_request", review.request()))
+                .containsEntry("state", "FAILED")
+                .containsEntry("end_reason", "PROVIDER_UNAVAILABLE");
+        assertThat(feedback(review)).containsExactly("SILENT:PROVIDER_UNAVAILABLE");
+    }
+
+    /** The rows of the attempt's calls. */
+    private List<Map<String, @Nullable Object>> ledger(UUID attempt) {
+        return owner.queryForList(
+                "SELECT call_state, pricing_state, cost_usd, call_failure ->> 'kind' AS failure FROM llm_usage_event"
+                        + " WHERE source_type = 'MENTOR_ATTEMPT' AND source_id = ?",
+                attempt);
+    }
+
+    /** One call of the team attempt's last claim through the real gateway. */
     private ReviewModelCalls.Answer ask(MockWebServer upstream, Review review, UUID attempt) {
         var routed = MentorModelProxy.model(
                 context, owner, workspace, upstream.url("/").toString());
+        return calls(routed).ask(call(routed, review, attempt, MentorAttempt.MAX_CLAIMS));
+    }
+
+    /** The real gateway, which counts its own failures of the provider. The route and the send fence let a call pass. */
+    private ReviewModelCalls calls(RunModelRouteReader.Routed routed) {
         var routes = mock(RunModelRouteReader.class);
         when(routes.read(any())).thenReturn(Optional.of(routed));
         MentorDispatchFence fence = (attemptId, epoch, route, session, send) -> {
             send.run();
             return MentorDispatchFence.Admission.SENT;
         };
-        return MentorModelProxy.gateway(context, fence, routes, () -> null)
-                .calls()
-                .ask(new ReviewModelCalls.Call(
-                        attempt,
-                        MentorAttempt.MAX_CLAIMS,
-                        Instant.now().plusSeconds(5),
-                        team,
-                        MentorModelProxy.route(workspace, routed),
-                        new SealedReviewRef(workspace, review.review(), UUID.randomUUID(), "digest"),
-                        new TeamReviewPrompt("You review work.", "The work.", "post", "Post.", "{\"type\":\"object\"}"),
-                        false));
+        return MentorModelProxy.gateway(context, fence, routes, () -> null).calls();
+    }
+
+    private ReviewModelCalls.Call call(RunModelRouteReader.Routed routed, Review review, UUID attempt, int claim) {
+        return new ReviewModelCalls.Call(
+                attempt,
+                claim,
+                Instant.now().plusSeconds(5),
+                team,
+                MentorModelProxy.route(workspace, routed),
+                new SealedReviewRef(workspace, review.review(), UUID.randomUUID(), "digest"),
+                new TeamReviewPrompt("You review work.", "The work.", "post", "Post.", "{\"type\":\"object\"}"),
+                false);
     }
 
     /**
@@ -454,7 +517,7 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
         lease(attempt, "now() + interval '1 minute'", 1);
 
         assertThat(callSources.source(attempt, 1))
-                .contains(new MentorCallSources.Source.Team(workspace, team.teamId(), review.review()));
+                .contains(new MentorCallSources.Source(workspace, team.teamId(), review.review()));
         assertThat(callSources.source(attempt, 2)).as("another epoch").isEmpty();
         owner.update("UPDATE mentor_attempt SET leased_until = now() - interval '1 second' WHERE id = ?", attempt);
         assertThat(callSources.source(attempt, 1)).as("a lapsed lease").isEmpty();

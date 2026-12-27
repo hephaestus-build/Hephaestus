@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -32,6 +33,7 @@ public class PracticeVersionService {
     private final SourceContractPins pins;
     private final PracticeIdentities identities;
     private final PracticeReviewDigest digests;
+    private final StoredWorkflows workflows;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
@@ -42,7 +44,14 @@ public class PracticeVersionService {
 
     @Transactional
     public PracticeVersion append(Practice practice, PracticeDefinition definition, @Nullable Long createdByAccountId) {
-        return appendVersion(practice, definition, createdByAccountId, false);
+        return appendVersion(practice, definition, createdByAccountId, false, PracticeVersion::getWorkflow);
+    }
+
+    /** As {@link #append}, and the package checks the new version. An edit after it keeps the package. */
+    @Transactional
+    public PracticeVersion appendWithWorkflow(
+            Practice practice, PracticeDefinition definition, WorkflowPin workflow, @Nullable Long createdByAccountId) {
+        return appendVersion(practice, definition, createdByAccountId, false, current -> workflow);
     }
 
     /** The definition that an edit of the practice's current version saves, with the pins that it keeps. */
@@ -53,7 +62,8 @@ public class PracticeVersionService {
     /**
      * For each version, the versions of its practice that ask the same question, proposed ones and itself included. A
      * proposed version can be stored with another accepted pin than the version that is put in use, and it asked the same.
-     * A version that the workspace lacks is absent.
+     * A version that the workspace lacks is absent. The digest and the package decide, not the
+     * meaning key: a trial is about the check.
      */
     @Transactional(readOnly = true)
     public Map<Long, Set<Long>> sameQuestion(long workspaceId, Set<Long> versionIds) {
@@ -77,7 +87,10 @@ public class PracticeVersionService {
                     .collect(Collectors.toSet());
             return all.stream()
                     .filter(other -> other.practiceId() == version.practiceId())
-                    .filter(other -> other.versionId() == version.versionId() || same.contains(other.reviewDigest()))
+                    .filter(other -> other.versionId() == version.versionId()
+                            || (same.contains(other.reviewDigest())
+                                    && Objects.equals(other.workflowVersionId(), version.workflowVersionId())
+                                    && Objects.equals(other.workflowPracticeKey(), version.workflowPracticeKey())))
                     .map(PracticeVersionRepository.ReviewDigestRow::versionId)
                     .collect(Collectors.toSet());
         }));
@@ -85,16 +98,21 @@ public class PracticeVersionService {
 
     /**
      * As {@link #append(Practice, PracticeDefinition, Long)}, for a definition that the catalog holds: a reset and an
-     * accepted release. Sources that differ from the current version keep the catalog's pin.
+     * accepted release. Sources that differ from the current version keep the catalog's pin. The catalog holds no
+     * package, so the new version names none.
      */
     @Transactional
     public PracticeVersion appendFromCatalog(
             Practice practice, PracticeDefinition definition, @Nullable Long createdByAccountId) {
-        return appendVersion(practice, definition, createdByAccountId, true);
+        return appendVersion(practice, definition, createdByAccountId, true, current -> null);
     }
 
     private PracticeVersion appendVersion(
-            Practice practice, PracticeDefinition requested, @Nullable Long createdByAccountId, boolean fromCatalog) {
+            Practice practice,
+            PracticeDefinition requested,
+            @Nullable Long createdByAccountId,
+            boolean fromCatalog,
+            Function<PracticeVersion, @Nullable WorkflowPin> workflowOf) {
         Practice locked = practices
                 .findWithDraftsByIdForUpdate(practice.getId())
                 .orElseThrow(() -> new EntityNotFoundException("Practice", practice.getSlug()));
@@ -102,6 +120,8 @@ public class PracticeVersionService {
                 ? pins.forCatalog(definitionOf(locked.getCurrentVersion()), requested)
                 : asEdit(locked, requested);
         pins.validateKeepingPin(locked.getKind(), definition);
+        var workflow = workflowOf.apply(locked.getCurrentVersion());
+        workflows.requireFit(locked.getCurrentVersion().getWorkspaceId(), locked.getKind(), definition, workflow);
         int number = versions.findFirstByPracticeIdOrderByNumberDesc(locked.getId())
                 .map(version -> version.getNumber() + 1)
                 .orElse(1);
@@ -114,7 +134,8 @@ public class PracticeVersionService {
                 createdByAccountId,
                 false,
                 key,
-                identities.comparabilityClass(key, digests.of(tree))));
+                identities.comparabilityClass(key, digests.of(tree)),
+                workflow));
         locked.setCurrentVersion(version);
         practice.setCurrentVersion(version);
         practices.save(locked);
@@ -123,7 +144,7 @@ public class PracticeVersionService {
 
     /**
      * A version of the practice with this definition, saved beside its current one (ADR 0118 decision 7): the current
-     * version or a proposed one when either has the same definition, whatever accepted pin it was stored with, which
+     * version or a proposed one when either has the same definition and package, whatever accepted pin it was stored with, which
      * brings a dismissed one back; otherwise a new proposed version that never becomes current.
      */
     @Transactional
@@ -136,11 +157,14 @@ public class PracticeVersionService {
         // A definition that equals the current version is that version, whatever contract it pins.
         if (locked.getCurrentVersion().getDefinition().equals(tree)) return locked.getCurrentVersion();
         pins.validateKeepingPin(locked.getKind(), definition);
+        var workflow = locked.getCurrentVersion().getWorkflow();
+        workflows.requireFit(locked.getCurrentVersion().getWorkspaceId(), locked.getKind(), definition, workflow);
         var known = versions
                 .findByWorkspaceIdAndPracticeIdAndProposedTrueOrderByNumberAsc(
                         locked.getWorkspace().getId(), locked.getId())
                 .stream()
-                .filter(version -> pins.same(definitionOf(version), definition))
+                .filter(version ->
+                        Objects.equals(version.getWorkflow(), workflow) && pins.same(definitionOf(version), definition))
                 .findFirst();
         if (known.isPresent()) {
             var proposal = known.orElseThrow();
@@ -158,7 +182,8 @@ public class PracticeVersionService {
                 createdByAccountId,
                 true,
                 key,
-                identities.comparabilityClass(key, digests.of(tree))));
+                identities.comparabilityClass(key, digests.of(tree)),
+                workflow));
     }
 
     /**
@@ -289,7 +314,7 @@ public class PracticeVersionService {
                 version.getCreatedAt(),
                 createdBy,
                 changed,
-                previous != null && !previous.reviewDigest().equals(version.getReviewDigest()),
+                previous != null && previous.meaningKey() != version.getMeaningKey(),
                 version.getSourceCommit());
     }
 

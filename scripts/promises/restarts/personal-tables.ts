@@ -51,7 +51,6 @@ export const WITHOUT_A_ROW: Reasons = {
 		"team_advice_revision",
 		"team_context",
 		"work_copy_generation",
-		"work_place_handoff",
 	],
 	"It needs a complete sync, and the stand-in for GitLab sends single events only.": [
 		"activity_event",

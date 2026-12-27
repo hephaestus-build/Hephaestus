@@ -27,6 +27,7 @@ class ProviderOutageTest {
                 Arguments.of("upstream_status", 401, null),
                 Arguments.of("upstream_status", 404, null),
                 Arguments.of("upstream_status", null, null),
+                Arguments.of("capacity_lease_ended", null, null),
                 Arguments.of("gateway_error", null, null),
                 Arguments.of("gateway_error", 502, null),
                 Arguments.of("refused_work_time", 403, null),

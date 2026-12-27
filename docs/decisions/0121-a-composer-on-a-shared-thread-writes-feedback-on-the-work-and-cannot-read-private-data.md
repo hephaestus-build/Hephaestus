@@ -5,6 +5,8 @@
 **Authors:** Felix T.J. Dietrich
 **Amended by:** [Amendment of 2026-12-06](#amendment-of-2026-12-06-review-validation-precedes-feedback-on-the-work) (accepted, Felix 12-05 call).
 
+**Amended by:** The [amendment of 2026-12-26](0160-a-sealed-review-hands-off-to-the-mentor.md#amendment-of-2026-12-26-a-team-and-a-person-get-feedback-from-different-writers) removes the handoff in decision 1.
+
 **Amended by:** [ADR 0160](0160-a-sealed-review-hands-off-to-the-mentor.md) for the cutover steps, and its [amendment of 2026-12-14](0160-a-sealed-review-hands-off-to-the-mentor.md#amendment-of-2026-12-14-the-mentor-is-the-only-producer) for the practice-page copy of decision 11 and for issue reviews. [ADR 0162](0162-a-team-owns-its-growth-record-in-its-workspace.md) for shared Slack channels.
 
 **Amends:** [ADR 0086](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) decisions 2, 11 and 12. [ADR 0079](0079-one-agent-system.md) § Interactive and proactive work and its update of 2026-11-09 on the review run kinds.
@@ -146,7 +148,7 @@ Not enforced. The implementing issues add the checks below, and review of each i
 
 Decision 13 keeps `REVIEW_COMPOSE` as the producer until the cutover. The cutover runs in four steps:
 
-1. **Handoff.** The seal of an eligible pull or merge request review writes one work-place handoff in its transaction. The handoff is a scoped copy of the public results and the parts of the work they cite. Its key is the review. It names the producer of the copy on the work, and it never changes. `docs/contributor/practice-review-pipeline.mdx` § Work-place handoff has the rules.
+1. **Handoff.** The seal of an eligible pull or merge request review writes one work-place handoff in its transaction. The handoff is a scoped copy of the public results and the parts of the work they cite. Its key is the review. It names the producer of the copy on the work, and it never changes.
 2. **Shadow.** The work-place composer renders the review on the work from the handoff alone. Its only tool is `check_package`, and it writes nothing. A fixture test compares its sessions and verdicts with `REVIEW_COMPOSE`.
 3. **One producer.** The seal of a work place under the rollout records the producer `COMPOSER`. That producer stays with the review through rollout and rollback. `REVIEW_COMPOSE` refuses the review on the work of such a review, so exactly one producer writes. A rollback changes only later seals.
 4. **Drain and delete.** Wait until no review with the producer `LEGACY` has an open copy, a leased run or an unsettled readback. Then delete the `REVIEW_COMPOSE` run kind and its composer loop.

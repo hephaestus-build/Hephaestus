@@ -4,12 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
@@ -30,11 +33,11 @@ import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptInputs;
+import de.tum.cit.aet.hephaestus.reviews.context.CapturedCopies;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.reviews.handler.DefaultReviewExecutionHandler;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
-import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.practice.PracticePiAdapter;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -74,6 +77,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
@@ -116,30 +120,53 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"CAPTURING", "READY"})
-    void shouldContinueAnAbandonedInputPublicationOnAFreshEpoch(String receiptState) throws Exception {
+    /** The server died after its capture published the copy, before the attempt recorded its provenance. */
+    @Test
+    void shouldKeepAPublishedCopyForTheFreshEpochWhenItsAttemptDied() throws Exception {
         var job = running("abandoned-inputs");
         var abandoned = RuntimeJobTestData.fence(jdbc, job);
         Path source = Files.writeString(root.resolve("INDEX.json"), "Original frozen snapshot");
-        byte[] original = Files.readAllBytes(source);
-        // These commits survive the old process. Its provenance write and execution start never ran.
-        inputs.record(job.getId(), job.getWorkspaceId(), job.getAttempt(), Map.of("INDEX.json", source));
+        UUID copy = CapturedCopies.publish(
+                context.getBean(EvidenceCaptures.class), inputs, job, Map.of("INDEX.json", source));
+
+        var resumed = requeuedAndClaimedAgain(job, abandoned);
+
+        assertThat(resumed.getEvidenceCopyId()).isEqualTo(copy);
+        assertThat(context.getBean(JobEvidenceFiles.class).preparation(resumed))
+                .as("the new attempt decides anew whether it goes on with the copy")
+                .isEqualTo(JobEvidenceFiles.Preparation.NEW);
+        assertThat(inputs.list(resumed))
+                .singleElement()
+                .satisfies(file -> assertThat(file.path()).isEqualTo("INDEX.json"));
+        assertThat(inputs.content(resumed, "INDEX.json")).isEqualTo(Files.readAllBytes(source));
+    }
+
+    /** The server died while it captured, so no row and no current copy exists. */
+    @Test
+    void shouldStartANewCopyOnAFreshEpochWhenTheCaptureWasNotPublished() throws Exception {
+        var job = running("unpublished-inputs");
+        var abandoned = RuntimeJobTestData.fence(jdbc, job);
         jdbc.update("""
                 INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload)
-                VALUES(gen_random_uuid(),?,?,?,jsonb_build_object('attempt',0,'identities','[]'::jsonb,
+                VALUES(gen_random_uuid(),?,?,'CAPTURING',jsonb_build_object('attempt',0,'identities','[]'::jsonb,
                     'repositories','[]'::jsonb,'dependencies','COMPLETE'))
-                """, job.getWorkspaceId(), job.getId(), receiptState);
+                """, job.getWorkspaceId(), job.getId());
+
+        var resumed = requeuedAndClaimedAgain(job, abandoned);
+
+        assertThat(resumed.getEvidenceCopyId()).isNull();
+        assertThat(context.getBean(EvidenceReceipts.class).currentCopy(resumed)).isEmpty();
+        assertThat(inputs.list(resumed)).isEmpty();
+        Path source = Files.writeString(root.resolve("INDEX.json"), "Next epoch snapshot");
+        UUID copy = CapturedCopies.publish(
+                context.getBean(EvidenceCaptures.class), inputs, resumed, Map.of("INDEX.json", source));
+        assertThat(jobs.findById(job.getId()).orElseThrow().getEvidenceCopyId()).isEqualTo(copy);
+        assertThat(inputs.content(resumed, "INDEX.json")).isEqualTo(Files.readAllBytes(source));
+    }
+
+    /** Asks for the context of an attempt whose capture was interrupted, which requeues it, and claims it again. */
+    private ReviewJob requeuedAndClaimedAgain(ReviewJob job, AgentRunFence abandoned) {
         var handler = mock(DefaultReviewExecutionHandler.class);
-        when(handler.prepareInputs(any())).thenAnswer(invocation -> {
-            ReviewJob recaptured = invocation.getArgument(0);
-            inputs.record(
-                    recaptured.getId(),
-                    recaptured.getWorkspaceId(),
-                    recaptured.getAttempt(),
-                    Map.of("INDEX.json", source));
-            return new PreparedJobInputs(Map.of("INDEX.json", source), List.of(), List.of(), null, null);
-        });
         var replacement = replacement(handler, mock(ResultAdmissionService.class), new AgentResult(false, Map.of()));
         String subject = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT concurrency_key FROM agent_run WHERE id=? AND workspace_id=?",
@@ -150,14 +177,12 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                 UUID.randomUUID(), job.getWorkspaceId(), subject, AgentSandboxKind.REVIEW);
         assertThatThrownBy(() -> replacement.context(new SandboxRun(sandbox, abandoned, AgentRunKind.REVIEW, 0)))
                 .isInstanceOf(StaleRunException.class);
+        verify(handler, never()).prepareInputs(any());
         var queued = jobs.findById(job.getId()).orElseThrow();
         assertThat(queued.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
         assertThat(RuntimeJobTestData.spent(jdbc, queued)).isEqualTo(1);
-        assertThat(jdbc.queryForObject(
-                        "SELECT content FROM review_attempt_input WHERE job_id=? AND attempt=0",
-                        byte[].class,
-                        job.getId()))
-                .isEqualTo(original);
+        // Another server may clean up while the job waits.
+        inputs.removeEnded();
 
         // Advance only the backoff clock; the normal run claim still assigns the next epoch.
         jdbc.update(
@@ -174,19 +199,54 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
             return claimed;
         }));
         assertThat(next.fence().epoch()).isEqualTo(abandoned.epoch() + 1);
-        var resumed = jobs.findById(job.getId()).orElseThrow();
-        Files.writeString(source, "Next epoch snapshot");
-        inputs.record(resumed.getId(), resumed.getWorkspaceId(), resumed.getAttempt(), Map.of("INDEX.json", source));
-        assertThat(jdbc.queryForList(
-                        "SELECT attempt FROM review_attempt_input WHERE job_id=? ORDER BY attempt",
-                        Integer.class,
-                        job.getId()))
-                .containsExactly(0, 1);
-        assertThat(jdbc.queryForObject(
-                        "SELECT content FROM review_attempt_input WHERE job_id=? AND attempt=0",
-                        byte[].class,
-                        job.getId()))
-                .isEqualTo(original);
+        return jobs.findById(job.getId()).orElseThrow();
+    }
+
+    /** The claim found the practice inapplicable and asked no pool. Then a new copy of the work made it apply. */
+    @Test
+    void shouldQueueAnAttemptWithoutAReservedSessionAgainForFreeWhenItsPracticeOpens() {
+        var job = running("opened-after-claim");
+        var assignments = context.getBean(ReviewJobAssignments.class);
+        var models = context.getBean(RunModelAdmission.class);
+        job.setConfigSnapshot(models.withSessionLimit(job.getConfigSnapshot(), 0));
+        jdbc.update(
+                "UPDATE review_item SET job_id=? WHERE workspace_id=? AND review_id=?",
+                job.getId(),
+                job.getWorkspaceId(),
+                job.getReviewId());
+        job.setCapture(applicability(true));
+        job = jobs.saveAndFlush(job);
+        assertThat(assignments.nothingOpen(job, assignments.load(job))).isTrue();
+        job.setCapture(applicability(false));
+        job = jobs.saveAndFlush(job);
+        var handler = mock(DefaultReviewExecutionHandler.class);
+        when(handler.endedEveryPractice(any())).thenAnswer(call -> {
+            ReviewJob current = call.getArgument(0);
+            return assignments.nothingOpen(current, assignments.load(current));
+        });
+        var replacement = replacement(handler, mock(ResultAdmissionService.class), new AgentResult(false, Map.of()));
+        var sandbox = new AgentSandboxes.LiveSandbox(
+                UUID.randomUUID(),
+                job.getWorkspaceId(),
+                ReviewRunKind.subject(job.getReviewId()),
+                AgentSandboxKind.REVIEW);
+        var run = new SandboxRun(sandbox, RuntimeJobTestData.fence(jdbc, job), AgentRunKind.REVIEW, 0);
+
+        assertThatThrownBy(() -> replacement.context(run)).isInstanceOf(StaleRunException.class);
+
+        var queued = jobs.findById(job.getId()).orElseThrow();
+        assertThat(queued.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
+        assertThat(queued.getExecutionStartedAt())
+                .as("the proxy serves no call before the execution starts")
+                .isNull();
+        assertThat(RuntimeJobTestData.runState(jdbc, queued)).isEqualTo("QUEUED");
+        assertThat(RuntimeJobTestData.spent(jdbc, queued)).isZero();
+        verify(handler, never()).prepareInputs(any());
+    }
+
+    private static JsonNode applicability(boolean absent) {
+        return new JsonMapper()
+                .readTree("{\"readiness\":{\"applicability\":{\"practice\":{\"absent\":" + absent + "}}}}");
     }
 
     @Test
@@ -368,18 +428,13 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseRestorationIfErasureRevokesTheReceiptAfterCheckpointClassification() throws Exception {
         var job = running("erased-before-restore");
         Path source = Files.writeString(root.resolve("INDEX.json"), "Frozen snapshot");
-        inputs.record(job.getId(), job.getWorkspaceId(), job.getAttempt(), Map.of("INDEX.json", source));
+        UUID copy = CapturedCopies.publish(
+                context.getBean(EvidenceCaptures.class), inputs, job, Map.of("INDEX.json", source));
         job.setCapture(new JsonMapper()
                 .createObjectNode()
                 .put("attempt", job.getAttempt())
                 .put("runId", job.getRunId().toString()));
         jobs.saveAndFlush(job);
-        UUID copy = UUID.randomUUID();
-        jdbc.update("""
-                INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload)
-                VALUES(?,?,?,'READY',jsonb_build_object('attempt',0,'identities','[]'::jsonb,
-                    'repositories','[]'::jsonb,'dependencies','COMPLETE'))
-                """, copy, job.getWorkspaceId(), job.getId());
         var files = context.getBean(JobEvidenceFiles.class);
         assertThat(files.preparation(job)).isEqualTo(JobEvidenceFiles.Preparation.PUBLISHED);
         jdbc.update(
@@ -401,7 +456,8 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
         RuntimeJobTestData.initialize(job, workspace.getId());
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
         job.setStartedAt(Instant.now());
-        job.setConfigSnapshot(snapshot().toJson(new JsonMapper()));
+        job.setConfigSnapshot(context.getBean(RunModelAdmission.class)
+                .withSessionLimit(snapshot().toJson(new JsonMapper()), 1));
         job.prePersist();
         return jobs.saveAndFlush(RuntimeJobTestData.persistParent(jdbc, job, List.of(practice)));
     }

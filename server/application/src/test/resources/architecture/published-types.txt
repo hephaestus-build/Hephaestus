@@ -121,7 +121,6 @@ de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository$VersionEnd i
 de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository$VersionItem is a projection
 de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository$VersionNumber is a projection
 de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository$VersionTitle is a projection
-de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository$MonitorPolicy is a projection
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository$PersonalSpaceRow is a projection
 
 # The stored form of a JSON column. A caller that uses it fixes the format of the rows. Publish a record with the answer.
@@ -145,7 +144,6 @@ de.tum.cit.aet.hephaestus.mentor.proxy.ResultAdmissionController is a controller
 de.tum.cit.aet.hephaestus.operations.release.ReleaseAdminController is a controller
 de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxController is a controller
 de.tum.cit.aet.hephaestus.reviews.step.ReviewStepController is a controller
-de.tum.cit.aet.hephaestus.work.contributors.ContributorController is a controller
 de.tum.cit.aet.hephaestus.work.submission.TeamProjectWorkEndController is a controller
 de.tum.cit.aet.hephaestus.work.submission.TeamVersionController is a controller
 de.tum.cit.aet.hephaestus.work.submission.TeamWorkRetentionController is a controller

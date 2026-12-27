@@ -142,7 +142,8 @@ public record EveryActivityEvent(
                 UPDATED,
                 CLOSED,
                 MERGED,
-                reviewer);
+                reviewer,
+                null);
     }
 
     private ScmEventPayload.IssueData issueData() {

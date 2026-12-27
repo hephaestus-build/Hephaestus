@@ -19,14 +19,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonEvidenceErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
@@ -71,11 +67,9 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackReadbackObservedEvent;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
-import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkCopyDeadline;
 import de.tum.cit.aet.hephaestus.mentor.composer.CompositionClosing;
 import de.tum.cit.aet.hephaestus.mentor.composer.CompositionPlans;
 import de.tum.cit.aet.hephaestus.mentor.composer.CompositionSessions;
-import de.tum.cit.aet.hephaestus.mentor.composer.WorkPlaceScope;
 import de.tum.cit.aet.hephaestus.mentor.feedback.metrics.FeedbackMetrics;
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponseRepository;
@@ -91,26 +85,12 @@ import de.tum.cit.aet.hephaestus.mentor.job.ReviewComposeRunKind;
 import de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation;
 import de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionResume;
 import de.tum.cit.aet.hephaestus.mentor.proxy.dto.AdmissionResponseDTO;
-import de.tum.cit.aet.hephaestus.mentor.runtime.CommitResult;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorWorkPlaceAttempts;
-import de.tum.cit.aet.hephaestus.mentor.runtime.Outcome;
-import de.tum.cit.aet.hephaestus.mentor.runtime.PrepareResult;
-import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewDecision;
-import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewOutcome;
 import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
-import de.tum.cit.aet.hephaestus.mentor.spi.MentorWorkspaceErasure;
-import de.tum.cit.aet.hephaestus.mentor.spi.PlaceKind;
-import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageCompositions;
 import de.tum.cit.aet.hephaestus.mentor.spi.PreparedFeedback;
-import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
-import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
-import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.platform.runtime.AgentRuntimeWithoutCluster;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
@@ -134,7 +114,6 @@ import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.reviews.handler.AdmissionConflictException;
 import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
-import de.tum.cit.aet.hephaestus.reviews.handler.FeedbackProducerProperties;
 import de.tum.cit.aet.hephaestus.reviews.handler.FeedbackProducerSelection;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.RetainedFeedbackTestData;
@@ -179,16 +158,13 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.PublicReviewTimes;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSealed;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
-import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewHandoff;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.AfterCommitCheckpoint;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -231,7 +207,6 @@ import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Meter;
@@ -247,11 +222,9 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Base64;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -261,26 +234,20 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
-import java.util.concurrent.BrokenBarrierException;
-import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.apache.commons.io.FileUtils;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -299,9 +266,7 @@ import org.springframework.modulith.events.FailedEventPublications;
 import org.springframework.modulith.events.ResubmissionOptions;
 import org.springframework.test.context.BootstrapUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
-import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Flux;
@@ -329,9 +294,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     private static final String TREE_FILE = "export.txt";
     private static final String UNCITED_FILE = "uncited.txt";
     private static final String CHANGE_RECORD = "context/change.json";
-
-    @Autowired
-    private ReviewAssignmentQuery reviewAssignments;
 
     @Autowired
     private ReviewIntegrationData data;
@@ -368,15 +330,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private PublicReviewTimes publicReviewTimes;
-
-    @Autowired
-    private WorkPlaceCompositions workPlaces;
-
-    @Autowired
-    private PracticePageCompositions practicePages;
-
-    @Autowired
-    private MentorWorkPlaceAttempts placeAttempts;
 
     @Autowired
     private ReviewCompositionContinuation continuation;
@@ -513,31 +466,10 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     private ApplicationContext context;
 
     @Autowired
-    private SealedReviewHandoff mentorIntake;
-
-    @Autowired
-    private PersonDataCopyFence copyFence;
-
-    @Autowired
-    private WorkspaceLifecycleService lifecycle;
-
-    @Autowired
-    private People accounts;
-
-    @Autowired
-    private FeedbackProducerProperties producers;
-
-    @Autowired
     private FeedbackProducerSelection producerSelection;
 
     @Autowired
     private OwnerScope owners;
-
-    @Autowired
-    private MentorWorkspaceErasure workspaceErasure;
-
-    @Autowired
-    private PersonEvidenceErasure evidenceErasure;
 
     @BeforeEach
     void deliverPublicCopies() {
@@ -748,7 +680,20 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     before.getId(), review.workspaceId(), 1, before.getRunId());
             assertThatThrownBy(() -> admission.stage(review.identity(), request))
                     .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
+            var captured = capturedFiles(review);
+            assertThat(captured).isNotEmpty();
+            transactions.executeWithoutResult(status -> {
+                assertThat(admission.sealIfComplete(identity)).isTrue();
+                assertThat(capturedFiles(review))
+                        .as("the seal ends the captured work in its own transaction")
+                        .isEmpty();
+                status.setRollbackOnly();
+            });
+            assertThat(capturedFiles(review))
+                    .as("a seal that does not commit leaves the captured work as it was")
+                    .isEqualTo(captured);
             assertThat(admission.sealIfComplete(identity)).isTrue();
+            assertThat(capturedFiles(review)).isEmpty();
             assertThat(admission.sealIfComplete(identity)).isFalse();
             var sealed = jobs.findById(before.getId()).orElseThrow();
             assertThat(resultIds(review)).hasSize(1);
@@ -1200,402 +1145,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    @Test
-    void shouldHandTheWorkPlaceOneScopedCopyInTheSealsTransaction() {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            admission.stage(review.identity(), request(review));
-            var seal = new SealResultsRequestDTO(
-                    3, review.reviewId(), review.identity().jobId(), 0);
-            Instant before = Instant.now();
-            double writtenBefore = handoffs("written", "none");
-            compositionAdmissions.admit(review.identity(), seal, () -> {});
-            assertThat(handoffs("written", "none")).isEqualTo(writtenBefore + 1);
-
-            var row = jdbc.queryForMap(
-                    "SELECT id, job_id, item_id, producer, payload::text AS payload, payload_digest"
-                            + " FROM work_place_handoff WHERE workspace_id=? AND review_id=?",
-                    review.workspaceId(),
-                    review.reviewId());
-            var expiresAt = jdbc.queryForObject(
-                    "SELECT expires_at FROM work_place_handoff WHERE workspace_id=? AND review_id=?",
-                    OffsetDateTime.class,
-                    review.workspaceId(),
-                    review.reviewId());
-            assertThat(row.get("job_id")).isEqualTo(review.identity().jobId());
-            assertThat(row.get("item_id")).isEqualTo(review.item().itemId());
-            assertThat(row.get("producer")).isEqualTo("LEGACY");
-            assertThat(Objects.requireNonNull(expiresAt).toInstant())
-                    .isBefore(Instant.now().plus(OnWorkCopyDeadline.AFTER_SEAL).plusSeconds(1))
-                    .isAfter(before.plus(OnWorkCopyDeadline.AFTER_SEAL).minusSeconds(1));
-            var payload = mapper.readTree((String) row.get("payload"));
-            assertThat(payload.path("results"))
-                    .isNotEmpty()
-                    .allSatisfy(
-                            result -> assertThat(result.path("publicEligible").asBoolean())
-                                    .isTrue());
-            assertThat(WorkPlaceScope.read(payload, (String) Objects.requireNonNull(row.get("payload_digest")))
-                            .results())
-                    .as("the copy matches its digest after PostgreSQL reorders its keys")
-                    .isNotEmpty()
-                    .allSatisfy(
-                            result -> assertThat(result.path("publicEligible").asBoolean())
-                                    .isTrue());
-            assertThat(payload.path("files").propertyNames())
-                    .contains("INDEX.json")
-                    .noneMatch(path -> path.equals("INDEX.md")
-                            || path.startsWith("inputs/history/")
-                            || path.startsWith("composition/"));
-            assertThat(payload.path("files").propertyNames())
-                    .as("the text that the public result cites is in the copy")
-                    .anyMatch(path -> path.startsWith("context/staged/"));
-
-            // A repeated seal answers as the first one did and hands nothing again.
-            compositionAdmissions.admit(review.identity(), seal, () -> {});
-            assertThat(jdbc.queryForList(
-                            "SELECT id, payload_digest FROM work_place_handoff WHERE workspace_id=? AND review_id=?",
-                            review.workspaceId(),
-                            review.reviewId()))
-                    .singleElement()
-                    .satisfies(again -> {
-                        assertThat(again.get("id")).isEqualTo(row.get("id"));
-                        assertThat(again.get("payload_digest")).isEqualTo(row.get("payload_digest"));
-                    });
-        }
-    }
-
-    /**
-     * The mentor's work call reads the sealed review's work place: the composer's session over the live handoff and the
-     * work's public history. The check refuses an answer that the session does not admit, and an answer to a session
-     * whose handoff changed (RV3 V20).
-     */
-    @Test
-    void shouldGiveTheMentorTheSealedWorkPlaceAndRefuseAnAnswerItDoesNotAdmit() {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            var sealed = composerHandoff(review);
-
-            var prompt = opened(sealed);
-
-            assertThat(prompt.toolName()).isEqualTo("check_package");
-            assertThat(prompt.input()).isNotBlank();
-            assertThat(prompt.handoffDigest())
-                    .isEqualTo(jdbc.queryForObject(
-                            "SELECT payload_digest FROM work_place_handoff WHERE workspace_id=? AND review_id=?",
-                            String.class,
-                            review.workspaceId(),
-                            review.reviewId()));
-            assertThat(workPlaces.call(PlaceKind.WORK_PLACE, sealed, prompt, "check_package", "{}"))
-                    .isInstanceOfSatisfying(
-                            WorkPlaceCompositions.Check.Refused.class,
-                            refused -> assertThat(refused.reason())
-                                    .isEqualTo(WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID));
-            // Follow-up 15: an answer that is not JSON, such as blank tool arguments, is refused, not thrown.
-            for (var arguments : List.of("{\"summary\": ", "", "  "))
-                assertThat(workPlaces.call(PlaceKind.WORK_PLACE, sealed, prompt, "check_package", arguments))
-                        .as("%s", arguments)
-                        .isEqualTo(new WorkPlaceCompositions.Check.Refused(
-                                WorkPlaceCompositions.CheckRefusal.NOT_JSON, List.of("The answer is not JSON")));
-            var changed = new WorkPlaceCompositions.Prompt(
-                    prompt.system(),
-                    prompt.input(),
-                    prompt.toolName(),
-                    prompt.toolDescription(),
-                    prompt.toolParameters(),
-                    "0".repeat(64),
-                    prompt.publicHistory(),
-                    prompt.publicationContext(),
-                    prompt.historyPeople(),
-                    prompt.answerCutoff());
-            assertThat(workPlaces.call(PlaceKind.WORK_PLACE, sealed, changed, "check_package", "{}"))
-                    .isEqualTo(new WorkPlaceCompositions.Check.Refused(
-                            WorkPlaceCompositions.CheckRefusal.PLACE_GONE, List.of("The review's work place is gone")));
-        }
-    }
-
-    /**
-     * A raised answer that preparation or publication refuses names the step that refused it: the text policy, or a
-     * public history that changed since the prompt read it.
-     */
-    @Test
-    void shouldNameTheStepThatRefusedARaisedAnswerOnTheWorkPlace() {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            var sealed = composerHandoff(review);
-            var prompt = opened(sealed);
-            var resultIds = mapper.readTree(prompt.toolParameters())
-                    .path("properties")
-                    .path("decisions")
-                    .path("items")
-                    .path("properties")
-                    .path("resultId")
-                    .path("enum");
-
-            // The draft check applies preparation's text rules with only the handoff's quotes, so it refuses first.
-            assertThat(workPlaces.call(
-                            PlaceKind.WORK_PLACE, sealed, prompt, "check_package", raise(resultIds, "Ask <@U0123>.")))
-                    .isEqualTo(new WorkPlaceCompositions.Check.Refused(
-                            WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID,
-                            List.of(
-                                    "The summary has an @-mention or Slack mention. Mention no one, and put code such as"
-                                            + " `@Override` in backticks.")));
-            var repeatsAKey = raise(resultIds, "Revoke `ghp" + "_" + "a1B2c3D4e5F6g7H8i9J0`.");
-            assertThat(workPlaces.call(PlaceKind.WORK_PLACE, sealed, prompt, "check_package", repeatsAKey))
-                    .isEqualTo(new WorkPlaceCompositions.Check.Refused(
-                            WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID,
-                            List.of("The summary repeats a key, token or password (GitHub token). Leave its value out."
-                                    + " Name its kind, and write its place in backticks, such as `Config.java:12`.")));
-            var stale = new WorkPlaceCompositions.Prompt(
-                    prompt.system(),
-                    prompt.input(),
-                    prompt.toolName(),
-                    prompt.toolDescription(),
-                    prompt.toolParameters(),
-                    prompt.handoffDigest(),
-                    prompt.publicHistory(),
-                    "stale",
-                    prompt.historyPeople(),
-                    prompt.answerCutoff());
-            assertThat(workPlaces.call(PlaceKind.WORK_PLACE, sealed, stale, "check_package", raise(resultIds, SUMMARY)))
-                    .isEqualTo(new WorkPlaceCompositions.Check.Refused(
-                            WorkPlaceCompositions.CheckRefusal.PUBLIC_HISTORY_CHANGED,
-                            List.of("PUBLIC_HISTORY_CHANGED")));
-        }
-    }
-
-    /** An answer that raises the first result in a summary with this body and leaves every other result below the bar. */
-    private String raise(JsonNode resultIds, String body) {
-        var decisions = mapper.createArrayNode();
-        for (int index = 0; index < resultIds.size(); index++)
-            decisions
-                    .addObject()
-                    .put("resultId", resultIds.get(index).asString())
-                    .put("disposition", index == 0 ? "RAISE" : "BELOW_BAR");
-        var answer = mapper.createObjectNode();
-        answer.set("decisions", decisions);
-        var summary = answer.putObject("summary");
-        summary.putArray("basedOn").add(resultIds.get(0).asString());
-        summary.put("body", body);
-        answer.putArray("inline");
-        return answer.toString();
-    }
-
-    /**
-     * The work place's public history is read only while the sealed job's copy authority stands, as the legacy
-     * composer's late reads are, so the copies that reach the mentor's model are indexed for an erasure that follows.
-     * An erased authority, or an expired handoff, gives no session.
-     */
-    @Test
-    void shouldGiveTheMentorNoWorkPlaceWhenTheJobsCopyAuthorityOrTheHandoffIsGone() {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            var sealed = composerHandoff(review);
-            jdbc.update(
-                    "UPDATE person_evidence_copy SET state='ERASED',payload='{}'::jsonb WHERE workspace_id=? AND job_id=?",
-                    review.workspaceId(),
-                    review.identity().jobId());
-
-            assertThat(workPlaces.prompt(sealed)).isEmpty();
-        }
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            var sealed = composerHandoff(review);
-            jdbc.update(
-                    "UPDATE work_place_handoff SET expires_at = now() - interval '1 second'"
-                            + " WHERE workspace_id=? AND review_id=?",
-                    review.workspaceId(),
-                    review.reviewId());
-
-            assertThat(workPlaces.prompt(sealed)).isEmpty();
-        }
-    }
-
-    /**
-     * P2-2: a quiet answer on the real work place withholds every result it must decide. The check then returns only
-     * drafts that the composer withheld, which the mentor's runner records as NOTHING_TO_SAY, not as SUBMITTED.
-     */
-    @Test
-    void shouldReturnOnlyWithheldDraftsForAQuietAnswerOnTheWorkPlace() {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            var sealed = composerHandoff(review);
-            var prompt = opened(sealed);
-            var resultIds = mapper.readTree(prompt.toolParameters())
-                    .path("properties")
-                    .path("decisions")
-                    .path("items")
-                    .path("properties")
-                    .path("resultId")
-                    .path("enum");
-            assertThat(resultIds.size()).isPositive();
-            var decisions = mapper.createArrayNode();
-            for (var id : resultIds)
-                decisions.addObject().put("resultId", id.asString()).put("disposition", "BELOW_BAR");
-            var quiet = mapper.createObjectNode();
-            quiet.set("decisions", decisions);
-            quiet.putNull("summary");
-            quiet.putArray("inline");
-            assertThat(prompt.historyPeople())
-                    .as("no earlier feedback on the work")
-                    .isEmpty();
-
-            assertThat(workPlaces.call(PlaceKind.WORK_PLACE, sealed, prompt, "check_package", quiet.toString()))
-                    .isInstanceOfSatisfying(
-                            WorkPlaceCompositions.Check.Checked.class,
-                            checked -> assertThat(checked.drafts()).isNotEmpty().allSatisfy(draft -> {
-                                assertThat(draft.state()).isEqualTo(FeedbackState.WITHHELD);
-                                assertThat(draft.stopReason()).isEqualTo(FeedbackStopReason.COMPOSER_WITHHELD);
-                                assertThat(draft.copiedPeople()).isEqualTo(prompt.historyPeople());
-                            }));
-        }
-    }
-
-    @Test
-    void shouldPlaceALineNoteFromTheHandoffAfterTheJobRemovedItsCompositionInputs() {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC, DefinitionTestFixtures.definition(), true)) {
-            var staged = request(review);
-            var citation = (ObjectNode) staged.results()
-                    .getFirst()
-                    .candidate()
-                    .path("problems")
-                    .path(0)
-                    .path("citations")
-                    .path(0);
-            citation.put("sourceKind", TREE_SOURCE)
-                    .put("sourcePath", TREE_HEAD)
-                    .put("path", TREE_FILE)
-                    .put("commit", "a".repeat(40))
-                    .put("startLine", 2)
-                    .put("endLine", 2);
-            var sealed = composerHandoff(review, staged);
-            // The job removes its composition inputs when its attempt ends, before the mentor checks an answer.
-            jdbc.update(
-                    "DELETE FROM review_composition_basis WHERE workspace_id=? AND job_id=?",
-                    review.workspaceId(),
-                    review.identity().jobId());
-            var prompt = opened(sealed);
-            var parameters = mapper.readTree(prompt.toolParameters()).path("properties");
-            var resultIds = parameters
-                    .path("decisions")
-                    .path("items")
-                    .path("properties")
-                    .path("resultId")
-                    .path("enum");
-            var problemIds = parameters
-                    .path("inline")
-                    .path("items")
-                    .path("properties")
-                    .path("anchor")
-                    .path("properties")
-                    .path("problemId")
-                    .path("enum");
-            assertThat(resultIds.size()).isOne();
-            assertThat(problemIds.size()).isOne();
-            String problemId = problemIds.get(0).asString();
-            var answer = mapper.createObjectNode();
-            answer.putArray("decisions")
-                    .addObject()
-                    .put("resultId", resultIds.get(0).asString())
-                    .put("disposition", "RAISE");
-            answer.putNull("summary");
-            var note = answer.putArray("inline").addObject();
-            note.putArray("basedOn").add(problemId);
-            note.put("body", "Rethrow the failure with its cause, so that an operator can trace a failed export.");
-            note.putObject("anchor").put("problemId", problemId).put("citationIndex", 0);
-
-            assertThat(workPlaces.call(PlaceKind.WORK_PLACE, sealed, prompt, "check_package", answer.toString()))
-                    .isInstanceOfSatisfying(
-                            WorkPlaceCompositions.Check.Checked.class,
-                            checked -> assertThat(checked.drafts())
-                                    .filteredOn(draft -> draft.destination() == FeedbackDestination.ON_WORK)
-                                    .singleElement()
-                                    .satisfies(draft -> {
-                                        assertThat(draft.state()).isEqualTo(FeedbackState.READY);
-                                        assertThat(draft.copies())
-                                                .singleElement()
-                                                .satisfies(copy -> {
-                                                    assertThat(copy.kind()).isEqualTo(FeedbackCopyKind.LINE_NOTE);
-                                                    assertThat(copy.path()).isEqualTo(TREE_FILE);
-                                                    assertThat(copy.startLine()).isEqualTo(2);
-                                                    assertThat(copy.endLine()).isEqualTo(2);
-                                                    assertThat(copy.side()).isEqualTo(CitationSide.NEW);
-                                                });
-                                    }));
-        }
-    }
-
-    /**
-     * The late-read row (decision 4) and follow-up 20: the mentor's prompt carries the work's public history to the
-     * provider, and its read indexes those copies on the sealed job's receipt, as the legacy composer's late reads do.
-     * A person whom only that history names is then on the receipt: an erasure of that person finds the sealed job,
-     * and the send fence's recheck refuses the prompt (follow-up 17).
-     */
-    @Test
-    void shouldIndexThePublicHistoryOfTheMentorsPromptOnTheSealedJobsReceipt() {
-        long reviewerNativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
-        var reviewer = new PersonCopyIdentity("GITHUB", "https://github.com", Long.toString(reviewerNativeId), null);
-        // The earlier review's capture also copied a reviewer, whom the later review's own capture never names.
-        try (var earlier =
-                claimedReview(FeedbackMode.AUTOMATIC, DefinitionTestFixtures.definition(), List.of(reviewer))) {
-            var provider = earlier.work().provider();
-            // A contributor without an account, so the capture's custody admits the reviewer.
-            users.save(TestUserFactory.createUser(reviewerNativeId, "reviewer-" + reviewerNativeId, provider));
-            var response = admitStaged(earlier.identity(), request(earlier));
-            var context = compositionAdmissions
-                    .publicFeedbackHistory(earlier.identity())
-                    .publicationContext();
-            UUID delivered = compositionAdmissions
-                    .publishPackage(earlier.identity(), composition(response, SUMMARY, context))
-                    .pieces()
-                    .getFirst()
-                    .feedbackId();
-            deliveredOnTheWork(earlier.workspaceId(), delivered);
-
-            try (var review = claim(earlier.work(), List.of(), false)) {
-                var sealed = composerHandoff(review);
-
-                var prompt = opened(sealed);
-
-                assertThat(prompt.publicHistory()).contains(SUMMARY);
-                assertThat(prompt.historyPeople())
-                        .as("the author of the earlier review, whose words its capture holds, and the reviewer")
-                        .extracting(person -> person.withMadeChange(null))
-                        .containsExactlyInAnyOrder(
-                                new PersonCopyIdentity(
-                                        "GITHUB",
-                                        "https://github.com",
-                                        Long.toString(earlier.work().authorNativeId()),
-                                        null),
-                                reviewer);
-                var receipt = mapper.readTree(Objects.requireNonNull(jdbc.queryForObject(
-                        "SELECT payload::text FROM person_evidence_copy WHERE job_id = ? AND state = 'READY'",
-                        String.class,
-                        review.identity().jobId())));
-                assertThat(receipt.path("copiedJobs").toString())
-                        .contains(earlier.identity().jobId().toString());
-                assertThat(List.of(mapper.convertValue(receipt.path("identities"), PersonCopyIdentity[].class)))
-                        .contains(reviewer.withMadeChange(false));
-                var person = new PersonScope(
-                        null,
-                        List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), reviewer.subject(), null)),
-                        List.of());
-                Set<UUID> erased =
-                        Objects.requireNonNull(transactions.execute(status -> evidenceErasure.jobsContaining(person)));
-                assertThat(erased).contains(review.identity().jobId());
-                Boolean before = transactions.execute(status -> {
-                    copyFence.holdForCapture();
-                    return workPlaces.vouches(sealed);
-                });
-                assertThat(before).as("before the erasure").isTrue();
-
-                jdbc.update(
-                        "INSERT INTO identity_restriction(id, provider_id, provider_user_key, provider_team_id, kind)"
-                                + " VALUES (gen_random_uuid(), ?, ?, '', 'ERASED')",
-                        provider.getId(),
-                        reviewer.subject());
-                Boolean vouched = transactions.execute(status -> {
-                    copyFence.holdForCapture();
-                    return workPlaces.vouches(sealed);
-                });
-                assertThat(vouched).isFalse();
-            }
-        }
-    }
-
     /**
      * Feedback hands its own copy record on (#6506). The earlier review's feedback read a person whom none of its
      * results names. Feedback composed from it must name that person too, or their erasure would keep it.
@@ -1856,1241 +1405,14 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         return new FeedbackPackage(composed.basisResultIds(), composed.composition(), true, context, target, null);
     }
 
-    /**
-     * The composer of a work place reads only scoped projections bound to the workspace, the public audience, the place
-     * kind and the place (ADR 0121 decisions 4 to 6). Each case sets up row-level fixtures beside a real sealed handoff.
-     */
-    @Nested
-    class IsolationTest {
-        private static final String PRIVATE_WORDS = "Only the developer reads this sentence.";
-
-        @Test
-        void shouldNotSeeAPrivateRowInAMixedTable() {
-            try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-                // An earlier review of the same work left private feedback and an unposted copy for the same developer.
-                UUID earlier = UUID.randomUUID();
-                jdbc.update(
-                        "INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,created_at,"
-                                + "version_kind,audience) VALUES(?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'ITEM',?,'REQUEST','RUNNING',now(),now(),"
-                                + "'ITEM_REVISION','PERSONAL')",
-                        earlier,
-                        review.workspaceId(),
-                        review.item().itemId(),
-                        review.item().itemId(),
-                        review.workspaceId(),
-                        review.itemVersion());
-                var now = Instant.now();
-                var hidden = new ArrayList<UUID>();
-                for (var destination : List.of(
-                        FeedbackDestination.PRACTICE_PAGE,
-                        FeedbackDestination.CONVERSATION,
-                        FeedbackDestination.ON_WORK))
-                    hidden.add(feedback.saveAndFlush(Feedback.builder()
-                                    .id(UUID.randomUUID())
-                                    .workspaceId(review.workspaceId())
-                                    .reviewId(earlier)
-                                    .itemKind(review.item().kind().value())
-                                    .itemId(review.item().itemId())
-                                    .developerId(review.developerId())
-                                    .destination(destination)
-                                    .state(
-                                            destination == FeedbackDestination.ON_WORK
-                                                    ? FeedbackState.READY
-                                                    : FeedbackState.DELIVERED)
-                                    .body(PRIVATE_WORDS)
-                                    .createdAt(now)
-                                    .deliveredAt(destination == FeedbackDestination.ON_WORK ? null : now)
-                                    .build())
-                            .getId());
-                var sealed = composerHandoff(review);
-
-                var prompt = opened(sealed);
-
-                for (var read : List.of(prompt.system(), prompt.input(), prompt.publicHistory()))
-                    assertThat(read).doesNotContain(PRIVATE_WORDS);
-                for (var id : hidden) assertThat(prompt.publicHistory()).doesNotContain(id.toString());
-            }
-        }
-
-        @Test
-        void shouldResolveAForeignIdToNothing() {
-            try (var first = claimedReview(FeedbackMode.AUTOMATIC);
-                    var second = claimedReview(FeedbackMode.AUTOMATIC)) {
-                var own = composerHandoff(first);
-                var foreign = composerHandoff(second);
-                var prompt = opened(own);
-                assertThat(own.workspaceId()).isNotEqualTo(foreign.workspaceId());
-
-                // Each mix of a valid ID of the other work place, or of its workspace, with this one's.
-                var mixed = List.of(
-                        new SealedReviewRef(
-                                own.workspaceId(), foreign.reviewId(), foreign.jobId(), foreign.admissionDigest()),
-                        new SealedReviewRef(foreign.workspaceId(), own.reviewId(), own.jobId(), own.admissionDigest()),
-                        new SealedReviewRef(
-                                own.workspaceId(), own.reviewId(), foreign.jobId(), foreign.admissionDigest()),
-                        new SealedReviewRef(own.workspaceId(), own.reviewId(), own.jobId(), foreign.admissionDigest()));
-                for (var ref : mixed) {
-                    assertThat(workPlaces.prompt(ref)).as("%s", ref).isEmpty();
-                    assertThat(workPlaces.call(PlaceKind.WORK_PLACE, ref, prompt, "check_package", "{}"))
-                            .as("%s", ref)
-                            .isEqualTo(new WorkPlaceCompositions.Check.Refused(
-                                    WorkPlaceCompositions.CheckRefusal.PLACE_GONE,
-                                    List.of("The review's work place is gone")));
-                }
-            }
-        }
-
-        @Test
-        void shouldRefuseAToolThatThePlaceKindOrThePromptDoesNotBind() {
-            try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-                var sealed = composerHandoff(review);
-                var prompt = opened(sealed);
-
-                assertThat(workPlaces.call(PlaceKind.CHANNEL_THREAD, sealed, prompt, "check_package", "{}"))
-                        .isEqualTo(new WorkPlaceCompositions.Check.Refused(
-                                WorkPlaceCompositions.CheckRefusal.TOOL_NOT_BOUND,
-                                List.of("There is no tool named check_package; this turn has no tools.")));
-                assertThat(workPlaces.call(PlaceKind.WORK_PLACE, sealed, prompt, "publish_package", "{}"))
-                        .isEqualTo(new WorkPlaceCompositions.Check.Refused(
-                                WorkPlaceCompositions.CheckRefusal.TOOL_NOT_BOUND,
-                                List.of("There is no tool named publish_package; the tools of this turn are"
-                                        + " check_package.")));
-            }
-        }
-    }
-
-    /**
-     * C11: on the mentor's work place, an answer leaves its point out from the session's database-time cutoff on, as
-     * on the legacy plan. A Disagree given after a session's cutoff changes nothing in that session: its check still
-     * takes a draft on the point. The next session, whose cutoff follows the answer, leaves the point out, and with
-     * every point answered the review is quiet: one withheld draft of a quiet answer, no answer's reason, no model call.
-     */
     @Test
-    void shouldLeaveAnAnsweredPointOutOfTheMentorsWorkPlaceFromItsCutoffOn() {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            var sealed = composerHandoff(review);
-            var admitted = jdbc.queryForMap("""
-                    SELECT r.id AS result, p.id AS problem FROM result r
-                      JOIN problem p ON p.result_id = r.id AND p.workspace_id = r.workspace_id
-                     WHERE r.workspace_id = ? AND r.review_id = ? AND r.outcome = 'NOT_MET'
-                    """, review.workspaceId(), review.reviewId());
-            UUID result = (UUID) Objects.requireNonNull(admitted.get("result"));
-            UUID problem = (UUID) Objects.requireNonNull(admitted.get("problem"));
-            UUID prior = earlierFeedback(review, result, problem);
-
-            var before = opened(sealed);
-            assertThat(before.input()).contains(problem.toString());
-            var response = context.getBean(FeedbackResponseService.class)
-                    .respond(
-                            review.workspaceId(), prior, review.developerId(), FeedbackResolution.DISAGREE, null, null);
-            assertThat(response.createdAt()).isAfter(before.answerCutoff());
-            var arguments = mapper.readTree("""
-                {"decisions":[{"resultId":"%1$s","disposition":"RAISE"}],
-                 "summary":{"basedOn":["%2$s"],"body":"%3$s"}}
-                """.formatted(result, problem, SUMMARY));
-            assertThat(workPlaces.call(PlaceKind.WORK_PLACE, sealed, before, before.toolName(), arguments.toString()))
-                    .as("an answer after the session's cutoff")
-                    .isInstanceOf(WorkPlaceCompositions.Check.Checked.class);
-
-            assertThat(workPlaces.prompt(sealed))
-                    .as("the session after the answer")
-                    .get()
-                    .isInstanceOfSatisfying(
-                            WorkPlaceCompositions.Session.Quiet.class,
-                            quiet -> assertThat(quiet.drafts()).singleElement().satisfies(draft -> {
-                                assertThat(draft.destination()).isEqualTo(FeedbackDestination.ON_WORK);
-                                assertThat(draft.state()).isEqualTo(FeedbackState.WITHHELD);
-                                assertThat(draft.stopReason()).isEqualTo(FeedbackStopReason.COMPOSER_WITHHELD);
-                                assertThat(draft.copies()).isEmpty();
-                                assertThat(draft.basis())
-                                        .extracting(edge -> edge.resultId())
-                                        .containsExactly(result);
-                            }));
-        }
-    }
-
-    /** The open session of the review's work place; a quiet one fails the test. */
-    private WorkPlaceCompositions.Prompt opened(SealedReviewRef sealed) {
-        return switch (workPlaces.prompt(sealed).orElseThrow()) {
-            case WorkPlaceCompositions.Session.Open(WorkPlaceCompositions.Prompt prompt) -> prompt;
-            case WorkPlaceCompositions.Session.Quiet quiet ->
-                throw new AssertionError("The work place is quiet: " + quiet.drafts());
-        };
-    }
-
-    /** Seals the review for the mentor, which hands its work place to the composer. */
-    private SealedReviewRef composerHandoff(ClaimedReview review) {
-        return composerHandoff(review, request(review));
-    }
-
-    private SealedReviewRef composerHandoff(ClaimedReview review, AdmissionRequestDTO staged) {
-        unpinnedAndStaged(review, staged);
-        withMentorSelected(review, () -> seal(review));
-        assertThat(jdbc.queryForObject(
-                        "SELECT producer FROM work_place_handoff WHERE workspace_id=? AND review_id=?",
-                        String.class,
-                        review.workspaceId(),
-                        review.reviewId()))
-                .isEqualTo("COMPOSER");
-        String digest = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT admission_digest FROM review_job WHERE id=?",
-                String.class,
-                review.identity().jobId()));
-        return new SealedReviewRef(
-                review.workspaceId(), review.reviewId(), review.identity().jobId(), digest);
-    }
-
-    @Test
-    void shouldCommitTheSealAndCountAFailureWhenTheHandoffCannotDecodeItsInputs() {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            admission.stage(review.identity(), request(review));
-            compositionAdmissions.admit(
-                    review.identity(),
-                    new SealResultsRequestDTO(
-                            3, review.reviewId(), review.identity().jobId(), 0),
-                    () -> {});
-            jdbc.update(
-                    "DELETE FROM work_place_handoff WHERE workspace_id=? AND review_id=?",
-                    review.workspaceId(),
-                    review.reviewId());
-            assertThat(jdbc.update(
-                            "UPDATE review_composition_basis SET payload=jsonb_set(payload, '{files,INDEX.json}',"
-                                    + " '\"not base64!\"') WHERE workspace_id=? AND job_id=?",
-                            review.workspaceId(),
-                            review.identity().jobId()))
-                    .isOne();
-            double failedBefore = handoffs("failed", "unreadable");
-
-            // The seal's listener runs in the caller's transaction: it commits, with no handoff.
-            transactions.executeWithoutResult(status -> {
-                events.publishEvent(new ReviewSealed(
-                        review.reviewId(),
-                        review.workspaceId(),
-                        review.identity().jobId()));
-                assertThat(status.isRollbackOnly()).isFalse();
-            });
-
-            assertThat(handoffRows(review)).isZero();
-            assertThat(handoffs("failed", "unreadable")).isEqualTo(failedBefore + 1);
-        }
-    }
-
-    @Test
-    void shouldCommitBothOfTwoRacingSealsAndWriteOneHandoff() throws Exception {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            admission.stage(review.identity(), request(review));
-            compositionAdmissions.admit(
-                    review.identity(),
-                    new SealResultsRequestDTO(
-                            3, review.reviewId(), review.identity().jobId(), 0),
-                    () -> {});
-            jdbc.update(
-                    "DELETE FROM work_place_handoff WHERE workspace_id=? AND review_id=?",
-                    review.workspaceId(),
-                    review.reviewId());
-            double writtenBefore = handoffs("written", "none");
-            double alreadyBefore = handoffs("skipped", "already_written");
-            var sealed = new ReviewSealed(
-                    review.reviewId(), review.workspaceId(), review.identity().jobId());
-            var firstWrote = new CountDownLatch(1);
-            try (var executor = Executors.newFixedThreadPool(2)) {
-                var first = CompletableFuture.runAsync(
-                        () -> transactions.executeWithoutResult(status -> {
-                            events.publishEvent(sealed);
-                            firstWrote.countDown();
-                            // Holds the review key uncommitted until the second seal waits for it. The condition
-                            // runs on this thread, because only this thread's connection is in the transaction.
-                            await().atMost(Duration.ofSeconds(30))
-                                    .pollInSameThread()
-                                    .until(this::anotherSealWaitsForThisOne);
-                        }),
-                        executor);
-                assertThat(firstWrote.await(30, TimeUnit.SECONDS)).isTrue();
-                var second = CompletableFuture.runAsync(
-                        () -> transactions.executeWithoutResult(status -> events.publishEvent(sealed)), executor);
-                CompletableFuture.allOf(first, second).get(60, TimeUnit.SECONDS);
-            }
-
-            assertThat(handoffRows(review)).isOne();
-            assertThat(handoffs("written", "none")).isEqualTo(writtenBefore + 1);
-            assertThat(handoffs("skipped", "already_written")).isEqualTo(alreadyBefore + 1);
-        }
-    }
-
-    private double handoffs(String outcome, String reason) {
-        return count(AgentMetrics.AGENT_JOB_WORK_PLACE_HANDOFF, "outcome", outcome, "reason", reason);
-    }
-
-    private int handoffRows(ClaimedReview review) {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM work_place_handoff WHERE workspace_id=? AND review_id=?",
-                Integer.class,
-                review.workspaceId(),
-                review.reviewId()));
-    }
-
-    /** Whether another transaction waits for the caller's own, which holds the review key uncommitted. */
-    private boolean anotherSealWaitsForThisOne() {
-        return Boolean.TRUE.equals(jdbc.queryForObject(
-                "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'transactionid' AND NOT granted"
-                        + " AND transactionid = pg_current_xact_id()::xid)",
-                Boolean.class));
-    }
-
-    @Test
-    void shouldKeepAPrivateSiblingPracticeOutOfTheWorkPlaceCopy() {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            var scenario = review.pending().scenario();
-            var sibling = versions.create(new PracticeVersionService.NewPractice(
-                    scenario.workspace().getId(),
-                    "private-sibling",
-                    scenario.item().getKind(),
-                    DefinitionTestFixtures.definition(),
-                    null,
-                    1,
-                    review.developerId()));
-            admissions.assigned(review.pending(), sibling);
-            // Off: its result stays recorded and may support no feedback on the work.
-            jdbc.update(
-                    "UPDATE practice SET feedback_mode='OFF' WHERE workspace_id=? AND id=?",
-                    review.workspaceId(),
-                    sibling.getId());
-            var original = request(review);
-            admission.stage(review.identity(), original);
-            var sent = original.results().getFirst();
-            admission.stage(
-                    review.identity(),
-                    new AdmissionRequestDTO(
-                            3,
-                            review.reviewId(),
-                            review.identity().jobId(),
-                            0,
-                            List.of(new SubmittedResultDTO(
-                                    sibling.getSlug(),
-                                    sent.itemId(),
-                                    sent.itemVersion(),
-                                    sent.candidate(),
-                                    sent.readReceipts())),
-                            List.of(),
-                            null));
-            compositionAdmissions.admit(
-                    review.identity(),
-                    new SealResultsRequestDTO(
-                            3, review.reviewId(), review.identity().jobId(), 0),
-                    () -> {});
-
-            var payload = mapper.readTree(jdbc.queryForObject(
-                    "SELECT payload::text FROM work_place_handoff WHERE workspace_id=? AND review_id=?",
-                    String.class,
-                    review.workspaceId(),
-                    review.reviewId()));
-            assertThat(payload.path("results"))
-                    .extracting(result -> result.path("practiceSlug").asString())
-                    .containsExactly(review.practiceSlug());
-            assertThat(payload.path("notReached").toString()).contains(sibling.getSlug());
-            assertThat(payload.path("files").propertyNames())
-                    .noneMatch(path -> path.endsWith("/" + sibling.getSlug() + ".md"));
-            var catalog = mapper.readTree(Base64.getDecoder()
-                    .decode(payload.path("files")
-                            .path("inputs/practices/index.json")
-                            .asString()));
-            assertThat(catalog)
-                    .extracting(practice -> practice.path("slug").asString())
-                    .containsExactly(review.practiceSlug());
-        }
-    }
-
-    @Test
-    void shouldWriteOneReviewSealedEventForAnAuthorWhoMayHaveAMentor() {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            mayHaveMentor(review);
-            var digest = "a".repeat(64);
-
-            var admitted = admitSealed(review, digest);
-            assertThat(admitted).isInstanceOf(SealedReviewHandoff.Outcome.Admitted.class);
-            assertThat(admitSealed(review, digest)).as("the same seal again").isEqualTo(admitted);
-            assertThat(admitSealed(review, "b".repeat(64)))
-                    .as("another admission of the review")
-                    .isEqualTo(new SealedReviewHandoff.Outcome.Refused(SealedReviewHandoff.Refusal.EVENT_MISMATCH));
-
-            assertThat(mentorEvents(review)).singleElement().satisfies(event -> {
-                assertThat(event.get("id")).isEqualTo(((SealedReviewHandoff.Outcome.Admitted) admitted).eventId());
-                assertThat(event.get("kind")).isEqualTo("REVIEW_SEALED");
-                assertThat(event.get("disposition")).isEqualTo("PENDING");
-                assertThat(event.get("account_id")).isEqualTo(review.developerId());
-                assertThat(event.get("job_id")).isEqualTo(review.identity().jobId());
-                assertThat(event.get("admission_digest")).isEqualTo(digest);
-                assertThat(event.get("source_id")).isNull();
-                assertThat(event.get("binding_id")).isNull();
-            });
-            // A Slack disconnect erases only the provider events of the workspace.
-            transactions.executeWithoutResult(status -> workspaceErasure.eraseSlackRows(review.workspaceId()));
-            assertThat(mentorEvents(review)).hasSize(1);
-        }
-    }
-
-    /** The seal holds the review's write lock and the copy fence, so an event outside it must never be written. */
-    @Test
-    void shouldRefuseASealedReviewsEventOutsideTheSealsTransaction() {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            mayHaveMentor(review);
-            var sealed = new SealedReviewHandoff.SealedReview(
-                    review.workspaceId(),
-                    review.reviewId(),
-                    review.identity().jobId(),
-                    review.developerId(),
-                    "a".repeat(64),
-                    Instant.now());
-
-            assertThatThrownBy(() -> mentorIntake.admit(sealed)).isInstanceOf(IllegalTransactionStateException.class);
-
-            assertThat(mentorEvents(review)).isEmpty();
-        }
-    }
-
-    @Test
-    void shouldCommitBothOfTwoSimultaneousReviewSealedEventsOfOneReview() throws Exception {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            mayHaveMentor(review);
-            var digest = "a".repeat(64);
-            var sealed = new SealedReviewHandoff.SealedReview(
-                    review.workspaceId(),
-                    review.reviewId(),
-                    review.identity().jobId(),
-                    review.developerId(),
-                    digest,
-                    Instant.now());
-            try (var executor = Executors.newFixedThreadPool(2)) {
-                for (int round = 0; round < 200; round++) {
-                    var barrier = new CyclicBarrier(2);
-                    Callable<SealedReviewHandoff.Outcome> seal =
-                            () -> Objects.requireNonNull(transactions.execute(status -> {
-                                copyFence.holdForCapture();
-                                arrive(barrier);
-                                return mentorIntake.admit(sealed);
-                            }));
-                    var first = executor.submit(seal);
-                    var second = executor.submit(seal);
-                    var outcomes = List.of(first.get(30, TimeUnit.SECONDS), second.get(30, TimeUnit.SECONDS));
-                    assertThat(outcomes)
-                            .as("round %d", round)
-                            .hasSize(2)
-                            .allSatisfy(outcome ->
-                                    assertThat(outcome).isInstanceOf(SealedReviewHandoff.Outcome.Admitted.class));
-                    assertThat(outcomes.getFirst()).as("round %d", round).isEqualTo(outcomes.getLast());
-                    assertThat(mentorEvents(review)).as("round %d", round).hasSize(1);
-                    transactions.executeWithoutResult(status -> {
-                        owners.ofJob(review.developerId());
-                        jdbc.update(
-                                "DELETE FROM mentor_event WHERE workspace_id=? AND review_id=?",
-                                review.workspaceId(),
-                                review.reviewId());
-                    });
-                }
-            }
-        }
-    }
-
-    private static void arrive(CyclicBarrier barrier) {
-        try {
-            barrier.await(30, TimeUnit.SECONDS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(e);
-        } catch (BrokenBarrierException | TimeoutException e) {
-            throw new IllegalStateException(e);
-        }
-    }
-
-    @Test
-    void shouldRefuseWhenTheAuthorWithdrawsAiConsentBeforeTheWriteFence() {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            mayHaveMentor(review);
-            long account = review.developerId();
-            var preferenceUpdate = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
-            preferenceUpdate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-
-            var outcome = transactions.execute(status -> {
-                assertThat(accounts.find(account).orElseThrow().aiChoice()).isEqualTo(AiChoice.CLOUD);
-                preferenceUpdate.executeWithoutResult(inner -> {
-                    assertThat(jdbc.update("UPDATE account SET ai_choice='NO_AI' WHERE id=?", account))
-                            .isEqualTo(1);
-                });
-                copyFence.holdForCapture();
-                return mentorIntake.admit(new SealedReviewHandoff.SealedReview(
-                        review.workspaceId(),
-                        review.reviewId(),
-                        review.identity().jobId(),
-                        account,
-                        "a".repeat(64),
-                        Instant.now()));
-            });
-
-            assertThat(outcome)
-                    .isEqualTo(
-                            new SealedReviewHandoff.Outcome.Refused(SealedReviewHandoff.Refusal.AUTHOR_NOT_CONSENTING));
-            assertThat(mentorEvents(review)).isEmpty();
-        }
-    }
-
-    @Test
-    void shouldKeepOneAuthorsReviewSealedEventsOfTwoWorkspacesApartThroughAPurge() {
-        try (var first = claimedReview(FeedbackMode.AUTOMATIC);
-                var second = claimedReview(FeedbackMode.AUTOMATIC)) {
-            mayHaveMentor(first);
-            long author = first.developerId();
-            jdbc.update(
-                    "INSERT INTO membership (workspace_id, account_id, role, role_source) VALUES (?, ?, 'MEMBER', 'PERSON')",
-                    second.workspaceId(),
-                    author);
-            assertThat(admitSealed(first, "a".repeat(64))).isInstanceOf(SealedReviewHandoff.Outcome.Admitted.class);
-            var inSecond = new SealedReviewHandoff.SealedReview(
-                    second.workspaceId(),
-                    second.reviewId(),
-                    second.identity().jobId(),
-                    author,
-                    "b".repeat(64),
-                    Instant.now());
-            SealedReviewHandoff.Outcome admittedInSecond = Objects.requireNonNull(transactions.execute(status -> {
-                copyFence.holdForCapture();
-                return mentorIntake.admit(inSecond);
-            }));
-            assertThat(admittedInSecond).isInstanceOf(SealedReviewHandoff.Outcome.Admitted.class);
-
-            transactions.executeWithoutResult(status -> lifecycle.purgeAgain(second.workspaceId()));
-
-            assertThat(mentorEvents(first)).as("the other workspace's event").hasSize(1);
-            Integer purged = transactions.execute(status -> {
-                owners.ofJob(author);
-                return jdbc.queryForObject(
-                        "SELECT count(*) FROM mentor_event WHERE workspace_id=?", Integer.class, second.workspaceId());
-            });
-            assertThat(purged).as("the purged workspace's event").isZero();
-        }
-    }
-
-    @Test
-    void shouldRefuseAReviewSealedEventOutsideTheSealsCopyFence() {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            mayHaveMentor(review);
-            assertThatThrownBy(() ->
-                            transactions.execute(status -> mentorIntake.admit(new SealedReviewHandoff.SealedReview(
-                                    review.workspaceId(),
-                                    review.reviewId(),
-                                    review.identity().jobId(),
-                                    review.developerId(),
-                                    "a".repeat(64),
-                                    Instant.now()))))
-                    .isInstanceOf(IllegalStateException.class);
-            assertThat(mentorEvents(review)).isEmpty();
-        }
-    }
-
-    @Test
-    void shouldWriteNoReviewSealedEventForAnAuthorWhoMayHaveNoMentor() {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            mayHaveMentor(review);
-            long account = review.developerId();
-            var cases = List.of(
-                    Map.entry("UPDATE account SET ai_choice='NO_AI' WHERE id=?", "AUTHOR_NOT_CONSENTING"),
-                    Map.entry("UPDATE account SET status='UNCLAIMED' WHERE id=?", "AUTHOR_INACTIVE"),
-                    Map.entry("UPDATE account SET status='BLOCKED' WHERE id=?", "OWNER_REFUSED"),
-                    Map.entry(
-                            "UPDATE membership SET hidden=true WHERE workspace_id=" + review.workspaceId()
-                                    + " AND account_id=?",
-                            "AUTHOR_NOT_MEMBER"),
-                    Map.entry(
-                            "UPDATE membership SET left_at=now() WHERE workspace_id=" + review.workspaceId()
-                                    + " AND account_id=?",
-                            "AUTHOR_NOT_MEMBER"),
-                    // Last: an account that is being deleted never becomes active again.
-                    Map.entry("UPDATE account SET status='DELETING' WHERE id=?", "OWNER_REFUSED"));
-            for (var refused : cases) {
-                jdbc.update(refused.getKey(), account);
-                assertThat(admitSealed(review, "a".repeat(64)))
-                        .as(refused.getKey())
-                        .isEqualTo(new SealedReviewHandoff.Outcome.Refused(
-                                SealedReviewHandoff.Refusal.valueOf(refused.getValue())));
-                assertThat(mentorEvents(review)).as(refused.getKey()).isEmpty();
-                if (!refused.getKey().contains("DELETING")) mayHaveMentor(review);
-            }
-        }
-    }
-
-    @Test
-    void shouldPinLegacyAndWriteNoMentorEventWhileTheGateIsClosed() {
+    void shouldPinTheReviewsWriterWithoutAnInboxEvent() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             unpinnedAndStaged(review);
-            producers.setMentorWorkspaceIds(Set.of(review.workspaceId()));
-            try {
-                seal(review);
-            } finally {
-                producers.setMentorWorkspaceIds(Set.of());
-            }
+            seal(review);
             assertThat(producer(review)).containsExactly("LEGACY", "GATE_CLOSED", "LEGACY");
             assertThat(mentorEvents(review)).isEmpty();
         }
-    }
-
-    @Test
-    void shouldPinTheMentorAtSealAndLeaveTheCopyOnTheWorkToAComposer() {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            unpinnedAndStaged(review);
-            withMentorSelected(review, () -> {
-                seal(review);
-                seal(review);
-            });
-            assertThat(producer(review)).containsExactly("MENTOR", "OWNER_BOUND", "MENTOR");
-            assertThat(mentorEvents(review))
-                    .singleElement()
-                    .satisfies(event -> assertThat(event.get("admission_digest"))
-                            .isEqualTo(jobs.findById(review.identity().jobId())
-                                    .orElseThrow()
-                                    .getAdmissionDigest()));
-            assertThat(jdbc.queryForObject(
-                            "SELECT producer FROM work_place_handoff WHERE workspace_id=? AND review_id=?",
-                            String.class,
-                            review.workspaceId(),
-                            review.reviewId()))
-                    .isEqualTo("COMPOSER");
-        }
-    }
-
-    @Test
-    void shouldPinTheMentorWhenTheAuthorTurnedOffCommentsOnTheWork() {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            unpinnedAndStaged(review);
-            // The toggle governs only the copy on the work, which the feedback gate checks. The seal still pins MENTOR.
-            jdbc.update("UPDATE account SET feedback_delivery_enabled=false WHERE id=?", review.developerId());
-            withMentorSelected(review, () -> seal(review));
-            assertThat(producer(review)).containsExactly("MENTOR", "OWNER_BOUND", "MENTOR");
-            assertThat(mentorEvents(review)).hasSize(1);
-        }
-    }
-
-    /** Only No AI keeps a person's feedback from the mentor: a missing choice does not (ADR 0160, 2026-12-23). */
-    @Test
-    void shouldPinTheMentorWhenTheAuthorMadeNoAiChoice() {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            unpinnedAndStaged(review);
-            jdbc.update("UPDATE account SET ai_choice=NULL, ai_choice_at=NULL WHERE id=?", review.developerId());
-            withMentorSelected(review, () -> seal(review));
-            assertThat(producer(review)).containsExactly("MENTOR", "OWNER_BOUND", "MENTOR");
-            assertThat(mentorEvents(review)).hasSize(1);
-            assertThat(workPlaceEvents(review)).isEmpty();
-        }
-    }
-
-    /**
-     * ADR 0160, amendment of 2026-12-08, confirmation 1: a work place's seal writes one reference to the inbox of the
-     * reviewed item's work place, with no account, and no row that an account owns.
-     */
-    @Test
-    void shouldPinTheWorkPlaceAndWriteOneInboxReferenceWhenTheAuthorHasNotSignedIn() {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            unpinnedAndStaged(review);
-            jdbc.update("UPDATE account SET status='UNCLAIMED' WHERE id=?", review.developerId());
-            withMentorSelected(review, () -> {
-                seal(review);
-                seal(review);
-            });
-            assertThat(producer(review)).containsExactly("WORK_PLACE", "AUTHOR_INACTIVE", "WORK_PLACE");
-            assertThat(mentorEvents(review)).as("the author's binding").isEmpty();
-            var job = jobs.findById(review.identity().jobId()).orElseThrow();
-            assertThat(workPlaceEvents(review)).singleElement().satisfies(event -> {
-                assertThat(event.get("owner_kind")).isEqualTo("WORK_PLACE");
-                assertThat(event.get("work_place_id")).isEqualTo(review.item().itemId());
-                assertThat(event.get("account_id")).isNull();
-                assertThat(event.get("team_id")).isNull();
-                assertThat(event.get("kind")).isEqualTo("REVIEW_SEALED");
-                assertThat(event.get("disposition")).isEqualTo("PENDING");
-                assertThat(event.get("job_id")).isEqualTo(review.identity().jobId());
-                assertThat(event.get("admission_digest")).isEqualTo(job.getAdmissionDigest());
-            });
-            var otherPlace = transactions.execute(status -> {
-                owners.ofWorkPlaceJob(review.workspaceId(), review.item().itemId() + 1);
-                return jdbc.queryForList(
-                        "SELECT id FROM mentor_event WHERE workspace_id=? AND review_id=?",
-                        review.workspaceId(),
-                        review.reviewId());
-            });
-            assertThat(otherPlace).as("another work place's binding").isEmpty();
-            // One transaction binds one owner: a work place never shares it with an account or a team.
-            assertThatThrownBy(() -> transactions.executeWithoutResult(status -> {
-                        owners.ofWorkPlaceJob(
-                                review.workspaceId(), review.item().itemId());
-                        owners.ofJob(review.developerId());
-                    }))
-                    .isInstanceOf(IllegalStateException.class);
-            assertThatThrownBy(() -> transactions.executeWithoutResult(status -> {
-                        owners.ofJob(review.developerId());
-                        owners.ofWorkPlaceJob(
-                                review.workspaceId(), review.item().itemId());
-                    }))
-                    .isInstanceOf(IllegalStateException.class);
-            assertThatThrownBy(() -> transactions.executeWithoutResult(status -> {
-                        owners.ofWorkPlaceJob(
-                                review.workspaceId(), review.item().itemId());
-                        owners.ofTeamJob(review.workspaceId(), UUID.randomUUID());
-                    }))
-                    .isInstanceOf(IllegalStateException.class);
-            var owner = PostgreSQLTestContainer.ownerJdbc();
-            assertThat(owner.queryForObject(
-                            "SELECT count(*) FROM mentor_event WHERE workspace_id=? AND review_id=?",
-                            Integer.class,
-                            review.workspaceId(),
-                            review.reviewId()))
-                    .as("one event of the review, for any owner")
-                    .isOne();
-            assertThat(owner.queryForObject(
-                            "SELECT count(*) FROM mentor_owner WHERE account_id=?",
-                            Integer.class,
-                            review.developerId()))
-                    .as("no account-owned row")
-                    .isZero();
-            assertThat(owner.queryForObject(
-                            "SELECT count(*) FROM mentor_request WHERE workspace_id=? AND review_id=?",
-                            Integer.class,
-                            review.workspaceId(),
-                            review.reviewId()))
-                    .as("the seal opens no request: only the mentor's intake does")
-                    .isZero();
-
-            transactions.executeWithoutResult(status -> lifecycle.purgeAgain(review.workspaceId()));
-            assertThat(owner.queryForObject(
-                            "SELECT count(*) FROM mentor_event WHERE workspace_id=? AND review_id=?",
-                            Integer.class,
-                            review.workspaceId(),
-                            review.reviewId()))
-                    .as("the workspace's purge erases the work place's inbox")
-                    .isZero();
-        }
-    }
-
-    /**
-     * Confirmation 5: a refused reference records the stop reason on the job, writes nothing to the work place's inbox,
-     * and starts no composition.
-     */
-    @Test
-    void shouldRecordTheStopReasonAndWriteNoReferenceWhenTheWorkPlacesInboxRefusesIt() {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            unpinnedAndStaged(review);
-            // Another admission's event of the review already exists, so the work place's insert meets it.
-            assertThat(admitSealed(review, "f".repeat(64))).isInstanceOf(SealedReviewHandoff.Outcome.Admitted.class);
-            jdbc.update("UPDATE account SET status='UNCLAIMED' WHERE id=?", review.developerId());
-            withMentorSelected(review, () -> seal(review));
-            assertThat(producer(review)).containsExactly("WORK_PLACE", "EVENT_MISMATCH", "WORK_PLACE");
-            assertThat(workPlaceEvents(review)).isEmpty();
-            assertThat(mentorEvents(review))
-                    .singleElement()
-                    .satisfies(
-                            event -> assertThat(event.get("admission_digest")).isEqualTo("f".repeat(64)));
-            assertThat(PostgreSQLTestContainer.ownerJdbc()
-                            .queryForObject(
-                                    "SELECT count(*) FROM mentor_request WHERE workspace_id=? AND review_id=?",
-                                    Integer.class,
-                                    review.workspaceId(),
-                                    review.reviewId()))
-                    .isZero();
-            assertThat(jdbc.queryForObject(
-                            "SELECT count(*) FROM agent_run r JOIN review_job j ON j.run_id = r.id"
-                                    + " WHERE j.review_id = ? AND r.kind = 'REVIEW_COMPOSE'",
-                            Integer.class,
-                            review.reviewId()))
-                    .as("no composition starts")
-                    .isZero();
-        }
-    }
-
-    /** No AI stops a work place's review too: a person whom it is about can choose it after the seal. */
-    @Test
-    void shouldStopAWorkPlacesReviewWhenItsAuthorChoosesNoAiAfterTheSeal() {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            workPlaceSealed(review);
-            var place = new ReviewScope.WorkPlace(
-                    review.workspaceId(), review.item().itemId());
-            assertThat(placeAttempts.admit(place, 20)).isOne();
-            reviewEnded(review);
-            var lease = placeAttempts.claim(place, Duration.ofMinutes(5)).orElseThrow();
-            jdbc.update(
-                    "UPDATE account SET status='ACTIVE', ai_choice='NO_AI', ai_choice_at=now() WHERE id=?",
-                    review.developerId());
-
-            assertThat(placeAttempts.prepare(lease))
-                    .isEqualTo(new PrepareResult.Refused(
-                            MentorAttempt.EndReason.CONSENT_CHANGED, MentorRequest.State.FAILED));
-            assertThat(onWorkFeedback(review)).isEmpty();
-            // Readers of the work never learn that somebody's choice stopped it.
-            assertThat(PostgreSQLTestContainer.ownerJdbc()
-                            .queryForList(
-                                    "SELECT reason FROM review_feedback WHERE review_id=? AND audience='WORK'",
-                                    String.class,
-                                    review.reviewId()))
-                    .containsExactly("NO_FEEDBACK");
-        }
-    }
-
-    /** Planning can withhold a practice about somebody whom the review then never reads. Their choice stops nothing. */
-    @Test
-    void shouldAskNobodyForAnAiChoiceWhosePracticePlanningWithheld() {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            assertThat(reviewAssignments.people(review.workspaceId(), review.reviewId()))
-                    .containsExactly(review.developerId());
-            jdbc.update(
-                    "UPDATE review_item SET state='WITHHELD', reason='ROLE_UNAVAILABLE', job_id=NULL"
-                            + " WHERE workspace_id=? AND review_id=?",
-                    review.workspaceId(),
-                    review.reviewId());
-
-            assertThat(reviewAssignments.people(review.workspaceId(), review.reviewId()))
-                    .isEmpty();
-        }
-    }
-
-    /**
-     * A work place's review reaches the work only through the mentor's recorded decision (ADR 0160): intake opens the
-     * work place's request with no account, nothing is prepared for the work before the decision, and a responding
-     * decision submits the checked feedback in its commit, with the work outcome alone recorded. The send queue then
-     * posts the comment on the pull request once, under its delivery key, and reads it back (ADR 0151).
-     */
-    @Test
-    void shouldPostAWorkPlacesFeedbackOnceOnlyWithTheMentorsRecordedDecision() {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            var sealed = workPlaceSealed(review);
-            var place = new ReviewScope.WorkPlace(
-                    review.workspaceId(), review.item().itemId());
-            long personalRows = personalMentorRows(review.developerId());
-
-            assertThat(placeAttempts.admit(place, 20)).isOne();
-            assertThat(workPlaceEvents(review))
-                    .singleElement()
-                    .satisfies(event -> assertThat(event.get("disposition")).isEqualTo("OPENED"));
-            assertThat(workPlaceRows(review, "mentor_request")).singleElement().satisfies(request -> {
-                assertThat(request.get("owner_kind")).isEqualTo("WORK_PLACE");
-                assertThat(request.get("account_id")).isNull();
-                assertThat(request.get("state")).isEqualTo("OPEN");
-            });
-            assertThat(onWorkFeedback(review)).as("before the decision").isEmpty();
-
-            assertThat(placeAttempts.claim(place, Duration.ofMinutes(5)))
-                    .as("the sealed review still runs: no lease")
-                    .isEmpty();
-            assertThat(workPlaceAttempts(review)).singleElement().satisfies(attempt -> {
-                assertThat(attempt.get("state")).isEqualTo("QUEUED");
-                assertThat(attempt.get("claims")).as("no claim spent").isEqualTo(0);
-            });
-            reviewEnded(review);
-            recheckNow(review);
-
-            var lease = placeAttempts.claim(place, Duration.ofMinutes(5)).orElseThrow();
-            assertThat(workPlaceAttempts(review))
-                    .singleElement()
-                    .satisfies(attempt -> assertThat(attempt.get("claims")).isEqualTo(1));
-            var prompt = opened(sealed);
-            var checked = workPlaces.call(
-                    PlaceKind.WORK_PLACE,
-                    sealed,
-                    prompt,
-                    prompt.toolName(),
-                    raise(prompt).toString());
-            assertThat(checked).isInstanceOf(WorkPlaceCompositions.Check.Checked.class);
-            var drafts = ((WorkPlaceCompositions.Check.Checked) checked).drafts();
-            assertThat(drafts).isNotEmpty();
-
-            assertThat(placeAttempts.commit(
-                            lease,
-                            new Outcome.Reviewed(
-                                    new ReviewDecision(ReviewOutcome.SUBMITTED, null, null, null), drafts, List.of())))
-                    .isEqualTo(
-                            new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
-            assertThat(workPlaceRows(review, "mentor_request")).singleElement().satisfies(request -> {
-                assertThat(request.get("state")).isEqualTo("ANSWERED");
-                assertThat(request.get("end_reason")).isEqualTo("REVIEWED");
-                assertThat(request.get("work_outcome")).isEqualTo("SUBMITTED");
-                assertThat(request.get("advice_outcome")).isNull();
-                assertThat(request.get("contact_outcome")).isNull();
-                assertThat(request.get("post_outcome")).isNull();
-            });
-            var feedbackId = (UUID)
-                    Objects.requireNonNull(onWorkFeedback(review).getFirst().get("id"));
-            assertThat(sendQueue.current(review.workspaceId(), feedbackId)).hasValueSatisfying(send -> {
-                assertThat(send.getAction()).isEqualTo(FeedbackSendAction.POST);
-                assertThat(send.getState()).isEqualTo(FeedbackSendState.PENDING);
-            });
-
-            ActionTestSupport.drain(executor, jdbc);
-            ActionTestSupport.drain(executor, jdbc);
-
-            var posted =
-                    github.threads().on(ScriptedGitHub.pullRequest(review.repository(), review.pullRequestNumber()));
-            assertThat(posted)
-                    .as("posted exactly once")
-                    .singleElement()
-                    .satisfies(comment -> assertThat(comment.body()).contains(PostedText.of(PLACE_SUMMARY)));
-            assertThat(feedback.findByIdAndWorkspaceId(feedbackId, review.workspaceId()))
-                    .hasValueSatisfying(row -> assertThat(row.getState()).isEqualTo(FeedbackState.DELIVERED));
-            assertThat(sendQueue.current(review.workspaceId(), feedbackId))
-                    .hasValueSatisfying(send -> assertThat(send.getState()).isEqualTo(FeedbackSendState.DONE));
-            var copy = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(review.workspaceId(), feedbackId)
-                    .getFirst();
-            // The send's receipt is its copy: the comment that the readback found, under the copy's write marker.
-            assertThat(copy.getState()).isEqualTo(FeedbackCopyState.POSTED);
-            assertThat(copy.getExternalRef()).isEqualTo(posted.getFirst().id());
-            assertThat(copy.getWriteMarker()).isNotBlank();
-            assertThat(copy.getPostedAt()).isNotNull();
-            assertThat(copy.getReadback()).as("no readback doubt").isNull();
-            assertThat(PostgreSQLTestContainer.ownerJdbc()
-                            .queryForList(
-                                    "SELECT kind, state, delivery_key FROM agent_action"
-                                            + " WHERE workspace_id=? AND starts_with(idempotency_key, ?)",
-                                    review.workspaceId(),
-                                    "feedback:" + feedbackId + ":"))
-                    .as("one send, under its delivery key")
-                    .singleElement()
-                    .satisfies(action -> {
-                        assertThat(action.get("kind")).isEqualTo("DELIVER_FEEDBACK");
-                        assertThat(action.get("state")).isEqualTo("DONE");
-                        assertThat((String) action.get("delivery_key")).isNotBlank();
-                    });
-            assertThat(personalMentorRows(review.developerId()))
-                    .as("no account-owned mentor row")
-                    .isEqualTo(personalRows);
-        }
-    }
-
-    /**
-     * The work copy decides what reaches the work, also after the mentor's decision: a work place's responding decision
-     * stays recorded as submitted, but a work copy turned off before the send posts nothing, and its feedback records
-     * {@code WORK_COPY_OFF}, never missing evidence or a capture failure.
-     */
-    @Test
-    void shouldPostNothingAndRecordWorkCopyOffWhenTheWorkCopyIsOffAfterAWorkPlacesDecision() {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            var sealed = workPlaceSealed(review);
-            var place = new ReviewScope.WorkPlace(
-                    review.workspaceId(), review.item().itemId());
-            assertThat(placeAttempts.admit(place, 20)).isOne();
-            reviewEnded(review);
-            var lease = placeAttempts.claim(place, Duration.ofMinutes(5)).orElseThrow();
-            var prompt = opened(sealed);
-            var checked = workPlaces.call(
-                    PlaceKind.WORK_PLACE,
-                    sealed,
-                    prompt,
-                    prompt.toolName(),
-                    raise(prompt).toString());
-            assertThat(checked).isInstanceOf(WorkPlaceCompositions.Check.Checked.class);
-            var drafts = ((WorkPlaceCompositions.Check.Checked) checked).drafts();
-            assertThat(placeAttempts.commit(
-                            lease,
-                            new Outcome.Reviewed(
-                                    new ReviewDecision(ReviewOutcome.SUBMITTED, null, null, null), drafts, List.of())))
-                    .isEqualTo(
-                            new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
-            var feedbackId = (UUID)
-                    Objects.requireNonNull(onWorkFeedback(review).getFirst().get("id"));
-            PracticeSettingsFixtures.workCopyOff(review.workspaceId());
-
-            ActionTestSupport.drain(executor, jdbc);
-
-            assertThat(github.threads().on(ScriptedGitHub.pullRequest(review.repository(), review.pullRequestNumber())))
-                    .isEmpty();
-            assertThat(feedback.findByIdAndWorkspaceId(feedbackId, review.workspaceId()))
-                    .hasValueSatisfying(row -> {
-                        assertThat(row.getState()).isEqualTo(FeedbackState.WITHHELD);
-                        assertThat(row.getStopReason()).isEqualTo(FeedbackStopReason.WORK_COPY_OFF);
-                        assertThat(row.getDeliveredAt()).isNull();
-                    });
-            assertThat(workPlaceRows(review, "mentor_request"))
-                    .singleElement()
-                    .satisfies(
-                            request -> assertThat(request.get("work_outcome")).isEqualTo("SUBMITTED"));
-        }
-    }
-
-    /**
-     * A silent decision records its reason and writes nothing on the work (ADR 0160). The database stores each reason
-     * that has no handoff: a withheld Not met result of an author with no linked account, one that a feedback setting
-     * withholds, and a partial review, are recorded apart from nothing to say.
-     */
-    @ParameterizedTest
-    @EnumSource(
-            value = ReviewOutcome.class,
-            names = {"NOTHING_TO_SAY", "NO_LINKED_AUTHOR", "NOT_ENABLED", "REVIEW_PARTIAL"})
-    void shouldRecordTheReasonAndWriteNothingOnTheWorkWhenTheMentorStaysSilent(ReviewOutcome silence) {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            workPlaceSealed(review);
-            var place = new ReviewScope.WorkPlace(
-                    review.workspaceId(), review.item().itemId());
-            assertThat(placeAttempts.admit(place, 20)).isOne();
-            reviewEnded(review);
-            var lease = placeAttempts.claim(place, Duration.ofMinutes(5)).orElseThrow();
-
-            assertThat(placeAttempts.commit(lease, new Outcome.Reviewed(new ReviewDecision(silence, null, null, null))))
-                    .isEqualTo(
-                            new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
-
-            assertThat(workPlaceRows(review, "mentor_request")).singleElement().satisfies(request -> {
-                assertThat(request.get("state")).isEqualTo("ANSWERED");
-                assertThat(request.get("end_reason")).isEqualTo("REVIEWED");
-                assertThat(request.get("work_outcome")).isEqualTo(silence.name());
-            });
-            assertThat(onWorkFeedback(review)).isEmpty();
-        }
-    }
-
-    /**
-     * Intake records an expired reference while its review runs and opens nothing. The control pass expires a
-     * request whose deadline passed, with the work outcome not run.
-     */
-    @Test
-    void shouldRecordAnExpiredReferenceAndExpireAnOverdueWorkPlaceRequest() {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            workPlaceSealed(review);
-            var place = new ReviewScope.WorkPlace(
-                    review.workspaceId(), review.item().itemId());
-            var owner = PostgreSQLTestContainer.ownerJdbc();
-            owner.update(
-                    "UPDATE mentor_event SET occurred_at = now() - interval '3 hours' WHERE review_id=?",
-                    review.reviewId());
-
-            assertThat(placeAttempts.admit(place, 20)).isOne();
-            assertThat(workPlaceRows(review, "mentor_request")).isEmpty();
-            reviewEnded(review);
-
-            assertThat(placeAttempts.admit(place, 20)).isZero();
-            assertThat(owner.queryForList(
-                            "SELECT reason FROM review_feedback WHERE workspace_id=? AND review_id=? AND audience='WORK'",
-                            String.class,
-                            review.workspaceId(),
-                            review.reviewId()))
-                    .containsExactly("NO_FEEDBACK");
-
-            assertThat(workPlaceEvents(review)).singleElement().satisfies(event -> {
-                assertThat(event.get("disposition")).isEqualTo("RECORDED");
-                assertThat(event.get("reason")).isEqualTo("EXPIRED");
-            });
-            assertThat(workPlaceRows(review, "mentor_request")).isEmpty();
-        }
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            workPlaceSealed(review);
-            var place = new ReviewScope.WorkPlace(
-                    review.workspaceId(), review.item().itemId());
-            assertThat(placeAttempts.admit(place, 20)).isOne();
-            PostgreSQLTestContainer.ownerJdbc()
-                    .update(
-                            "UPDATE mentor_request SET deadline = now() - interval '1 second' WHERE review_id=?",
-                            review.reviewId());
-
-            assertThat(placeAttempts.control(place, 20)).isOne();
-
-            assertThat(workPlaceRows(review, "mentor_request")).singleElement().satisfies(request -> {
-                assertThat(request.get("state")).isEqualTo("EXPIRED");
-                assertThat(request.get("work_outcome")).isEqualTo("NOT_RUN");
-                assertThat(request.get("advice_outcome")).isNull();
-            });
-            assertThat(placeAttempts.claim(place, Duration.ofMinutes(5))).isEmpty();
-            assertThat(onWorkFeedback(review)).isEmpty();
-        }
-    }
-
-    /**
-     * Only a handoff that existed and expired reads as expired. An obvious pass has no handoff: the seal wrote none, so
-     * the work place has nothing to say. A Not met result that the practice's feedback mode or the workspace's work copy
-     * setting keeps off the work leaves no handoff either, and reads as withheld by that setting, never as a pass. A
-     * review with a public Not met result had one, so once it expires, and after retention deletes it, it reads as
-     * expired.
-     */
-    @Test
-    void shouldReadNothingToSayWhenTheSealWroteNoHandoffAndExpiredOnlyWhenOneExpired() {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            var sealed = workPlaceSealed(review, passRequest(review));
-
-            assertThat(handoffRows(review)).as("an obvious pass").isZero();
-            assertThat(workPlaces.prompt(sealed)).isEmpty();
-            assertThat(workPlaces.silence(sealed)).contains(WorkPlaceCompositions.Silence.NOTHING_TO_SAY);
-        }
-        try (var review = claimedReview(FeedbackMode.OFF)) {
-            var sealed = workPlaceSealed(review);
-
-            assertThat(handoffRows(review)).as("the practice is Off").isZero();
-            assertThat(workPlaces.prompt(sealed)).isEmpty();
-            assertThat(workPlaces.silence(sealed)).contains(WorkPlaceCompositions.Silence.NOT_ENABLED);
-        }
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            PracticeSettingsFixtures.workCopyOff(review.workspaceId());
-            var sealed = workPlaceSealed(review);
-
-            assertThat(handoffRows(review)).as("work copies are off").isZero();
-            assertThat(workPlaces.prompt(sealed)).isEmpty();
-            assertThat(workPlaces.silence(sealed)).contains(WorkPlaceCompositions.Silence.NOT_ENABLED);
-        }
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            var sealed = workPlaceSealed(review);
-            assertThat(handoffRows(review)).isOne();
-            var owner = PostgreSQLTestContainer.ownerJdbc();
-            owner.update(
-                    "UPDATE work_place_handoff SET expires_at = now() - interval '1 second'"
-                            + " WHERE workspace_id=? AND review_id=?",
-                    review.workspaceId(),
-                    review.reviewId());
-
-            assertThat(workPlaces.prompt(sealed)).as("expired").isEmpty();
-            assertThat(workPlaces.silence(sealed)).isEmpty();
-
-            owner.update(
-                    "DELETE FROM work_place_handoff WHERE workspace_id=? AND review_id=?",
-                    review.workspaceId(),
-                    review.reviewId());
-            assertThat(workPlaces.prompt(sealed)).as("deleted by retention").isEmpty();
-            assertThat(workPlaces.silence(sealed)).isEmpty();
-        }
-    }
-
-    /**
-     * The mentor's work-place decision runs with no personal context: a canary in the author's mentor memory, goal
-     * and conversation is absent from its input, the prompt that is the whole of the provider request. The review
-     * has a Not met public result, so the mentor has something to say.
-     */
-    @Test
-    void shouldKeepTheAuthorsPrivateContextOutOfTheWorkPlacesDecisionInput() {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            String canary = "work-place-canary-" + UUID.randomUUID();
-            seedPrivateContext(review, canary);
-            var sealed = workPlaceSealed(review);
-            var place = new ReviewScope.WorkPlace(
-                    review.workspaceId(), review.item().itemId());
-            assertThat(placeAttempts.admit(place, 20)).isOne();
-            reviewEnded(review);
-            var lease = placeAttempts.claim(place, Duration.ofMinutes(5)).orElseThrow();
-            assertThat(placeAttempts.sealed(lease)).contains(sealed);
-
-            var prompt = opened(sealed);
-
-            assertThat(List.of(
-                            prompt.system(),
-                            prompt.input(),
-                            prompt.toolName(),
-                            prompt.toolDescription(),
-                            prompt.toolParameters(),
-                            prompt.publicHistory(),
-                            Objects.requireNonNullElse(prompt.publicationContext(), "")))
-                    .noneMatch(text -> text.contains(canary));
-            assertThat(workPlaces.silence(sealed)).isEmpty();
-        }
-    }
-
-    /**
-     * The mentor writes for a person on the terms of their review, also on a model that their own choice does not name
-     * (ADR 0160, amendment of 2026-12-23). So the request for their practice page holds nothing that only the person's
-     * conversations with Hephaestus know: no memory, no goal and no message.
-     */
-    @Test
-    void shouldKeepWhatAPersonWithoutAChoiceToldTheMentorOutOfTheirPracticePagesRequest() {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            String canary = "practice-page-canary-" + UUID.randomUUID();
-            seedPrivateContext(review, canary);
-            unpinnedAndStaged(review);
-            jdbc.update("UPDATE account SET ai_choice=NULL, ai_choice_at=NULL WHERE id=?", review.developerId());
-            withMentorSelected(review, () -> seal(review));
-            assertThat(producer(review)).first().isEqualTo("MENTOR");
-            String digest = Objects.requireNonNull(jdbc.queryForObject(
-                    "SELECT admission_digest FROM review_job WHERE id=?",
-                    String.class,
-                    review.identity().jobId()));
-
-            var session = practicePages.prompt(
-                    new SealedReviewRef(
-                            review.workspaceId(),
-                            review.reviewId(),
-                            review.identity().jobId(),
-                            digest),
-                    review.developerId());
-
-            assertThat(session).get().isInstanceOfSatisfying(PracticePageCompositions.Session.Open.class, open -> {
-                var prompt = open.prompt();
-                assertThat(prompt.input()).contains("The failure cause is dropped");
-                assertThat(List.of(
-                                prompt.system(),
-                                prompt.input(),
-                                prompt.toolName(),
-                                prompt.toolDescription(),
-                                prompt.toolParameters()))
-                        .noneMatch(text -> text.contains(canary));
-            });
-        }
-    }
-
-    /** A review sealed for its work place: the author has not signed in, so the seal pins the work place. */
-    private SealedReviewRef workPlaceSealed(ClaimedReview review) {
-        return workPlaceSealed(review, request(review));
-    }
-
-    private SealedReviewRef workPlaceSealed(ClaimedReview review, AdmissionRequestDTO staged) {
-        unpinnedAndStaged(review, staged);
-        jdbc.update("UPDATE account SET status='UNCLAIMED' WHERE id=?", review.developerId());
-        withMentorSelected(review, () -> seal(review));
-        assertThat(producer(review)).first().isEqualTo("WORK_PLACE");
-        String digest = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT admission_digest FROM review_job WHERE id=?",
-                String.class,
-                review.identity().jobId()));
-        return new SealedReviewRef(
-                review.workspaceId(), review.reviewId(), review.identity().jobId(), digest);
-    }
-
-    /** The review's job ends, and the completion closes the review, as a producer other than LEGACY composes nothing. */
-    private void reviewEnded(ClaimedReview review) {
-        RuntimeJobTestData.updateJobs(
-                jdbc,
-                "UPDATE review_job SET status='COMPLETED',completed_at=now() WHERE workspace_id=? AND id=?",
-                review.workspaceId(),
-                review.identity().jobId());
-        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
-            ScheduledLocks.free(jdbc, ReviewJobCompletionService.class, "tick");
-            completion.tick();
-            assertThat(jdbc.queryForObject(
-                            "SELECT status FROM review WHERE workspace_id=? AND id=?",
-                            String.class,
-                            review.workspaceId(),
-                            review.reviewId()))
-                    .isEqualTo("COMPLETE");
-        });
-    }
-
-    /** The work place's attempts for the review, read under the work place's binding. */
-    private List<Map<String, @Nullable Object>> workPlaceAttempts(ClaimedReview review) {
-        return Objects.requireNonNull(transactions.execute(status -> {
-            owners.ofWorkPlaceJob(review.workspaceId(), review.item().itemId());
-            return jdbc.queryForList(
-                    "SELECT a.* FROM mentor_attempt a JOIN mentor_request r ON r.id = a.request_id"
-                            + " WHERE r.workspace_id=? AND r.review_id=?",
-                    review.workspaceId(),
-                    review.reviewId());
-        }));
-    }
-
-    /** As if the runner's tick passed since the claim found the review still running. */
-    private void recheckNow(ClaimedReview review) {
-        transactions.executeWithoutResult(status -> {
-            owners.ofWorkPlaceJob(review.workspaceId(), review.item().itemId());
-            jdbc.update(
-                    "UPDATE mentor_attempt a SET due_at = now() - interval '1 second' FROM mentor_request r"
-                            + " WHERE r.id = a.request_id AND r.workspace_id=? AND r.review_id=?",
-                    review.workspaceId(),
-                    review.reviewId());
-        });
-    }
-
-    /** The work place's rows of {@code table} for the review, read under the work place's binding. */
-    private List<Map<String, @Nullable Object>> workPlaceRows(ClaimedReview review, String table) {
-        return Objects.requireNonNull(transactions.execute(status -> {
-            owners.ofWorkPlaceJob(review.workspaceId(), review.item().itemId());
-            return jdbc.queryForList(
-                    "SELECT * FROM " + table + " WHERE workspace_id=? AND review_id=?",
-                    review.workspaceId(),
-                    review.reviewId());
-        }));
     }
 
     private List<Map<String, @Nullable Object>> onWorkFeedback(ClaimedReview review) {
@@ -3098,100 +1420,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 "SELECT id FROM feedback WHERE workspace_id=? AND review_id=? AND destination='ON_WORK'",
                 review.workspaceId(),
                 review.reviewId());
-    }
-
-    /** Every mentor row that names the account, as the table owner counts them. */
-    private long personalMentorRows(long account) {
-        var owner = PostgreSQLTestContainer.ownerJdbc();
-        long rows = 0;
-        for (String table : List.of("mentor_owner", "mentor_event", "mentor_request", "mentor_attempt"))
-            rows += Objects.requireNonNull(
-                    owner.queryForObject("SELECT count(*) FROM " + table + " WHERE account_id=?", Long.class, account));
-        return rows;
-    }
-
-    /** An answer that raises every result the session may decide, with a summary based on them. */
-    private ObjectNode raise(WorkPlaceCompositions.Prompt prompt) {
-        var resultIds = mapper.readTree(prompt.toolParameters())
-                .path("properties")
-                .path("decisions")
-                .path("items")
-                .path("properties")
-                .path("resultId")
-                .path("enum");
-        var answer = mapper.createObjectNode();
-        var decisions = answer.putArray("decisions");
-        var summary = answer.putObject("summary");
-        var basedOn = summary.putArray("basedOn");
-        for (var id : resultIds) {
-            decisions.addObject().put("resultId", id.asString()).put("disposition", "RAISE");
-            basedOn.add(id.asString());
-        }
-        summary.put("body", PLACE_SUMMARY);
-        answer.putArray("inline");
-        return answer;
-    }
-
-    /**
-     * A canary in the author's mentor memory, goal and conversation, written as the table owner, which row-level
-     * security does not limit.
-     */
-    private void seedPrivateContext(ClaimedReview review, String canary) {
-        var owner = PostgreSQLTestContainer.ownerJdbc();
-        long account = review.developerId();
-        long workspace = review.workspaceId();
-        owner.update("""
-                INSERT INTO personal_goal (account_id, goal_id, words, revision, workspace_id, workspace_revision) VALUES (?, ?, ?, 1, ?, 1)
-                ON CONFLICT (account_id) DO UPDATE SET goal_id = EXCLUDED.goal_id, words = EXCLUDED.words,
-                    workspace_id = EXCLUDED.workspace_id, workspace_revision = personal_goal.revision
-                """, account, UUID.randomUUID(), canary + "-goal", workspace);
-        UUID conversation = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO conversation (id, created_at, last_activity_at, account_id, workspace_id)
-                VALUES (?, now(), now(), ?, ?)
-                """, conversation, account, workspace);
-        owner.update("""
-                INSERT INTO conversation_entry (id, conversation_id, created_at, kind, seq, surface, text,
-                    workspace_id, account_id)
-                VALUES (?, ?, now(), 'USER', 1, 'APP', ?, ?, ?)
-                """, UUID.randomUUID(), conversation, canary + "-conversation", workspace, account);
-        owner.update(
-                "INSERT INTO mentor_owner (account_id, created_at) VALUES (?, now()) ON CONFLICT DO NOTHING", account);
-        UUID source = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO mentor_source (id, account_id, binding_id, workspace_id, container_id, native_message_id,
-                    producer, revision, state, transport, owner_kind, team_id)
-                VALUES (?, ?, NULL, ?, ?, ?, 'MENTOR', '1700000000.000100', 'LIVE', 'APP', 'PERSONAL', NULL)
-                """, source, account, workspace, "D-" + source, "canary-" + source);
-        UUID request = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO mentor_request (id, account_id, source_id, version, state, audience_transport,
-                    audience_container_id, scope_account_generation, scope_reader_epoch, scope_consent_epoch,
-                    scope_authority, opened_at, deadline, admitted_revision, admitted_source_ref, owner_kind)
-                VALUES (?, ?, ?, 1, 'OPEN', 'APP', 'T1', 1, 1, 1, 'PERSONAL', now(), now() + interval '1 hour',
-                    '1700000000.000100', 'app-message:1', 'PERSONAL')
-                """, request, account, source);
-        UUID mentorPlace = UUID.randomUUID();
-        owner.update(
-                "INSERT INTO mentor_place (id, account_id, kind, workspace_id, created_at) VALUES (?, ?, 'APP', ?, now())",
-                mentorPlace,
-                account,
-                workspace);
-        owner.update("""
-                INSERT INTO mentor_message (id, account_id, place_id, kind, native_id, request_id, text, created_at)
-                VALUES (?, ?, ?, 'QUESTION', ?, ?, ?, now())
-                """, UUID.randomUUID(), account, mentorPlace, "event-" + request, request, canary + "-memory");
-    }
-
-    /** The review's inbox reference, read as its work place: row-level security hides it from everyone else. */
-    private List<Map<String, @Nullable Object>> workPlaceEvents(ClaimedReview review) {
-        return Objects.requireNonNull(transactions.execute(status -> {
-            owners.ofWorkPlaceJob(review.workspaceId(), review.item().itemId());
-            return jdbc.queryForList(
-                    "SELECT * FROM mentor_event WHERE workspace_id=? AND review_id=?",
-                    review.workspaceId(),
-                    review.reviewId());
-        }));
     }
 
     @Test
@@ -3203,52 +1431,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     "UPDATE review SET feedback_producer=DEFAULT WHERE workspace_id=? AND id=?",
                     review.workspaceId(),
                     review.reviewId());
-            withMentorSelected(review, () -> seal(review));
+            seal(review);
             assertThat(producer(review)).containsExactly("LEGACY", "INHERITED", "LEGACY");
             assertThat(mentorEvents(review)).isEmpty();
-        }
-    }
-
-    @Test
-    void shouldSealAMentorReviewFromPublicInputsOnly() {
-        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            unpinnedAndStaged(review);
-            // A private history file that the staged inputs kept: the seal of a new producer never reads it again.
-            var canary = Base64.getEncoder().encodeToString("PRIVATE-HISTORY-CANARY".getBytes(StandardCharsets.UTF_8));
-            assertThat(jdbc.update(
-                            "UPDATE review_composition_basis SET payload=jsonb_set(payload, '{files,inputs/history/canary.md}',"
-                                    + " to_jsonb(?::text)) WHERE workspace_id=? AND job_id=?",
-                            canary,
-                            review.workspaceId(),
-                            review.identity().jobId()))
-                    .isOne();
-            var answer = new AtomicReference<AdmissionResponseDTO>();
-            withMentorSelected(
-                    review,
-                    () -> answer.set(compositionAdmissions.admit(
-                            review.identity(),
-                            new SealResultsRequestDTO(
-                                    3, review.reviewId(), review.identity().jobId(), 0),
-                            () -> {})));
-
-            assertThat(producer(review).getFirst()).isEqualTo("MENTOR");
-            assertThat(answer.get().practicePageSupport()).isNull();
-            assertThat(answer.get().conversationEligibility()).isNull();
-            assertThat(answer.get().privateHistory()).isNull();
-            assertThat(answer.get().privateProgress().decidedResultIds()).isEmpty();
-            assertThat(jdbc.queryForObject(
-                            "SELECT payload::text FROM review_composition_basis WHERE workspace_id=? AND job_id=?",
-                            String.class,
-                            review.workspaceId(),
-                            review.identity().jobId()))
-                    .doesNotContain("inputs/history/")
-                    .doesNotContain(canary);
-            assertThat(jdbc.queryForObject(
-                            "SELECT payload::text FROM work_place_handoff WHERE workspace_id=? AND review_id=?",
-                            String.class,
-                            review.workspaceId(),
-                            review.reviewId()))
-                    .doesNotContain(canary);
         }
     }
 
@@ -3256,7 +1441,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     void shouldKeepTheFirstSealsProducerForALaterJobAlsoAfterTheFirstJobIsGone() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             unpinnedAndStaged(review);
-            withMentorSelected(review, () -> seal(review));
+            seal(review);
             var sealed = jobs.findById(review.identity().jobId()).orElseThrow();
             var snapshot = assignments.review(sealed);
             var later = new ReviewJob();
@@ -3264,12 +1449,11 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             later.setReviewId(review.reviewId());
             later.setWorkspaceId(review.workspaceId());
 
-            // The gate is closed now, so only the pin can make the later job MENTOR.
             FeedbackProducerSelection.Choice inherited = transactions.execute(status ->
                     producerSelection.choose(later, snapshot, "b".repeat(64), FeedbackProducerSelection.TeamHold.NONE));
             assertThat(inherited)
                     .isEqualTo(new FeedbackProducerSelection.Choice(
-                            FeedbackProducer.MENTOR, FeedbackProducerReason.INHERITED));
+                            FeedbackProducer.LEGACY, FeedbackProducerReason.INHERITED));
             transactions.executeWithoutResult(status -> {
                 assertThat(jdbc.update(
                                 "DELETE FROM review_job WHERE workspace_id=? AND id=?",
@@ -3280,7 +1464,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                 later, snapshot, "b".repeat(64), FeedbackProducerSelection.TeamHold.NONE))
                         .as("the first job was pruned")
                         .isEqualTo(new FeedbackProducerSelection.Choice(
-                                FeedbackProducer.MENTOR, FeedbackProducerReason.INHERITED));
+                                FeedbackProducer.LEGACY, FeedbackProducerReason.INHERITED));
                 status.setRollbackOnly();
             });
         }
@@ -3288,27 +1472,12 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
     /** An author who may have a mentor, and a staged review that no seal pinned yet, as a producer-aware server writes. */
     private void unpinnedAndStaged(ClaimedReview review) {
-        unpinnedAndStaged(review, request(review));
-    }
-
-    private void unpinnedAndStaged(ClaimedReview review, AdmissionRequestDTO staged) {
         mayHaveMentor(review);
         jdbc.update(
                 "UPDATE review SET feedback_producer=NULL WHERE workspace_id=? AND id=?",
                 review.workspaceId(),
                 review.reviewId());
-        admission.stage(review.identity(), staged);
-    }
-
-    private void withMentorSelected(ClaimedReview review, Runnable seal) {
-        producers.setAllowMentorBeforeAdviceErasure(true);
-        producers.setMentorWorkspaceIds(Set.of(review.workspaceId()));
-        try {
-            seal.run();
-        } finally {
-            producers.setAllowMentorBeforeAdviceErasure(false);
-            producers.setMentorWorkspaceIds(Set.of());
-        }
+        admission.stage(review.identity(), request(review));
     }
 
     private void seal(ClaimedReview review) {
@@ -3344,22 +1513,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 review.developerId());
     }
 
-    /** Admits as the seal does: inside the copy fence that keeps an erasure out until the commit. */
-    private SealedReviewHandoff.Outcome sealHeld(SealedReviewHandoff.SealedReview sealed) {
-        copyFence.holdForCapture();
-        return mentorIntake.admit(sealed);
-    }
-
-    private SealedReviewHandoff.Outcome admitSealed(ClaimedReview review, String digest) {
-        return Objects.requireNonNull(transactions.execute(status -> sealHeld(new SealedReviewHandoff.SealedReview(
-                review.workspaceId(),
-                review.reviewId(),
-                review.identity().jobId(),
-                review.developerId(),
-                digest,
-                Instant.now()))));
-    }
-
     /** The review's mailbox events, read as their author: row-level security hides them from everyone else. */
     private List<Map<String, @Nullable Object>> mentorEvents(ClaimedReview review) {
         return Objects.requireNonNull(transactions.execute(status -> {
@@ -3369,27 +1522,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     review.workspaceId(),
                     review.reviewId());
         }));
-    }
-
-    @Test
-    void shouldHandTheWorkPlaceNothingWhenNoResultMaySpeakOnTheWork() {
-        try (var review = claimedReview(FeedbackMode.OFF)) {
-            admission.stage(review.identity(), request(review));
-            double nothingBefore = handoffs("skipped", "nothing_public");
-            compositionAdmissions.admit(
-                    review.identity(),
-                    new SealResultsRequestDTO(
-                            3, review.reviewId(), review.identity().jobId(), 0),
-                    () -> {});
-            assertThat(resultIds(review)).isNotEmpty();
-            assertThat(jdbc.queryForObject(
-                            "SELECT count(*) FROM work_place_handoff WHERE workspace_id=? AND review_id=?",
-                            Integer.class,
-                            review.workspaceId(),
-                            review.reviewId()))
-                    .isZero();
-            assertThat(handoffs("skipped", "nothing_public")).isEqualTo(nothingBefore + 1);
-        }
     }
 
     @Test
@@ -3544,6 +1676,49 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .singleElement()
                     .satisfies(value -> assertThat(value.reason()).isEqualTo("COPY_AUTHORITY_UNAVAILABLE"));
         }
+    }
+
+    /** The job keeps its captured work while it waits, and that does not keep a finished practice's own citations. */
+    @Test
+    void shouldKeepTheRefusalOfExpiredCitationsWhenTheirJobWaitedForItsNextAttempt() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            admission.stage(review.identity(), request(review));
+            UUID jobId = review.identity().jobId();
+            RuntimeJobTestData.updateJobs(jdbc, "UPDATE review_job SET status='QUEUED' WHERE id=?", jobId);
+            jdbc.update(
+                    "UPDATE review_item SET staged_payload=jsonb_set(staged_payload,'{evidence,expiresAt}',to_jsonb(CAST(? AS text)))"
+                            + " WHERE workspace_id=? AND review_id=? AND practice_id=? AND item_id=?",
+                    Instant.now().minusSeconds(1).toString(),
+                    review.workspaceId(),
+                    review.reviewId(),
+                    review.practiceId(),
+                    review.item().itemId());
+            RuntimeJobTestData.updateJobs(jdbc, "UPDATE review_job SET status='RUNNING' WHERE id=?", jobId);
+            var next = jobs.findById(jobId).orElseThrow();
+            assertThat(next.getAttempt()).isEqualTo(1);
+
+            assertThat(admission.sealIfComplete(new ResultAdmissionService.AdmissionIdentity(
+                            jobId, review.workspaceId(), next.getAttempt(), next.getRunId())))
+                    .isTrue();
+
+            assertThat(resultIds(review)).isEmpty();
+            assertThat(stagingStore.staged(review.workspaceId(), review.reviewId(), jobId))
+                    .singleElement()
+                    .satisfies(value -> {
+                        assertThat(value.candidate()).isNull();
+                        assertThat(value.reason()).isEqualTo("COPY_AUTHORITY_UNAVAILABLE");
+                    });
+        }
+    }
+
+    /** The recorded files of the review's job, by path and digest. */
+    private List<String> capturedFiles(ClaimedReview review) {
+        return jdbc.query(
+                "SELECT copy_id || ' ' || path || ' ' || sha256 FROM review_attempt_input"
+                        + " WHERE workspace_id=? AND job_id=? ORDER BY path",
+                (row, number) -> Objects.requireNonNull(row.getString(1)),
+                review.workspaceId(),
+                review.identity().jobId());
     }
 
     /** One model call of the job's current attempt that ended with this measured usage. */
@@ -7478,31 +5653,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
              "evidence":{},
              "coverage":{"source":"host","reads":1,"truncatedReads":0,"failedReads":0,"receipts":[],"complete":true}}
             """.formatted(question, RECORD, QUOTE));
-        return new AdmissionRequestDTO(
-                3,
-                review.reviewId(),
-                review.identity().jobId(),
-                review.identity().attempt(),
-                List.of(new SubmittedResultDTO(
-                        review.practiceSlug(),
-                        Long.toString(review.item().itemId()),
-                        review.itemVersion(),
-                        candidate,
-                        List.of())),
-                List.of(),
-                null);
-    }
-
-    /** A result that is met: an obvious pass, with nothing for the work place to say. */
-    private AdmissionRequestDTO passRequest(ClaimedReview review) {
-        var candidate = mapper.readTree("""
-            {"outcome":"MET","summary":"The export handler keeps the failure cause",
-             "explanation":"The pull request says its new export handler keeps the failure cause.",
-             "citations":[{"sourceKind":"scm.pull-request.core","sourcePath":"%s","path":"%s",
-               "startLine":3,"endLine":3,"quote":"%s"}],
-             "evidence":{},
-             "coverage":{"source":"host","reads":1,"truncatedReads":0,"failedReads":0,"receipts":[],"complete":true}}
-            """.formatted(RECORD, RECORD, QUOTE));
         return new AdmissionRequestDTO(
                 3,
                 review.reviewId(),

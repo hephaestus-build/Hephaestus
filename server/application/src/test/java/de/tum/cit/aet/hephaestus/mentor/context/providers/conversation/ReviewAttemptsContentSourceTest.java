@@ -11,6 +11,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.OutlineDocumentStates;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewAttemptHistory;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewAttemptHistory.RetainedAttempt;
@@ -48,6 +50,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
 
 class ReviewAttemptsContentSourceTest extends BaseUnitTest {
@@ -58,6 +61,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
     private final ItemSourceAccess source = mock(ItemSourceAccess.class);
     private final RegisteredItemLabels labels = mock(RegisteredItemLabels.class);
     private final ItemIndexService items = mock(ItemIndexService.class);
+    private final OutlineDocumentStates documents = mock(OutlineDocumentStates.class);
 
     private final PracticeAssessments assessments = new PracticeAssessments(
             mock(ResultHistoryQuery.class),
@@ -71,7 +75,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
         when(source.permits(RuntimeReviewTestData.ITEM, SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .thenReturn(true);
         return new ReviewAttemptsContentSource(
-                jobs, assignments, assessments, List.of(source), labels, items, new JsonMapper());
+                jobs, assignments, assessments, List.of(source), labels, items, documents, new JsonMapper());
     }
 
     private final Map<UUID, List<ReviewAssignmentQuery.Retained>> attribution = new HashMap<>();
@@ -124,6 +128,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
                 .thenReturn(Map.of(
                         2L,
                         new ItemLabel(2, "Guide", "Onboarding guide", "document", 69, null, "https://docs/x", null)));
+        when(documents.live(1L, List.of(20L))).thenReturn(Set.of(20L));
         var attempts = attempts();
         var payload = attempts.overview(1, 5);
         var row = payload.path("attempts").get(0);
@@ -195,7 +200,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
                                 ReviewStopReason.PREPARATION_FAILED,
                                 new ReviewAssignmentQuery.AssignmentCounts(1, 0, 0, 1, 0))));
         var reader = new ReviewAttemptsContentSource(
-                jobs, assignments, assessments, List.of(source), labels, items, new JsonMapper());
+                jobs, assignments, assessments, List.of(source), labels, items, documents, new JsonMapper());
         var detail = reader.read(
                         1,
                         5,
@@ -311,7 +316,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
 
         // No source is consulted: the developer filter comes first.
         var payload = new ReviewAttemptsContentSource(
-                        jobs, assignments, assessments, List.of(source), labels, items, new JsonMapper())
+                        jobs, assignments, assessments, List.of(source), labels, items, documents, new JsonMapper())
                 .overview(1, 5);
 
         assertThat(payload.path("attempts")).isEmpty();
@@ -327,7 +332,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
         listed(unknown);
         attributed(unknown, List.of());
         var attempts = new ReviewAttemptsContentSource(
-                jobs, assignments, assessments, List.of(source), labels, items, new JsonMapper());
+                jobs, assignments, assessments, List.of(source), labels, items, documents, new JsonMapper());
 
         var answer = attempts.read(
                 1, 5, "inputs/context/review_attempts/pull_request/42.json", ConversationContextRequest.Sources.NONE);
@@ -362,7 +367,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
         };
 
         new ReviewAttemptsContentSource(
-                        jobs, assignments, assessments, List.of(source), labels, items, new JsonMapper())
+                        jobs, assignments, assessments, List.of(source), labels, items, documents, new JsonMapper())
                 .contribute(
                         new ConversationContextRequest(1L, 5L, UUID.randomUUID(), null, Access.FULL, sources),
                         new HashMap<>());
@@ -370,11 +375,52 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
         assertThat(named).containsExactly("42 " + ReviewAttemptsContentSource.OUTPUT_KEY);
     }
 
+    /**
+     * The file holds the title of a document exactly when the turn records the document for it. The handoff refuses the
+     * whole context when it names a document that is not live.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldGiveTheTitleOfAReviewedDocumentAndNameItOnlyWhileItIsLive(boolean live) {
+        var document = new ItemRef(1, ASSIGNMENT.itemId(), new ItemKind("docs.document"), 69L, null, null);
+        var run = RuntimeReviewTestData.job();
+        attributed(run, List.of(new ReviewAssignmentQuery.Retained(ASSIGNMENT, document, 5L)));
+        listed(run);
+        var label = new ItemLabel(
+                ASSIGNMENT.itemId(), "Guide", "Guide", "document", null, "Notes", null, IntegrationKind.OUTLINE);
+        when(labels.modelLabels(1L, List.of(document))).thenReturn(Map.of(ASSIGNMENT.itemId(), label));
+        when(items.findAll(1L, List.of(ASSIGNMENT.itemId()))).thenReturn(Map.of(ASSIGNMENT.itemId(), document));
+        when(documents.live(1L, List.of(69L))).thenReturn(live ? Set.of(69L) : Set.of());
+        when(source.kinds()).thenReturn(Set.of(document.kind()));
+        when(source.permits(document, SourceUsePurpose.CONVERSATIONAL_MENTORING))
+                .thenReturn(true);
+        var named = new ArrayList<String>();
+        var sources = new ConversationContextRequest.Sources() {
+            @Override
+            public void outlineDocument(long documentId, String file) {
+                named.add(documentId + " " + file);
+            }
+        };
+
+        var files = new HashMap<String, byte[]>();
+        new ReviewAttemptsContentSource(
+                        jobs, assignments, assessments, List.of(source), labels, items, documents, new JsonMapper())
+                .contribute(
+                        new ConversationContextRequest(1L, 5L, UUID.randomUUID(), null, Access.FULL, sources), files);
+
+        var rows = new JsonMapper()
+                .readTree(files.get(ReviewAttemptsContentSource.OUTPUT_KEY))
+                .path("attempts");
+        assertThat(rows).hasSize(1);
+        assertThat(rows.get(0).at("/work/title").asString()).isEqualTo(live ? "Guide" : "document");
+        assertThat(named).isEqualTo(live ? List.of("69 " + ReviewAttemptsContentSource.OUTPUT_KEY) : List.<String>of());
+    }
+
     @Test
     void shouldAnswerOnlyItsOwnItemPathsAndSayNotFoundForWorkWithoutAttempts() {
         when(jobs.recent(eq(1L), any(), anyInt())).thenReturn(List.of());
         var attempts = new ReviewAttemptsContentSource(
-                jobs, assignments, assessments, List.of(), labels, items, new JsonMapper());
+                jobs, assignments, assessments, List.of(), labels, items, documents, new JsonMapper());
 
         assertThat(attempts.read(
                         1,

@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
+import de.tum.cit.aet.hephaestus.delivery.action.SlackRefusal;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
@@ -142,12 +143,10 @@ class SlackJoinAdapter implements ActionAdapter {
                 return new ActionResult.Cancelled(ActionStopReason.SILENCED);
             // The workspace stopped during this attempt, before anything left.
             if (failed.isNotConnected() && !active(workspace)) return new ActionResult.NotWritten(UNTIL_RESUME);
-            if (failed.isRateLimited())
-                return new ActionResult.NotWritten(
-                        Duration.ofMillis(Math.max(REREAD.toMillis(), failed.retryAfterMillis())));
+            if (failed.isRefusedForNow()) return new ActionResult.NotWritten(failed.retryAfter(REREAD));
             return failed.isOutcomeUnknown()
                     ? new ActionResult.Reread(REREAD)
-                    : new ActionResult.Failed(ActionStopReason.REJECTED);
+                    : new SlackRefusal(failed.slackError()).end(attempt);
         }
     }
 

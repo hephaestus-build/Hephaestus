@@ -16,8 +16,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoun
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationEventDTO.GitHubInstallationDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.io.IOException;
@@ -30,6 +30,8 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -109,9 +111,31 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
         Workspace workspace = persistedWorkspace(event);
         assertThat(workspace.getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
         assertThat(workspace.getAccountLogin()).isEqualTo("HephaestusTest");
-        assertThat(workspace.getRepositorySelection()).isEqualTo(RepositorySelection.ALL);
         assertThat(output)
                 .doesNotContain("Could not verify installation status", "GitHub App credentials not configured");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"all", "selected"})
+    void shouldFollowExactlyTheRepositoriesOfTheInstallationAndStoreNoChoice(String reported) {
+        var event = objectMapper.readValue("""
+                {"action": "created",
+                 "installation": {"id": 5101, "app_id": 1, "target_type": "Organization", "repository_selection": "%s",
+                                  "account": {"id": 5102, "login": "choice", "type": "Organization"}},
+                 "repositories": [{"id": 5103, "name": "one", "full_name": "choice/one", "private": true},
+                                  {"id": 5104, "name": "two", "full_name": "choice/two", "private": false}]}
+                """.formatted(reported), GitHubInstallationEventDTO.class);
+        when(appTokens.isInstallationSuspended(5101L)).thenReturn(false);
+
+        handle(handler, event);
+
+        Workspace workspace = persistedWorkspace(event);
+        assertThat(jdbc.queryForList(
+                        "SELECT name_with_owner FROM repository_to_monitor WHERE workspace_id = ?",
+                        String.class,
+                        workspace.getId()))
+                .containsExactlyInAnyOrder("choice/one", "choice/two");
+        assertThat(WorkspaceTestFixtures.selectionOf(workspace.getId())).isNull();
     }
 
     @Test
@@ -135,7 +159,7 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
         handle(handler, deleted);
         var old = Objects.requireNonNull(deleted.installation());
         var reinstalled = new GitHubInstallationDTO(
-                old.id() + 1, old.appId(), old.targetType(), "all", old.permissions(), old.events(), old.account());
+                old.id() + 1, old.appId(), old.targetType(), old.permissions(), old.events(), old.account());
         when(appTokens.isInstallationSuspended(reinstalled.id())).thenReturn(false);
 
         handle(handler, new GitHubInstallationEventDTO("created", reinstalled, List.of()));
@@ -221,21 +245,6 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
         assertThat(providerSuspends(event)).isFalse();
         assertThat(paused.resume()).isTrue();
         assertThat(paused.getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
-    }
-
-    @Test
-    void shouldTakeANewRepositorySelectionWhileAnAdminPausesTheWorkspace() throws IOException {
-        var event = loadPayload("installation.created");
-        Workspace workspace = createWorkspaceFor(event);
-        workspace.setRepositorySelection(RepositorySelection.SELECTED);
-        workspace.suspend();
-        workspaceRepository.saveAndFlush(workspace);
-
-        handle(handler, new GitHubInstallationEventDTO("new_permissions_accepted", event.installation(), List.of()));
-
-        Workspace paused = persistedWorkspace(event);
-        assertThat(paused.getRepositorySelection()).isEqualTo(RepositorySelection.ALL);
-        assertThat(paused.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
     }
 
     @Test

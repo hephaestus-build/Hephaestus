@@ -33,6 +33,7 @@ class DefinerFunctionAllowlistDatabaseTest {
 
     /** Every definer function the application role may call, each a narrow job that crosses a boundary on purpose. */
     private static final Set<String> ALLOWED = Set.of(
+            "public.any_workspace_awaits_team_sync(workspaces bigint[], since timestamp with time zone)",
             "public.captured_version_facts(workspace bigint, works bigint[], versions uuid[], row_lock text)",
             "public.card_command_keys(feedback_ids uuid[])",
             "public.card_command_export(command_keys jsonb)",
@@ -49,8 +50,10 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.record_review_feedback(p_workspace bigint, p_review uuid, p_audience character varying,"
                     + " p_account bigint, p_state character varying, p_reason character varying, may_create boolean)",
             "public.person_review_feedback()",
-            "public.erase_person_review_feedback(work_reason character varying)",
+            "public.erase_person_review_feedback()",
             "public.workspaces_with_expired_review_feedback(cutoff timestamp with time zone)",
+            "public.practice_workflows(p_workspace bigint, p_ids bigint[])",
+            "public.delete_practice_workflows(p_workspace bigint)",
             "public.workspace_feedback_defaults(p_workspace bigint)",
             "public.workspace_feedback_sending(p_workspace bigint)",
             "public.workspace_review_scope(p_workspace bigint)",
@@ -67,7 +70,6 @@ class DefinerFunctionAllowlistDatabaseTest {
                     + " after_due timestamp with time zone, after_id uuid, skip_workspace_ids bigint[],"
                     + " skip_account_ids bigint[], max_rows integer)",
             "public.mentor_call_source(attempt uuid, epoch bigint)",
-            "public.mentor_call_source(attempt uuid, epoch bigint, now timestamp with time zone)",
             "public.mentor_effect_action_owner(action uuid)",
             "public.mentor_effect_owner(effect uuid)",
             "public.mentor_erase_member(account bigint, store text)",
@@ -76,12 +78,7 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.mentor_erase_workspace(workspace bigint)",
             "public.mentor_member_rows(account bigint, store text)",
             "public.mentor_retract_states(originals uuid[])",
-            "public.mentor_review_due(lim integer, max_claims integer)",
-            "public.mentor_review_oldest_waiting()",
-            "public.mentor_review_owners(after bigint, lim integer)",
             "public.mentor_review_teams(after_workspace bigint, after_team uuid, lim integer)",
-            "public.mentor_review_work_places(after_workspace bigint, after_place bigint, lim integer)",
-            "public.mentor_review_work_places_due(lim integer, max_claims integer, now timestamp with time zone)",
             "public.mentor_source_owner(binding bigint, container text, message text)",
             "public.own_mentoring_plans(p_workspace bigint, p_held uuid)",
             "public.person_mentoring_plans()",

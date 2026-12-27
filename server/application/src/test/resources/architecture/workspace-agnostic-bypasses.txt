@@ -79,7 +79,6 @@ de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.transitionStatusOwnedB
 de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.transitionToCancelled(java.util.UUID, java.time.Instant, java.lang.String, de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCancellationReason, java.util.Collection)
 de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.transitionToRefused(java.util.UUID, java.util.UUID, int, java.time.Instant, de.tum.cit.aet.hephaestus.reviews.job.RefusalOutcome, tools.jackson.databind.JsonNode)
 de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRetentionService
-de.tum.cit.aet.hephaestus.mentor.job.WorkPlaceHandoffRepository.deleteExpired(java.time.Instant, int)
 de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper
 de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRepository.cancelAll(java.util.Collection)
 de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRepository.cancelPersonalAnswers(long)
@@ -136,8 +135,6 @@ de.tum.cit.aet.hephaestus.aimodels.usage.NewWorkspaceBudgetService
 de.tum.cit.aet.hephaestus.aimodels.usage.UnknownCostSampler
 de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateFetchScheduler
 de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateRepository
-de.tum.cit.aet.hephaestus.work.contributors.ContributorController
-de.tum.cit.aet.hephaestus.work.contributors.github.ContributorService
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository.countChangedSinceInCoverage(java.util.UUID, long, long, java.time.Instant)
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository.dropReasoningInTreesOf([Ljava.util.UUID;)
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository.findDueForRetention(long, de.tum.cit.aet.hephaestus.accounts.privacy.spi.DueWorkKind, java.lang.Long, de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository$DuePage, int)
@@ -290,6 +287,8 @@ de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitBucketSweeper
 de.tum.cit.aet.hephaestus.accounts.auth.webauthn.PasskeyChallengeRepository
 de.tum.cit.aet.hephaestus.accounts.auth.webauthn.PasskeyCredentialRepository
 de.tum.cit.aet.hephaestus.accounts.auth.webauthn.PasskeyRecoveryCodeRepository
+de.tum.cit.aet.hephaestus.operations.contributors.ContributorController
+de.tum.cit.aet.hephaestus.operations.contributors.github.ContributorService
 de.tum.cit.aet.hephaestus.operations.browserfaults.BrowserFaultsController
 de.tum.cit.aet.hephaestus.platform.persistence.DatabaseSizeMonitor
 de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrierMonitor
@@ -425,6 +424,7 @@ de.tum.cit.aet.hephaestus.work.scm.RecordedScmWorkRepository.withUnlinkedAuthors
 de.tum.cit.aet.hephaestus.work.scm.RecordedScmWorkRepository.workspacesOf(de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasureRepository.addressesOf(java.util.Collection)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasureRepository.heldBySomeoneNotErased(long, java.lang.String)
+de.tum.cit.aet.hephaestus.work.scm.workspace.UnclaimedTeamRetentionJob
 de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository.completeActiveJob(long, de.tum.cit.aet.hephaestus.work.sync.SyncJobStatus, java.lang.String, java.lang.Integer, java.lang.Integer, java.util.Map, java.util.Collection)
 de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository.findAbandoned(long)
 de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository.findCancelFlags(java.util.Collection)
@@ -595,6 +595,7 @@ de.tum.cit.aet.hephaestus.work.scm.workspace.ExcludedRepositoryWithdrawalService
 de.tum.cit.aet.hephaestus.work.scm.workspace.ManualMonitorGrants
 de.tum.cit.aet.hephaestus.work.scm.workspace.ManualRepositoryMonitorService
 de.tum.cit.aet.hephaestus.work.scm.workspace.ScmMemberRepository
+de.tum.cit.aet.hephaestus.work.scm.workspace.ScmMemberRepository.withTeams(java.util.List)
 de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService
 de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceTeamLabelService
 de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabManualRepositoryMonitor
@@ -636,13 +637,10 @@ de.tum.cit.aet.hephaestus.mentor.runtime.MentorPlaceRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRepository
-de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewWaiting
-de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewWaitingRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorSourceRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamAttemptRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamOwnerRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamQuestionRepository
-de.tum.cit.aet.hephaestus.mentor.runtime.MentorWorkPlaceRepository
 de.tum.cit.aet.hephaestus.delivery.notification.ClosedWorkspaceEmails
 de.tum.cit.aet.hephaestus.delivery.notification.NotificationRedeliveryJob
 de.tum.cit.aet.hephaestus.delivery.notification.OverduePublicationMeter
@@ -682,6 +680,7 @@ de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository.oldestWaitingOnWork
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository.workspacesWithExpiredFeedback(java.time.Instant)
 de.tum.cit.aet.hephaestus.mentor.feedback.ReviewFeedbackRepository.workspacesWithExpired(java.time.Instant)
 de.tum.cit.aet.hephaestus.mentor.feedback.WorkCopyGenerationRepository.absorbAccount(long, long)
+de.tum.cit.aet.hephaestus.mentor.feedback.adapter.DeliveredFeedbackRepository.count(java.time.LocalDateTime, java.time.LocalDateTime)
 de.tum.cit.aet.hephaestus.mentor.feedback.delivery.ConversationFeedbackTtlSweeper.sweep()
 de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoalController
 de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoalRepository
@@ -730,6 +729,7 @@ de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackFilingReposi
 de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackNotificationQueryService
 de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackRepository.countByAccountIdAndCreatedAtGreaterThanEqual(long, java.time.Instant)
 de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackRepository.findForAdmin(java.lang.String, org.springframework.data.domain.Pageable)
+de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackRepository.findWorkspaceOfReport(java.util.UUID)
 de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackRepository.findWorkspacesOfReports(long)
 de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackRepository.lockSubmission(long)
 de.tum.cit.aet.hephaestus.operations.productfeedback.RoutingService
@@ -775,6 +775,7 @@ de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository.lockTeamWorkspacesForSh
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceService
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugHistoryRepository
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugReservationRepository
+de.tum.cit.aet.hephaestus.work.workspace.WorkspaceSyncStateRepository.anyAwaitsTeamSync([Ljava.lang.Long;, java.time.Instant)
 de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositoryMonitorQueryAdapter.workspacesMonitoring(long)
 de.tum.cit.aet.hephaestus.workspaces.instance.PublicActivityChoiceRepository
 de.tum.cit.aet.hephaestus.workspaces.onboarding.PublicActivityOnboardingService

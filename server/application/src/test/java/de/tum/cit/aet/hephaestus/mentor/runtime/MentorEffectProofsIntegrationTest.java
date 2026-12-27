@@ -92,12 +92,6 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
     private MentorAttemptRepository attemptRows;
 
     @Autowired
-    private MentorReviewSignals signals;
-
-    @Autowired
-    private ReviewEndings endings;
-
-    @Autowired
     private ExhaustedClaims exhausted;
 
     @Autowired
@@ -213,9 +207,7 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
                 authorization,
                 sourceEvidence,
                 List.of(rules),
-                signals,
-                exhausted,
-                endings);
+                exhausted);
     }
 
     @Test

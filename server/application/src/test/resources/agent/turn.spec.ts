@@ -2628,8 +2628,8 @@ void test("a native turn records a named proxy stall and makes no repair call", 
 	}
 });
 
-void test("a turn fails as stalled when the proxy answers a call with a stall or a paused provider", async () => {
-	for (const code of ["upstream_stalled", "upstream_paused"]) {
+void test("a turn fails as stalled when the proxy answers a call with a stall, a paused provider or the end of a capacity lease", async () => {
+	for (const code of ["upstream_stalled", "upstream_paused", "capacity_lease_ended"]) {
 		const proxy = await proxyAnswering((response) => {
 			response.writeHead(code === "upstream_stalled" ? 504 : 503, {
 				"content-type": "application/json",
@@ -2643,6 +2643,7 @@ void test("a turn fails as stalled when the proxy answers a call with a stall or
 
 			assert.equal(end.outcome, "FAILED", code);
 			assert.equal(end.reason, "STALLED", code);
+			assert.equal(end.detail, code);
 		} finally {
 			proxy.close();
 		}

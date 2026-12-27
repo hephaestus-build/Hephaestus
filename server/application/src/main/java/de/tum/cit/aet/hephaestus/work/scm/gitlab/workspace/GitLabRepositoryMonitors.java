@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
+import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter.Discovery;
@@ -49,6 +50,7 @@ public class GitLabRepositoryMonitors {
     private final RepositoryMonitorCommands monitorCommands;
     private final RepositoryRepository repositoryRepository;
     private final WorkspaceProviderAccounts providerAccounts;
+    private final WorkspaceSyncStates states;
     private final ConnectionLocks locks;
     private final ActiveGitLabStops stops;
     private final SyncTargetProvider syncTargetProvider;
@@ -61,6 +63,7 @@ public class GitLabRepositoryMonitors {
             RepositoryMonitorCommands monitorCommands,
             RepositoryRepository repositoryRepository,
             WorkspaceProviderAccounts providerAccounts,
+            WorkspaceSyncStates states,
             ConnectionLocks locks,
             ActiveGitLabStops stops,
             SyncTargetProvider syncTargetProvider,
@@ -71,6 +74,7 @@ public class GitLabRepositoryMonitors {
         this.monitorCommands = monitorCommands;
         this.repositoryRepository = repositoryRepository;
         this.providerAccounts = providerAccounts;
+        this.states = states;
         this.locks = locks;
         this.stops = stops;
         this.syncTargetProvider = syncTargetProvider;
@@ -115,6 +119,7 @@ public class GitLabRepositoryMonitors {
             return 0;
         }
         String group = policy.accountLogin();
+        boolean selected = states.followsSelectedOnly(workspaceId);
         List<RepositoryToMonitor> own = new ArrayList<>(monitors.monitors(workspaceId));
         int created = 0;
         // Callers may hand in repositories a finished transaction loaded; they are read again here, as stored now.
@@ -142,7 +147,7 @@ public class GitLabRepositoryMonitors {
                     .sorted(Comparator.comparing(RepositoryToMonitor::getId))
                     .toList();
             if (same.isEmpty()) {
-                if (workspaceScopeFilter.startsMonitoring(policy, path, discovery)) {
+                if (workspaceScopeFilter.startsMonitoring(group, selected, path, discovery)) {
                     if (own.stream().anyMatch(monitor -> path.equals(monitor.getNameWithOwner()))) {
                         log.warn(
                                 "Skipped repository monitor: reason=nameHeldByAnotherMonitor, workspaceId={}, repoId={}",

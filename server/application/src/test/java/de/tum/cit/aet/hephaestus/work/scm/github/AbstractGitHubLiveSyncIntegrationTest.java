@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReadersRead;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Duration;
@@ -151,7 +150,6 @@ public abstract class AbstractGitHubLiveSyncIntegrationTest extends BaseGitHubLi
         ws.setDisplayName(githubOrganization());
         ws.setAccountLogin(githubOrganization());
         ws.setAccountType(AccountType.ORG);
-        ws.setRepositorySelection(RepositorySelection.ALL);
         Workspace saved = workspaceRepository.save(ws);
 
         // Provider classification + installation id live on the Connection registry,
@@ -192,7 +190,7 @@ public abstract class AbstractGitHubLiveSyncIntegrationTest extends BaseGitHubLi
         RepositoryToMonitor monitor = new RepositoryToMonitor();
         monitor.setNameWithOwner(fullName);
         monitor.setNativeId(fixtureService.getRepositoryInfo(fullName).databaseId());
-        monitor.setWorkspace(workspace);
+        monitor.setWorkspaceId(workspace.getId());
         return repositoryToMonitorRepository.save(monitor);
     }
 

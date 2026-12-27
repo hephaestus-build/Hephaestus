@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabCo
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
@@ -162,7 +161,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
                 GitHubAccountType.ORGANIZATION,
                 null,
                 List.of());
-        assertThat(binding.report(reported, RepositorySelection.SELECTED).workspaceId())
+        assertThat(binding.report(reported).workspaceId())
                 .as("a returned workspace starts a synchronization")
                 .isNull();
         // A pending removal refuses the bind first. Without it, the state of the connection has to refuse it.
@@ -193,9 +192,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
 
         assertThat(state(connected)).isEqualTo(ConnectionState.ACTIVE);
         assertThat(state(ended)).isEqualTo(ConnectionState.DISCONNECTED);
-        assertThat(workspace(ended))
-                .extracting(Workspace::getAccountLogin, Workspace::getRepositorySelection)
-                .containsExactly(before.getAccountLogin(), before.getRepositorySelection());
+        assertThat(workspace(ended)).extracting(Workspace::getAccountLogin).isEqualTo(before.getAccountLogin());
         assertThat(workspace(ended).getOrganizationId()).isNull();
     }
 
@@ -223,22 +220,19 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
         var before = workspace(connection);
 
         binding.reportSuspension(installation.id(), true);
-        transactions.executeWithoutResult(status -> binding.reportSelection(
-                new InstallationData(
-                        installation.id(),
-                        installation.accountId(),
-                        installation.login(),
-                        GitHubAccountType.ORGANIZATION,
-                        null,
-                        List.of()),
-                "selected"));
+        transactions.executeWithoutResult(status -> binding.reportAccount(new InstallationData(
+                installation.id(),
+                installation.accountId(),
+                installation.login(),
+                GitHubAccountType.ORGANIZATION,
+                null,
+                List.of())));
         lifecycle.handleAccountRename(
                 installation.id(), installation.login(), "renamed-" + installation.accountId(), Instant.now());
 
         assertThat(workspace(connection))
-                .extracting(Workspace::getStatus, Workspace::getRepositorySelection, Workspace::getAccountLogin)
-                .containsExactly(
-                        Workspace.WorkspaceStatus.ACTIVE, before.getRepositorySelection(), before.getAccountLogin());
+                .extracting(Workspace::getStatus, Workspace::getAccountLogin)
+                .containsExactly(Workspace.WorkspaceStatus.ACTIVE, before.getAccountLogin());
     }
 
     @Test

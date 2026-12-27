@@ -181,7 +181,8 @@ class GitLabEventInterceptorTest {
                 .thenReturn(Optional.of(Objects.requireNonNull(provider.getId())));
         ReflectionTestUtils.setField(workspace, "id", WORKSPACE_ID);
         workspace.setAccountLogin(GROUP);
-        when(scopeFilter.isWorkspaceAllowed(workspace)).thenReturn(true);
+        when(scopeFilter.isWorkspaceAllowed(GROUP)).thenReturn(true);
+        when(scopeFilter.isWorkspaceAllowed(RENAMED_GROUP)).thenReturn(true);
         when(workspaces.find(WORKSPACE_ID)).thenReturn(Optional.of(workspace));
         when(projectAdmission.followed(eq(WORKSPACE_ID), eq(CONNECTION_ID), anyLong()))
                 .thenReturn(true);
@@ -507,10 +508,10 @@ class GitLabEventInterceptorTest {
             var project = repository(PROJECT_A, path);
             var own = monitor(55L, path);
             own.setNativeId(PROJECT_A);
-            var credential = new Credential(CONNECTION_ID, 1, 1);
+            var credential = new Credential(CONNECTION_ID, 1, 1, 1L);
             var before =
                     new ReadersRead(WORKSPACE_ID, own.getId(), PROJECT_A, PROVIDER_ID, 1, Instant.EPOCH, credential);
-            var afterCredential = result.equals("rotated") ? new Credential(CONNECTION_ID, 2, 1) : credential;
+            var afterCredential = result.equals("rotated") ? new Credential(CONNECTION_ID, 2, 1, 2L) : credential;
             var after = new ReadersRead(
                     WORKSPACE_ID, own.getId(), PROJECT_A, PROVIDER_ID, 1, Instant.EPOCH, afterCredential);
             when(projectAdmission.beginRepositoryReads(any()))
@@ -668,7 +669,7 @@ class GitLabEventInterceptorTest {
             var own = monitor(55L, path);
             own.setNativeId(PROJECT_A);
             when(monitors.monitorsOf(WORKSPACE_ID, PROJECT_A)).thenReturn(List.of(own));
-            var credential = new Credential(CONNECTION_ID, 1, 1);
+            var credential = new Credential(CONNECTION_ID, 1, 1, 1L);
             var read = new ReadersRead(WORKSPACE_ID, own.getId(), PROJECT_A, PROVIDER_ID, 1, Instant.EPOCH, credential);
             when(projectAdmission.beginRepositoryReads(any()))
                     .thenReturn(new RepositoryReads(
@@ -856,7 +857,7 @@ class GitLabEventInterceptorTest {
         @Test
         void shouldKeepHandlingAMonitoredRepositoryTheFilterStillAllows() {
             when(monitors.monitorsPath(WORKSPACE_ID, GROUP + "/selected")).thenReturn(true);
-            when(scopeFilter.isRepositoryAllowed(workspace, GROUP + "/selected"))
+            when(scopeFilter.isGroupRepositoryAllowed(GROUP, GROUP + "/selected"))
                     .thenReturn(true);
 
             Repository selected = repository(PROJECT_A, GROUP + "/selected");

@@ -1,17 +1,27 @@
 package de.tum.cit.aet.hephaestus.reviews.context;
 
+import de.tum.cit.aet.hephaestus.agentruns.gateway.WorkspaceBudgetExceededException;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
+import de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions;
+import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileVisitResult;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.PosixFilePermission;
+import java.util.EnumSet;
 import java.util.UUID;
 import org.apache.commons.io.FileUtils;
 
 /**
  * The paths of the evidence folders under the jobs root: where an attempt's folder is, which relative paths stay
- * inside a folder, the digest check of a captured file, and the removal of a folder.
+ * inside a folder, what may be staged into it and how, the digest check of a captured file, and the removal of a folder.
  */
 final class EvidenceFolders {
     private EvidenceFolders() {}
@@ -52,5 +62,75 @@ final class EvidenceFolders {
         } catch (IOException exception) {
             throw new UncheckedIOException(exception);
         }
+    }
+
+    /** Refuses inputs that do not fit in a sandbox's workspace. */
+    static void requireBudget(PreparedEvidence inputs) {
+        long bytes = 0;
+        try {
+            for (byte[] value : inputs.files().values()) bytes = Math.addExact(bytes, value.length);
+            for (var directory : inputs.directories()) {
+                try (var entries = Files.walk(directory.source())) {
+                    var files = entries.filter(path -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
+                            .iterator();
+                    while (files.hasNext()) {
+                        bytes = Math.addExact(bytes, Files.size(files.next()));
+                        checkBudget(bytes);
+                    }
+                }
+            }
+            for (var entry : inputs.filesOnDisk().entrySet()) {
+                if (inputs.directories().stream()
+                        .noneMatch(directory -> entry.getKey().startsWith(directory.target()))) {
+                    bytes = Math.addExact(bytes, Files.size(entry.getValue()));
+                    checkBudget(bytes);
+                }
+            }
+            checkBudget(bytes);
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
+    }
+
+    private static void checkBudget(long bytes) {
+        long budget = SandboxGatewaySessions.WORKSPACE_BYTE_BUDGET;
+        if (bytes > budget) {
+            throw new WorkspaceBudgetExceededException(bytes, budget);
+        }
+    }
+
+    static void copyDirectory(Path source, Path target) throws IOException {
+        if (!Files.isDirectory(source, LinkOption.NOFOLLOW_LINKS) || Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IllegalArgumentException("Invalid or overlapping prepared directory");
+        }
+        Files.walkFileTree(source, new SimpleFileVisitor<>() {
+            @Override
+            public FileVisitResult preVisitDirectory(Path directory, BasicFileAttributes attributes)
+                    throws IOException {
+                Files.createDirectories(target.resolve(source.relativize(directory)));
+                return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
+                if (!attributes.isRegularFile())
+                    throw new IllegalArgumentException("Prepared directory contains a non-regular file");
+                Path destination = target.resolve(source.relativize(file));
+                Files.copy(file, destination);
+                makeReadOnly(destination, file);
+                return FileVisitResult.CONTINUE;
+            }
+        });
+    }
+
+    static void makeReadOnly(Path target, Path source) throws IOException {
+        var permissions = EnumSet.of(
+                PosixFilePermission.OWNER_READ, PosixFilePermission.GROUP_READ, PosixFilePermission.OTHERS_READ);
+        if (Files.isExecutable(source)) {
+            permissions.add(PosixFilePermission.OWNER_EXECUTE);
+            permissions.add(PosixFilePermission.GROUP_EXECUTE);
+            permissions.add(PosixFilePermission.OTHERS_EXECUTE);
+        }
+        Files.setPosixFilePermissions(target, permissions);
     }
 }
