@@ -81,7 +81,7 @@ function DatePickerInput({ className, ...props }: ComponentProps<typeof DatePick
 	return (
 		<DatePickerInputPrimitive
 			className={partClass(
-				"h-full w-full min-w-0 flex-1 bg-transparent px-2.5 text-base tabular-nums outline-hidden placeholder:text-muted-foreground disabled:cursor-not-allowed md:text-sm",
+				"h-full w-full min-w-0 flex-1 bg-transparent ps-2.5 pe-1 text-base tabular-nums outline-hidden placeholder:text-muted-foreground disabled:cursor-not-allowed md:text-sm",
 				className,
 			)}
 			{...props}
