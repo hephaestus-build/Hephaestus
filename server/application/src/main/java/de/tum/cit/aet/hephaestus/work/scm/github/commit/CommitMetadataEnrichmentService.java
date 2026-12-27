@@ -478,7 +478,7 @@ public class CommitMetadataEnrichmentService {
         if (commitOpt.isEmpty()) return null;
         Long commitId = commitOpt.get().getId();
         var actors = new Actors();
-        boolean validAuthors = processAuthors(authors.nodes(), commitId, actors) && authors.valid();
+        boolean validAuthors = processAuthors(authors.nodes(), 0, commitId, actors) && authors.valid();
         if (committerAnswered) processCommitter(commitData, commitId, actors);
         boolean validPrs = linkPullRequests(prs.nodes(), commitId, repositoryId) && prs.valid();
         boolean valid = validAuthors && committerAnswered && validPrs;
@@ -503,10 +503,15 @@ public class CommitMetadataEnrichmentService {
         return stored;
     }
 
-    private boolean processAuthors(List<?> nodes, Long commitId, Actors actors) {
+    /**
+     * Stores the authors of one page, the first of which has the ordinal {@code offset}. Call it in the transaction of
+     * the write: an erasure that starts after the check then waits for the stored rows and finds them.
+     */
+    private boolean processAuthors(List<?> nodes, int offset, Long commitId, Actors actors) {
         boolean valid = true;
-        for (int ordinal = 0; ordinal < nodes.size(); ordinal++) {
-            Object nodeObj = nodes.get(ordinal);
+        for (int i = 0; i < nodes.size(); i++) {
+            int ordinal = offset + i;
+            Object nodeObj = nodes.get(i);
             if (!(nodeObj instanceof Map<?, ?> authorNode)) {
                 // An author GitHub could not return can be an erased person.
                 valid = false;
@@ -618,44 +623,19 @@ public class CommitMetadataEnrichmentService {
                     "author follow-up for " + overflow.sha().substring(0, 7));
 
             if (authors.nodes().isEmpty()) return Commit.MetadataState.FAILED;
-            valid &= authors.valid();
-            List<?> nodes = authors.nodes();
+            int offset = totalFetched;
+            var actors = new Actors();
+            boolean validAuthors = sourceWrites.write(pageGrant, () -> {
+                boolean stored = processAuthors(authors.nodes(), offset, overflow.commitId(), actors);
+                if (actors.namesErased()) erasedActors.remove(overflow.commitId(), false, true, false);
+                return stored;
+            });
+            for (String email : actors.erasedEmails) erasedActors.removeEmail(overflow.commitId(), email);
+            valid &= validAuthors && authors.valid();
+            keepStoredText |= actors.keepStoredText;
+            overflow.actors().subjects.addAll(actors.subjects);
 
-            // Upsert remaining authors with incrementing ordinals
-            for (int i = 0; i < nodes.size(); i++) {
-                Object nodeObj = nodes.get(i);
-                if (!(nodeObj instanceof Map<?, ?> authorNode)) {
-                    valid = false;
-                    continue;
-                }
-
-                String email = normalizeString(authorNode.get("email"));
-                String name = normalizeString(authorNode.get("name"));
-                Long nativeUserId = extractNativeUserId(authorNode);
-                if (erasedActors.erased(overflow.commitId(), nativeUserId, email, authorNode.get("user") == null)) {
-                    keepStoredText = true;
-                    sourceWrites.write(pageGrant, () -> {
-                        erasedActors.remove(overflow.commitId(), false, true, false);
-                        return null;
-                    });
-                    if (email != null) erasedActors.removeEmail(overflow.commitId(), email);
-                    continue;
-                }
-                overflow.actors().add(erasedActors.subject(nativeUserId, email));
-                if (email == null) {
-                    continue;
-                }
-                int ordinal = totalFetched + i;
-                String role = CommitContributor.Role.CO_AUTHOR.name(); // All follow-up authors are co-authors
-
-                sourceWrites.write(pageGrant, () -> {
-                    contributorRepository.upsertContributorByNativeUserId(
-                            overflow.commitId(), nativeUserId, role, name, email, ordinal);
-                    return null;
-                });
-            }
-
-            totalFetched += nodes.size();
+            totalFetched += authors.nodes().size();
 
             cursor = authors.next();
         }

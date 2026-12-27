@@ -388,10 +388,14 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
         """, nativeQuery = true)
     List<String> findPendingAndFailedShas(@Param("repositoryId") Long repositoryId);
 
+    /**
+     * The older commits that no sync read yet. For a GitHub commit, only this read stores the parent count. A commit
+     * that was read can have no contributor, for example after an erasure, and it is not read again.
+     */
     @Query(value = """
         SELECT gc.sha FROM git_commit gc
         WHERE gc.repository_id = :repositoryId AND gc.metadata_state IS NULL
-          AND NOT (gc.author_erased AND gc.parent_count IS NOT NULL)
+          AND gc.parent_count IS NULL
           AND NOT EXISTS (
               SELECT 1 FROM commit_contributor cc WHERE cc.commit_id = gc.id
           )
