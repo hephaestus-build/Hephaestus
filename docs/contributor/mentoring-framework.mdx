@@ -512,18 +512,15 @@ The feedback mode is Automatic, and the producer is the mentor runtime.
 
 1. **The review seals.** In one transaction the server records the observations and hands the review to the mentor runtime.
 2. **The result is available.** Sam's item card shows both problems at once, with no model.
-3. **The composer writes the copy.** The mentor runtime starts it as a task. The composer reads the eligible problems of #412 at the reviewed version, and its guardrails pass.
+3. **The composer writes the copy.** The mentor runtime starts it as a task. The composer reads the eligible problems of #412 at the reviewed version.
 4. **The outbox posts the copy.** After GitHub confirms, the card says "Posted on PR #412 · View".
 5. **The mentor runtime decides on advice and contact.** It may add advice about the Minor problem, and it may stay silent.
 6. **Sam asks a question.** The question gets its own answer. It does not cancel other work (ADR 0158).
 
-### The composer's guardrails and the copy deadline
-
-The composer's guardrails check each tool call and the commit. They apply the destination rules and check that each cited problem is in the eligible set.
-The copy holds every Critical and Major problem first, and its Markdown is sanitized.
+### The copy deadline
 
 In 1.0, only the author of an item gets a copy on the work. With **Fixed wording**, a fixed renderer writes every copy, with no model.
-ADR 0121 owns the guardrails. ADR 0149 decides how Fixed wording and a delivery experiment exclude each other.
+ADR 0149 decides how Fixed wording and a delivery experiment exclude each other.
 
 The seal sets a deadline 2 hours later. At the deadline, every copy that is still pending and not staged is withheld.
 An Automatic copy that is ready but whose first write has not started is withheld too.
@@ -532,7 +529,7 @@ Nothing is posted in its place, and the review stays complete.
 
 The person reads the words of the copy on the practice page. The next review can post a new copy.
 
-A missed deadline or a refusal can withhold a copy with a Critical or Major problem. Then the author gets one private message, unless the author paused contact.
+A missed deadline can withhold a copy with a Critical or Major problem. Then the author gets one private message, unless the author paused contact.
 ADR 0122 owns the deadline, and [Conversation core](./conversation-core.mdx#lifecycles) shows the states of a copy.
 
 ### Runs and retries

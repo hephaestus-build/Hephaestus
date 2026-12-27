@@ -96,11 +96,7 @@ Exact detectors plant a unique string in each person's records and fail the scen
 
 Scenarios without a sandbox run on each pull request. Scenarios with a conversation turn or a review need a sandbox on Kubernetes. They run in the merge queue.
 
-The same CI suites hold the boundaries of the composer:
-
-- **Isolation tests.** Private rows, a wrong place and an ID from another workspace all resolve to nothing in a shared thread.
-- **Required-problem tests.** The copy on the work holds every Critical and Major problem of the eligible set.
-- **A fairness test.** The same admitted problems give the same Critical and Major problems on the work.
+The same CI suites hold the isolation of the composer. Private rows, a wrong place and an ID from another workspace all resolve to nothing in a shared thread.
 
 The [scenario map](#the-scenario-map) lists the 20 scenarios of the design.
 
