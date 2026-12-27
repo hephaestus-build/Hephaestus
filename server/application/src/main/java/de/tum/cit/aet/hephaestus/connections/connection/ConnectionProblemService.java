@@ -315,23 +315,18 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
         if (!workspaces.holdActive(workspaceId)) return Optional.empty();
         var held = Set.copyOf(connections.shareForNotices(workspaceId));
         if (held.isEmpty()) return Optional.of(List.of());
-        var rows = connections.findSourceConnectionsInAnyState(workspaceId, tools.readableKinds());
-        var active = EnumSet.noneOf(IntegrationKind.class);
-        for (var row : rows) {
-            if (row.state() == ConnectionState.ACTIVE) active.add(row.kind());
-        }
+        var rows = connections.findSummaryRows(workspaceId, tools.readableKinds());
+        Instant now = clock.instant();
         var result = new ArrayList<AnnouncedConnection>();
-        // Most recent activation first. A later connect, even one that has since ended, supersedes a provider removal.
-        var seen = EnumSet.noneOf(IntegrationKind.class);
         for (var row : rows) {
-            boolean latest = seen.add(row.kind());
             if (!held.contains(row.id())) continue;
-            boolean ended = row.state() == ConnectionState.DISCONNECTED;
-            if (ended && (!latest || active.contains(row.kind()))) continue;
-            var reports = ConnectionProblems.announced(row.config().credentialUse(), row.reported()).stream()
-                    .filter(report -> !ended || providerEnded(report.type(), false))
-                    .toList();
-            if (!ended || !reports.isEmpty()) result.add(new AnnouncedConnection(row.id(), row.kind(), reports));
+            // A notice outlives a single email. Reconnecting can keep the data only until erasure is due.
+            if (row.state() == ConnectionState.DISCONNECTED
+                    && (row.eraseAfter() == null || !row.eraseAfter().isAfter(now))) continue;
+            var reports = ConnectionProblems.announced(row);
+            if (row.state() == ConnectionState.ACTIVE || !reports.isEmpty()) {
+                result.add(new AnnouncedConnection(row.id(), row.kind(), reports));
+            }
         }
         return Optional.of(List.copyOf(result));
     }
@@ -361,17 +356,14 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
                         event.problem(), connection.getConfig().credentialUse()));
     }
 
-    private static boolean providerEnded(ConnectionProblemType problem, boolean recovered) {
-        return problem == ConnectionProblemType.CREDENTIAL_REFUSED && !recovered;
-    }
-
     /** Delivery asks again, because a report can also arrive after its connection stopped. */
     private boolean offersOperation(Connection connection, ConnectionProblemChangedEvent event) {
         return switch (connection.getState()) {
             case ACTIVE -> true;
             // Slack reports a removed app after its connection ended. A connection to another team answers that alert.
             case DISCONNECTED ->
-                providerEnded(event.problem(), event.recovered())
+                event.problem() == ConnectionProblemType.CREDENTIAL_REFUSED
+                        && !event.recovered()
                         && !connections.existsByWorkspaceIdAndKindAndState(
                                 event.workspaceId(), connection.getKind(), ConnectionState.ACTIVE);
         };

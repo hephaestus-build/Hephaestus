@@ -322,7 +322,8 @@ class ConnectionErasuresTest extends BaseUnitTest {
                         fence,
                         journal,
                         new ConnectionChangeLogWriter(connections, audits),
-                        clock),
+                        clock,
+                        mock()),
                 clock);
     }
 

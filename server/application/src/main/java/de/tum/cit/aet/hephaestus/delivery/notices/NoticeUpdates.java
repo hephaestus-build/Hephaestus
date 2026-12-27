@@ -36,6 +36,11 @@ class NoticeUpdates {
     }
 
     @ApplicationModuleListener
+    public void onErasure(ConnectionLifecycleEvent.DataErased event) {
+        notices.refresh(event.workspaceId());
+    }
+
+    @ApplicationModuleListener
     public void onConnect(ConnectionAccessRestoredEvent event) {
         if (event.initial()) notices.refresh(event.workspaceId());
     }

@@ -3,18 +3,23 @@ package de.tum.cit.aet.hephaestus.delivery.notices;
 import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType.CREDENTIAL_REFUSED;
 import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType.PROVIDER_SUSPENDED;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemChangedEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
@@ -24,6 +29,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
+import de.tum.cit.aet.hephaestus.testconfig.SpiedClock;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -31,6 +37,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.PersonalSpaceFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -41,12 +48,19 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    @TestBean(methodName = SpiedClock.SYSTEM_TIME)
+    private Clock clock;
+
+    @Autowired
+    private ConnectionErasures erasures;
+
     @Autowired
     private ConnectionRepository connections;
 
@@ -231,15 +245,31 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldKeepTheProviderRemovalUntilReconnectAndIgnoreTheOldConnectionThereafter() {
-        var removal = new ProviderUninstalls.Report("APP_UNINSTALLED", "removed", "Slack removed the app");
-        lifecycle.recordRefusedCredential(
-                workspace.getId(), slack.fencingToken(), removal, Instant.now().plus(Duration.ofDays(7)));
-        problems.reportEnded(slack.getId(), workspace.getId());
-        assertThat(list()).hasSize(1);
-        var replacement = connectSlack("T2");
+    void shouldDropTheRemovalOnDisconnectEvenIfErasureHasToWait() {
+        removeApp(Instant.now().plus(Duration.ofDays(7)));
+        disconnectRemovedApp();
         updates.refresh(workspace.getId());
         assertThat(list()).isEmpty();
+    }
+
+    @Test
+    void shouldDropTheRemovalWhenRetentionEnds() {
+        Instant expiry = Instant.parse("2036-01-02T03:04:05Z");
+        when(clock.instant()).thenReturn(expiry.minusSeconds(1));
+        removeApp(expiry);
+        when(clock.instant()).thenReturn(expiry);
+        updates.refresh(workspace.getId());
+        assertThat(list()).isEmpty();
+    }
+
+    @Test
+    void shouldDropTheRemovalOnErasureAndIgnoreTheOldConnectionThereafter() {
+        removeApp(Instant.now().plus(Duration.ofDays(7)));
+        disconnectRemovedApp();
+        assertThat(erasures.eraseDue(workspace.getId(), slack.getId())).isEqualTo(ConnectionErasures.Outcome.DONE);
+        assertThat(list()).isEmpty();
+        lifecycle.requireNothingToErase(workspace.getId(), IntegrationKind.SLACK, "T2");
+        var replacement = connectSlack("T2");
         problems.reportEnded(slack.getId(), workspace.getId());
         assertThat(list()).isEmpty();
         report(replacement, CREDENTIAL_REFUSED, false);
@@ -327,6 +357,23 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     return true;
                 },
                 "from notice ");
+    }
+
+    private void removeApp(Instant expiry) {
+        var removal = new ProviderUninstalls.Report("APP_UNINSTALLED", "removed", "Slack removed the app");
+        lifecycle.recordRefusedCredential(workspace.getId(), slack.fencingToken(), removal, expiry);
+        problems.reportEnded(slack.getId(), workspace.getId());
+        assertThat(list())
+                .singleElement()
+                .satisfies(row -> assertThat(row.closedAt()).isNull());
+    }
+
+    private void disconnectRemovedApp() {
+        var ended = connections
+                .findByIdAndWorkspaceId(slack.getId(), workspace.getId())
+                .orElseThrow();
+        lifecycle.disconnect(
+                ended, new Cause("DISCONNECT", "SYSTEM", null, "disconnect", null), mock(ConnectionStrategy.class));
     }
 
     private Connection connectSlack(String team) {

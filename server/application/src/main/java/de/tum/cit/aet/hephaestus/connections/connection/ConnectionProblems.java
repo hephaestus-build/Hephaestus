@@ -61,13 +61,13 @@ final class ConnectionProblems {
         return new ConnectionProblem(type, action(type, facts.credential()), since, projectIds);
     }
 
-    static List<ConnectionProblemQuery.Report> announced(
-            CredentialUse credential, Map<ConnectionProblemType, ReportedProblem> reported) {
+    static List<ConnectionProblemQuery.Report> announced(ConnectionRepository.SummaryRow row) {
         var reports = new ArrayList<ConnectionProblemQuery.Report>();
-        reported.forEach((type, problem) -> {
+        row.reported().forEach((type, problem) -> {
+            if (row.state() == ConnectionState.DISCONNECTED && type != ConnectionProblemType.CREDENTIAL_REFUSED) return;
             if (problem.announced()) {
                 reports.add(new ConnectionProblemQuery.Report(
-                        type, action(type, credential), problem.revision(), problem.since()));
+                        type, action(type, row.config().credentialUse()), problem.revision(), problem.since()));
             }
         });
         return List.copyOf(reports);
