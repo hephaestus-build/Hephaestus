@@ -344,6 +344,6 @@ A command was one more way to correct a comment, beside the mark and the disagre
 ## Update — 2026-12-27: model calls for private feedback
 
 The [update to ADR 0086](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md#update--2026-12-27-model-calls-for-each-person-in-a-review) changes the call limit in decision 13 of that ADR.
-Each person needs separate private sessions because the review on the work cannot read private feedback.
+Each person has separate private sessions, so private feedback uses only that person's results.
 In each attempt, the review on the work and the first person's private sessions share 12 model calls.
 Each further person's private sessions share 8 model calls.

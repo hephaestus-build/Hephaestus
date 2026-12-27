@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.context.PublicFeedbackSnapshot;
@@ -39,13 +38,11 @@ import de.tum.cit.aet.hephaestus.reviews.proxy.dto.StageResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -123,41 +120,16 @@ public class CompositionAdmissions {
     /** A mixed admission needs a separate private read for each linked person. The key reveals no account. */
     public List<String> privateScopes(ReviewJob job) {
         if (!isAdmitted(job) || !job.isLegacyProducer()) return List.of();
-        return List.copyOf(groups(job, rows(job)).keySet());
+        return List.copyOf(PrivateResults.groups(job, rows(job)).keySet());
     }
 
     private List<AdmittedResultSnapshot> rows(ReviewJob job) {
         return proof.forAttempt(job.getWorkspaceId(), job.getReviewId(), job.getId(), citationAttempt(job));
     }
 
-    private static Map<String, List<AdmittedResultSnapshot>> groups(ReviewJob job, List<AdmittedResultSnapshot> rows) {
-        if (rows.stream()
-                        .map(row -> row.candidate().developerId())
-                        .distinct()
-                        .limit(2)
-                        .count()
-                < 2) return Map.of();
-        var people = new LinkedHashMap<Long, List<AdmittedResultSnapshot>>();
-        for (var row : rows) {
-            var person = row.candidate().developerId();
-            if (person != null)
-                people.computeIfAbsent(person, ignored -> new ArrayList<>()).add(row);
-        }
-        var groups = new LinkedHashMap<String, List<AdmittedResultSnapshot>>();
-        for (var own : people.values()) {
-            var first = own.stream()
-                    .map(AdmittedResultSnapshot::id)
-                    .min(UUID::compareTo)
-                    .orElseThrow();
-            var key = ProvenanceDigest.sha256Hex((job.getRunId() + "/" + first).getBytes(StandardCharsets.UTF_8));
-            groups.put(key, List.copyOf(own));
-        }
-        return groups;
-    }
-
     public CompositionAdmission privateAdmission(ReviewJob job, String scope, boolean beforeAnswers) {
         if (!isAdmitted(job) || !job.isLegacyProducer()) throw new AdmissionConflictException();
-        var own = groups(job, rows(job)).get(scope);
+        var own = PrivateResults.groups(job, rows(job)).get(scope);
         if (own == null) throw new AdmissionConflictException();
         Instant cutoff =
                 beforeAnswers ? null : firstAdmission(runs.facts(job.run()).orElseThrow(StaleAttemptException::new));
@@ -309,22 +281,6 @@ public class CompositionAdmissions {
         return Objects.requireNonNull(applyPackage(identity, request, true));
     }
 
-    /** Select before both reads. No private text check or support window may use another person's result. */
-    private static List<AdmittedResultSnapshot> privateRows(
-            FeedbackPackage request, List<AdmittedResultSnapshot> rows) {
-        var ids = Set.copyOf(request.basisResultIds());
-        var people = rows.stream()
-                .filter(row -> ids.contains(row.id()))
-                .map(row -> row.candidate().developerId())
-                .distinct()
-                .toList();
-        if (people.size() != 1 || people.getFirst() == null || request.publicComposition())
-            throw new AdmissionConflictException();
-        return rows.stream()
-                .filter(row -> Objects.equals(row.candidate().developerId(), people.getFirst()))
-                .toList();
-    }
-
     /**
      * Checks or publishes a feedback package. Publishing decides each piece's fate against the mirror under the
      * package's locks, so the mirror is synced first, with no transaction, as at practice start: the compose run's
@@ -379,7 +335,8 @@ public class CompositionAdmissions {
                             .orElse(null);
                     // A review on the work rests on nothing private, so no private read can stop it.
                     if (!inPrivate) return FeedbackCompositionService.Read.none(cutoff);
-                    return composition.readForPreparation(owned, privateRows(request, rows(owned)), cutoff);
+                    return composition.readForPreparation(
+                            owned, PrivateResults.forPackage(request, rows(owned)), cutoff);
                 })),
                 retained -> new AttemptCopyReceipts.LateCopies(retained.copies()));
         var context = publish
@@ -391,7 +348,7 @@ public class CompositionAdmissions {
             ReviewJob job = admission.ownedJob(identity);
             if (!isAdmitted(job) || assignments.review(job).kind() != ReviewKind.ITEM)
                 throw new AdmissionConflictException();
-            var rows = inPrivate ? privateRows(request, rows(job)) : rows(job);
+            var rows = inPrivate ? PrivateResults.forPackage(request, rows(job)) : rows(job);
             Set<UUID> resultIds = rows.stream().map(row -> row.id()).collect(Collectors.toSet());
             var allowed = new HashSet<>(resultIds);
             context.support().stream().map(row -> row.resultId()).forEach(allowed::add);
@@ -482,7 +439,7 @@ public class CompositionAdmissions {
     /** The private feedback this review's attempts already prepared on its admitted results, per destination. */
     public PrivateFeedbackProgress privateProgress(ReviewJob job, String scope) {
         if (!isAdmitted(job) || !job.isLegacyProducer()) throw new AdmissionConflictException();
-        var own = groups(job, rows(job)).get(scope);
+        var own = PrivateResults.groups(job, rows(job)).get(scope);
         if (own == null) throw new AdmissionConflictException();
         return composition.privateProgress(job, own);
     }

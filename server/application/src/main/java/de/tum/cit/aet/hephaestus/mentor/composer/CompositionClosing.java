@@ -136,8 +136,7 @@ public class CompositionClosing {
             ResultAdmissionService.AdmissionIdentity identity,
             Map<FeedbackDestination, CompositionStop> stops,
             Map<String, CompositionStop> sessions) {
-        var scopes = compositionAdmissions.privateScopes(job);
-        CompositionSessions.checkSessionKeys(scopes, sessions.keySet());
+        var scopes = plans.privateScopes(job, sessions.keySet());
         var attempt = new Attempt();
         attempt.tryClose(() -> closePlan(job, identity, null, stops, attempt));
         for (String scope : scopes) {
@@ -181,7 +180,7 @@ public class CompositionClosing {
             } catch (StaleRunException
                     | ResultAdmissionService.StaleAttemptException
                     | AdmissionConflictException lost) {
-                // A stale claim cannot write for anyone else.
+                // The route reports a stale run. A later attempt closes the remaining feedback.
                 throw lost;
             } catch (RuntimeException failed) {
                 if (failure == null) failure = failed;
@@ -267,12 +266,11 @@ public class CompositionClosing {
 
     private @Nullable CompositionStop finish(
             ReviewJob job, ResultAdmissionService.AdmissionIdentity identity, Attempt attempt) {
+        if (attempt.failure != null) throw attempt.failure;
         if (attempt.unrecorded) {
             // A retry cannot free space in the review history. Finish any smaller writes that still fit.
             for (var withholding : attempt.deferred) attempt.tryClose(() -> settle(withholding));
-        }
-        if (attempt.failure != null) throw attempt.failure;
-        if (attempt.unrecorded) {
+            if (attempt.failure != null) throw attempt.failure;
             stopRepair(job, CompositionStop.UNEXPECTED);
             compositionAdmissions.markCompositionUnrecorded(identity);
             return null;

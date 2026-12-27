@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
+import de.tum.cit.aet.hephaestus.reviews.handler.AdmissionConflictException;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
@@ -247,5 +248,15 @@ public class CompositionPlans {
             decided.put(destination.name(), ids);
         });
         return decided;
+    }
+
+    List<String> privateScopes(ReviewJob job, Set<String> keys) {
+        var scopes = compositionAdmissions.privateScopes(job);
+        for (String key : keys) {
+            if (scopes.stream()
+                    .noneMatch(scope -> key.equals(scope + "/PRACTICE_PAGE") || key.equals(scope + "/CONVERSATION")))
+                throw new AdmissionConflictException();
+        }
+        return scopes;
     }
 }

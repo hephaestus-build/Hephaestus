@@ -453,23 +453,28 @@ void test("a keyless private session from an older server stays keyless", async 
 	});
 });
 
-for (const [scenario, review, pageCalls] of [
+for (const [scenario, review, pageCalls, contextWindow] of [
 	["a provider failure that spends the allowance on the page", "none", 12],
 	["a failed public review on the last attempt", "failed", 12],
 	["a provider failure after publishing the review", "published", 12],
 	["a page failure followed by two undecided conversation calls", "none", 10],
 	["a completed review with no calls left", "complete", 12],
+	["a page failure followed by a conversation that does not fit", "none", 10, "conversation"],
+	["a failed review followed by a final page stop on the last call", "failed", 1, "page"],
 ] as const) {
 	for (const scope of [undefined, "c".repeat(64)]) {
 		void test(`${scenario} closes the ${scope === undefined ? "keyless" : "scoped"} sessions with their own cause`, async () => {
 			const lastAttempt = review === "failed";
+			const reviewCalls = contextWindow === "page" ? 11 : 12;
 			const completed = review === "complete";
 			const published = completed || review === "published";
 			const other = "d".repeat(64);
 			const sessions = [
-				...(review === "none" ? [] : [{ destination: "ON_WORK", scope: undefined, calls: 12 }]),
+				...(review === "none"
+					? []
+					: [{ destination: "ON_WORK", scope: undefined, calls: reviewCalls }]),
 				{ destination: "PRACTICE_PAGE", scope, calls: pageCalls },
-				{ destination: "CONVERSATION", scope, calls: 12 },
+				{ destination: "CONVERSATION", scope, calls: 12, fits: contextWindow !== "conversation" },
 				...(scope === undefined ? [] : [{ destination: "CONVERSATION", scope: other, calls: 8 }]),
 			];
 			let active: (typeof sessions)[number] | undefined;
@@ -499,7 +504,8 @@ for (const [scenario, review, pageCalls] of [
 						const count = (calls.at(-1) ?? 0) + 1;
 						calls[calls.length - 1] = count;
 						const publish = active?.destination === "ON_WORK" && published && count === 1;
-						if (!publish && !completed && active?.destination !== "CONVERSATION") {
+						const finalPage = contextWindow === "page" && active?.destination === "PRACTICE_PAGE";
+						if (!publish && !completed && !finalPage && active?.destination !== "CONVERSATION") {
 							return new Response(null, { status: 503 });
 						}
 						const call = toolCall();
@@ -516,7 +522,10 @@ for (const [scenario, review, pageCalls] of [
 							text: "checked",
 							published: request.url.endsWith("/publish_package"),
 							ending: null,
-							stop: null,
+							stop:
+								contextWindow === "page" && active?.destination === "PRACTICE_PAGE"
+									? "CONTEXT_WINDOW"
+									: null,
 						});
 					}
 					if (request.url.endsWith("/stop")) {
@@ -527,18 +536,25 @@ for (const [scenario, review, pageCalls] of [
 				},
 			});
 			assert.deepEqual(outcome, { leaseLost: false, handedOn: null, failure: null });
-			const expected = review === "none" ? [pageCalls, 12 - pageCalls] : [12, 0, 0];
+			const expected =
+				review === "none"
+					? [pageCalls, contextWindow === "conversation" ? 0 : 12 - pageCalls]
+					: [reviewCalls, 12 - reviewCalls, 0];
 			const cause = completed ? "STEP_LIMIT" : "PROVIDER";
+			const page = contextWindow === "page" ? "CONTEXT_WINDOW" : cause;
+			const conversation = contextWindow === "conversation" ? "CONTEXT_WINDOW" : cause;
 			const stops = lastAttempt ? { ON_WORK: "PROVIDER" } : {};
 			if (scope === undefined) {
-				assert.deepEqual(close, { stops: { ...stops, PRACTICE_PAGE: cause, CONVERSATION: cause } });
+				assert.deepEqual(close, {
+					stops: { ...stops, PRACTICE_PAGE: page, CONVERSATION: conversation },
+				});
 			} else {
 				expected.push(8);
 				assert.deepEqual(close, {
 					stops,
 					sessionStops: {
-						[`${scope}/PRACTICE_PAGE`]: cause,
-						[`${scope}/CONVERSATION`]: cause,
+						[`${scope}/PRACTICE_PAGE`]: page,
+						[`${scope}/CONVERSATION`]: conversation,
 						[`${other}/CONVERSATION`]: "STEP_LIMIT",
 					},
 				});

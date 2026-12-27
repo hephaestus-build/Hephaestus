@@ -239,8 +239,7 @@ public class CompositionSessions {
             ResultAdmissionService.AdmissionIdentity identity,
             Set<FeedbackDestination> finished,
             Set<String> finishedSessions) {
-        var scopes = compositionAdmissions.privateScopes(job);
-        checkSessionKeys(scopes, finishedSessions);
+        var scopes = plans.privateScopes(job, finishedSessions);
         var plan = plans.found(job, identity, null);
         if (plan == null) return Optional.empty();
         CompositionPlans.Basis basis;
@@ -276,14 +275,6 @@ public class CompositionSessions {
             if (next.isPresent()) return next;
         }
         return Optional.empty();
-    }
-
-    static void checkSessionKeys(List<String> scopes, Set<String> keys) {
-        for (String key : keys) {
-            if (scopes.stream()
-                    .noneMatch(scope -> key.equals(scope + "/PRACTICE_PAGE") || key.equals(scope + "/CONVERSATION")))
-                throw new AdmissionConflictException();
-        }
     }
 
     private Optional<Next> nextPrivate(

@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -193,6 +194,33 @@ class CompositionClosedDestinationTest {
         assertThatThrownBy(() -> server.closing().close(server.job, identity(server), Map.of()))
                 .isSameAs(first)
                 .hasSuppressedException(second);
+    }
+
+    @Test
+    void shouldKeepADeferredPageOpenWhenAnotherReadFailsAfterTheReviewHistoryFills() throws Exception {
+        var server = allPending("COMPLETE", DestinationKind.PRACTICE_PAGE.capabilities, true);
+        var reads = server.compositionAdmissions;
+        var readable = reads.beforeAnswers(server.job);
+        var failure = new IllegalStateException("The private read failed");
+        when(reads.privateScopes(server.job)).thenReturn(List.of("full", "deferred", "failed"));
+        when(reads.privateProgress(eq(server.job), anyString())).thenReturn(PrivateFeedbackProgress.NONE);
+        when(reads.privateAdmission(eq(server.job), anyString(), anyBoolean())).thenReturn(readable);
+        when(reads.privateAdmission(server.job, "failed", false)).thenThrow(failure);
+        var bound = new FeedbackStore.ChecksFull("Composition history exceeds the review checks limit.");
+        doThrow(new ResponseStatusException(HttpStatus.CONFLICT, "Could not record the feedback.", bound))
+                .when(reads)
+                .publishPackage(
+                        any(),
+                        argThat(batch -> batch.composition().getFirst().withheldReason() == FeedbackStopReason.NO_AI));
+        var stops =
+                Map.of("full/PRACTICE_PAGE", CompositionStop.NO_AI, "deferred/PRACTICE_PAGE", CompositionStop.PROVIDER);
+
+        assertThatThrownBy(() -> server.closing().close(server.job, identity(server), Map.of(), stops))
+                .isSameAs(failure);
+        verify(reads, atLeastOnce()).publishPackage(any(), any());
+        verify(reads).privateAdmission(server.job, "deferred", true);
+        verify(reads, never()).markCompositionUnrecorded(any());
+        assertThat(server.accepted).isEmpty();
     }
 
     @Test
