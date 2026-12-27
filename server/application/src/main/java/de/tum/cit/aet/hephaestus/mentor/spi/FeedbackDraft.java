@@ -32,11 +32,7 @@ public record FeedbackDraft(
         @Nullable FeedbackCompositionTrace composition,
         @Nullable Page page,
         @Nullable String model,
-        @Nullable List<PersonCopyIdentity> copiedPeople,
-        @Nullable Edit edit) {
-    /** The exact checked correction that the mentor submits instead of a new post. */
-    public record Edit(UUID targetId, String draftId) {}
-
+        @Nullable List<PersonCopyIdentity> copiedPeople) {
     /**
      * @param occurrences the earlier results of the practice that the composition read, without the ones that the person
      *     had answered; the card shows no other
@@ -78,7 +74,6 @@ public record FeedbackDraft(
                 composition,
                 page,
                 null,
-                null,
                 null);
     }
 
@@ -94,14 +89,6 @@ public record FeedbackDraft(
 
     /** This draft, composed from the words of these people; {@code null} when not all of them are known. */
     public FeedbackDraft withCopiedPeople(@Nullable List<PersonCopyIdentity> people) {
-        return with(people, edit);
-    }
-
-    public FeedbackDraft withEdit(Edit correction) {
-        return with(copiedPeople, correction);
-    }
-
-    private FeedbackDraft with(@Nullable List<PersonCopyIdentity> people, @Nullable Edit correction) {
         return new FeedbackDraft(
                 id,
                 workspaceId,
@@ -118,7 +105,6 @@ public record FeedbackDraft(
                 composition,
                 page,
                 model,
-                people,
-                correction);
+                people);
     }
 }

@@ -33,7 +33,6 @@ public class ReviewJobRetentionService {
     private final ReviewJobRepository jobRepository;
     private final AgentRuns runs;
     private final ReviewCompositionBasisRepository basisRepository;
-    private final HandoffExpiry handoffs;
     private final PracticeStagingStore staging;
     private final EvidenceFolderPersonDataCatalog evidenceCopies;
     private final ReviewRetentionProperties retention;
@@ -46,7 +45,6 @@ public class ReviewJobRetentionService {
     public ReviewJobRetentionService(
             ReviewJobRepository jobRepository,
             ReviewCompositionBasisRepository basisRepository,
-            HandoffExpiry handoffs,
             PracticeStagingStore staging,
             EvidenceFolderPersonDataCatalog evidenceCopies,
             ReviewRetentionProperties retention,
@@ -57,7 +55,6 @@ public class ReviewJobRetentionService {
         this.jobRepository = jobRepository;
         this.runs = runs;
         this.basisRepository = basisRepository;
-        this.handoffs = handoffs;
         this.staging = staging;
         this.evidenceCopies = evidenceCopies;
         this.retention = retention;
@@ -82,7 +79,6 @@ public class ReviewJobRetentionService {
     public void runRetention() {
         pass.run(log, "staged-practices", () -> staging.discardUnusable(clock.instant(), pass.batchSize()));
         deleteUnusableCompositionInputs();
-        deleteExpiredHandoffs();
         stripPayloads();
         deleteOldRows();
         retireReceiptsOfDeletedJobs();
@@ -98,15 +94,6 @@ public class ReviewJobRetentionService {
         if (result.affected() > 0) {
             log.info("Retention: deleted original composition inputs of {} review(s)", result.affected());
         }
-    }
-
-    /** A work-place handoff copies the work's evidence, so it goes when its copy deadline or its inputs expire. */
-    private void deleteExpiredHandoffs() {
-        Instant now = clock.instant();
-        pass.run(log, "work-place-handoffs", () -> {
-            Integer removed = transactionTemplate.execute(status -> handoffs.deleteExpired(now, pass.batchSize()));
-            return removed != null ? removed : 0;
-        });
     }
 
     private void stripPayloads() {

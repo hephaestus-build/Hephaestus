@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStore.ChecksFull;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStore.PageAnswerWindow;
-import de.tum.cit.aet.hephaestus.mentor.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.PreparedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.PreparedPackage;
 import de.tum.cit.aet.hephaestus.mentor.spi.PreparedReviewOnWork;
@@ -29,7 +28,6 @@ import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -57,7 +55,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -74,6 +71,8 @@ import tools.jackson.databind.node.ObjectNode;
 @RequiredArgsConstructor
 @ConditionalOnServerRole
 public class FeedbackPreparationStore implements PreparedReviewQuery {
+    private static final int MAX_DRAFTS = 30;
+
     private static final String PREPARATION_RECEIPTS = "feedbackPreparationReceipts";
     private static final int MAX_REVIEW_CHECK_BYTES = 65_536;
     private static final DateTimeFormatter RECEIPT_TIME =
@@ -143,7 +142,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                         || draft.stopReason() == FeedbackStopReason.COMPOSER_WITHHELD)
                 .count();
         if (workspaceId <= 0
-                || authored > OnWorkFeedback.MAX_DRAFTS
+                || authored > MAX_DRAFTS
                 || drafts.stream()
                         .anyMatch(draft -> draft.workspaceId() != workspaceId
                                 || !draft.reviewId().equals(reviewId))
@@ -157,28 +156,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
     }
 
     public PreparedPackage prepareRepair(long workspaceId, UUID reviewId, FeedbackDraft draft) {
-        var mode = draft.edit() == null ? Mode.REPAIR : Mode.SEALED_REPAIR;
-        return prepare(workspaceId, reviewId, List.of(draft), mode, null);
-    }
-
-    /**
-     * The mentor's package for a review that its seal closed (ADR 0160): the review must be an item review pinned to the
-     * mentor or to its work place, whose decision the mentor also makes, sealed, and complete or partial, and not {@link #superseded}. Everything else is as
-     * for a running review, the copy deadline counted from the seal included. The same package replays its receipt.
-     */
-    public PreparedPackage prepareSealed(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts) {
-        // The cards of one package come from one read of the support.
-        var window = drafts.stream()
-                .flatMap(draft -> Stream.ofNullable(draft.page()))
-                .findFirst()
-                .map(page -> new PageAnswerWindow(page.occurrences()))
-                .orElse(null);
-        return prepare(workspaceId, reviewId, drafts, Mode.SEALED, window);
-    }
-
-    /** Whether newer sealed reviews of the review's item, not trials, measured each of its practices (RV3 V6). */
-    public boolean superseded(long workspaceId, UUID reviewId) {
-        return reviews.existNewerSealedReviewsOfEveryPractice(workspaceId, reviewId);
+        return prepare(workspaceId, reviewId, List.of(draft), Mode.REPAIR, null);
     }
 
     /** The review's status, read without a lock; empty when the review is gone. */
@@ -186,27 +164,13 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         return reviews.findStatus(workspaceId, reviewId).map(ReviewStatus::valueOf);
     }
 
-    /** Holds the review as preparation holds it, so a caller can take it before rows that preparation must follow. */
-    public boolean hold(long workspaceId, UUID reviewId) {
-        return reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).isPresent();
-    }
-
     private PreparedPackage prepare(
             long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, Mode mode, @Nullable PageAnswerWindow window) {
-        boolean repair = mode == Mode.REPAIR || mode == Mode.SEALED_REPAIR;
-        boolean sealed = mode == Mode.SEALED || mode == Mode.SEALED_REPAIR;
+        boolean repair = mode == Mode.REPAIR;
         validateBatch(workspaceId, reviewId, drafts);
         var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Review", reviewId.toString()));
         if (review.getKind() != ReviewKind.ITEM) throw conflict("A scan cannot prepare developer feedback.");
-        if (sealed && !sealedForMentor(review))
-            throw new FeedbackPreparationRefusal(
-                    FeedbackPreparationRefusal.Reason.NOT_SEALED,
-                    "Only a sealed review that the mentor decides takes this package.");
-        if (sealed && superseded(workspaceId, reviewId))
-            throw new FeedbackPreparationRefusal(
-                    FeedbackPreparationRefusal.Reason.SUPERSEDED,
-                    "Newer reviews of this work have sealed with each of its practices.");
         if (mode == Mode.RUNNING
                 && review.getStatus() != ReviewStatus.RUNNING
                 && drafts.stream()
@@ -460,8 +424,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                 .createdAt(preparedAt)
                 .build();
         if (!removals.holdForAccount(draft.developerId(), Removals.AccountWrite.CONTENT))
-            throw new FeedbackPreparationRefusal(
-                    FeedbackPreparationRefusal.Reason.RECIPIENT_UNAVAILABLE, "Recipient processing is suppressed.");
+            throw conflict("Recipient processing is suppressed.");
         if (existing.isPresent()) {
             if (!sameContent(
                     existing.get(),
@@ -470,9 +433,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                     planned,
                     basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(draft.workspaceId(), draft.id()),
                     copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(draft.workspaceId(), draft.id())))
-                throw new FeedbackPreparationRefusal(
-                        FeedbackPreparationRefusal.Reason.OTHER_CONTENT,
-                        "This feedback id already has different content.");
+                throw conflict("This feedback id already has different content.");
             return preparedReceipt(existing.get(), preparedAt);
         }
         ledger.record(row, edges, planned, draft.model(), copied, preparedAt);
@@ -499,19 +460,9 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         return preparedReceipt(row, preparedAt);
     }
 
-    private static boolean sealedForMentor(Review review) {
-        return (review.getFeedbackProducer() == FeedbackProducer.MENTOR
-                        || review.getFeedbackProducer() == FeedbackProducer.WORK_PLACE)
-                && review.getSealedAt() != null
-                && (review.getStatus() == ReviewStatus.COMPLETE || review.getStatus() == ReviewStatus.PARTIAL);
-    }
-
-    /** Whose package preparation accepts: a running review's, a repair's, or a sealed mentor review's. */
     private enum Mode {
         RUNNING,
-        REPAIR,
-        SEALED_REPAIR,
-        SEALED
+        REPAIR
     }
 
     /** Counted from the review's seal; a review prepares only after it sealed, so its preparation time bounds it. */

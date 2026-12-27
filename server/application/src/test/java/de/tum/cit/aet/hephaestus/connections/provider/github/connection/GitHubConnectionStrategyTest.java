@@ -133,7 +133,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
 
     @Test
     void shouldAskWhetherATokenReadsTheAccountOfTheWorkspaceForEachDisconnectedTokenConnection() {
-        when(accounts.providerAccount(7L)).thenReturn(Optional.of(new ProviderAccount("acme", null)));
+        when(accounts.providerAccount(7L)).thenReturn(Optional.of(new ProviderAccount("acme")));
         when(connections.findAll(7L, IntegrationKind.GITHUB))
                 .thenReturn(List.of(
                         row(12L, false, new GitHubAppConfig(4242L, null, null)),
@@ -153,7 +153,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
     /** The login of the workspace can belong to somebody else since the disconnect. The ID of the account does not. */
     @Test
     void shouldAskForTheStoredAccountOfADisconnectedTokenConnection() {
-        when(accounts.providerAccount(7L)).thenReturn(Optional.of(new ProviderAccount("acme", null)));
+        when(accounts.providerAccount(7L)).thenReturn(Optional.of(new ProviderAccount("acme")));
         when(connections.findAll(7L, IntegrationKind.GITHUB))
                 .thenReturn(List.of(row(11L, false, new GitHubPatConfig(null, 42L))));
 
@@ -175,7 +175,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseATokenWithoutADisconnectedTokenConnection() {
-        when(accounts.providerAccount(7L)).thenReturn(Optional.of(new ProviderAccount("acme", null)));
+        when(accounts.providerAccount(7L)).thenReturn(Optional.of(new ProviderAccount("acme")));
         when(connections.findAll(7L, IntegrationKind.GITHUB))
                 .thenReturn(List.of(
                         row(13L, true, new GitHubPatConfig(null)),

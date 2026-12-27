@@ -1,6 +1,18 @@
 {
 	"contracts": [
 		{
+			"module": "Delivery",
+			"contract": "MessageOwner",
+			"kind": "port",
+			"calls": ["mayGo(workspaceId: long, place: Message.Place): boolean"]
+		},
+		{
+			"module": "Delivery",
+			"contract": "Messages",
+			"kind": "call",
+			"calls": ["want(message: Message): void"]
+		},
+		{
 			"module": "Mentor",
 			"contract": "MentorFigures",
 			"kind": "call",
@@ -155,6 +167,16 @@
 		}
 	],
 	"values": [
+		{
+			"module": "Delivery",
+			"value": "Message",
+			"parts": ["key: String", "workspaceId: long", "place: Message.Place", "text: String"]
+		},
+		{
+			"module": "Delivery",
+			"value": "Message.Place",
+			"parts": ["tool: String", "itemId: long", "address: String", "repliesTo: String"]
+		},
 		{
 			"module": "Mentor",
 			"value": "MentorFigures.BasisRow",

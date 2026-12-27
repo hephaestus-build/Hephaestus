@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
@@ -14,7 +13,6 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.OnWorkFeedback;
-import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageCompositions;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
@@ -50,8 +48,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 class MentorTeamAuthorityIntegrationTest extends BaseIntegrationTest {
     private static final Duration LEASE = Duration.ofMinutes(2);
-    private static final Outcome SILENT =
-            new Outcome.Reviewed(new ReviewDecision(null, null, null, ReviewOutcome.NOT_ENABLED));
+    private static final Outcome SILENT = new Outcome.Reviewed(new ReviewDecision(null, ReviewOutcome.NOT_ENABLED));
 
     @Autowired
     private TeamSealCommit sealCommit;
@@ -161,15 +158,7 @@ class MentorTeamAuthorityIntegrationTest extends BaseIntegrationTest {
                 return true;
             }
         };
-        var rules = new ReviewKindRules(
-                reviewRows,
-                mock(MentorWorkPlaceRepository.class),
-                authority,
-                routes,
-                onWork,
-                teamAi,
-                sealCommit,
-                mock(PracticePageCompositions.class));
+        var rules = new ReviewKindRules(reviewRows, authority, routes, onWork, teamAi, sealCommit);
         attempts = new MentorTeamAttempts(
                 attemptRows,
                 teamOwners,

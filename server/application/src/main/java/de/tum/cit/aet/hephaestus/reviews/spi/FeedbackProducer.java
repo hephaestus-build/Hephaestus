@@ -2,14 +2,11 @@ package de.tum.cit.aet.hephaestus.reviews.spi;
 
 /** Which producer a sealed review hands its outcomes to, chosen once at seal (ADR 0160). */
 public enum FeedbackProducer {
-    /** The review composes feedback as before the mentor. */
+    /** The review writes feedback about a person's work. */
     LEGACY,
-    /** The mentor decides the work comment, the advice and any contact. */
+    /** Stored on earlier reviews that used the person's mentor. */
     MENTOR,
-    /**
-     * Only the work comment, never advice or contact. The seal records why, for example an unlinked or
-     * non-consenting author, or an owner binding that an erasure or a write fence refused.
-     */
+    /** Stored on earlier reviews that only asked for a comment on the work. */
     WORK_PLACE,
     /**
      * The team's mentor composes the feedback for a team-owned item (ADR 0162 decision 3). Only the team's current

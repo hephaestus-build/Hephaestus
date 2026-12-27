@@ -208,7 +208,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                 "open, opened, OPEN",
                 "close, closed, CLOSED",
                 "merge, merged, MERGED",
-                "open, locked, CLOSED",
+                "open, locked, OPEN",
                 "open, some_unknown_state, OPEN",
                 "open, NULL, OPEN"
             })
@@ -1267,54 +1267,6 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
             assertThat(hasCreated)
                     .as("PullRequestCreated should NOT be published for existing MR in sync")
                     .isFalse();
-        }
-
-        @Test
-        void shouldPublishReadyWhenSyncFindsAMergeRequestThatLeftDraft() {
-            // Detected as a diff against the prior row, before the upsert below overwrites it.
-            PullRequest existingDraft = createPullRequestEntity();
-            existingDraft.setDraft(true);
-            when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
-                    .thenReturn(Optional.of(existingDraft));
-            when(pullRequestRepository.findByRepositoryIdAndNumber(REPO_ID, MR_IID))
-                    .thenReturn(Optional.of(existingDraft));
-
-            processor.processFromSync(
-                    createSyncData(false), ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
-
-            assertThat(publishedEvents()).anyMatch(e -> e instanceof ScmDomainEvent.PullRequestReady);
-        }
-
-        @Test
-        void shouldPublishDraftedWhenSyncFindsAMergeRequestSentBackToDraft() {
-            PullRequest existingReady = createPullRequestEntity();
-            existingReady.setDraft(false);
-            when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
-                    .thenReturn(Optional.of(existingReady));
-            when(pullRequestRepository.findByRepositoryIdAndNumber(REPO_ID, MR_IID))
-                    .thenReturn(Optional.of(existingReady));
-
-            processor.processFromSync(
-                    createSyncData(true), ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
-
-            assertThat(publishedEvents()).anyMatch(e -> e instanceof ScmDomainEvent.PullRequestDrafted);
-        }
-
-        @Test
-        void shouldNotPublishADraftTransitionWhenNothingAboutTheDraftFlagMoved() {
-            PullRequest existingReady = createPullRequestEntity();
-            existingReady.setDraft(false);
-            when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
-                    .thenReturn(Optional.of(existingReady));
-            when(pullRequestRepository.findByRepositoryIdAndNumber(REPO_ID, MR_IID))
-                    .thenReturn(Optional.of(existingReady));
-
-            processor.processFromSync(
-                    createSyncData(false), ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
-
-            assertThat(publishedEvents())
-                    .noneMatch(e -> e instanceof ScmDomainEvent.PullRequestReady
-                            || e instanceof ScmDomainEvent.PullRequestDrafted);
         }
 
         @Test

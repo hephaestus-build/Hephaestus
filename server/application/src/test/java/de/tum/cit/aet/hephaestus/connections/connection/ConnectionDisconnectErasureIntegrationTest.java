@@ -166,7 +166,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         RepositoryToMonitor monitor = new RepositoryToMonitor();
         monitor.setNativeId(1L);
         monitor.setNameWithOwner(workspace.getAccountLogin() + "/disconnect-erase");
-        monitor.setWorkspace(workspace);
+        monitor.setWorkspaceId(workspace.getId());
         repositoryToMonitorRepository.save(monitor);
     }
 

@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798343460000-1" author="hephaestus">
+        <comment>Which repositories a workspace follows, and when a sync last read what belongs to its whole source account, move from the workspace into a table of the module Work. A workspace that stored none of them gets no row. The purge deletes the row, so a purged workspace gets none. Nothing reads the time of the last sync of the users, so that column goes.</comment>
+        <createTable tableName="workspace_sync_state">
+            <column name="workspace_id" type="BIGINT">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="workspace_sync_statePK"/>
+            </column>
+            <column name="repository_selection" type="VARCHAR(16)"/>
+            <column name="teams_synced_at" type="TIMESTAMP WITH TIME ZONE"/>
+            <column name="sub_issues_synced_at" type="TIMESTAMP WITH TIME ZONE"/>
+            <column name="issue_types_synced_at" type="TIMESTAMP WITH TIME ZONE"/>
+            <column name="issue_dependencies_synced_at" type="TIMESTAMP WITH TIME ZONE"/>
+        </createTable>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+LOCK TABLE public.workspace IN ACCESS EXCLUSIVE MODE;
+-- A followed repository now names its workspace by its id alone, so its foreign key takes the prefix of such keys.
+ALTER TABLE public.repository_to_monitor
+    RENAME CONSTRAINT "FKdkxnkm4a2wyw0d5k63gh2st64" TO sfk_repository_to_monitor_workspace;
+ALTER TABLE public.workspace_sync_state
+    ADD CONSTRAINT ck_workspace_sync_state_selection CHECK (repository_selection IN ('ALL', 'SELECTED')),
+    ADD CONSTRAINT sfk_workspace_sync_state_workspace FOREIGN KEY (workspace_id)
+        REFERENCES public.workspace (id) ON DELETE CASCADE;
+ALTER TABLE public.workspace_sync_state ENABLE ROW LEVEL SECURITY;
+CREATE POLICY workspace_sync_state_owner ON public.workspace_sync_state TO hephaestus_app
+    USING (workspace_id = public.current_owner_workspace())
+    WITH CHECK (workspace_id = public.current_owner_workspace());
+
+INSERT INTO public.workspace_sync_state (workspace_id, repository_selection, teams_synced_at, sub_issues_synced_at,
+    issue_types_synced_at, issue_dependencies_synced_at)
+SELECT id, repository_selection, teams_synced_at, sub_issues_synced_at, issue_types_synced_at,
+    issue_dependencies_synced_at
+FROM public.workspace
+WHERE status <> 'PURGED' AND num_nonnulls(repository_selection, teams_synced_at, sub_issues_synced_at,
+    issue_types_synced_at, issue_dependencies_synced_at) > 0;
+
+DO $$
+DECLARE
+    missing bigint;
+BEGIN
+    SELECT count(*) INTO missing FROM public.workspace w
+    LEFT JOIN public.workspace_sync_state s ON s.workspace_id = w.id
+    WHERE w.status <> 'PURGED'
+      AND (w.repository_selection, w.teams_synced_at, w.sub_issues_synced_at, w.issue_types_synced_at,
+           w.issue_dependencies_synced_at)
+          IS DISTINCT FROM
+          (s.repository_selection, s.teams_synced_at, s.sub_issues_synced_at, s.issue_types_synced_at,
+           s.issue_dependencies_synced_at);
+    IF missing > 0 THEN
+        RAISE EXCEPTION '% workspaces lost their selection of repositories or the time of a sync', missing;
+    END IF;
+END
+$$;
+ALTER TABLE public.workspace
+    DROP COLUMN repository_selection,
+    DROP COLUMN users_synced_at,
+    DROP COLUMN teams_synced_at,
+    DROP COLUMN sub_issues_synced_at,
+    DROP COLUMN issue_types_synced_at,
+    DROP COLUMN issue_dependencies_synced_at;
+
+-- The deletion of an unclaimed team asks about every workspace that has settings for the team, and row security shows
+-- it one. It learns only yes or no. A workspace without a row never synced, so it counts as one that waits.
+CREATE FUNCTION public.any_workspace_awaits_team_sync(workspaces bigint[], since timestamptz)
+    RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT EXISTS (
+        SELECT FROM unnest(workspaces) AS asked(id)
+        LEFT JOIN public.workspace_sync_state s ON s.workspace_id = asked.id
+        WHERE s.teams_synced_at IS NULL OR s.teams_synced_at <= since)
+$$;
+REVOKE ALL ON FUNCTION public.any_workspace_awaits_team_sync(bigint[], timestamptz) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.any_workspace_awaits_team_sync(bigint[], timestamptz) TO hephaestus_app;
+        ]]></sql>
+        <rollback>
+            <comment>The time of the last sync of the users comes back empty. The previous release only writes it.</comment>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+LOCK TABLE public.workspace IN ACCESS EXCLUSIVE MODE;
+ALTER TABLE public.repository_to_monitor
+    RENAME CONSTRAINT sfk_repository_to_monitor_workspace TO "FKdkxnkm4a2wyw0d5k63gh2st64";
+DROP FUNCTION public.any_workspace_awaits_team_sync(bigint[], timestamptz);
+ALTER TABLE public.workspace
+    ADD COLUMN repository_selection varchar(255)
+        CONSTRAINT ck_workspace_repository_selection CHECK (repository_selection IN ('ALL', 'SELECTED')),
+    ADD COLUMN users_synced_at timestamptz,
+    ADD COLUMN teams_synced_at timestamptz(6),
+    ADD COLUMN sub_issues_synced_at timestamptz,
+    ADD COLUMN issue_types_synced_at timestamptz,
+    ADD COLUMN issue_dependencies_synced_at timestamptz;
+UPDATE public.workspace w
+SET repository_selection = s.repository_selection, teams_synced_at = s.teams_synced_at,
+    sub_issues_synced_at = s.sub_issues_synced_at, issue_types_synced_at = s.issue_types_synced_at,
+    issue_dependencies_synced_at = s.issue_dependencies_synced_at
+FROM public.workspace_sync_state s WHERE s.workspace_id = w.id;
+DROP TABLE public.workspace_sync_state;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

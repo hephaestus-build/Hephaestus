@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.GitLabProjectProcess
 import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -26,6 +27,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private RepositoryObservationStore observations;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
 
     @Autowired
     private RepositoryToMonitorRepository monitors;
@@ -54,7 +58,7 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
                     'UNKNOWN', false, false, false) ON CONFLICT DO NOTHING
                 """, source.getId());
         var monitor = new RepositoryToMonitor();
-        monitor.setWorkspace(workspace);
+        monitor.setWorkspaceId(workspace.getId());
         monitor.setNameWithOwner("course/project");
         monitor.setNativeId(123L);
         monitor.setIssueBackfillCheckpoint(17);
@@ -81,7 +85,7 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
     void shouldRecoverWithAFreshGitLabAnswerAfterRejectingAnOverlappingAnswer() {
         var source = ensureGitLabProvider();
         var monitor = monitor("gitlab-recovery", source);
-        long scope = Objects.requireNonNull(monitor.getWorkspace()).getId();
+        long scope = monitor.getWorkspaceId();
         long id = monitor.getId();
         long nativeId = monitor.getNativeId();
         long providerId = Objects.requireNonNull(source.getId());
@@ -120,7 +124,7 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldRetryOnceThenWaitOneDayWhenRepositoryRemainsUnavailable() {
         var monitor = monitor("unavailable");
-        long scope = Objects.requireNonNull(monitor.getWorkspace()).getId();
+        long scope = monitor.getWorkspaceId();
         long id = monitor.getId();
         assertThat(provider.deferUnavailableRepository(scope, id)).isFalse();
         lose(scope, id);
@@ -136,7 +140,7 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldPermitOnlyOneDailyRecheckWhenTwoPassesCompete() {
         var monitor = monitor("concurrent");
-        long scope = Objects.requireNonNull(monitor.getWorkspace()).getId();
+        long scope = monitor.getWorkspaceId();
         long id = monitor.getId();
         lose(scope, id);
         lose(scope, id);
@@ -154,8 +158,8 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
     void shouldKeepOtherWorkspaceUnchangedWhenAdminRechecksOrRepositoryRecovers() {
         var first = monitor("first");
         var second = monitor("second");
-        long scope = Objects.requireNonNull(first.getWorkspace()).getId();
-        long otherScope = Objects.requireNonNull(second.getWorkspace()).getId();
+        long scope = first.getWorkspaceId();
+        long otherScope = second.getWorkspaceId();
         lose(scope, first.getId());
         lose(scope, first.getId());
         lose(otherScope, second.getId());
@@ -179,7 +183,7 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldPreserveAvailabilityWhenAnOlderMonitorEntityIsEdited() {
         var monitor = monitor("stale-edit");
-        long scope = Objects.requireNonNull(monitor.getWorkspace()).getId();
+        long scope = monitor.getWorkspaceId();
         lose(scope, monitor.getId());
         lose(scope, monitor.getId());
         var unavailable = reload(monitor);
@@ -195,7 +199,7 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldKeepNormalRetriesWhenDailyRecheckHasTransientFailure() {
         var monitor = monitor("transient");
-        long scope = Objects.requireNonNull(monitor.getWorkspace()).getId();
+        long scope = monitor.getWorkspaceId();
         lose(scope, monitor.getId());
         assertThat(provider.deferUnavailableRepository(scope, monitor.getId())).isFalse();
         provider.retryUnavailableRepository(scope, monitor.getId());
@@ -217,7 +221,7 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldAskConnectionsToReachOnlyTheRepositoriesThatTheProviderStillHas() {
         var missing = monitor("missing");
-        var workspace = Objects.requireNonNull(missing.getWorkspace());
+        var workspace = workspaces.findById(missing.getWorkspaceId()).orElseThrow();
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, "course/another", 456L));
         long scope = workspace.getId();
         lose(scope, missing.getId());
@@ -236,8 +240,8 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
     void shouldNameEachWorkspaceThatFollowsTheRepositoryUntilItStops() {
         var first = monitor("first");
         var second = monitor("second");
-        long active = Objects.requireNonNull(first.getWorkspace()).getId();
-        long paused = Objects.requireNonNull(second.getWorkspace()).getId();
+        long active = first.getWorkspaceId();
+        long paused = second.getWorkspaceId();
         jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", paused);
 
         for (int call = 0; call < 2; call++) {

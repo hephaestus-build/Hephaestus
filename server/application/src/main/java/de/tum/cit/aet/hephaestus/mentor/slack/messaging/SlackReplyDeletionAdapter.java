@@ -20,9 +20,7 @@ import org.springframework.stereotype.Component;
 class SlackReplyDeletionAdapter implements SlackReplyDeletion {
     // channel_not_found is not here: the app may only have lost sight of a private channel (#5447 C1).
     private static final Set<String> GONE = Set.of("message_not_found");
-    // Slack can answer a throttle without HTTP 429; the other two sent nothing.
-    private static final Set<String> LATER =
-            Set.of("ratelimited", "rate_limited", "silent_mode_engaged", "not_admitted");
+    private static final Set<String> NOT_SENT = Set.of("silent_mode_engaged", "not_admitted");
 
     private final SlackMessageService messages;
 
@@ -43,10 +41,10 @@ class SlackReplyDeletionAdapter implements SlackReplyDeletion {
             String code = failed.slackError();
             if (GONE.contains(code))
                 return named.group("unrecorded") == null ? new Outcome.AlreadyGone() : new Outcome.NotDeletable(code);
-            if (failed.isRateLimited()) {
+            if (failed.retryAfterMillis() != SlackSendException.NO_WAIT_NAMED) {
                 return new Outcome.Transient(code, Duration.ofMillis(failed.retryAfterMillis()));
             }
-            return failed.isOutcomeUnknown() || LATER.contains(code)
+            return failed.isRefusedForNow() || failed.isOutcomeUnknown() || NOT_SENT.contains(code)
                     ? new Outcome.Transient(code, null)
                     : new Outcome.NotDeletable(code);
         } catch (CredentialUnreadableException unreadable) {

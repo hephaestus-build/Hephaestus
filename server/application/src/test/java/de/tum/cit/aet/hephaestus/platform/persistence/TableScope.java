@@ -187,12 +187,12 @@ enum TableScope {
                         "team_snapshot",
                         "team_work_retention",
                         "work_copy_generation",
-                        "work_place_handoff",
                         "workspace_llm_connection",
                         "workspace_llm_model",
                         "workspace_model_assignment",
                         "workspace_namespace_erasure_connection",
                         "workspace_onboarding_settings",
+                        "workspace_sync_state",
                         "workspace_team_label_filter",
                         "workspace_team_repository_settings",
                         "workspace_team_settings");

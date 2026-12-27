@@ -20,7 +20,7 @@ import org.springframework.data.repository.query.Param;
  *
  * <p>Deadlines: a claim and a renew cap a lease at its attempt's work deadline, and intake caps the work deadline at
  * the request's deadline. So a lease that still runs on the database clock also has both deadlines ahead of it. The
- * reads after the attempt lock ({@link #leaseLive}, {@link #observedOnRoute} and {@link #routeLive}) rely on this:
+ * reads after the attempt lock ({@link #leaseLive} and {@link #observedOnRoute}) rely on this:
  * the lease time also covers the request deadline that a caller checked before a later lock wait.
  */
 @WorkspaceAgnostic("The mentor's rows are account-owned; row-level security scopes them to the bound account")
@@ -33,14 +33,14 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
 
     /**
      * The account's leases on its own questions that still run; the owner row is held, so no other claim of the account
-     * changes them. A review's lease is not among them: its feedback for the work takes no room from the person.
+     * changes them.
      */
     @Query(value = """
             SELECT count(*) AS total, count(*) FILTER (WHERE work_class = 'BACKGROUND') AS background
             FROM mentor_attempt a
             JOIN mentor_request r ON r.account_id = a.account_id AND r.id = a.request_id
             WHERE a.account_id = :account AND a.owner_kind = 'PERSONAL' AND r.owner_kind = 'PERSONAL'
-                AND r.kind <> 'REVIEW' AND a.state = 'LEASED' AND a.leased_until > clock_timestamp()
+                AND r.kind = 'MESSAGE' AND a.state = 'LEASED' AND a.leased_until > clock_timestamp()
             """, nativeQuery = true)
     LiveLeases liveLeases(@Param("account") long account);
 
@@ -50,9 +50,7 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
             FROM mentor_attempt a
             JOIN mentor_request r ON r.account_id = a.account_id AND r.id = a.request_id
             WHERE a.account_id = :account AND a.owner_kind = 'PERSONAL' AND r.owner_kind = 'PERSONAL' AND a.work_class = :workClass AND a.deadline > clock_timestamp()
-                AND (CAST(:kind AS varchar) IS NULL OR r.kind = CAST(:kind AS varchar))
-                AND (r.kind <> 'REVIEW' OR EXISTS (
-                    SELECT 1 FROM workspace w WHERE w.id = r.workspace_id AND w.status = 'ACTIVE'))
+                AND r.kind = 'MESSAGE'
                 AND ((a.state = 'QUEUED' AND a.due_at <= clock_timestamp())
                     OR (a.state = 'LEASED' AND a.leased_until <= clock_timestamp() AND a.claims < :maxClaims))
                 AND r.state IN ('OPEN', 'RUNNING') AND r.version = a.request_version
@@ -63,7 +61,6 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
     List<Due> due(
             @Param("account") long account,
             @Param("workClass") String workClass,
-            @Param("kind") @Nullable String kind,
             @Param("maxClaims") int maxClaims,
             @Param("limit") int limit);
 
@@ -77,14 +74,6 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
             """, nativeQuery = true)
     Optional<UUID> lockLiveRequestOrSkip(
             @Param("account") long account, @Param("request") UUID request, @Param("version") int version);
-
-    /** Moves a queued attempt's due time on, with no lease and no claim; the claim holds the attempt's request. */
-    @Modifying
-    @Query(value = """
-            UPDATE mentor_attempt SET due_at = clock_timestamp() + make_interval(secs => :wait)
-            WHERE account_id = :account AND owner_kind = 'PERSONAL' AND id = :attempt AND state = 'QUEUED'
-            """, nativeQuery = true)
-    int postpone(@Param("account") long account, @Param("attempt") UUID attempt, @Param("wait") double waitSeconds);
 
     /**
      * Leases a due attempt under a new epoch and token, capped at its work deadline, or nothing when another claim
@@ -224,7 +213,7 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
      * The personal attempt while the claim's epoch and token still hold it, shared until the transaction ends, against
      * a reclaim, a renew and the commit. It names only columns that a reclaim or an end changes: PostgreSQL rechecks a
      * row lock's conditions only on a row that changed while it waited, so a time condition here could pass for a lease
-     * that lapsed during the wait. {@link #leaseLive}, {@link #observedOnRoute} and {@link #routeLive} read the time
+     * that lapsed during the wait. {@link #leaseLive} and {@link #observedOnRoute} read the time
      * after the lock.
      */
     @Query(value = """
@@ -398,43 +387,17 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
             """, nativeQuery = true)
     int endLiveOrSkip(@Param("account") long account, @Param("request") UUID request, @Param("reason") String reason);
 
-    /**
-     * Settles the live request that the caller holds. A review request records its decision's codes, and {@code
-     * NOT_RUN} for each outcome that no decision names; a message request has no outcome columns.
-     */
     @Modifying
     @Query(value = """
-            UPDATE mentor_request
-            SET state = :state, end_reason = :reason, settled_at = clock_timestamp(),
-                work_outcome = CASE WHEN kind = 'REVIEW'
-                    THEN COALESCE(CAST(:#{#d?.work()?.name()} AS varchar), 'NOT_RUN') END,
-                advice_outcome = CASE WHEN kind = 'REVIEW'
-                    THEN COALESCE(CAST(:#{#d?.advice()?.name()} AS varchar), 'NOT_RUN') END,
-                contact_outcome = CASE WHEN kind = 'REVIEW'
-                    THEN COALESCE(CAST(:#{#d?.contact()?.name()} AS varchar), 'NOT_RUN') END,
-                work_refusal = CASE WHEN kind = 'REVIEW' THEN CAST(:#{#d?.workRefusal()?.name()} AS varchar) END
+            UPDATE mentor_request SET state = :state, end_reason = :reason, settled_at = clock_timestamp()
             WHERE account_id = :account AND owner_kind = 'PERSONAL' AND id = :request AND state IN ('OPEN', 'RUNNING')
+                AND kind <> 'REVIEW'
             """, nativeQuery = true)
     int settle(
             @Param("account") long account,
             @Param("request") UUID request,
             @Param("state") String state,
-            @Param("reason") @Nullable String reason,
-            @Param("d") @Nullable ReviewDecision decision);
-
-    /**
-     * Stores the work's outcome on a live review request that has none, before the request settles. The caller holds the
-     * request and its attempt.
-     */
-    @Modifying
-    @Query(value = """
-            UPDATE mentor_request
-            SET work_outcome = :#{#d.work().name()},
-                work_refusal = CAST(:#{#d.workRefusal()?.name()} AS varchar)
-            WHERE account_id = :account AND owner_kind = 'PERSONAL' AND id = :request AND kind = 'REVIEW'
-                AND state IN ('OPEN', 'RUNNING') AND work_outcome IS NULL
-            """, nativeQuery = true)
-    int keepWork(@Param("account") long account, @Param("request") UUID request, @Param("d") ReviewDecision decision);
+            @Param("reason") @Nullable String reason);
 
     /** The account's serialization row, waited for: a commit serializes with the account's claims. */
     @Query(value = "SELECT account_id FROM mentor_owner WHERE account_id = :account FOR UPDATE", nativeQuery = true)
@@ -529,32 +492,6 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
                 AND a.id = :attempt
             """, nativeQuery = true)
     Optional<Answers> answers(@Param("account") long account, @Param("attempt") UUID attempt);
-
-    /** The live request at this version, held against a settle. A review request has no source to check. */
-    @Query(value = """
-            SELECT id FROM mentor_request
-            WHERE account_id = :account AND owner_kind = 'PERSONAL' AND id = :request AND version = :version
-                AND kind = 'REVIEW' AND state IN ('OPEN', 'RUNNING') AND deadline > clock_timestamp()
-            FOR SHARE
-            """, nativeQuery = true)
-    Optional<UUID> shareLiveReview(
-            @Param("account") long account, @Param("request") UUID request, @Param("version") int version);
-
-    /**
-     * Whether the held attempt's lease and work deadline still run on the database clock on the credential's frozen
-     * route. Read after {@link #shareHeldLease} and the caller's last lock; it locks nothing. Deadlines: see the type.
-     */
-    @Query(value = """
-            SELECT EXISTS (
-                SELECT 1 FROM mentor_attempt
-                WHERE account_id = :#{#c.accountId()} AND owner_kind = 'PERSONAL' AND id = :#{#c.attemptId()}
-                    AND leased_until > clock_timestamp() AND deadline > clock_timestamp()
-                    AND route_model_catalog = :#{#c.catalog().name()} AND route_model_id = :#{#c.modelId()}
-                    AND route_connection_id = :#{#c.connectionId()}
-                    AND route_payer = :#{#c.payer().name()}
-                    AND route_workspace_id IS NOT DISTINCT FROM CAST(:#{#c.payerWorkspaceId()} AS bigint))
-            """, nativeQuery = true)
-    boolean routeLive(@Param("c") AttemptCredential credential);
 
     interface Held {
         boolean getHeld();

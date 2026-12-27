@@ -6,13 +6,12 @@ import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableExce
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Instant;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Factory for creating SyncTarget instances from workspace and repository monitor entities.
+ * Factory for creating SyncTarget instances from repository monitor entities.
  *
  * <p>Read the source again in each transaction: a connection can end or change between two reads.
  */
@@ -25,13 +24,12 @@ public final class SyncTargetFactory {
     /**
      * Converts a RepositoryToMonitor to a SyncTarget for the sync service.
      *
-     * @param workspace the workspace containing the repository monitor
      * @param rtm the repository to monitor entity
      * @return the SyncTarget, or empty when the workspace has no active SCM connection
      * @throws CredentialUnreadableException if no key of this server reads the stored token
      */
-    public static Optional<SyncTarget> create(Workspace workspace, RepositoryToMonitor rtm, ActiveConnections sources) {
-        long workspaceId = workspace.getId();
+    public static Optional<SyncTarget> create(RepositoryToMonitor rtm, ActiveConnections sources) {
+        long workspaceId = rtm.getWorkspaceId();
         var source = sources.findActive(workspaceId).orElse(null);
         if (source == null) return Optional.empty();
         // No call to the provider would work without the token, so an unreadable one ends the read of the workspace.

@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
@@ -13,14 +15,18 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
+import java.sql.SQLTransientConnectionException;
 import java.util.ArrayList;
 import java.util.Random;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.CannotAcquireLockException;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Tag("integration")
@@ -135,6 +141,32 @@ class FeedbackProviderWriteBoundaryIntegrationTest extends AbstractFeedbackDeliv
             assertThat(copy.getWriteStartedAt()).isNull();
         });
         assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.PERSON_SUPPRESSED);
+    }
+
+    static RuntimeException[] shortDatabaseOutages() {
+        return new RuntimeException[] {
+            new CannotCreateTransactionException("no connection", new SQLTransientConnectionException()),
+            new CannotAcquireLockException("lock timeout")
+        };
+    }
+
+    @ParameterizedTest
+    @MethodSource("shortDatabaseOutages")
+    void shouldPostOnceWhenTheDatabaseAnswersAgainAfterTheFirstFence(RuntimeException outage) {
+        prepare(false);
+        when(gate.hold(any())).thenThrow(outage).thenReturn(true);
+
+        sender.send(workspace.getId(), feedbackId);
+        assertThat(provider.summaryCreates).isZero();
+        assertThat(children()).allSatisfy(copy -> {
+            assertThat(copy.getState()).isEqualTo(FeedbackCopyState.PLANNED);
+            assertThat(copy.getWriteStartedAt()).isNull();
+        });
+
+        ActionTestSupport.due(jdbc, executionLane(feedbackId));
+        sender.send(workspace.getId(), feedbackId);
+        assertThat(provider.summaryCreates).isEqualTo(1);
+        assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
     }
 
     @Test

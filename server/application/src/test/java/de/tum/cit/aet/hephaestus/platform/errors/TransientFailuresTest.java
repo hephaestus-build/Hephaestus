@@ -10,7 +10,9 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
+import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.sql.SQLTransientConnectionException;
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import mockwebserver3.MockResponse;
@@ -20,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientRequestException;
 import reactor.netty.http.client.HttpClient;
@@ -95,6 +98,17 @@ class TransientFailuresTest extends BaseUnitTest {
                 .isTrue();
         assertThat(TransientFailures.isTransient(new UncheckedIOException(new IOException("no token"))))
                 .isFalse();
+    }
+
+    @Test
+    void shouldTellAnOutageOfOurDatabaseFromOneOfAProvider() {
+        var database = new CannotCreateTransactionException("no connection", new SQLTransientConnectionException());
+        var provider = new UncheckedIOException(new SocketTimeoutException());
+
+        assertThat(TransientFailures.isTransient(database)).isTrue();
+        assertThat(TransientFailures.isTransientDatabase(database)).isTrue();
+        assertThat(TransientFailures.isTransient(provider)).isTrue();
+        assertThat(TransientFailures.isTransientDatabase(provider)).isFalse();
     }
 
     @Test
