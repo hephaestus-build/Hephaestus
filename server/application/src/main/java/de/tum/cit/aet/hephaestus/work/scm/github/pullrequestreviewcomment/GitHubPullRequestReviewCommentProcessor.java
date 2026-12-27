@@ -83,53 +83,6 @@ public class GitHubPullRequestReviewCommentProcessor {
     }
 
     /**
-     * Process a GitHub review comment DTO and persist it as a PullRequestReviewComment entity.
-     * <p>
-     * This overload requires the parent PR to already exist in the database.
-     * For webhook processing where the parent might not exist, use
-     * {@link #processCreatedWithParentCreation(GitHubPullRequestReviewCommentEventDTO.GitHubReviewCommentDTO, GitHubPullRequestDTO, ProcessingContext)} instead.
-     *
-     * @param dto the GitHub review comment DTO
-     * @param repositoryId the database ID of the repository
-     * @param prNumber the pull request number within the repository
-     * @param context processing context with scope information
-     * @return the created comment, or the stored one, unchanged, if the mirror already holds it, or null if processing
-     *     failed
-     */
-    @Transactional
-    public @Nullable PullRequestReviewComment processCreated(
-            GitHubPullRequestReviewCommentEventDTO.GitHubReviewCommentDTO dto,
-            long repositoryId,
-            int prNumber,
-            @NonNull ProcessingContext context) {
-        if (dto == null || dto.id() == null) {
-            log.warn("Skipped review comment processing: reason=nullOrMissingId");
-            return null;
-        }
-
-        var stored = commentRepository
-                .findByNativeIdAndProviderId(dto.id(), Objects.requireNonNull(context.providerId()))
-                .orElse(null);
-        if (stored != null) {
-            log.debug("Skipped comment creation: reason=alreadyExists, commentId={}", dto.id());
-            return stored;
-        }
-
-        PullRequest pr =
-                prRepository.findByRepositoryIdAndNumber(repositoryId, prNumber).orElse(null);
-        if (pr == null) {
-            log.warn(
-                    "Skipped comment creation: reason=prNotFound, repositoryId={}, prNumber={}, commentId={}",
-                    repositoryId,
-                    prNumber,
-                    dto.id());
-            return null;
-        }
-
-        return processCreatedInternal(dto, pr, null, context);
-    }
-
-    /**
      * Process a GitHub review comment DTO and persist it as a PullRequestReviewComment entity,
      * creating a minimal parent PR entity if it doesn't exist.
      * <p>
