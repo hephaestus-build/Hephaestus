@@ -32,6 +32,12 @@ export const Default = meta.story({
 		await expect(getComputedStyle(document.body).fontFamily).not.toContain(family);
 		const faces = await wordmark.ownerDocument.fonts.load(`600 16px "${family}"`, "Hephaestus");
 		await expect(faces).toHaveLength(1);
+		const letters = document.createRange();
+		letters.selectNodeContents(wordmark);
+		await expect(letters.getBoundingClientRect().width).toBeCloseTo(
+			wordmark.getBoundingClientRect().width,
+			0,
+		);
 	},
 });
 

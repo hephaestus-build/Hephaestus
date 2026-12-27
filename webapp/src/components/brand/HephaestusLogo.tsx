@@ -2,10 +2,20 @@ import { cn } from "cn";
 
 import { HephaestusMark } from "./HephaestusMark";
 
-/** The product name uses a subset of Funnel Display with only these letters. */
+/**
+ * The product name uses a subset of Funnel Display with only these letters. The box has the width of
+ * that face from the start, so what stands beside the name does not move when the font arrives.
+ */
 export function HephaestusWordmark({ className }: { className?: string }) {
 	return (
-		<span className={cn("font-wordmark font-semibold tracking-tight", className)}>Hephaestus</span>
+		<span
+			className={cn(
+				"inline-block w-[5.51em] font-wordmark font-semibold tracking-tight whitespace-nowrap",
+				className,
+			)}
+		>
+			Hephaestus
+		</span>
 	);
 }
 

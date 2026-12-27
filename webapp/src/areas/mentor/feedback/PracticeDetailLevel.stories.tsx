@@ -728,6 +728,7 @@ export const FeedbackCardOutsideTimeframe = meta.story({
 		await expect(marked).not.toBeNull();
 		await expect(marked?.querySelector("[data-arrival-highlight]")).not.toBeNull();
 		const title = oldestDescribedCard?.headline ?? "";
+		await expect(marked?.querySelector("article")).toHaveAccessibleName(title);
 		// Once the highlight is over, the card is still listed.
 		arrival.elapse();
 		await waitFor(async () =>
