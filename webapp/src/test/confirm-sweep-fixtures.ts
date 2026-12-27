@@ -548,6 +548,7 @@ const teamReviewDetail = {
 		outputTokens: 0,
 		priced: false,
 	},
+	live: { cursor: "cursor", status: teamReview.status, stopping: false, practices: [] },
 } satisfies Wire<ReviewDetail>;
 
 const teamReviewObservation = {

@@ -26,7 +26,12 @@ import { findModelAttribution } from "./lib/model-attribution.ts";
 import { CAPTURE_LIMIT_BYTES, repositoryCli } from "./lib/process.ts";
 import { formatGlobs, oxlintTargets, PUSH_CHECK_ENV, pushChecks } from "./lib/push-gates.ts";
 import { localReleaseNoteProblems } from "./release-note-rules.ts";
-import { committedOrderProblem, readQueue } from "./reorder-migrations.ts";
+import {
+	committedOrderProblem,
+	comparedWith,
+	integrationTarget,
+	readQueue,
+} from "./reorder-migrations.ts";
 
 const allScopes = Object.keys(pushChecks).filter((scope): scope is keyof typeof pushChecks =>
 	Object.hasOwn(pushChecks, scope),
@@ -265,6 +270,7 @@ export function changelogProblems(
 	paths: readonly string[],
 	base: string,
 	read: (revision: string) => ChangelogSnapshot = snapshot,
+	ordered = true,
 ): string[] {
 	if (
 		!paths.some(
@@ -276,7 +282,7 @@ export function changelogProblems(
 	) {
 		return [];
 	}
-	return violations(read(base), read("HEAD"));
+	return violations(read(base), read("HEAD"), { ordered });
 }
 
 /** The commits since the base whose message `Validate PR` would refuse, each with the reason. It reads each commit of the pull request, so this does too. */
@@ -373,7 +379,7 @@ export function formatPlan(plan: PushPlan): string {
 		`Changed paths: ${plan.paths === undefined ? "unknown" : plan.paths.length}`,
 		`Scopes: ${listed(plan.scopes)}${/, because .+$/u.exec(plan.reason)?.[0] ?? ""}`,
 		`Checks: ${listed([...new Set(plan.checks.map(({ name }) => name))])}`,
-		`Migration order: ${plan.migrations ? "checked at push, against the live merge queue" : "not applicable"}`,
+		`Migration order: ${plan.migrations ? "checked at push" : "not applicable"}`,
 		`Changelog immutability: ${plan.changelog ? "checked at push, against the merge base" : "not applicable"}`,
 		"Release-note rules and commit messages: checked at push",
 	].join("\n");
@@ -420,12 +426,14 @@ async function main(): Promise<void> {
 		`Push checks for ${paths === undefined ? "every changed path" : `${paths.length} changed ${paths.length === 1 ? "path" : "paths"}`}${since}: ${pushScopeReason(paths)}.`,
 	);
 	const refusals: string[] = [];
+	const target = integrationTarget();
 	// First, because it takes milliseconds and otherwise fails only in the merge queue.
 	if (plan.migrations) {
 		const ownershipBase = migrationBase(base);
 		let queued: string[] = [];
+		console.log(comparedWith(target));
 		try {
-			queued = readQueue(process.cwd());
+			queued = target === undefined ? readQueue(process.cwd()) : [];
 		} catch (error) {
 			console.log(
 				`The merge queue was not read. Checking migration order against the local base and main. ${error instanceof Error ? error.message : String(error)}`,
@@ -434,6 +442,7 @@ async function main(): Promise<void> {
 		const problem = committedOrderProblem(ownershipBase, process.cwd(), {
 			queued,
 			fetchMain: false,
+			target,
 		});
 		if (problem !== undefined) {
 			refusals.push(problem);
@@ -442,7 +451,7 @@ async function main(): Promise<void> {
 	// Milliseconds, and otherwise CI's. Against the merge base, not the tip of the base, so that a branch behind
 	// main is not blamed for main's newer migrations.
 	if (plan.changelog && paths !== undefined && shared !== undefined) {
-		const problems = changelogProblems(paths, shared);
+		const problems = changelogProblems(paths, shared, snapshot, target === undefined);
 		if (problems.length > 0) {
 			refusals.push(
 				...problems,

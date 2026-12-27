@@ -590,6 +590,44 @@ The review records both outcomes. An internal review starts no delivery.
 `ProblemLineageIdentityMigrationTest` and `ProblemIdentityMigrationTest` were removed with the upgrade floor of 1.0.0-rc.26.
 They covered only the conversion of rows from before their change sets. No other decision or confirmation changes.
 
+## Update — 2026-12-27: problems are compared across model methods
+
+This update changes the updates of 2026-11-21. Lineage no longer requires the same model method.
+A new model, a new engine or a check without a model does not change what a problem is.
+
+- The previous comparable result can have another model method. The practice must still expect the same.
+- A model that only finds nothing closes no thread.
+  No longer present still needs complete coverage, and the quoted text must be gone.
+- That proof is now stricter for each new item review result, also within one method.
+  The model chooses the keys, so a later review can use the key of a problem for another text.
+  So every text quoted earlier for the same identity, under the same meaning key, must be gone.
+  A result that is marked as incorrect, outranked or migrated still counts here.
+  A person can remove a mark later, and then its text counts again.
+  The price is a rare thread that stays open until a person resolves it.
+- A newer result with another method breaks the chain from the cited problem, unless a lineage row links it.
+  That row must compare it with the result of the cited problem or with a newer usable one.
+  A person can mark that newer result as incorrect. Then the row links nothing, until the mark is removed.
+- Earlier releases wrote no such rows. So a problem with a later stored result of another method still has no standing.
+  Hephaestus does not calculate old results again.
+- A newer result without problems can have no row, because there is nothing to compare.
+  After a change of the method, a problem cited from a result before the change then has no standing.
+  A team page shows two such reviews as not comparable when neither has a problem.
+  It shows the same when only the older one had problems and nothing proves that they are gone.
+- Reuse of a result still requires the same method.
+
+Enforced by:
+
+- `ResultAdmissionIntegrationTest#shouldKeepProblemHistoryAcrossMethods`
+- `ResultAdmissionIntegrationTest#shouldNotRecordAProblemNoLongerPresentWithoutCompleteProofAcrossMethods`
+- `ResultAdmissionIntegrationTest#shouldReadNoStandingFromStoredResultsOfTwoMethodsThatNoRowLinks`
+- `ResultAdmissionIntegrationTest#shouldReadNoStandingFromAStoredRowThatNamesAResultMarkedIncorrect`
+- `ResultAdmissionIntegrationTest#shouldLinkANewResultOnlyToTheNewestStoredResult`
+- `ResultAdmissionIntegrationTest#shouldNotRecordAProblemNoLongerPresentWhileATextThatAnotherSetupQuotedIsStillThere`
+- `FeedbackThreadResolutionIntegrationTest#shouldLeaveAThreadOpenWhileTheTextItCitesIsStillThereUnderAReusedKey`
+- `FeedbackThreadResolutionIntegrationTest#shouldLeaveAThreadOpenWhileATextOfAResultMarkedIncorrectIsStillThere`
+- `FeedbackThreadResolutionIntegrationTest#shouldResolveAndReopenAThreadAcrossModels`
+- `FeedbackThreadResolutionIntegrationTest#shouldLeaveAThreadOpenWhenAnotherModelFindsNothingWithoutCompleteProof`
+
 ## Update — 2026-12-27: model calls for each person in a review
 
 This changes the model call limit in decision 13.

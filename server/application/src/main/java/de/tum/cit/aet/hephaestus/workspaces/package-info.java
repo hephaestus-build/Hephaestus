@@ -31,6 +31,7 @@
             "accounts::identity",
             "accounts::installed-client-kinds",
             "accounts::mcp-spi",
+            "accounts::operator-statement",
             "accounts::person-data",
             "platform::counts",
             "platform::errors",

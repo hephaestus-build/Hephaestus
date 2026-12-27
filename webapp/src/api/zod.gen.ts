@@ -5622,6 +5622,26 @@ export const zReviewPracticeStatus = z.enum([
 	"FAILED",
 ]);
 
+/**
+ * Where one practice stands in a review, as far as the reader may see it.
+ */
+export const zReviewLivePractice = z.object({
+	finished: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	listed: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	name: z.string(),
+	reason: z.string().optional(),
+	slug: z.string(),
+	status: zReviewPracticeStatus,
+});
+
 export const zReviewQueueState = z.enum(["WAITING", "HELD", "RUNNING"]);
 
 export const zReviewReadinessBlocker = z.enum([
@@ -5924,6 +5944,17 @@ export const zReviewStatusCounts = z.object({
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export const zReviewStopReason = z.string();
+
+/**
+ * What a page shows of a review while it runs, for this reader only. To follow it, open the event stream beside the read, with cursor in the after parameter: /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/events, /workspaces/{workspaceSlug}/reviews/{reviewId}/events or /workspaces/{workspaceSlug}/practices/items/{itemId}/own-trace/events?reviewId={reviewId}. Each changed event says to read again. A client without a stream repeats the read. Feedback that is written after the review ended does not change this part, so read again to find it.
+ */
+export const zReviewLive = z.object({
+	cursor: z.string(),
+	practices: z.array(zReviewLivePractice),
+	status: zReviewStatus,
+	stopReason: zReviewStopReason.optional(),
+	stopping: z.boolean(),
+});
 
 /**
  * The totals of the four staff Practice reviews lists in the selected scope
@@ -7853,6 +7884,17 @@ export const zResultList = z.object({
 	unverifiableReasonLabel: zLabel.optional(),
 });
 
+/**
+ * The trace of a review of your work, with the progress that the stream beside this read follows
+ */
+export const zFollowedItemTrace = z.object({
+	events: z.array(zOwnItemEvent),
+	item: zItemRef,
+	live: zReviewLive,
+	results: z.array(zResultList),
+	review: zReviewRef,
+});
+
 export const zListedScanReportItem = z.object({
 	item: zItemRef,
 	itemVersion: z.string(),
@@ -8553,6 +8595,7 @@ export const zReviewDetail = z.object({
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 	kind: zReviewKind,
+	live: zReviewLive,
 	model: z.string().nullable(),
 	orderedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	origin: zReviewOrigin,

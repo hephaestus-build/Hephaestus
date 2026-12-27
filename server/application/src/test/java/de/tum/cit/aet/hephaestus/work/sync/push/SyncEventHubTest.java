@@ -57,13 +57,21 @@ class SyncEventHubTest extends BaseUnitTest {
     private SyncEventHub newHub(Duration coalesceWindow) {
         admitted.add(ACCOUNT_ID);
         admitted.add(OTHER_ACCOUNT_ID);
-        StandingWorkspaceAccess access = (workspaceId, accountId) -> {
-            accessReads.incrementAndGet();
-            LockSupport.parkNanos(accessReadTime.toNanos());
-            if (accessUnreadable) {
-                throw new QueryTimeoutException("simulated outage");
+        StandingWorkspaceAccess access = new StandingWorkspaceAccess() {
+            @Override
+            public boolean mayAdminister(long workspaceId, long accountId) {
+                accessReads.incrementAndGet();
+                LockSupport.parkNanos(accessReadTime.toNanos());
+                if (accessUnreadable) {
+                    throw new QueryTimeoutException("simulated outage");
+                }
+                return workspaceId == WORKSPACE_ID && admitted.contains(accountId);
             }
-            return workspaceId == WORKSPACE_ID && admitted.contains(accountId);
+
+            @Override
+            public boolean isMember(long workspaceId, long accountId) {
+                throw new UnsupportedOperationException("A sync stream is for administrators");
+            }
         };
         return new SyncEventHub(MAPPER, meters, access, coalesceWindow, () -> {
             RecordingEmitter emitter = new RecordingEmitter();

@@ -166,6 +166,7 @@ export function ConversationTimelineRow({
 				<ClosesDay nextDay={nextDay}>
 					<ConversationMessage
 						message={entry}
+						subject={subject}
 						developer={developer}
 						grouped={row.grouped}
 						actions={messageActions(entry, subject, props, onDelete)}

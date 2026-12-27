@@ -42,6 +42,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * One call resolves a piece of work across the caller's workspaces. Every entry must equal what the workspace's own
@@ -196,6 +197,14 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
     }
 
+    /** The workspace's own trace without the progress, which only a read with a stream beside it has. */
+    JsonNode ownTrace(String token, String workspaceSlug, String itemId, String reviewId) {
+        var trace = (ObjectNode)
+                route(token, workspaceSlug, "/practices/items/" + itemId + "/own-trace", "reviewId", reviewId);
+        assertThat(trace.remove("live")).isNotNull();
+        return trace;
+    }
+
     /** The entry is what the workspace's own routes return to this caller, route for route. */
     void assertEqualToTheWorkspaceRoutes(JsonNode entry, String token, String url) {
         String slug = entry.get("workspace").get("slug").asString();
@@ -205,8 +214,7 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
         String itemId = context.get("item").get("id").asString();
         var reviews = route(token, slug, "/practices/items/" + itemId + "/reviews", "size", "1");
         String reviewId = reviews.get("content").get(0).get("review").get("id").asString();
-        assertThat(entry.get("trace"))
-                .isEqualTo(route(token, slug, "/practices/items/" + itemId + "/own-trace", "reviewId", reviewId));
+        assertThat(entry.get("trace")).isEqualTo(ownTrace(token, slug, itemId, reviewId));
     }
 
     @Test
@@ -252,11 +260,10 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
             assertThat(receipt.get("results")).isEmpty();
             assertThat(receipt.get("events")).isEmpty();
             assertThat(receipt)
-                    .isEqualTo(route(
+                    .isEqualTo(ownTrace(
                             two.token(),
                             ws.getWorkspaceSlug(),
-                            "/practices/items/" + work.item().getId() + "/own-trace",
-                            "reviewId",
+                            work.item().getId().toString(),
                             request.getId().toString()));
             assertThat(entry(answer, two.second().workspace()).toString())
                     .doesNotContain(request.getId().toString());
