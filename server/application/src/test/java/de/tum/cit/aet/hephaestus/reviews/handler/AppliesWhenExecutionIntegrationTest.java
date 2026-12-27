@@ -275,7 +275,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 .thenAnswer(call -> new HistoryCustody(true, false, List.of(), List.of(), call.getArgument(1)));
         when(custody.findDuringCapture(anyLong(), any(), any()))
                 .thenAnswer(call ->
-                        receipts.custody(call.getArgument(0), List.of(call.getArgument(1)), call.getArgument(2)));
+                        receipts.custody(call.getArgument(0), List.of(call.<UUID>getArgument(1)), call.getArgument(2)));
     }
 
     private ReviewAdmissionData.Pending pending() {
