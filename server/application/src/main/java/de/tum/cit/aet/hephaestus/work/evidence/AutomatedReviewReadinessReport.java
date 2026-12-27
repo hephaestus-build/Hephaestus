@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 public record AutomatedReviewReadinessReport(
         SourceContractVersion contractVersion,
@@ -69,6 +70,23 @@ public record AutomatedReviewReadinessReport(
     public boolean runs(AutomatedReviewReadinessDecision decision) {
         var check = applicability.get(decision.practiceSlug());
         return decision.ready() && (check == null || !check.absent()) && !reused.contains(decision.practiceSlug());
+    }
+
+    /** The same report for these practices only; the others ended or are decided elsewhere. */
+    public AutomatedReviewReadinessReport of(Set<String> practiceSlugs) {
+        return new AutomatedReviewReadinessReport(
+                contractVersion,
+                catalogDigest,
+                itemKind,
+                manifestCapturedAt,
+                decidedAt,
+                decisions.stream()
+                        .filter(decision -> practiceSlugs.contains(decision.practiceSlug()))
+                        .toList(),
+                applicability.entrySet().stream()
+                        .filter(check -> practiceSlugs.contains(check.getKey()))
+                        .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)),
+                reused);
     }
 
     public AutomatedReviewReadinessReport withReused(Set<String> practiceSlugs) {

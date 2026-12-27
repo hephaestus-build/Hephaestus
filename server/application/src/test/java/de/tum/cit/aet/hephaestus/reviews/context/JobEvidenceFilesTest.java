@@ -67,6 +67,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.Git;
@@ -106,11 +107,13 @@ class JobEvidenceFilesTest extends BaseUnitTest {
 
     private static EvidenceCaptures captures() {
         AutoCloseable released = () -> {};
-        return Mockito.mock(
-                EvidenceCaptures.class,
-                invocation -> invocation.getMethod().getName().equals("finishCapture")
-                        ? released
-                        : Answers.RETURNS_DEFAULTS.answer(invocation));
+        return Mockito.mock(EvidenceCaptures.class, invocation -> {
+            if (!invocation.getMethod().getName().equals("finishCapture"))
+                return Answers.RETURNS_DEFAULTS.answer(invocation);
+            Function<UUID, CopyContents> record = invocation.getArgument(1);
+            var _ = record.apply(UUID.randomUUID());
+            return released;
+        });
     }
 
     @TempDir
@@ -162,7 +165,9 @@ class JobEvidenceFilesTest extends BaseUnitTest {
     void shouldPreserveATransientDatabaseFailureWhileRecordingInputs() {
         var inputs = mock(AttemptInputs.class);
         var unavailable = new TransientDataAccessResourceException("database unavailable");
-        doThrow(unavailable).when(inputs).record(Mockito.any(), Mockito.anyLong(), Mockito.anyInt(), Mockito.anyMap());
+        doThrow(unavailable)
+                .when(inputs)
+                .record(Mockito.anyLong(), Mockito.any(), Mockito.any(), Mockito.anyMap(), Mockito.any());
         var files = new JobEvidenceFiles(
                 new FabricLayout(root.toString()), jobs, clock, personCopies(), receipts(), captures(), inputs);
         assertThatThrownBy(() ->

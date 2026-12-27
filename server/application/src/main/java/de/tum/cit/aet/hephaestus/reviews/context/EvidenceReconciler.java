@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Brings this server's evidence folders in line with PostgreSQL. One pass removes the folders of erased copies, the
- * folders of ended attempts and of removed jobs, and the recorded inputs of attempts that no longer run. A pass runs
+ * folders of ended attempts and of removed jobs, and the recorded files of copies that no attempt can use. A pass runs
  * every {@link #INTERVAL} and on each erasure's wake-up. A held lease or failed cleanup keeps a copy for a later pass.
  * No failed step prevents the other cleanups, and no incomplete pass advances the last-success signal.
  */

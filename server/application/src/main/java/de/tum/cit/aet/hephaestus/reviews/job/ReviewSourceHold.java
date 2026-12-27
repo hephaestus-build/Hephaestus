@@ -37,14 +37,20 @@ class ReviewSourceHold {
     private final ReviewStart reviewStart;
     private final AgentRuns runs;
 
-    /** Holds the due run for {@link #INTERVAL} when its review waits; it spends no attempt. */
+    /**
+     * Holds the due run for {@link #INTERVAL} when its review waits; it spends no attempt. Work that the tool refuses is
+     * not kept while the review waits.
+     */
     @Transactional
     public boolean hold(AgentRunRef run) {
-        var reason = jobs.findByRunIdAndWorkspaceId(run.id(), run.workspaceId())
-                .filter(job -> job.getStatus() == ReviewJobStatus.QUEUED)
-                .map(job -> reason(job, reviewStart));
-        reason.ifPresent(hold -> runs.hold(run, hold, INTERVAL));
-        return reason.isPresent();
+        var job = jobs.findByRunIdAndWorkspaceId(run.id(), run.workspaceId())
+                .filter(queued -> queued.getStatus() == ReviewJobStatus.QUEUED)
+                .orElse(null);
+        var reason = job == null ? null : reason(job, reviewStart);
+        if (job == null || reason == null) return false;
+        if (runs.hold(run, reason, INTERVAL) && reason == AgentRunHold.SOURCE)
+            jobs.deleteCapturedWork(job.getWorkspaceId(), job.getId());
+        return true;
     }
 
     /** Why the job waits now, or null when it runs. */
