@@ -487,8 +487,12 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         String fresh = sha();
         long freshId = commit(fresh);
         assertThat(state(freshId)).isEqualTo("PENDING");
-        assertThat(commits.findShasForMetadata(repository.getId(), 1)).containsExactlyInAnyOrder(newer, fresh);
-        assertThat(commits.findShasForMetadata(repository.getId(), 50)).containsExactlyInAnyOrder(older, newer, fresh);
+        String failed = sha();
+        commit(failed);
+        commits.recordMetadataState(repository.getId(), List.of(failed), Commit.MetadataState.FAILED);
+        assertThat(commits.findShasForMetadata(repository.getId(), 1)).containsExactly(fresh, failed, newer);
+        assertThat(commits.findShasForMetadata(repository.getId(), 50)).containsExactly(fresh, failed, newer, older);
+        answer(failed, commitData(failed, "VALID"));
         answer(fresh, commitData(fresh, "VALID"));
         new CommitEnrichmentEventListener(service).onCommitCreated(pushed(freshId, fresh));
         assertThat(state(newerId)).isNull();

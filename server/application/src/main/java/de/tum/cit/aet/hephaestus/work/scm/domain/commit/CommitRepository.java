@@ -376,15 +376,17 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
 
     /** A sync checks one batch of older commits. A webhook leaves that work to the sync. */
     @Query(value = """
-        SELECT gc.sha FROM git_commit gc
-        WHERE gc.repository_id = :repositoryId AND gc.metadata_state IN ('PENDING', 'FAILED')
-        UNION ALL
-        (SELECT gc.sha FROM git_commit gc
-         WHERE gc.repository_id = :repositoryId AND gc.metadata_state IS NULL
-           AND gc.git_details_captured_at IS NOT NULL AND gc.message <> ''
-           AND NOT gc.authored_text_erased AND NOT gc.author_erased AND NOT gc.committer_erased
-           AND gc.sha ~ '^[0-9a-f]{40}$'
-         ORDER BY gc.id DESC LIMIT :legacyLimit)
+        SELECT sha FROM (
+            SELECT sha, id, CASE WHEN metadata_state = 'PENDING' THEN 0 ELSE 1 END AS priority
+            FROM git_commit WHERE repository_id = :repositoryId AND metadata_state IN ('PENDING', 'FAILED')
+            UNION ALL
+            (SELECT sha, id, 2 FROM git_commit
+             WHERE repository_id = :repositoryId AND metadata_state IS NULL
+               AND git_details_captured_at IS NOT NULL AND message <> ''
+               AND NOT authored_text_erased AND NOT author_erased AND NOT committer_erased
+               AND sha ~ '^[0-9a-f]{40}$'
+             ORDER BY id DESC LIMIT :legacyLimit)
+        ) due ORDER BY priority, id DESC
         """, nativeQuery = true)
     List<String> findShasForMetadata(@Param("repositoryId") Long repositoryId, @Param("legacyLimit") int legacyLimit);
 
