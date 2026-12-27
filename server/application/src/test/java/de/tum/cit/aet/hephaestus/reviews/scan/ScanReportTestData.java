@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
@@ -89,6 +90,7 @@ public class ScanReportTestData {
     private final IdentityProviderRepository providers;
     private final RepositoryRepository repositories;
     private final RepositoryToMonitorRepository monitors;
+    private final ConnectionRepository connections;
 
     public record Scenario(ReviewIntegrationData.Scenario owner, Item repository, Item file) {}
 
@@ -121,6 +123,10 @@ public class ScanReportTestData {
      */
     private void confirmPublic(Scenario scenario, Repository repository) {
         var workspace = scenario.owner().workspace();
+        // Only an active connection can give a proof.
+        WorkspaceTestFixtures.connectGitHubApp(
+                connections, workspace, ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
+        connections.flush();
         var monitor = monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                 workspace, repository.getNameWithOwner(), repository.getNativeId()));
         jdbc.sql(
