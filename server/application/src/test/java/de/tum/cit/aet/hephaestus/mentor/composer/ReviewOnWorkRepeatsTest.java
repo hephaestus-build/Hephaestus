@@ -320,7 +320,8 @@ public class ReviewOnWorkRepeatsTest {
         ((ArrayNode) read.path("history").path("feedback")).add(prior);
         String readAt = prior.path("deliveredAt").asString();
         var shown = ReviewOnWork.priorPublicFeedback(ReviewOnWork.publicHistory(read), work(), readAt, readAt);
-        assertThat(shown.feedback().getFirst().path("eligibleForAlreadySaid").asBoolean()).isTrue();
+        assertThat(shown.feedback().getFirst().path("eligibleForAlreadySaid").asBoolean())
+                .isTrue();
         assertThat(shown.feedback().getFirst().path("notes").get(0).path("body").asString())
                 .isEqualTo(prior.path("copies").get(0).path("body").asString());
         var results = Map.of(

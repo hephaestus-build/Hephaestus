@@ -1831,11 +1831,31 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                             .getFirst()
                             .getState())
                     .isEqualTo(FeedbackCopyState.WRITE_STARTED);
+            PostgreSQLTestContainer.ownerJdbc()
+                    .update(
+                            "UPDATE comment_placement SET readback='TRANSIENT',last_error='Lost reply',stop_reason='DELIVERY_UNCONFIRMED' WHERE owner_id=?",
+                            revision);
             ActionTestSupport.due(jdbc, executionLane(revision));
             provider.updateFailure = Failure.NONE;
         }
 
         deletedOnWork(children().getFirst());
+        if (started) {
+            assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(ws, revision)
+                            .getFirst())
+                    .extracting(
+                            FeedbackCopy::getState,
+                            FeedbackCopy::getSeen,
+                            FeedbackCopy::getReadback,
+                            FeedbackCopy::getLastError,
+                            FeedbackCopy::getStopReason)
+                    .containsExactly(
+                            FeedbackCopyState.WRITE_STARTED,
+                            "GONE",
+                            FeedbackCopyReadback.TRANSIENT,
+                            "Lost reply",
+                            FeedbackStopReason.DELIVERY_UNCONFIRMED);
+        }
         transport.sender().send(ws, revision);
 
         var copy = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(ws, revision)

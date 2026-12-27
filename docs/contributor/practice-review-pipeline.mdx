@@ -1946,8 +1946,10 @@ Hephaestus does not post another note.
 [ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md), decisions 12 and 13, covers the edit limits and the check for threads that a person resolved.
 [Data retention](/admin/data-retention) owns the capsule and tool trace's expiry.
 
-The readback of the review on the work also lists its repeats, by the check's rule above.
-Each is a note of this piece that the provider found and that is not resolved.
+The readback of the review on the work also lists its repeats.
+The check counts a deleted note as advice already given. The readback leaves it out of the list of repeats.
+
+Each repeat is a note of this piece that the provider found and that is not resolved.
 A note of another review on the work cites its problem, and it was posted after this piece first was prepared.
 The check could not see that note, and preparation refuses a history that changed after the check.
 The other note also may not rest on a result marked incorrect, and its piece may not be marked incorrect.
@@ -2470,7 +2472,11 @@ So the card compares the highest generation of the replaced copies.
 
 Withdrawals and restores are decisions that an earlier release stored. Nothing records a new one.
 
-`FeedbackCardService` gives one `copyState` from the rows, and the first rule that matches decides:
+When the provider confirms a deletion, that comment no longer counts as posted on the card.
+The card shows `REMOVED` when the last comment is gone and no other copy can still reach the work.
+This also applies to withdrawn feedback.
+
+Otherwise, `FeedbackCardService` gives one `copyState` from the rows, and the first rule that matches decides:
 
 1. Withdrawn feedback without a posted copy is `WITHDRAWN` when the person's newest withdrawal or restore is a withdrawal.
    An admin's later withdrawal does not change it, so the card stays as the person saw it.
@@ -2485,8 +2491,6 @@ Withdrawals and restores are decisions that an earlier release stored. Nothing r
    The comments of such an edit are on the work.
    Rule 3 or 4 also decides when a comment was posted and no read found another one.
 3. A posted copy that remains on the work is `POSTED`. This includes a partial post.
-   When the provider confirms a deletion, that comment no longer counts as posted on the card.
-   The card shows `REMOVED` when the last comment is gone and no other copy can still reach the work.
    While an edit of that copy is not on each of its comments, the card's `edit` field says so.
    It is `RUNNING` until the send of the edit ends.
    After that it is `PARTIAL` if the edit is on some of the comments.
