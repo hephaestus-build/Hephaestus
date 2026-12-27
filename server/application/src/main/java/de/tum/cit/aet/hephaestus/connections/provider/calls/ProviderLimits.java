@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.calls;
 
+import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import java.time.Clock;
 import java.time.Duration;
@@ -95,7 +95,12 @@ public class ProviderLimits {
                 .map(Map.Entry::getValue)
                 .max(Comparator.comparing(this::remainingWait).thenComparing(RateLimitSnapshot::observedAt))
                 .map(last -> RateLimitSnapshot.observed(
-                        last.limit(), last.remaining(), last.resetAt(), last.observedAt(), last.throttledUntil()));
+                        last.limit(),
+                        last.remaining(),
+                        last.resetAt(),
+                        last.observedAt(),
+                        last.throttledUntil(),
+                        clock.instant()));
     }
 
     private Duration remainingWait(RateLimitSnapshot last) {

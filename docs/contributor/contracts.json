@@ -1,6 +1,27 @@
 {
 	"contracts": [
 		{
+			"module": "Connections",
+			"contract": "ConnectedRepositories",
+			"kind": "port",
+			"calls": [
+				"follow(installationId: long, account: InstalledAccount, workspaceId: Long?, storesProfile: boolean, repositories: List<FirstRepository>): void",
+				"followFirst(workspaceId: long, all: boolean, first: List<SelectedRepository>): void",
+				"followedIds(workspaceId: long): Set<Long>",
+				"isExcluded(nameWithOwner: String, nativeId: Long?): boolean",
+				"names(workspaceId: long, ids: Set<Long>): List<String>",
+				"organizationId(providerId: long, accountId: long): Optional<Long>",
+				"reachableIds(workspaceId: long): Set<Long>",
+				"workspacesFollowing(nameWithOwner: String): List<Long>"
+			]
+		},
+		{
+			"module": "Connections",
+			"contract": "ProviderWriteGuard",
+			"kind": "port",
+			"calls": ["requireAllowed(operation: String): void"]
+		},
+		{
 			"module": "Delivery",
 			"contract": "MessageOwner",
 			"kind": "port",
@@ -167,6 +188,61 @@
 		}
 	],
 	"values": [
+		{
+			"module": "Connections",
+			"value": "ConnectionPurpose",
+			"parts": [
+				"WORK",
+				"PERSON_ERASURE",
+				"CONSENT_WITHDRAWAL",
+				"RESTORE_READBACK",
+				"STARTED_WRITE",
+				"CREDENTIAL_CHECK"
+			]
+		},
+		{
+			"module": "Connections",
+			"value": "FirstRepository",
+			"parts": [
+				"id: long",
+				"nameWithOwner: String",
+				"name: String",
+				"isPrivate: boolean",
+				"observedAt: Instant"
+			]
+		},
+		{
+			"module": "Connections",
+			"value": "InstalledAccount",
+			"parts": [
+				"providerId: long",
+				"id: Long?",
+				"login: String?",
+				"type: InstalledAccount.Type",
+				"avatarUrl: String?"
+			]
+		},
+		{
+			"module": "Connections",
+			"value": "InstalledAccount.Type",
+			"parts": ["ORGANIZATION", "USER"]
+		},
+		{
+			"module": "Connections",
+			"value": "RateLimitSnapshot",
+			"parts": [
+				"limit: Integer?",
+				"remaining: Integer?",
+				"resetAt: Instant?",
+				"observedAt: Instant",
+				"throttledUntil: Instant?"
+			]
+		},
+		{
+			"module": "Connections",
+			"value": "SelectedRepository",
+			"parts": ["nativeId: long", "nameWithOwner: String"]
+		},
 		{
 			"module": "Delivery",
 			"value": "Message",

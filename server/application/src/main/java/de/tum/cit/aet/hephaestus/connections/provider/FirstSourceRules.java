@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.SelectedRepository;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 

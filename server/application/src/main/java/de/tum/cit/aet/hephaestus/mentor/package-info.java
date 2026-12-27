@@ -36,6 +36,7 @@
             "agentruns::spi",
             "agentruns::stage-telemetry",
             "connections::connection",
+            "connections::contract",
             "connections::github",
             "connections::gitlab",
             "connections::inbox",
