@@ -453,49 +453,97 @@ void test("a keyless private session from an older server stays keyless", async 
 	});
 });
 
-for (const scope of [undefined, "c".repeat(64)]) {
-	void test(`a provider failure that spends the allowance keeps both ${scope === undefined ? "keyless" : "scoped"} sessions open`, async () => {
-		const destinations = ["PRACTICE_PAGE", "CONVERSATION"];
-		let calls = 0;
-		let close: unknown;
-		const outcome = await composeReview({
-			compositionUrl: "http://gateway/composition",
-			proxyUrl: "http://gateway/llm",
-			headers: {},
-			retryPauseMs: 0,
-			fetch: async (input, init) => {
-				const request = new Request(input, init);
-				if (request.url.endsWith("/next")) {
-					const destination = destinations.shift();
-					if (destination === undefined) {
+for (const [scenario, review, pageCalls] of [
+	["a provider failure that spends the allowance on the page", "none", 12],
+	["a failed public review on the last attempt", "failed", 12],
+	["a provider failure after publishing the review", "published", 12],
+	["a page failure followed by two undecided conversation calls", "none", 10],
+	["a completed review with no calls left", "complete", 12],
+] as const) {
+	for (const scope of [undefined, "c".repeat(64)]) {
+		void test(`${scenario} closes the ${scope === undefined ? "keyless" : "scoped"} sessions with their own cause`, async () => {
+			const lastAttempt = review === "failed";
+			const completed = review === "complete";
+			const published = completed || review === "published";
+			const other = "d".repeat(64);
+			const sessions = [
+				...(review === "none" ? [] : [{ destination: "ON_WORK", scope: undefined, calls: 12 }]),
+				{ destination: "PRACTICE_PAGE", scope, calls: pageCalls },
+				{ destination: "CONVERSATION", scope, calls: 12 },
+				...(scope === undefined ? [] : [{ destination: "CONVERSATION", scope: other, calls: 8 }]),
+			];
+			let active: (typeof sessions)[number] | undefined;
+			const calls: number[] = [];
+			let close: unknown;
+			const outcome = await composeReview({
+				compositionUrl: "http://gateway/composition",
+				proxyUrl: "http://gateway/llm",
+				headers: {},
+				retryPauseMs: 0,
+				fetch: async (input, init) => {
+					const request = new Request(input, init);
+					if (request.url.endsWith("/next")) {
+						active = sessions.shift();
+						if (!active) {
+							return new Response(null, { status: 204 });
+						}
+						calls.push(0);
+						return json({
+							session: { ...session, ...active },
+							sessionId: active.scope === undefined ? undefined : String(calls.length).repeat(64),
+							deadline: new Date(Date.now() + 60_000).toISOString(),
+							lastAttempt,
+						});
+					}
+					if (request.url.endsWith("/chat/completions")) {
+						const count = (calls.at(-1) ?? 0) + 1;
+						calls[calls.length - 1] = count;
+						const publish = active?.destination === "ON_WORK" && published && count === 1;
+						if (!publish && !completed && active?.destination !== "CONVERSATION") {
+							return new Response(null, { status: 503 });
+						}
+						const call = toolCall();
+						if (publish) {
+							call.function.name = "publish_package";
+						}
+						const toolCalls = completed && count === 12 ? [] : [call];
+						return json({
+							choices: [{ message: { role: "assistant", content: null, tool_calls: toolCalls } }],
+						});
+					}
+					if (request.url.includes("/tools/")) {
+						return json({
+							text: "checked",
+							published: request.url.endsWith("/publish_package"),
+							ending: null,
+							stop: null,
+						});
+					}
+					if (request.url.endsWith("/stop")) {
 						return new Response(null, { status: 204 });
 					}
-					return json({
-						session: { ...session, destination, scope },
-						sessionId: scope === undefined ? undefined : String(destinations.length).repeat(64),
-						deadline: new Date(Date.now() + 60_000).toISOString(),
-						lastAttempt: false,
-					});
-				}
-				if (request.url.endsWith("/chat/completions")) {
-					calls += 1;
-					return new Response(null, { status: 503 });
-				}
-				close = await request.json();
-				return json({ handedOn: "PROVIDER" });
-			},
-		});
-		assert.equal(calls, 12);
-		assert.deepEqual(outcome, { leaseLost: false, handedOn: "PROVIDER", failure: null });
-		if (scope === undefined) {
-			assert.deepEqual(close, { stops: { PRACTICE_PAGE: "PROVIDER", CONVERSATION: "PROVIDER" } });
-		} else {
-			assert.partialDeepStrictEqual(close, {
-				sessionStops: {
-					[`${scope}/PRACTICE_PAGE`]: "PROVIDER",
-					[`${scope}/CONVERSATION`]: "PROVIDER",
+					close = await request.json();
+					return json({ handedOn: null });
 				},
 			});
-		}
-	});
+			assert.deepEqual(outcome, { leaseLost: false, handedOn: null, failure: null });
+			const expected = review === "none" ? [pageCalls, 12 - pageCalls] : [12, 0, 0];
+			const cause = completed ? "STEP_LIMIT" : "PROVIDER";
+			const stops = lastAttempt ? { ON_WORK: "PROVIDER" } : {};
+			if (scope === undefined) {
+				assert.deepEqual(close, { stops: { ...stops, PRACTICE_PAGE: cause, CONVERSATION: cause } });
+			} else {
+				expected.push(8);
+				assert.deepEqual(close, {
+					stops,
+					sessionStops: {
+						[`${scope}/PRACTICE_PAGE`]: cause,
+						[`${scope}/CONVERSATION`]: cause,
+						[`${other}/CONVERSATION`]: "STEP_LIMIT",
+					},
+				});
+			}
+			assert.deepEqual(calls, expected);
+		});
+	}
 }

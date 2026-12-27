@@ -219,7 +219,12 @@ class Run {
 	async #composePrivate(initial: Next | null): Promise<void> {
 		let next = initial;
 		const spent = new Map<string | undefined, { calls: number; passing: Stop | null }>();
-		let first: string | undefined;
+		// The first person shares the public review's allowance, even after a successful publication.
+		const first = initial?.session?.scope;
+		spent.set(first, {
+			calls: this.#calls,
+			passing: this.#stop !== null && PASSING.has(this.#stop) ? this.#stop : null,
+		});
 		while (next?.session) {
 			const { session } = next;
 			const { scope, destination } = session;
@@ -227,21 +232,17 @@ class Run {
 			if (this.#finished.has(destination) || this.#sessionStops.has(key)) {
 				throw new Error("The composer received a finished session.");
 			}
-			first ??= scope;
-			const prior = spent.get(scope);
+			const prior = spent.get(scope) ?? { calls: 0, passing: null };
 			this.#limit = scope === first ? MAX_COMPOSITION_CALLS : ADDITIONAL_PERSON_CALLS;
-			this.#calls = prior?.calls ?? (scope === first ? this.#calls : 0);
+			this.#calls = prior.calls;
 			this.#stop = null;
-			if (!this.#expired()) {
-				if (this.#calls < this.#limit) {
-					await this.#composePrivateDestination(session);
-				} else {
-					// Only this person's earlier session can have spent their allowance on a passing failure.
-					this.#stop = prior?.passing ?? "STEP_LIMIT";
-				}
+			if (!this.#expired() && this.#calls < this.#limit) {
+				await this.#composePrivateDestination(session);
 			}
-			const ended = this.#ended();
-			spent.set(scope, { calls: this.#calls, passing: PASSING.has(ended) ? ended : null });
+			// A step limit keeps an earlier passing cause from the same allowance. Other endings stand.
+			const cause = this.#ended();
+			const ended = cause === "STEP_LIMIT" ? (prior.passing ?? cause) : cause;
+			spent.set(scope, { calls: this.#calls, passing: PASSING.has(ended) ? ended : prior.passing });
 			if (scope === undefined) {
 				this.#finished.add(destination);
 				this.#stops.set(destination, ended);
@@ -277,10 +278,7 @@ class Run {
 		return this.#stop ?? this.#outOfRoom();
 	}
 
-	/**
-	 * Ends the session for a cause that left something undecided. A cause that another attempt may compose past stays
-	 * recorded: a later destination that found the run's calls spent must not turn it into a withholding.
-	 */
+	/** Keep a passing cause if another step of this session reports a final cause. */
 	#stopFor(cause: Stop): void {
 		if (this.#stop !== null && PASSING.has(this.#stop) && !PASSING.has(cause)) {
 			return;
