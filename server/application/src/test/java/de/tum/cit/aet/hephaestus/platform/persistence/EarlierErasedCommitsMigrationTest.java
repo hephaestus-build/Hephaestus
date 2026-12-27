@@ -331,9 +331,8 @@ class EarlierErasedCommitsMigrationTest {
             assertThat(PracticeMigrationFixture.column(
                             owner, "SELECT id - 984100 FROM git_commit WHERE authored_text_erased ORDER BY id"))
                     .containsExactly("1", "2", "3");
-            // The record of a contributor names the committer of 9. A GitLab push stored 10 without its committer,
-            // which a
-            // sync adds. A sync stored 11, and 12 lost its author too.
+            // The record of a contributor names the committer of 9. A GitLab push stored 10 without its committer.
+            // A sync can still add it. A sync stored 11, and 12 lost its author too.
             assertThat(PracticeMigrationFixture.column(
                             owner, "SELECT id - 984100 FROM git_commit WHERE committer_erased ORDER BY id"))
                     .containsExactly("8", "11", "12");
