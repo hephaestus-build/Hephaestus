@@ -40,8 +40,8 @@ class DeliveryComponentsArchTest extends HephaestusArchitectureTest {
         var listed = new HashSet<Use>();
         for (String line : Files.readAllLines(USES)) {
             if (line.startsWith("#")) continue;
-            var fields = line.split("\t");
-            for (String type : fields[2].split(",")) listed.add(new Use(fields[0], fields[1] + "." + type));
+            var fields = line.split("\t", -1);
+            for (String type : fields[2].split(",", -1)) listed.add(new Use(fields[0], fields[1] + "." + type));
         }
         compare(found, listed);
         var rows = Files.readAllLines(PAGE).stream()
@@ -89,7 +89,7 @@ class DeliveryComponentsArchTest extends HephaestusArchitectureTest {
         return table.lines()
                 .skip(2)
                 .takeWhile(line -> line.startsWith("| "))
-                .map(line -> line.split("\\|")[1].strip())
+                .map(line -> line.split("\\|", -1)[1].strip())
                 .collect(Collectors.toSet());
     }
 
