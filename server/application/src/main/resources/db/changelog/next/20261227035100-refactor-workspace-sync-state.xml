@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
-    <changeSet id="1798372800000-1" author="hephaestus">
+    <changeSet id="1798343460000-1" author="hephaestus">
         <comment>Which repositories a workspace follows, and when a sync last read what belongs to its whole source account, move from the workspace into a table of the module Work. A workspace that stored none of them gets no row. The purge deletes the row, so a purged workspace gets none. Nothing reads the time of the last sync of the users, so that column goes.</comment>
         <createTable tableName="workspace_sync_state">
             <column name="workspace_id" type="BIGINT">
