@@ -43,6 +43,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
@@ -1510,6 +1511,18 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 .hasSize(2)
                 .allSatisfy(row -> assertThat(row.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE));
         verify(outlineApiClient, times(1)).listDocuments(any(), eq(COLLECTION_ID), any());
+    }
+
+    @Test
+    void shouldNotWaitForACollectionWhoseReadFailed() {
+        assertThat(runner.sourcesWait(workspaceId, connectionId)).isTrue();
+        when(outlineApiClient.listDocuments(any(), eq(COLLECTION_ID), any()))
+                .thenThrow(new OutlineApiException("Outline /api/documents.list failed (HTTP 500)"));
+
+        runSync();
+
+        assertThat(onlyCollection().getSyncStatus()).isEqualTo(SyncStatus.PENDING);
+        assertThat(runner.sourcesWait(workspaceId, connectionId)).isFalse();
     }
 
     private void registerSecondCollection() {
