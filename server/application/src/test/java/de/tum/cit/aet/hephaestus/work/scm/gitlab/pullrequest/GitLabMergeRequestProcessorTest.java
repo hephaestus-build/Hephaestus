@@ -1270,54 +1270,6 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
         }
 
         @Test
-        void shouldPublishReadyWhenSyncFindsAMergeRequestThatLeftDraft() {
-            // Detected as a diff against the prior row, before the upsert below overwrites it.
-            PullRequest existingDraft = createPullRequestEntity();
-            existingDraft.setDraft(true);
-            when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
-                    .thenReturn(Optional.of(existingDraft));
-            when(pullRequestRepository.findByRepositoryIdAndNumber(REPO_ID, MR_IID))
-                    .thenReturn(Optional.of(existingDraft));
-
-            processor.processFromSync(
-                    createSyncData(false), ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
-
-            assertThat(publishedEvents()).anyMatch(e -> e instanceof ScmDomainEvent.PullRequestReady);
-        }
-
-        @Test
-        void shouldPublishDraftedWhenSyncFindsAMergeRequestSentBackToDraft() {
-            PullRequest existingReady = createPullRequestEntity();
-            existingReady.setDraft(false);
-            when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
-                    .thenReturn(Optional.of(existingReady));
-            when(pullRequestRepository.findByRepositoryIdAndNumber(REPO_ID, MR_IID))
-                    .thenReturn(Optional.of(existingReady));
-
-            processor.processFromSync(
-                    createSyncData(true), ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
-
-            assertThat(publishedEvents()).anyMatch(e -> e instanceof ScmDomainEvent.PullRequestDrafted);
-        }
-
-        @Test
-        void shouldNotPublishADraftTransitionWhenNothingAboutTheDraftFlagMoved() {
-            PullRequest existingReady = createPullRequestEntity();
-            existingReady.setDraft(false);
-            when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
-                    .thenReturn(Optional.of(existingReady));
-            when(pullRequestRepository.findByRepositoryIdAndNumber(REPO_ID, MR_IID))
-                    .thenReturn(Optional.of(existingReady));
-
-            processor.processFromSync(
-                    createSyncData(false), ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
-
-            assertThat(publishedEvents())
-                    .noneMatch(e -> e instanceof ScmDomainEvent.PullRequestReady
-                            || e instanceof ScmDomainEvent.PullRequestDrafted);
-        }
-
-        @Test
         void shouldNotInventATransitionForAMergeRequestSyncIsSeeingForTheFirstTime() {
             // No prior row to diff against, so a backfill must not read as a wave of new
             // transitions.

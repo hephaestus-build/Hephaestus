@@ -77,9 +77,8 @@ public class ScmItemEventRecorder {
                     ScmItemEvents.PULL_REQUEST,
                     null,
                     name,
-                    event.context(),
+                    event,
                     actedAt(event),
-                    ScmEventIdentity.of(event),
                     false);
     }
 
@@ -102,17 +101,7 @@ public class ScmItemEventRecorder {
                 && !Collections.disjoint(update.changedFields(), ScmItemEvents.LINKED_ISSUE_MATERIAL_FIELDS);
         if (name == null && !linkedChange) return;
         var audience = audience(issue.repository().id());
-        if (name != null)
-            record(
-                    audience,
-                    issue.id(),
-                    ScmItemEvents.ISSUE,
-                    null,
-                    name,
-                    event.context(),
-                    actedAt(event),
-                    ScmEventIdentity.of(event),
-                    false);
+        if (name != null) record(audience, issue.id(), ScmItemEvents.ISSUE, null, name, event, actedAt(event), false);
         if (event instanceof ScmDomainEvent.IssueClosed
                 || event instanceof ScmDomainEvent.IssueReopened
                 || (event instanceof ScmDomainEvent.IssueUpdated updated
@@ -127,9 +116,8 @@ public class ScmItemEventRecorder {
                         ScmItemEvents.ISSUE,
                         null,
                         ScmItemEvents.ISSUE_UPDATED,
-                        event.context(),
+                        event,
                         actedAt(event),
-                        ScmEventIdentity.of(event),
                         false);
         }
         if (!linkedChange) return;
@@ -146,9 +134,8 @@ public class ScmItemEventRecorder {
                         ScmItemEvents.PULL_REQUEST,
                         null,
                         ScmItemEvents.PULL_REQUEST_LINKED_ISSUE_UPDATED,
-                        event.context(),
+                        event,
                         actedAt(event),
-                        ScmEventIdentity.of(event),
                         false);
             }
         }
@@ -205,9 +192,8 @@ public class ScmItemEventRecorder {
                     ScmItemEvents.PULL_REQUEST_REVIEW,
                     review.pullRequestId(),
                     ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED,
-                    event.context(),
+                    event,
                     review.submittedAt(),
-                    ScmEventIdentity.of(event),
                     event.repeated());
     }
 
@@ -229,10 +215,11 @@ public class ScmItemEventRecorder {
             ItemKind kind,
             @Nullable Long parentSourceId,
             ItemEventName name,
-            EventContext context,
+            ScmDomainEvent.ContextualEvent event,
             @Nullable Instant actedAt,
-            @Nullable String sourceKey,
             boolean repeated) {
+        EventContext context = event.context();
+        String sourceKey = ScmEventIdentity.of(event);
         var repository = audience.repository();
         long repositoryId = repository.getId();
         if (audience.workspaces().isEmpty()) return;
@@ -256,10 +243,13 @@ public class ScmItemEventRecorder {
             writer.restore(workspace, item.itemId());
             // Serializes every event write on the item: an unresolved occasion has no unique key to settle a race.
             writer.lock(workspace, item.itemId());
+            // Under the item lock, so a webhook and a sync that run at once decide one after the other.
+            if (ScmEventIdentity.covers(events.newestSourceKey(workspace, item.itemId(), name), event)) continue;
             ItemVersion version;
             FoundBy foundBy = context.isWebhook() ? FoundBy.WEBHOOK : FoundBy.SYNC;
-            // The inbox knows how late a webhook is. For a sync, the time of the act at the provider says it.
-            var providerTime = context.isWebhook() ? null : new ItemEventInput.ProviderTime(actedAt);
+            // The inbox knows how late the event is that a webhook reports. For any other, the time of the act at the
+            // provider says it.
+            var providerTime = context.isReported() ? null : new ItemEventInput.ProviderTime(actedAt);
             if (repeated) {
                 // The event of the first report can be past its retention, or older than the workspace's monitor.
                 events.recordWithheld(item, name, context.occurredAt(), foundBy, context.actorUserId(), sourceKey);

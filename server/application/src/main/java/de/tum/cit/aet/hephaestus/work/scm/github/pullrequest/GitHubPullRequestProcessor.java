@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestBefore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestWriter;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -65,6 +66,9 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubPullRequestProcessor.class);
 
+    private static final Set<Class<? extends ScmDomainEvent.PullRequestEvent>> CLOSED =
+            Set.of(ScmDomainEvent.PullRequestClosed.class, ScmDomainEvent.PullRequestMerged.class);
+
     private final PullRequestRepository pullRequestRepository;
     private final PullRequestWriter writer;
     private final IssueRepository issueRepository;
@@ -113,7 +117,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
     @Transactional
     @Nullable
     public PullRequest process(GitHubPullRequestDTO dto, ProcessingContext context) {
-        return processInternal(dto, null, context, true, false);
+        return processInternal(dto, null, context, Set.of(), false);
     }
 
     /**
@@ -124,15 +128,14 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
     @Transactional
     @Nullable
     public PullRequest processFill(GitHubPullRequestDTO dto, ProcessingContext context) {
-        return processInternal(dto, null, context, true, true);
+        return processInternal(dto, null, context, Set.of(), true);
     }
 
     /**
      * Internal method that handles pull request processing.
      *
-     * @param emitLifecycleOnCreate whether to emit lifecycle events (PullRequestClosed/Merged)
-     *                              for PRs that arrive already in a terminal state. Set to false
-     *                              when called from processClosed() which emits its own events.
+     * @param named the events of the action that the webhook names. The caller publishes them, so this method leaves
+     *              them out of what it finds.
      * @param fill whether the read is one of {@link #processFill}
      */
     @Nullable
@@ -140,7 +143,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
             GitHubPullRequestDTO dto,
             @Nullable String before,
             ProcessingContext context,
-            boolean emitLifecycleOnCreate,
+            Set<Class<? extends ScmDomainEvent.PullRequestEvent>> named,
             boolean fill) {
         Repository repository = context.repository();
         if (repository == null || repository.getId() == null) {
@@ -190,6 +193,8 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
                         dto.number());
             }
         }
+
+        PullRequestBefore known = existingOpt.map(PullRequestBefore::of).orElse(null);
 
         // Skip the core upsert if existing data is as new (prevents stale webhooks from
         // overwriting). A sync read that began after the stored write replaces it also at the same version: a review
@@ -311,14 +316,15 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
         // Publish events
         // Promotions (ISSUE→PR) are treated as new for event purposes: existingOpt is empty
         // because the entity was an Issue, not a PullRequest, so computeChangedFields would crash.
-        if (isNew || promotedFromIssue) {
+        if (known == null) {
             eventPublisher.publishEvent(new ScmDomainEvent.PullRequestCreated(
                     ScmEventPayload.PullRequestData.from(pr), EventContext.from(context)));
             log.debug("Created pull request: prId={}, prNumber={}", pr.getId(), dto.number());
 
             // Emit lifecycle events for PRs that arrived already in a terminal state during sync.
             // Skipped when called from processClosed() which emits its own events.
-            if (emitLifecycleOnCreate && (pr.getState() == Issue.State.CLOSED || pr.getState() == Issue.State.MERGED)) {
+            if (!named.contains(ScmDomainEvent.PullRequestClosed.class)
+                    && (pr.getState() == Issue.State.CLOSED || pr.getState() == Issue.State.MERGED)) {
                 ScmEventPayload.PullRequestData prData = ScmEventPayload.PullRequestData.from(pr);
                 EventContext eventContext = EventContext.from(context);
                 eventPublisher.publishEvent(new ScmDomainEvent.PullRequestClosed(prData, pr.isMerged(), eventContext));
@@ -345,6 +351,11 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
                         ScmEventPayload.PullRequestData.from(pr), changedFields, EventContext.from(context)));
                 log.debug("Updated pull request: prId={}, changedFields={}", pr.getId(), changedFields);
             }
+            // A webhook can be the first to show a change whose own webhook is lost. The next sync then finds no
+            // difference, so the change is recorded here.
+            known.eventsUntil(pr, EventContext.from(context).withoutReport()).stream()
+                    .filter(event -> !named.contains(event.getClass()))
+                    .forEach(eventPublisher::publishEvent);
         }
 
         return pr;
@@ -359,9 +370,9 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
     private PullRequest processLifecycle(
             GitHubPullRequestDTO dto,
             ProcessingContext context,
-            boolean emitLifecycleOnCreate,
+            Set<Class<? extends ScmDomainEvent.PullRequestEvent>> named,
             BiConsumer<PullRequest, EventContext> publish) {
-        return processLifecycle(dto, null, context, emitLifecycleOnCreate, publish);
+        return processLifecycle(dto, null, context, named, publish);
     }
 
     @Nullable
@@ -369,9 +380,9 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
             GitHubPullRequestDTO dto,
             @Nullable String before,
             ProcessingContext context,
-            boolean emitLifecycleOnCreate,
+            Set<Class<? extends ScmDomainEvent.PullRequestEvent>> named,
             BiConsumer<PullRequest, EventContext> publish) {
-        PullRequest pr = processInternal(dto, before, context, emitLifecycleOnCreate, false);
+        PullRequest pr = processInternal(dto, before, context, named, false);
         if (pr != null) {
             publish.accept(pr, EventContext.from(context).withSourceKey(sourceKey(pr.getId(), dto, before, context)));
         }
@@ -546,7 +557,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
     @Transactional
     @Nullable
     public PullRequest processClosed(GitHubPullRequestDTO dto, ProcessingContext context) {
-        return processLifecycle(dto, context, false, (pr, eventContext) -> {
+        return processLifecycle(dto, context, CLOSED, (pr, eventContext) -> {
             if (pr.getState() == Issue.State.OPEN) {
                 return;
             }
@@ -570,7 +581,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
     @Transactional
     @Nullable
     public PullRequest processReopened(GitHubPullRequestDTO dto, ProcessingContext context) {
-        return processLifecycle(dto, context, true, (pr, eventContext) -> {
+        return processLifecycle(dto, context, Set.of(ScmDomainEvent.PullRequestReopened.class), (pr, eventContext) -> {
             if (pr.getState() != Issue.State.OPEN) {
                 return;
             }
@@ -586,7 +597,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
     @Transactional
     @Nullable
     public PullRequest processReadyForReview(GitHubPullRequestDTO dto, ProcessingContext context) {
-        return processLifecycle(dto, context, true, (pr, eventContext) -> {
+        return processLifecycle(dto, context, Set.of(ScmDomainEvent.PullRequestReady.class), (pr, eventContext) -> {
             if (pr.isDraft()) {
                 return;
             }
@@ -602,7 +613,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
     @Transactional
     @Nullable
     public PullRequest processConvertedToDraft(GitHubPullRequestDTO dto, ProcessingContext context) {
-        return processLifecycle(dto, context, true, (pr, eventContext) -> {
+        return processLifecycle(dto, context, Set.of(ScmDomainEvent.PullRequestDrafted.class), (pr, eventContext) -> {
             if (!pr.isDraft()) {
                 return;
             }
@@ -619,11 +630,12 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
     @Nullable
     public PullRequest processSynchronize(
             GitHubPullRequestDTO dto, @Nullable String before, ProcessingContext context) {
-        return processLifecycle(dto, before, context, true, (pr, eventContext) -> {
-            eventPublisher.publishEvent(
-                    new ScmDomainEvent.PullRequestSynchronized(ScmEventPayload.PullRequestData.from(pr), eventContext));
-            log.debug("Synchronized pull request: prId={}", pr.getId());
-        });
+        return processLifecycle(
+                dto, before, context, Set.of(ScmDomainEvent.PullRequestSynchronized.class), (pr, eventContext) -> {
+                    eventPublisher.publishEvent(new ScmDomainEvent.PullRequestSynchronized(
+                            ScmEventPayload.PullRequestData.from(pr), eventContext));
+                    log.debug("Synchronized pull request: prId={}", pr.getId());
+                });
     }
 
     /**
@@ -632,7 +644,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
     @Transactional
     @Nullable
     public PullRequest processLabeled(GitHubPullRequestDTO dto, GitHubLabelDTO labelDto, ProcessingContext context) {
-        return processLifecycle(dto, context, true, (pr, eventContext) -> {
+        return processLifecycle(dto, context, Set.of(), (pr, eventContext) -> {
             Label label = findOrCreateLabel(
                     labelDto, Objects.requireNonNull(context.repository(), "Label event requires a repository"));
             if (label != null) {
@@ -649,7 +661,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
     @Transactional
     @Nullable
     public PullRequest processUnlabeled(GitHubPullRequestDTO dto, GitHubLabelDTO labelDto, ProcessingContext context) {
-        return processLifecycle(dto, context, true, (pr, eventContext) -> {
+        return processLifecycle(dto, context, Set.of(), (pr, eventContext) -> {
             Label label = findOrCreateLabel(
                     labelDto, Objects.requireNonNull(context.repository(), "Label event requires a repository"));
             if (label != null) {

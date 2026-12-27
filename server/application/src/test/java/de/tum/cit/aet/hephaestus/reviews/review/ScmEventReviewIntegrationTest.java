@@ -224,6 +224,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -6705,7 +6706,16 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 names = {"GITHUB", "GITLAB"})
         void shouldTreatWorkAsOldWhenTheProviderGivesNoTimeOfIt(IdentityProviderType type) {
             var known = prepare(type, false);
-            var undated = new Found(nativeId(), "open", null, ago(Duration.ofHours(1)), null, null, "d".repeat(40));
+            var undated = new Found(
+                    nativeId(),
+                    "open",
+                    null,
+                    ago(Duration.ofHours(1)),
+                    null,
+                    null,
+                    "d".repeat(40),
+                    "Found work",
+                    false);
 
             sync(type, known, undated);
 
@@ -6745,13 +6755,12 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         }
 
         @ParameterizedTest
-        @CsvSource({
-            "GITHUB, scm.pull_request.edited",
-            "GITLAB, scm.pull_request.synchronized",
-        })
-        void shouldReviewACommitPushedTodayWhenASyncFindsItOnOldOpenWork(IdentityProviderType type, String pushed) {
+        @EnumSource(
+                value = IdentityProviderType.class,
+                names = {"GITHUB", "GITLAB"})
+        void shouldReviewACommitPushedTodayWhenASyncFindsItOnOldOpenWork(IdentityProviderType type) {
             // One event only: the edit that a push also records at the same head selects no practice.
-            var name = new ItemEventName(pushed);
+            var name = ScmItemEvents.PULL_REQUEST_SYNCHRONIZED;
             var known = prepare(type, false, Map.of(), false, List.of(name));
             var old = Found.open(ago(Duration.ofDays(90)));
             sync(type, known, old);
@@ -6807,6 +6816,204 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             syncIssue(type, known, commented, "Old issue, commented today");
 
             assertExpired(known, commented, ScmItemEvents.ISSUE_OPENED);
+        }
+
+        /** The change's own webhook is lost, or arrives after the sync. */
+        @ParameterizedTest
+        @CsvSource({
+            "GITHUB, synchronized",
+            "GITHUB, ready",
+            "GITHUB, closed",
+            "GITHUB, merged",
+            "GITLAB, synchronized",
+            "GITLAB, ready",
+            "GITLAB, closed",
+            "GITLAB, merged",
+        })
+        void shouldReviewAMissedChangeOnceWhenASyncFindsIt(IdentityProviderType type, String change) {
+            var name = new ItemEventName("scm.pull_request." + change);
+            var known = prepare(type, false, Map.of(), false, List.of(name));
+            var old = Found.open(ago(Duration.ofDays(90))).draft(change.equals("ready"), ago(Duration.ofDays(90)));
+            sync(type, known, old);
+            assertThat(occasions(known, old, name)).isEmpty();
+
+            var today = ago(Duration.ofHours(1));
+            var changed = switch (change) {
+                case "synchronized" -> old.pushed("e".repeat(40), today);
+                case "ready" -> old.draft(false, today);
+                case "closed" -> old.closed(today);
+                default -> old.merged(today);
+            };
+            sync(type, known, changed);
+            assertRecordedAndReviewedOnce(known, changed, name);
+
+            sync(type, known, changed);
+            assertRecordedAndReviewedOnce(known, changed, name);
+
+            if (type == IdentityProviderType.GITHUB) {
+                String action = switch (change) {
+                    case "synchronized" -> "synchronize";
+                    case "ready" -> "ready_for_review";
+                    default -> "closed";
+                };
+                webhook(known, action, changed, old.head());
+                assertRecordedAndReviewedOnce(known, changed, name);
+            }
+        }
+
+        @Test
+        void shouldAddNoPushWhenTheWebhooksOfTwoPushesArriveAfterASyncSawOnlyTheirResult() {
+            var name = ScmItemEvents.PULL_REQUEST_SYNCHRONIZED;
+            var known = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(name));
+            var start = Found.open(ago(Duration.ofDays(90)));
+            var first = start.pushed("e".repeat(40), ago(Duration.ofHours(3)));
+            var second = first.pushed("f".repeat(40), ago(Duration.ofHours(2)));
+            sync(IdentityProviderType.GITHUB, known, start);
+            sync(IdentityProviderType.GITHUB, known, second);
+            // Another title is another version, so only the identity of the push can absorb its webhook.
+            var edited = second.titled("Later words", ago(Duration.ofHours(1)));
+            webhook(known, "edited", edited, null);
+
+            webhook(known, "synchronize", first, start.head());
+            webhook(known, "synchronize", second, first.head());
+            assertRecordedAndReviewedOnce(known, start, name);
+
+            webhook(known, "synchronize", edited.pushed("1".repeat(40), ago(Duration.ofMinutes(5))), second.head());
+            assertThat(occasions(known, start, name)).hasSize(2);
+        }
+
+        @Test
+        void shouldAddNoReadyWhenItsWebhookArrivesAfterALaterChangeMovedTheUpdateTime() {
+            var name = ScmItemEvents.PULL_REQUEST_READY;
+            var known = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(name));
+            var start = Found.open(ago(Duration.ofDays(90))).draft(true, ago(Duration.ofDays(90)));
+            var ready = start.draft(false, ago(Duration.ofHours(3)));
+            sync(IdentityProviderType.GITHUB, known, start);
+            sync(IdentityProviderType.GITHUB, known, ready.draft(false, ago(Duration.ofHours(2))));
+            var edited = ready.titled("Later words", ago(Duration.ofHours(1)));
+            webhook(known, "edited", edited, null);
+
+            webhook(known, "ready_for_review", ready, null);
+            assertRecordedAndReviewedOnce(known, start, name);
+
+            webhook(known, "converted_to_draft", edited.draft(true, ago(Duration.ofMinutes(20))), null);
+            webhook(
+                    known,
+                    "ready_for_review",
+                    edited.draft(false, ago(Duration.ofMinutes(10))).titled("Ready words", ago(Duration.ofMinutes(10))),
+                    null);
+            assertThat(occasions(known, start, name)).hasSize(2);
+        }
+
+        /** The next sync finds no difference, because the later webhook stored the change of the lost one. */
+        @Test
+        void shouldRecordAMissedChangeWhenTheWebhookOfALaterChangeStoresIt() {
+            var known = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, EVERY_EVENT);
+            var start = Found.open(ago(Duration.ofDays(90)));
+            sync(IdentityProviderType.GITHUB, known, start);
+            var merged = start.merged(ago(Duration.ofHours(7)));
+
+            webhook(known, "labeled", merged.titled("Found work", ago(Duration.ofMinutes(1))), null);
+            sync(IdentityProviderType.GITHUB, known, merged.titled("Found work", ago(Duration.ofMinutes(1))));
+
+            // The webhook is of now, and the merge is older than the limit.
+            assertExpired(known, start, ScmItemEvents.PULL_REQUEST_MERGED);
+            assertThat(reviewsOf(known)).isZero();
+        }
+
+        @ParameterizedTest
+        @EnumSource(
+                value = IdentityProviderType.class,
+                names = {"GITHUB", "GITLAB"})
+        void shouldPublishADraftChangeAndAReopenOnceAndReviewNothingWhenASyncFindsThem(IdentityProviderType type) {
+            var known = prepare(type, false, Map.of(), false, EVERY_EVENT);
+            long repository = Objects.requireNonNull(
+                    transactions.execute(ignored -> repositoryOf(known).getId()));
+            var open = Found.open(ago(Duration.ofDays(90)));
+            var closed = Found.closed(ago(Duration.ofDays(90)), ago(Duration.ofDays(80)));
+            sync(type, known, open);
+            sync(type, known, closed);
+
+            var drafted = open.draft(true, ago(Duration.ofHours(1)));
+            var reopened = closed.reopened(ago(Duration.ofHours(1)));
+            for (int run = 0; run < 2; run++) {
+                sync(type, known, drafted);
+                sync(type, known, reopened);
+            }
+
+            assertThat(applicationEvents.inRepository(ScmDomainEvent.PullRequestDrafted.class, repository))
+                    .hasSize(1);
+            assertThat(applicationEvents.inRepository(ScmDomainEvent.PullRequestReopened.class, repository))
+                    .hasSize(1);
+            assertThat(reviewsOf(known)).isZero();
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldRecordAPushOnceWhenItsWebhookAndASyncRunAtOnce(boolean syncFirst) throws Exception {
+            var name = ScmItemEvents.PULL_REQUEST_SYNCHRONIZED;
+            var known = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(name));
+            var start = Found.open(ago(Duration.ofDays(90)));
+            sync(IdentityProviderType.GITHUB, known, start);
+            // The sync read a later title, so the version of the work does not absorb the second report.
+            var pushed = start.pushed("f".repeat(40), ago(Duration.ofHours(2)));
+            Runnable webhook = () -> webhook(known, "synchronize", pushed, "e".repeat(40));
+            Runnable sync = () ->
+                    sync(IdentityProviderType.GITHUB, known, pushed.titled("Later words", ago(Duration.ofHours(1))));
+            var stored = new CountDownLatch(1);
+            var release = new CountDownLatch(1);
+
+            try (var executor = Executors.newFixedThreadPool(2)) {
+                var first = executor.submit(() -> transactions.executeWithoutResult(ignored -> {
+                    (syncFirst ? sync : webhook).run();
+                    stored.countDown();
+                    awaitLatch(release);
+                }));
+                try {
+                    awaitLatch(stored);
+                    var second = executor.submit(() -> contentionRetries.invoke(syncFirst ? webhook : sync));
+                    // The second one waits for the row of the pull request until the first one commits.
+                    assertThatThrownBy(() -> second.get(300, TimeUnit.MILLISECONDS))
+                            .isInstanceOf(TimeoutException.class);
+                    release.countDown();
+                    first.get(60, TimeUnit.SECONDS);
+                    second.get(60, TimeUnit.SECONDS);
+                } finally {
+                    release.countDown();
+                }
+            }
+
+            assertRecordedAndReviewedOnce(known, start, name);
+        }
+
+        private void assertRecordedAndReviewedOnce(Prepared known, Found found, ItemEventName name) {
+            assertThat(occasions(known, found, name)).hasSize(1);
+            assertThat(reviewsOf(known)).isOne();
+            if (name.equals(ScmItemEvents.PULL_REQUEST_CLOSED) || name.equals(ScmItemEvents.PULL_REQUEST_MERGED)) {
+                assertThat(jdbc.queryForList(
+                                "SELECT a.event_type FROM activity_event a JOIN issue w ON w.id = a.target_id"
+                                        + " WHERE a.workspace_id = ? AND a.target_type = 'pull_request' AND w.native_id = ?"
+                                        + " AND a.event_type <> 'PULL_REQUEST_OPENED'",
+                                String.class,
+                                known.item().workspaceId(),
+                                found.nativeId()))
+                        .hasSize(1);
+            }
+        }
+
+        private void webhook(Prepared known, String action, Found found, @Nullable String before) {
+            transactions.executeWithoutResult(ignored -> {
+                var context = ProcessingContext.forWebhook(
+                        known.item().workspaceId(), repositoryOf(known), action, IdentityProviderType.GITHUB);
+                var payload = gitHubPage(authorOf(known), found);
+                switch (action) {
+                    case "synchronize" -> pullRequestProcessor.processSynchronize(payload, before, context);
+                    case "ready_for_review" -> pullRequestProcessor.processReadyForReview(payload, context);
+                    case "converted_to_draft" -> pullRequestProcessor.processConvertedToDraft(payload, context);
+                    case "closed" -> pullRequestProcessor.processClosed(payload, context);
+                    default -> pullRequestProcessor.process(payload, context);
+                }
+            });
         }
 
         /** Every other time of the pull request says the opposite, so only the act's own time gives the answer. */
@@ -7036,10 +7243,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             return new JsonMapper()
                     .readValue(
                             """
-                            {"id": %d, "node_id": "PR_%d", "number": %d, "title": "Found work", "body": "Words",
+                            {"id": %d, "node_id": "PR_%d", "number": %d, "title": "%s", "body": "Words",
                              "state": "%s", "html_url": "https://github.com/found/pull/%d",
                              "created_at": %s, "updated_at": %s, "closed_at": %s, "merged_at": %s,
-                             "draft": false, "merged": %b, "locked": false, "commits": 1, "additions": 0,
+                             "draft": %b, "merged": %b, "locked": false, "commits": 1, "additions": 0,
                              "deletions": 0, "changed_files": 0, "comments": 0, "review_comments": 0,
                              "maintainerCanModify": false,
                              "user": {"id": %d, "login": "%s", "type": "User"},
@@ -7048,12 +7255,14 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                                             found.nativeId(),
                                             found.nativeId(),
                                             found.number(),
+                                            found.title(),
                                             found.state(),
                                             found.number(),
                                             json(found.createdAt()),
                                             json(found.updatedAt()),
                                             json(found.closedAt()),
                                             json(found.mergedAt()),
+                                            found.draft(),
                                             found.mergedAt() != null,
                                             author.getNativeId(),
                                             author.getLogin(),
@@ -7068,10 +7277,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             return new GitLabMergeRequestProcessor.SyncMergeRequestData(
                     "gid://gitlab/MergeRequest/" + found.nativeId(),
                     Integer.toString(found.number()),
-                    "Found work",
+                    found.title(),
                     "Words",
                     found.gitLabState(),
-                    false,
+                    found.draft(),
                     true,
                     "MERGEABLE",
                     false,
@@ -7137,23 +7346,52 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             Instant updatedAt,
             @Nullable Instant closedAt,
             @Nullable Instant mergedAt,
-            String head) {
+            String head,
+            String title,
+            boolean draft) {
         static Found open(Instant createdAt) {
             return new Found(
-                    ScmEventReviewIntegrationTest.nativeId(), "open", createdAt, createdAt, null, null, "d".repeat(40));
+                    ScmEventReviewIntegrationTest.nativeId(),
+                    "open",
+                    createdAt,
+                    createdAt,
+                    null,
+                    null,
+                    "d".repeat(40),
+                    "Found work",
+                    false);
         }
 
         static Found closed(Instant createdAt, Instant at) {
-            return new Found(
-                    ScmEventReviewIntegrationTest.nativeId(), "closed", createdAt, at, at, null, "d".repeat(40));
+            return open(createdAt).closed(at);
         }
 
         static Found merged(Instant createdAt, Instant at) {
-            return new Found(ScmEventReviewIntegrationTest.nativeId(), "closed", createdAt, at, at, at, "d".repeat(40));
+            return open(createdAt).merged(at);
+        }
+
+        Found closed(Instant at) {
+            return new Found(nativeId, "closed", createdAt, at, at, null, head, title, draft);
+        }
+
+        Found merged(Instant at) {
+            return new Found(nativeId, "closed", createdAt, at, at, at, head, title, draft);
+        }
+
+        Found reopened(Instant at) {
+            return new Found(nativeId, "open", createdAt, at, null, null, head, title, draft);
         }
 
         Found pushed(String newHead, Instant at) {
-            return new Found(nativeId, state, createdAt, at, closedAt, mergedAt, newHead);
+            return new Found(nativeId, state, createdAt, at, closedAt, mergedAt, newHead, title, draft);
+        }
+
+        Found titled(String newTitle, Instant at) {
+            return new Found(nativeId, state, createdAt, at, closedAt, mergedAt, head, newTitle, draft);
+        }
+
+        Found draft(boolean isDraft, Instant at) {
+            return new Found(nativeId, state, createdAt, at, closedAt, mergedAt, head, title, isDraft);
         }
 
         /** One number for each native ID, clear of the numbers that the fixtures use. */

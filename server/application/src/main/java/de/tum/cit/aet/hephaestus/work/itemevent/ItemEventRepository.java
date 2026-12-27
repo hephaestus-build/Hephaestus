@@ -32,6 +32,15 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
     Optional<ItemEvent> findByWorkspaceIdAndItemIdAndNameAndSourceKey(
             long workspaceId, long itemId, String name, String sourceKey);
 
+    @Query(value = """
+            SELECT source_key FROM item_event
+            WHERE workspace_id = :workspaceId AND item_id = :itemId AND name = :name
+            ORDER BY occurred_at DESC, id DESC LIMIT 1
+            """, nativeQuery = true)
+    @Nullable
+    String findNewestSourceKey(
+            @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("name") String name);
+
     @Modifying
     @Query(
             value =

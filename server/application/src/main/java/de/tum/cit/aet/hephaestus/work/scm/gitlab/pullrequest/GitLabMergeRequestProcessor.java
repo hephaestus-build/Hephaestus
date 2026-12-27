@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestBefore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestWriter;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.RequestedReviewer;
@@ -500,9 +501,9 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
      * Offers the merge of merge request {@code iid} for review, as a merge webhook received in {@code context} reported
      * it: after the webhook was stored and the read after it recorded what it could, successful or not, in the caller's
      * transaction under the delivery's still-active route. The merge request is read with its row locked and offered
-     * only while it is stored as merged, also when a sync stored it so first — that sync only recorded the merge, and
-     * this delivery is what may review it; the signal ledger settles a redelivery. A merger still unknown then holds
-     * the review pending rather than running it without them.
+     * only while it is stored as merged, also when a sync stored it so first. That sync recorded the merge under the
+     * same identity, so this offer then adds no second event, and neither does a redelivery. A merger still unknown
+     * then holds the review pending rather than running it without them.
      *
      * @return whether the merge was offered
      */
@@ -647,7 +648,6 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
                         nativeId)) {
             return new GitLabItemWrite.HeldByAnother<>();
         }
-        boolean isNew = existingOpt.isEmpty();
         // A page that describes an older version than the one stored changes nothing: a later
         // webhook or read stored it, and the page's head, checks and approvals would take it back.
         Instant fetchedUpdatedAt = parseGitLabTimestamp(data.updatedAt());
@@ -720,9 +720,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
                         || data.draft() != existingOpt.orElseThrow().isDraft())) {
             return new GitLabItemWrite.Stored<>(existingOpt.orElseThrow());
         }
-        // The upsert replaces the prior draft state; retain it for transition detection.
-        Boolean wasDraft = existingOpt.map(PullRequest::isDraft).orElse(null);
-        Issue.State previousState = existingOpt.map(PullRequest::getState).orElse(null);
+        PullRequestBefore known = existingOpt.map(PullRequestBefore::of).orElse(null);
         String previousTitle = existingOpt.map(PullRequest::getTitle).orElse(null);
         String previousBody = existingOpt.map(PullRequest::getBody).orElse(null);
         String previousHead = existingOpt.map(PullRequest::getHeadRefOid).orElse(null);
@@ -878,7 +876,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
         var prData = ScmEventPayload.PullRequestData.from(pr);
         var eventCtx = EventContext.from(context);
 
-        if (isNew) {
+        if (known == null) {
             eventPublisher.publishEvent(new ScmDomainEvent.PullRequestCreated(prData, eventCtx));
 
             // Emit lifecycle events for MRs that are already in a terminal state
@@ -900,39 +898,8 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
                 changedFields.add(ScmItemEvents.CLOSING_ISSUES_FIELD);
             }
             eventPublisher.publishEvent(new ScmDomainEvent.PullRequestUpdated(prData, changedFields, eventCtx));
-            // A push this sync stored is the push its webhook reports, under the same identity: the webhook that
-            // arrives
-            // later records nothing new, and a lost webhook loses no review.
-            if (headMoved) {
-                eventPublisher.publishEvent(new ScmDomainEvent.PullRequestSynchronized(
-                        prData,
-                        eventCtx.withSourceKey(ScmEventIdentity.push(
-                                pr.getId(), previousHead, Objects.requireNonNull(pr.getHeadRefOid())))));
-            }
-            // A merge the webhook missed is recorded as the sync found it, and a later delivery of it records nothing
-            // new.
-            if (isMerged && previousState != Issue.State.MERGED) {
-                if (previousState != Issue.State.CLOSED) {
-                    eventPublisher.publishEvent(new ScmDomainEvent.PullRequestClosed(prData, true, eventCtx));
-                }
-                eventPublisher.publishEvent(new ScmDomainEvent.PullRequestMerged(prData, eventCtx));
-            }
+            known.eventsUntil(pr, eventCtx).forEach(eventPublisher::publishEvent);
             log.debug("Updated merge request from sync: nativeId={}, iid={}", nativeId, data.iid());
-        }
-
-        // Reconciliation must recover draft transitions from missed webhooks.
-        if (!sameVersion && wasDraft != null) {
-            if (wasDraft && !data.draft()) {
-                eventPublisher.publishEvent(new ScmDomainEvent.PullRequestReady(
-                        prData,
-                        eventCtx.withSourceKey(ScmEventIdentity.transition(pr.getId(), "ready", pr.getUpdatedAt()))));
-                log.info("Merge request found ready during sync: prId={}, iid={}", pr.getId(), data.iid());
-            } else if (!wasDraft && data.draft()) {
-                eventPublisher.publishEvent(new ScmDomainEvent.PullRequestDrafted(
-                        prData,
-                        eventCtx.withSourceKey(ScmEventIdentity.transition(pr.getId(), "draft", pr.getUpdatedAt()))));
-                log.info("Merge request found converted to draft during sync: prId={}, iid={}", pr.getId(), data.iid());
-            }
         }
 
         return new GitLabItemWrite.Stored<>(pr);
