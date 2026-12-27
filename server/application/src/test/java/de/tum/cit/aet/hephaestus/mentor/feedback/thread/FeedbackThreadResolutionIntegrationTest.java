@@ -436,7 +436,10 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
             return realRemovals.holdForAccount(developer, Removals.AccountWrite.CONTENT);
         });
         var remove = Tx.stopping(
-                () -> transactions.execute(status -> erasure.admitAccountErasure(developer)),
+                () -> {
+                    var request = transactions.execute(status -> erasure.admitAccountErasure(developer));
+                    return Objects.requireNonNull(request);
+                },
                 "SELECT status FROM account WHERE id=? FOR NO KEY UPDATE");
         var write = Tx.stopping(() -> run(pending), "FROM account WHERE id=? FOR SHARE");
         var outcome = erasureFirst
@@ -484,12 +487,12 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 WHERE workspace_id=? AND id=?
                 """, workspace, old.getId());
         transactions.executeWithoutResult(status -> {
-            resolutions.lockById(old.getId(), workspace).orElseThrow();
-            assertThat(messages.want(workspace, old.getId(), developer, resolved, false))
+            var row = resolutions.lockById(old.getId(), workspace).orElseThrow();
+            assertThat(messages.want(workspace, row.getId(), developer, resolved, false))
                     .isEqualTo(Messages.Threads.Change.UNCHANGED);
-            assertThat(messages.want(workspace, old.getId(), developer, !resolved, false))
+            assertThat(messages.want(workspace, row.getId(), developer, !resolved, false))
                     .isEqualTo(Messages.Threads.Change.NEW);
-            assertThat(messages.want(workspace, old.getId(), developer, !resolved, false))
+            assertThat(messages.want(workspace, row.getId(), developer, !resolved, false))
                     .isEqualTo(Messages.Threads.Change.WAITING);
         });
         assertThat(resolution(thread).getGeneration()).isEqualTo(old.getGeneration() + 1);
