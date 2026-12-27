@@ -5,12 +5,10 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewPasses;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmissionRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.ResultCheckResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.ReviewOutputService;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -25,10 +23,11 @@ import tools.jackson.databind.ObjectMapper;
  * The corrections that review sessions get. A check reads one submitted result as staging would and stores none of it.
  * A check that finds a refusal that a correction can answer grants the correction and records it on the attempt, under
  * {@link #CORRECTIONS}, with the refusal codes and the digest of the checked candidate. An attempt grants a practice at
- * most one first correction per pass ({@link ReviewPasses}). Each first grant for an absence can also support one
- * follow-up. The runner names the kind of check. A check cannot spend the other kind of grant. The answer's messages can quote the session's own claim and searches; the record holds only codes. A repeat
- * check of a candidate that has a grant answers as that grant did and takes no other, so a runner that lost the answer
- * to a timeout can ask again. The corrected result is staged as any result is, and admission admits or withholds it.
+ * most one first correction. A first grant for an absence also permits one follow-up. The runner names the kind of
+ * check. A check cannot spend the other kind of grant. The answer's messages can quote the session's own claim and
+ * searches; the record holds only codes. A repeat check of a candidate that has a grant answers as that grant did and
+ * takes no other, so a runner that lost the answer to a timeout can ask again. The corrected result is staged as any
+ * result is, and admission admits or withholds it.
  */
 @Service
 @ConditionalOnServerRole
@@ -46,7 +45,6 @@ public class ResultCorrections {
     private final PracticeResultStaging staging;
     private final ReviewJobRepository jobs;
     private final AttemptCopyReceipts receipts;
-    private final ReviewSnapshotQuery reviews;
     private final ObjectMapper mapper;
     private final TransactionTemplate transactions;
 
@@ -55,14 +53,12 @@ public class ResultCorrections {
             PracticeResultStaging staging,
             ReviewJobRepository jobs,
             AttemptCopyReceipts receipts,
-            ReviewSnapshotQuery reviews,
             ObjectMapper mapper,
             PlatformTransactionManager manager) {
         this.admission = admission;
         this.staging = staging;
         this.jobs = jobs;
         this.receipts = receipts;
-        this.reviews = reviews;
         this.mapper = mapper;
         this.transactions = new TransactionTemplate(manager);
     }
@@ -92,17 +88,17 @@ public class ResultCorrections {
             if (!correctable) {
                 var first = granted.stream().filter(row -> !isFollowUp(row)).toList();
                 if (followUp) {
-                    long eligible = first.stream()
-                            .filter(row -> row.path("refusals")
+                    boolean forAbsence = first.stream()
+                            .anyMatch(row -> row.path("refusals")
                                     .valueStream()
-                                    .anyMatch(code -> ABSENCE.contains(code.asString())))
-                            .count();
-                    correctable = eligible > granted.size() - first.size()
+                                    .anyMatch(code -> ABSENCE.contains(code.asString())));
+                    correctable = forAbsence
+                            && granted.size() == first.size()
                             && refusals.stream()
                                     .allMatch(r -> ABSENCE.contains(r.reason().wireValue()))
                             && introducedProblems(entry.candidate());
                 } else {
-                    correctable = first.size() < mostCorrections(job);
+                    correctable = first.isEmpty();
                 }
                 if (correctable) grant(identity, slug, digest, refusals, followUp);
             }
@@ -114,13 +110,6 @@ public class ResultCorrections {
                                     refused.reason().wireValue(), refused.message()))
                             .toList());
         }));
-    }
-
-    /** A review whose work is gone reads as one pass. */
-    private int mostCorrections(ReviewJob job) {
-        return reviews.audienceFacts(job.getWorkspaceId(), job.getReviewId())
-                .map(review -> ReviewPasses.most(review.item().kind()))
-                .orElse(1);
     }
 
     private static boolean introducedProblems(JsonNode candidate) {

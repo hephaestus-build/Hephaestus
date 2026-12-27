@@ -243,8 +243,7 @@ public class GitHubMilestoneSyncService {
                     safeNameWithOwner,
                     pagesProcessed);
         }
-        // A database failure propagates, so the caller's transient-failure retry gets a fresh transaction.
-        int totalSynced = sourceWrites.write(
+        int totalSynced = sourceWrites.writeWithRetry(
                 grant, () -> writeMilestones(scopeId, repositoryId, fetched, complete, readStartedAt));
 
         log.info(

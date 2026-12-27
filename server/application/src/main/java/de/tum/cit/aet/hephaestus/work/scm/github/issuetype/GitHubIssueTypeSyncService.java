@@ -243,8 +243,7 @@ public class GitHubIssueTypeSyncService {
         if (!complete) {
             log.warn("Skipped deleted issue type removal: reason=incompleteSync, scopeId={}", logScopeId);
         }
-        // A database failure propagates, so the caller's transient-failure retry gets a fresh transaction.
-        Integer written = sourceWrites.write(grant, () -> writeIssueTypes(organizationId, fetched, complete));
+        Integer written = sourceWrites.writeWithRetry(grant, () -> writeIssueTypes(organizationId, fetched, complete));
         if (written == null) {
             log.warn("Organization not found in database: scopeId={}", logScopeId);
             return 0;
