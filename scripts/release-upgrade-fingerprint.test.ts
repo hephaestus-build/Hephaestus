@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { changedRows, partialMigration, preservationSql } from "./lib/release-upgrade-fingerprint.ts";
+import {
+	changedRows,
+	partialMigration,
+	preservationSql,
+} from "./lib/release-upgrade-fingerprint.ts";
 
 void test("preserved people ids reject SQL-shaped values", () => {
 	assert.throws(

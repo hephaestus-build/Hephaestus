@@ -40,8 +40,9 @@ export function changedRows(before: string, after: string): string[] {
 	const earlier = new Set(before.split("\n"));
 	const later = new Set(after.split("\n"));
 	const changed = [...earlier.symmetricDifference(later)].flatMap((row) => {
-		const found = /^(?<kind>account|identity|user|workspace|membership|connection)\|(?<id>\d+)/u.exec(row);
-		return found ? [`${found.groups?.kind} ${found.groups?.id}`] : [];
+		const found =
+			/^(?<kind>account|identity|user|workspace|membership|connection)\|(?<id>\d+)/u.exec(row);
+		return found?.groups ? [Object.values(found.groups).join(" ")] : [];
 	});
 	return [...new Set(changed)].toSorted();
 }
