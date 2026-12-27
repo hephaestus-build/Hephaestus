@@ -80,6 +80,10 @@ describe("legacy withholding reasons", () => {
 			"Not reviewed: this practice needs the checks of this commit, and none were reported.",
 		],
 		["BOT_AUTHOR", "Hephaestus does not review work by bots."],
+		[
+			"MODEL_PURPOSE_UNKNOWN",
+			"Not reviewed: this practice needs a kind of model that this version of Hephaestus does not know. It says nothing about the work.",
+		],
 		["WORKSPACE_INACTIVE", "The workspace was not active when the candidate observation arrived."],
 		[
 			"COPY_AUTHORITY_UNAVAILABLE",

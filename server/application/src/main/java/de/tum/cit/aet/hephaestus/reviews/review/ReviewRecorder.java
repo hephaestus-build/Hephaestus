@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ProjectTeamMembership;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
 import java.time.Clock;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -110,7 +111,7 @@ class ReviewRecorder {
                     .practiceVersionId(version.id())
                     .level(selected.level())
                     .captureDecision(selected.reason() == null ? queuedSources : null)
-                    .method(plan.method())
+                    .method(Objects.requireNonNull(plan.methods().get(practice.id())))
                     .build());
             // A practice of the item itself has its one pair from the start; a scan lists its file pairs later.
             if (selected.level() == PracticeLevel.ITEM) {
@@ -133,8 +134,8 @@ class ReviewRecorder {
                         .build());
                 assignment.setItemsListed(1);
                 assignment.setListingComplete(true);
-                if (reason != null) assignment.withhold(reason);
             }
+            if (selected.reason() != null) assignment.withhold(selected.reason());
         }
         if (request.kind().checksOneItem()
                 && memberships

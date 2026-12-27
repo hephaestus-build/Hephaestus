@@ -117,6 +117,7 @@ import org.reactivestreams.Publisher;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.core.io.buffer.DefaultDataBufferFactory;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -124,6 +125,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.publisher.Sinks;
@@ -158,6 +160,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
     @Mock
     private ProxyRoutingService routingService;
 
+    private final AttemptCallGuard attemptCalls = mock(AttemptCallGuard.class);
     private LlmProxyService controller;
     private SimpleMeterRegistry meterRegistry;
 
@@ -199,7 +202,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                 OBJECT_MAPPER,
                 new ProxyAccounting(budgetGate, callLedger, meterRegistry, OBJECT_MAPPER),
                 requestPolicy,
-                mock(AttemptCallGuard.class),
+                attemptCalls,
                 routingService,
                 new ProxyCallsInFlight(12),
                 new LlmConnectionHealth(CircuitBreakerRegistry.ofDefaults()),
@@ -219,6 +222,26 @@ class LlmProxyServiceTest extends BaseUnitTest {
                 jsonBody());
         assertThat(Objects.requireNonNull(result).getStatusCode().value()).isEqualTo(409);
         verifyNoInteractions(resolver, budgetGate, callLedger);
+    }
+
+    @Test
+    void shouldAskForRoomInTheNameOfThePracticeThatTheCallNames() {
+        var routing = routing("openai-completions");
+        authenticate(routing);
+        var headers = new HttpHeaders();
+        headers.add("X-Agent-Practice", "31");
+        when(attemptCalls.acquire(eq(routing), any(), eq(31L)))
+                .thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, AttemptCallGuard.PRACTICE_WITHOUT_MODEL));
+
+        assertThatThrownBy(() -> controller.proxy(
+                        request("POST", "/internal/llm/chat/completions"),
+                        new MockHttpServletResponse(),
+                        headers,
+                        jsonBody()))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
+        verifyNoInteractions(resolver, callLedger);
     }
 
     @Test

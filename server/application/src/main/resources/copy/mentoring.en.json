@@ -247,6 +247,7 @@
   "work.reason.invalid-script": "The script is invalid.",
   "work.reason.issue-snapshot-changed": "The issue changed after the review.",
   "work.reason.item-capability-unsupported": "This type of work does not support a required review feature.",
+  "work.reason.model-purpose-unknown": "This practice needs a kind of model that this version of Hephaestus does not know.",
   "work.reason.item-closed": "The item was closed.",
   "work.reason.item-gone": "The work is no longer available.",
   "work.reason.item-merged": "The change was merged.",

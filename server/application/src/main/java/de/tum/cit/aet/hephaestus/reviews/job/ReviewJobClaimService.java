@@ -457,7 +457,7 @@ public class ReviewJobClaimService {
         try {
             var admitted = models.readmit(route, job.getConfigSnapshot()).orElse(null);
             if (admitted == null) return null;
-            methods.require(assigned.getFirst().practice().method(), "review", route);
+            methods.requireReviewModel(assigned, route);
             return admitted;
         } catch (LlmModelUnavailableException | ReviewJobStateConflictException failure) {
             return null;
