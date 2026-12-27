@@ -6,16 +6,15 @@ import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.connection.RepositorySelection;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
+import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import io.micrometer.common.util.StringUtils;
 import java.util.Objects;
 import org.slf4j.Logger;
@@ -33,30 +32,26 @@ public class GitLabRepositorySelectionService {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabRepositorySelectionService.class);
 
-    private final WorkspaceRoots workspaces;
-
     private final WorkspaceLocks workspaceLocks;
 
     private final WorkspaceLookup workspaceLookup;
-    private final WorkspaceProviderAccounts providerAccounts;
+    private final WorkspaceSyncStates states;
     private final ActiveConnections sources;
     private final ConnectionLocks locks;
     private final AuditLog audit;
     private final TransactionTemplate transactionTemplate;
 
     public GitLabRepositorySelectionService(
-            WorkspaceRoots workspaces,
             WorkspaceLocks workspaceLocks,
             WorkspaceLookup workspaceLookup,
-            WorkspaceProviderAccounts providerAccounts,
+            WorkspaceSyncStates states,
             ActiveConnections sources,
             ConnectionLocks locks,
             AuditLog audit,
             TransactionTemplate transactionTemplate) {
-        this.workspaces = workspaces;
         this.workspaceLocks = workspaceLocks;
         this.workspaceLookup = workspaceLookup;
-        this.providerAccounts = providerAccounts;
+        this.states = states;
         this.sources = sources;
         this.locks = locks;
         this.audit = audit;
@@ -86,7 +81,7 @@ public class GitLabRepositorySelectionService {
             var _ = locks.holdActive(workspaceId, IntegrationKind.GITLAB).orElseThrow(() -> gitLabNotActive(slug));
             RepositorySelection stored = storedSelection(workspaceId);
             if (stored == requested) return stored;
-            workspaces.selectRepositories(workspaceId, requested);
+            states.select(workspaceId, requested);
             audit.record(ConfigAuditEntry.updated(
                     ConfigAuditEntityType.PROJECT_SELECTION,
                     workspaceId,
@@ -102,12 +97,7 @@ public class GitLabRepositorySelectionService {
 
     /** A workspace without a stored choice follows every project, as discovery and admission already treat it. */
     RepositorySelection storedSelection(long workspaceId) {
-        return providerAccounts
-                        .providerAccount(workspaceId)
-                        .filter(policy -> policy.repositorySelection() == RepositorySelection.SELECTED)
-                        .isPresent()
-                ? RepositorySelection.SELECTED
-                : RepositorySelection.ALL;
+        return states.followsSelectedOnly(workspaceId) ? RepositorySelection.SELECTED : RepositorySelection.ALL;
     }
 
     private Workspace requireWorkspace(String slug) {

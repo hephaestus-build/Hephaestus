@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.net.URI;
@@ -102,7 +101,6 @@ class McpPasskeyConsentIntegrationTest extends RealAuthIntegrationTest {
         workspace.setDisplayName("MCP passkey");
         workspace.setAccountLogin("mcp-passkey-org-" + suffix);
         workspace.setAccountType(AccountType.ORG);
-        workspace.setRepositorySelection(RepositorySelection.ALL);
         workspace.setAdminPasskeyRequired(true);
         workspace = WorkspaceTestFixtures.saveWithSettings(workspaceRepository, jdbc, workspace);
         Membership membership = new Membership();

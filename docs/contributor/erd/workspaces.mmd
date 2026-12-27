@@ -148,9 +148,7 @@ erDiagram
 
     Workspace {
         BIGINT id PK
-        TIMESTAMPTZ users_synced_at
         VARCHAR(120) account_login "NOT NULL"
-        VARCHAR(255) repository_selection
         BIGINT organization_id FK,UK
         VARCHAR(10) account_type "NOT NULL"
         TIMESTAMPTZ created_at "NOT NULL"
@@ -159,10 +157,6 @@ erDiagram
         VARCHAR(20) status "NOT NULL"
         TIMESTAMPTZ updated_at
         TIMESTAMPTZ members_synced_at
-        TIMESTAMPTZ teams_synced_at
-        TIMESTAMPTZ sub_issues_synced_at
-        TIMESTAMPTZ issue_types_synced_at
-        TIMESTAMPTZ issue_dependencies_synced_at
         BOOLEAN practices_enabled "NOT NULL"
         BOOLEAN practice_review_event_enabled "NOT NULL"
         BOOLEAN practice_review_request_enabled "NOT NULL"

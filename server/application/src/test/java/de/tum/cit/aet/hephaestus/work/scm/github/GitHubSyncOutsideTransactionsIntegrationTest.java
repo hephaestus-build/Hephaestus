@@ -65,12 +65,12 @@ import de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.UnclaimedTeamRetentionJob;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -1023,7 +1023,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
     private void deleteUnclaimedTeamsOnDay(int day) {
         var job = new UnclaimedTeamRetentionJob(
                 context.getBean(TeamRepository.class),
-                context.getBean(WorkspaceProviderAccounts.class),
+                context.getBean(WorkspaceSyncStates.class),
                 Clock.offset(Clock.systemUTC(), Duration.ofDays(day)));
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> job.deleteUnclaimed());
     }

@@ -115,7 +115,7 @@ public final class WebhookRegistrarFixture {
         register();
         lenient()
                 .when(accounts.providerAccount(ref.workspaceId()))
-                .thenAnswer(call -> Optional.ofNullable(accountLogin).map(login -> new ProviderAccount(login, null)));
+                .thenAnswer(call -> Optional.ofNullable(accountLogin).map(ProviderAccount::new));
         lenient().when(repositories.followedIds(ref.workspaceId())).thenAnswer(call -> Set.copyOf(monitored));
         lenient().when(clock.instant()).thenAnswer(call -> time);
         recordProblems();
