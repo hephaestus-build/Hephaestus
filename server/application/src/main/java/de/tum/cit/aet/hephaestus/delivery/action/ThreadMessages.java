@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.delivery.contract.MessageOwner;
 import de.tum.cit.aet.hephaestus.delivery.contract.Messages;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -27,14 +26,12 @@ public class ThreadMessages implements Messages.Threads {
     private final ThreadMessageRows rows;
     private final AgentActions actions;
     private final ObjectMapper mapper;
-
-    @PersistenceContext
-    private EntityManager entities;
+    private final EntityManager entities;
 
     record Payload(UUID resolutionId, int generation) {
         // An ended action keeps only its key, including the direction after the generation.
         static Payload from(String key) {
-            String[] parts = key.split(":");
+            String[] parts = key.split(":", 4);
             return new Payload(UUID.fromString(parts[1]), Integer.parseInt(parts[2]));
         }
     }

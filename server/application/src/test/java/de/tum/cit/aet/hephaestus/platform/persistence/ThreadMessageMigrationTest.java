@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingErasure;
@@ -56,7 +57,7 @@ class ThreadMessageMigrationTest {
                 "actor=NULL",
                 -216);
         var frozen = old.select(scope);
-        var before = old.export(frozen, scope);
+        var before = PersonDataBundles.records(old, frozen, scope);
         assertThat(before).hasSize(1);
         var actions = PracticeMigrationFixture.column(database, KEPT);
 
@@ -73,7 +74,7 @@ class ThreadMessageMigrationTest {
                         .filter(store -> store.store().equals(old.store()))
                         .findFirst()
                         .orElseThrow();
-        assertThat(actor.export(frozen, scope)).isEqualTo(before);
+        assertThat(PersonDataBundles.records(actor, frozen, scope)).isEqualTo(before);
         assertThat(((StillMatchingErasure) actor).eraseStillMatching(frozen, scope))
                 .isOne();
         assertThat(
