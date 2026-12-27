@@ -47,6 +47,8 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.person_review_feedback()",
             "public.erase_person_review_feedback(work_reason character varying)",
             "public.workspaces_with_expired_review_feedback(cutoff timestamp with time zone)",
+            "public.practice_workflows(p_workspace bigint, p_ids bigint[])",
+            "public.delete_practice_workflows(p_workspace bigint)",
             "public.workspace_feedback_defaults(p_workspace bigint)",
             "public.workspace_feedback_sending(p_workspace bigint)",
             "public.workspace_review_scope(p_workspace bigint)",

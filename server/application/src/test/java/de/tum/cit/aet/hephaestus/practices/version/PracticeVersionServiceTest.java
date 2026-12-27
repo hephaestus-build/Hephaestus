@@ -27,7 +27,13 @@ class PracticeVersionServiceTest extends BaseUnitTest {
             call -> call.getMethod().getName().equals("forEdit") ? call.getArgument(1) : null);
     private final PracticeReviewDigest digests = mock(PracticeReviewDigest.class);
     private final PracticeVersionService service = new PracticeVersionService(
-            mock(PracticeRepository.class), versions, MAPPER, pins, mock(PracticeIdentities.class), digests);
+            mock(PracticeRepository.class),
+            versions,
+            MAPPER,
+            pins,
+            mock(PracticeIdentities.class),
+            digests,
+            mock(StoredWorkflows.class));
 
     @ParameterizedTest
     @MethodSource("incompleteDefinitions")
@@ -68,19 +74,19 @@ class PracticeVersionServiceTest extends BaseUnitTest {
         var changed = DefinitionTestFixtures.withCriteria(current, "Name the risk.");
         when(versions.findQuestions(7L, Set.of(1L, 2L, 4L, 9L)))
                 .thenReturn(List.of(
-                        new PracticeVersionRepository.Question(1, 5, MAPPER.valueToTree(current)),
-                        new PracticeVersionRepository.Question(2, 5, MAPPER.valueToTree(changed)),
-                        new PracticeVersionRepository.Question(4, 5, MAPPER.valueToTree(changed))));
+                        new PracticeVersionRepository.Question(1, 5, MAPPER.valueToTree(current), null, null),
+                        new PracticeVersionRepository.Question(2, 5, MAPPER.valueToTree(changed), null, null),
+                        new PracticeVersionRepository.Question(4, 5, MAPPER.valueToTree(changed), null, null)));
         doReturn(List.of(predecessor, current)).when(pins).acceptedForms(current);
         doReturn(List.of(changed)).when(pins).acceptedForms(changed);
         when(digests.ofEach(Set.of(current, predecessor, changed)))
                 .thenReturn(Map.of(current, "v7:current", predecessor, "v7:predecessor", changed, "v7:changed"));
         when(versions.findReviewDigests(7L, Set.of(5L)))
                 .thenReturn(List.of(
-                        new PracticeVersionRepository.ReviewDigestRow(1, 5, "v7:current"),
-                        new PracticeVersionRepository.ReviewDigestRow(2, 5, "v7:changed"),
-                        new PracticeVersionRepository.ReviewDigestRow(3, 5, "v7:predecessor"),
-                        new PracticeVersionRepository.ReviewDigestRow(4, 5, null)));
+                        new PracticeVersionRepository.ReviewDigestRow(1, 5, "v7:current", null, null),
+                        new PracticeVersionRepository.ReviewDigestRow(2, 5, "v7:changed", null, null),
+                        new PracticeVersionRepository.ReviewDigestRow(3, 5, "v7:predecessor", null, null),
+                        new PracticeVersionRepository.ReviewDigestRow(4, 5, null, null, null)));
 
         assertThat(service.sameQuestion(7L, Set.of(1L, 2L, 4L, 9L)))
                 .containsOnly(Map.entry(1L, Set.of(1L, 3L)), Map.entry(2L, Set.of(2L)), Map.entry(4L, Set.of(2L, 4L)));
@@ -91,14 +97,14 @@ class PracticeVersionServiceTest extends BaseUnitTest {
         var definition = DefinitionTestFixtures.definition();
         when(versions.findQuestions(7L, Set.of(1L, 11L)))
                 .thenReturn(List.of(
-                        new PracticeVersionRepository.Question(1, 5, MAPPER.valueToTree(definition)),
-                        new PracticeVersionRepository.Question(11, 6, MAPPER.valueToTree(definition))));
+                        new PracticeVersionRepository.Question(1, 5, MAPPER.valueToTree(definition), null, null),
+                        new PracticeVersionRepository.Question(11, 6, MAPPER.valueToTree(definition), null, null)));
         doReturn(List.of(definition)).when(pins).acceptedForms(definition);
         when(digests.ofEach(Set.of(definition))).thenReturn(Map.of(definition, "v7:same"));
         when(versions.findReviewDigests(7L, Set.of(5L, 6L)))
                 .thenReturn(List.of(
-                        new PracticeVersionRepository.ReviewDigestRow(1, 5, "v7:same"),
-                        new PracticeVersionRepository.ReviewDigestRow(11, 6, "v7:same")));
+                        new PracticeVersionRepository.ReviewDigestRow(1, 5, "v7:same", null, null),
+                        new PracticeVersionRepository.ReviewDigestRow(11, 6, "v7:same", null, null)));
 
         assertThat(service.sameQuestion(7L, Set.of(1L, 11L)))
                 .containsOnly(Map.entry(1L, Set.of(1L)), Map.entry(11L, Set.of(11L)));

@@ -27,6 +27,7 @@ class PracticeWorkspacePurgeContributor implements WorkspacePurgeContributor {
     public void deleteWorkspaceData(Long workspaceId) {
         versions.deleteAllByWorkspaceId(workspaceId);
         practices.deleteAllByWorkspaceId(workspaceId);
+        practices.deleteWorkflowsByWorkspaceId(workspaceId);
         groups.deleteAllByWorkspaceId(workspaceId);
     }
 

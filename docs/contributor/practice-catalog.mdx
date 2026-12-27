@@ -37,7 +37,10 @@ The web app saves an admin's edits directly.
 An MCP client creates a draft and puts it in use in a second step.
 No trial is mandatory, because a mandatory trial invites empty runs.
 The app and the MCP client say if the practice was tried, and if a trial gave an answer.
-Both read `PracticeTrials.tried`: a trial counts for each version of its practice with the same [review digest](#review-identity), and only an accepted answer ends the warning.
+
+Both read `PracticeTrials.tried`.
+A trial counts for each version of its practice with the same [review digest](#review-identity) and [workflow package](#workflow-packages).
+Only an accepted answer ends the warning.
 
 For a practice in use, the client saves changes to the review criteria, the name or `guidance.whyItMatters` beside the current version.
 The admin can save that definition as a new current version.
@@ -97,7 +100,7 @@ The digest of any other definition starts with `v7:`.
 The database generates the digest from its canonical JSONB projection.
 Known-field presence distinguishes an unknown historical role from explicit About null.
 Java and TypeScript do not maintain separate canonical digest implementations.
-Reuse requires the same review digest and the frozen model-slot method. It does not require the same practice version.
+Reuse requires the same review digest, the same [workflow package](#workflow-packages) and the frozen model-slot method. It does not require the same practice version.
 
 ### Meaning key
 
@@ -109,6 +112,38 @@ The database gives a new version the key of the earlier versions of its practice
 If there are none, the ID of the new version starts a new key.
 The key is a value. It stays when the version that it names is deleted.
 A version never changes its key.
+
+## Workflow packages
+
+A workflow package is a set of files that checks one or more practices.
+`workflow_version` stores each version of a package, and a row never changes.
+`WorkflowVersionService.save` is its only writer. The same files give the version that exists.
+
+| File | Content |
+| --- | --- |
+| `workflow.json` | The manifest: the name, if the practices run together, the steps with their labels, and each practice with its item kind, reads and model purposes |
+| `workflow.ts` | The entry point |
+| `lib/<name>.ts`, `prompts/<name>.md` | Code and prompts that the entry point uses |
+
+The save first changes each CRLF and each CR to LF, in every file. The stored text and the digest have only LF.
+The digest is the SHA-256 of all files in path order, with the byte length and a colon before each path and each text.
+`WorkflowFiles` refuses other paths, text that the database cannot store, and a package above its limits.
+
+A practice version names at most one package, and its own key in that package.
+An edit of the practice keeps the package. A version from the catalog names none.
+The item kind of the practice and the reads of its definition must agree with the manifest.
+
+A change of the package alone does not change the [meaning key](#meaning-key), so the results stay current.
+A practice with a script is an exception. Its script must go before it can name a package.
+That changes the review digest and gives the version another key, so the earlier results become old.
+An earlier answer is used again only if the version names the same package and key.
+
+The table records no author. A practice version records who saved it, also when it names a package.
+A package that no practice version names stays until the workspace is purged.
+
+Another module asks `PracticeWorkflows` for the package of a version and for its files, and never reads the table.
+Row security shows the table only to a transaction that is bound to the workspace.
+Thus these reads use a database function that takes the workspace.
 
 ## Reading a practice from another module
 
@@ -138,7 +173,7 @@ It reads only `workspace_id`, `id` and `kind` from `practice`.
 `PracticeMeanings` compares versions by their [meaning key](#meaning-key).
 `withCurrentMeaning` keeps the versions that expect the same as the current version of their practice.
 `keys` gives the key of each version of a practice. A query can compare these keys without a read of `practice_version`.
-`ReviewDigests` gives the versions with the same review digest. Only the reuse of a result asks it.
+`ReviewDigests` gives the versions with the same review digest and workflow package. Only the reuse of a result asks it.
 
 `PracticeLocks` holds a practice in use while the transaction of the caller writes a row that names it.
 

@@ -72,6 +72,15 @@
 		},
 		{
 			"module": "Practices",
+			"contract": "PracticeWorkflows",
+			"kind": "call",
+			"calls": [
+				"files(workspaceId: long, workflowId: long): Map<String, String>",
+				"pinned(workspaceId: long, versionIds: Set<Long>): Map<Long, PinnedWorkflow>"
+			]
+		},
+		{
+			"module": "Practices",
 			"contract": "Practices",
 			"kind": "call",
 			"calls": [
@@ -285,6 +294,30 @@
 			"module": "Practices",
 			"value": "MeaningKeys",
 			"parts": ["keyOfVersion: Map<Long, Long>"]
+		},
+		{
+			"module": "Practices",
+			"value": "PinnedWorkflow",
+			"parts": ["practiceKey: String", "workflow: PinnedWorkflow.Workflow"]
+		},
+		{
+			"module": "Practices",
+			"value": "PinnedWorkflow.Step",
+			"parts": ["name: String", "label: String"]
+		},
+		{
+			"module": "Practices",
+			"value": "PinnedWorkflow.Workflow",
+			"parts": [
+				"id: long",
+				"key: String",
+				"version: int",
+				"name: String",
+				"digest: String",
+				"runsTogether: boolean",
+				"steps: List<PinnedWorkflow.Step>",
+				"modelPurposes: Map<String, List<String>>"
+			]
 		},
 		{
 			"module": "Practices",

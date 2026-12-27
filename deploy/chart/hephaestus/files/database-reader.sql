@@ -322,6 +322,7 @@ DECLARE
             "catalog_slug", "created_at", "updated_at"],
         "result": ["id", "workspace_id", "practice_id", "outcome", "recorded_at"],
         "practice_version": ["id", "workspace_id", "practice_id", "number", "review_digest", "meaning_key", "tried",
+            "workflow_version_id", "workflow_practice_key",
             "source_commit", "identity_key", "comparability_class", "created_at"],
         "item_event": ["id", "workspace_id", "item_id", "name", "item_version", "found_by", "requested_by_id", "state",
             "reason", "occurred_at", "decided_at", "last_attempted_at", "retry_at"],

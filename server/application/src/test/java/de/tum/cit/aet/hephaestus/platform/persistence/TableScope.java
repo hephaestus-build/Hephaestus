@@ -188,6 +188,7 @@ enum TableScope {
                         "team_work_retention",
                         "work_copy_generation",
                         "work_place_handoff",
+                        "workflow_version",
                         "workspace_llm_connection",
                         "workspace_llm_model",
                         "workspace_model_assignment",
