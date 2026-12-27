@@ -23,7 +23,7 @@ const FILLED_FOCUS =
 // A table cell sizes its column from the smallest width of its content. A label that may break
 // anywhere has a smallest width of one character. So in a cell the label stays on one line.
 const buttonVariants = cva(
-	"group/button inline-flex max-w-full shrink-0 items-center justify-center rounded-md border border-transparent bg-clip-padding text-sm font-medium wrap-anywhere whitespace-normal transition-[color,background-color,border-color,text-decoration-color,box-shadow,scale] duration-150 ease-out outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus-halo disabled:pointer-events-none disabled:opacity-50 in-[td,th]:max-w-none in-[td,th]:whitespace-nowrap aria-invalid:border-destructive motion-safe:active:scale-[0.97] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+	"group/button inline-flex max-w-full shrink-0 items-center justify-center rounded-md border border-transparent bg-clip-padding text-sm font-medium wrap-anywhere whitespace-normal transition-[color,background-color,border-color,text-decoration-color,box-shadow,scale] duration-150 ease-out outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus-halo disabled:pointer-events-none disabled:opacity-50 in-[td,th]:whitespace-nowrap aria-invalid:border-destructive motion-safe:active:scale-[0.97] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
 	{
 		variants: {
 			variant: {

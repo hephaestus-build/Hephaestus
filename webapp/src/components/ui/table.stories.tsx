@@ -135,13 +135,14 @@ export const ButtonsInCells = meta.story({
 		),
 	},
 	globals: { viewport: { value: "reflow" } },
-	play: async ({ canvas }) => {
+	play: async ({ canvas, canvasElement }) => {
 		for (const button of canvas.getAllByRole("button")) {
 			const label = document.createRange();
 			label.selectNodeContents(button);
 			await expect(label.getClientRects()).toHaveLength(1);
+			await expect(button.scrollWidth).toBeLessThanOrEqual(button.clientWidth);
 		}
-		await expectTablesScrollInPlace(document, { expectOverflow: true });
+		await expectTablesScrollInPlace(canvasElement, { expectOverflow: true });
 		await expectNoPageOverflow();
 	},
 });

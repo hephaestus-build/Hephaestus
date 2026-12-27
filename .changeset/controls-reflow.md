@@ -2,7 +2,7 @@
 "hephaestus": patch
 ---
 
-Long button labels wrap on narrow screens. Long selections leave the arrow in view. Buttons, switches and selection controls tell assistive technology when a change is in progress.
+Long button labels wrap on narrow screens. In a table they stay on one line, and the table scrolls. Long selections leave the arrow in view. Buttons, switches and selection controls tell assistive technology when a change is in progress.
 
 The main action and keyboard focus now use ember in both themes. Fields have a lighter outline that gets stronger when you request more contrast. Menus open from their buttons and close immediately with Escape. You can retry an image import with the same file.
 
