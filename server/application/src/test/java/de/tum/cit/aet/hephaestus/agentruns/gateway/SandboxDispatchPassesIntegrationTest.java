@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.agentruns.gateway;
 
+import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
@@ -37,11 +38,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ApplicationContext;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * One server with room for one review sandbox. It hears of no queued run, and its next regular pass is an hour away, so
- * after its first pass only a freed slot starts another one.
+ * One server whose slots for review sandboxes are all in use. It hears of no queued run, and its next regular pass is an
+ * hour away, so after its first pass only a freed slot starts another one.
  */
 @DisplayName("The passes of the sandbox dispatch Integration")
 class SandboxDispatchPassesIntegrationTest extends BaseIntegrationTest {
@@ -58,6 +60,9 @@ class SandboxDispatchPassesIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private TransactionTemplate transactions;
 
+    @Autowired
+    private JdbcTemplate jdbc;
+
     private final AtomicInteger wakes = new AtomicInteger();
     private final SandboxClaims claims = mock(SandboxClaims.class);
     private AgentSandboxes sandboxes;
@@ -68,9 +73,7 @@ class SandboxDispatchPassesIntegrationTest extends BaseIntegrationTest {
     private String waiting;
 
     @BeforeEach
-    void fillTheOneSlotAndStart() {
-        // The dispatch offers the due runs of every workspace, so no run of another test may wait.
-        databaseTestUtils.cleanDatabase();
+    void fillTheSlotsAndStart() {
         workspace = workspaces
                 .save(TestEntities.activeWorkspace("passes-" + UUID.randomUUID()))
                 .getId();
@@ -88,9 +91,11 @@ class SandboxDispatchPassesIntegrationTest extends BaseIntegrationTest {
                         sandboxes,
                         runs,
                         List.of(review),
-                        Map.of(AgentSandboxKind.REVIEW, 1),
+                        // The dispatch counts and offers the work of every workspace. Sandboxes of other tests fill
+                        // their own slots, and their runs are not admitted.
+                        Map.of(AgentSandboxKind.REVIEW, sandboxes.live(AgentSandboxKind.REVIEW)),
                         () -> {},
-                        RunAdmission.ALL,
+                        kinds -> due -> due.run().workspaceId() == workspace,
                         new SimpleMeterRegistry()) {
                     @Override
                     public void wake() {
@@ -114,6 +119,11 @@ class SandboxDispatchPassesIntegrationTest extends BaseIntegrationTest {
     private AgentSandboxes server() {
         return SandboxOwnerFixtures.owner(
                 beans, new AttemptTokenIssuer(AttemptKeyFixtures.keyring(AttemptSigningKey.generate())), runs, claims);
+    }
+
+    private int rowsOf(AgentSandboxes.LiveSandbox sandbox) {
+        return requireNonNull(
+                jdbc.queryForObject("SELECT count(*) FROM agent_sandbox WHERE id = ?", Integer.class, sandbox.id()));
     }
 
     @Test
@@ -154,7 +164,7 @@ class SandboxDispatchPassesIntegrationTest extends BaseIntegrationTest {
 
         sandboxes.release(workspace, running.id());
 
-        assertThat(sandboxes.live(AgentSandboxKind.REVIEW)).isZero();
+        assertThat(rowsOf(running)).isZero();
         assertThat(wakes).hasValue(1);
     }
 
@@ -164,6 +174,6 @@ class SandboxDispatchPassesIntegrationTest extends BaseIntegrationTest {
 
         sandboxes.release(workspace, running.id());
 
-        assertThat(sandboxes.live(AgentSandboxKind.REVIEW)).isZero();
+        assertThat(rowsOf(running)).isZero();
     }
 }
