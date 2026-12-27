@@ -385,6 +385,24 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(next.reads).isEmpty();
     }
 
+    /** The stop interrupts the thread, so a call to the provider can throw. */
+    @Test
+    void shouldContinueAJobWhoseBodyThrowsWhileItsServerStops() {
+        var stopped = new Server[1];
+        stopped[0] = new Server(handle -> {
+            stopped[0].jobs.stop();
+            throw new IllegalStateException("interrupted");
+        });
+
+        stopped[0].runs.request(request(SyncJobTrigger.MANUAL), null);
+        assertThat(onlyJob().getStatus()).isEqualTo(SyncJobStatus.PENDING);
+
+        var next = server();
+        next.runs.tick();
+        assertThat(next.reads).containsExactly(FULL);
+        assertThat(onlyJob().getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED);
+    }
+
     /** The cancel reaches the row while its server stops, so the row must not wait for another one. */
     @Test
     void shouldEndAJobThatAnAdminCancelledBeforeItsServerStopped() {

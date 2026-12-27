@@ -10,6 +10,8 @@ The migration adds the columns `held_by`, `lost` and `again` to the table `sync_
 A sync that runs when you stop the servers ends as canceled or failed, as before. Its next scheduled sync runs as usual, or select **Sync now**.
 Only an Outline sync whose server was killed can still show as running. It continues on the new release about three minutes after its last sign of life.
 
+A collection whose read failed is read again at the next scheduled sync or with **Sync now**, no longer after five minutes.
+
 Remove the environment variable `OUTLINE_SYNC_CATCH_UP_DELAY` if you set it. Its earlier name is `HEPHAESTUS_INTEGRATION_OUTLINE_SYNC_CATCH_UP_DELAY`.
 The property `hephaestus.integration.outline.sync.catch-up-delay` is gone too. Hephaestus ignores each of them.
 

@@ -151,7 +151,8 @@ public class SyncJobService implements SmartLifecycle {
      * was finishing — from any replica, or from {@link #stop()} — because its work is done and its
      * watermarks are advanced, and calling that "cancelled" would hide a real success from
      * {@code lastSuccessfulJob}. A body that throws is FAILED with the real reason, even mid-shutdown:
-     * a vendor error that happens to land during a deploy is a vendor error.
+     * a vendor error that happens to land during a deploy is a vendor error. A job that continues ({@link #runClaimed})
+     * goes back to wait instead.
      *
      * <p>The one case this method decides itself is a body that never ran at all: if shutdown began
      * before the body was invoked, nothing was attempted, so CANCELLED is the honest record and there
@@ -267,11 +268,12 @@ public class SyncJobService implements SmartLifecycle {
     }
 
     /**
-     * Whether a stop of the server or a pause of the workspace ended the body early. A paused workspace refuses each
-     * page, so the runner ends with a warning or an error that is none.
+     * Whether a stop of the server or a pause of the workspace ended the body early. A stop interrupts the thread, so
+     * the body can throw. A paused workspace refuses each page, so the runner ends with a warning or an error that is
+     * none. A real error comes back on the next run.
      */
     private boolean canContinue(SyncJobStatus outcome, SyncJob job) {
-        if (outcome == SyncJobStatus.CANCELLED && !running.get()) return true;
+        if (!running.get() && !SyncJobStatus.SUCCESSFUL.contains(outcome)) return true;
         return outcome != SyncJobStatus.SUCCEEDED && !requests.isWorkspaceActive(job.getWorkspaceId());
     }
 
