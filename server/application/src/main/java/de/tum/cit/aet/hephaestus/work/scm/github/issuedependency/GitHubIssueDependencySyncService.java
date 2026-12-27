@@ -242,7 +242,7 @@ public class GitHubIssueDependencySyncService {
                 graphQlSyncHelper.handleGraphQlClassification(new GraphQlClassificationContext(
                         classification,
                         0,
-                        MAX_RETRY_ATTEMPTS,
+                        0,
                         "dependency sync",
                         "repoName",
                         Objects.requireNonNullElse(sanitizeForLog(repoNameWithOwner), "<unknown>"),

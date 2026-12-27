@@ -279,10 +279,8 @@ public class GitHubTeamSyncService {
             throw e;
         } catch (Exception e) {
             ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
-            if (!graphQlSyncHelper.handleGraphQlClassification(new GraphQlClassificationContext(
-                    classification, 0, MAX_RETRY_ATTEMPTS, "team sync", "scopeId", logScopeId, log))) {
-                return OptionalInt.empty();
-            }
+            graphQlSyncHelper.handleGraphQlClassification(
+                    new GraphQlClassificationContext(classification, 0, 0, "team sync", "scopeId", logScopeId, log));
             return OptionalInt.empty();
         }
 

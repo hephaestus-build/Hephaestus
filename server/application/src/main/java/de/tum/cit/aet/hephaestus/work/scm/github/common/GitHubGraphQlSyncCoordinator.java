@@ -66,7 +66,7 @@ public class GitHubGraphQlSyncCoordinator {
 
         Category category = classification.category();
 
-        return switch (category) {
+        boolean retry = switch (category) {
             case RETRYABLE -> {
                 if (retryAttempt < maxRetryAttempts) {
                     log.warn(
@@ -173,6 +173,8 @@ public class GitHubGraphQlSyncCoordinator {
                 yield false;
             }
         };
+        if (!retry) exceptionClassifier.recordFailure(category);
+        return retry;
     }
 
     public boolean waitForRateLimitIfNeeded(

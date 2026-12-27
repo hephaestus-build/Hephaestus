@@ -188,6 +188,7 @@ public class GitHubLabelSyncService {
                             classification.message(),
                             e);
             }
+            exceptionClassifier.recordFailure(classification.category());
             return 0;
         }
     }

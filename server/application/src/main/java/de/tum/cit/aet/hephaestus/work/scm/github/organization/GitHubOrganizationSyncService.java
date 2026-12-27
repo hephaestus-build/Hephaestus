@@ -191,10 +191,8 @@ public class GitHubOrganizationSyncService {
             throw e;
         } catch (Exception e) {
             ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
-            if (!graphQlSyncHelper.handleGraphQlClassification(new GraphQlClassificationContext(
-                    classification, 0, MAX_RETRY_ATTEMPTS, "organization sync", "scopeId", logScopeId, log))) {
-                return null;
-            }
+            graphQlSyncHelper.handleGraphQlClassification(new GraphQlClassificationContext(
+                    classification, 0, 0, "organization sync", "scopeId", logScopeId, log));
             return null;
         }
     }

@@ -47,7 +47,6 @@ import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.FieldAccessException;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.UnexpectedRollbackException;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -345,40 +344,31 @@ public class GitHubPullRequestReviewSyncService {
             } catch (ConnectionEndedException e) {
                 throw e;
             } catch (Exception e) {
-                boolean retryable;
-                String errorDetail;
-                if (e instanceof UnexpectedRollbackException) {
-                    retryable = true;
-                    errorDetail = "Transaction rolled back (likely deadlock): "
-                            + e.getClass().getSimpleName();
-                } else {
-                    ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
-                    retryable = classification.category() == GitHubExceptionClassifier.Category.RETRYABLE;
-                    errorDetail = classification.message();
-                }
-
-                if (retryable && attempt < MAX_DEADLOCK_RETRIES) {
+                var classification = exceptionClassifier.classifyWithDetails(e);
+                if (classification.category() == Category.RETRYABLE && attempt < MAX_DEADLOCK_RETRIES) {
                     log.warn(
                             "Transient failure during review page persistence (attempt {}/{}), retrying: repoName={}, prNumber={}, error={}",
                             attempt + 1,
                             MAX_DEADLOCK_RETRIES,
                             safeNameWithOwner,
                             prNumber,
-                            errorDetail);
+                            classification.message());
                     try {
                         ExponentialBackoff.sleep(attempt);
                     } catch (InterruptedException ie) {
                         Thread.currentThread().interrupt();
+                        exceptionClassifier.recordFailure(classification.category());
                         log.warn("Interrupted during retry backoff for review page: prNumber={}", prNumber);
                         return -1;
                     }
                 } else {
+                    exceptionClassifier.recordFailure(classification.category());
                     log.error(
                             "Failed to persist review page after {} attempts: repoName={}, prNumber={}, error={}",
                             attempt + 1,
                             safeNameWithOwner,
                             prNumber,
-                            errorDetail,
+                            classification.message(),
                             e);
                     return -1;
                 }

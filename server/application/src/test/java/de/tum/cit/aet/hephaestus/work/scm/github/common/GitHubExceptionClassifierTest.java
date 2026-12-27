@@ -4,6 +4,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
@@ -15,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationRefused
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.Category;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.ClassificationResult;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator.GraphQlClassificationContext;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlTestResponses;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
@@ -440,10 +442,39 @@ class GitHubExceptionClassifierTest {
     class Metrics {
 
         @Test
+        void shouldCountOneGraphQlFailureWhenThePageExhaustsItsRetries() {
+            var coordinator = new GitHubGraphQlSyncCoordinator(mock(GitHubGraphQlClientProvider.class), classifier);
+            var response = GitHubGraphQlTestResponses.decode("""
+                    {"data":{"repository":null},"errors":[{"type":"INTERNAL_ERROR","path":["repository"],"message":"Failure"}]}
+                    """);
+            var failures = meterRegistry
+                    .get("github.sync.errors.total")
+                    .tag("category", "retryable")
+                    .counter();
+            var log = LoggerFactory.getLogger(GitHubGraphQlSyncCoordinator.class);
+            try (var backoff = mockStatic(ExponentialBackoff.class)) {
+                var first = coordinator.classifyGraphQlErrors(response);
+                assertNotNull(first);
+                assertThat(coordinator.handleGraphQlClassification(
+                                new GraphQlClassificationContext(first, 0, 1, "issues", "repo", "acme", log)))
+                        .isTrue();
+                backoff.verify(() -> ExponentialBackoff.sleep(1));
+                assertThat(failures.count()).isZero();
+
+                var last = coordinator.classifyGraphQlErrors(response);
+                assertNotNull(last);
+                assertThat(coordinator.handleGraphQlClassification(
+                                new GraphQlClassificationContext(last, 1, 1, "issues", "repo", "acme", log)))
+                        .isFalse();
+                assertThat(failures.count()).isOne();
+            }
+        }
+
+        @Test
         void incrementsUnavailableCounter() {
             var exception = createWebClientResponseException(503, "Service Unavailable");
 
-            classifier.classify(exception);
+            classifier.recordFailure(exception);
 
             assertThat(meterRegistry
                             .counter("github.sync.errors.total", "category", "unavailable")
@@ -453,8 +484,8 @@ class GitHubExceptionClassifierTest {
 
         @Test
         void shouldLeaveTheCountOfALimitToTheClient() {
-            classifier.classify(createWebClientResponseException(429, "Too Many Requests"));
-            classifier.classify(
+            classifier.recordFailure(createWebClientResponseException(429, "Too Many Requests"));
+            classifier.recordFailure(
                     new ProviderReply.ThrottleException(Instant.now().plusSeconds(60)));
 
             assertThat(meterRegistry
@@ -467,7 +498,7 @@ class GitHubExceptionClassifierTest {
         void incrementsNotFoundCounter() {
             var exception = createWebClientResponseException(404, "Not Found");
 
-            classifier.classify(exception);
+            classifier.recordFailure(exception);
 
             assertThat(meterRegistry
                             .counter("github.sync.errors.total", "category", "not_found")
@@ -479,7 +510,7 @@ class GitHubExceptionClassifierTest {
         void incrementsAuthErrorCounter() {
             var exception = createWebClientResponseException(401, "Unauthorized");
 
-            classifier.classify(exception);
+            classifier.recordFailure(exception);
 
             assertThat(meterRegistry
                             .counter("github.sync.errors.total", "category", "auth_error")
@@ -491,7 +522,7 @@ class GitHubExceptionClassifierTest {
         void incrementsClientErrorCounter() {
             var exception = createWebClientResponseException(400, "Bad Request");
 
-            classifier.classify(exception);
+            classifier.recordFailure(exception);
 
             assertThat(meterRegistry
                             .counter("github.sync.errors.total", "category", "client_error")
@@ -503,7 +534,7 @@ class GitHubExceptionClassifierTest {
         void incrementsUnknownCounter() {
             var exception = new IllegalStateException("Unknown error");
 
-            classifier.classify(exception);
+            classifier.recordFailure(exception);
 
             assertThat(meterRegistry
                             .counter("github.sync.errors.total", "category", "unknown")

@@ -234,10 +234,8 @@ public class GitHubIssueTypeSyncService {
             return 0;
         } catch (Exception e) {
             ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
-            if (!graphQlSyncHelper.handleGraphQlClassification(new GraphQlClassificationContext(
-                    classification, 0, MAX_RETRY_ATTEMPTS, "issue type sync", "scopeId", logScopeId, log))) {
-                return 0;
-            }
+            graphQlSyncHelper.handleGraphQlClassification(new GraphQlClassificationContext(
+                    classification, 0, 0, "issue type sync", "scopeId", logScopeId, log));
             return 0;
         }
 
