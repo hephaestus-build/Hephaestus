@@ -106,6 +106,11 @@ class WorkflowFilesTest extends BaseUnitTest {
                         "\"sources\":[]",
                         "\"sources\":[{\"source\":\"scm.pull-request.core\",\"need\":0}]",
                         "Correct workflow.json"),
+                manifest(
+                        "space around a need",
+                        "\"sources\":[]",
+                        "\"sources\":[{\"source\":\"scm.pull-request.core\",\"need\":\" REQUIRED \"}]",
+                        "Correct workflow.json"),
                 manifest("another format", "workflow/1", "workflow/2", "Set format to"),
                 manifest("an escaped NUL", "Hand-off", "Hand\\u0000off", "for the name"),
                 manifest("two lines", "Hand-off", "Hand\\noff", "for the name"),

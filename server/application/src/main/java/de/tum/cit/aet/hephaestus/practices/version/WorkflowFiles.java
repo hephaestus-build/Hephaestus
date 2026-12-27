@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.version;
 
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.version.dto.DefinitionSlugs;
 import de.tum.cit.aet.hephaestus.work.evidence.StrictJson;
 import java.nio.charset.StandardCharsets;
@@ -19,9 +20,13 @@ import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
+import tools.jackson.core.JsonParser;
 import tools.jackson.core.StreamReadFeature;
+import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.ValueDeserializer;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.module.SimpleModule;
 
 /**
  * The files of a workflow package: {@code workflow.json} is its manifest, {@code workflow.ts} its entry point, and
@@ -51,11 +56,20 @@ class WorkflowFiles {
         // The stored file never changes, and the runner reads it too: a value that only Java converts would differ
         // there.
         this.json = StrictJson.configure(json.rebuild())
+                .addModule(new SimpleModule().addDeserializer(ReadNeed.class, new ExactNeed()))
                 .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
                 .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
                 .enable(DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES)
                 .enable(DeserializationFeature.FAIL_ON_NULL_CREATOR_PROPERTIES)
                 .build();
+    }
+
+    /** Jackson takes the name of an enum value also with space around it. */
+    private static final class ExactNeed extends ValueDeserializer<ReadNeed> {
+        @Override
+        public ReadNeed deserialize(JsonParser parser, DeserializationContext context) {
+            return ReadNeed.valueOf(parser.getString());
+        }
     }
 
     /** Files that passed every check, as they are stored: the digest is of exactly these texts. */
