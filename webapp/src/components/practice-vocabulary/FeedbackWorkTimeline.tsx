@@ -34,10 +34,6 @@ function keepNewestInView(scroller: HTMLDivElement) {
 		atEnd = scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 1;
 	};
 	showEnd();
-	// jsdom has no ResizeObserver.
-	if (typeof ResizeObserver === "undefined") {
-		return undefined;
-	}
 	const resize = new ResizeObserver(showEnd);
 	resize.observe(scroller);
 	if (scroller.firstElementChild) {

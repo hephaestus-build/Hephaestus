@@ -194,7 +194,9 @@ export const NarrowedAfterOpening = meta.story({
 		}
 		await expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth);
 		frame.style.width = "18rem";
-		await waitFor(() => expect(scroller.scrollLeft).toBeGreaterThan(0));
+		await waitFor(async () => {
+			await expect(scroller.scrollLeft).toBeGreaterThan(0);
+		});
 		await expect(scroller.scrollLeft + scroller.clientWidth).toBeGreaterThanOrEqual(
 			scroller.scrollWidth - 1,
 		);
