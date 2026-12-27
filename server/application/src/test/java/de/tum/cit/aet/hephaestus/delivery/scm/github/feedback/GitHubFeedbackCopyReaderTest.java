@@ -8,16 +8,16 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.FeedbackReadbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentAnchor;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadRequest;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadback;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import java.time.Instant;
 import java.util.List;
@@ -42,12 +42,12 @@ class GitHubFeedbackCopyReaderTest {
         assertThat(observed.status()).isEqualTo(CopyReadback.Status.FOUND);
         assertThat(observed.body()).isEqualTo("Actual provider words\n" + MARKER);
         assertThat(observed.renderedBody()).isEqualTo("<p>Actual rendered words</p>");
-        assertThat(observed.anchor()).isEqualTo(new FeedbackAnchor("src/actual.ts", 12, 14, CitationSide.OLD));
+        assertThat(observed.anchor()).isEqualTo(new CommentAnchor("src/actual.ts", 12, 14, CitationSide.OLD));
     }
 
     @Test
     void shouldConfirmOnlyAnActiveThreadWhoseOriginalRangeMatchesAndWhoseEndsShiftedTogether() {
-        var cited = new FeedbackAnchor("src/actual.ts", 12, 14, CitationSide.OLD);
+        var cited = new CommentAnchor("src/actual.ts", 12, 14, CitationSide.OLD);
         var copy = new CopyReadRequest(COPY, "PRRC_1", "PRRT_1", MARKER, cited);
         var node = thread().put("startLine", 14).put("line", 16);
 
@@ -189,7 +189,7 @@ class GitHubFeedbackCopyReaderTest {
         return reader(data).read(target(), List.of(request)).getFirst();
     }
 
-    private static FeedbackTarget target() {
+    private static CommentTarget target() {
         return ScmFeedbackFixtures.target(
                 new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1, null, 1L), "group/repo#3", "b".repeat(40));
     }
@@ -200,7 +200,7 @@ class GitHubFeedbackCopyReaderTest {
                 thread ? "PRRC_1" : "PRR_1",
                 thread ? "PRRT_1" : null,
                 MARKER,
-                thread ? new FeedbackAnchor("src/expected.ts", 1, 1, CitationSide.NEW) : null);
+                thread ? new CommentAnchor("src/expected.ts", 1, 1, CitationSide.NEW) : null);
     }
 
     private static GitHubFeedbackCopyReader reader(ObjectNode data) {

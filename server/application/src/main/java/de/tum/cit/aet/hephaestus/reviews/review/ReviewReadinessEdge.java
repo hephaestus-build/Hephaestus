@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
-import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
@@ -44,7 +43,7 @@ class ReviewReadinessEdge {
     private final OwedPractices owed;
     private final OffPracticeMilestones offMilestones;
     private final Clock clock;
-    private final ItemEventService itemEvents;
+    private final ReviewWindows windows;
     private final ItemDescriptorRegistry itemOptions;
     private final ResultRepository results;
     private final ResultFreshness freshness;
@@ -75,7 +74,7 @@ class ReviewReadinessEdge {
      * earlier review of the item still measures (queued, or running with an unsettled job) holds the whole window until
      * that review ends, so its occasions are never lost. An event review that never started holds a window of
      * occasions that join it whatever it lists. The window's edge has already replaced it if its sources moved
-     * ({@link ItemEventReviewListener}), so one that still holds measures current sources, and its claim replaces it if
+     * ({@link ReviewOccasionWorker}), so one that still holds measures current sources, and its claim replaces it if
      * they move later. A continuing occasion leaves out every practice whose result is current; a milestone measures
      * them again.
      */
@@ -97,7 +96,7 @@ class ReviewReadinessEdge {
         var selectedIds = selected.stream().map(PracticeFacts::id).collect(Collectors.toSet());
         // Starting a review commits before its job is enqueued, so a running review with no job yet still measures.
         // One that never got a job stops holding the window one cap after it started.
-        Instant enqueuedBy = clock.instant().minus(itemEvents.quietWindowCap(kind));
+        Instant enqueuedBy = clock.instant().minus(windows.quietWindowCap(kind));
         // An event review that never started holds a window whatever it lists: the edge replaced it already if its
         // sources moved, and otherwise its claim replaces it once they move. Only an occasion that joins a window can
         // replace it.

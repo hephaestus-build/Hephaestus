@@ -13,6 +13,7 @@
             "accounts::installed-client-kinds",
             "accounts::person-data",
             "connections::connection",
+            "connections::contract",
             "connections::github",
             "connections::gitlab",
             "connections::inbox",

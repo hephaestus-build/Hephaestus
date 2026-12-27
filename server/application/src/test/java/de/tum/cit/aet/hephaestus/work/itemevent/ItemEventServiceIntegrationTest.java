@@ -9,12 +9,20 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
+import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewOccasionPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasionPass;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasionRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasions;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventView;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -30,6 +38,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -57,6 +66,15 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ItemEventRepository events;
+
+    @Autowired
+    private ReviewOccasionRepository occasions;
+
+    @Autowired
+    private ReviewOccasions decisions;
+
+    @Autowired
+    private ReviewOccasionPass pass;
 
     @Autowired
     private ProviderEventStore inbox;
@@ -121,6 +139,101 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldExportOnlyAttributedDecisionsAndForgetTheirLinksAcrossWorkspaces(
+            @Autowired ReviewOccasionPersonDataCatalog catalog,
+            @Autowired ItemEventPersonDataCatalog facts,
+            @Autowired OwnerScope owners) {
+        var provider = providers.saveAndFlush(new IdentityProvider(
+                IdentityProviderType.GITHUB, "https://events-" + UUID.randomUUID() + ".example.test"));
+        var actor = users.saveAndFlush(TestUserFactory.createUser(732L, "event-actor", provider));
+        var requester = accounts.saveAndFlush(new Account("Requester"));
+        var other = accounts.saveAndFlush(new Account("Other"));
+        var first = input();
+        var second = input();
+        assertThat(first.workspaceId()).isNotEqualTo(second.workspaceId());
+        var own = writer.record(new ItemEventInput(
+                first.workspaceId(),
+                first.itemId(),
+                first.name(),
+                "v1",
+                first.occurredAt(),
+                FoundBy.WEBHOOK,
+                actor.getId(),
+                null));
+        var asked = writer.record(new ItemEventInput(
+                second.workspaceId(),
+                second.itemId(),
+                second.name(),
+                "v2",
+                second.occurredAt(),
+                FoundBy.WEBHOOK,
+                null,
+                requester.getId()));
+        writer.record(new ItemEventInput(
+                second.workspaceId(),
+                second.itemId(),
+                second.name(),
+                "unrelated",
+                second.occurredAt(),
+                FoundBy.WEBHOOK,
+                null,
+                other.getId()));
+        var subject = new PersonScope(requester.getId(), List.of(), List.of(actor.getId()));
+        var store = (PersonDataCatalog.Store) catalog.contributors().getFirst();
+        var selection = store.select(subject);
+        var exported = transactions.execute(ignored -> {
+            owners.ofJob(Objects.requireNonNull(requester.getId()));
+            var rows = store.export(selection, subject);
+            // Ending a review in the same erasure transaction must preserve the account owner.
+            decisions.pendingAt(second.workspaceId(), second.itemId(), "v2");
+            assertThat(jdbc.queryForObject("SELECT public.current_owner_account()", Long.class))
+                    .isEqualTo(requester.getId());
+            return rows;
+        });
+        assertThat(exported)
+                .satisfiesExactlyInAnyOrder(
+                        row -> {
+                            assertThat(row.path("id").asString()).isEqualTo(own.toString());
+                            assertThat(row.has("reason")).isTrue();
+                            assertThat(row.has("decided_at")).isTrue();
+                            assertThat(row.has("retry_at")).isTrue();
+                        },
+                        row -> {
+                            assertThat(row.path("id").asString()).isEqualTo(asked.toString());
+                            assertThat(row.propertyNames()).containsExactlyInAnyOrder("id", "state");
+                        });
+        assertThat(store.erase(selection, subject)).isZero();
+        for (var source : facts.contributors()) {
+            var keys = source.select(subject);
+            if (source.store().equals("item_event_requester"))
+                assertThat(((PersonDataCatalog.Store) source).export(keys, subject))
+                        .singleElement()
+                        .satisfies(row -> assertThat(row.has("stop_reason")).isFalse());
+            transactions.executeWithoutResult(ignored -> source.erase(keys, subject));
+        }
+        assertThat(store.select(subject).rows()).isEmpty();
+    }
+
+    @Test
+    void shouldKeepTheDeliveryKeyWhenEvidenceExpiresBeforeTheReviewDeadline() {
+        var input = input();
+        var id = writer.record(input);
+        var shortRetention = new ItemEventLedgerProperties(
+                Duration.ofHours(1),
+                Duration.ofDays(7),
+                100,
+                Duration.ofDays(1),
+                Duration.ZERO,
+                Duration.ofMinutes(10),
+                Duration.ZERO,
+                Duration.ofHours(1));
+        var afterEvidence = input.occurredAt().plus(Duration.ofDays(2));
+        transactions.executeWithoutResult(
+                ignored -> events.deleteUnreferenced(afterEvidence.minus(shortRetention.historyFor()), 100));
+        assertThat(writer.record(input)).isEqualTo(id);
+    }
+
+    @Test
     void shouldPreserveFirstRecordedFactsOnRedelivery() {
         var input = input();
         UUID id = writer.record(input);
@@ -157,13 +270,21 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
             UUID id = writer.record(input);
             recorded.set(id);
             var event = events.findByIdAndWorkspaceId(id, input.workspaceId()).orElseThrow();
-            assertThat(event.getState()).isEqualTo(state);
-            assertThat(event.getReason()).isEqualTo(reason);
+            assertThat(event.getStopReason()).isEqualTo(reason == null ? null : ItemEventView.Stop.ARRIVED_LATE);
             assertThat(event.getItemVersion()).isEqualTo(input.itemVersion());
-            assertThat(service.open(input.workspaceId(), input.itemId())).hasSize(reason == null ? 1 : 0);
+            assertThat(decisions.find(input.workspaceId(), id)).isEmpty();
+            assertThat(decisions.pendingAt(
+                            input.workspaceId(), input.itemId(), Objects.requireNonNull(input.itemVersion())))
+                    .isEqualTo(reason == null);
         });
         StoredEventHandling.dispatch(dispatch, delivery, 1, receivedAt, attempt -> handling.run());
 
+        if (reason != null)
+            assertThat(decisions
+                            .find(input.workspaceId(), Objects.requireNonNull(recorded.get()))
+                            .orElseThrow()
+                            .state())
+                    .isEqualTo(state);
         assertThat(service.record(input)).as("a repeated delivery").isEqualTo(recorded.get());
     }
 
@@ -172,22 +293,36 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
         transactions.executeWithoutResult(status -> {
             var input = input();
             UUID id = writer.record(input);
-            assertThat(service.decide(
+            var publication = new ItemEventRecorded(input.workspaceId(), id, input.itemId());
+            assertThat(decisions.record(publication)).isTrue();
+            assertThat(decisions.record(publication)).isFalse();
+            var initial = decisions.open(input.workspaceId(), input.itemId()).getFirst();
+            assertThat(occasions.claimDue(initial.decidedAt(), Instant.EPOCH, Instant.EPOCH, true, 100, 0))
+                    .extracting(ReviewOccasionRepository.DueEvent::getId)
+                    .doesNotContain(id);
+            assertThat(decisions.decide(
                             input.workspaceId(),
                             id,
                             ItemEventState.RECORDED,
                             ItemEventState.WAITING,
                             ReviewRequestReason.BUDGET_EXHAUSTED))
                     .isTrue();
-            assertThat(service.decide(input.workspaceId(), id, ItemEventState.RECORDED, ItemEventState.STARTED, null))
+            assertThat(decisions.decide(input.workspaceId(), id, ItemEventState.RECORDED, ItemEventState.STARTED, null))
                     .isFalse();
             var event = events.findByIdAndWorkspaceId(id, input.workspaceId()).orElseThrow();
             assertThat(event.getOccurredAt()).isEqualTo(input.occurredAt());
             assertThat(event.getItemVersion()).isEqualTo(input.itemVersion());
-            assertThat(event.getRetryAt()).isEqualTo(event.getDecidedAt().plus(properties.pendingRetryAfter()));
+            assertThat(jdbc.queryForObject(
+                            "SELECT retry_at=decided_at+make_interval(secs=>?) FROM review_occasion WHERE id=?",
+                            Boolean.class,
+                            properties.pendingRetryAfter().toSeconds(),
+                            id))
+                    .isTrue();
             assertThat(service.find(input.workspaceId(), id))
                     .contains(new ItemEventView(
-                            input.name(), input.itemVersion(), ItemEventState.WAITING, input.occurredAt()));
+                            input.itemId(), input.name(), input.itemVersion(), null, input.occurredAt()));
+            assertThat(decisions.find(input.workspaceId(), id).orElseThrow().state())
+                    .isEqualTo(ItemEventState.WAITING);
         });
     }
 
@@ -240,22 +375,24 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
                             "decision-foreign-" + UUID.randomUUID().toString().substring(0, 12)))
                     .getId();
             assertThat(service.find(foreign, id)).isEmpty();
-            assertThat(service.decide(foreign, id, ItemEventState.RECORDED, ItemEventState.STARTED, null))
+            assertThat(decisions.record(new ItemEventRecorded(foreign, id, input.itemId())))
                     .isFalse();
+            assertThat(decisions.record(new ItemEventRecorded(input.workspaceId(), id, input.itemId())))
+                    .isTrue();
             var reason = terminalState == ItemEventState.STARTED
                     ? null
                     : terminalState == ItemEventState.EXPIRED
                             ? ReviewRequestReason.PENDING_DEADLINE_EXCEEDED
                             : ReviewRequestReason.OUT_OF_REVIEW_SCOPE;
-            assertThat(service.decide(input.workspaceId(), id, ItemEventState.RECORDED, terminalState, reason))
+            assertThat(decisions.decide(input.workspaceId(), id, ItemEventState.RECORDED, terminalState, reason))
                     .isTrue();
             assertThat(writer.record(input)).isEqualTo(id);
-            var terminal =
-                    events.findByIdAndWorkspaceId(id, input.workspaceId()).orElseThrow();
-            assertThat(terminal.getState()).isEqualTo(terminalState);
-            assertThat(terminal.getReason()).isEqualTo(reason);
-            assertThat(terminal.getOccurredAt()).isEqualTo(input.occurredAt());
-            assertThat(service.decide(input.workspaceId(), id, terminalState, ItemEventState.STARTED, null))
+            var terminal = decisions.find(input.workspaceId(), id).orElseThrow();
+            assertThat(terminal.state()).isEqualTo(terminalState);
+            assertThat(jdbc.queryForObject("SELECT reason FROM review_occasion WHERE id=?", String.class, id))
+                    .isEqualTo(reason == null ? null : reason.name());
+            assertThat(terminal.occurredAt()).isEqualTo(input.occurredAt());
+            assertThat(decisions.decide(input.workspaceId(), id, terminalState, ItemEventState.STARTED, null))
                     .isFalse();
         });
     }
@@ -287,24 +424,27 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
                     null,
                     null);
             UUID expiredId = writer.record(old);
+            decisions.record(new ItemEventRecorded(old.workspaceId(), expiredId, old.itemId()));
             if (pendingState != ItemEventState.RECORDED) {
-                assertThat(service.decide(
+                assertThat(decisions.decide(
                                 old.workspaceId(), expiredId, ItemEventState.RECORDED, pendingState, waitingReason))
                         .isTrue();
             }
-            var current = input();
+            var current = new ItemEventInput(
+                    old.workspaceId(), old.itemId(), old.name(), "new-version", now, FoundBy.WEBHOOK, null, null);
             UUID currentId = writer.record(current);
-            events.expire(
-                    now.minus(properties.pendingLapseAfter()), now, ReviewRequestReason.PENDING_DEADLINE_EXCEEDED);
-            var expired =
-                    events.findByIdAndWorkspaceId(expiredId, old.workspaceId()).orElseThrow();
-            assertThat(expired.getState()).isEqualTo(ItemEventState.EXPIRED);
-            assertThat(expired.getReason()).isEqualTo(expiredReason);
-            assertThat(expired.getItemVersion()).isEqualTo(old.itemVersion());
-            assertThat(expired.getOccurredAt()).isEqualTo(old.occurredAt());
-            assertThat(events.findByIdAndWorkspaceId(currentId, current.workspaceId())
+            decisions.record(new ItemEventRecorded(old.workspaceId(), currentId, old.itemId()));
+            pass.advance(now);
+            var expired = decisions.find(old.workspaceId(), expiredId).orElseThrow();
+            assertThat(expired.state()).isEqualTo(ItemEventState.EXPIRED);
+            assertThat(jdbc.queryForObject("SELECT reason FROM review_occasion WHERE id=?", String.class, expiredId))
+                    .isEqualTo(expiredReason.name());
+            assertThat(expired.itemVersion()).isEqualTo(old.itemVersion());
+            assertThat(expired.occurredAt()).isEqualTo(old.occurredAt());
+            assertThat(decisions
+                            .find(current.workspaceId(), currentId)
                             .orElseThrow()
-                            .getState())
+                            .state())
                     .isEqualTo(ItemEventState.RECORDED);
         });
     }

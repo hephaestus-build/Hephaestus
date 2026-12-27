@@ -19,6 +19,7 @@ public class PracticesWorkspacePurgeAdapter implements WorkspacePurgeContributor
 
     @Override
     public void deleteWorkspaceData(Long ws) {
+        // Deleting items cascades to review_occasion so a personal space purge can keep its account owner bound.
         // The lock order of this step: versions, reviews, results, feedback and its copies, then the redaction lock
         // (lock_team_redaction).
         // The mentor cleanup runs earlier and deletes every mentor row of the workspace, so the review deletion

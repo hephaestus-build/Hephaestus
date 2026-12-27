@@ -303,6 +303,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 context.getBean(SyncSchedulerProperties.class),
                 properties,
                 clients,
+                classifier,
                 context.getBean(GitHubIssueProcessor.class),
                 context.getBean(GitHubIssueCommentProcessor.class),
                 context.getBean(GitHubPullRequestProcessor.class),

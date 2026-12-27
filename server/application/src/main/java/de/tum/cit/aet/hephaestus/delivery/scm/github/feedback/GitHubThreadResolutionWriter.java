@@ -8,9 +8,9 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.GraphQlWrite;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentTargetResolver;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadChange;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadResolutionWriter;
@@ -30,10 +30,10 @@ public class GitHubThreadResolutionWriter implements ThreadResolutionWriter {
 
     private final GitHubCalls gitHub;
     private final OutboundEgressGuard egressGuard;
-    private final ScmFeedbackTargetResolver targets;
+    private final ScmCommentTargetResolver targets;
 
     GitHubThreadResolutionWriter(
-            GitHubCalls gitHub, OutboundEgressGuard egressGuard, ScmFeedbackTargetResolver targets) {
+            GitHubCalls gitHub, OutboundEgressGuard egressGuard, ScmCommentTargetResolver targets) {
         this.gitHub = gitHub;
         this.egressGuard = egressGuard;
         this.targets = targets;
@@ -46,7 +46,7 @@ public class GitHubThreadResolutionWriter implements ThreadResolutionWriter {
 
     // An installation token's viewer is the app's bot, whose id a webhook names as the sender of the bot's own changes.
     @Override
-    public @Nullable String actor(FeedbackTarget target) {
+    public @Nullable String actor(CommentTarget target) {
         try {
             var response = gitHub.ofWorkspace(target.item().workspaceId())
                     .graphQl(GRAPHQL_TIMEOUT)
@@ -62,7 +62,7 @@ public class GitHubThreadResolutionWriter implements ThreadResolutionWriter {
     }
 
     @Override
-    public ThreadChange resolveThread(FeedbackTarget target, CopyReceipt copy, boolean resolved, String actor) {
+    public ThreadChange resolveThread(CommentTarget target, CopyReceipt copy, boolean resolved, String actor) {
         targets.subject(target, kind());
         long workspaceId = target.item().workspaceId();
         String thread = copy.threadRef();
@@ -132,7 +132,7 @@ public class GitHubThreadResolutionWriter implements ThreadResolutionWriter {
     }
 
     @Override
-    public @Nullable Boolean readResolved(FeedbackTarget target, CopyReceipt copy) {
+    public @Nullable Boolean readResolved(CommentTarget target, CopyReceipt copy) {
         targets.subject(target, kind());
         long workspaceId = target.item().workspaceId();
         String thread = copy.threadRef();

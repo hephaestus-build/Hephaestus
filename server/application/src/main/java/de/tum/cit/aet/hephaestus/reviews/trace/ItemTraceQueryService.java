@@ -41,6 +41,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ItemTraceQueryService {
+    private final ReviewEventHistory history;
     private final ProductReferenceQuery references;
     private final ReviewSummaryQueryService reviewQuery;
     private final ReviewPracticeRepository assignments;
@@ -154,17 +155,6 @@ public class ItemTraceQueryService {
 
     public Page<ItemEventDTO> events(long workspaceId, long itemId, Pageable page) {
         requireItem(workspaceId, itemId);
-        return ledger.events(workspaceId, itemId, page)
-                .map(row -> new ItemEventDTO(
-                        row.getId(),
-                        Long.toString(itemId),
-                        row.getName(),
-                        row.getItemVersion(),
-                        row.getOccurredAt(),
-                        row.getFoundBy(),
-                        ItemEventDTO.stateShownToStaff(row.getState(), row.getReason()),
-                        ItemEventDTO.shownToStaff(row.getReason()),
-                        row.getDecidedAt(),
-                        row.getReviewId()));
+        return history.page(workspaceId, itemId, page);
     }
 }

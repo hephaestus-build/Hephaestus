@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentAnchor;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -89,7 +89,7 @@ final class GitLabDiffPositions {
     }
 
     // A range is placed only when both ends sit in one hunk of this file; anything else is not this diff's range.
-    static @Nullable Position build(Version version, FeedbackAnchor anchor) {
+    static @Nullable Position build(Version version, CommentAnchor anchor) {
         var diffs = version.diffs();
         Integer end = anchor.endLine();
         CitationSide side = anchor.side();

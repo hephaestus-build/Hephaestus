@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -19,6 +20,8 @@ import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
+import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasionPass;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCancellationRequested;
@@ -60,6 +63,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 class ReviewJobCompletionServiceTest extends BaseUnitTest {
+    private final ReviewOccasionPass occasions = mock(ReviewOccasionPass.class);
     private final ReviewJobRepository jobs = mock(ReviewJobRepository.class);
     private final AgentRuns runs = mock(AgentRuns.class);
     private final ReviewJobAssignments assignments = mock(ReviewJobAssignments.class);
@@ -96,6 +100,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         when(manager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         when(runs.requireFacts(any())).thenReturn(RuntimeJobTestData.facts(RuntimeReviewTestData.job(), 0));
         return new ReviewJobCompletionService(
+                occasions,
                 jobs,
                 runs,
                 mock(ReviewWriteGuard.class),
@@ -212,12 +217,17 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void terminalScanProcessingSettlesBeforeTheDriverClosesTheProductReview() {
+    void shouldSettleFinishedScanEvenIfCheckingDueOccasionsFails() {
+        doThrow(new IllegalStateException()).when(occasions).tick();
         var job = RuntimeReviewTestData.job();
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.COMPLETED);
         job.setAdmissionAttempt(0);
         job.setAdmissionDigest("proof");
         service(job, ReviewKind.SCAN).tick();
+        assertThat(meters.get(PracticeMetrics.REVIEW_OCCASION_FAILURES)
+                        .counter()
+                        .count())
+                .isEqualTo(1);
         assertThat(job.getProcessingStatus()).isEqualTo(ProcessingStatus.DONE);
         verify(jobs).saveAndFlush(job);
         verifyNoInteractions(members, reviews);
@@ -835,6 +845,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         when(jobs.findActiveId(eq(job.getReviewId()), eq(1L), anyCollection())).thenReturn(Optional.of(job.getId()));
         var lifecycle = mock(ReviewJobLifecycleService.class);
         var service = new ReviewJobCompletionService(
+                occasions,
                 jobs,
                 runs,
                 mock(ReviewWriteGuard.class),

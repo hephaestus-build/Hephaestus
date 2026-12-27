@@ -23,6 +23,13 @@ final class SourceSql {
 
     /** The compiled query values include constants that the source scanner cannot assemble. */
     static List<String> annotationSql(JavaMethod method, boolean nativeOnly) {
+        return annotationQueries(method, nativeOnly).stream()
+                .map(SourceSql::normalized)
+                .toList();
+    }
+
+    /** The same queries as the annotations hold them, with their string literals. */
+    static List<String> annotationQueries(JavaMethod method, boolean nativeOnly) {
         var sql = new ArrayList<String>();
         if (method.isAnnotatedWith(NativeQuery.class)) {
             NativeQuery query = method.getAnnotationOfType(NativeQuery.class);
@@ -36,7 +43,7 @@ final class SourceSql {
                 if (!query.countQuery().isEmpty()) sql.add(query.countQuery());
             }
         }
-        return sql.stream().map(SourceSql::normalized).toList();
+        return sql;
     }
 
     static List<String> statements(String javaSource) {

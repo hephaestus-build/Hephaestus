@@ -122,6 +122,9 @@ erDiagram
         BOOLEAN copied_identities_recorded "NOT NULL"
         VARCHAR(64) item_kind
         VARCHAR(32) item_tool
+        VARCHAR(16) audience "NOT NULL"
+        UUID audience_team_id
+        BIGINT reviewed_item_id "NOT NULL"
     }
 
     FeedbackCopiedIdentity {

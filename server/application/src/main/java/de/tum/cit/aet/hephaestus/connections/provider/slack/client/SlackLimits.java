@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.slack.client;
 
+import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
-import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderLimits;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -44,7 +44,7 @@ class SlackLimits {
         meters.counter(SlackConnectionMetricNames.LIMITED, "method", method).increment();
         Instant now = clock.instant();
         Instant until = now.plusSeconds(seconds(retryAfter));
-        limits.observed(nameOf(team, method), RateLimitSnapshot.observed(null, null, null, now, until));
+        limits.observed(nameOf(team, method), RateLimitSnapshot.observed(null, null, null, now, until, now));
         throw new ThrottleException(until);
     }
 

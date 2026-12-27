@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart.SourceWait;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -161,7 +160,7 @@ class ReviewStartServiceTest extends BaseUnitTest {
                 reviews,
                 items,
                 mock(ItemDescriptorRegistry.class),
-                mock(ItemEventService.class),
+                mock(ReviewOccasions.class),
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 mock(ReviewFeedbackRepairs.class),
                 mock(ReviewFreshness.class),
