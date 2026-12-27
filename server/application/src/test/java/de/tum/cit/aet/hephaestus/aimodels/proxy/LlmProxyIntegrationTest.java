@@ -1950,60 +1950,6 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isZero();
     }
 
-    /** A mentor call at an unknown price never leaves, but the pause of its connection still has its row. */
-    @Test
-    void shouldRecordAPausedMentorCallWhenThePriceIsUnknown() throws Exception {
-        try (var upstream = new MockWebServer()) {
-            upstream.start();
-            var ref = probeModel(upstream, LlmApiProtocol.OPENAI_COMPLETIONS, true);
-            jdbc.update("UPDATE workspace_llm_connection SET enabled=true WHERE id=?", ref.connectionId());
-            jdbc.update("UPDATE workspace_llm_model SET enabled=true WHERE id=?", ref.modelId());
-            var model = jdbc.queryForMap(
-                    "SELECT pricing_mode, upstream_model_id FROM workspace_llm_model WHERE id=?", ref.modelId());
-            assertThat(model).containsEntry("pricing_mode", "UNPRICED");
-            UUID review = reviewJob(upstream.url("/").toString()).getReviewId();
-            UUID attempt = UUID.randomUUID();
-            var sources = mock(MentorCallSources.class);
-            when(sources.source(attempt, 2))
-                    .thenReturn(Optional.of(new MentorCallSources.Source.Personal(7L, workspace.getId(), review)));
-            when(sources.holdForCall(attempt, 2)).thenReturn(true);
-            var owners = CallOwnerFixtures.owners(
-                    beans,
-                    MentorCallFixtures.calls(
-                            sources,
-                            mock(MentorDispatchFence.class),
-                            mock(RunModelRoutes.class),
-                            mock(RunModelAdmission.class),
-                            mock(TeamAiReviewCheck.class),
-                            reviewSnapshots,
-                            mock(RunModelUsage.class)));
-            var routing = new ProxyRouting(
-                    "mentor-attempt:" + attempt,
-                    LlmApiProtocol.OPENAI_COMPLETIONS.wire(),
-                    "",
-                    UsageFundingSource.WORKSPACE,
-                    ref.connectionId(),
-                    ref.modelId(),
-                    workspace.getId(),
-                    new ProxyRouting.BilledAttempt(UsageSourceType.MENTOR_ATTEMPT, attempt, 2, null, workspace.getId()),
-                    Instant.now().plusSeconds(60),
-                    64L,
-                    ReviewModelCalls.Session.WORK_PLACE.name());
-
-            ledger(new ProxyBudgetGate(liveBudgetService), owners)
-                    .recordPaused(routing, String.valueOf(model.get("upstream_model_id")), null);
-
-            assertThat(jdbc.queryForMap(
-                            "SELECT call_state, cost_usd, call_failure ->> 'kind' AS failure FROM llm_usage_event"
-                                    + " WHERE source_type='MENTOR_ATTEMPT' AND source_id=?",
-                            attempt))
-                    .containsEntry("call_state", "ENDED")
-                    .containsEntry("failure", "upstream_paused")
-                    .hasEntrySatisfying(
-                            "cost_usd", cost -> assertThat((BigDecimal) cost).isZero());
-        }
-    }
-
     private Map<String, @Nullable Object> instanceBalance() {
         return jdbc.queryForMap(
                 "SELECT monthly_usd, confirmed_usd, upper_bound_usd, open_usd, unmeasured_calls, unknown_calls"

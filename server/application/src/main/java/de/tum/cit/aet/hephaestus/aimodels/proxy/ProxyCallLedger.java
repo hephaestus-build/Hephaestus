@@ -441,7 +441,6 @@ class ProxyCallLedger {
 
     /** The most that the call can cost at its frozen price. */
     static @Nullable BigDecimal costBound(LlmPriceSnapshot price, Bound bound) {
-        if (bound.equals(Bound.NOT_SENT)) return BigDecimal.ZERO;
         Long output = bound.outputTokens();
         return output == null ? null : price.upperBound(bound.inputBytes(), output);
     }
