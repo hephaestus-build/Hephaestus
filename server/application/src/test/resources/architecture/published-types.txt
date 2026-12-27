@@ -133,6 +133,7 @@ de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns is a stored 
 
 # An HTTP endpoint that no other module calls. Move it to a subpackage without @NamedInterface.
 de.tum.cit.aet.hephaestus.accounts.AccountController is a controller
+de.tum.cit.aet.hephaestus.aimodels.proxy.LlmProxyController is a controller
 de.tum.cit.aet.hephaestus.mentor.conversation.TeamDiscussionController is a controller
 de.tum.cit.aet.hephaestus.operations.release.ReleaseAdminController is a controller
 de.tum.cit.aet.hephaestus.work.submission.TeamProjectWorkEndController is a controller
