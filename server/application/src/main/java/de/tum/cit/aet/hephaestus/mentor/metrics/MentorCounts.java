@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.metrics;
 
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape;
-import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions.CheckRefusal;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.EnumMap;
@@ -9,12 +8,11 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * The Mentor's counters. It binds every {@link MentorCount}, every {@link CheckRefusal} and every part and rule of a
+ * The Mentor's counters. It binds every {@link MentorCount} and every part and rule of a
  * {@link ReplyShape} when it is built, so each series reads 0 from start.
  */
 public final class MentorCounts {
     private final Map<MentorCount, Counter> counters = new EnumMap<>(MentorCount.class);
-    private final Map<CheckRefusal, Counter> checkRefusals = new EnumMap<>(CheckRefusal.class);
     private final Map<ReplyShape.Part, Map<ReplyShape.Rule, Counter>> replyShapes =
             new EnumMap<>(ReplyShape.Part.class);
 
@@ -42,13 +40,6 @@ public final class MentorCounts {
             if (label != null && value != null) builder = builder.tag(label, value);
             counters.put(count, builder.register(registry));
         }
-        for (var refusal : CheckRefusal.values())
-            checkRefusals.put(
-                    refusal,
-                    Counter.builder(MentorMetrics.CHECK_REFUSED)
-                            .description("Mentor answers that the work place refused, by the step that refused them")
-                            .tag("refusal", refusal.name())
-                            .register(registry));
         for (var part : ReplyShape.Part.values()) {
             var rules = new EnumMap<ReplyShape.Rule, Counter>(ReplyShape.Rule.class);
             for (var rule : ReplyShape.Rule.values())
@@ -69,11 +60,6 @@ public final class MentorCounts {
                         Objects.requireNonNull(replyShapes.get(shape.path().part()))
                                 .get(shape.rule()))
                 .increment();
-    }
-
-    /** Counts an answer that the work place refused at {@code refusal}. */
-    public void checkRefused(CheckRefusal refusal) {
-        Objects.requireNonNull(checkRefusals.get(refusal)).increment();
     }
 
     public void increment(MentorCount count) {

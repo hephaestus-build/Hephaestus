@@ -7,9 +7,8 @@ de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRetentionSweeper.sampl
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRetentionSweeper.sweep | Expired conversation entries need removal even for inactive accounts.
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRetentionSweeper.sweepCopies | Stored copies have a separate deletion pass and time budget.
 de.tum.cit.aet.hephaestus.mentor.conversation.support.SupportShareRetentionSweeper.sweep | Support shares must expire even when nobody reads them.
-de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass.run | The pass processes due mentor work for both accounts and teams.
+de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass.run | The pass opens the requests of team reviews and ends overdue team work.
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner.tick | The runner claims due review attempts when slots become available.
-de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewWaiting.sample | Each server must measure stalled work even when its review pass is off. Scrapes must not query the database.
 de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionResultSweeper.sweep | Results for ended versions need cleanup without another review.
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackDeliveryFreshness.sample | The delivery alert needs the age of the oldest waiting item.
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackMarkRecovery.reconsider | Recovery rechecks feedback marks that normal delivery could not settle.

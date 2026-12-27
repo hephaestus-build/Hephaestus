@@ -151,8 +151,7 @@ class TeamSealHandlerTest {
         verify(attempts)
                 .commit(
                         lease,
-                        new Outcome.Reviewed(
-                                new ReviewDecision(null, ReviewOutcome.NOT_RUN, null, ReviewOutcome.NOTHING_TO_SAY)));
+                        new Outcome.Reviewed(new ReviewDecision(ReviewOutcome.NOT_RUN, ReviewOutcome.NOTHING_TO_SAY)));
     }
 
     /** Each value of both counters reads 0 from start, so a rate over it sees the first post and the first refusal. */
@@ -730,8 +729,8 @@ class TeamSealHandlerTest {
         verify(attempts)
                 .commit(
                         lease,
-                        new Outcome.Reviewed(new ReviewDecision(
-                                null, ReviewOutcome.OUTPUT_LIMIT, null, ReviewOutcome.OUTPUT_LIMIT)));
+                        new Outcome.Reviewed(
+                                new ReviewDecision(ReviewOutcome.OUTPUT_LIMIT, ReviewOutcome.OUTPUT_LIMIT)));
         assertThat(meters.get(MentorMetrics.TEAM_POST)
                         .tag("outcome", "OUTPUT_LIMIT")
                         .counter()
@@ -752,8 +751,8 @@ class TeamSealHandlerTest {
         verify(attempts)
                 .commit(
                         lease,
-                        new Outcome.Reviewed(new ReviewDecision(
-                                null, ReviewOutcome.ANSWER_INVALID, null, ReviewOutcome.ANSWER_INVALID)));
+                        new Outcome.Reviewed(
+                                new ReviewDecision(ReviewOutcome.ANSWER_INVALID, ReviewOutcome.ANSWER_INVALID)));
     }
 
     /** A slow call can outlast the lease: it is renewed after each call, before the retry and before the commit. */
@@ -927,8 +926,7 @@ class TeamSealHandlerTest {
         verify(attempts)
                 .commit(
                         lease,
-                        new Outcome.Reviewed(
-                                new ReviewDecision(null, ReviewOutcome.NOT_RUN, null, ReviewOutcome.TOO_LARGE)));
+                        new Outcome.Reviewed(new ReviewDecision(ReviewOutcome.NOT_RUN, ReviewOutcome.TOO_LARGE)));
         assertThat(meters.counter(MentorMetrics.TEAM_POST, "outcome", "TOO_LARGE")
                         .count())
                 .isEqualTo(1);

@@ -77,6 +77,7 @@ class ConnectionsComponentsArchTest extends HephaestusArchitectureTest {
             Map.entry("Work", WORK),
             Map.entry("Mentor", "mentor"),
             Map.entry("Delivery", "delivery"),
+            Map.entry("Instance", "operations"),
             Map.entry("Reviews", "reviews"),
             Map.entry("security configuration", ""),
             Map.entry("web app", "no class: web app"),

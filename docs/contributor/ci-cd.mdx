@@ -1245,8 +1245,8 @@ Dispatch `chart-upgrade.yml` with a commit whose images exist to run it on a bra
 The release also runs eviction against its captured candidate images before final publication.
 [Release qualification and recovery](release-management.mdx#release-qualification-and-recovery) defines its gate and failure recovery.
 
-The `review` shard holds `ReviewEndToEndIntegrationTest`: one review of a real pull request, from its request to its admitted results.
-Only the sandbox container and the model provider are stubbed.
+The `review` shard holds `ReviewEndToEndIntegrationTest`: one review of a real pull request, from its request to its admitted results, and in three cases to its posted comment.
+Only the sandbox container, the model provider and, for the posted comment, GitHub or GitLab are stubbed.
 It runs when the server suites are selected under the tier and path rules above.
 A change to capture, the gateway, the proxy or admission can stop every review while each unit test still passes.
 The stub fixes the model's judgement, its read receipts and its coverage, so the test does not check how the runner derives them.

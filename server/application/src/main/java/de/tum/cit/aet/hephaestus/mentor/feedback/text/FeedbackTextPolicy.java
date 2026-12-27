@@ -140,8 +140,7 @@ public final class FeedbackTextPolicy {
     }
 
     /**
-     * The policy of a writer that may read only these quotes, such as the work-place composer: a link that no other
-     * quote supplies stays refused, also when another result of the review quoted it.
+     * The writer may use only these quotes. A link that only another result quotes stays refused.
      */
     public static FeedbackTextPolicy suppliedBy(Collection<String> quotes) {
         var copy = List.copyOf(quotes);

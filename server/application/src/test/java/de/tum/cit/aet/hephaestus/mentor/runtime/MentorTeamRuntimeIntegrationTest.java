@@ -454,7 +454,7 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
         lease(attempt, "now() + interval '1 minute'", 1);
 
         assertThat(callSources.source(attempt, 1))
-                .contains(new MentorCallSources.Source.Team(workspace, team.teamId(), review.review()));
+                .contains(new MentorCallSources.Source(workspace, team.teamId(), review.review()));
         assertThat(callSources.source(attempt, 2)).as("another epoch").isEmpty();
         owner.update("UPDATE mentor_attempt SET leased_until = now() - interval '1 second' WHERE id = ?", attempt);
         assertThat(callSources.source(attempt, 1)).as("a lapsed lease").isEmpty();

@@ -26,7 +26,7 @@ public final class QuestionChanges {
                     .filter(later -> later.practiceId() == asked.practiceId()
                             && later.number() > asked.number()
                             && !later.proposed()
-                            && !later.reviewDigest().equals(asked.reviewDigest()))
+                            && later.meaningKey() != asked.meaningKey())
                     .min(Comparator.comparingInt(VersionQuestion::number))
                     .ifPresent(later -> changed.put(versionId, later.createdAt()));
         }

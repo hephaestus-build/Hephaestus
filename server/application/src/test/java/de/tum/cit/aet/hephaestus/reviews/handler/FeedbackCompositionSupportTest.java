@@ -136,14 +136,12 @@ class FeedbackCompositionSupportTest extends BaseUnitTest {
 
     @Test
     void shouldExposeTheAuthorizedOlderWorkThroughThePageSupportWireContract() {
-        when(references.modelItems(1, List.of(42L, 84L)))
-                .thenReturn(Map.of(42L, item(42, "Current menu work", 17), 84L, item(84, "Earlier menu work", 9)));
+        when(references.modelItems(1, List.of(42L, 84L))).thenReturn(Map.of(42L, item(42, 17), 84L, item(84, 9)));
 
         var read = composition.read(job, admitted);
         var json = new JsonMapper().valueToTree(FeedbackCompositionService.page(read));
         assertThat(json.at("/practices/0/occurrences/0/item/id").asString()).isEqualTo("42");
         assertThat(json.at("/practices/0/occurrences/1/item/id").asString()).isEqualTo("84");
-        assertThat(json.at("/practices/0/occurrences/1/item/title").asString()).isEqualTo("Earlier menu work");
         assertThat(json.at("/practices/0/occurrences/1/item/label").asString()).isEqualTo("#9");
         assertThat(json.at("/practices/0/occurrences/1/item/url").asString())
                 .isEqualTo("https://example.test/project/pull/9");
@@ -212,7 +210,6 @@ class FeedbackCompositionSupportTest extends BaseUnitTest {
         assertThat(json.at("/practices/0/decision").asString()).isEqualTo("ADMIT");
         var item = json.at("/practices/0/occurrences/1/item");
         if (indexed) {
-            assertThat(item.path("title").isNull()).isTrue();
             assertThat(item.path("url").isNull()).isTrue();
         } else {
             assertThat(item.isNull()).isTrue();
@@ -368,14 +365,14 @@ class FeedbackCompositionSupportTest extends BaseUnitTest {
                 true);
     }
 
-    private static ItemRefDTO item(long id, String title, int number) {
+    private static ItemRefDTO item(long id, int number) {
         return new ItemRefDTO(
                 Long.toString(id),
                 "scm.pull_request",
                 null,
                 IntegrationKind.GITHUB,
                 "#" + number,
-                title,
+                null,
                 "https://example.test/project/pull/" + number,
                 "example/project",
                 null,

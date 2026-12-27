@@ -1,6 +1,15 @@
 {
 	"contracts": [
 		{
+			"module": "Mentor",
+			"contract": "MentorFigures",
+			"kind": "call",
+			"calls": [
+				"delivered(from: LocalDate, through: LocalDate): List<MentorFigures.Delivered>",
+				"forResearch(workspaceId: long, accounts: Set<Long>, from: Instant, to: Instant, limit: int): Optional<MentorFigures.ForResearch>"
+			]
+		},
+		{
 			"module": "Practices",
 			"contract": "DraftErasure",
 			"kind": "port",
@@ -26,6 +35,15 @@
 			"kind": "call",
 			"calls": [
 				"holdInUse(workspaceId: long, practiceId: long): Optional<PracticeLocks.HeldPractice>"
+			]
+		},
+		{
+			"module": "Practices",
+			"contract": "PracticeMeanings",
+			"kind": "call",
+			"calls": [
+				"keys(workspaceId: long, practiceIds: Set<Long>): MeaningKeys",
+				"withCurrentMeaning(workspaceId: long, versionIds: Set<Long>): Set<Long>"
 			]
 		},
 		{
@@ -71,9 +89,23 @@
 			"module": "Practices",
 			"contract": "ReviewDigests",
 			"kind": "call",
+			"calls": ["withSameDigest(workspaceId: long, versionId: long): Set<Long>"]
+		},
+		{
+			"module": "Reviews",
+			"contract": "ResearchResults",
+			"kind": "call",
 			"calls": [
-				"reviewKeys(workspaceId: long, practiceIds: Set<Long>): PracticeReviewKeys",
-				"withCurrentDigest(workspaceId: long, versionIds: Set<Long>): Set<Long>"
+				"read(workspaceId: long, accounts: Set<Long>, from: Instant, to: Instant, limit: int): Optional<ResearchResults.Found>"
+			]
+		},
+		{
+			"module": "Reviews",
+			"contract": "Reviews",
+			"kind": "call",
+			"calls": [
+				"forResearch(workspaceId: long, reviewIds: Set<UUID>): Reviews.ForResearch",
+				"usage(from: LocalDate, through: LocalDate): List<Reviews.Usage>"
 			]
 		},
 		{
@@ -124,6 +156,57 @@
 	],
 	"values": [
 		{
+			"module": "Mentor",
+			"value": "MentorFigures.BasisRow",
+			"parts": ["feedbackId: UUID", "resultId: UUID", "problemId: UUID?", "ordinal: int"]
+		},
+		{
+			"module": "Mentor",
+			"value": "MentorFigures.DecisionRow",
+			"parts": ["feedbackId: UUID", "action: String", "decidedAt: Instant"]
+		},
+		{
+			"module": "Mentor",
+			"value": "MentorFigures.Delivered",
+			"parts": ["period: String", "workspaces: long", "total: long", "largest: long"]
+		},
+		{
+			"module": "Mentor",
+			"value": "MentorFigures.FeedbackRow",
+			"parts": [
+				"id: UUID",
+				"reviewId: UUID",
+				"itemId: Long?",
+				"developerId: long",
+				"destination: String",
+				"state: String",
+				"stopReason: String?",
+				"createdAt: Instant",
+				"deliveredAt: Instant?",
+				"replacesId: UUID?"
+			]
+		},
+		{
+			"module": "Mentor",
+			"value": "MentorFigures.ForResearch",
+			"parts": [
+				"feedback: List<MentorFigures.FeedbackRow>",
+				"basis: List<MentorFigures.BasisRow>",
+				"decisions: List<MentorFigures.DecisionRow>",
+				"responses: List<MentorFigures.ResponseRow>"
+			]
+		},
+		{
+			"module": "Mentor",
+			"value": "MentorFigures.ResponseRow",
+			"parts": [
+				"feedbackId: UUID",
+				"resolution: String?",
+				"usefulness: String?",
+				"createdAt: Instant"
+			]
+		},
+		{
 			"module": "Practices",
 			"value": "BundleMatch",
 			"parts": [
@@ -169,7 +252,7 @@
 				"example: String?",
 				"limits: List<String>",
 				"lineNotes: boolean",
-				"reviewDigest: String",
+				"meaningKey: long",
 				"requiredState: Map<String, List<String>>?"
 			]
 		},
@@ -200,6 +283,11 @@
 		},
 		{
 			"module": "Practices",
+			"value": "MeaningKeys",
+			"parts": ["keyOfVersion: Map<Long, Long>"]
+		},
+		{
+			"module": "Practices",
 			"value": "PracticeLevel",
 			"parts": ["ITEM", "MEMBER"]
 		},
@@ -207,11 +295,6 @@
 			"module": "Practices",
 			"value": "PracticeLocks.HeldPractice",
 			"parts": ["slug: String", "kind: String"]
-		},
-		{
-			"module": "Practices",
-			"value": "PracticeReviewKeys",
-			"parts": ["keyOfVersion: Map<Long, Long>"]
 		},
 		{
 			"module": "Practices",
@@ -262,11 +345,90 @@
 				"practiceSlug: String",
 				"number: int",
 				"title: String?",
-				"reviewDigest: String",
+				"meaningKey: long",
 				"about: String?",
 				"whyItMatters: String?",
 				"whatGoodLooksLike: String?",
 				"questions: Map<String, String>"
+			]
+		},
+		{
+			"module": "Reviews",
+			"value": "ResearchResults.Found",
+			"parts": [
+				"results: List<ResearchResults.ResultRow>",
+				"problems: List<ResearchResults.ProblemRow>"
+			]
+		},
+		{
+			"module": "Reviews",
+			"value": "ResearchResults.ProblemRow",
+			"parts": ["id: UUID", "resultId: UUID", "position: int", "severity: String"]
+		},
+		{
+			"module": "Reviews",
+			"value": "ResearchResults.ResultRow",
+			"parts": [
+				"id: UUID",
+				"reviewId: UUID",
+				"practiceId: long",
+				"practiceVersionId: Long?",
+				"itemId: long",
+				"developerId: long",
+				"outcome: String",
+				"severity: String?",
+				"evidenceVersion: int",
+				"legacyCapture: boolean",
+				"itemVersionRecorded: boolean",
+				"coverageRecorded: boolean",
+				"recordedAt: Instant",
+				"endedAt: Instant?",
+				"endReason: String?",
+				"activeMark: String?"
+			]
+		},
+		{
+			"module": "Reviews",
+			"value": "Reviews.Figure",
+			"parts": ["PRACTICE_REVIEWS", "REVIEWED_WORK", "REVIEWED_PEOPLE", "DISTINCT_PEOPLE"]
+		},
+		{
+			"module": "Reviews",
+			"value": "Reviews.ForResearch",
+			"parts": ["reviews: List<Reviews.ReviewRow>", "practices: List<Reviews.ReviewPracticeRow>"]
+		},
+		{
+			"module": "Reviews",
+			"value": "Reviews.ReviewPracticeRow",
+			"parts": [
+				"reviewId: UUID",
+				"practiceId: long",
+				"practiceVersionId: Long?",
+				"status: String",
+				"reason: String?"
+			]
+		},
+		{
+			"module": "Reviews",
+			"value": "Reviews.ReviewRow",
+			"parts": [
+				"id: UUID",
+				"kind: String",
+				"origin: String",
+				"status: String",
+				"orderedAt: Instant",
+				"completedAt: Instant?"
+			]
+		},
+		{
+			"module": "Reviews",
+			"value": "Reviews.Usage",
+			"parts": [
+				"period: String",
+				"figure: Reviews.Figure",
+				"workspaces: long",
+				"total: long",
+				"largest: long"
 			]
 		},
 		{

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.operations.research;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchParticipationQuery.ResearchQuestion;
-import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows;
 import java.time.Instant;
 import java.util.Map;
 

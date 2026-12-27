@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatcher;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
@@ -26,8 +27,11 @@ import de.tum.cit.aet.hephaestus.aimodels.config.ModelAssignmentService;
 import de.tum.cit.aet.hephaestus.aimodels.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.mentor.composer.CompositionClosing;
+import de.tum.cit.aet.hephaestus.mentor.composer.CompositionSessions;
 import de.tum.cit.aet.hephaestus.mentor.composer.ReviewComposeSandboxKind;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.composer.CompositionStop;
+import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -38,10 +42,13 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import lombok.RequiredArgsConstructor;
 import mockwebserver3.Dispatcher;
@@ -58,6 +65,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -100,18 +108,23 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
     private final MockWebServer provider = new MockWebServer();
     private volatile int promptTokens = PROMPT_TOKENS;
     private final AtomicReference<@Nullable Runnable> duringModelCall = new AtomicReference<>();
+    private volatile @Nullable ToolAnswer toolAnswer;
     private final InstanceLlmSettingsRepository instanceLlmSettings;
     private final WorkspaceLlmConnectionService connections;
     private final WorkspaceLlmModelService models;
     private final ModelAssignmentService bindings;
     private final AgentRuns agentRuns;
+    private final ObjectMapper mapper;
     private final ReviewComposeSandboxKind composeKind;
     private final CompositionClosing compositionClosing;
+    private final CompositionSessions sessions;
+    private final AgentRunReaper reaper;
     private final TransactionTemplate transactions;
     private final JdbcTemplate jdbc;
     private final ReviewSandboxStub sandbox;
     private final SandboxDispatcher dispatcher;
     private final ReviewJobCompletionService completion;
+    private final Map<UUID, Writer> writers = new ConcurrentHashMap<>();
 
     @Override
     public void afterPropertiesSet() throws IOException {
@@ -120,15 +133,13 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
             public MockResponse dispatch(RecordedRequest request) {
                 var during = duringModelCall.getAndSet(null);
                 if (during != null) during.run();
-                return new MockResponse.Builder()
-                        .code(200)
-                        .addHeader("Content-Type", "application/json")
-                        .body("""
+                var tool = toolAnswer;
+                if (tool != null && offers(request, tool.name())) return json(toolCall(tool));
+                return json("""
                             {"id":"stub","object":"chat.completion","created":1,"model":"review",
                              "choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"MET"}}],
                              "usage":{"prompt_tokens":%d,"completion_tokens":3,"total_tokens":%d}}
-                            """.formatted(promptTokens, promptTokens + 3))
-                        .build();
+                            """.formatted(promptTokens, promptTokens + 3));
             }
         });
         provider.start();
@@ -142,6 +153,42 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
     /** Each later stub answer reports {@code tokens} prompt tokens, so each model call costs what they are worth. */
     void reportPromptTokens(int tokens) {
         promptTokens = tokens;
+    }
+
+    /** Each later request that offers the tool {@code name} is answered with a call of it with {@code arguments}. */
+    public void answerTool(String name, String arguments) {
+        toolAnswer = new ToolAnswer(name, arguments);
+    }
+
+    private record ToolAnswer(String name, String arguments) {}
+
+    private boolean offers(RecordedRequest request, String tool) {
+        var body = request.getBody();
+        if (body == null) return false;
+        for (var offered : mapper.readTree(body.utf8()).path("tools"))
+            if (tool.equals(offered.path("function").path("name").asString(""))) return true;
+        return false;
+    }
+
+    private String toolCall(ToolAnswer tool) {
+        return """
+                {"id":"stub","object":"chat.completion","created":1,"model":"review",
+                 "choices":[{"index":0,"finish_reason":"tool_calls","message":{"role":"assistant","tool_calls":[
+                  {"id":"call","type":"function","function":{"name":%s,"arguments":%s}}]}}],
+                 "usage":{"prompt_tokens":%d,"completion_tokens":3,"total_tokens":%d}}
+                """.formatted(
+                        mapper.writeValueAsString(tool.name()),
+                        mapper.writeValueAsString(tool.arguments()),
+                        promptTokens,
+                        promptTokens + 3);
+    }
+
+    private static MockResponse json(String body) {
+        return new MockResponse.Builder()
+                .code(200)
+                .addHeader("Content-Type", "application/json")
+                .body(body)
+                .build();
     }
 
     /** The requests that reached the stub model provider so far. */
@@ -215,14 +262,14 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
     }
 
     /**
-     * Runs each queued composition of the review as its review sandbox's loop would, with a model that decides nothing:
-     * the run withholds what is open and ends, so the review can end.
+     * Runs each queued composition of the review as its review sandbox's loop would. The model decides nothing, unless
+     * {@link #settleWithComment} gave it a comment: the run withholds what is open and ends, so the review can end.
      */
     void composeQueued(UUID reviewId) {
         var queued = jdbc.queryForList(
-                "SELECT r.workspace_id, r.concurrency_key FROM agent_run r JOIN review_job j ON j.run_id = r.id"
-                        + " WHERE j.review_id = ? AND r.kind = 'REVIEW_COMPOSE' AND r.state = 'QUEUED'",
-                reviewId);
+                "SELECT workspace_id, concurrency_key FROM agent_run WHERE concurrency_key = ?"
+                        + " AND kind = 'REVIEW_COMPOSE' AND state = 'QUEUED'",
+                "review:" + reviewId);
         for (var row : queued) {
             long workspaceId = ((Number) Objects.requireNonNull(row.get("workspace_id"))).longValue();
             String subject = (String) Objects.requireNonNull(row.get("concurrency_key"));
@@ -237,9 +284,111 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
             if (run == null) continue;
             var prepared = composeKind.prepare(run);
             var composing = prepared.composing();
-            if (!prepared.decision().withheld())
+            if (!prepared.decision().withheld()) {
+                var writer = writers.get(reviewId);
+                if (writer != null && writer.write(composing)) {
+                    loseLease(run.fence().runId());
+                    continue;
+                }
                 compositionClosing.withholdOpen(composing.job(), composing.identity(), CompositionStop.NO_DECISION);
+            }
             transactions.executeWithoutResult(status -> composeKind.end(run, SandboxRunKind.Outcome.COMPLETED));
+        }
+    }
+
+    /** The server that writes stops: its lease expires, and the reaper lets the writing start again, due at once. */
+    private void loseLease(UUID runId) {
+        jdbc.update("UPDATE agent_run SET leased_until = clock_timestamp() - interval '1 second' WHERE id = ?", runId);
+        reaper.reap();
+        jdbc.update(
+                "UPDATE agent_run SET available_at = clock_timestamp() - interval '1 second'"
+                        + " WHERE state = 'QUEUED' AND concurrency_key ="
+                        + " (SELECT concurrency_key FROM agent_run WHERE id = ?)",
+                runId);
+    }
+
+    /** A model that writes one comment on the work, for the first result that its check tool offers. */
+    @RequiredArgsConstructor
+    private final class Writer {
+        private final String comment;
+        private final boolean lostOnce;
+        private boolean accepted;
+
+        /** @return whether the server that ran this attempt is lost now */
+        boolean write(ResultAdmissionService.Composing composing) {
+            var next = sessions.next(composing.job(), composing.identity(), Set.of())
+                    .orElse(null);
+            if (!(next instanceof CompositionSessions.Session session
+                    && session.destination() == FeedbackDestination.ON_WORK)) {
+                if (!accepted)
+                    throw new AssertionError("The writer got no session for the work: " + next + ", practices: "
+                            + jdbc.queryForList(
+                                    "SELECT status, reason FROM review_practice WHERE review_id = ?",
+                                    composing.job().getReviewId()));
+                return false;
+            }
+            boolean first = !accepted;
+            publish(composing, session);
+            accepted = true;
+            return first && lostOnce;
+        }
+
+        private void publish(ResultAdmissionService.Composing composing, CompositionSessions.Session session) {
+            var result = session.tools().stream()
+                    .filter(tool -> tool.name().equals("check_package"))
+                    .findFirst()
+                    .orElseThrow()
+                    .parameters()
+                    .at("/properties/decisions/items/properties/resultId/enum/0")
+                    .asString();
+            var draft = mapper.createObjectNode();
+            draft.putArray("decisions").addObject().put("resultId", result).put("disposition", "RAISE");
+            draft.putArray("inline");
+            // A model does not repeat itself word for word, and the same words would count as the same draft.
+            String body = accepted ? "In other words: " + comment : comment;
+            draft.putObject("summary").put("body", body).putArray("basedOn").add(result);
+            var checked = call(composing, session, "check_package", draft);
+            var receipt = mapper.readTree(checked.text());
+            if (!receipt.hasNonNull("draftId")) throw new AssertionError(checked.text());
+            var published = call(
+                    composing,
+                    session,
+                    "publish_package",
+                    mapper.createObjectNode()
+                            .put("draftId", receipt.path("draftId").asString()));
+            if (!published.published()) throw new AssertionError(published.text());
+        }
+
+        private CompositionSessions.ToolResult call(
+                ResultAdmissionService.Composing composing,
+                CompositionSessions.Session session,
+                String tool,
+                JsonNode arguments) {
+            return sessions.tool(
+                    composing.job(),
+                    composing.identity(),
+                    new CompositionSessions.ToolCall(
+                            session.destination(),
+                            tool,
+                            tool,
+                            arguments,
+                            session.publicationContext(),
+                            // Nothing is sent while the writer runs, so there is no answer of the provider to wait for.
+                            Instant.now()));
+        }
+    }
+
+    /**
+     * Settles the review with a model that writes {@code comment} on the work.
+     *
+     * @param writerLost whether the server that writes is lost once, right after its comment was accepted
+     */
+    void settleWithComment(UUID reviewId, String comment, boolean writerLost) {
+        writers.put(reviewId, new Writer(comment, writerLost));
+        try {
+            settle(reviewId);
+        } finally {
+            writers.remove(reviewId);
         }
     }
 

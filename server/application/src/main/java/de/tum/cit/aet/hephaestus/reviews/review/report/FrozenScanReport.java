@@ -58,8 +58,8 @@ public record FrozenScanReport(
 
     /**
      * How this report's scan differs from {@code baseline}, the report of the review that {@link #baselineScanId}
-     * names (ADR 0167 decision 6). The setup changed when the practices differ, or when a practice's selector, review
-     * digest or method differs, as {@code ProblemComparison.comparability} recorded it for each practice at the
+     * names (ADR 0167 decision 6). The setup changed when the practices differ, or when a practice's selector, meaning
+     * key or method differs, as {@code ProblemComparison.comparability} recorded it for each practice at the
      * freeze.
      */
     public ReviewChangeDTO changeSince(UUID baselineId, boolean sameVersion, FrozenScanReport baseline) {

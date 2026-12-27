@@ -548,6 +548,8 @@ erDiagram
         TIMESTAMPTZ public_observation_at
         TIMESTAMPTZ proof_generation_at "NOT NULL"
         TIMESTAMPTZ proof_changed_at "NOT NULL"
+        BIGINT proof_connection_id
+        BIGINT proof_access_generation
     }
 
     ResourceReader {

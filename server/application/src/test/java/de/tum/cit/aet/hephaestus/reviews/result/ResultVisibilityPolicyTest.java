@@ -141,7 +141,8 @@ class ResultVisibilityPolicyTest {
                 practice.slug(),
                 1,
                 current.name(),
-                "v6:" + "b".repeat(64),
+                current.reviewDigest(),
+                current.meaningKey() + 1,
                 current.definition());
         var capturedAt = r.getRecordedAt();
         var source = Freshness.compared(work, capturedAt);
@@ -168,7 +169,8 @@ class ResultVisibilityPolicyTest {
                 practice.slug(),
                 2,
                 pin.name(),
-                "v6:" + "b".repeat(64),
+                pin.reviewDigest(),
+                pin.meaningKey() + 1,
                 pin.definition());
         var checked = ResultVisibilityPolicy.freshness(row.facts(), pin, next, Freshness.current(null));
         assertThat(checked.validity()).isEqualTo(new ResultValidity.Old(reason, true));
@@ -178,7 +180,15 @@ class ResultVisibilityPolicyTest {
     void shouldRejectProofWhenThePinBelongsToAnotherPractice() {
         var pin = practice.current();
         var wrongOwner = new PracticeVersionFacts(
-                1, pin.id(), 2, "other", pin.number(), pin.name(), pin.reviewDigest(), pin.definition());
+                1,
+                pin.id(),
+                2,
+                "other",
+                pin.number(),
+                pin.name(),
+                pin.reviewDigest(),
+                pin.meaningKey(),
+                pin.definition());
         assertThat(ResultVisibilityPolicy.freshness(result().facts(), wrongOwner, pin, Freshness.current(null)))
                 .isEqualTo(Freshness.recordMissing());
     }
@@ -267,10 +277,10 @@ class ResultVisibilityPolicyTest {
         var r = result();
         var edge = r.getRecordedAt().plusSeconds(1);
         r.end(ResultEndReason.REPLACED, edge.plusSeconds(1));
-        when(practices.reviewDigestsAt(1L, Set.of(1L), edge))
-                .thenReturn(Map.of(1L, practice.current().reviewDigest()));
-        when(practices.reviewDigestsAt(1L, Set.of(1L), edge.plusSeconds(1)))
-                .thenReturn(Map.of(1L, "v6:" + "b".repeat(64)));
+        when(practices.meaningKeysAt(1L, Set.of(1L), edge))
+                .thenReturn(Map.of(1L, practice.current().meaningKey()));
+        when(practices.meaningKeysAt(1L, Set.of(1L), edge.plusSeconds(1)))
+                .thenReturn(Map.of(1L, practice.current().meaningKey() + 1));
         when(authorization.permitsAll(1L, facts(List.of(r)), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .thenReturn(Set.of(r.getId()));
         assertThat(policy.permitsAt(1L, facts(List.of(r)), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, edge))

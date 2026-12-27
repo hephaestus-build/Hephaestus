@@ -6,9 +6,6 @@ package de.tum.cit.aet.hephaestus.mentor.relationship;
  */
 public enum MentoringLogEvent {
     REVIEW_EVENT_TAKEN("mentoring.review.event.taken", "Mentor review event taken"),
-    REVIEW_REQUEST_ENDED("mentoring.review.request.ended", "Mentor review request ended"),
-    REVIEW_WAITING_READ_FAILED(
-            "mentoring.review.waiting.read.failed", "Mentor review waiting read failed, keeping the last value"),
     OPERATION_FAILED("mentoring.operation.failed", "A mentoring operation failed");
 
     private final String eventName;

@@ -263,17 +263,20 @@ class ProxyCallLedger {
         long modelId = Objects.requireNonNull(routing.modelId());
         try {
             return Objects.requireNonNull(ownTransaction.execute(status -> {
-                // The destination and filing precede the run lock, as in a claim and its end.
-                var admitted = drafts.admitCall(attempt.sourceId(), attempt.number(), modelId);
-                if (admitted != Admission.ADMITTED)
-                    throw new BudgetHeld(
-                            admitted == Admission.QUOTA_EXHAUSTED ? ProxyRefusal.DRAFT_QUOTA : ProxyRefusal.BUDGET,
-                            null);
+                // The filing precedes the run lock, as in a claim and its end.
+                drafts.lockForUsage(attempt.sourceId());
                 runs.requireCurrent(new AgentRunFence(runId, AgentRunRef.INSTANCE_SCOPE, attempt.epoch()));
                 if (recorder.hasReportDraftCall(runId, attempt.epoch()))
                     throw new BudgetHeld(ProxyRefusal.BUDGET, null);
                 var choice = recorder.lockInstallationBudget();
                 var charge = admission.admitInstance(modelId);
+                // Last, because it locks the destinations: a purge can hold the budget and wait for an admin who
+                // changes the destinations.
+                var admitted = drafts.admitCall(attempt.sourceId(), attempt.number(), modelId);
+                if (admitted != Admission.ADMITTED)
+                    throw new BudgetHeld(
+                            admitted == Admission.QUOTA_EXHAUSTED ? ProxyRefusal.DRAFT_QUOTA : ProxyRefusal.BUDGET,
+                            null);
                 var open = new OpenCall(
                         null,
                         runId,
