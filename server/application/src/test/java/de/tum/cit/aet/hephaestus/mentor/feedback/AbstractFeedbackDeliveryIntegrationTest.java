@@ -45,6 +45,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.InlineComment;
 import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryComment;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryCommentWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryReceipt;
@@ -82,10 +83,6 @@ import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
-import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.work.spi.LookupPresence;
 import de.tum.cit.aet.hephaestus.work.spi.PostedComments;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -198,9 +195,9 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         supportingResult = negativeResult();
         feedbackId = FeedbackIds.onWork(workspace.getId(), reviewId, developerId);
         target = new CommentTarget(
-                new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), 42L, null, null),
+                new CommentTarget.Item(workspace.getId(), itemId, "scm.pull_request"),
                 new WorkspaceConnectionRef(IntegrationKind.GITHUB, workspace.getId(), "https://example.test", 1L),
-                new ItemVersion("v1", null));
+                new CommentTarget.Version("v1", null));
         provider = new Provider();
         sender = newSender();
     }

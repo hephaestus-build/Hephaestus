@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.scm.spi;
+package de.tum.cit.aet.hephaestus.delivery.scm.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;

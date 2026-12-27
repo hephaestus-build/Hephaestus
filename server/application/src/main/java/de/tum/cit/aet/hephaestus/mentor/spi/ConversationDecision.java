@@ -6,6 +6,7 @@ public enum ConversationDecision {
     CONVERSATION_UNAVAILABLE,
     GATE_REFUSED,
     UNATTRIBUTABLE_SUBJECT,
+    /** Earlier admission responses can carry this decision. */
     REVIEWER_DEFERRED,
     BACKFILL_QUIET
 }

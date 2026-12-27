@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDeliveryException;
 import de.tum.cit.aet.hephaestus.delivery.spi.InlineComment;
+import de.tum.cit.aet.hephaestus.delivery.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryComment;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -35,9 +36,7 @@ import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedCommentThreads;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.work.conformance.InlineFeedbackContract;
-import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.ReplacedGitLabConnection;
-import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -241,7 +240,7 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
 
     private void assertTopLevelSummary(boolean internal) {
         var summary = Objects.requireNonNull(publication().summary());
-        var line = note("line", new CommentAnchor("new.java", null, 21, CitationSide.NEW), "Check the result.");
+        var line = note("line", new CommentAnchor("new.java", null, 21, CommentAnchor.Side.NEW), "Check the result.");
         var publication = new CommentBatch(summary, List.of(line));
         var receipts =
                 writer.postPackage(COMMAND, publication, (ids, done) -> true).receipts();
@@ -348,7 +347,7 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
     void shouldExplainAnOldSideNoteWithoutABaseRevision() {
         var target = ScmFeedbackFixtures.target(TARGET.integration(), "group/project!42", null);
         var publication = new CommentBatch(
-                null, List.of(note("old", new CommentAnchor("old.java", null, null, CitationSide.OLD))));
+                null, List.of(note("old", new CommentAnchor("old.java", null, null, CommentAnchor.Side.OLD))));
         assertThat(writer.postPackage(target, publication, (ids, done) -> true))
                 .isEqualTo(publication.notSent(CopyNotSentReason.ANCHOR_VERSION_MISSING));
         assertThat(provider.posts()).isEmpty();
@@ -429,7 +428,7 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
 
     @Test
     void shouldPostCodeAndPunctuationAsWrittenWhenANoteHoldsMarkdown() {
-        var line = new CommentAnchor("new.java", null, 21, CitationSide.NEW);
+        var line = new CommentAnchor("new.java", null, 21, CommentAnchor.Side.NEW);
         var publication = new CommentBatch(
                 null,
                 List.of(
@@ -812,8 +811,8 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
 
     @Test
     void shouldKeepTheOtherLineInPlaceWhenOneAnchorIsOutsideTheDiff() {
-        var retained = note("retained", new CommentAnchor("new.java", null, 21, CitationSide.NEW));
-        var absent = note("absent", new CommentAnchor("old.java", 78, 80, CitationSide.OLD));
+        var retained = note("retained", new CommentAnchor("new.java", null, 21, CommentAnchor.Side.NEW));
+        var absent = note("absent", new CommentAnchor("old.java", 78, 80, CommentAnchor.Side.OLD));
         var publication = new CommentBatch(null, List.of(absent, retained));
         var result = writer.postPackage(TARGET, publication, (ids, done) -> true);
         assertThat(result.receipts())
@@ -890,16 +889,16 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
                         "other-summary",
                         FeedbackTestMarkers.marker("other-summary", "summary")),
                 List.of(
-                        note("other-line", new CommentAnchor("new.java", null, 21, CitationSide.NEW)),
-                        note("other-file", new CommentAnchor("new.java", null, null, CitationSide.NEW))));
+                        note("other-line", new CommentAnchor("new.java", null, 21, CommentAnchor.Side.NEW)),
+                        note("other-file", new CommentAnchor("new.java", null, null, CommentAnchor.Side.NEW))));
     }
 
     private static CommentBatch publication() {
         return new CommentBatch(
                 new SummaryComment(ScmFeedbackFixtures.copyId("summary"), "Review summary.", "summary", MARKER),
                 List.of(
-                        note("line", new CommentAnchor("new.java", null, 21, CitationSide.NEW)),
-                        note("file", new CommentAnchor("new.java", null, null, CitationSide.NEW))));
+                        note("line", new CommentAnchor("new.java", null, 21, CommentAnchor.Side.NEW)),
+                        note("file", new CommentAnchor("new.java", null, null, CommentAnchor.Side.NEW))));
     }
 
     private static InlineComment note(String key, CommentAnchor anchor) {

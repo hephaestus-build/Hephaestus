@@ -29,8 +29,9 @@ export type { Gateway, Passing, Session, Stop } from "./review-composer-gateway.
 /** The causes that another attempt may compose past. */
 const PASSING = new Set<Stop>(["DEADLINE", "PROVIDER", "CAPACITY", "UNEXPECTED"]);
 
-/** At most this many model calls for each composition. */
+/** The public review and the first person share this allowance. */
 export const MAX_COMPOSITION_CALLS = 12;
+const ADDITIONAL_PERSON_CALLS = 8;
 /** Fresh sessions after the first, only when the history under the review changed while it was composed. */
 export const MAX_PUBLIC_RECOMPOSITIONS = 2;
 
@@ -50,6 +51,7 @@ export type Outcome =
 export async function composeReview(gateway: Gateway): Promise<Outcome> {
 	const client = compositionClient(gateway);
 	const stops = new Map<Destination, Stop>();
+	const sessionStops = new Map<string, Stop>();
 	const stopped = (error: unknown) =>
 		(error instanceof CompositionHaltError && error.halt === "LEASE_LOST") ||
 		gateway.signal?.aborted === true;
@@ -58,6 +60,7 @@ export async function composeReview(gateway: Gateway): Promise<Outcome> {
 		await new Run(
 			client,
 			stops,
+			sessionStops,
 			gateway.retryPauseMs ?? 1000,
 			gateway.retryProviderFailures ?? true,
 			gateway.signal,
@@ -81,7 +84,7 @@ export async function composeReview(gateway: Gateway): Promise<Outcome> {
 		}
 	}
 	try {
-		const handedOn = await client.close(stops);
+		const handedOn = await client.close(stops, sessionStops);
 		return { leaseLost: false, handedOn, failure };
 	} catch (error) {
 		if (stopped(error)) {
@@ -126,6 +129,7 @@ function causeOf(failure: Failure): Stop {
 class Run {
 	readonly #client: Client;
 	readonly #stops: Map<Destination, Stop>;
+	readonly #sessionStops: Map<string, Stop>;
 	readonly #retryPauseMs: number;
 	readonly #retryProviderFailures: boolean;
 	readonly #signal: AbortSignal | undefined;
@@ -136,25 +140,28 @@ class Run {
 	#longestStepMs = 0;
 	#lastAttempt = false;
 	#calls = 0;
+	#limit = MAX_COMPOSITION_CALLS;
 	/** Why the current session ended without deciding everything it was given. */
 	#stop: Stop | null = null;
 
 	constructor(
 		client: Client,
 		stops: Map<Destination, Stop>,
+		sessionStops: Map<string, Stop>,
 		retryPauseMs: number,
 		retryProviderFailures: boolean,
 		signal: AbortSignal | undefined,
 	) {
 		this.#client = client;
 		this.#stops = stops;
+		this.#sessionStops = sessionStops;
 		this.#retryPauseMs = retryPauseMs;
 		this.#retryProviderFailures = retryProviderFailures;
 		this.#signal = signal;
 	}
 
 	async #next(): Promise<Next | null> {
-		const next = await this.#timed(this.#client.next(this.#finished));
+		const next = await this.#timed(this.#client.next(this.#finished, this.#sessionStops.keys()));
 		if (next !== null && this.#deadlineText === "") {
 			// The first answer fixes the composition's deadline; later sessions keep it.
 			this.#deadlineText = next.deadline;
@@ -206,34 +213,64 @@ class Run {
 			}
 			next = await this.#next();
 		}
-		if (next === null) {
-			return;
-		}
-		// A review that stopped for a passing cause also spent the calls the private sessions would use.
-		if (this.#stop !== null && !PASSING.has(this.#stop)) {
+		await this.#composePrivate(next);
+	}
+
+	async #composePrivate(initial: Next | null): Promise<void> {
+		let next = initial;
+		const spent = new Map<string | undefined, { calls: number; passing: Stop | null }>();
+		// The first person shares the public review's allowance, even after a successful publication.
+		const first = initial?.session?.scope;
+		spent.set(first, {
+			calls: this.#calls,
+			passing: this.#stop !== null && PASSING.has(this.#stop) ? this.#stop : null,
+		});
+		while (next?.session) {
+			const { session } = next;
+			const { scope, destination } = session;
+			const key = `${scope ?? ""}/${destination}`;
+			if (this.#finished.has(destination) || this.#sessionStops.has(key)) {
+				throw new Error("The composer received a finished session.");
+			}
+			const prior = spent.get(scope) ?? { calls: 0, passing: null };
+			this.#limit = scope === first ? MAX_COMPOSITION_CALLS : ADDITIONAL_PERSON_CALLS;
+			this.#calls = prior.calls;
 			this.#stop = null;
-		}
-		for (;;) {
-			if (this.#calls >= MAX_COMPOSITION_CALLS || this.#expired()) {
-				this.#stopFor(this.#outOfRoom());
-				break;
+			if (!this.#expired() && this.#calls < this.#limit) {
+				await this.#composePrivateDestination(session);
 			}
-			const session = next?.session ?? null;
-			if (session === null) {
-				break;
+			// A step limit keeps an earlier passing cause from the same allowance. Other endings stand.
+			const cause = this.#ended();
+			const ended = cause === "STEP_LIMIT" ? (prior.passing ?? cause) : cause;
+			spent.set(scope, { calls: this.#calls, passing: PASSING.has(ended) ? ended : prior.passing });
+			if (scope === undefined) {
+				this.#finished.add(destination);
+				this.#stops.set(destination, ended);
+			} else {
+				this.#sessionStops.set(key, ended);
 			}
-			await this.#composePrivateDestination(session);
-			this.#finished.add(session.destination);
-			// A session that the deadline stopped ends the loop, and the next session's read is a step too.
-			if (this.#stop === "DEADLINE" || this.#expired()) {
-				this.#stopFor("DEADLINE");
+			if (
+				ended === "DEADLINE" ||
+				ended === "INPUTS_GONE" ||
+				ended === "INPUTS_ERASED" ||
+				ended === "NO_AI" ||
+				ended === "BUDGET" ||
+				this.#expired()
+			) {
+				this.#stop = this.#expired() ? "DEADLINE" : ended;
 				break;
 			}
 			next = await this.#next();
 		}
-		const ended = this.#ended();
-		this.#stops.set("PRACTICE_PAGE", ended);
-		this.#stops.set("CONVERSATION", ended);
+		// After a normal end, the server already knows why it offered no further session.
+		if (next === null) {
+			return;
+		}
+		for (const destination of ["PRACTICE_PAGE", "CONVERSATION"] as const) {
+			if (!this.#stops.has(destination)) {
+				this.#stops.set(destination, next.unavailable ?? this.#ended());
+			}
+		}
 	}
 
 	/** The cause a session recorded, or, when none ran or none recorded one, whether time or the model ended it. */
@@ -241,10 +278,7 @@ class Run {
 		return this.#stop ?? this.#outOfRoom();
 	}
 
-	/**
-	 * Ends the session for a cause that left something undecided. A cause that another attempt may compose past stays
-	 * recorded: a later destination that found the run's calls spent must not turn it into a withholding.
-	 */
+	/** Keep a passing cause if another step of this session reports a final cause. */
 	#stopFor(cause: Stop): void {
 		if (this.#stop !== null && PASSING.has(this.#stop) && !PASSING.has(cause)) {
 			return;
@@ -259,7 +293,7 @@ class Run {
 		if (this.#expired()) {
 			return "DEADLINE";
 		}
-		return this.#calls >= MAX_COMPOSITION_CALLS ? "STEP_LIMIT" : "NO_DECISION";
+		return this.#calls >= this.#limit ? "STEP_LIMIT" : "NO_DECISION";
 	}
 
 	#limitReached(): Stop {
@@ -309,7 +343,7 @@ class Run {
 	}
 
 	#bound(session: Session): number {
-		return Math.min(MAX_COMPOSITION_CALLS - this.#calls, session.calls);
+		return Math.min(this.#limit - this.#calls, session.calls);
 	}
 
 	#model(session: Session): ModelSession {
@@ -340,6 +374,8 @@ class Run {
 			call.name,
 			{
 				destination: session.destination,
+				scope: session.scope,
+				sessionId: session.sessionId,
 				callId: call.id,
 				arguments: call.arguments,
 				publicationContext: session.publicationContext,
@@ -385,7 +421,7 @@ class Run {
 	async #reviewSession(session: Session): Promise<{ ending: Ending; published: boolean }> {
 		let { accepted } = session;
 		let published = false;
-		if (this.#calls >= MAX_COMPOSITION_CALLS) {
+		if (this.#calls >= this.#limit) {
 			return { ending: await this.#stopped("STEP_LIMIT"), published };
 		}
 		if (this.#expired()) {
@@ -526,6 +562,10 @@ class Run {
 				const result = await this.#tool(session, call);
 				results.push({ callId: call.id, text: result.text });
 				accepted ||= result.published;
+				if (result.stop !== null) {
+					this.#stopFor(result.stop);
+					return;
+				}
 			}
 			if (accepted) {
 				return;

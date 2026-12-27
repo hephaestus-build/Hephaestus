@@ -91,9 +91,6 @@ import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewThreadChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -266,16 +263,11 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                         .map(facts -> facts.id())
                         .collect(Collectors.toSet()));
         target = new CommentTarget(
-                new ItemRef(
-                        scenario.workspace().getId(),
-                        scenario.item().getId(),
-                        new ItemKind("scm.pull_request"),
-                        42L,
-                        null,
-                        null),
+                new CommentTarget.Item(
+                        scenario.workspace().getId(), scenario.item().getId(), "scm.pull_request"),
                 new WorkspaceConnectionRef(
                         IntegrationKind.GITHUB, scenario.workspace().getId(), "https://example.test", 1L),
-                new ItemVersion("v1", null));
+                new CommentTarget.Version("v1", null));
         when(targets.resolveExisting(any())).thenAnswer(call -> target.at(NOW));
         var work = mock(Evidence.class);
         when(work.place(scenario.workspace().getId(), scenario.item().getId(), "v1", null))

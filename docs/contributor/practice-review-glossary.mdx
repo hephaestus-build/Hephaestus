@@ -225,9 +225,6 @@ A **private check outcome** records what a requested check found for its request
 A **self-report** records what a person says about their own work. It is marked as such and never counts in a total.
 These two record kinds are planned.
 
-The composer's **guardrails** check the destination, the observation references, the required problems and the Markdown in each copy on the work ([Copy guardrails](./practice-review-pipeline.mdx#copy-guardrails)).
-**Required Critical and Major problems** are the eligible problems of those severities that must appear first in the copy.
-
 ## Admission reasons
 
 `ABSENCE_NOT_SEARCHED` (`absence_not_searched`) marks a withheld candidate that says the repository lacks something, whose searches of the whole checkout do not name that thing.
@@ -579,7 +576,6 @@ The conversation agent, the composer and the review agent are agents. Hephaestus
 | **Composer** | The sandboxed agent that runs the turns of every shared thread. It reads only scoped projections of its exact place, never private data. On a work place it writes the copy on the work and replies to it. In a channel thread it writes one answer. The server projects the practice-page copy of results in the eligible set from the composed copy. The **Feedback composer** is its current form. | ADR 0121 |
 | **Fixed wording** | A workspace mode in which a fixed renderer writes every copy on the work from the eligible set, with no model. ADRs 0121 and 0149 call it graded work. No product surface shows this mode yet. | ADR 0121 |
 | **Typed command** | The person's confirmed act from a card that changes a shared place. It carries IDs and enumerated values only, never a reason or free text. Its confirmation binds the facts of its preview. | ADR 0121 |
-| **The composer's guardrails** | The composer's checks on each tool call and at commit: destination rules, observation reference validation, required Critical and Major problems and Markdown sanitization. | ADR 0121 |
 | **Copy deadline** | Two hours after the seal. A copy on the work that the seal sends on its own must start its first write by then. Otherwise it is withheld with `DEADLINE_PASSED`, and nothing is posted in its place. After its first write starts, it settles as before. A send that a person starts does not have this deadline. When a person posts a copy that was withheld with `DEADLINE_PASSED`, its new deadline is two hours after they confirm. | ADR 0122 |
 | **Citation token** | A reference in an entry to a result at a version. The server renders the outcome from current rows, so the model never writes it. | ADR 0150 |
 | **Counts as** | What an item kind is for a claim about work. Its adapter declares it. `WORK` is reviewed work. `ACCOUNT` is the person's own account of work elsewhere. `CONTEXT` is never reviewed and never gets an observation. | ADR 0124 |

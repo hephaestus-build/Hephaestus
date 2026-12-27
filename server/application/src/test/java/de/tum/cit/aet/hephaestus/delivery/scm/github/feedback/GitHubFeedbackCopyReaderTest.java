@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CommentAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadRequest;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadback;
-import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -42,12 +41,12 @@ class GitHubFeedbackCopyReaderTest {
         assertThat(observed.status()).isEqualTo(CopyReadback.Status.FOUND);
         assertThat(observed.body()).isEqualTo("Actual provider words\n" + MARKER);
         assertThat(observed.renderedBody()).isEqualTo("<p>Actual rendered words</p>");
-        assertThat(observed.anchor()).isEqualTo(new CommentAnchor("src/actual.ts", 12, 14, CitationSide.OLD));
+        assertThat(observed.anchor()).isEqualTo(new CommentAnchor("src/actual.ts", 12, 14, CommentAnchor.Side.OLD));
     }
 
     @Test
     void shouldConfirmOnlyAnActiveThreadWhoseOriginalRangeMatchesAndWhoseEndsShiftedTogether() {
-        var cited = new CommentAnchor("src/actual.ts", 12, 14, CitationSide.OLD);
+        var cited = new CommentAnchor("src/actual.ts", 12, 14, CommentAnchor.Side.OLD);
         var copy = new CopyReadRequest(COPY, "PRRC_1", "PRRT_1", MARKER, cited);
         var node = thread().put("startLine", 14).put("line", 16);
 
@@ -200,7 +199,7 @@ class GitHubFeedbackCopyReaderTest {
                 thread ? "PRRC_1" : "PRR_1",
                 thread ? "PRRT_1" : null,
                 MARKER,
-                thread ? new CommentAnchor("src/expected.ts", 1, 1, CitationSide.NEW) : null);
+                thread ? new CommentAnchor("src/expected.ts", 1, 1, CommentAnchor.Side.NEW) : null);
     }
 
     private static GitHubFeedbackCopyReader reader(ObjectNode data) {

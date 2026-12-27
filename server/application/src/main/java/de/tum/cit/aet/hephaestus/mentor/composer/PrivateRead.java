@@ -17,13 +17,15 @@ final class PrivateRead {
             ComposerFiles files,
             PrivateFeedback.Request request,
             @Nullable UUID prior,
+            boolean reviewOmitted,
             ObjectMapper mapper) {
         var results = new HashSet<UUID>();
         var feedback = new HashSet<UUID>();
         boolean complete = !state.results().isEmpty();
         for (var result : state.results()) complete &= add(results, result.path("resultId"));
+        // A review filtered out for this person contributed no words. A missing review leaves the read uncertain.
         if (prior != null) feedback.add(prior);
-        else if (state.publicReviewed()) complete = false;
+        else if (state.publicReviewed() && !reviewOmitted) complete = false;
         if (request.open("PRACTICE_PAGE")) {
             var support = state.practicePageSupport();
             if (support == null || !state.complete("PRACTICE_PAGE") || !shown(files, ComposerFiles.SUPPORT))

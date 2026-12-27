@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadRequest;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadback;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -183,9 +182,9 @@ public class GitHubFeedbackCopyReader implements CommentCopyReader {
         Integer end = line(thread, outdated ? "originalLine" : "line");
         Integer start = line(thread, outdated ? "originalStartLine" : "startLine");
         if (end == null) throw new IllegalArgumentException("The provider omitted the note's line");
-        CitationSide side = switch (String.valueOf(text(thread, "diffSide"))) {
-            case "LEFT" -> CitationSide.OLD;
-            case "RIGHT" -> CitationSide.NEW;
+        CommentAnchor.Side side = switch (String.valueOf(text(thread, "diffSide"))) {
+            case "LEFT" -> CommentAnchor.Side.OLD;
+            case "RIGHT" -> CommentAnchor.Side.NEW;
             default -> throw new IllegalArgumentException("The provider omitted the note's side");
         };
         if (start != null && !Objects.equals(text(thread, "diffSide"), text(thread, "startDiffSide")))

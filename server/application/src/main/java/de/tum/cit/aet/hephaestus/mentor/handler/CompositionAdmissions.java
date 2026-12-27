@@ -117,6 +117,25 @@ public class CompositionAdmissions {
     private record PrivateRead(
             FeedbackCompositionService.Read read, @Nullable RuntimeException failure) {}
 
+    /** A mixed admission needs a separate private read for each linked person. The key reveals no account. */
+    public List<String> privateScopes(ReviewJob job) {
+        if (!isAdmitted(job) || !job.isLegacyProducer()) return List.of();
+        return List.copyOf(PrivateResults.groups(job.getRunId(), rows(job)).keySet());
+    }
+
+    private List<AdmittedResultSnapshot> rows(ReviewJob job) {
+        return proof.forAttempt(job.getWorkspaceId(), job.getReviewId(), job.getId(), citationAttempt(job));
+    }
+
+    public CompositionAdmission privateAdmission(ReviewJob job, String scope, boolean beforeAnswers) {
+        if (!isAdmitted(job) || !job.isLegacyProducer()) throw new AdmissionConflictException();
+        var own = PrivateResults.groups(job.getRunId(), rows(job)).get(scope);
+        if (own == null) throw new AdmissionConflictException();
+        Instant cutoff =
+                beforeAnswers ? null : firstAdmission(runs.facts(job.run()).orElseThrow(StaleAttemptException::new));
+        return answer(job, () -> {}, cutoff, own);
+    }
+
     public CompositionAdmission compositionAdmission(ReviewJob job) {
         var run = runs.facts(job.run()).orElseThrow(StaleAttemptException::new);
         return answer(job, () -> {}, firstAdmission(run));
@@ -156,7 +175,14 @@ public class CompositionAdmissions {
     /** {@code beforeRead} runs once the private read holds its copy admission and its job, before it reads. */
     CompositionAdmission answer(ReviewJob job, Runnable beforeRead, @Nullable Instant firstAdmission) {
         if (!isAdmitted(job)) throw new AdmissionConflictException();
-        var admitted = proof.forAttempt(job.getWorkspaceId(), job.getReviewId(), job.getId(), citationAttempt(job));
+        return answer(job, beforeRead, firstAdmission, rows(job));
+    }
+
+    private CompositionAdmission answer(
+            ReviewJob job,
+            Runnable beforeRead,
+            @Nullable Instant firstAdmission,
+            List<AdmittedResultSnapshot> admitted) {
         var results = projection.results(job, admitted);
         var answered =
                 firstAdmission == null ? Set.<UUID>of() : projection.answeredProblems(job, admitted, firstAdmission);
@@ -310,10 +336,7 @@ public class CompositionAdmissions {
                     // A review on the work rests on nothing private, so no private read can stop it.
                     if (!inPrivate) return FeedbackCompositionService.Read.none(cutoff);
                     return composition.readForPreparation(
-                            owned,
-                            proof.forAttempt(
-                                    owned.getWorkspaceId(), owned.getReviewId(), owned.getId(), citationAttempt(owned)),
-                            cutoff);
+                            owned, PrivateResults.forPackage(request, rows(owned)), cutoff);
                 })),
                 retained -> new AttemptCopyReceipts.LateCopies(retained.copies()));
         var context = publish
@@ -325,7 +348,7 @@ public class CompositionAdmissions {
             ReviewJob job = admission.ownedJob(identity);
             if (!isAdmitted(job) || assignments.review(job).kind() != ReviewKind.ITEM)
                 throw new AdmissionConflictException();
-            var rows = proof.forAttempt(job.getWorkspaceId(), job.getReviewId(), job.getId(), citationAttempt(job));
+            var rows = inPrivate ? PrivateResults.forPackage(request, rows(job)) : rows(job);
             Set<UUID> resultIds = rows.stream().map(row -> row.id()).collect(Collectors.toSet());
             var allowed = new HashSet<>(resultIds);
             context.support().stream().map(row -> row.resultId()).forEach(allowed::add);
@@ -370,7 +393,7 @@ public class CompositionAdmissions {
             var stored = composition.preparedReviewOnWork(job).orElse(null);
             if (stored == null) return Optional.<PreparedReview>empty();
             var trace = stored.trace();
-            var rows = proof.forAttempt(job.getWorkspaceId(), job.getReviewId(), job.getId(), citationAttempt(job));
+            var rows = rows(job);
             var anchorsAt = new HashMap<CommentAnchor, List<ComposedFeedback.Anchor>>();
             projection
                     .admitted(job, rows, false)
@@ -414,9 +437,16 @@ public class CompositionAdmissions {
     }
 
     /** The private feedback this review's attempts already prepared on its admitted results, per destination. */
+    public PrivateFeedbackProgress privateProgress(ReviewJob job, String scope) {
+        if (!isAdmitted(job) || !job.isLegacyProducer()) throw new AdmissionConflictException();
+        var own = PrivateResults.groups(job.getRunId(), rows(job)).get(scope);
+        if (own == null) throw new AdmissionConflictException();
+        return composition.privateProgress(job, own);
+    }
+
     public PrivateFeedbackProgress privateProgress(ReviewJob job) {
         if (!isAdmitted(job) || assignments.review(job).kind() != ReviewKind.ITEM) return PrivateFeedbackProgress.NONE;
-        var admitted = proof.forAttempt(job.getWorkspaceId(), job.getReviewId(), job.getId(), citationAttempt(job));
+        var admitted = rows(job);
         return admitted.isEmpty() ? PrivateFeedbackProgress.NONE : composition.privateProgress(job, admitted);
     }
 

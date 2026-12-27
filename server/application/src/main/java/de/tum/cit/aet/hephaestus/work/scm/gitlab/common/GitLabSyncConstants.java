@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.common;
 
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import org.springframework.modulith.NamedInterface;
 
 /**
@@ -118,16 +117,6 @@ public final class GitLabSyncConstants {
     // GitLab Global ID Parsing
 
     /**
-     * Pattern for GitLab Global IDs: {@code gid://gitlab/<Type>/<numericId>}.
-     * <p>
-     * GitLab uses globally unique IDs in GraphQL responses. The numeric ID
-     * at the end corresponds to the database ID used in REST API responses.
-     *
-     * @see <a href="https://docs.gitlab.com/ee/api/graphql/index.html#gitlab-custom-scalars">GitLab Custom Scalars</a>
-     */
-    private static final Pattern GID_PATTERN = Pattern.compile("^gid://gitlab/[A-Za-z:]+/(\\d+)$");
-
-    /**
      * Returns the raw GitLab numeric ID as the native entity ID.
      * <p>
      * With the multi-provider architecture, each entity stores its original
@@ -170,17 +159,7 @@ public final class GitLabSyncConstants {
      * @throws IllegalArgumentException if the format is invalid
      */
     public static long extractNumericId(String globalId) {
-        if (globalId == null || globalId.isBlank()) {
-            throw new IllegalArgumentException("GitLab Global ID must not be null or blank");
-        }
-
-        Matcher matcher = GID_PATTERN.matcher(globalId);
-        if (!matcher.matches()) {
-            throw new IllegalArgumentException(
-                    "Invalid GitLab Global ID format: '" + globalId + "'. Expected: gid://gitlab/<Type>/<numericId>");
-        }
-
-        return Long.parseLong(matcher.group(1));
+        return GitLabCalls.extractNumericId(globalId);
     }
 
     // Adaptive Page Sizing

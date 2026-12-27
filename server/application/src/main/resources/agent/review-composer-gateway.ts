@@ -64,6 +64,8 @@ const PASSING: readonly Passing[] = [
 ];
 
 export interface Session {
+	scope?: string;
+	sessionId?: string;
 	destination: Destination;
 	model: ModelSettings;
 	system: string;
@@ -125,10 +127,15 @@ export class CompositionHaltError extends Error {
 }
 
 export interface Client {
-	next: (finished: Iterable<Destination>) => Promise<Next | null>;
+	next: (
+		finished: Iterable<Destination>,
+		finishedSessions?: Iterable<string>,
+	) => Promise<Next | null>;
 	tool: (
 		name: string,
 		call: {
+			scope?: string | undefined;
+			sessionId?: string | undefined;
 			destination: Destination;
 			callId: string;
 			arguments: unknown;
@@ -137,7 +144,10 @@ export interface Client {
 		deadline: string,
 	) => Promise<ToolAnswer>;
 	stop: (reason: Stop | "COMPLETE") => Promise<void>;
-	close: (stops: Map<Destination, Stop>) => Promise<Passing | null>;
+	close: (
+		stops: Map<Destination, Stop>,
+		sessionStops?: Map<string, Stop>,
+	) => Promise<Passing | null>;
 	/**
 	 * Sends one model call. While the gateway is busy the call is sent again, until the composition's deadline.
 	 *
@@ -183,8 +193,11 @@ export function compositionClient(gateway: Gateway): Client {
 	}
 
 	return {
-		async next(finished) {
-			const response = await post("/next", { finished: [...finished] });
+		async next(finished, finishedSessions) {
+			const response = await post("/next", {
+				finished: [...finished],
+				finishedSessions: finishedSessions && [...finishedSessions],
+			});
 			return response.status === 204 ? null : asNext(await json(response));
 		},
 		async tool(name, call, deadline) {
@@ -194,8 +207,14 @@ export function compositionClient(gateway: Gateway): Client {
 		async stop(reason) {
 			await post("/stop", { reason });
 		},
-		async close(stops) {
-			const response = await post("/close", { stops: Object.fromEntries(stops) });
+		async close(stops, sessionStops) {
+			const response = await post("/close", {
+				stops: Object.fromEntries(stops),
+				sessionStops:
+					sessionStops !== undefined && sessionStops.size > 0
+						? Object.fromEntries(sessionStops)
+						: undefined,
+			});
 			const answer = await json(response);
 			if (!isRecord(answer)) {
 				return fail("close");
@@ -292,16 +311,33 @@ function asNext(value: unknown): Next {
 	}
 	return {
 		session:
-			value.session === undefined || value.session === null ? null : asSession(value.session),
+			value.session === undefined || value.session === null
+				? null
+				: asSession(value.session, value.sessionId),
 		unavailable: asStop(value.unavailable ?? null),
 		deadline: value.deadline,
 		lastAttempt: value.lastAttempt,
 	};
 }
 
-function asSession(value: unknown): Session {
+function asSession(value: unknown, sessionId: unknown): Session {
 	if (!isRecord(value) || !isRecord(value.model)) {
 		return fail("session");
+	}
+	const { scope } = value;
+	const key = /^[0-9a-f]{64}$/u;
+	let identity: Pick<Session, "scope" | "sessionId"> = {};
+	if (scope != null || sessionId != null) {
+		if (
+			typeof scope !== "string" ||
+			!key.test(scope) ||
+			typeof sessionId !== "string" ||
+			!key.test(sessionId) ||
+			value.destination === "ON_WORK"
+		) {
+			return fail("session key");
+		}
+		identity = { scope, sessionId };
 	}
 	const finish = value.finish ?? null;
 	const publicationContext = value.publicationContext ?? null;
@@ -332,6 +368,7 @@ function asSession(value: unknown): Session {
 		return fail("session model");
 	}
 	return {
+		...identity,
 		destination: value.destination,
 		model: {
 			protocol: model.protocol,

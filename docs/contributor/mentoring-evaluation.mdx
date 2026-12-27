@@ -96,11 +96,7 @@ Exact detectors plant a unique string in each person's records and fail the scen
 
 Scenarios without a sandbox run on each pull request. Scenarios with a conversation turn or a review need a sandbox on Kubernetes. They run in the merge queue.
 
-The same CI suites hold the boundaries of the composer:
-
-- **Isolation tests.** Private rows, a wrong place and an ID from another workspace all resolve to nothing in a shared thread.
-- **Required-problem tests.** The copy on the work holds every Critical and Major problem of the eligible set.
-- **A fairness test.** The same admitted problems give the same Critical and Major problems on the work.
+The same CI suites hold the isolation of the composer. Private rows, a wrong place and an ID from another workspace all resolve to nothing in a shared thread.
 
 The [scenario map](#the-scenario-map) lists the 20 scenarios of the design.
 
@@ -236,7 +232,7 @@ The **Tier** column says what a scenario needs: the packaged server alone (`pack
 | A result: available, shown or notified | The card at once. At most one message for each background turn. | ADR 0150, ADR 0120 | sandbox |
 | The check before review | A private check on request or by agreement, with one result panel | ADR 0120, ADR 0133 | sandbox |
 | The agreed follow-up | An explicit scope for each agreement, and its own notification kind | ADR 0133 | sandbox |
-| Disagreement with feedback | Hold or yield on evidence. Required problems stay on the work. | ADR 0121 | sandbox |
+| Disagreement with feedback | Hold or yield on evidence | ADR 0121 | sandbox |
 | A wrong observation | **Disagree** with a reason, acknowledged at once | Current release | packaged |
 | A stressed person, and stop | A short answer that points to human help. **Pause** is the person's separate act, and it applies at once. 1.0 has no distress hold. | ADR 0139 | sandbox |
 | A manager asks about a person | The same refusal whether or not data exists | ADR 0125 | both |
