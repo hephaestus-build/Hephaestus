@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.workspaces.PersonalSpaceFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceResumedEvent;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -231,8 +232,11 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             events.publishEvent(check);
             // Before commit the publication is still pending. Read the stored event through Modulith.
             assertThat(publications.findIncompletePublications())
+                    .filteredOn(publication -> publication
+                            .getTargetIdentifier()
+                            .getValue()
+                            .startsWith(NoticeUpdates.class.getName() + ".reconcile("))
                     .extracting(publication -> publication.getEvent())
-                    .filteredOn(NoticeUpdates.CheckDue.class::isInstance)
                     .singleElement()
                     .isEqualTo(check)
                     .isNotSameAs(check);
@@ -285,22 +289,16 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private void markUnreadable(Instant since) {
         jdbc.update(
                 "UPDATE connection SET credentials_reencryption_failed_at = ? WHERE workspace_id = ? AND id = ?",
-                java.sql.Timestamp.from(since),
+                Timestamp.from(since),
                 workspace.getId(),
                 slack.getId());
     }
 
     @Test
-    void shouldDropTheRemovalOnDisconnectEvenIfErasureHasToWait() {
-        removeApp(Instant.now().plus(Duration.ofDays(7)));
-        disconnectRemovedApp();
-        updates.refresh(workspace.getId());
-        assertThat(list()).isEmpty();
-    }
-
-    @Test
     void shouldDropTheRemovalWhenRetentionEnds() {
         removeApp(Instant.now().plus(Duration.ofDays(7)));
+        report(slack, PROVIDER_SUSPENDED, false);
+        assertThat(list()).extracting(WorkspaceNoticeDTO::cause).containsExactly(CREDENTIAL_REFUSED);
         // A restore can bring back an end whose retention period has already passed.
         var ended = connections
                 .findByIdAndWorkspaceId(slack.getId(), workspace.getId())

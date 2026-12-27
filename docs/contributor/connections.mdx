@@ -92,7 +92,8 @@ Some interfaces need more than their name:
   - The connection ended (`ConnectionLifecycleEvent.Deactivated`). Work closes its sync job in the same transaction.
     If the workspace lost access to the work of the tool, Reviews stops its open reviews in that transaction too.
     The Mentor tells running conversations to check their access and removes personal Slack grants when Slack data waits for erasure.
-  - The erasure of the data of an ended connection finished (`ConnectionLifecycleEvent.DataErased`). Delivery checks the notices of the workspace after commit.
+  - The last step of a scheduled or immediate erasure finished (`ConnectionLifecycleEvent.DataErased`). Delivery checks the notices of the workspace after commit.
+    A workspace purge deletes the notices itself. A recovery that erases data sends no such event. The hourly check updates the list.
   - An admin needs to act, or the problem ended (`ConnectionProblemChangedEvent`). Delivery selects the admins who subscribed before the transaction commits.
     It checks the problem again before it sends an email.
 
