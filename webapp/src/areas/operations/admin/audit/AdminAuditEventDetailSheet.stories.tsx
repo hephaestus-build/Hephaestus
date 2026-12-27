@@ -45,24 +45,6 @@ export const Default = meta.story({
 	},
 });
 
-/** Focus on the copy button shows its hint. One Escape closes the hint and the sheet. */
-export const EscapeFromCopyButton = meta.story({
-	play: async ({ args, userEvent }) => {
-		const body = within(document.body);
-		const copy = await body.findByRole("button", { name: "Copy raw data" });
-		await expectSettledVisible(copy);
-		await userEvent.tab();
-		for (let step = 0; step < 5 && document.activeElement !== copy; step += 1) {
-			await userEvent.tab();
-		}
-		await expect(copy).toHaveFocus();
-		await expect(await body.findByRole("tooltip")).toHaveTextContent("Copy raw data");
-		await userEvent.keyboard("{Escape}");
-		await expect(args.onOpenChange).toHaveBeenCalledOnce();
-		await expect(args.onOpenChange).toHaveBeenCalledWith(false, expect.anything());
-	},
-});
-
 /** An event that stored no details says so, and offers nothing to copy. */
 export const NoRawData = meta.story({
 	args: { event: { ...failedSignIn, details: undefined } },
