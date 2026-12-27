@@ -6,8 +6,11 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredIssueCommentLookup.DeliveredComment;
 import de.tum.cit.aet.hephaestus.work.spi.PostedComments;
 import java.util.List;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Component
 @RequiredArgsConstructor
@@ -15,6 +18,17 @@ public class PostedCommentsAdapter implements PostedComments {
     private static final List<String> CONFIRMED_STATES =
             List.of(FeedbackCopyState.POSTED.name(), FeedbackCopyState.RETRACTED.name());
     private final FeedbackQueryRepository queries;
+    private final FeedbackRepository feedback;
+    private final FeedbackCopyRepository copies;
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void removed(long workspaceId, long itemId, List<String> references) {
+        var owners = queries.commentsOn(workspaceId, itemId, references);
+        if (owners.isEmpty()) return;
+        var held = feedback.lockIds(workspaceId, owners.toArray(UUID[]::new));
+        copies.removed(workspaceId, held, references);
+    }
 
     @Override
     @WorkspaceAgnostic("Provider-ingest provenance for the same native issue across its monitoring workspaces")

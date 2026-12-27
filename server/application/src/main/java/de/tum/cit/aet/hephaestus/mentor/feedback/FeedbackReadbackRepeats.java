@@ -198,6 +198,7 @@ class FeedbackReadbackRepeats {
                     var copy = entry.getValue();
                     var posted = firstPosted.get(entry.getKey());
                     return NoteCitations.note(copy)
+                            && !copy.deletedOnWork()
                             && copy.getState() == FeedbackCopyState.POSTED
                             && !excluded.contains(copy.getFeedbackId())
                             && !incorrectCopies.contains(copy.getId())

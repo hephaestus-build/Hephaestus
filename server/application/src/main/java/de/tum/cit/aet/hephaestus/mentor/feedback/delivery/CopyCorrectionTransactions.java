@@ -124,7 +124,9 @@ public class CopyCorrectionTransactions {
             boolean withdrawn = visibility.withdrawn(workspaceId, feedbackId);
             var removed = copies.copyIdsToRemove(workspaceId, feedbackId);
             for (var copy : copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, feedbackId))
-                if ((copy.getState() == FeedbackCopyState.POSTED && (withdrawn || removed.contains(copy.getId())))
+                if ((!copy.deletedOnWork()
+                                && copy.getState() == FeedbackCopyState.POSTED
+                                && (withdrawn || removed.contains(copy.getId())))
                         || copy.needsRemoval()
                         || copy.restoreUnconfirmed())
                     copies.recordError(
@@ -136,6 +138,9 @@ public class CopyCorrectionTransactions {
                             "The correction could not start.");
             return CorrectionAdmission.STOPPED;
         }
+        if (copies.findByIdAndWorkspaceId(copyId, workspaceId)
+                .filter(FeedbackCopy::deletedOnWork)
+                .isPresent()) return CorrectionAdmission.SKIPPED;
         if (!restore) return CorrectionAdmission.ADMITTED;
         // A withdrawal, a mark or a removal that committed during the waits means the copy no longer asks for a
         // restore.

@@ -422,17 +422,13 @@ class AttemptCallGuardTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldCountTheBudgetOfEachPassInTheWorkBoundOfATeamsReview() {
+    void shouldCountOneBudgetForEachPracticeOfATeamsWork() {
         ordinaryReview(new ItemRef(1, 7, new ItemKind("team.board"), 9L, null, null));
-        int bound = ReviewCallFixtures.WORK_MARGIN * ReviewCallFixtures.TEAM_PASSES;
-        calls = bound * loopCalls() - 1;
-        outputTokens = bound * loopOutputTokens() - 1;
-        inputTokens = bound * loopInputTokens() - 1;
-
+        calls = ReviewCallFixtures.WORK_MARGIN * loopCalls() - 1;
         assertThat(guard.acquire(route(), "{}".getBytes(StandardCharsets.UTF_8)))
                 .containsSame(AttemptCallLimits.Hold.NONE);
 
-        calls = bound * loopCalls();
+        calls++;
         refusedForWork(route());
     }
 

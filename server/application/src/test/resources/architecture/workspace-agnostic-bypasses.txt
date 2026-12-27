@@ -543,6 +543,7 @@ de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.listWork(l
 de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.owners(java.util.List, boolean)
 de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.work(java.lang.String, long)
 de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceQuery
+de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceQuery.commentItems(long, java.lang.String, long, boolean)
 de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository
 de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository.count()
 de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository

@@ -87,6 +87,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.work.spi.LookupPresence;
+import de.tum.cit.aet.hephaestus.work.spi.PostedComments;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -190,6 +191,10 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                     Instant.now(),
                     new FeedbackCheckFacts(0, 0, true, true, true, true, incorrect, true, true, false));
         });
+        prepareDelivery();
+    }
+
+    protected final void prepareDelivery() {
         supportingResult = negativeResult();
         feedbackId = FeedbackIds.onWork(workspace.getId(), reviewId, developerId);
         target = new CommentTarget(
@@ -598,6 +603,19 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                 feedbackId);
     }
 
+    protected void deletedOnWork(FeedbackCopy comment) {
+        provider.physical.remove(comment.getId());
+        new TransactionTemplate(transactionManager)
+                .executeWithoutResult(status -> context.getBean(PostedComments.class)
+                        .removed(workspace.getId(), itemId, List.of(Objects.requireNonNull(comment.getExternalRef()))));
+        assertThat(children().stream()
+                        .filter(copy -> copy.getId().equals(comment.getId()))
+                        .findFirst()
+                        .orElseThrow()
+                        .getSeen())
+                .isEqualTo("GONE");
+    }
+
     /**
      * Moves the feedback's package writes back past {@code WRITE_SETTLED}, as if no request of them could land any
      * more, so readback may prove its copies absent.
@@ -757,6 +775,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         @Nullable
         String lastSummaryLookupMarker;
 
+        final Map<UUID, String> references = new HashMap<>();
         final Map<UUID, String> physical = new HashMap<>();
         final Map<UUID, String> markers = new HashMap<>();
 
@@ -796,7 +815,9 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
             physical.put(content.copyId(), content.body());
             if (content.writeMarker() != null) markers.put(content.copyId(), content.writeMarker());
             if (summaryFailure == Failure.AFTER_CREATE) throw new IllegalStateException("Provider response was lost.");
-            return new SummaryReceipt(content.copyId().toString(), "https://example.test/comments/" + content.copyId());
+            return new SummaryReceipt(
+                    references.getOrDefault(content.copyId(), content.copyId().toString()),
+                    "https://example.test/comments/" + content.copyId());
         }
 
         @Override
@@ -869,7 +890,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
             return new CopyReceipt(
                     id,
                     CopyDisposition.POSTED,
-                    id.toString(),
+                    references.getOrDefault(id, id.toString()),
                     "https://example.test/notes/" + id,
                     true,
                     fallback ? CopyForm.FILE_NOTE : CopyForm.LINE_NOTE);
@@ -887,7 +908,8 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                     found.add(new CopyReceipt(
                             summary.copyId(),
                             CopyDisposition.PRESERVED_EXISTING,
-                            summary.copyId().toString(),
+                            references.getOrDefault(
+                                    summary.copyId(), summary.copyId().toString()),
                             "https://example.test/comments/" + summary.copyId(),
                             true,
                             null));

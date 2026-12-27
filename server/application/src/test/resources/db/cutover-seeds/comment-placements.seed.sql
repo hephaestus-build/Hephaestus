@@ -11,6 +11,12 @@ SELECT written.* FROM jsonb_populate_record(NULL::review, jsonb_build_object(
     'kind', 'ITEM', 'origin', 'EVENT', 'status', 'COMPLETE', 'ordered_at', now(), 'created_at', now(), 'completed_at', now(),
     'rollout_revision', 0, 'checks', '{}'::jsonb, 'cancel_requested', false,
     'version_kind', 'ITEM_REVISION', 'audience', 'PERSONAL')) written;
+INSERT INTO result
+SELECT written.* FROM jsonb_populate_record(NULL::result, jsonb_build_object(
+    'id', '00000000-0000-0000-0000-000000984181', 'workspace_id', 984100,
+    'review_id', '00000000-0000-0000-0000-000000984190', 'practice_id', 984100, 'item_id', 984101,
+    'item_kind', 'test.item', 'person_account_id', 984100, 'outcome', 'MET', 'evidence_version', 0,
+    'recorded_at', now())) written;
 DO $$
 DECLARE
     has_kind boolean := EXISTS (SELECT FROM information_schema.columns
@@ -26,21 +32,20 @@ $seed$, CASE WHEN has_kind THEN ',item_kind' ELSE '' END
         || CASE WHEN has_audience THEN ',audience,reviewed_item_id' ELSE '' END,
         CASE WHEN has_kind THEN ',''test.item''' ELSE '' END
         || CASE WHEN has_audience THEN ',''OPEN'',984101' ELSE '' END);
-IF to_regclass('public.text_source') IS NULL THEN
-INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)
-VALUES ('00000000-0000-0000-0000-000000984180',984100,'00000000-0000-0000-0000-000000984102',
-        '00000000-0000-0000-0000-000000984181',984100,0);
-ELSE
-INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)
-VALUES ('00000000-0000-0000-0000-000000984180',984100,'00000000-0000-0000-0000-000000984102',
-        '00000000-0000-0000-0000-000000984181',984100,0);
-END IF;
 END $$;
 INSERT INTO result_mark(id,workspace_id,result_id,kind,reason)
 VALUES ('00000000-0000-0000-0000-000000984182',984100,'00000000-0000-0000-0000-000000984181','INCORRECT','Incorrect');
 INSERT INTO feedback_decision(id,workspace_id,feedback_id,action,note,decided_at)
 VALUES ('00000000-0000-0000-0000-000000984183',984100,'00000000-0000-0000-0000-000000984104','WITHDRAW','Withdraw',now());
 RESET session_replication_role;
+-- With the triggers on, so that a release that stores facts of the result with its source sets them.
+DO $$
+BEGIN
+    EXECUTE format('INSERT INTO %I (id,workspace_id,feedback_id,result_id,person_account_id,ordinal)
+        VALUES (''00000000-0000-0000-0000-000000984180'',984100,''00000000-0000-0000-0000-000000984102'',
+                ''00000000-0000-0000-0000-000000984181'',984100,0)',
+        CASE WHEN to_regclass('public.text_source') IS NULL THEN 'feedback_basis' ELSE 'text_source' END);
+END $$;
 DO $$
 BEGIN
  IF to_regclass('comment_placement') IS NULL THEN
