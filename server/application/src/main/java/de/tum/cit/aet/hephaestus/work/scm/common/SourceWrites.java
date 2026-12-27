@@ -124,6 +124,7 @@ public class SourceWrites {
     /**
      * A change of connection settings takes the connection for update after it has locked the provider resources.
      * Sharing it first would invert that order. Check the grant and the job before the transaction can commit.
+     * The change must keep the server address because a move would take the copy fence after the workspace lock.
      */
     public void writeSettings(SourceGrant grant, Runnable change) {
         transactions.executeWithoutResult(status -> {

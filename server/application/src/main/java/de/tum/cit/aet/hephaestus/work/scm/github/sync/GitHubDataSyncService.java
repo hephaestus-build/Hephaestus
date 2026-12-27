@@ -623,7 +623,7 @@ public class GitHubDataSyncService {
                 // until the next daily cron run.
                 if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
                     log.info(
-                            "Rate limit critical during startup sync, waiting for reset: scopeId={}, remaining={},"
+                            "Rate limit critical during initial sync, waiting for reset: scopeId={}, remaining={},"
                                     + " totalRepos={}, reposProcessed={}, reposRemaining={}",
                             scopeId,
                             graphQlClientProvider.getRateLimitRemaining(scopeId),
@@ -1095,81 +1095,13 @@ public class GitHubDataSyncService {
         }
     }
 
-    /**
-     * Maximum number of rate limit wait cycles before giving up.
-     * At ~5 minutes per cycle, this allows up to ~75 minutes of waiting (enough for
-     * one full GitHub rate limit window of 60 minutes plus buffer).
-     */
-    private static final int MAX_RATE_LIMIT_WAIT_CYCLES = 15;
-
-    /**
-     * Waits for the rate limit to reset before continuing sync.
-     * <p>
-     * Uses {@link GitHubGraphQlClientProvider#waitIfRateLimitLow(Long)} which blocks until the reset
-     * time passes. If the rate limit is still critical after waiting (e.g. due to
-     * clock skew or stale cached values), retries up to {@link #MAX_RATE_LIMIT_WAIT_CYCLES}
-     * times before giving up.
-     * <p>
-     * Package-visible so {@link GitHubScopeSync} can also use it.
-     *
-     * @param scopeId the scope to wait for
-     * @throws InterruptedException if the thread is interrupted while waiting
-     */
-    void waitForRateLimitReset(Long scopeId) throws InterruptedException {
-        waitForRateLimitReset(scopeId, null);
-    }
-
-    /**
-     * Maximum single sleep slice when a cancellation source is supplied, so a manual "Stop" request
-     * is observed within seconds instead of after {@link GitHubGraphQlClientProvider}'s own up-to-5-minute
-     * blocking wait.
-     */
+    // Allow a full hour for GitHub to reset the limit and 15 minutes for a delayed reset.
+    private static final Duration MAX_RATE_LIMIT_WAIT = Duration.ofMinutes(75);
     private static final Duration MAX_CANCELLABLE_WAIT_SLICE = Duration.ofSeconds(30);
 
-    /**
-     * Same as {@link #waitForRateLimitReset(Long)}, additionally polling {@code cancelRequested}
-     * between sleep slices of at most {@link #MAX_CANCELLABLE_WAIT_SLICE} instead of delegating the
-     * whole wait to {@link GitHubGraphQlClientProvider#waitIfRateLimitLow}, whose single call can block up to 5
-     * minutes. Behavior for {@code cancelRequested == null} is unchanged (existing scheduler/startup
-     * callers).
-     *
-     * @param scopeId         the scope to wait for
-     * @param cancelRequested polled between slices; {@code null} preserves the original
-     *                        non-cancellable behavior
-     * @throws InterruptedException if the thread is interrupted while waiting
-     */
-    void waitForRateLimitReset(Long scopeId, @Nullable BooleanSupplier cancelRequested) throws InterruptedException {
-        if (cancelRequested == null) {
-            for (int cycle = 0; cycle < MAX_RATE_LIMIT_WAIT_CYCLES; cycle++) {
-                graphQlClientProvider.waitIfRateLimitLow(scopeId);
-                if (!graphQlClientProvider.isRateLimitCritical(scopeId)) {
-                    log.info(
-                            "Rate limit recovered, resuming sync: scopeId={}, remaining={}, waitCycles={}",
-                            scopeId,
-                            graphQlClientProvider.getRateLimitRemaining(scopeId),
-                            cycle + 1);
-                    return;
-                }
-                // Still critical — wait a bit and retry (handles edge cases like
-                // clock skew or API returning lower-than-expected remaining)
-                log.debug(
-                        "Rate limit still critical after wait, retrying: scopeId={}, remaining={}, cycle={}/{}",
-                        scopeId,
-                        graphQlClientProvider.getRateLimitRemaining(scopeId),
-                        cycle + 1,
-                        MAX_RATE_LIMIT_WAIT_CYCLES);
-            }
-            log.warn(
-                    "Rate limit wait cycles exhausted, proceeding anyway: scopeId={}, remaining={}, maxCycles={}",
-                    scopeId,
-                    graphQlClientProvider.getRateLimitRemaining(scopeId),
-                    MAX_RATE_LIMIT_WAIT_CYCLES);
-            return;
-        }
-
-        // Cancellable path: mirror the same total budget (cycles * tracker's max wait) as the
-        // non-cancellable path, but in bounded slices so a cancel request lands within seconds.
-        Instant deadline = Instant.now().plus(Duration.ofMinutes(5).multipliedBy(MAX_RATE_LIMIT_WAIT_CYCLES));
+    /** Check for cancellation between waits, even when GitHub gives a reset time far in the future. */
+    void waitForRateLimitReset(Long scopeId, BooleanSupplier cancelRequested) throws InterruptedException {
+        Instant deadline = Instant.now().plus(MAX_RATE_LIMIT_WAIT);
         while (Instant.now().isBefore(deadline)) {
             if (cancelRequested.getAsBoolean()) {
                 log.info(

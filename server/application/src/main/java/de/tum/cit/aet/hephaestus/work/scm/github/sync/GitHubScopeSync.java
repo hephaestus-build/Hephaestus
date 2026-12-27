@@ -200,7 +200,6 @@ public class GitHubScopeSync {
                 }
 
                 // Sync teams AFTER repositories exist (team repo permissions need repos).
-                // This mirrors the startup sync order in GitHubDataSyncService.
                 reportPhase(handle, SyncPhase.TEAMS, "Syncing teams and memberships", reposProcessed, totalRepos);
                 syncTeams(session, handle);
 
