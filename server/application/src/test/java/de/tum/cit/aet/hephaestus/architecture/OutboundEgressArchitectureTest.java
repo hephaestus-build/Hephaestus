@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadResolutionWriter;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.platform.provider.EgressExempt;
+import jakarta.mail.Transport;
 import java.time.Duration;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -45,6 +46,7 @@ import org.springframework.graphql.client.RSocketGraphQlClient;
 import org.springframework.graphql.client.WebSocketGraphQlClient;
 import org.springframework.http.HttpMethod;
 import org.springframework.mail.MailSender;
+import org.springframework.mail.SimpleMailMessage;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -170,15 +172,38 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .check(classes);
     }
 
+    private static final ArchRule ONLY_EMAIL_ADAPTER_SENDS = noClasses()
+            .that()
+            .doNotHaveFullyQualifiedName(EmailAdapter.class.getName())
+            .should()
+            .callMethodWhere(target(owner(assignableTo(MailSender.class).or(assignableTo(Transport.class))))
+                    .and(target(name("send").or(name("sendMessage")))))
+            .because("SMTP sends must pass through the email adapter's write fence");
+
+    @Test
+    void shouldRejectASecondMailSenderEvenInADeclaredGateway() {
+        var imported = new ClassFileImporter().importClasses(OtherMailGateway.class);
+
+        assertThat(ONLY_EMAIL_ADAPTER_SENDS
+                        .evaluate(imported)
+                        .getFailureReport()
+                        .getDetails())
+                .singleElement()
+                .asString()
+                .contains(OtherMailGateway.class.getSimpleName());
+    }
+
+    @OutboundEgressGateway
+    private record OtherMailGateway(MailSender sender, SimpleMailMessage message) implements Runnable {
+        @Override
+        public void run() {
+            sender.send(message);
+        }
+    }
+
     @Test
     void shouldKeepSmtpWritesInsideDeclaredGateway() {
-        noClasses()
-                .that()
-                .areNotAnnotatedWith(OutboundEgressGateway.class)
-                .should()
-                .callMethodWhere(target(owner(assignableTo(MailSender.class))).and(target(name("send"))))
-                .because("an SMTP send outside the email gateway would bypass Silent Mode and the delivery record")
-                .check(classes);
+        ONLY_EMAIL_ADAPTER_SENDS.check(classes);
 
         noClasses()
                 .that()
