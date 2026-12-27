@@ -1,8 +1,11 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Done;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.EraseReferences;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditAccountErasureAdapter;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Map;
@@ -12,9 +15,11 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 final class ConnectionsDataOwner implements DataOwner {
     private final OwnedStores local;
+    private final ConnectionAuditAccountErasureAdapter audit;
 
-    ConnectionsDataOwner(PersonDataCatalog.ConnectionStores[] catalogs) {
+    ConnectionsDataOwner(PersonDataCatalog.ConnectionStores[] catalogs, ConnectionAuditAccountErasureAdapter audit) {
         local = OwnedStores.of(catalogs);
+        this.audit = audit;
     }
 
     @Override
@@ -29,7 +34,9 @@ final class ConnectionsDataOwner implements DataOwner {
 
     @Override
     public Result erase(Removal removal) {
-        return local.erase(removal);
+        if (!(removal instanceof EraseReferences account)) return local.erase(removal);
+        audit.eraseAccount(account.accountId());
+        return new Done(0);
     }
 
     @Override

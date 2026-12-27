@@ -116,6 +116,7 @@ public record TestDataOwner(Owner owner, OwnedStores local) implements DataOwner
                                 case Prepare prepare -> prepare.store();
                                 case LockWorkspaces lock -> lock.store();
                                 case EraseRows rows -> rows.store();
+                                case EraseActions _, EraseReferences _ -> "";
                             })
                     .erase(removal);
         }

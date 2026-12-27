@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.agentruns.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Done;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.EraseReferences;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
+import de.tum.cit.aet.hephaestus.agentruns.spi.ModelSettingsAttribution;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Map;
@@ -11,9 +14,11 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 final class AiDataOwner implements DataOwner {
     private final OwnedStores local;
+    private final ModelSettingsAttribution settings;
 
-    AiDataOwner(AgentPersonDataCatalog catalog) {
+    AiDataOwner(AgentPersonDataCatalog catalog, ModelSettingsAttribution settings) {
         local = OwnedStores.of(catalog);
+        this.settings = settings;
     }
 
     @Override
@@ -28,7 +33,9 @@ final class AiDataOwner implements DataOwner {
 
     @Override
     public Result erase(Removal removal) {
-        return local.erase(removal);
+        if (!(removal instanceof EraseReferences account)) return local.erase(removal);
+        settings.eraseAccount(account.accountId());
+        return new Done(0);
     }
 
     @Override

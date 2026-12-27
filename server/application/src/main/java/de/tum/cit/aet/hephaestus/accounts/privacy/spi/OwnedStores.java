@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Copies;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Done;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.EraseActions;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.EraseReferences;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.EraseRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Found;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.LockWorkspaces;
@@ -88,6 +90,8 @@ public record OwnedStores(Map<String, PersonDataCatalog.Store> stores) {
             case EraseRows rows -> {
                 return erase(rows);
             }
+            case EraseActions _, EraseReferences _ ->
+                throw new IllegalStateException("This module keeps nothing else for an account");
         }
         return new Done(0);
     }

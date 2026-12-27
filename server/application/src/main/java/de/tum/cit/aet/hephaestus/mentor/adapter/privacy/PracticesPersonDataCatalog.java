@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter.privacy;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountErasureContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
@@ -89,8 +88,7 @@ import tools.jackson.databind.ObjectMapper;
     "review_batch",
     "review_schedule"
 })
-public class PracticesPersonDataCatalog
-        implements PersonDataCatalog, PersonConversationCopySource, AccountErasureContributor {
+public class PracticesPersonDataCatalog implements PersonDataCatalog, PersonConversationCopySource {
     private static final String THREAD_RESOLUTION_COLUMNS =
             "id,workspace_id,item_id,thread_ref,copy_id,resolved,state,generation,actor,provider,reopens,"
                     + "resolve_written,stop_reason,changed_at";
@@ -264,7 +262,6 @@ public class PracticesPersonDataCatalog
     private final ConversationContextLocks context;
     private final OwnerScope owners;
 
-    @Override
     public void eraseAccount(long accountId) {
         jdbc.update("DELETE FROM work_copy_generation WHERE account_id = :account", Map.of("account", accountId));
         owners.ofJob(accountId);

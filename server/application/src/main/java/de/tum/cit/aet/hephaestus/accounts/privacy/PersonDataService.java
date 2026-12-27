@@ -1,10 +1,13 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Done;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.EraseActions;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.EraseReferences;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.EraseRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Frozen;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.LockWorkspaces;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.NeedsAdmin;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Owner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Prepare;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Result;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Waits;
@@ -386,6 +389,13 @@ public class PersonDataService implements AccountErasure {
             requests.saveAndFlush(request);
         }
         return request;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void eraseReferences(long accountId) {
+        registry.owner(Owner.DELIVERY).erase(new EraseActions(accountId));
+        for (var owner : ErasureOrder.REFERENCES) registry.owner(owner).erase(new EraseReferences(accountId));
     }
 
     /** Resumes accepted deletion off the request thread. Older deletions may still need their first frozen request. */

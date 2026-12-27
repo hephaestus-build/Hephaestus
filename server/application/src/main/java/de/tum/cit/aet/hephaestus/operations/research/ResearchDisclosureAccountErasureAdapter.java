@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.operations.research;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountErasureContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.operations.research.adapter.ResearchDisclosurePersonDataCatalog;
@@ -24,13 +23,12 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class ResearchDisclosureAccountErasureAdapter implements AccountErasureContributor {
+public class ResearchDisclosureAccountErasureAdapter {
 
     private final ResearchDisclosureRepository disclosures;
     private final NamedParameterJdbcTemplate jdbc;
     private final PrivacyJournal journal;
 
-    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void eraseAccount(long accountId) {
         unlinkRows(accountId, null);

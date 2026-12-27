@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountErasureContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -11,12 +10,11 @@ import tools.jackson.databind.ObjectMapper;
 
 @Component
 @RequiredArgsConstructor
-class PrivacyAccountErasureAdapter implements AccountErasureContributor {
+class PrivacyAccountErasureAdapter {
     private final JdbcTemplate jdbc;
     private final NamedParameterJdbcTemplate namedJdbc;
     private final ObjectMapper mapper;
 
-    @Override
     public void eraseAccount(long id) {
         var steps = new PersonDataStoreAdministrationContributor(namedJdbc, mapper);
         var actor = new PersonScope(id, List.of(), List.of());

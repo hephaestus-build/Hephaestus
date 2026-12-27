@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Done;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.EraseReferences;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -12,9 +14,11 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 final class PracticesDataOwner implements DataOwner {
     private final OwnedStores local;
+    private final PracticesPersonDataCatalog catalog;
 
     PracticesDataOwner(PracticesPersonDataCatalog catalog, PersonDataCatalog.PracticeStores publications) {
         local = OwnedStores.of(catalog, publications);
+        this.catalog = catalog;
     }
 
     @Override
@@ -29,7 +33,9 @@ final class PracticesDataOwner implements DataOwner {
 
     @Override
     public Result erase(Removal removal) {
-        return local.erase(removal);
+        if (!(removal instanceof EraseReferences account)) return local.erase(removal);
+        catalog.eraseAccount(account.accountId());
+        return new Done(0);
     }
 
     @Override

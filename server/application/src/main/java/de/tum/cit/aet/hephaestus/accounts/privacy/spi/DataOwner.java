@@ -114,6 +114,17 @@ public interface DataOwner {
             Function<List<ExternalRemoval>, Result> settled)
             implements Removal {}
 
+    /**
+     * The actions of the account and the notices to it. The purge of an account takes them before every other reference.
+     */
+    record EraseActions(long accountId) implements Removal {}
+
+    /**
+     * Everything else that the module keeps for an account. An account stays as a tombstone, so no foreign key deletes
+     * these rows. Each module joins the one transaction that ends the account, and a failure rolls all of it back.
+     */
+    record EraseReferences(long accountId) implements Removal {}
+
     sealed interface Result {}
 
     /** @param count the rows, for the receipt */

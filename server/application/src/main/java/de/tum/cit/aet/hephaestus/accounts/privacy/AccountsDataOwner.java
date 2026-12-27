@@ -2,7 +2,10 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.adapter.CoreAccountPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.ExportBundleAssembler;
+import de.tum.cit.aet.hephaestus.accounts.auth.webauthn.PasskeyErasureAdapter;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Done;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.EraseReferences;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
@@ -14,6 +17,8 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 final class AccountsDataOwner implements DataOwner {
     private final OwnedStores local;
+    private final PasskeyErasureAdapter passkeys;
+    private final PrivacyAccountErasureAdapter administration;
     private final ObjectMapper mapper;
     private final ExportBundleAssembler accounts;
 
@@ -21,10 +26,14 @@ final class AccountsDataOwner implements DataOwner {
             ObjectMapper mapper,
             CoreAccountPersonDataCatalog coreAccount,
             CorePrivacyPersonDataCatalog corePrivacy,
-            ExportBundleAssembler accounts) {
+            ExportBundleAssembler accounts,
+            PasskeyErasureAdapter passkeys,
+            PrivacyAccountErasureAdapter administration) {
         local = OwnedStores.of(coreAccount, corePrivacy);
         this.mapper = mapper;
         this.accounts = accounts;
+        this.passkeys = passkeys;
+        this.administration = administration;
     }
 
     @Override
@@ -39,7 +48,10 @@ final class AccountsDataOwner implements DataOwner {
 
     @Override
     public Result erase(Removal removal) {
-        return local.erase(removal);
+        if (!(removal instanceof EraseReferences account)) return local.erase(removal);
+        passkeys.eraseAccount(account.accountId());
+        administration.eraseAccount(account.accountId());
+        return new Done(0);
     }
 
     @Override

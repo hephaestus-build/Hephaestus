@@ -1,15 +1,14 @@
-# The order in which the other modules clear their references to an erased account, all in one transaction.
-ActionPersonDataCatalog
-PasskeyErasureAdapter
-PrivacyAccountErasureAdapter
-LlmSettingsAccountErasureAdapter
-ConnectionAuditAccountErasureAdapter
-SilentModePersonDataCatalog
-NotificationAccountErasureAdapter
-PracticesPersonDataCatalog
-PersonalGoalErasureAdapter
-SlackPersonalContextErasureAdapter
-FeedbackAccountErasureAdapter
-ResearchDisclosureAccountErasureAdapter
-PersonalSpaceErasureAdapter
-WorkspaceOnboardingLifecycle
+# A table of each part that clears its references to an erased account, in order. All of it is one transaction.
+agent_action
+passkey_challenge
+person_data_request
+instance_llm_settings
+connection_audit
+silent_mode
+notification_subscription
+work_copy_generation
+personal_goal
+slack_personal_context_grant
+product_feedback
+research_disclosure_subject
+membership

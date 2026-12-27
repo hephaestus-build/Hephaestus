@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.delivery.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountErasureContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.LiveJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
@@ -21,7 +20,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @PersonDataStores({"silent_mode"})
-public class SilentModePersonDataCatalog implements PersonDataCatalog, AccountErasureContributor {
+public class SilentModePersonDataCatalog implements PersonDataCatalog {
     private static final String CHANGED_BY_PERSON = "t.changed_by_account_id = :account";
     private static final String REDACTION = "changed_by_account_id=NULL,reason=NULL";
 
@@ -41,7 +40,6 @@ public class SilentModePersonDataCatalog implements PersonDataCatalog, AccountEr
                 REDACTION));
     }
 
-    @Override
     public void eraseAccount(long accountId) {
         jdbc.update(
                 "UPDATE silent_mode t SET " + REDACTION + " WHERE " + CHANGED_BY_PERSON, Map.of("account", accountId));

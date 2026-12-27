@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.architecture;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountErasureContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
@@ -28,6 +27,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.util.ClassUtils;
@@ -53,7 +53,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
     private List<PersonDataCatalog> catalogs;
 
     @Autowired
-    private List<AccountErasureContributor> accountErasure;
+    private ApplicationContext beans;
 
     /**
      * Tables that hold no personal data and therefore need no row in the map: instance and workspace
@@ -345,7 +345,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
         });
         required.remove("thread_message");
         assertThat(declared).doesNotContain("personal_goal");
-        assertThat(accountErasure.stream().flatMap(contributor -> declared(contributor).stream()))
+        assertThat(beans.getBeansWithAnnotation(ErasesColumns.class).values().stream()
+                        .flatMap(bean -> declared(bean).stream()))
                 .contains("personal_goal.account_id");
         assertThat(declared)
                 .as("Register a contributor for each personal table (docs/contributor/database-migration.mdx)")

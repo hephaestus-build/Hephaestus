@@ -2,16 +2,24 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountErasureContributor;
+import de.tum.cit.aet.hephaestus.accounts.auth.AccountPurger;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Owner;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
+import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.util.ClassUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * The order of a person's erasure, written down apart from the code that gives it. A step commits before the next one
@@ -22,7 +30,16 @@ class ErasureOrderIntegrationTest extends BaseIntegrationTest {
     private PersonDataRegistry registry;
 
     @Autowired
-    private List<AccountErasureContributor> accountReferences;
+    private AccountRepository accounts;
+
+    @Autowired
+    private AccountPurger purger;
+
+    @Autowired
+    private SqlStatementCounter statements;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
 
     @Test
     void shouldEraseTheStoresOfTheModulesInTheRecordedOrder() throws IOException {
@@ -36,11 +53,33 @@ class ErasureOrderIntegrationTest extends BaseIntegrationTest {
                 .endsWith("review_item_copied_identity");
     }
 
+    /** The first statement on a table of each module, in the one transaction that ends the account. */
     @Test
     void shouldClearTheReferencesToAnAccountInTheRecordedOrder() throws IOException {
-        assertThat(accountReferences)
-                .extracting(module -> ClassUtils.getUserClass(module).getSimpleName())
-                .containsExactlyElementsOf(recorded("account-reference-order.txt"));
+        long account = Objects.requireNonNull(
+                accounts.saveAndFlush(new Account("Person")).getId());
+        new TransactionTemplate(transactions).executeWithoutResult(status -> accounts.startErasureOnce(account));
+        var tables = recorded("account-reference-order.txt");
+
+        var sent = statements
+                .measure(() -> new TransactionTemplate(transactions).execute(status -> {
+                    purger.purgeInCurrentTransaction(account);
+                    return account;
+                }))
+                .sql();
+
+        assertThat(tables.stream()
+                        .sorted(Comparator.comparingInt(table -> firstOn(table, sent)))
+                        .toList())
+                .containsExactlyElementsOf(tables);
+    }
+
+    private static int firstOn(String table, List<String> sent) {
+        var named = Pattern.compile("\\b" + table + "\\b");
+        return IntStream.range(0, sent.size())
+                .filter(place -> named.matcher(sent.get(place)).find())
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("No statement names " + table));
     }
 
     private static List<String> recorded(String file) throws IOException {

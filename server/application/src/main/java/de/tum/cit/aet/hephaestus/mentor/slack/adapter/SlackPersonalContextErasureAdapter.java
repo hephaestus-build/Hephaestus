@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountErasureContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.PortableField;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Section;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
@@ -22,11 +21,10 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @ErasesColumns({"slack_personal_context_grant.account_id", "slack_personal_context_grant.slack_user_id"})
-public class SlackPersonalContextErasureAdapter implements AccountErasureContributor, MentorContent {
+public class SlackPersonalContextErasureAdapter implements MentorContent {
     private final SlackPersonalContextGrantRepository grants;
     private final Workspaces workspaces;
 
-    @Override
     @Transactional
     public void eraseAccount(long accountId) {
         var _ = grants.deleteByAccountId(accountId);

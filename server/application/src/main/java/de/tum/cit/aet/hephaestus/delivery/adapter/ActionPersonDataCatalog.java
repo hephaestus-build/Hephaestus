@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.delivery.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountErasureContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
@@ -15,8 +14,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
-import org.springframework.core.Ordered;
-import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,10 +30,9 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @PersonDataStores({"agent_action", "feedback_thread_resolution_actor"})
-@Order(Ordered.HIGHEST_PRECEDENCE)
 // A row whose subject or native recipient is the person is deleted through the OWNED subquery.
 @ErasesColumns({"agent_action.native_recipient", "agent_action.subject_account_id", "thread_message.actor"})
-public class ActionPersonDataCatalog implements PersonDataCatalog, AccountErasureContributor {
+public class ActionPersonDataCatalog implements PersonDataCatalog {
     /**
      * The rows that belong to the person: addressed to the account, or to one of the exact frozen native identities. The
      * issues of the person's reports are not among them: a deleted row could never remove its issue. The store of the
@@ -128,7 +124,6 @@ public class ActionPersonDataCatalog implements PersonDataCatalog, AccountErasur
         return (long) removed + anonymized;
     }
 
-    @Override
     @Transactional
     public void eraseAccount(long accountId) {
         String identities = jdbc.queryForObject("""

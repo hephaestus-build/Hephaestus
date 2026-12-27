@@ -25,6 +25,13 @@ final class ErasureOrder {
 
     record Step(Owner owner, String store) {}
 
+    /**
+     * The modules that keep more for an account than their stores, in the order in which the account step asks them. All
+     * of them join its one transaction, after the actions of the account. The reason for this order is unknown.
+     */
+    static final List<Owner> REFERENCES =
+            List.of(ACCOUNTS, AI, CONNECTIONS, DELIVERY, PRACTICES, MENTOR, Owner.INSTANCE, WORKSPACES);
+
     static final List<Step> STEPS = List.of(
             // Count files before the deletion of a capture cascades to them.
             new Step(REVIEWS, "calibration_file"),

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.workspaces.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountErasureContributor;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -11,11 +10,10 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @RequiredArgsConstructor
-class PersonalSpaceErasureAdapter implements AccountErasureContributor {
+class PersonalSpaceErasureAdapter {
 
     private final WorkspaceLifecycleService lifecycle;
 
-    @Override
     public void eraseAccount(long accountId) {
         lifecycle.erasePersonalSpace(accountId);
     }
