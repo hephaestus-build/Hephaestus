@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion.Outcome;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.client.LocalSlack;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;

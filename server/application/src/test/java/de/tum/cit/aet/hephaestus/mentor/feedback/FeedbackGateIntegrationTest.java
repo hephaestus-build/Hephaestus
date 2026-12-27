@@ -14,6 +14,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentBatch;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
@@ -21,9 +23,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CopyWriteFence;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyWriteResult;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
-import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
-import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkPackage;
+import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackOwnCopyEditor;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackReadbackMeters;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendService;
@@ -1320,16 +1320,16 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         var attempt = ActionTestSupport.claimLane(jdbc, mapper, lane, context).orElseThrow();
         var targets = FeedbackTargetResolverMocks.unmoved();
         when(targets.resolve(any()))
-                .thenReturn(new FeedbackTarget(
+                .thenReturn(new CommentTarget(
                         supportedItem,
                         new WorkspaceConnectionRef(
                                 IntegrationKind.GITHUB, workspace.getId(), "https://example.test", 1L),
                         new ItemVersion("v1", null)));
-        var writer = mock(LineNoteWriter.class);
+        var writer = mock(InlineCommentWriter.class);
         when(writer.kind()).thenReturn(IntegrationKind.GITHUB);
         when(writer.liveHead(any())).thenReturn(LiveHead.CURRENT);
         when(writer.postPackage(any(), any(), any())).thenAnswer(call -> {
-            var ids = call.<OnWorkPackage>getArgument(1).copyIds();
+            var ids = call.<CommentBatch>getArgument(1).copyIds();
             boolean admitted = call.<CopyWriteFence>getArgument(2).beforeCreate(ids, List.of());
             if (admitted) posted.addAll(ids);
             return CopyWriteResult.of(ids.stream()

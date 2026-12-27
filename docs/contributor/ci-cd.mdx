@@ -462,7 +462,7 @@ oasdiff does not compare operation IDs or tags. The policy does not promise them
 
 From `v1.0.0`, a break of the API needs a major release.
 The gate then fails on an entry that accepts a break, unless the change heads for a major release.
-Before `v1.0.0`, a break of an operation of the extension needs only the accepted entry.
+Before `v1.0.0`, the gate accepts a break of an extension operation without a major release.
 
 Before the Version PR, a pending changeset with `"hephaestus": major` marks the major release.
 From the Version PR on, the major of the `package.json` version is higher than the major of the base.
@@ -477,7 +477,9 @@ To accept a break:
    The line is the message of the gate's annotation in CI: `in API <method> <path> <change text>`.
    The local report shows the same parts on two lines.
    Above it, write a `#` comment with the reason and the pull request.
-2. Write a changeset that tells API clients what changed.
+2. If the Chrome extension calls the operation, raise `OLDEST_EXTENSION_VERSION` in `WebAppDiscoveryController` in the same change.
+   Use the first release that includes the updated extension.
+3. Write a changeset that tells API clients what changed.
    See [Writing changesets](./release-management.mdx#writing-changesets).
    - Pick the bump by the [changeset README](https://github.com/hephaestus-build/Hephaestus/blob/main/.changeset/README.md).
      The break must obey the [version numbers](/admin/compatibility-policy#version-numbers) and the [deprecation policy](/admin/compatibility-policy#deprecation-policy) of the compatibility policy.

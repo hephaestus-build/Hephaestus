@@ -189,7 +189,7 @@ de.tum.cit.aet.hephaestus.mentor.slack.sync.status.SlackIntegrationSyncRunner ->
 
 # Workspaces has no interface with workspaces.addresses.WorkspaceAddresses yet.
 de.tum.cit.aet.hephaestus.delivery.notification.email.EmailRenderer -> de.tum.cit.aet.hephaestus.workspaces.addresses.WorkspaceAddresses x1
-de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter -> de.tum.cit.aet.hephaestus.workspaces.addresses.WorkspaceAddresses x1
+de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentFormatter -> de.tum.cit.aet.hephaestus.workspaces.addresses.WorkspaceAddresses x1
 de.tum.cit.aet.hephaestus.mentor.slack.SlackHephaestusUiLinks -> de.tum.cit.aet.hephaestus.workspaces.addresses.WorkspaceAddresses x2
 
 # Workspaces has no interface with workspaces.project.HostSessionPrincipal yet.

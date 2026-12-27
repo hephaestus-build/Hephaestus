@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
@@ -79,6 +80,44 @@ class MentorReviewRunnerTest {
         } finally {
             stalled.countDown();
         }
+    }
+
+    @Test
+    void shouldResumeTheRoundAfterAListingErrorAndThenStartAnotherRound() throws Exception {
+        var teams = IntStream.rangeClosed(1, MentorReviewRunner.SLOTS + 1)
+                .mapToObj(index -> new ReviewScope.Team(index, UUID.randomUUID()))
+                .toList();
+        var next = teams.getLast();
+        var question = teamLease(next);
+        when(teamAttempts.teams(null, MentorReviewPass.OWNERS_PER_PAGE)).thenReturn(teams);
+        when(teamAttempts.teams(teams.get(MentorReviewRunner.SLOTS - 1), MentorReviewPass.OWNERS_PER_PAGE))
+                .thenThrow(new IllegalStateException("listing"))
+                .thenReturn(List.of(next));
+        when(teamAttempts.claim(next, WorkClass.INTERACTIVE, 1, MentorReviewRunner.LEASE))
+                .thenReturn(List.of(question));
+
+        // Keep the first four empty claims in flight until the scheduler has filled all slots.
+        var release = new CountDownLatch(1);
+        var workers = new ConcurrentLinkedQueue<Thread>();
+        when(teamAttempts.claim(any(), eq(WorkClass.BACKGROUND), eq(1), any())).thenAnswer(call -> {
+            workers.add(Thread.currentThread());
+            release.await(10, TimeUnit.SECONDS);
+            return List.of();
+        });
+        runner.tick();
+        release.countDown();
+        await().atMost(Duration.ofSeconds(5)).until(() -> workers.size() == MentorReviewRunner.SLOTS);
+        for (var worker : workers) {
+            assertThat(worker.join(Duration.ofSeconds(5))).isTrue();
+        }
+
+        runner.tick();
+        verifyNoInteractions(questionWork);
+        runner.tick();
+        verify(questionWork, timeout(5_000)).run(question);
+        runner.tick();
+        verify(teamAttempts, timeout(5_000).times(2))
+                .claim(teams.getFirst(), WorkClass.INTERACTIVE, 1, MentorReviewRunner.LEASE);
     }
 
     @Test

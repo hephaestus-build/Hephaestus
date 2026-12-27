@@ -74,7 +74,6 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.UnexpectedRollbackException;
 
 /**
  * GraphQL-based data synchronization service.
@@ -272,12 +271,14 @@ public class GitHubDataSyncService {
             } catch (ConnectionEndedException e) {
                 throw e;
             } catch (RepositoryNotFoundOnGitProviderException e) {
+                exceptionClassifier.recordFailure(Category.NOT_FOUND);
                 syncTargetProvider.recordRepositoryLoss(readersRead);
                 return false;
             } catch (InstallationNotFoundException e) {
                 syncTargetProvider.recordRepositoryLoss(readersRead);
                 throw e;
             } catch (Exception e) {
+                exceptionClassifier.recordFailure(e);
                 syncTargetProvider.retryUnavailableRepository(scopeId, syncTarget.id());
                 syncTargetProvider.updateSyncError(syncTarget.id(), SyncPass.RECENT, "Repository metadata sync failed");
                 return false;
@@ -476,6 +477,7 @@ public class GitHubDataSyncService {
                     ? ClassificationResult.of(Category.NOT_FOUND, "Repository not found or not accessible")
                     : exceptionClassifier.classifyWithDetails(e);
             Category category = classification.category();
+            exceptionClassifier.recordFailure(category);
 
             syncTargetProvider.updateSyncError(syncTarget.id(), SyncPass.RECENT, "Repository sync failed: " + category);
 
@@ -745,7 +747,7 @@ public class GitHubDataSyncService {
         } catch (InstallationNotFoundException | ConnectionEndedException e) {
             throw e;
         } catch (Exception e) {
-            ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
+            ClassificationResult classification = exceptionClassifier.recordFailure(e);
             switch (classification.category()) {
                 case AUTH_ERROR, FORBIDDEN ->
                     log.error(
@@ -788,7 +790,7 @@ public class GitHubDataSyncService {
         } catch (InstallationNotFoundException | ConnectionEndedException e) {
             throw e;
         } catch (Exception e) {
-            ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
+            ClassificationResult classification = exceptionClassifier.recordFailure(e);
             log.error(
                     "Failed to sync issue types: scopeId={}, category={}, error={}",
                     scopeId,
@@ -830,7 +832,7 @@ public class GitHubDataSyncService {
         } catch (InstallationNotFoundException | ConnectionEndedException e) {
             throw e;
         } catch (Exception e) {
-            ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
+            ClassificationResult classification = exceptionClassifier.recordFailure(e);
             switch (classification.category()) {
                 case AUTH_ERROR, FORBIDDEN ->
                     log.error("Team sync failed - auth error: scopeId={}, error={}", scopeId, classification.message());
@@ -880,7 +882,7 @@ public class GitHubDataSyncService {
         } catch (InstallationNotFoundException | ConnectionEndedException e) {
             throw e;
         } catch (Exception e) {
-            ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
+            ClassificationResult classification = exceptionClassifier.recordFailure(e);
             log.error(
                     "Failed to sync issue dependencies: scopeId={}, category={}, error={}",
                     scopeId,
@@ -899,7 +901,7 @@ public class GitHubDataSyncService {
         } catch (InstallationNotFoundException | ConnectionEndedException e) {
             throw e;
         } catch (Exception e) {
-            ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
+            ClassificationResult classification = exceptionClassifier.recordFailure(e);
             log.error(
                     "Failed to sync sub-issues: scopeId={}, category={}, error={}",
                     scopeId,
@@ -1147,27 +1149,8 @@ public class GitHubDataSyncService {
                 // Never retry auth/installation errors
                 throw e;
             } catch (Exception e) {
-                // Determine if this failure is retryable.
-                // UnexpectedRollbackException deserves special treatment: when a deadlock
-                // (or any other transient DB error) occurs inside a nested @Transactional call,
-                // Spring marks the sync's write transaction rollback-only and its commit throws
-                // this exception. The original cause is consumed by the transaction manager, so
-                // the classifier cannot find the deadlock in the cause chain. The wrapped syncs
-                // write only to the database, so it always means a poisoned write transaction
-                // that should be retried with a fresh one.
-                boolean retryable;
-                String errorDetail;
-                if (e instanceof UnexpectedRollbackException) {
-                    retryable = true;
-                    errorDetail = "Transaction rolled back (likely deadlock): "
-                            + e.getClass().getSimpleName();
-                } else {
-                    ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
-                    retryable = classification.category() == Category.RETRYABLE;
-                    errorDetail = classification.message();
-                }
-
-                if (!retryable) {
+                var classification = exceptionClassifier.classifyWithDetails(e);
+                if (classification.category() != Category.RETRYABLE) {
                     // Non-transient error — don't retry, propagate immediately
                     throw e;
                 }
@@ -1178,7 +1161,7 @@ public class GitHubDataSyncService {
                             description,
                             attempt + 1,
                             TRANSIENT_RETRY_MAX_ATTEMPTS,
-                            errorDetail);
+                            classification.message());
                     try {
                         ExponentialBackoff.sleep(attempt);
                     } catch (InterruptedException ie) {
@@ -1193,7 +1176,7 @@ public class GitHubDataSyncService {
                             "Transient failure in {} after all retries exhausted: attempts={}, error={}",
                             description,
                             TRANSIENT_RETRY_MAX_ATTEMPTS,
-                            errorDetail);
+                            classification.message());
                 }
             }
         }

@@ -14,17 +14,24 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewComment;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewCommentConnection;
+import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.dto.GitHubReviewThreadDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewcomment.dto.GitHubPullRequestReviewCommentEventDTO;
+import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.io.IOException;
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,6 +52,9 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
 
     @Autowired
     private GitHubPullRequestReviewCommentEventHandler handler;
+
+    @Autowired
+    private GitHubPullRequestReviewCommentSyncService sync;
 
     @Autowired
     private PullRequestReviewCommentRepository commentRepository;
@@ -306,6 +316,107 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
                 .containsExactly(deleteEvent.comment().id());
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepOneThreadWhenTheDeleteWebhookArrivesBeforeOrAfterSync(boolean deleteFirst) throws Exception {
+        var stored = persistThreadWithRootAndReply();
+        var deletion = loadPayload("pull_request_review_comment.deleted");
+        long replyId = deletion.comment().id() + 1;
+        if (deleteFirst) handle(handler, deletion);
+
+        syncReply(replyId);
+        if (!deleteFirst) handle(handler, deletion);
+        syncReply(replyId);
+
+        assertThat(storedThreads()).isOne();
+        assertThat(commentRepository.findById(stored.rootId())).isEmpty();
+        transactions.executeWithoutResult(status -> {
+            var thread = threadRepository.findById(stored.threadId()).orElseThrow();
+            assertThat(thread.getNodeId()).isEqualTo("PRRT_original");
+            assertThat(required(thread.getRootComment()).getId()).isEqualTo(stored.replyId());
+            assertThat(thread.getComments())
+                    .extracting(PullRequestReviewComment::getId)
+                    .containsExactly(stored.replyId());
+        });
+    }
+
+    @Test
+    void shouldStoreANewReplyInTheKnownThreadWhenNoStoredCommentRemains() throws Exception {
+        var stored = persistThreadWithRootAndReply();
+        var deletion = loadPayload("pull_request_review_comment.deleted");
+        long nextId = deletion.comment().id() + 2;
+        handle(handler, deletion);
+        transactions.executeWithoutResult(status -> {
+            threadRepository.completeNodeId(stored.threadId(), "PRRT_original");
+            commentRepository.deleteByNativeIdAndProviderId(nextId - 1, gitProviderId());
+        });
+
+        syncReply(nextId);
+
+        assertThat(storedThreads()).isOne();
+        transactions.executeWithoutResult(status -> {
+            var reply = commentRepository
+                    .findByNativeIdAndProviderId(nextId, gitProviderId())
+                    .orElseThrow();
+            assertThat(required(reply.getThread()).getId()).isEqualTo(stored.threadId());
+        });
+    }
+
+    @Test
+    void shouldPreferTheThreadWithTheReplyWhenAnEmptyCopyHasTheSameNodeId() throws Exception {
+        var deletion = loadPayload("pull_request_review_comment.deleted");
+        createTestPullRequest(
+                required(deletion.pullRequest().getDatabaseId()),
+                deletion.pullRequest().number());
+        long replyId = deletion.comment().id() + 1;
+        var copy = new PullRequestReviewThread();
+        copy.setNativeId(replyId);
+        copy.setProviderId(gitProviderId());
+        copy.setPullRequest(testPullRequest);
+        copy.setNodeId("PRRT_original");
+        threadRepository.saveAndFlush(copy);
+
+        var stored = storeRootAndReply();
+        assertThat(required(copy.getId())).isLessThan(stored.threadId());
+        handle(handler, deletion);
+        transactions.executeWithoutResult(
+                status -> threadRepository.completeNodeId(stored.threadId(), "PRRT_original"));
+
+        syncReply(replyId);
+
+        // A later page can name only a new reply. The node id then has to distinguish the two rows.
+        syncReply(replyId + 1);
+        transactions.executeWithoutResult(status -> {
+            var next = commentRepository
+                    .findByNativeIdAndProviderId(replyId + 1, gitProviderId())
+                    .orElseThrow();
+            assertThat(required(next.getThread()).getId()).isEqualTo(stored.threadId());
+        });
+        assertThat(storedThreads()).isEqualTo(2);
+        transactions.executeWithoutResult(status -> assertThat(required(threadRepository
+                                .findById(stored.threadId())
+                                .orElseThrow()
+                                .getRootComment())
+                        .getId())
+                .isEqualTo(stored.replyId()));
+    }
+
+    private void syncReply(long replyId) {
+        var reply = new GHPullRequestReviewComment();
+        reply.setFullDatabaseId(BigInteger.valueOf(replyId));
+        reply.setId("PRRC_" + replyId);
+        reply.setPath("README.md");
+        reply.setBody("One more reply");
+        var connection = new GHPullRequestReviewCommentConnection();
+        connection.setNodes(List.of(reply));
+        var dto = new GitHubReviewThreadDTO(
+                "PRRT_original", "README.md", 1, null, "RIGHT", null, false, false, false, null, connection);
+        transactions.executeWithoutResult(
+                status -> assertThat(sync.processThread(dto, testPullRequest, 1L, SyncResult.Status.COMPLETED)
+                                .comments())
+                        .isOne());
+    }
+
     @Test
     void shouldClearBothOptionalLinksWhenTheDatabaseDeletesTheRoot() throws Exception {
         var thread = persistThreadWithRootAndReply();
@@ -317,11 +428,16 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
     }
 
     private StoredThread persistThreadWithRootAndReply() throws IOException {
+        var event = loadPayload("pull_request_review_comment.created");
+        createTestPullRequest(
+                required(event.pullRequest().getDatabaseId()),
+                event.pullRequest().number());
+        return storeRootAndReply();
+    }
+
+    private StoredThread storeRootAndReply() throws IOException {
         ObjectNode json = loadPayloadObject("pull_request_review_comment.created");
         var createEvent = objectMapper.treeToValue(json, GitHubPullRequestReviewCommentEventDTO.class);
-        createTestPullRequest(
-                required(createEvent.pullRequest().getDatabaseId()),
-                createEvent.pullRequest().number());
         handle(handler, createEvent);
 
         long rootNativeId = createEvent.comment().id();

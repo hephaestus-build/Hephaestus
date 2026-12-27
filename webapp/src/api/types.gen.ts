@@ -4131,6 +4131,7 @@ export type ItemEvent = {
 	name: string;
 	occurredAt: Date;
 	reason: ReviewRequestReason | null;
+	retryAt?: Date | null;
 	reviewId: string | null;
 	state: ItemEventState;
 };
@@ -6820,12 +6821,10 @@ export type ProblemChanges = {
 
 export type ProblemDetail = {
 	activeReviewId?: string;
-	by?: string;
 	/**
 	 * Extensible enum: a client accepts a value that the examples do not name. Why a connection did not finish.
 	 */
 	callbackError?: string;
-	connectionId?: number;
 	currentVersion?: string;
 	currentVersionId?: string;
 	declaredTier?: string;
@@ -6836,9 +6835,8 @@ export type ProblemDetail = {
 	errors?: {
 		[key: string]: Array<string>;
 	};
-	field?: string;
 	instance?: string;
-	jobId?: number;
+	keepUntil?: Date;
 	label?: Label;
 	maxAgeSeconds?: number;
 	minPeople?: number;
@@ -6847,7 +6845,7 @@ export type ProblemDetail = {
 	 */
 	problems?: Array<PracticeFileProblem>;
 	/**
-	 * Which refusal of a team submission this is, such as ITEM_UNAVAILABLE
+	 * Why the request failed, such as ITEM_UNAVAILABLE
 	 */
 	reason?: string;
 	/**
@@ -6861,16 +6859,15 @@ export type ProblemDetail = {
 	retryAfterSeconds?: number;
 	reviewId?: string;
 	slackError?: string;
-	state?: string;
 	status: number;
 	stop?: string;
 	supportedRef?: string;
 	title: string;
 	type?: ProblemType;
+	versionsEndedNow?: number;
+	versionsShortened?: number;
 	what?: string;
-	withholdingReason?: string;
-	workspaceByteBudget?: number;
-	workspaceBytes?: number;
+	withheldReason?: string;
 };
 
 export type ProblemSummary = {

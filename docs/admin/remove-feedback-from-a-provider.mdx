@@ -120,10 +120,15 @@ It keeps none for the person whose data it erased.
       The preview lists it under **Slack replies that Hephaestus deletes**.
       Remove it by hand only when the erasure lists it as **Hephaestus could not delete this reply**.
       When it ends with `&dm=unrecorded`, the reply is older than the recorded DM, and step 11 applies.
-    - `slack:<team>/<channel>?after=<question ts>&answers=<count>` stands for `<count>` answers in that DM that Slack did not confirm.
-      The first of them follows `<question ts>`.
-      Each can be in Slack or not. Search the DM and its threads after that time for replies with the metadata of step 9.
-      The question of such an answer has `slack_ts`, `slack_post_team_id` and `slack_post_channel_id`, and no `ANSWER` entry of its turn has `slack_ts`.
+    - `slack:<team>/<channel>?after=<question ts>&answers=<count>` lists `<count>` answers that may have an unconfirmed post in that DM.
+      Search the DM and its threads after `<question ts>` for replies with the metadata of step 9.
+      The question has `slack_ts`, `slack_post_team_id` and `slack_post_channel_id`.
+      If no `ANSWER` entry of the turn has `slack_ts`, Slack did not confirm the answer.
+      If Hephaestus posted the answer again, an `ANSWER` entry can have the `slack_ts` of the confirmed post.
+      If two messages have the same `entry_id` and the preview lists the `ts` of one, Hephaestus deletes that one.
+      Look for the other post with the same metadata and a different `ts`, also when the line names a teammate's DM.
+      Remove that other post by hand. Do not count the confirmed post as the earlier one.
+      If the preview lists no `ts` for that `entry_id`, remove every message that has it by hand.
     - `slack:<team>/<channel>?after=<question ts>&thread=<thread ts>&question=<entry id>` means that Hephaestus has no saved reply timestamp.
       Slack did not confirm the post, or an erasure redacted the answer before Hephaestus saved the timestamp.
       Search the DM after the question for the reply's metadata.

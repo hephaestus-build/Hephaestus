@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.provider;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import java.net.URI;
 import java.time.Instant;

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.handler;
 
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
@@ -47,7 +47,7 @@ public final class FeedbackDraftBuilder {
             List<AdmittedResultSnapshot> admitted,
             Set<UUID> publicResults,
             List<ResultHistoryEntry> historical,
-            Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors) {
+            Map<ComposedFeedback.Anchor, CommentAnchor> anchors) {
         return build(
                 new Source(
                         job.getId(),
@@ -68,7 +68,7 @@ public final class FeedbackDraftBuilder {
             List<AdmittedResultSnapshot> admitted,
             Set<UUID> publicResults,
             List<ResultHistoryEntry> historical,
-            Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors) {
+            Map<ComposedFeedback.Anchor, CommentAnchor> anchors) {
         var allowedResults = Set.copyOf(request.basisResultIds());
         @Nullable String publicationContext = request.publicComposition() ? request.publicationContext() : null;
         var byId = admitted.stream().collect(Collectors.toMap(AdmittedResultSnapshot::id, Function.identity()));
@@ -258,7 +258,7 @@ public final class FeedbackDraftBuilder {
             FeedbackCopyKind kind,
             int position,
             @Nullable String body,
-            @Nullable FeedbackAnchor anchor) {
+            @Nullable CommentAnchor anchor) {
         UUID id = FeedbackIds.copy(feedbackId, kind, position);
         return new FeedbackCopyInput(
                 id,

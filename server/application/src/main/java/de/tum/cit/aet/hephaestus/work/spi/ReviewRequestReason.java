@@ -49,6 +49,8 @@ public enum ReviewRequestReason {
     COMMIT_AUTHOR_UNKNOWN,
     /** Hephaestus could not read the commits of the work. The occasion is offered again before its deadline. */
     COMMITS_UNREADABLE,
+    /** The worker could not read the work on its last attempt. The pending request will retry. */
+    SOURCE_UNAVAILABLE,
     /** The occasion waits in its item's quiet window, which a newer occasion of the item extends up to the cap. */
     QUIET_WINDOW,
     /**

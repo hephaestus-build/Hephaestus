@@ -53,7 +53,10 @@ class ConnectionsComponentsArchTest extends HephaestusArchitectureTest {
     /** What the parts decide, as plain code. It is no part of the picture, because it loads, stores and calls nothing. */
     private static final String RULES = "rules";
 
-    private static final Set<String> PARTS = Set.of(CONNECTION, CLEANUP, WEBHOOK, INBOX, PROVIDER, RULES);
+    /** Plain interfaces and values that other modules use too. The table names the parts that may use each of them. */
+    private static final String CONTRACT = "contract";
+
+    private static final Set<String> PARTS = Set.of(CONNECTION, CLEANUP, WEBHOOK, INBOX, PROVIDER, RULES, CONTRACT);
 
     private static final String WORK = "work";
 
@@ -138,7 +141,7 @@ class ConnectionsComponentsArchTest extends HephaestusArchitectureTest {
     }
 
     @Test
-    void shouldPutEachTypeInOneOfTheFivePartsOrInTheRules() {
+    void shouldPutEachTypeInOneOfTheFivePartsOrInTheRulesOrTheContract() {
         assertThat(classes.stream()
                         .filter(ConnectionFoldersArchTest::inConnections)
                         .filter(type -> !type.getSimpleName().equals("package-info"))
