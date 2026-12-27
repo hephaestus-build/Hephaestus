@@ -1,11 +1,12 @@
 import { expect, fn, screen, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import { expectSettledVisible } from "@/stories/overlay";
 
 import { ReviewRepositoryDialog } from "./ReviewRepositoryDialog";
 
 const meta = preview.meta({
+	parameters: { docs: modalDocs },
 	component: ReviewRepositoryDialog,
 	args: {
 		workspaceSlug: "aet",

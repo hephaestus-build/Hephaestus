@@ -1,6 +1,6 @@
 import { type ComponentProps, useEffect, useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import { KeyboardShortcutsSheet } from "@/components/keyboard-shortcuts/KeyboardShortcutsSheet";
 import { Button } from "@/components/ui/button";
@@ -101,6 +101,7 @@ const meta = preview.meta({
 			)}
 		</Stateful>
 	),
+	parameters: { docs: modalDocs },
 	tags: ["autodocs"],
 });
 

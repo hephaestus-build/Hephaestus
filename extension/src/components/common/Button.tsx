@@ -6,7 +6,8 @@ export type ButtonVariant = "default" | "outline" | "ghost" | "destructive-outli
 export type ButtonSize = "default" | "sm" | "lg" | "icon";
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
-	default: "bg-primary text-primary-foreground hover:bg-primary/85",
+	default:
+		"bg-primary text-primary-foreground hover:bg-primary-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
 	outline: "border-input bg-background hover:bg-muted",
 	ghost: "hover:bg-muted",
 	"destructive-outline":

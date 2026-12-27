@@ -4,12 +4,13 @@ import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIssuanceHolds;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
-import de.tum.cit.aet.hephaestus.platform.egress.RestoredProviderChanges;
+import de.tum.cit.aet.hephaestus.accounts.restore.RestoreHold;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -27,7 +28,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class PublicAddressService implements RestoredProviderChanges {
+class PublicAddressService implements RestoreHold {
     private final PublicAddressRepository settings;
     private final PublicApiUrls urls;
     private final AccountIssuanceHolds accounts;
@@ -104,13 +105,18 @@ class PublicAddressService implements RestoredProviderChanges {
         return settings.storePublicAddressIfMissingWithoutWebhooks(configuredAddress()) == 1;
     }
 
+    @Override
+    public Duty duty() {
+        return Duty.PROVIDER_CHANGES;
+    }
+
     /**
      * Holds provider changes of a restored database without an address: nothing shows which server its webhooks and
-     * tokens belong to.
+     * tokens belong to, and the first start of the normal server would otherwise tie it to its own address.
      */
     @Override
     @Transactional
-    public void holdIfAddressMissing() {
+    public void holdAfterRestore(Instant restorePoint) {
         settings.insertUndecidedIfMissing();
         settings.holdProviderChangesIfAddressMissing();
     }

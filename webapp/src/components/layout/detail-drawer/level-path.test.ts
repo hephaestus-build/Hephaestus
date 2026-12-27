@@ -10,23 +10,24 @@ const onClose = vi.fn();
 const pathAt = levelPathAt(stack, {
 	pageLabel: "Practice setup",
 	labelOf: (entry, index) => `${entry.kind}#${index}`,
-	onClose,
 });
 
 describe("levelPathAt", () => {
 	it("puts the page first and names only the levels below the one asked for", () => {
-		expect(pathAt(1).behind).toStrictEqual([
+		expect(pathAt({ depth: 1, closeTo: onClose }).behind).toStrictEqual([
 			{ label: "Practice setup", depth: 0 },
 			{ label: "group#0", depth: 1 },
 		]);
 	});
 
 	it("gives the bottom level the page alone", () => {
-		expect(pathAt(0).behind).toStrictEqual([{ label: "Practice setup", depth: 0 }]);
+		expect(pathAt({ depth: 0, closeTo: onClose }).behind).toStrictEqual([
+			{ label: "Practice setup", depth: 0 },
+		]);
 	});
 
-	it("hands every level the same close, so a crumb closes down to its depth", () => {
-		pathAt(2).onClose(1);
+	it("routes a breadcrumb through the drawer that owns the exit", () => {
+		pathAt({ depth: 2, closeTo: onClose }).onClose(1);
 		expect(onClose).toHaveBeenCalledWith(1);
 	});
 });

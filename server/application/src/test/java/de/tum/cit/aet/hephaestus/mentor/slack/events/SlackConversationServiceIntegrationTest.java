@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.operator.OperatorStatementQuery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
@@ -77,7 +78,6 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.instance.OperatorStatementQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
@@ -2222,7 +2222,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
     private void setInstanceAndWorkspaceSupport() {
         jdbc.update(
-                "INSERT INTO instance_settings (id, support_resources) VALUES (1, ?)",
+                "INSERT INTO operator_statement (id, support_resources) VALUES (1, ?)",
                 "Counselling <help@example.org> & https://example.org/help");
         setWorkspaceSupport();
     }

@@ -40,7 +40,7 @@ export function CapMeter({ spendUsd, capUsd, percent, paused, label }: CapMeterP
 	const rounded = Math.round(percent);
 	// Comma, not an em-dash: screen readers render an em-dash inconsistently, and some spell it out.
 	const valueText = `${rounded}% used, ${formatCostUsd(spendUsd)} of ${formatCapUsd(capUsd)}`;
-	let tone = "bg-primary";
+	let tone = "bg-foreground";
 	if (paused || percent >= 100) {
 		tone = "bg-destructive";
 	} else if (percent >= BUDGET_WARN_PERCENT) {

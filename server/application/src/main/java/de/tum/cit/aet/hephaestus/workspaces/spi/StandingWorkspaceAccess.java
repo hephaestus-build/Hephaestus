@@ -13,4 +13,10 @@ public interface StandingWorkspaceAccess {
      * session token. It asks for no passkey and records no elevation.
      */
     boolean mayAdminister(long workspaceId, long accountId);
+
+    /**
+     * Whether the account may read the team workspace now, as {@code @workspaceSecure.isMember()} admits it on a request:
+     * as {@link #mayAdminister}, with a membership of any role.
+     */
+    boolean isMember(long workspaceId, long accountId);
 }

@@ -1,5 +1,5 @@
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import type { SlackChannelCandidate } from "@/api/types.gen";
 import { pending } from "@/test/async";
@@ -46,7 +46,7 @@ const candidates: SlackChannelCandidate[] = [
  */
 const meta = preview.meta({
 	component: AddChannelDialog,
-	parameters: { layout: "centered" },
+	parameters: { docs: modalDocs, layout: "centered" },
 	tags: ["autodocs"],
 	args: {
 		open: true,

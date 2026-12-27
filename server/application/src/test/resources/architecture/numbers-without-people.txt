@@ -355,6 +355,8 @@ ReviewItemCountsDTO.reviewed
 ReviewItemCountsDTO.withheld
 ReviewJobDTO.attempt
 ReviewJobDTO.exitCode
+ReviewLivePracticeDTO.finished
+ReviewLivePracticeDTO.listed
 ReviewMethodDTO.epoch
 ReviewOverviewDTO.resultsMarkedIncorrect  # results
 ReviewOverviewFeedbackCountsDTO.delivered  # feedback

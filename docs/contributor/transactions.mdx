@@ -178,7 +178,7 @@ Add it when a transaction takes it together with a lock that is.
 | 9 | The workspace's context fence (`ConversationContextFence`) | Exclusive to erase what turns read. A turn and a new review only try it. | An eraser, a turn, a review request |
 | 9a | The filing of a report (`ProductFeedbackFilingRepository`) | Exclusive | The draft of a report, its model calls, its routing, its filing and its follow-up in GitHub, a change by the person who sent it, an admin who resolves or reopens it (`FeedbackService.triage`), an erasure, a purge |
 | 10 | The sandbox, the turn, its run | The turn `FOR UPDATE`. The sandbox and the run shared, or exclusive to change them. | A turn, an erasure |
-| 11 | The review and the reviews that reuse its results, the item and its children, the submitted versions, the results, the feedback, the feedback copies, then the team redaction lock (`TeamRedactionLock`) before the first team message or team guidance row | `FOR UPDATE`, or shared to cite | Review admission, feedback, a retention, an erasure |
+| 11 | The review and the reviews that reuse its results, the item and its children, the revision of the review (`review_progress`), the submitted versions, the results, the feedback, the feedback copies, then the team redaction lock (`TeamRedactionLock`) before the first team message or team guidance row | `FOR UPDATE`, or shared to cite | Review admission, feedback, a retention, an erasure |
 | 12 | The main conversation rows of every tree | One `lockTreesOf` call | A conversation, an erasure |
 | 13 | Basis edges, then entries | `FOR UPDATE`, or shared to cite | A conversation, an erasure |
 | 14 | The mentor rows: the owner row, sources, requests, attempts, events, effects, messages, places | A run takes the owner row and the attempt. An eraser takes the other tables, each in one pass before its first delete. | A mentor run, a mentor eraser |
@@ -191,10 +191,11 @@ Add it when a transaction takes it together with a lock that is.
 | 20 | The row of the public activity choice (`PublicActivityChoice`), after the account of the admin | `FOR UPDATE` | A change by an instance admin (`PublicActivityPolicyService`), and `restore-close-public-pages.sql`, after the workspaces, the accounts and the instance settings |
 | 21 | The row of the feedback settings (`FeedbackSettings`), after the workspace | Changed by its version | A new workspace, and a pause or a resume of sending by an admin, which holds the workspace row `FOR UPDATE` first |
 | 22 | The silent mode row (`silent_mode`), after the account of the admin or of the erased person, or after the restore barrier in a recovery | Changed by one statement. The statement that turns it off names the revision that it read. An erasure clears the admin and the reason. | `SilentModeService`, `SilentModePersonDataCatalog`, and `restore-clone-lockdown.sql` |
-| 23 | The public address row (`connection_public_address`), after the admin account for a decision. A recovery and `restore-clone-lockdown.sql` write silent mode first. | `FOR UPDATE` for a decision, conditional update at startup or a webhook check | `PublicAddressService`, `ProviderChangesAdapter`, `RestoreBarrierEngagement` and `restore-clone-lockdown.sql` |
+| 23 | The public address row (`connection_public_address`), after the admin account for a decision. A recovery and `restore-clone-lockdown.sql` write silent mode first. | `FOR UPDATE` for a decision, conditional update at startup or a webhook check | `PublicAddressService`, `ProviderChangesAdapter` and `restore-clone-lockdown.sql` |
 | 24 | The row of the review settings (`ReviewSettings`), after the workspace | `FOR UPDATE` | An admin changes the review scope or generated paths. `ReviewSettingsService.update` locks the workspace row `FOR UPDATE` first. |
 | 25 | The key of a person's daily limit of reports (`ProductFeedbackRepository.lockSubmission`), after the workspace, if the report has one, and the write fence of the person | Exclusive | A report from **Send feedback**, unless an instance admin sends it (`FeedbackService.add`) |
 | 26 | The row of the GitHub destinations of reports (`ProductFeedbackDestination`), as the last lock of its transaction | Exclusive | The admission of a draft (`ProxyCallLedger.draftCall`) takes the filing, the run, the installation budget, the model and then this row. The end of a filing (`FilingService.ended`) takes the filing and then this row. An admin who changes the destinations (`DestinationService.update`), the refresh of the list of open public issues, and the erasure of that admin take only this row of the two. |
+| 27 | The row of the operator statement (`operator_statement`), after the account of the admin | Changed by one statement, which names the revision that it read. The first save inserts the row. | `OperatorStatementService` |
 
 Before the erasure steps start, the preparation cancels active review jobs.
 It settles each selected job that still needs settlement in a separate transaction.
@@ -404,6 +405,9 @@ Each of these takes a pair of locks against the table. Do not add one without it
   It permits the `KEY SHARE` lock that the foreign key of a new usage row takes after the call locks its budget.
   A purge also takes `FOR UPDATE`, which does not permit that lock.
   So a mentor call shares the workspace row before its budget (`MentorCallSourceReads.holdForCall`), and a purge waits for the whole call transaction.
+  The model call of a conversation turn locks its run first and does not share the workspace row.
+  If it meets a purge there, PostgreSQL aborts one of them with `40P01`.
+  The purge then runs again, and the sandbox calls again after a `503`.
   A hold locks the budget after the other rows of the call and reads the balance in a separate statement.
   The insert and the hold commit together before the provider receives the request.
   An installation model test or report draft locks the installation budget before the model.
@@ -480,6 +484,11 @@ Each of these takes a pair of locks against the table. Do not add one without it
   An update alone takes the results in no fixed order, and it can deadlock with a hold or with a deletion of results.
   The trigger function `end_setup_lineage` has such an update, for the results of a deleted setup.
   Only the removal of a workspace deletes setups. It locks and deletes all results of the workspace before that (`PracticesWorkspacePurgeAdapter`).
+- A transaction takes the row of `review_progress` only while it holds the row of that review.
+  The triggers of `review`, `review_practice` and `review_item` take it when a page would show the change, so a writer of such a change locks the review first.
+  An update of many reviews takes their rows in review ID order.
+  The erasure step that deletes review items locks the reviews of all of them in ID order before the first delete (`ScanReportReferencePersonDataStore`).
+  The cleanup of staged payloads skips a review that another transaction holds (`ReviewStagedPayloadRepository.discardUnusable`).
 - The step that clears the text of migrated results locks the results in ID order before their problems and marks (`PracticesPersonDataCatalog`).
   The writer of a mark also locks the result before the mark.
   The marks of a deleted result go in the commit that deletes the result, so no writer finds the result without its mark.
@@ -524,6 +533,7 @@ Each of these takes a pair of locks against the table. Do not add one without it
 
   A workspace purge or a restore must finish in the caller's transaction.
   Call every `hold` before the fence, then erase all batches in the same order.
+  Two owners of derived rows go in their `@Order`: Reviews (place 11) before the Mentor (place 12).
   `hold` is its own step because a collection removal and a channel erasure hold their source rows while they wait for the fence.
   The results go before the source rows because review admission locks a review before its item.
   Each `erase` refuses to run without the fence.

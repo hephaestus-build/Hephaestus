@@ -1,5 +1,5 @@
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import type { OutlineCollectionCandidate } from "@/api/types.gen";
 import { expectSettledVisible } from "@/stories/overlay";
@@ -13,8 +13,7 @@ const meta = preview.meta({
 	component: AddCollectionDialog,
 	parameters: {
 		layout: "centered",
-		// The dialog is a modal overlay: each story gets its own frame on the Docs page.
-		docs: { story: { inline: false, height: "600px" } },
+		docs: modalDocs,
 	},
 	tags: ["autodocs"],
 	args: {

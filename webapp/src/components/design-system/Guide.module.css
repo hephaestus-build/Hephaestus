@@ -1,0 +1,13 @@
+/* The guide supplies its own type scale and responsive page margins. */
+:global(.sbdocs-wrapper):has(.guide) {
+	padding: 0;
+	background: var(--background);
+}
+:global(.sbdocs-content):has(.guide) {
+	max-width: none;
+}
+.guide {
+	font-family: var(--font-sans);
+	background: var(--background);
+	color: var(--foreground);
+}

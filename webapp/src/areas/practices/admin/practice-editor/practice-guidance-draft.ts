@@ -48,7 +48,12 @@ export async function readSvgFile(file: File): Promise<{ svg: string } | { probl
 			problem: `“${file.name}” is larger than ${MAX_SVG_SIZE}. Simplify the drawing, then try again.`,
 		};
 	}
-	const svg = await file.text();
+	let svg: string;
+	try {
+		svg = await file.text();
+	} catch {
+		return { problem: `We could not read “${file.name}”. Choose the file again.` };
+	}
 	return svgProblem(svg) === "not-svg"
 		? { problem: `“${file.name}” is not an SVG file. Choose an SVG file.` }
 		: { svg };

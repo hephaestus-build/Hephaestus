@@ -29,25 +29,22 @@ export interface ProblemCardProps {
 	open?: DetailStackEntry;
 	/** Its place in the list, shown in a small circle before the summary where the list numbers them. */
 	number?: number;
-	/**
-	 * Drawn as a card that stands off its ground, with the feedback card's edge and faint shadow: the
-	 * developer's open observation, whose problems sit on a tinted body. Its next step sits under a
-	 * rule, and its words take the foreground so they read apart from the labels around them.
-	 */
-	raised?: boolean;
+	/** Emphasize the explanation and separate the next step from the evidence. */
+	emphasized?: boolean;
 }
 
 /** One problem under a Not met result: its severity, summary, explanation, evidence and next step. */
-export function ProblemCard({ problem, evidence, open, number, raised = false }: ProblemCardProps) {
+export function ProblemCard({
+	problem,
+	evidence,
+	open,
+	number,
+	emphasized = false,
+}: ProblemCardProps) {
 	const full = "citations" in problem ? problem : undefined;
 	const summary = problem.summary.trim();
 	return (
-		<div
-			className={cn(
-				"flex min-w-0 flex-col gap-2 rounded-xl border bg-background p-3",
-				raised && RAISED_CARD,
-			)}
-		>
+		<div className="flex min-w-0 flex-col gap-2 rounded-xl border bg-background p-3">
 			<div className="flex flex-wrap items-start gap-2">
 				{number !== undefined && (
 					// The list is an `ol`, so a screen reader counts it already. The number leads in its
@@ -74,36 +71,37 @@ export function ProblemCard({ problem, evidence, open, number, raised = false }:
 				</p>
 			</div>
 			{hasText(full?.explanation) && (
-				<ProblemProse raised={raised}>{full.explanation}</ProblemProse>
+				<ProblemProse emphasized={emphasized}>{full.explanation}</ProblemProse>
 			)}
 			{evidence}
 			{hasText(full?.nextStep) && (
-				<div className={cn("space-y-1 text-sm", raised && "border-t pt-2")}>
+				<div className={cn("space-y-1 text-sm", emphasized && "border-t pt-2")}>
 					{/* The feedback card's sign for what to do next, so a next step reads the same everywhere. */}
 					<p
 						className={cn(
 							"flex items-center gap-1.5",
-							raised ? "font-semibold text-muted-foreground" : "font-medium",
+							emphasized ? "font-semibold text-muted-foreground" : "font-medium",
 						)}
 					>
 						<FootprintsIcon aria-hidden className="size-3.5 shrink-0" />
 						Next step
 					</p>
-					<ProblemProse raised={raised}>{full.nextStep}</ProblemProse>
+					<ProblemProse emphasized={emphasized}>{full.nextStep}</ProblemProse>
 				</div>
 			)}
 		</div>
 	);
 }
 
-/** The feedback card's faint shadow, so the card stands off its ground. */
-const RAISED_CARD = "shadow-sm";
-
 // The review writes a problem's explanation and next step in Markdown.
-function ProblemProse({ children, raised }: { children: string; raised: boolean }) {
+function ProblemProse({ children, emphasized }: { children: string; emphasized: boolean }) {
 	return (
 		<div
-			className={cn(UNTRUSTED_MARKDOWN_PROSE, "text-sm text-pretty", raised && "text-foreground")}
+			className={cn(
+				UNTRUSTED_MARKDOWN_PROSE,
+				"text-sm text-pretty",
+				emphasized && "text-foreground",
+			)}
 		>
 			<UntrustedMarkdown>{children}</UntrustedMarkdown>
 		</div>
@@ -118,8 +116,8 @@ export interface ProblemListProps {
 	open?: (problemId: string) => DetailStackEntry;
 	/** Numbers the problems 1, 2, each in a small circle, in the order shown. */
 	numbered?: boolean;
-	/** Draws each problem as a raised card (`ProblemCardProps.raised`). */
-	raised?: boolean;
+	/** Emphasize the explanation and next step in each problem. */
+	emphasized?: boolean;
 }
 
 function positionOf(problem: ProblemEntry): number {
@@ -132,7 +130,7 @@ export function ProblemList({
 	evidence,
 	open,
 	numbered = false,
-	raised = false,
+	emphasized = false,
 }: ProblemListProps) {
 	// A summary carries no position; the list read sends summaries in the recorded order already.
 	const ordered = [...problems].sort((a, b) => positionOf(a) - positionOf(b));
@@ -145,7 +143,7 @@ export function ProblemList({
 						evidence={"citations" in problem ? evidence?.(problem) : undefined}
 						open={open?.(problem.id)}
 						number={numbered ? index + 1 : undefined}
-						raised={raised}
+						emphasized={emphasized}
 					/>
 				</li>
 			))}

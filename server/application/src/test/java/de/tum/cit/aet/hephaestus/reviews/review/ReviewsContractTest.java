@@ -14,6 +14,8 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCoverageDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDetailDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDifference;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewItemCountsDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLiveDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLivePracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewProgressDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewResultCountsDTO;
@@ -556,7 +558,32 @@ class ReviewsContractTest {
                 summary.audience(),
                 summary.reviewedVersion(),
                 summary.coverage(),
-                summary.change());
+                summary.change(),
+                live(summary));
+    }
+
+    /** A review whose content is not shown gives its status only, and a personal one gives no count. */
+    private static ReviewLiveDTO live(ReviewSummaryDTO summary) {
+        boolean shown = summary.contentState() == ReviewContentState.SHOWN;
+        boolean counted = summary.audience().kind() != ReviewAudience.PERSONAL;
+        return new ReviewLiveDTO(
+                "4d1f0c",
+                summary.status(),
+                false,
+                shown ? summary.stopReason() : null,
+                summary.practices().stream()
+                        .map(p -> new ReviewLivePracticeDTO(
+                                p.practiceSlug(),
+                                p.practiceName(),
+                                p.status(),
+                                p.reason(),
+                                counted ? p.itemCounts().listed() : null,
+                                counted
+                                        ? p.itemCounts().reviewed()
+                                                + p.itemCounts().withheld()
+                                                + p.itemCounts().notReviewed()
+                                        : null))
+                        .toList());
     }
 
     /** A practice whose every reviewed pair is Met. */

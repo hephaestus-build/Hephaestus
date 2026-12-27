@@ -54,29 +54,6 @@
 	}
 }
 
-@theme inline {
-	--animate-accordion-down: accordion-down 0.2s ease-out;
-	--animate-accordion-up: accordion-up 0.2s ease-out;
-
-	@keyframes accordion-down {
-		from {
-			height: 0;
-		}
-		to {
-			height: var(--accordion-panel-height, auto);
-		}
-	}
-
-	@keyframes accordion-up {
-		from {
-			height: var(--accordion-panel-height, auto);
-		}
-		to {
-			height: 0;
-		}
-	}
-}
-
 /* scroll-fade: a mask that fades the edge that still has content to scroll to. */
 @property --scroll-fade-t {
 	syntax: "<length-percentage>";
@@ -339,4 +316,73 @@
 
 @utility shimmer-once {
 	animation-iteration-count: 1;
+}
+
+/* The SDK keeps the mark mounted through dismissal. A key press switches it immediately. */
+@utility choice-mark {
+	@media (prefers-reduced-motion: no-preference) {
+		&:not(:focus-visible > *) {
+			transition:
+				opacity 120ms var(--ease-enter),
+				scale 120ms var(--ease-enter);
+			&[data-starting-style],
+			&[data-ending-style] {
+				opacity: 0;
+				scale: 0.72;
+			}
+			&[data-ending-style] {
+				transition-duration: 80ms;
+				transition-timing-function: var(--ease-exit);
+			}
+		}
+	}
+}
+
+/* The drag handle and action row in the catalog supply their own insets. */
+@utility accordion-card {
+	& > [data-slot="accordion-header"] > [data-slot="accordion-trigger"] {
+		@apply px-4 py-3 hover:bg-muted/50 hover:no-underline focus-visible:-outline-offset-2;
+	}
+	& > [data-slot="accordion-header"] + [data-slot="accordion-panel"] > div {
+		@apply px-4 pb-4;
+	}
+}
+
+/* Custom triggers can disclose a table row or a whole navigation section. Only a summary
+   animates its adjacent panel. Leave room for keyboard focus at the clip edge. */
+@utility disclosure-summary {
+	& + [data-slot="collapsible-panel"] {
+		@apply h-(--collapsible-panel-height) overflow-clip ps-5.5 text-sm leading-relaxed wrap-anywhere focus-within:overflow-visible;
+		@media (prefers-reduced-motion: no-preference) {
+			@apply transition-[height,opacity] duration-200 ease-enter;
+			&[data-starting-style],
+			&[data-ending-style] {
+				@apply h-0 opacity-0;
+			}
+			&[data-ending-style] {
+				@apply duration-150 ease-exit;
+			}
+		}
+	}
+}
+
+/* A composed field draws one boundary around the value and its actions. */
+@layer components {
+	.field-surface {
+		@apply rounded-md border border-control-edge bg-transparent shadow-xs dark:bg-input/30;
+	}
+}
+
+/* Leave space for the label at deep levels of a trace. */
+@utility waterfall-indent {
+	padding-inline-start: min(35%, calc((var(--waterfall-level) - 1) * var(--spacing) * 3));
+}
+
+@utility entry-segments {
+	& :is([data-slot="time-input-segment"], [data-slot="date-input-segment"]) {
+		@apply h-6 rounded-sm bg-transparent text-center leading-6 outline-none selection:bg-transparent selection:text-primary-foreground placeholder:text-muted-foreground focus:bg-primary focus:text-primary-foreground focus:placeholder:text-primary-foreground;
+		&[data-type="literal"] {
+			@apply whitespace-pre text-muted-foreground;
+		}
+	}
 }

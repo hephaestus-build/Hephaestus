@@ -22,6 +22,7 @@ import { paintedLayers } from "@/stories/focus";
  * choice reads as focused.
  */
 const meta = preview.meta({
+	tags: ["!dev"],
 	parameters: { layout: "padded", controls: { disable: true } },
 });
 
@@ -128,7 +129,7 @@ export const RadioCardTakesTheFocusRing = meta.story({
 	},
 });
 
-/** An invalid control keeps its error edge and ring on focus; the card adds the focus ring around it. */
+/** An invalid control keeps its error edge. The card alone shows keyboard focus. */
 export const InvalidCardKeepsTheErrorRing = meta.story({
 	render: () => (
 		<Specimen>
@@ -150,12 +151,13 @@ export const InvalidCardKeepsTheErrorRing = meta.story({
 		const cardEdge = getComputedStyle(card(control)).borderTopColor;
 		const rest = getComputedStyle(control);
 		const errorEdge = rest.borderTopColor;
-		const errorRing = rest.boxShadow;
+		await expect(paintedLayers(rest.boxShadow)).toEqual([]);
 
 		await userEvent.tab();
 		await expect(control).toHaveFocus();
 		await expect(getComputedStyle(card(control)).borderTopColor).not.toBe(cardEdge);
 		await expect(getComputedStyle(control).borderTopColor).toBe(errorEdge);
-		await expect(getComputedStyle(control).boxShadow).toBe(errorRing);
+		await expect(paintedLayers(getComputedStyle(control).boxShadow)).toEqual([]);
+		await expect(paintedLayers(getComputedStyle(card(control)).boxShadow)).toHaveLength(1);
 	},
 });

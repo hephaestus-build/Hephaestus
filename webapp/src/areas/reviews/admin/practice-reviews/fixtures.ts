@@ -2665,6 +2665,7 @@ function detailOf(summary: ReviewSummary, jobs: ReviewJob[] | null): ReviewDetai
 		runtime: jobs === null ? null : { jobs },
 		usage: usageOf(jobs ?? []),
 		generatedPaths: null,
+		live: { cursor: "cursor", status: summary.status, stopping: false, practices: [] },
 	};
 }
 

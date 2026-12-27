@@ -18,6 +18,7 @@ import {
 	CommandList as CommandListPrimitive,
 	Command as CommandPrimitive,
 	CommandSeparator as CommandSeparatorPrimitive,
+	CommandStatus as CommandStatusPrimitive,
 } from "@ui-sdk/react/command";
 import { SearchIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
@@ -40,10 +41,11 @@ type Styled<P> = Omit<P, "className"> & { className?: string };
  * **Use it** to find a page or run an action by name.
  * **Not for** choosing a form value. Use `Select`, with `SelectInput` for a long list.
  *
- * **Do** give each action a unique value and a short verb or page name.
- * **Don't** register a shortcut twice. CommandShortcut only displays the keys.
+ * Give each action a unique value and a short verb or page name. CommandShortcut displays
+ * keys that the application already handles. For remote results, pass `status` and use
+ * CommandStatus to distinguish a request in progress or a failed search from no matches.
  *
- * [UI SDK](https://ui-sdk.dev/docs/components/command) · [ARIA pattern](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/)
+ * [UI SDK](https://ui-sdk.dev/docs/react/components/command) · [ARIA pattern](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/)
  */
 function Command({ className, ...props }: Styled<ComponentProps<typeof CommandPrimitive>>) {
 	return (
@@ -103,7 +105,7 @@ function CommandInput({
 			<SearchIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
 			<CommandInputPrimitive
 				className={cn(
-					"flex h-10 w-full rounded-md bg-transparent py-3 text-sm outline-hidden placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50",
+					"flex h-10 w-full min-w-0 rounded-md bg-transparent py-3 text-base outline-hidden placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 md:text-sm",
 					className,
 				)}
 				{...props}
@@ -125,10 +127,20 @@ function CommandList({ className, ...props }: Styled<ComponentProps<typeof Comma
 	);
 }
 
-/**
- * UI SDK keeps it mounted while commands match and renders its message only while none does. Its own
- * `data-empty` decides only the padding.
- */
+/** Announce result counts, loading or failure without moving focus out of the search field. */
+function CommandStatus({
+	className,
+	...props
+}: Styled<ComponentProps<typeof CommandStatusPrimitive>>) {
+	return (
+		<CommandStatusPrimitive
+			className={cn("px-3 py-2 text-sm text-muted-foreground empty:p-0", className)}
+			{...props}
+		/>
+	);
+}
+
+/** Show a no-match message only after the search succeeds. */
 function CommandEmpty({
 	className,
 	...props
@@ -185,7 +197,7 @@ function CommandItem({ className, ...props }: Styled<ComponentProps<typeof Comma
 	return (
 		<CommandItemPrimitive
 			className={cn(
-				"relative flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-muted-foreground",
+				"relative flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-muted-foreground",
 				highlightedItem,
 				className,
 			)}
@@ -225,7 +237,7 @@ function CommandShortcut({ className, ...props }: ComponentProps<"kbd">) {
 	return (
 		<kbd
 			data-slot="command-shortcut"
-			className={cn("ml-auto font-sans text-xs tracking-widest text-muted-foreground", className)}
+			className={cn("ms-auto font-sans text-xs tracking-wide text-muted-foreground", className)}
 			{...props}
 		/>
 	);
@@ -243,6 +255,7 @@ export {
 	CommandItemText,
 	CommandList,
 	CommandSeparator,
+	CommandStatus,
 	CommandShortcut,
 };
 

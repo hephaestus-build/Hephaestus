@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
 	figureDescription,
@@ -109,6 +109,16 @@ describe("readSvgFile", () => {
 	it("reads the markup of an SVG file", async () => {
 		const svg = "<svg viewBox='0 0 1 1'></svg>";
 		await expect(readSvgFile(new File([svg], "a.svg"))).resolves.toStrictEqual({ svg });
+	});
+
+	it("offers a retry if the device no longer has the file", async () => {
+		const file = new File(["<svg></svg>"], "deleted.svg");
+		vi.spyOn(file, "text").mockRejectedValueOnce(
+			new DOMException("Not readable", "NotReadableError"),
+		);
+		await expect(readSvgFile(file)).resolves.toStrictEqual({
+			problem: "We could not read “deleted.svg”. Choose the file again.",
+		});
 	});
 
 	it("refuses a file that is not SVG, or too large to save", async () => {

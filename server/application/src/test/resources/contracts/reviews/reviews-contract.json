@@ -262,7 +262,28 @@
             }
           }
         ],
-        "change": null
+        "change": null,
+        "live": {
+          "cursor": "4d1f0c",
+          "status": "COMPLETE",
+          "stopping": false,
+          "practices": [
+            {
+              "slug": "tests-cover-changes",
+              "name": "tests-cover-changes",
+              "status": "DONE",
+              "listed": 40,
+              "finished": 40
+            },
+            {
+              "slug": "ci-runs-the-tests",
+              "name": "ci-runs-the-tests",
+              "status": "DONE",
+              "listed": 1,
+              "finished": 1
+            }
+          ]
+        }
       }
     },
     "repositoryCommitSchedule": {
@@ -535,6 +556,28 @@
           "baselineReviewId": "aaaa0000-0000-4000-8000-000000000011",
           "version": "SAME",
           "setup": "SAME"
+        },
+        "live": {
+          "cursor": "4d1f0c",
+          "status": "PARTIAL",
+          "stopping": false,
+          "stopReason": "BUDGET",
+          "practices": [
+            {
+              "slug": "tests-cover-changes",
+              "name": "tests-cover-changes",
+              "status": "DONE",
+              "listed": 40,
+              "finished": 40
+            },
+            {
+              "slug": "ci-runs-the-tests",
+              "name": "ci-runs-the-tests",
+              "status": "DONE",
+              "listed": 1,
+              "finished": 1
+            }
+          ]
         }
       }
     },
@@ -744,7 +787,21 @@
             }
           }
         ],
-        "change": null
+        "change": null,
+        "live": {
+          "cursor": "4d1f0c",
+          "status": "COMPLETE",
+          "stopping": false,
+          "practices": [
+            {
+              "slug": "flows-name-their-goal",
+              "name": "flows-name-their-goal",
+              "status": "DONE",
+              "listed": 1,
+              "finished": 1
+            }
+          ]
+        }
       }
     },
     "submittedVersionSchedule": {
@@ -961,6 +1018,20 @@
           "baselineReviewId": "bbbb0000-0000-4000-8000-000000000021",
           "version": "CHANGED",
           "setup": "SAME"
+        },
+        "live": {
+          "cursor": "4d1f0c",
+          "status": "COMPLETE",
+          "stopping": false,
+          "practices": [
+            {
+              "slug": "flows-name-their-goal",
+              "name": "flows-name-their-goal",
+              "status": "DONE",
+              "listed": 1,
+              "finished": 1
+            }
+          ]
         }
       }
     },
@@ -1138,7 +1209,19 @@
             }
           }
         ],
-        "change": null
+        "change": null,
+        "live": {
+          "cursor": "4d1f0c",
+          "status": "COMPLETE",
+          "stopping": false,
+          "practices": [
+            {
+              "slug": "small-pull-requests",
+              "name": "small-pull-requests",
+              "status": "DONE"
+            }
+          ]
+        }
       }
     },
     "submittedVersionHidden": {
@@ -1279,7 +1362,13 @@
             }
           }
         ],
-        "change": null
+        "change": null,
+        "live": {
+          "cursor": "4d1f0c",
+          "status": "COMPLETE",
+          "stopping": false,
+          "practices": []
+        }
       }
     },
     "submittedVersionUnavailable": {
@@ -1398,7 +1487,13 @@
         },
         "reviewedVersion": null,
         "coverage": [],
-        "change": null
+        "change": null,
+        "live": {
+          "cursor": "4d1f0c",
+          "status": "COMPLETE",
+          "stopping": false,
+          "practices": []
+        }
       }
     },
     "submittedVersionNextRequest": {
@@ -1615,6 +1710,20 @@
           "baselineReviewId": "bbbb0000-0000-4000-8000-000000000021",
           "version": "CHANGED",
           "setup": "SAME"
+        },
+        "live": {
+          "cursor": "4d1f0c",
+          "status": "COMPLETE",
+          "stopping": false,
+          "practices": [
+            {
+              "slug": "flows-name-their-goal",
+              "name": "flows-name-their-goal",
+              "status": "DONE",
+              "listed": 1,
+              "finished": 1
+            }
+          ]
         }
       }
     },
@@ -1824,7 +1933,23 @@
             }
           }
         ],
-        "change": null
+        "change": null,
+        "live": {
+          "cursor": "4d1f0c",
+          "status": "CANCELLED",
+          "stopping": false,
+          "stopReason": "TEAM_AI_NOT_PERMITTED",
+          "practices": [
+            {
+              "slug": "flows-name-their-goal",
+              "name": "flows-name-their-goal",
+              "status": "WITHHELD",
+              "reason": "TEAM_AI_NOT_PERMITTED",
+              "listed": 1,
+              "finished": 1
+            }
+          ]
+        }
       }
     }
   },

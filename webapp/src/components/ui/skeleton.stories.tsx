@@ -4,7 +4,6 @@ import preview from "#.storybook/preview";
 import { Skeleton } from "@/components/ui/skeleton";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
-/** Mirror the known layout inside its usual region. Mark that region busy and hide the placeholder shapes. */
 const meta = preview.meta({
 	component: Skeleton,
 	tags: ["autodocs"],
@@ -37,4 +36,10 @@ export const LoadingReviewList = meta.story({
 		}
 		await expectNoPageOverflow();
 	},
+});
+
+export const DarkMode = meta.story({
+	...LoadingReviewList.input,
+	tags: ["!dev", "!autodocs"],
+	globals: { theme: "dark", viewport: { value: "reflow" } },
 });

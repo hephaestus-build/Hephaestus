@@ -1,5 +1,5 @@
 import { expect, fn, userEvent, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import type { ConfigAuditEntryView } from "@/api/types.gen";
 import { expectSettledVisible } from "@/stories/overlay";
@@ -24,7 +24,7 @@ const baseEntry: ConfigAuditEntryView = {
 
 const meta = preview.meta({
 	component: ConfigAuditDetailSheet,
-	parameters: { layout: "fullscreen" },
+	parameters: { docs: modalDocs, layout: "fullscreen" },
 	tags: ["autodocs"],
 	args: {
 		entry: baseEntry,

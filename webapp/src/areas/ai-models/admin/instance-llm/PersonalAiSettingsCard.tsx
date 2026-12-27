@@ -393,7 +393,9 @@ function ModelField({ tier, description, models, savedId, value, onChange }: Mod
 			<Select
 				items={items}
 				value={value === undefined ? NO_MODEL : String(value)}
-				onValueChange={(next) => onChange(next === NO_MODEL ? undefined : Number(next))}
+				onValueChange={(next) =>
+					onChange(next === null || next === NO_MODEL ? undefined : Number(next))
+				}
 			>
 				<SelectTrigger className="w-full @md/field-group:w-56">
 					<SelectValue />

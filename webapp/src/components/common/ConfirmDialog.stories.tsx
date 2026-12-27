@@ -1,5 +1,5 @@
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { modalDocs } from "#.storybook/preview";
 
 import { expectControlOnScreen, expectDialogFitsViewport } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
@@ -37,7 +37,7 @@ function ClosingConfirm(props: ConfirmDialogProps<Row>) {
 
 const meta = preview.type<{ args: ConfirmDialogProps<Row> }>().meta({
 	component: ConfirmDialog<Row>,
-	parameters: { layout: "centered" },
+	parameters: { docs: modalDocs, layout: "centered" },
 	tags: ["autodocs"],
 	args: {
 		subject: row,

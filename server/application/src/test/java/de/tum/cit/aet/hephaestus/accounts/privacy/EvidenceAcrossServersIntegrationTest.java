@@ -10,6 +10,8 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.AppRole;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -17,6 +19,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAiChoices;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
@@ -490,6 +493,42 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(receipt);
         assertThat(b.inputs.list(next)).isEqualTo(files);
         assertThat(b.folder(next)).doesNotExist();
+    }
+
+    @Test
+    void shouldReadTheGitLabReceiptWhenAnErasedOidcAccountHasTheSameSubject() throws Exception {
+        var job = runningJob("oidc-receipt");
+        var server = new Server(temporary.resolve("a"), job);
+        var writer = person("74259");
+        server.captureKept(job, () -> server.recorder.recordWriter(writer)).close();
+
+        var accounts = context.getBean(AccountRepository.class);
+        var administrator = new Account("Erasure administrator");
+        administrator.setAppRole(AppRole.APP_ADMIN);
+        long administratorId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        var account = accounts.saveAndFlush(new Account("OIDC person"));
+        var issuer = context.getBean(IdentityProviderRepository.class)
+                .saveAndFlush(
+                        new IdentityProvider(IdentityProviderType.OIDC, "https://login-" + job.getId() + ".example"));
+        long providerId = Objects.requireNonNull(issuer.getId());
+        var identity = new Identity();
+        identity.setAccount(account);
+        identity.setProviderId(providerId);
+        identity.setProviderUserKey(writer.subject());
+        context.getBean(IdentityRepository.class).saveAndFlush(identity);
+
+        var personData = context.getBean(PersonDataService.class);
+        var preview = personData.preview(administratorId, Objects.requireNonNull(account.getId()), List.of());
+        var requestId = preview.request().getId();
+        personData.requestErasure(requestId, administratorId, true, false);
+        personData.run(requestId);
+
+        assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertThat(context.getBean(Removals.class).isRemoved(providerId, writer.subject(), null))
+                .isTrue();
+        assertThat(server.evidenceReceipts.currentCopy(job).orElseThrow().writers())
+                .contains(writer);
     }
 
     /** The erasure marks the receipt after the attempt read the copy and before it takes the copy over. */
