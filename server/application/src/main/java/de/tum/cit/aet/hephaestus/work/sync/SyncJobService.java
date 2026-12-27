@@ -133,7 +133,8 @@ public class SyncJobService implements SmartLifecycle {
         // Before the reap reads the job table, which a migration may hold: the refusal does not wait for it.
         if (!Boolean.TRUE.equals(transactionTemplate.execute(status -> syncJobRepository.maintenanceBarrierLifted())))
             throw new MaintenanceInProgressException();
-        reapAbandonedForConnection(request.workspaceId(), request.connectionId());
+        transactionTemplate.executeWithoutResult(status -> reapAbandoned(syncJobRepository.findAbandonedForConnection(
+                request.workspaceId(), request.connectionId(), ABANDON_THRESHOLD.toSeconds())));
         return requests.request(request, event).map(job -> new Started(job, handleOf(job)));
     }
 
@@ -400,11 +401,6 @@ public class SyncJobService implements SmartLifecycle {
         Integer reaped = transactionTemplate.execute(
                 status -> reapAbandoned(syncJobRepository.findAbandoned(names, ABANDON_THRESHOLD.toSeconds())));
         return reaped == null ? 0 : reaped;
-    }
-
-    private void reapAbandonedForConnection(long workspaceId, long connectionId) {
-        transactionTemplate.executeWithoutResult(status -> reapAbandoned(syncJobRepository.findAbandonedForConnection(
-                workspaceId, connectionId, ABANDON_THRESHOLD.toSeconds())));
     }
 
     private int reapAbandoned(List<SyncJob> stale) {
