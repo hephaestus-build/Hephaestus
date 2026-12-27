@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.version;
 
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.practices.version.dto.DefinitionSlugs;
+import de.tum.cit.aet.hephaestus.work.evidence.StrictJson;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -47,11 +48,11 @@ class WorkflowFiles {
     private final JsonMapper json;
 
     WorkflowFiles(JsonMapper json) {
-        this.json = json.rebuild()
+        // The stored file never changes, and the runner reads it too: a value that only Java converts would differ
+        // there.
+        this.json = StrictJson.configure(json.rebuild())
                 .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
                 .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
-                .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
-                .enable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
                 .enable(DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES)
                 .enable(DeserializationFeature.FAIL_ON_NULL_CREATOR_PROPERTIES)
                 .build();

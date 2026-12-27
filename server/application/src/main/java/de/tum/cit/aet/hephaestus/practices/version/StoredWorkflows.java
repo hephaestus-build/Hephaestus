@@ -45,8 +45,8 @@ public class StoredWorkflows implements PracticeWorkflows {
     }
 
     /**
-     * Refuses a definition that its package cannot check. Until a definition no longer holds the fields of a check, the
-     * item kind and the reads are in both, and Reviews captures the work from the definition.
+     * Refuses a definition that its package cannot check. The manifest repeats the item kind of the practice and the
+     * reads of the definition, and Reviews captures the work from the practice and the definition.
      */
     public void requireFit(
             long workspaceId, ItemKind kind, PracticeDefinition definition, @Nullable WorkflowPin workflow) {

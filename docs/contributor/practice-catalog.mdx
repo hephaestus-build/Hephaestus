@@ -125,15 +125,21 @@ A workflow package is a set of files that checks one or more practices.
 | `workflow.ts` | The entry point |
 | `lib/<name>.ts`, `prompts/<name>.md` | Code and prompts that the entry point uses |
 
+The save first changes each CRLF and each CR to LF, in every file. The stored text and the digest have only LF.
 The digest is the SHA-256 of all files in path order, with the byte length and a colon before each path and each text.
 `WorkflowFiles` refuses other paths, text that the database cannot store, and a package above its limits.
 
 A practice version names at most one package, and its own key in that package.
 An edit of the practice keeps the package. A version from the catalog names none.
-Until a definition no longer holds the item kind and the reads, they must agree with the manifest.
+The item kind of the practice and the reads of its definition must agree with the manifest.
 
-A new package does not change the [meaning key](#meaning-key), so the results stay current.
+A change of the package alone does not change the [meaning key](#meaning-key), so the results stay current.
+A practice with a script is an exception. Its script must go before it can name a package.
+That changes the review digest and starts a new key, so the earlier results become old.
 An earlier answer is used again only if the version names the same package and key.
+
+The table records no author. A practice version records who saved it, also when it names a package.
+A package that no practice version names stays until the workspace is purged.
 
 Another module asks `PracticeWorkflows` for the package of a version and for its files, and never reads the table.
 Row security shows the table only to a transaction that is bound to the workspace.

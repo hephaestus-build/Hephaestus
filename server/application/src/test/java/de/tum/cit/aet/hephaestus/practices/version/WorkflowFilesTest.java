@@ -89,6 +89,23 @@ class WorkflowFilesTest extends BaseUnitTest {
                 manifest("a duplicate key", "{\"format\"", "{\"name\":\"A\",\"format\"", "Correct workflow.json"),
                 manifest("a missing key", "\"runsTogether\":true,", "", "Correct workflow.json"),
                 manifest("a null step", "[{\"name\"", "[null,{\"name\"", "Correct workflow.json"),
+                manifest(
+                        "text for a switch",
+                        "\"runsTogether\":true",
+                        "\"runsTogether\":\"false\"",
+                        "Correct workflow.json"),
+                manifest(
+                        "a number for a switch",
+                        "\"runsTogether\":true",
+                        "\"runsTogether\":1",
+                        "Correct workflow.json"),
+                manifest("a number for a name", "\"Hand-off\"", "7", "Correct workflow.json"),
+                manifest("a switch for a purpose", "[\"check\"]", "[true]", "Correct workflow.json"),
+                manifest(
+                        "a number for a need",
+                        "\"sources\":[]",
+                        "\"sources\":[{\"source\":\"scm.pull-request.core\",\"need\":0}]",
+                        "Correct workflow.json"),
                 manifest("another format", "workflow/1", "workflow/2", "Set format to"),
                 manifest("an escaped NUL", "Hand-off", "Hand\\u0000off", "for the name"),
                 manifest("two lines", "Hand-off", "Hand\\noff", "for the name"),

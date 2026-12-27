@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="1798335300000-1" author="hephaestus">
-        <comment>A workflow package is a set of files that checks one or more practices. Each row is one version of a package and never changes. The files hold everything, also the manifest, so the digest covers all of it. The table names no person: the practice version that names the package says who saved it. The size check is for the escaped text, so it is wider than the limit of the server.</comment>
+        <comment>A workflow package is a set of files that checks one or more practices. Each row is one version of a package and never changes. The files hold everything, also the manifest, so the digest covers all of it. The table records no author. A practice version that names the package records who saved that practice version. A package that no version names has no recorded author. The size check is for the escaped text, so it is wider than the limit of the server.</comment>
         <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
 CREATE TABLE IF NOT EXISTS public.workflow_version (

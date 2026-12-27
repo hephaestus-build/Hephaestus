@@ -213,6 +213,11 @@ class PracticeWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .hasMessageContaining("Remove the script");
         assertThat(workflows.pinned(workspace, Set.of(id(practice.getCurrentVersion()))))
                 .isEmpty();
+
+        named(practice, workflow, "names-issue");
+        assertThatThrownBy(() -> versions.propose(
+                        practice, DefinitionTestFixtures.withScript(DEFINITION, "export default () => null;"), null))
+                .hasMessageContaining("Remove the script");
     }
 
     @Test
