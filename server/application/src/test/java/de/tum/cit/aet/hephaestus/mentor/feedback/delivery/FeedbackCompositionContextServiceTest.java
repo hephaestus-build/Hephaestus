@@ -54,6 +54,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @Tag("unit")
 class FeedbackCompositionContextServiceTest {
@@ -354,13 +355,14 @@ class FeedbackCompositionContextServiceTest {
         assertThat(service.conversationDecision(snapshot, current).decision()).isEqualTo(ConversationDecision.ADMIT);
     }
 
-    @Test
-    void shouldDeferReviewerFeedbackWhenThePracticeIsAboutTheReviewer() {
+    @ParameterizedTest
+    @ValueSource(strings = {"ASSIGNEE", "MERGER", "REVIEWER"})
+    void shouldAdmitConversationForEachAttributableRole(String role) {
         when(practices.versions(1, Set.of(8L)))
-                .thenReturn(Map.of(8L, PracticeContractFixtures.version(8, 1, "Focused tests", "REVIEWER")));
+                .thenReturn(Map.of(8L, PracticeContractFixtures.version(8, 1, "Focused tests", role)));
         assertThat(service.conversationDecision(snapshot, current))
-                .isEqualTo(new FeedbackCompositionContextService.ConversationAdmission(
-                        ConversationDecision.REVIEWER_DEFERRED, FeedbackStopReason.PUBLIC_SUBJECT_INELIGIBLE));
+                .isEqualTo(
+                        new FeedbackCompositionContextService.ConversationAdmission(ConversationDecision.ADMIT, null));
     }
 
     @Test

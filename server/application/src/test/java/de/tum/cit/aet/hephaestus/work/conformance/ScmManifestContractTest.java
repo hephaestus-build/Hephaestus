@@ -164,7 +164,12 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
         var item = new ItemRef(WORKSPACE, 17L, ScmItemEvents.PULL_REQUEST, 31L, 16L, null);
         String base = "a".repeat(40), head = "b".repeat(40);
         String subject = "owner/repo" + (manifest().kind() == IntegrationKind.GITLAB ? "!" : "#") + 42;
-        var target = new CommentTarget(item, integration, ScmVersion.pullRequest(base, head, "Change", null))
+        var reviewedVersion = ScmVersion.pullRequest(base, head, "Change", null);
+        var target = new CommentTarget(
+                        new CommentTarget.Item(
+                                item.workspaceId(), item.itemId(), item.kind().value()),
+                        integration,
+                        new CommentTarget.Version(reviewedVersion.value(), reviewedVersion.baseVersion()))
                 .at(new CommentTarget.Place(origin(), subject, 42L, base, head));
         var targets = new ScmCommentTargetResolver(connections);
         assertThat(targets.serverUrl(target, manifest().kind())).isEqualTo(origin());

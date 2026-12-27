@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.call.CallTranscript;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -245,6 +246,24 @@ class ComposerTranscriptTest {
                 .isEqualTo("text");
         assertThat(refusal(steps.get(1).get("request"), body -> messages(body).add(user("Two calls left."))))
                 .isEqualTo("text");
+    }
+
+    @Test
+    void shouldRefuseTheOtherPersonsAnswerEvenWhenTheirToolCallsHaveTheSameId() throws Exception {
+        var first = Objects.requireNonNull(
+                transcript.issued(FENCE, ComposerConversations.privateSession("first", "The admitted results.")));
+        var second = Objects.requireNonNull(
+                transcript.issued(FENCE, ComposerConversations.privateSession("second", "Another result.")));
+        assertThat(first).isNotEqualTo(second);
+        assertThat(transcript.issuedTo(FENCE, first, "CONVERSATION", "first")).isTrue();
+        assertThat(transcript.issuedTo(FENCE, first, "CONVERSATION", "second")).isFalse();
+        assertThat(transcript.issuedTo(FENCE, first, "PRACTICE_PAGE", "first")).isFalse();
+        var steps = conversation(COMPLETIONS);
+        assertThat(served(COMPLETIONS, steps.getFirst()).destination()).isEqualTo(first);
+        transcript.answered(FENCE, second, "call-1", CHECKED);
+        assertThat(refusal(steps.get(1).get("request"), body -> {})).isEqualTo("answer");
+        transcript.answered(FENCE, first, "call-1", CHECKED);
+        served(COMPLETIONS, steps.get(1));
     }
 
     @Test

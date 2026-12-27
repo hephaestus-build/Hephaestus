@@ -5,6 +5,8 @@
 **Authors:** Felix T.J. Dietrich
 **Amended by:** [Amendment of 2026-12-06](#amendment-of-2026-12-06-an-automatic-work-copy-keeps-the-seal-deadline) (accepted, Felix 12-05 call).
 
+**Amended:** 2026-12-27: decision 8 no longer has a second guardrail refusal as a reason, because those guardrails were never connected and are removed.
+
 **Amends:** [ADR 0086](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) decision 14. [ADR 0079](0079-one-agent-system.md) § Update — 2026-11-11: compose deadlines.
 
 **Builds on:** [ADR 0120](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md) (custody and the commit rule), [ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md) (the composer and the typed commands)

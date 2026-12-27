@@ -34,8 +34,12 @@ class RestoredPeopleAdapter implements RestoredPeople {
         boolean otherPerson = false;
         for (var link : links(addresses).toList()) {
             long owner = ownerOf(link);
-            boolean later = linkedAt != null && link.getLinkedAt().isAfter(linkedAt);
-            if (owner == accountId || (!later && accounts.neverClaimed(owner))) reached.add(owner);
+            boolean include = switch (AccountJoining.recovery(accountId, owner, linkedAt, link.getLinkedAt())) {
+                case INCLUDE -> true;
+                case EXCLUDE -> false;
+                case CHECK_UNCLAIMED -> accounts.neverClaimed(owner);
+            };
+            if (include) reached.add(owner);
             else otherPerson = true;
         }
         return new Owners(List.copyOf(reached), otherPerson);

@@ -14,8 +14,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadRequest;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadback;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
 import java.io.Serial;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -83,7 +81,7 @@ public class GitLabFeedbackCopyReader implements CommentCopyReader {
                     ? GitLabMrResolver.parseIssueSubjectExternalId(subject)
                     : GitLabMrResolver.parseSubjectExternalId(subject);
             var requested = copies.stream()
-                    .map(copy -> GitLabSyncConstants.extractNumericId(copy.externalRef()))
+                    .map(copy -> GitLabCalls.extractNumericId(copy.externalRef()))
                     .toList();
             var access = gitlab.ofWorkspace(workspace);
             var client = access.graphQl(GRAPHQL_TIMEOUT);
@@ -114,7 +112,7 @@ public class GitLabFeedbackCopyReader implements CommentCopyReader {
                 for (var note : notes.path("nodes")) {
                     String id = text(note, "id");
                     if (id == null) throw new UnreadableCopyException("A GitLab note has no identity");
-                    long numeric = GitLabSyncConstants.extractNumericId(id);
+                    long numeric = GitLabCalls.extractNumericId(id);
                     if (requested.contains(numeric) && found.put(numeric, note) != null)
                         throw new UnreadableCopyException("GitLab answered with one note twice");
                 }
@@ -134,8 +132,8 @@ public class GitLabFeedbackCopyReader implements CommentCopyReader {
                             target,
                             issue,
                             copy,
-                            found.get(GitLabSyncConstants.extractNumericId(copy.externalRef())),
-                            positioned.get(GitLabSyncConstants.extractNumericId(copy.externalRef())),
+                            found.get(GitLabCalls.extractNumericId(copy.externalRef())),
+                            positioned.get(GitLabCalls.extractNumericId(copy.externalRef())),
                             verifiedAuthor,
                             fullyRead))
                     .toList();
@@ -338,9 +336,9 @@ public class GitLabFeedbackCopyReader implements CommentCopyReader {
     private static CommentAnchor anchor(JsonNode position, @Nullable CommentAnchor cited, boolean moved) {
         Integer next = line(position, "new_line");
         Integer previous = line(position, "old_line");
-        boolean old = next == null || (previous != null && cited != null && cited.side() == CitationSide.OLD);
-        CitationSide side = old ? CitationSide.OLD : CitationSide.NEW;
-        String path = text(position, side == CitationSide.NEW ? "new_path" : "old_path");
+        boolean old = next == null || (previous != null && cited != null && cited.side() == CommentAnchor.Side.OLD);
+        CommentAnchor.Side side = old ? CommentAnchor.Side.OLD : CommentAnchor.Side.NEW;
+        String path = text(position, side == CommentAnchor.Side.NEW ? "new_path" : "old_path");
         if (path == null) throw new UnreadableCopyException("The provider omitted the note's path");
         var range = position.path("line_range");
         Integer end = old ? previous : next;

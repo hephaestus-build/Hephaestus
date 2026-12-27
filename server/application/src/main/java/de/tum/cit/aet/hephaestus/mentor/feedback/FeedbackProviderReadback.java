@@ -58,7 +58,10 @@ public class FeedbackProviderReadback {
                         copy.getPath() == null
                                 ? null
                                 : new CommentAnchor(
-                                        copy.getPath(), copy.getStartLine(), copy.getEndLine(), copy.getSide())))
+                                        copy.getPath(),
+                                        copy.getStartLine(),
+                                        copy.getEndLine(),
+                                        CommentSides.forComment(copy.getSide()))))
                 .toList();
         List<CopyReadback> observed = requested.stream()
                 .map(copy -> CopyReadback.refused(copy.copyId(), CopyReadback.Status.UNAVAILABLE))

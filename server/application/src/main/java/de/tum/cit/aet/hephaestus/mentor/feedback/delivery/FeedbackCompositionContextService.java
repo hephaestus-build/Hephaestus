@@ -240,7 +240,7 @@ public class FeedbackCompositionContextService {
             Result about, List<Result> support, PracticePageSupportReader.Selection selection, Instant now) {
         if (role(about) == null)
             return new PageAdmission(
-                    PracticePageDecision.UNATTRIBUTABLE_SUBJECT, FeedbackStopReason.PUBLIC_SUBJECT_INELIGIBLE);
+                    PracticePageDecision.UNATTRIBUTABLE_SUBJECT, FeedbackStopReason.RECIPIENT_UNAVAILABLE);
         if (gate.mode(about) == FeedbackMode.OFF)
             return new PageAdmission(PracticePageDecision.FEEDBACK_OFF, FeedbackStopReason.FEEDBACK_OFF);
         if (pageSupport.isBackfillOnly(about.getWorkspaceId(), support))
@@ -281,14 +281,14 @@ public class FeedbackCompositionContextService {
         Long developer = result.getDeveloperId();
         if (developer == null)
             return new ConversationAdmission(
-                    ConversationDecision.UNATTRIBUTABLE_SUBJECT, FeedbackStopReason.PUBLIC_SUBJECT_INELIGIBLE);
+                    ConversationDecision.UNATTRIBUTABLE_SUBJECT, FeedbackStopReason.RECIPIENT_UNAVAILABLE);
         if (review.origin() == ReviewOrigin.BACKFILL)
             return new ConversationAdmission(ConversationDecision.BACKFILL_QUIET, FeedbackStopReason.BACKFILL_QUIET);
         if (gate.mode(result) == FeedbackMode.OFF)
             return new ConversationAdmission(ConversationDecision.FEEDBACK_OFF, FeedbackStopReason.FEEDBACK_OFF);
-        if (!"AUTHOR".equals(role(result)))
+        if (role(result) == null)
             return new ConversationAdmission(
-                    ConversationDecision.REVIEWER_DEFERRED, FeedbackStopReason.PUBLIC_SUBJECT_INELIGIBLE);
+                    ConversationDecision.UNATTRIBUTABLE_SUBJECT, FeedbackStopReason.RECIPIENT_UNAVAILABLE);
         var check = gate.evaluateComposition(review, developer, List.of(result), FeedbackDestination.CONVERSATION);
         if (!check.allowed())
             return new ConversationAdmission(ConversationDecision.GATE_REFUSED, Objects.requireNonNull(check.reason()));

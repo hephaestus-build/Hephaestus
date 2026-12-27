@@ -41,8 +41,8 @@ class PrivateReadTest {
         var state = admission("Test the failure.");
         var files = ComposerTurns.workspace(Map.of(), new byte[0], state);
         PrivateFeedback.stageHistory(state, files);
-        var page = PrivateRead.of(state, files, PAGE, comment, mapper);
-        var notes = PrivateRead.of(state, files, CONVERSATION, comment, mapper);
+        var page = PrivateRead.of(state, files, PAGE, comment, false, mapper);
+        var notes = PrivateRead.of(state, files, CONVERSATION, comment, false, mapper);
         assertThat(page.complete()).isTrue();
         assertThat(notes.complete()).isTrue();
         assertThat(page.feedback()).containsExactlyInAnyOrder(comment, card, queued);
@@ -55,14 +55,24 @@ class PrivateReadTest {
     void shouldKeepTheWiderRecordForAMissingOrCutRead() {
         var state = admission("a".repeat(JsonText.BLOCK_LIMIT + 1));
         var files = ComposerTurns.workspace(Map.of(), new byte[0], state);
-        assertThat(PrivateRead.of(state, files, PAGE, comment, mapper).complete())
+        assertThat(PrivateRead.of(state, files, PAGE, comment, false, mapper).complete())
                 .isFalse();
         PrivateFeedback.stageHistory(state, files);
-        var cut = PrivateRead.of(state, files, PAGE, comment, mapper);
+        var cut = PrivateRead.of(state, files, PAGE, comment, false, mapper);
         assertThat(cut.complete()).isFalse();
         assertThat(cut.feedback()).containsExactlyInAnyOrder(comment, queued);
-        assertThat(PrivateRead.of(admission("ok"), files, CONVERSATION, null, mapper)
-                        .complete())
-                .isFalse();
+    }
+
+    @Test
+    void shouldDistinguishAnOmittedReviewFromAMissingReview() {
+        var state = admission("Test the failure.");
+        var files = ComposerTurns.workspace(Map.of(), new byte[0], state);
+        PrivateFeedback.stageHistory(state, files);
+
+        var omitted = PrivateRead.of(state, files, CONVERSATION, null, true, mapper);
+        assertThat(omitted.complete()).isTrue();
+        assertThat(omitted.feedback()).containsExactlyInAnyOrder(card, queued);
+        var missing = PrivateRead.of(state, files, CONVERSATION, null, false, mapper);
+        assertThat(missing.complete()).isFalse();
     }
 }

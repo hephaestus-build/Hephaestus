@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryComment;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryCommentWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryReceipt;
+import de.tum.cit.aet.hephaestus.mentor.feedback.CommentSides;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
@@ -337,6 +338,7 @@ public class FeedbackOwnCopyEditor {
 
     private static @Nullable CommentAnchor anchor(FeedbackCopy copy) {
         if (copy.getPath() == null) return null;
-        return new CommentAnchor(copy.getPath(), copy.getStartLine(), copy.getEndLine(), copy.getSide());
+        return new CommentAnchor(
+                copy.getPath(), copy.getStartLine(), copy.getEndLine(), CommentSides.forComment(copy.getSide()));
     }
 }

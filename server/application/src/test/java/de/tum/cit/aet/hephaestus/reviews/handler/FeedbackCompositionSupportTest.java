@@ -53,7 +53,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
-import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -158,8 +157,8 @@ class FeedbackCompositionSupportTest extends BaseUnitTest {
                         .map(id -> new AdmittedProblemSnapshot(id, mock(ProblemCandidate.class)))
                         .toList()));
         var anchors = Map.of(
-                new ComposedFeedback.Anchor(first, 0), new CommentAnchor("Menu.swift", 4, 4, CitationSide.NEW),
-                new ComposedFeedback.Anchor(second, 0), new CommentAnchor("Menu.swift", 9, 9, CitationSide.NEW));
+                new ComposedFeedback.Anchor(first, 0), new CommentAnchor("Menu.swift", 4, 4, CommentAnchor.Side.NEW),
+                new ComposedFeedback.Anchor(second, 0), new CommentAnchor("Menu.swift", 9, 9, CommentAnchor.Side.NEW));
         Function<String, FeedbackPackage> request = words -> new FeedbackPackage(
                 List.of(current.resultId()),
                 List.of(new ComposedFeedback(

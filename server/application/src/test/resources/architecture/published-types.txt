@@ -395,7 +395,6 @@ de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextPaths is a cl
 de.tum.cit.aet.hephaestus.work.sync.CronSchedules is a class
 de.tum.cit.aet.hephaestus.work.scm.gitlab.common.BaseGitLabProcessor is a class
 de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants is a class
-de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerPages is a class
 de.tum.cit.aet.hephaestus.work.submission.TeamProjectWorkEnd$Key is a class
 de.tum.cit.aet.hephaestus.workspaces.ProviderSync is a class
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceAdmission is a class

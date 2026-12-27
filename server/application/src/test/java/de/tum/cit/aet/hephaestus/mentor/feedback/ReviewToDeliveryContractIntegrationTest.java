@@ -19,11 +19,15 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
+import de.tum.cit.aet.hephaestus.agentruns.adapter.AgentPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
@@ -67,6 +71,8 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackReadbackObservedEvent;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
+import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.mentor.composer.ComposerTranscript;
 import de.tum.cit.aet.hephaestus.mentor.composer.CompositionClosing;
 import de.tum.cit.aet.hephaestus.mentor.composer.CompositionPlans;
 import de.tum.cit.aet.hephaestus.mentor.composer.CompositionSessions;
@@ -207,6 +213,7 @@ import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Meter;
@@ -225,6 +232,9 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Base64;
+import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -1145,6 +1155,17 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    private void addEarlierWriter(ClaimedReview earlier, UUID feedbackId, PersonCopyIdentity person) {
+        jdbc.update(
+                "INSERT INTO feedback_copied_identity(workspace_id, feedback_id, provider_type, provider_origin,"
+                        + " subject) VALUES (?, ?, ?, ?, ?)",
+                earlier.workspaceId(),
+                feedbackId,
+                person.providerType(),
+                person.providerOrigin(),
+                person.subject());
+    }
+
     /**
      * Feedback hands its own copy record on (#6506). The earlier review's feedback read a person whom none of its
      * results names. Feedback composed from it must name that person too, or their erasure would keep it.
@@ -1159,12 +1180,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .isTrue();
             assertThat(copiedIdentities.recorded(earlier.workspaceId(), List.of(first)))
                     .isEmpty();
-            jdbc.update(
-                    "INSERT INTO feedback_copied_identity(workspace_id, feedback_id, provider_type, provider_origin,"
-                            + " subject) VALUES (?, ?, 'GITHUB', 'https://github.com', ?)",
-                    earlier.workspaceId(),
-                    first,
-                    person.subject());
+            addEarlierWriter(earlier, first, person);
             deliveredOnTheWork(earlier.workspaceId(), first);
 
             try (var review = claim(earlier.work(), List.of(), false)) {
@@ -1188,12 +1204,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         var person = new PersonCopyIdentity("GITHUB", "https://github.com", "9001", null);
         try (var earlier = claimedReview(FeedbackMode.AUTOMATIC)) {
             UUID first = published(earlier, SUMMARY);
-            jdbc.update(
-                    "INSERT INTO feedback_copied_identity(workspace_id, feedback_id, provider_type, provider_origin,"
-                            + " subject) VALUES (?, ?, 'GITHUB', 'https://github.com', ?)",
-                    earlier.workspaceId(),
-                    first,
-                    person.subject());
+            addEarlierWriter(earlier, first, person);
             deliveredOnTheWork(earlier.workspaceId(), first);
             ReviewHistoryStartRows.set(jdbc, Instant.now());
 
@@ -1278,6 +1289,536 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 assertIncompleteRecord(review, published(review, PLACE_SUMMARY));
             }
         }
+    }
+
+    @FunctionalInterface
+    private interface PairCheck {
+        void check(ClaimedReview earlier, ClaimedReview review, long assignee, List<AdmittedResultDTO> pair);
+    }
+
+    private void twoPeople(List<PersonCopyIdentity> copies, PairCheck check) {
+        try (var earlier = claimedReview(FeedbackMode.AUTOMATIC)) {
+            var work = earlier.work();
+            var scenario = work.reviewed();
+            acceptsQuestions(scenario.workspace());
+            mayHaveMentor(earlier);
+            var member = data.member(earlier.workspaceId());
+            linkGitHubUser(
+                    member,
+                    work.provider(),
+                    "assignee",
+                    ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE));
+            long assignee = Objects.requireNonNull(member.getId());
+            mayHaveMentor(earlier.workspaceId(), assignee);
+            var practice = assigneePractice(earlier);
+            // The first pull request supplies the second occurrence each card needs.
+            admitPair(earlier, practice, assignee);
+            var repository = repositories
+                    .findByNameWithOwnerAndProviderId(work.repository(), gitHub())
+                    .orElseThrow();
+            var parent = items.findById(Objects.requireNonNull(scenario.item().getParentId()))
+                    .orElseThrow();
+            var author = users.findByNativeIdAndProviderId(work.authorNativeId(), gitHub())
+                    .orElseThrow();
+            try (var review = claimPull(
+                    scenario, repository, parent, author, work.authorNativeId(), work.provider(), 18, copies, false)) {
+                var pair = admitPair(review, practice, assignee);
+                check.check(earlier, review, assignee, pair);
+            }
+        }
+    }
+
+    private Practice assigneePractice(ClaimedReview earlier) {
+        var practice = versions.create(new PracticeVersionService.NewPractice(
+                earlier.workspaceId(),
+                "track-recovery",
+                earlier.item().kind(),
+                DefinitionTestFixtures.withAbout(DefinitionTestFixtures.definition(), AboutRole.ASSIGNEE),
+                null,
+                1,
+                earlier.developerId()));
+        jdbc.update(
+                "UPDATE practice SET feedback_mode='AUTOMATIC' WHERE workspace_id=? AND id=?",
+                earlier.workspaceId(),
+                practice.getId());
+        return practice;
+    }
+
+    @Test
+    void shouldComposeBothRolesOfOnePersonInOneConversation() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            acceptsQuestions(review.work().reviewed().workspace());
+            mayHaveMentor(review);
+            var pair = admitPair(review, assigneePractice(review), review.developerId());
+            var job = jobs.findById(review.identity().jobId()).orElseThrow();
+            var session = (CompositionSessions.Session) sessions()
+                    .next(
+                            job,
+                            review.identity(),
+                            Set.of(FeedbackDestination.ON_WORK, FeedbackDestination.PRACTICE_PAGE))
+                    .orElseThrow();
+            assertThat(session.scope()).isNull();
+            assertThat(session.destination()).isEqualTo(FeedbackDestination.CONVERSATION);
+            for (var row : pair)
+                assertThat(session.input()).contains(row.resultId().toString());
+        }
+    }
+
+    @Test
+    void shouldGiveTheAuthorAndAssigneeOnlyTheirOwnCardAndConversationNote() {
+        twoPeople(List.of(), (earlier, review, assignee, pair) -> {
+            var job = jobs.findById(review.identity().jobId()).orElseThrow();
+            // Neither file identifies the person its earlier problems belong to.
+            String problem = "An earlier export omitted the account balance";
+            String index = "Earlier private advice for the export author";
+            var retained = new TreeMap<>(continuation.retainedInputs(job));
+            retained.put(
+                    SandboxLayout.INPUTS_PREFIX + "history/problems.json",
+                    mapper.writeValueAsBytes(List.of(Map.of("summary", problem))));
+            retained.put("INDEX.md", index.getBytes(StandardCharsets.UTF_8));
+            // Both people may read the captured work itself.
+            retained.put("context/description.md", QUOTE.getBytes(StandardCharsets.UTF_8));
+            var storedBasis = compositionBases
+                    .findByWorkspaceIdAndJobId(review.workspaceId(), job.getId())
+                    .orElseThrow();
+            var staged = (ObjectNode) storedBasis.getPayload().path("files");
+            retained.forEach(
+                    (path, bytes) -> staged.put(path, Base64.getEncoder().encodeToString(bytes)));
+            storedBasis.setBasisDigest(ReviewCompositionBasis.digest(retained));
+            transactions.executeWithoutResult(status -> compositionBases.save(storedBasis));
+            var sessions = sessions();
+            var drafts = new EnumMap<FeedbackDestination, String>(FeedbackDestination.class);
+            var transcript = context.getBean(ComposerTranscript.class);
+            var fence = new AgentRunFence(job.getRunId(), review.workspaceId(), ReviewRunKind.epoch(job.getAttempt()));
+            var erased = new PersonScope(assignee, List.of(), List.of());
+            assertSelectedByResult(review, erased);
+            assertSelectedByResult(review, new PersonScope(review.developerId(), List.of(), List.of()));
+            var finished = new HashSet<String>();
+            for (int i = 0; i < 4; i++) {
+                var session = (CompositionSessions.Session)
+                        sessions.next(job, review.identity(), Set.of(FeedbackDestination.ON_WORK), finished)
+                                .orElseThrow();
+                transcript.issued(fence, session);
+                var key = Objects.requireNonNull(session.scope());
+                assertThat(finished.add(key + "/" + session.destination())).isTrue();
+                String prompt = session.input() + session.tools() + session.finish();
+                var own = pair.stream()
+                        .filter(row -> prompt.contains(row.resultId().toString()))
+                        .toList();
+                assertThat(own).hasSize(1);
+                var row = own.getFirst();
+                var other = pair.getFirst().equals(row) ? pair.getLast() : pair.getFirst();
+                String words = Objects.requireNonNull(row.summary());
+                assertThat(prompt)
+                        .contains(QUOTE, words, row.practiceSlug())
+                        .doesNotContain(
+                                problem,
+                                index,
+                                other.practiceSlug(),
+                                Objects.requireNonNull(other.summary()),
+                                other.problems().getFirst().id().toString());
+                var deadline = Instant.now().plusSeconds(60);
+                var previous = drafts.get(session.destination());
+                if (previous != null) {
+                    var swapped = sessions.tool(
+                            job, review.identity(), toolCall(session, "publish_package", draft(previous), deadline));
+                    assertThat(swapped.published()).isFalse();
+                    assertThat(swapped.text()).contains("Unknown draftId");
+                }
+                var checked = sessions.tool(
+                        job,
+                        review.identity(),
+                        toolCall(session, "check_package", privateDraft(session.destination(), row, words), deadline));
+                assertThat(checked.text()).contains("draftId");
+                var draftId = mapper.readTree(checked.text()).path("draftId").asString();
+                drafts.put(session.destination(), draftId);
+                var published = sessions.tool(
+                        job, review.identity(), toolCall(session, "publish_package", draft(draftId), deadline));
+                assertThat(published.published()).as(published.text()).isTrue();
+            }
+            for (var row : pair) {
+                long person = row.practiceSlug().equals(review.practiceSlug()) ? review.developerId() : assignee;
+                var other = pair.getFirst().equals(row) ? pair.getLast() : pair.getFirst();
+                var stored = jdbc.queryForList("""
+                            SELECT f.destination, f.body, f.composition::text AS proof, f.state,
+                                   bool_and(r.person_account_id = f.person_account_id) AS own,
+                                   bool_or(r.id = ?) AS cited
+                            FROM feedback f JOIN text_source b ON b.feedback_id=f.id AND b.workspace_id=f.workspace_id
+                            JOIN result r ON r.id=b.result_id AND r.workspace_id=b.workspace_id
+                            WHERE f.workspace_id=? AND f.review_id=? AND f.person_account_id=?
+                            GROUP BY f.id
+                            """, row.resultId(), review.workspaceId(), review.reviewId(), person);
+                assertThat(stored)
+                        .extracting(piece -> piece.get("destination"))
+                        .containsExactlyInAnyOrder("PRACTICE_PAGE", "CONVERSATION");
+                assertThat(stored).allSatisfy(piece -> {
+                    assertThat(piece).containsEntry("own", true).containsEntry("cited", true);
+                    assertThat(piece.get("state")).isIn("READY", "DELIVERED");
+                    assertThat(piece.toString())
+                            .contains(Objects.requireNonNull(row.summary()))
+                            .doesNotContain(
+                                    Objects.requireNonNull(other.summary()),
+                                    other.resultId().toString());
+                });
+            }
+            for (long person : List.of(review.developerId(), assignee)) {
+                var scope = new PersonScope(person, List.of(), List.of());
+                var store = feedbackStore();
+                var exported = Objects.requireNonNull(
+                        transactions.execute(status -> PersonDataBundles.records(store, store.select(scope), scope)));
+                assertThat(exported)
+                        .filteredOn(row -> row.has("body"))
+                        .extracting(row -> row.path("id").asString())
+                        .containsExactlyInAnyOrderElementsOf(privateRows(review, person).stream()
+                                .map(piece -> piece.getId().toString())
+                                .toList());
+            }
+            var store = agentStore("composer_transcript_part");
+            var trace = agentStore("review_composition_basis");
+            var parts = store.select(erased);
+            var bases = trace.select(erased);
+            assertThat(parts.rows()).isNotEmpty();
+            assertThat(bases.rows()).isNotEmpty();
+            transactions.executeWithoutResult(status -> {
+                trace.erase(bases, erased);
+                store.erase(parts, erased);
+            });
+            assertThat(store.select(erased).rows()).isEmpty();
+            assertThat(trace.select(erased).rows()).isEmpty();
+            eraseFeedback(erased);
+            assertThat(privateRows(review, review.developerId())).hasSize(2);
+            assertThat(privateRows(review, assignee)).isEmpty();
+        });
+    }
+
+    private PersonDataContributor agentStore(String name) {
+        return context.getBean(AgentPersonDataCatalog.class).contributors().stream()
+                .filter(store -> store.store().equals(name))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private void assertSelectedByResult(ClaimedReview review, PersonScope person) {
+        assertThat(agentStore("review_job").select(person).rows())
+                .anySatisfy(row -> assertThat(row.columns())
+                        .containsEntry("id", review.identity().jobId().toString()));
+    }
+
+    private PersonDataContributor feedbackStore() {
+        return practicesStore("feedback");
+    }
+
+    private PersonDataContributor practicesStore(String name) {
+        return context.getBean(PracticesPersonDataCatalog.class).contributors().stream()
+                .filter(candidate -> candidate.store().equals(name))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    /** As an erasure request does: it selects first, and the copies go before their feedback. */
+    private void eraseFeedback(PersonScope person) {
+        var copyStore = practicesStore("feedback_copy");
+        var store = feedbackStore();
+        var selectedCopies = copyStore.select(person);
+        var selection = store.select(person);
+        transactions.executeWithoutResult(status -> copyStore.erase(selectedCopies, person));
+        transactions.executeWithoutResult(status -> store.erase(selection, person));
+    }
+
+    private List<Feedback> privateRows(ClaimedReview review, long person) {
+        return feedback
+                .findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc(review.workspaceId(), review.reviewId())
+                .stream()
+                .filter(row -> row.getDestination() != FeedbackDestination.ON_WORK && row.getDeveloperId() == person)
+                .toList();
+    }
+
+    @Test
+    void shouldSettleOpenFeedbackOfTheOtherPersonWhenErasureCancelsTheJob() {
+        twoPeople(List.of(), (earlier, review, assignee, pair) -> {
+            var erased = new PersonScope(assignee, List.of(), List.of());
+            var store = agentStore("review_job");
+            var selected = store.select(erased);
+            store.prepareErasure(selected, erased);
+            assertThat(PostgreSQLTestContainer.ownerJdbc()
+                            .queryForObject(
+                                    """
+                    SELECT state || '/' || reason FROM review_feedback WHERE workspace_id=? AND review_id=?
+                    AND audience='PERSON' AND account_id=?
+                    """, String.class, review.workspaceId(), review.reviewId(), review.developerId()))
+                    .isEqualTo("SILENT/NO_FEEDBACK");
+        });
+    }
+
+    @Test
+    void shouldCloseOnlyTheAnsweredPersonsFeedbackWithoutASession() {
+        twoPeople(List.of(), (earlier, review, assignee, pair) -> {
+            var author = pair.stream()
+                    .filter(row -> "The export loses the failure cause".equals(row.summary()))
+                    .findFirst()
+                    .orElseThrow();
+            UUID prior = earlierFeedback(
+                    review, author.resultId(), author.problems().getFirst().id());
+            answer(review, prior, FeedbackResolution.DISAGREE, Instant.now().minusSeconds(1));
+            review.inputs().close();
+            var sealed = jobs.findById(review.identity().jobId()).orElseThrow();
+            composeRun(sealed);
+            var job = claimCompositionAgain(sealed);
+            try (var restored = continuation.restore(job)) {
+                assertThat(restored.retained()).isNotNull();
+                var sessions = sessions();
+                var stops = new HashMap<String, CompositionStop>();
+                var finished = Set.of(FeedbackDestination.ON_WORK);
+                for (int i = 0; i < 2; i++) {
+                    var session =
+                            (CompositionSessions.Session) sessions.next(job, identity(job), finished, stops.keySet())
+                                    .orElseThrow();
+                    assertThat(session.input()).contains("The recovery plan lacks a retry check");
+                    stops.put(
+                            Objects.requireNonNull(session.scope()) + "/" + session.destination(),
+                            CompositionStop.STEP_LIMIT);
+                }
+                assertThat(sessions.next(job, identity(job), finished, stops.keySet()))
+                        .isEmpty();
+                assertThat(closing().close(job, identity(job), Map.of(), stops)).isNull();
+                assertThat(privateRows(review, review.developerId()))
+                        .extracting(Feedback::getStopReason)
+                        .containsExactly(FeedbackStopReason.NOTHING_NEW, FeedbackStopReason.NOTHING_NEW);
+                assertThat(privateRows(review, assignee))
+                        .extracting(Feedback::getStopReason)
+                        .containsExactly(FeedbackStopReason.STEP_LIMIT, FeedbackStopReason.STEP_LIMIT);
+            }
+        });
+    }
+
+    @Test
+    void shouldKeepOnePersonsLimitSeparateFromTheOtherPersonsRetry() {
+        twoPeople(List.of(), (earlier, review, assignee, pair) -> {
+            var job = jobs.findById(review.identity().jobId()).orElseThrow();
+            var scopes = compositionAdmissions.privateScopes(job);
+            assertThat(scopes).hasSize(2);
+            var first = scopes.getFirst();
+            var second = scopes.getLast();
+            var stops = Map.of(
+                    first + "/PRACTICE_PAGE",
+                    CompositionStop.STEP_LIMIT,
+                    first + "/CONVERSATION",
+                    CompositionStop.STEP_LIMIT,
+                    second + "/PRACTICE_PAGE",
+                    CompositionStop.PROVIDER,
+                    second + "/CONVERSATION",
+                    CompositionStop.PROVIDER);
+            assertThat(closing()
+                            .close(
+                                    job,
+                                    review.identity(),
+                                    Map.of(FeedbackDestination.ON_WORK, CompositionStop.NO_DECISION),
+                                    stops))
+                    .isEqualTo(CompositionStop.PROVIDER);
+            var retry = (CompositionSessions.Session) sessions()
+                    .next(job, review.identity(), Set.of(FeedbackDestination.ON_WORK), Set.of())
+                    .orElseThrow();
+            assertThat(retry.scope()).isEqualTo(second);
+            var waiting =
+                    retry.input().contains("The export loses the failure cause") ? review.developerId() : assignee;
+            assertThat(privateRows(review, waiting)).isEmpty();
+            assertThat(privateRows(review, waiting == assignee ? review.developerId() : assignee))
+                    .extracting(Feedback::getStopReason)
+                    .containsExactly(FeedbackStopReason.STEP_LIMIT, FeedbackStopReason.STEP_LIMIT);
+        });
+    }
+
+    @Test
+    void shouldWithholdForBothPeopleBeforeAnySessionStarts() {
+        twoPeople(List.of(), (earlier, review, assignee, pair) -> {
+            var job = jobs.findById(review.identity().jobId()).orElseThrow();
+            assertThat(closing().withholdOpen(job, review.identity(), CompositionStop.NO_AI))
+                    .isNull();
+            for (var row : pair) {
+                long person = row.practiceSlug().equals(review.practiceSlug()) ? review.developerId() : assignee;
+                var pieces = privateRows(review, person);
+                assertThat(pieces)
+                        .extracting(Feedback::getDestination)
+                        .containsExactlyInAnyOrder(FeedbackDestination.PRACTICE_PAGE, FeedbackDestination.CONVERSATION);
+                assertThat(pieces).allSatisfy(piece -> {
+                    assertThat(piece.getState()).isEqualTo(FeedbackState.WITHHELD);
+                    assertThat(piece.getStopReason()).isEqualTo(FeedbackStopReason.NO_AI);
+                    assertThat(basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(
+                                    review.workspaceId(), piece.getId()))
+                            .extracting(TextSource::getResultId)
+                            .contains(row.resultId())
+                            .doesNotContain(
+                                    (pair.getFirst().equals(row) ? pair.getLast() : pair.getFirst()).resultId());
+                });
+            }
+        });
+    }
+
+    @Test
+    void shouldKeepOnlyThePieceWhoseSessionDidNotReadTheErasedPersonsWords() {
+        var writer = new PersonCopyIdentity("GITHUB", "https://github.com", "9001", null);
+        var earlierWriter = new PersonCopyIdentity("GITHUB", "https://github.com", "9002", null);
+        twoPeople(List.of(writer), (earlier, review, assignee, pair) -> {
+            // The same person has a note from another job, before the assignee contributed to the work.
+            for (var current : List.of(earlier, review)) {
+                var job = jobs.findById(current.identity().jobId()).orElseThrow();
+                var admitted = compositionAdmissions.admittedResponse(job).admitted();
+                if (current.equals(review)) {
+                    var note = privateRows(earlier, earlier.developerId()).getFirst();
+                    addEarlierWriter(earlier, note.getId(), earlierWriter);
+                    var author = pair.stream()
+                            .filter(row -> row.practiceSlug().equals(review.practiceSlug()))
+                            .findFirst()
+                            .orElseThrow();
+                    var history = compositionAdmissions.publicFeedbackHistory(review.identity());
+                    compositionAdmissions.publishPackage(
+                            review.identity(), composition(author, PLACE_SUMMARY, history.publicationContext()));
+                    assertThat(compositionAdmissions.preparedReview(job)).isPresent();
+                }
+                var sessions = sessions();
+                var done = new HashSet<String>();
+                for (int i = 0; i < 4; i++) {
+                    var next = sessions.next(job, current.identity(), Set.of(FeedbackDestination.ON_WORK), done);
+                    if (next.isEmpty()) break;
+                    var session = (CompositionSessions.Session) next.orElseThrow();
+                    done.add(session.scope() + "/" + session.destination());
+                    var row = admitted.stream()
+                            .filter(result ->
+                                    session.input().contains(result.resultId().toString()))
+                            .findFirst()
+                            .orElseThrow();
+                    boolean author = row.practiceSlug().equals(current.practiceSlug());
+                    String words;
+                    if (current.equals(earlier)) {
+                        if (!author || session.destination() != FeedbackDestination.CONVERSATION) continue;
+                        words = SUMMARY;
+                    } else if (author) {
+                        if (session.destination() != FeedbackDestination.PRACTICE_PAGE) continue;
+                        assertThat(session.input()).contains(PLACE_SUMMARY);
+                        words = Objects.requireNonNull(row.summary());
+                    } else {
+                        assertThat(session.input()).doesNotContain(PLACE_SUMMARY, SUMMARY);
+                        var sources = Objects.requireNonNull(
+                                toolTrace.sources(current.identity(), session.destination(), session.scope()));
+                        assertThat(sources.feedback())
+                                .doesNotContain(
+                                        compositionAdmissions
+                                                .preparedReview(job)
+                                                .orElseThrow()
+                                                .id(),
+                                        privateRows(earlier, earlier.developerId())
+                                                .getFirst()
+                                                .getId());
+                        words = Objects.requireNonNull(row.summary());
+                    }
+                    var deadline = Instant.now().plusSeconds(60);
+                    var check = sessions.tool(
+                            job,
+                            current.identity(),
+                            toolCall(
+                                    session,
+                                    "check_package",
+                                    privateDraft(session.destination(), row, words),
+                                    deadline));
+                    assertThat(check.text()).contains("draftId");
+                    var id = mapper.readTree(check.text()).path("draftId").asString();
+                    assertThat(sessions.tool(
+                                            job,
+                                            current.identity(),
+                                            toolCall(session, "publish_package", draft(id), deadline))
+                                    .published())
+                            .isTrue();
+                    if (current.equals(earlier)) break;
+                }
+                assertThat(privateRows(current, current.developerId())).hasSize(1);
+            }
+            var piece = privateRows(review, review.developerId()).getFirst();
+            assertThat(copiedIdentities
+                            .recorded(review.workspaceId(), List.of(piece.getId()))
+                            .get(piece.getId()))
+                    .contains(writer);
+            // The author's earlier feedback reached the job receipt, but neither assignee session read it.
+            assertThat(custody.find(
+                                    review.workspaceId(),
+                                    List.of(review.identity().jobId()))
+                            .copiedIdentities())
+                    .extracting(PersonCopyIdentity::subject)
+                    .contains(earlierWriter.subject());
+            assertThat(privateRows(review, assignee)).hasSize(2).allSatisfy(row -> {
+                assertThat(row.isCopiedIdentitiesRecorded()).isTrue();
+                assertThat(copiedIdentities
+                                .recorded(review.workspaceId(), List.of(row.getId()))
+                                .get(row.getId()))
+                        .contains(writer)
+                        .doesNotContain(earlierWriter);
+            });
+            // An erasure refuses while the comment is still on its way to the work.
+            ActionTestSupport.drain(executor, jdbc);
+            eraseFeedback(new PersonScope(
+                    assignee, List.of(new PersonIdentity(gitHub(), writer.subject(), null)), List.of()));
+            assertThat(privateRows(review, review.developerId())).isEmpty();
+            assertThat(privateRows(earlier, earlier.developerId())).hasSize(1);
+        });
+    }
+
+    private List<AdmittedResultDTO> admitPair(ClaimedReview review, Practice practice, long assignee) {
+        var pending = review.pending();
+        admissions.assigned(
+                new ReviewAdmissionData.Pending(pending.scenario(), pending.review(), pending.jobId(), assignee),
+                practice);
+        // The capture read the same sources for both practices. A result without them never becomes private feedback.
+        jdbc.update("""
+                UPDATE review_practice added SET capture_decision=own.capture_decision FROM review_practice own
+                WHERE own.workspace_id=added.workspace_id AND own.review_id=added.review_id AND own.practice_id=?
+                AND added.workspace_id=? AND added.review_id=? AND added.practice_id=?
+                """, review.practiceId(), review.workspaceId(), review.reviewId(), practice.getId());
+        var author =
+                request(review, "The export loses the failure cause").results().getFirst();
+        var other = request(review, "The recovery plan lacks a retry check")
+                .results()
+                .getFirst();
+        var response = admitStaged(
+                review.identity(),
+                new AdmissionRequestDTO(
+                        3,
+                        review.reviewId(),
+                        review.identity().jobId(),
+                        review.identity().attempt(),
+                        List.of(
+                                author,
+                                new SubmittedResultDTO(
+                                        practice.getSlug(),
+                                        other.itemId(),
+                                        other.itemVersion(),
+                                        other.candidate(),
+                                        other.readReceipts())),
+                        List.of(),
+                        null));
+        assertThat(response.admitted())
+                .as("Expected both practices to be admitted. Withheld practices: %s", response.withheld())
+                .hasSize(2);
+        return response.admitted();
+    }
+
+    private JsonNode privateDraft(FeedbackDestination destination, AdmittedResultDTO row, String words) {
+        var draft = mapper.createObjectNode();
+        var piece = draft.putArray("feedback")
+                .addObject()
+                .put("destination", destination.name())
+                .put("practiceSlug", row.practiceSlug())
+                .put("action", "NEW")
+                .put("title", words);
+        piece.putArray("basedOn").add(row.resultId().toString());
+        if (destination == FeedbackDestination.PRACTICE_PAGE)
+            piece.put("body", words + ". This makes a failed export hard to diagnose.")
+                    .put("nextStep", "Check the failure path before the next release.");
+        else
+            piece.putObject("notes")
+                    .put("situation", words)
+                    .put("capability", "Explain how a failed export recovers.")
+                    .put("evidenceSummary", words)
+                    .put("inConversationLearning", "The developer identifies where an export failure becomes visible.");
+        return draft;
     }
 
     /**
@@ -1503,14 +2044,18 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
     /** An active, visible member who chose Cloud and keeps practice feedback delivery on. */
     private void mayHaveMentor(ClaimedReview review) {
+        mayHaveMentor(review.workspaceId(), review.developerId());
+    }
+
+    private void mayHaveMentor(long workspace, long person) {
         jdbc.update(
                 "UPDATE account SET status='ACTIVE', ai_choice='CLOUD', ai_choice_at=now(), feedback_delivery_enabled=true"
                         + " WHERE id=?",
-                review.developerId());
+                person);
         jdbc.update(
                 "UPDATE membership SET hidden=false, left_at=NULL WHERE workspace_id=? AND account_id=?",
-                review.workspaceId(),
-                review.developerId());
+                workspace,
+                person);
     }
 
     /** The review's mailbox events, read as their author: row-level security hides them from everyone else. */
@@ -5283,7 +5828,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 name,
                 arguments,
                 session.publicationContext(),
-                deadline);
+                deadline,
+                session.scope());
     }
 
     private ClaimedReview claimedReview(FeedbackMode mode) {
@@ -5327,12 +5873,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 .orElseGet(
                         () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
         long authorNativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
-        User author = users.save(TestUserFactory.createUser(authorNativeId, "author-" + authorNativeId, provider));
-        var identity = new Identity();
-        identity.setAccount(scenario.account());
-        identity.setProviderId(Objects.requireNonNull(provider.getId()));
-        identity.setProviderUserKey(Long.toString(authorNativeId));
-        identities.saveAndFlush(identity);
+        User author = linkGitHubUser(scenario.account(), provider, "author", authorNativeId);
         long installation = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
         // A token connection: the provider reads its stored token instead of minting one from GitHub.
         var connection = new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubPatConfig(null));
@@ -5355,16 +5896,47 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         var monitor = WorkspaceTestFixtures.repositoryMonitor(
                 workspace, repository.getNameWithOwner(), repository.getNativeId());
         monitors.saveAndFlush(monitor);
+        var parent = new Item();
+        parent.setWorkspaceId(workspace.getId());
+        parent.setKind(ScmItemEvents.REPOSITORY);
+        parent.setSourceId(repository.getId());
+        parent.setCreatedAt(now);
+        parent = items.saveAndFlush(parent);
+        return claimPull(scenario, repository, parent, author, authorNativeId, provider, 17, alsoCopied, withCheckout);
+    }
+
+    private User linkGitHubUser(Account account, IdentityProvider provider, String role, long nativeId) {
+        var user = users.save(TestUserFactory.createUser(nativeId, role + "-" + nativeId, provider));
+        var identity = new Identity();
+        identity.setAccount(account);
+        identity.setProviderId(Objects.requireNonNull(provider.getId()));
+        identity.setProviderUserKey(Long.toString(nativeId));
+        identities.saveAndFlush(identity);
+        return user;
+    }
+
+    private ClaimedReview claimPull(
+            ReviewIntegrationData.Scenario scenario,
+            Repository repository,
+            Item parent,
+            User author,
+            long authorNativeId,
+            IdentityProvider provider,
+            int number,
+            List<PersonCopyIdentity> alsoCopied,
+            boolean withCheckout) {
+        var workspace = scenario.workspace();
+        var now = Instant.now();
         var pull = new PullRequest();
         pull.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         pull.setProviderId(Objects.requireNonNull(provider.getId()));
         pull.setRepository(repository);
-        pull.setNumber(17);
+        pull.setNumber(number);
         pull.setTitle("Retry the invoice export");
         pull.setBody(QUOTE);
         pull.setState(Issue.State.OPEN);
         pull.setAuthor(author);
-        pull.setHtmlUrl(repository.getHtmlUrl() + "/pull/17");
+        pull.setHtmlUrl(repository.getHtmlUrl() + "/pull/" + number);
         pull.setCreatedAt(now);
         pull.setUpdatedAt(now);
         pull.setHeadRefOid("a".repeat(40));
@@ -5373,12 +5945,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         pull.setBaseRefName("main");
         pull = pullRequests.saveAndFlush(pull);
         github.head(repository.getNameWithOwner(), pull.getNumber(), pull.getHeadRefOid());
-        var parent = new Item();
-        parent.setWorkspaceId(workspace.getId());
-        parent.setKind(ScmItemEvents.REPOSITORY);
-        parent.setSourceId(repository.getId());
-        parent.setCreatedAt(now);
-        parent = items.saveAndFlush(parent);
         var pullItem = new Item();
         pullItem.setWorkspaceId(workspace.getId());
         pullItem.setKind(ScmItemEvents.PULL_REQUEST);
@@ -5671,7 +6237,11 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     /* One summary on the work, composed from the public history named by publicationContext. */
     private static FeedbackPackage composition(
             AdmissionResponseDTO admitted, String summary, @Nullable String publicationContext) {
-        var result = admitted.admitted().getFirst();
+        return composition(admitted.admitted().getFirst(), summary, publicationContext);
+    }
+
+    private static FeedbackPackage composition(
+            AdmittedResultDTO result, String summary, @Nullable String publicationContext) {
         var problem = result.problems().getFirst().id();
         var support = List.of(new FeedbackCompositionTrace.Support(result.resultId(), problem));
         return new FeedbackPackage(
