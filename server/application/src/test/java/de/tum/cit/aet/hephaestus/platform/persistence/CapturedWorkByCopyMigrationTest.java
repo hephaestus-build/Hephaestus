@@ -27,7 +27,7 @@ import org.junit.jupiter.api.Test;
 @Tag("database")
 class CapturedWorkByCopyMigrationTest {
     private static final TestDatabase DATABASE = PostgreSQLTestContainer.createDatabase("captured_work_by_copy");
-    private static final String CHANGELOG = "db/changelog/next/20261227011452-feat-review-keeps-captured-work.xml";
+    private static final String CHANGELOG = "db/changelog/next/20261227033551-feat-review-keeps-captured-work.xml";
 
     private static final String SCHEMA = """
             CREATE FUNCTION id(n int) RETURNS uuid LANGUAGE sql IMMUTABLE AS
