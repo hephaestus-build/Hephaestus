@@ -218,7 +218,6 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
                 .containsExactlyInAnyOrder("JUDGED", "NOT_REVIEWED");
     }
 
-    // Keep the repository review in this class's runtime context.
     @Nested
     @Tag("integration")
     class RepositoryReviewParityIntegrationTest {

@@ -104,7 +104,7 @@ import tools.jackson.databind.node.ObjectNode;
  * them is the server's own path: the request, the pin, the planner, the scan driver, admission and the report.
  */
 // The agent runtime without a cluster, as AgentRuntimeWithoutCluster builds it; the sandbox is the runner stub.
-// All scan classes share this context. It takes no job of another test: a test context runs no scheduled work.
+// All scan classes share this context. It takes no job of another test: a test context dispatches no job by itself.
 @MockitoBean(name = "sandboxKubernetesClient", types = KubernetesClient.class, enforceOverride = true)
 @Import({AgentRuntimeTestSupport.class, AgentRuntimeTestSupport.Sandbox.class})
 abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
