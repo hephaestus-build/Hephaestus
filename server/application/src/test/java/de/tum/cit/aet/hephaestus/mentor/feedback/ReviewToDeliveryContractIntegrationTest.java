@@ -1505,15 +1505,23 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     private PersonDataContributor feedbackStore() {
+        return practicesStore("feedback");
+    }
+
+    private PersonDataContributor practicesStore(String name) {
         return context.getBean(PracticesPersonDataCatalog.class).contributors().stream()
-                .filter(candidate -> candidate.store().equals("feedback"))
+                .filter(candidate -> candidate.store().equals(name))
                 .findFirst()
                 .orElseThrow();
     }
 
+    /** As an erasure request does: it selects first, and the copies go before their feedback. */
     private void eraseFeedback(PersonScope person) {
+        var copyStore = practicesStore("feedback_copy");
         var store = feedbackStore();
+        var selectedCopies = copyStore.select(person);
         var selection = store.select(person);
+        transactions.executeWithoutResult(status -> copyStore.erase(selectedCopies, person));
         transactions.executeWithoutResult(status -> store.erase(selection, person));
     }
 
@@ -1744,6 +1752,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         .contains(writer)
                         .doesNotContain(earlierWriter);
             });
+            // An erasure refuses while the comment is still on its way to the work.
+            ActionTestSupport.drain(executor, jdbc);
             eraseFeedback(new PersonScope(
                     assignee, List.of(new PersonIdentity(gitHub(), writer.subject(), null)), List.of()));
             assertThat(privateRows(review, review.developerId())).isEmpty();
