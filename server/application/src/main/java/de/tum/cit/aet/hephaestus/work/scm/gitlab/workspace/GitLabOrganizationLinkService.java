@@ -224,7 +224,14 @@ public class GitLabOrganizationLinkService {
                             .find(workspace.getId())
                             .filter(current -> current.getOrganizationId() == null)
                             .ifPresent(current -> {
-                                workspaces.linkOrganization(current.getId(), org.getId());
+                                if (!workspaces.linkOrganization(current.getId(), org.getId())) {
+                                    log.info(
+                                            "Skipped organization link: reason=workspaceTakesNoLink, orgId={},"
+                                                    + " workspaceId={}",
+                                            org.getId(),
+                                            current.getId());
+                                    return;
+                                }
                                 workspace.setOrganizationId(org.getId());
                                 log.info(
                                         "Linked organization to workspace: orgId={}, workspaceId={}",

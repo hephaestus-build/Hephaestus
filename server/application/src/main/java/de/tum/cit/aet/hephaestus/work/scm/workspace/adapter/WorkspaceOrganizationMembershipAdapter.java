@@ -237,15 +237,23 @@ public class WorkspaceOrganizationMembershipAdapter {
                         event.userId());
                 return;
             }
-            providerMembers.apply(sync.get(), new ProviderMembers.One(event.userId(), role));
+            // A removal or a lower role applies also to a paused workspace. Only a connected one takes a new grant.
+            boolean onlyLowers =
+                    role.isPresent() && !(sync.get().active() && holdConnection(workspaceId, organization.get()));
+            providerMembers.apply(
+                    sync.get(),
+                    onlyLowers
+                            ? new ProviderMembers.AtMost(event.userId(), role.get())
+                            : new ProviderMembers.One(event.userId(), role));
             log.info(
                     "Synced workspace member after member change: workspaceId={}, organizationId={},"
-                            + " action={}, userId={}, role={}",
+                            + " action={}, userId={}, role={}, onlyLowers={}",
                     workspaceId,
                     event.organizationId(),
                     action,
                     event.userId(),
-                    role.orElse(null));
+                    role.orElse(null),
+                    onlyLowers);
         } catch (Exception e) {
             log.error(
                     "Failed to sync workspace member after member change: workspaceId={}, organizationId={}, action={}",

@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMember
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter.MembershipChangedEvent;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter.OrganizationSyncedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
@@ -39,6 +40,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceRootsAdapter;
 import jakarta.persistence.EntityManager;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -208,6 +210,35 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
                         new LockedConnection(new ConnectionFencingToken(7L, IntegrationKind.GITHUB, 0, 0), 0)));
         adapter.onOrganizationMembershipsSynced(queued);
         verify(providerMembers).apply(syncOf(linked), eq(new ProviderMembers.Complete(Map.of())));
+    }
+
+    @Test
+    void shouldGrantOneChangedMemberARoleOnlyWhileTheWorkspaceIsConnectedAndApplyARemovalAlways() {
+        Workspace linked = linked(3L);
+        when(actorSelector.connectedProviderId(3L)).thenReturn(Optional.of(PROVIDER_ID));
+        when(providers.providerTypeName(PROVIDER_ID)).thenReturn(IdentityProviderType.GITHUB.name());
+        var active = held(linked);
+        when(active.active()).thenReturn(true);
+        when(syncLocks.lockUsers(3L, List.of(7L))).thenReturn(Optional.of(active));
+        var changed = new MembershipChangedEvent(ORGANIZATION_ID, GROUP, 7L, "octocat", null);
+        when(locks.holdActive(3L, IntegrationKind.GITHUB)).thenReturn(Optional.empty());
+        List<ProviderMembers.Update> applied = new ArrayList<>();
+        when(providerMembers.apply(eq(active), any())).thenAnswer(call -> {
+            applied.add(call.getArgument(1));
+            return 1;
+        });
+
+        when(teamMembershipRepository.findDistinctUserIdsOfTeams(ORGANIZATION_ID))
+                .thenReturn(Set.of(7L));
+        adapter.onMemberRemoved(changed);
+        when(teamMembershipRepository.findDistinctUserIdsOfTeams(ORGANIZATION_ID))
+                .thenReturn(Set.of());
+        adapter.onMemberRemoved(changed);
+
+        assertThat(applied)
+                .containsExactly(
+                        new ProviderMembers.AtMost(7L, ProviderMembers.Role.MEMBER),
+                        new ProviderMembers.One(7L, Optional.empty()));
     }
 
     /** The members that the list omits can still be in the organization, so it only adds. */

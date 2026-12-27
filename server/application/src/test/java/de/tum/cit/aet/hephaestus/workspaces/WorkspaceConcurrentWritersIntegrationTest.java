@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.workspaces.exception.InsufficientWorkspacePermi
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolationException;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceSlugConflictException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -741,6 +742,29 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     /** A preview of the person's account and its erasure, admitted by {@code administratorId}. */
+    @Test
+    void shouldHoldTheStoredWorkspaceWhenAProviderSyncReadItBeforeAnotherTransactionChangedIt() {
+        MemberFixture fixture = memberFixture();
+        long workspaceId = fixture.workspace().getId();
+        Instant synced = Instant.parse("2026-05-01T10:00:00Z");
+
+        transactions.executeWithoutResult(status -> {
+            assertThat(workspaceRepository.findById(workspaceId)).isPresent();
+            CompletableFuture.runAsync(() -> jdbc.update(
+                            "UPDATE workspace SET status = 'SUSPENDED', members_synced_at = ? WHERE id = ?",
+                            Timestamp.from(synced),
+                            workspaceId))
+                    .join();
+
+            var sync = providerSyncLocks
+                    .lockUsers(workspaceId, List.of(fixture.userId()))
+                    .orElseThrow();
+
+            assertThat(sync.active()).isFalse();
+            assertThat(sync.workspace().getMembersSyncedAt()).isEqualTo(synced);
+        });
+    }
+
     private UUID admittedErasure(long administratorId, long accountId) {
         UUID request = Objects.requireNonNull(personData
                 .preview(administratorId, accountId, List.of())
